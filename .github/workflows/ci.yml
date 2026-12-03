@@ -81,9 +81,20 @@ jobs:
         with: {node-version: 22}
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "21"}
-      - name: Build Keycloakify theme JAR (needs Maven, preinstalled on ubuntu runners)
+      - name: Maven (preinstalled on most runner images; install it where an image lacks it)
+        run: command -v mvn >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends maven); mvn -v
+      # One retry for network blips (npm registry, Maven Central); the log tail becomes an annotation on failure.
+      - name: Build Keycloakify theme JAR
         working-directory: apps/keycloak-theme
-        run: npm ci && npm run build-theme
+        run: |
+          npm ci 2>&1 | tee build.log
+          npm run build-theme 2>&1 | tee -a build.log || { echo "retrying once" | tee -a build.log; sleep 20; npm run build-theme 2>&1 | tee -a build.log; }
+      - name: theme build log as annotation
+        if: failure()
+        working-directory: apps/keycloak-theme
+        run: >
+          python3 -c "import sys; t=open('build.log', errors='replace').read()[-3000:];
+          print('::error title=keycloak theme build::' + t.replace('%','%25').replace('\r','').replace('\n','%0A'))"
       - uses: actions/upload-artifact@v4
         with: {name: keycloak-theme, path: apps/keycloak-theme/dist_keycloak/*.jar}
 
