@@ -346,6 +346,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P1",
     ),
     SettingDef(
+        "wheels.abandoned_upload_hours",
+        "wheels",
+        "Abandoned upload after (hours)",
+        "An upload that started but has not finished for this long stops counting against the per-organisation "
+        "limit; the cleanup job marks it expired and deletes its partial data.",
+        "int",
+        24,
+        min=1,
+        max=168,
+        used_from="P1",
+    ),
+    SettingDef(
         "wheels.duplicate_upload_policy",
         "wheels",
         "Same file uploaded again",

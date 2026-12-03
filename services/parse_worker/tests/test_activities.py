@@ -1,4 +1,4 @@
-"""Landing activities (P1-T1c) against real Postgres + S3: streaming copy, checksum, dedupe, force, sweep."""
+"""Ingest activities against real Postgres + S3: landing (P1-T1c) and the pipeline steps around it (P1-T2a)."""
 
 from __future__ import annotations
 
@@ -15,9 +15,12 @@ from temporalio.exceptions import ApplicationError
 
 from control_api.audit import Actor
 from control_api.models import AuditEvent, SyncRun, Upload
+from control_api.realtime import MemoryPublisher
 from control_api.testing import TUS_HOOK_SECRET
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+from parse_worker.contracts import FinishInput, IngestOutcome, RouteResult
 from parse_worker.landing import IngestActivities, landing_key
+from parse_worker.pipeline import PipelineActivities
 
 pytestmark = pytest.mark.integration
 
@@ -297,3 +300,101 @@ async def test_sweep_expires_stale_rows_and_removes_staging(
     }
     await acts.sweep_stale_uploads()  # a second pass leaves swept rows alone
     assert (await row(control, abandoned.upload_id)).error == {"code": "upload-abandoned"}
+
+
+# ------------------------------------------------------------------------------------- pipeline (P1-T2a)
+@pytest.fixture
+def events() -> MemoryPublisher:
+    return MemoryPublisher()
+
+
+@pytest.fixture
+def pipe(control: Any, events: MemoryPublisher) -> PipelineActivities:
+    return PipelineActivities(control.state.db, events)
+
+
+def statuses(events: MemoryPublisher, upload_id: str) -> list[tuple[str, str, str | None]]:
+    return [
+        (e["step"], e["status"], e["reason"]) for _, e in events.events if e.get("upload_id") == upload_id
+    ]
+
+
+async def test_a_quarantined_run_end_to_end_with_live_status(
+    control: Any, s3_client: Any, org: dict[str, Any], events: MemoryPublisher, pipe: PipelineActivities
+) -> None:
+    acts = IngestActivities(
+        control.settings, control.state.db, s3_client, control.state.config, events, part_size=5 * MIB
+    )
+    inp, _ = await receive(control, s3_client, org, b"col_a;col_b" + bytes([10]) + b"1;2")
+    await acts.begin(inp)
+    await acts.land(inp)
+    route = await pipe.route(inp)
+    assert route == RouteResult(None, "UNSUPPORTED_FORMAT")
+    out = await pipe.finish(FinishInput(inp, "quarantined", route.reason))
+    assert out == IngestOutcome("quarantined", "UNSUPPORTED_FORMAT")
+
+    up = await row(control, inp.upload_id)
+    assert up.status == "quarantined" and up.error == {"code": "UNSUPPORTED_FORMAT"}
+    run = await run_of(control, inp.sync_run_id)
+    assert (
+        run.status == "quarantined" and run.finished_at is not None and run.stats["outcome"] == "quarantined"
+    )
+    assert await last_action(control, inp.upload_id) == "file.quarantined"
+    assert statuses(events, inp.upload_id) == [
+        ("begin", "ingesting", None),
+        ("land", "ingesting", None),
+        ("finish", "quarantined", "UNSUPPORTED_FORMAT"),
+    ]
+    channel, event = events.events[-1]
+    assert channel == f"t:{inp.tenant_id}:events" and event["type"] == "ingest.status"
+    assert "members" not in repr(event)  # no file names in events
+
+    # repeating finish (an activity retry) changes nothing and audits nothing new
+    async with control.state.db.platform_tx() as s:
+        before = await s.scalar(select(AuditEvent.id).order_by(AuditEvent.id.desc()).limit(1))
+    await pipe.finish(FinishInput(inp, "quarantined", route.reason))
+    async with control.state.db.platform_tx() as s:
+        assert await s.scalar(select(AuditEvent.id).order_by(AuditEvent.id.desc()).limit(1)) == before
+
+
+async def test_finish_after_a_landing_failure_does_not_audit_twice(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], pipe: PipelineActivities
+) -> None:
+    inp, _ = await receive(control, s3_client, org, b"short", declared=50)
+    await acts.begin(inp)
+    landed = await acts.land(inp)
+    await pipe.finish(FinishInput(inp, "failed", landed.error))
+    assert (await row(control, inp.upload_id)).error == {"code": "size-mismatch"}
+    assert await last_action(control, inp.upload_id) == "file.rejected"
+
+
+async def test_finish_failed_records_the_error_on_the_run(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], pipe: PipelineActivities
+) -> None:
+    inp, _ = await receive(control, s3_client, org, b"abc")
+    await acts.begin(inp)
+    await pipe.finish(FinishInput(inp, "failed", "INTERNAL_ERROR"))
+    run = await run_of(control, inp.sync_run_id)
+    assert run.status == "failed" and run.error == {"code": "INTERNAL_ERROR"}
+    assert await last_action(control, inp.upload_id) == "file.failed"
+    forged = IngestFileInput(inp.upload_id, str(uuid.uuid4()), inp.tenant_id, inp.source_id, inp.sync_run_id)
+    with pytest.raises(ApplicationError, match="not found"):
+        await pipe.finish(FinishInput(forged, "failed", "INTERNAL_ERROR"))
+
+
+async def test_stuck_uploads_are_found_for_restart(
+    control: Any, s3_client: Any, org: dict[str, Any], pipe: PipelineActivities
+) -> None:
+    stuck, _ = await receive(control, s3_client, org, b"stuck")
+    recent, _ = await receive(control, s3_client, org, b"recent")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(Upload)
+            .where(Upload.id == uuid.UUID(stuck.upload_id))
+            .values(updated_at=datetime.now(UTC) - timedelta(minutes=30))
+        )
+    found = {item.upload.upload_id: item for item in await pipe.stuck_uploads()}
+    assert stuck.upload_id in found and recent.upload_id not in found
+    item = found[stuck.upload_id]
+    assert item.upload == stuck
+    assert item.workflow_id == f"wf:ingest:{stuck.tenant_id}:{stuck.upload_id}"

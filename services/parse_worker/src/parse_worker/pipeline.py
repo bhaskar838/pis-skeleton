@@ -1,0 +1,135 @@
+"""Pipeline activities around the parse steps (P1-T2a): routing, the final state of a run, stuck-upload recovery.
+
+* ``ingest.route``   chooses the parser family for a landed file. Until the parser registry exists (P1-T3a, with
+  sniffing from P1-T2b) no family is available, so every file is quarantined with ``UNSUPPORTED_FORMAT``: nothing
+  is parsed before it has been scanned and sniffed.
+* ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
+  final ``ingest.status`` event. Idempotent: a repeat (or a state already written by ``land``) only re-publishes.
+* ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
+  Temporal was down when tusd's post-finish hook ran); the sweep workflow starts them again under the same ID.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from control_api import audit
+from control_api.db import Database
+from control_api.models import Org, SyncRun, Upload
+from control_api.realtime import Publisher
+from dcs_common import context
+from dcs_contracts.workflows import IngestFileInput
+from parse_worker.contracts import (
+    UNSUPPORTED_FORMAT,
+    FinishInput,
+    IngestOutcome,
+    RouteResult,
+    StuckUpload,
+)
+from parse_worker.events import publish_status
+from parse_worker.landing import ACTOR
+
+STUCK_AFTER = timedelta(minutes=10)  # post-finish starts the workflow within seconds; this is a safety net
+STUCK_BATCH = 100
+
+# outcome -> (upload status, sync run status, audit action)
+TERMINAL: dict[str, tuple[str, str, str]] = {
+    "ingested": ("ingested", "succeeded", "file.ingested"),
+    "quarantined": ("quarantined", "quarantined", "file.quarantined"),
+    "failed": ("failed", "failed", "file.failed"),
+}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass
+class PipelineActivities:
+    db: Database
+    publisher: Publisher | None = None
+
+    def all(self) -> list[Any]:
+        return [self.route, self.finish, self.stuck_uploads]
+
+    @activity.defn(name="ingest.route")
+    async def route(self, inp: IngestFileInput) -> RouteResult:
+        context.tenant_id_var.set(inp.tenant_id)
+        return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
+
+    @activity.defn(name="ingest.finish")
+    async def finish(self, fin: FinishInput) -> IngestOutcome:
+        inp = fin.upload
+        context.tenant_id_var.set(inp.tenant_id)
+        if fin.outcome in TERMINAL:
+            upload_status, run_status, action = TERMINAL[fin.outcome]
+            async with self.db.platform_tx() as s:
+                upload = (
+                    await s.execute(
+                        select(Upload)
+                        .where(Upload.id == uuid.UUID(inp.upload_id), Upload.org_id == uuid.UUID(inp.org_id))
+                        .with_for_update()
+                    )
+                ).scalar_one_or_none()
+                if upload is None:
+                    raise ApplicationError("upload not found", non_retryable=True)
+                if upload.status != upload_status:
+                    upload.status, upload.updated_at = upload_status, _now()
+                    upload.error = {"code": fin.reason} if fin.reason else None
+                    run = await s.get(SyncRun, uuid.UUID(inp.sync_run_id), with_for_update=True)
+                    if run is not None:
+                        run.status, run.finished_at = run_status, _now()
+                        run.stats = {**(run.stats or {}), **fin.stats, "outcome": fin.outcome}
+                        run.error = {"code": fin.reason} if fin.outcome == "failed" and fin.reason else None
+                    await audit.emit(
+                        s,
+                        actor=ACTOR,
+                        action=action,
+                        org_id=uuid.UUID(inp.org_id),
+                        target_type="upload",
+                        target_id=inp.upload_id,
+                        details={"reason": fin.reason, "sync_run_id": inp.sync_run_id},
+                    )
+        await publish_status(self.publisher, inp, fin.outcome, "finish", reason=fin.reason)
+        return IngestOutcome(fin.outcome, fin.reason)
+
+    @activity.defn(name="ingest.stuck_uploads")
+    async def stuck_uploads(self) -> list[StuckUpload]:
+        cutoff = _now() - STUCK_AFTER
+        async with self.db.platform_tx() as s:
+            rows = (
+                await s.execute(
+                    select(Upload, SyncRun.workflow_id, Org.tenant_id)
+                    .join(SyncRun, SyncRun.id == Upload.sync_run_id)
+                    .join(Org, Org.id == Upload.org_id)
+                    .where(
+                        Upload.status == "uploaded",
+                        SyncRun.status == "queued",
+                        SyncRun.workflow_id.is_not(None),
+                        func.coalesce(Upload.updated_at, Upload.created_at) < cutoff,
+                        Org.status == "active",
+                    )
+                    .order_by(Upload.created_at)
+                    .limit(STUCK_BATCH)
+                )
+            ).all()
+        return [
+            StuckUpload(
+                upload=IngestFileInput(
+                    upload_id=str(upload.id),
+                    org_id=str(upload.org_id),
+                    tenant_id=tenant_id,
+                    source_id=str(upload.source_id),
+                    sync_run_id=str(upload.sync_run_id),
+                ),
+                workflow_id=str(wf_id),  # never NULL: filtered above
+            )
+            for upload, wf_id, tenant_id in rows
+        ]

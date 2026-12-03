@@ -46,8 +46,6 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SOURCE_NAME = "File uploads"
 DEFAULT_SOURCE_MARKER = "default_upload"
-# An upload that started but never finished stops counting against the concurrency limit after this long.
-STALE_AFTER = timedelta(hours=24)
 HOOK_ACTOR = Actor.system("upload-server")
 
 _LINE_WS = re.compile(r"[\t\n\r\v\f]")
@@ -109,8 +107,8 @@ async def _lock_org_uploads(session: AsyncSession, org_id: uuid.UUID) -> None:
     )
 
 
-async def count_active_uploads(session: AsyncSession, org_id: uuid.UUID) -> int:
-    """Browser uploads that hold a slot: a live ticket, or a transfer/ingest that is not stale."""
+async def count_active_uploads(session: AsyncSession, org_id: uuid.UUID, stale_after: timedelta) -> int:
+    """Browser uploads that hold a slot: a live ticket, or a transfer/ingest younger than ``stale_after``."""
     now = _now()
     stmt = (
         select(func.count())
@@ -121,7 +119,7 @@ async def count_active_uploads(session: AsyncSession, org_id: uuid.UUID) -> int:
             or_(
                 (Upload.status == "ticketed") & (Upload.ticket_expires_at > now),
                 Upload.status.in_(("uploading", "uploaded", "ingesting"))
-                & (func.coalesce(Upload.updated_at, Upload.created_at) > now - STALE_AFTER),
+                & (func.coalesce(Upload.updated_at, Upload.created_at) > now - stale_after),
             ),
         )
     )
@@ -185,10 +183,11 @@ async def issue_ticket(state: AppState, ctx: OrgContext, body: UploadTicketIn) -
         )
     limit = await state.config.get_int("wheels.max_concurrent_uploads")
     ttl = timedelta(minutes=await state.config.get_int("wheels.upload_ticket_minutes"))
+    stale_after = timedelta(hours=await state.config.get_int("wheels.abandoned_upload_hours"))
     ticket, digest = new_ticket()
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         await _lock_org_uploads(session, ctx.org_id)
-        if await count_active_uploads(session, ctx.org_id) >= limit:
+        if await count_active_uploads(session, ctx.org_id, stale_after) >= limit:
             raise ProblemError(
                 429,
                 slug="too-many-uploads",

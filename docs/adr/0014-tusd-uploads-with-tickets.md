@@ -46,7 +46,7 @@ needs a trustworthy record of who sent which file, how big it was, and where its
 - Every received file has an audited trail: `source.created` (first time), `file.upload_started`, `file.received`
   or `file.rejected` / `file.upload_cancelled`. Audit details hold IDs and sizes, not file names.
 - An upload that starts but never finishes stays `uploading`; it stops counting against the concurrency limit
-  after 24 hours. The sweeper activity (`ingest.sweep_stale_uploads`, P1-T1c; scheduled from P1-T2a) expires such
+  after `wheels.abandoned_upload_hours` (panel, default 24). The sweeper activity (`ingest.sweep_stale_uploads`, P1-T1c; scheduled from P1-T2a) expires such
   rows and unused tickets and deletes their staging objects and unfinished multipart uploads. After the copy to
   landing, every version of `staging/<id>` and `staging/<id>.info` is deleted.
 - Landing copies stream once through the worker (S3 multipart, SHA-256 on the way). A file whose checksum the org

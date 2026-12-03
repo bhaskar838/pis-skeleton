@@ -12,6 +12,9 @@ dependencies = [
   "boto3>=1.35",
 ]
 
+[project.scripts]
+dcs-parse-worker = "parse_worker.worker:run"
+
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"

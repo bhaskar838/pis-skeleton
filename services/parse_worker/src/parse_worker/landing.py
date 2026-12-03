@@ -8,8 +8,10 @@
   immutable landing zone, and the row points at the original's landing object. ``force_reingest`` (set by the
   customer, ``POST /v1/uploads/{id}/reingest``) processes it anyway, reusing the original's bytes.
   Afterwards every version of the staging objects (``<key>``, ``<key>.info``) is deleted.
-* ``sweep_stale_uploads``  expires tickets nobody used and transfers abandoned for 24 hours, and removes their
-  staging objects and unfinished multipart uploads.
+* ``sweep_stale_uploads``  expires tickets nobody used and transfers abandoned for longer than the panel setting
+  ``wheels.abandoned_upload_hours``, and removes their staging objects and unfinished multipart uploads.
+
+``begin`` and ``land`` publish ``ingest.status`` events on the org's realtime channel (best effort).
 
 Only this worker writes ``landing/``. Activities run as a system component in platform scope; every row they touch
 is addressed by ID and org from the workflow input. Data problems (size mismatch, staging object missing) mark the
@@ -24,8 +26,8 @@ import hashlib
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,12 +38,14 @@ from control_api import audit
 from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.db import Database
-from control_api.files import STALE_AFTER
 from control_api.infra.objectstore import tenant_prefix
 from control_api.models import SyncRun, TenantKey, Upload
+from control_api.realtime import Publisher
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_contracts.workflows import IngestFileInput
+from parse_worker.contracts import LandingResult, SweepResult
+from parse_worker.events import publish_status
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -51,24 +55,6 @@ log = logging.getLogger(__name__)
 PART_SIZE = 8 * 1024 * 1024  # S3 needs >= 5 MiB for every part but the last
 SWEEP_BATCH = 500
 ACTOR = Actor.system("ingest-worker")
-
-Outcome = Literal["landed", "duplicate", "failed"]
-
-
-@dataclass(frozen=True)
-class LandingResult:
-    outcome: Outcome
-    landing_key: str | None = None
-    sha256: str | None = None
-    size: int | None = None
-    duplicate_of: str | None = None
-    error: str | None = None
-
-
-@dataclass(frozen=True)
-class SweepResult:
-    tickets_expired: int
-    uploads_abandoned: int
 
 
 def landing_key(tenant_id: str, source_id: str, upload_id: str) -> str:
@@ -108,6 +94,7 @@ class IngestActivities:
     db: Database
     s3: S3Client
     config: ConfigRegistry
+    publisher: Publisher | None = None
     part_size: int = PART_SIZE
 
     def all(self) -> list[Any]:
@@ -131,7 +118,9 @@ class IngestActivities:
             if run is not None and run.status == "queued":
                 run.status = "running"
                 run.started_at = _now()
-            return upload.status
+            status = upload.status
+        await publish_status(self.publisher, inp, status, step="begin")
+        return status
 
     # -------------------------------------------------------------------------------------------- land
     @activity.defn(name="ingest.land")
@@ -160,6 +149,9 @@ class IngestActivities:
             await self._abort(key, mpu_id)
             raise
         await self._purge_staging(staging_key)
+        await publish_status(
+            self.publisher, inp, "duplicate" if result.outcome == "duplicate" else "ingesting", "land"
+        )
         return result
 
     async def _upload(self, s: AsyncSession, inp: IngestFileInput, *, lock: bool = False) -> Upload:
@@ -296,6 +288,7 @@ class IngestActivities:
                 run.status, run.finished_at, run.error = "failed", _now(), {"code": code}
             await self._audit(s, inp, "file.rejected", {"reason": code})
         log.warning("upload failed in landing", extra={"upload_id": inp.upload_id, "reason": code})
+        await publish_status(self.publisher, inp, "failed", "land", reason=code)
         return LandingResult("failed", error=code)
 
     async def _audit(
@@ -344,6 +337,7 @@ class IngestActivities:
     @activity.defn(name="ingest.sweep_stale_uploads")
     async def sweep_stale_uploads(self) -> SweepResult:
         now = _now()
+        stale_after = timedelta(hours=await self.config.get_int("wheels.abandoned_upload_hours"))
         async with self.db.platform_tx() as s:
             expired = await s.execute(
                 update(Upload)
@@ -358,7 +352,7 @@ class IngestActivities:
                         select(Upload)
                         .where(
                             Upload.status == "uploading",
-                            func.coalesce(Upload.updated_at, Upload.created_at) < now - STALE_AFTER,
+                            func.coalesce(Upload.updated_at, Upload.created_at) < now - stale_after,
                         )
                         .limit(SWEEP_BATCH)
                         .with_for_update(skip_locked=True)
