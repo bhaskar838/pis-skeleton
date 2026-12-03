@@ -1,9 +1,9 @@
-"""Control DB ORM models, schema v1 (SPEC §11.1; P0 subset + support tables)."""
+"""Control DB ORM models (SPEC §11.1): P0 core, P0.5 control panel, P1 sources and files."""
 
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 from sqlalchemy import (
@@ -12,13 +12,14 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Interval,
     LargeBinary,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, INET, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from dcs_common.ids import uuid7
@@ -268,3 +269,126 @@ class PlatformSecret(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_by: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# ---------------------------------------------------------------- sources and files (Phase 1, migration 0003)
+class Source(Base):
+    __tablename__ = "source"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    catalog_id: Mapped[str | None] = mapped_column(Text)
+    # upload | email | sftp | api | database | bridge | browser | concierge
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # never secrets
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active|paused|error|deleted
+    schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    freshness_slo: Mapped[timedelta | None] = mapped_column(Interval)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SyncRun(Base):
+    __tablename__ = "sync_run"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
+    workflow_id: Mapped[str | None] = mapped_column(Text)
+    trigger: Mapped[str] = mapped_column(Text, nullable=False)  # upload|email|sftp|schedule|manual|concierge
+    # queued | running | succeeded | partial | failed | quarantined | cancelled
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _created()
+
+
+class Upload(Base):
+    """Every file that reaches DCS (browser upload, e-mail attachment, SFTP drop, staff on the tenant's behalf)."""
+
+    __tablename__ = "upload"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)  # upload | email | sftp | concierge
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    filename: Mapped[str] = mapped_column(Text, nullable=False)
+    content_type: Mapped[str | None] = mapped_column(Text)
+    declared_size: Mapped[int | None] = mapped_column(BigInteger)
+    ticket_hash: Mapped[bytes | None] = mapped_column(LargeBinary, unique=True)  # SHA-256 of the ticket only
+    ticket_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tus_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    staging_key: Mapped[str | None] = mapped_column(Text)
+    landing_key: Mapped[str | None] = mapped_column(Text)
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    sha256: Mapped[str | None] = mapped_column(Text)  # lowercase hex
+    # ticketed | uploading | uploaded | ingesting | ingested | duplicate | quarantined | failed | expired | cancelled
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ticketed")
+    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("upload.id", ondelete="SET NULL"))
+    force_reingest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sync_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sync_run.id", ondelete="SET NULL"))
+    error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConsentRecord(Base):
+    __tablename__ = "consent_record"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    granted_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    granted_at: Mapped[datetime] = _created()
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InboundAddress(Base):
+    __tablename__ = "inbound_address"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("source.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    local_part: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    allowed_senders: Mapped[list[str]] = mapped_column(ARRAY(CITEXT), nullable=False, default=list)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | disabled
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _created()
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SftpKey(Base):
+    __tablename__ = "sftp_key"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(Text, nullable=False)  # "SHA256:<base64>"
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | revoked
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _created()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConciergeCase(Base):
+    __tablename__ = "concierge_case"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("source.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(Text, nullable=False)  # e.g. unsupported_format, oversize_backup
+    # open | in_progress | waiting_tenant | resolved | closed
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="open")
+    assignee: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
