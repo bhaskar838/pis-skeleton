@@ -121,14 +121,14 @@ def record_batches(
         raise ValueError("batch_rows must be positive")
     schema = input_schema(columns)
     width = len(columns)
-    values: list[list[str | None]] = [[] for _ in range(width)]
+    buffered: list[Sequence[str | None]] = []
     locators: list[str] = []
 
     def flush() -> pa.RecordBatch:
-        arrays = [pa.array(col, type=pa.string()) for col in values]
+        columns_ = zip(*buffered, strict=True) if width else iter(())  # transposed in C, not cell by cell
+        arrays = [pa.array(col, type=pa.string()) for col in columns_]
         batch = pa.RecordBatch.from_arrays([*arrays, pa.array(locators, type=pa.string())], schema=schema)
-        for col in values:
-            col.clear()
+        buffered.clear()
         locators.clear()
         return batch
 
@@ -137,8 +137,7 @@ def record_batches(
             raise ValueError(f"row {n} has {len(row)} values, the table has {width} columns")
         if not isinstance(locator, str) or not locator:
             raise ValueError(f"row {n} has no source locator")
-        for col, value in zip(values, row, strict=True):
-            col.append(value)
+        buffered.append(row)
         locators.append(locator)
         if len(locators) == batch_rows:
             yield flush()

@@ -88,6 +88,9 @@ async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons()
     assert await reason("text", "corrupt") == "CORRUPT_FILE"
     routed = await pipe.route(RouteInput(inp, SniffResult("text", "text/plain", ".csv")))
     assert routed == RouteResult("delimited")
+    for fmt in ("xlsx", "xlsb", "xls", "ods"):
+        assert await pipe.route(RouteInput(inp, SniffResult(fmt, "x", None))) == RouteResult("spreadsheet")
+    assert await reason("numbers") == "UNSUPPORTED_FORMAT"  # P1-Q6: Apple Numbers goes to the concierge
 
 
 async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable() -> None:

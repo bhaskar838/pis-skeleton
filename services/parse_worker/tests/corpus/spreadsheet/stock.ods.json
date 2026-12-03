@@ -1,0 +1,109 @@
+[
+  {
+    "name": "Stock",
+    "locator": {
+      "sheet": "Stock",
+      "range": "A2:E4",
+      "header_rows": 1
+    },
+    "columns": [
+      "item",
+      "on hand",
+      "counted",
+      "shift",
+      "checked"
+    ],
+    "original_columns": [
+      "item",
+      "on hand",
+      "counted",
+      "shift",
+      "checked"
+    ],
+    "warnings": [
+      "1 row above the table moved to cells outside tables"
+    ],
+    "rows": [
+      {
+        "item": "bolt M6",
+        "on hand": "1200",
+        "counted": "2024-01-31",
+        "shift": "PT36H00M00S",
+        "checked": "true",
+        "__dcs_source_locator": "sheet=Stock!A3:E3"
+      },
+      {
+        "item": "nut M6",
+        "on hand": "0.25",
+        "counted": "2024-02-01",
+        "shift": "00:45:00",
+        "checked": "false",
+        "__dcs_source_locator": "sheet=Stock!A4:E4"
+      }
+    ]
+  },
+  {
+    "name": "Stock (2)",
+    "locator": {
+      "sheet": "Stock",
+      "range": "A6:B8",
+      "header_rows": 1
+    },
+    "columns": [
+      "supplier",
+      "lead days"
+    ],
+    "original_columns": [
+      "supplier",
+      "lead days"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "supplier": "Acme",
+        "lead days": "14",
+        "__dcs_source_locator": "sheet=Stock!A7:B7"
+      },
+      {
+        "supplier": "Bolt & Co",
+        "lead days": "7.5",
+        "__dcs_source_locator": "sheet=Stock!A8:B8"
+      }
+    ]
+  },
+  {
+    "name": "cells outside tables",
+    "locator": {
+      "workbook": "cells outside tables"
+    },
+    "columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "original_columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "sheet": "Stock",
+        "cell": "A1",
+        "value": "Stock count, warehouse 2",
+        "reason": "preamble",
+        "__dcs_source_locator": "sheet=Stock!A1"
+      },
+      {
+        "sheet": "Notes",
+        "cell": "A1",
+        "value": "Counted by the night shift",
+        "reason": "outside_table",
+        "__dcs_source_locator": "sheet=Notes!A1"
+      }
+    ]
+  }
+]

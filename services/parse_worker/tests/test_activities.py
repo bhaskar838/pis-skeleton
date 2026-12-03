@@ -19,6 +19,7 @@ import asyncpg
 import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
+from openpyxl import Workbook
 from sqlalchemy import select, update
 from temporalio.exceptions import ApplicationError
 
@@ -108,11 +109,12 @@ async def receive(
     *,
     declared: int | None = None,
     store: bool = True,
+    filename: str = "members.csv",
 ) -> tuple[IngestFileInput, str]:
     """Ticket → pre-create → (tusd writes staging) → post-finish; returns the workflow input and the staging key."""
     h = control.auth(org["token"], org["id"])
     size = len(data) if declared is None else declared
-    tkt = await control.client.post("/v1/uploads", json={"filename": "members.csv", "size": size}, headers=h)
+    tkt = await control.client.post("/v1/uploads", json={"filename": filename, "size": size}, headers=h)
     assert tkt.status_code == 201, tkt.text
     pre = await control.client.post(
         "/internal/tus/hooks",
@@ -630,9 +632,14 @@ def sandbox(tmp_path: Path) -> SandboxServer:
 
 
 async def landed(
-    control: Any, s3: Any, acts: IngestActivities, org: dict[str, Any], data: bytes
+    control: Any,
+    s3: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    data: bytes,
+    filename: str = "members.csv",
 ) -> LandedFile:
-    inp, _ = await receive(control, s3, org, data)
+    inp, _ = await receive(control, s3, org, data, filename=filename)
     await acts.begin(inp)
     result = await acts.land(inp)
     assert result.landing_key is not None and result.size is not None
@@ -993,3 +1000,83 @@ async def test_a_csv_goes_through_the_build_registry_into_the_tenant_db(
     snapshot = json.loads(rows[0]["schema_snapshot"])
     assert snapshot["parser"] == "delimited/1"
     assert [c["original"] for c in snapshot["columns"]] == ["Member ID", "Name", "Joined"]
+
+
+# ----------------------------------------------------------------------------------- spreadsheets (P1-T4b)
+async def test_a_workbook_goes_through_the_build_registry_into_the_tenant_db(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+    tmp_path: Path,
+) -> None:
+    """An .xlsx with a title, a two-row merged header and a formula: one table per sheet, the title among the cells
+    outside tables, the formula in its own dataset, all registered with their sheet and range."""
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Budget"
+    ws["A1"] = "Budget 2025"
+    ws["A3"], ws["B3"] = "Team", "H1"
+    ws.merge_cells("A3:A4")
+    ws.merge_cells("B3:C3")
+    ws["B4"], ws["C4"] = "Jan", "Feb"
+    ws.append(["Ops", 10, 12])
+    ws.append(["Sales", 7, "=B6*2"])
+    data = io.BytesIO()
+    wb.save(data)
+    f = await landed(control, s3_client, acts, org, data.getvalue(), filename="budget.xlsx")
+    up = f.upload
+    sniffed = await inspect.sniff(f)
+    assert sniffed.format == "xlsx"
+    assert await pipe.route(RouteInput(up, sniffed)) == RouteResult("spreadsheet")
+
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    sandbox = SandboxServer(SandboxSettings(scratch=str(scratch), job_timeout_s=60))
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        parsed = await parse.parse(ParseInput(f, "spreadsheet", sniffed))
+    assert (parsed.ok, parsed.datasets, parsed.rows) == (True, 3, 4)
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, parsed.report_key or "", "wf:test"))
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 3, True)
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT stream, name, row_count, source_locator, schema_snapshot FROM raw_registry.raw_dataset "
+            "WHERE batch_id = $1 ORDER BY stream",
+            uuid.UUID(up.sync_run_id),
+        )
+    finally:
+        await conn.close()
+    assert [(r["stream"], r["name"], r["row_count"]) for r in rows] == [
+        ("t001_budget", "Budget", 2),
+        ("t002_cells_outside_tables", "cells outside tables", 1),
+        ("t003_formulas", "formulas", 1),
+    ]
+    assert json.loads(rows[0]["source_locator"]) == {
+        "sheet": "Budget",
+        "range": "A3:C6",
+        "header_rows": 2,
+        "file": "budget.xlsx",
+    }
+    snapshot = json.loads(rows[0]["schema_snapshot"])
+    assert snapshot["parser"] == "spreadsheet/1"
+    assert [c["original"] for c in snapshot["columns"]] == ["Team", "H1 / Jan", "H1 / Feb"]

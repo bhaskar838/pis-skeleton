@@ -13,6 +13,9 @@ dependencies = [
   "olefile>=0.47",  # OLE2 directories for sniffing xls / doc / msg / encrypted Office (BSD-2-Clause)
   "pyarrow>=18",  # Arrow tables and the Bronze Parquet files (Apache-2.0)
   "charset-normalizer>=3.4",  # encoding detection for delimited text (MIT)
+  "python-calamine>=0.3",  # spreadsheet values: xlsx, xlsm, xlsb, xls, ods (MIT)
+  "openpyxl>=3.1",  # formula translation for OOXML workbooks (MIT)
+  "defusedxml>=0.7",  # XML of received files: no DTDs, no entities (PSF); openpyxl uses it too
 ]
 
 [project.scripts]

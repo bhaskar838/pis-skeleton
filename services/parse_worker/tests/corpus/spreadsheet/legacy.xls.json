@@ -1,0 +1,96 @@
+[
+  {
+    "name": "Données",
+    "locator": {
+      "sheet": "Données",
+      "range": "A1:C4",
+      "header_rows": 1
+    },
+    "columns": [
+      "Région",
+      "Quantité",
+      "Validé"
+    ],
+    "original_columns": [
+      "Région",
+      "Quantité",
+      "Validé"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Région": "Île-de-France",
+        "Quantité": "12",
+        "Validé": "true",
+        "__dcs_source_locator": "sheet=Données!A2:C2"
+      },
+      {
+        "Région": "Provence",
+        "Quantité": "2.5",
+        "Validé": "false",
+        "__dcs_source_locator": "sheet=Données!A3:C3"
+      },
+      {
+        "Région": "Bretagne",
+        "Quantité": null,
+        "Validé": "true",
+        "__dcs_source_locator": "sheet=Données!A4:C4"
+      }
+    ]
+  },
+  {
+    "name": "Paramètres",
+    "locator": {
+      "sheet": "Paramètres",
+      "range": "A1:B2",
+      "header_rows": 1,
+      "visibility": "hidden"
+    },
+    "columns": [
+      "clé",
+      "valeur"
+    ],
+    "original_columns": [
+      "clé",
+      "valeur"
+    ],
+    "warnings": [
+      "from a hidden sheet"
+    ],
+    "rows": [
+      {
+        "clé": "taux",
+        "valeur": "0.2",
+        "__dcs_source_locator": "sheet=Paramètres!A2:B2"
+      }
+    ]
+  },
+  {
+    "name": "cells outside tables",
+    "locator": {
+      "workbook": "cells outside tables"
+    },
+    "columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "original_columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "sheet": "Données",
+        "cell": "A6",
+        "value": "Source : export comptable",
+        "reason": "outside_table",
+        "__dcs_source_locator": "sheet=Données!A6"
+      }
+    ]
+  }
+]

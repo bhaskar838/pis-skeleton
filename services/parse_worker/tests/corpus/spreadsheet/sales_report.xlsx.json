@@ -1,0 +1,339 @@
+[
+  {
+    "name": "Sales",
+    "locator": {
+      "sheet": "Sales",
+      "range": "A4:F9",
+      "header_rows": 2
+    },
+    "columns": [
+      "Region",
+      "Q1 / Jan",
+      "Q1 / Feb",
+      "Q1 / Mar",
+      "Total",
+      "Per month"
+    ],
+    "original_columns": [
+      "Region",
+      "Q1 / Jan",
+      "Q1 / Feb",
+      "Q1 / Mar",
+      "Total",
+      "Per month"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Region": "North",
+        "Q1 / Jan": "10",
+        "Q1 / Feb": "12.5",
+        "Q1 / Mar": "9",
+        "Total": "31.5",
+        "Per month": "10.5",
+        "__dcs_source_locator": "sheet=Sales!A6:F6"
+      },
+      {
+        "Region": "South",
+        "Q1 / Jan": "7",
+        "Q1 / Feb": "8",
+        "Q1 / Mar": "11.25",
+        "Total": "26.25",
+        "Per month": "8.75",
+        "__dcs_source_locator": "sheet=Sales!A7:F7"
+      },
+      {
+        "Region": "East",
+        "Q1 / Jan": "3",
+        "Q1 / Feb": "4",
+        "Q1 / Mar": "5",
+        "Total": "12",
+        "Per month": "4",
+        "__dcs_source_locator": "sheet=Sales!A8:F8"
+      },
+      {
+        "Region": "West",
+        "Q1 / Jan": "0",
+        "Q1 / Feb": "0",
+        "Q1 / Mar": "0",
+        "Total": "0",
+        "Per month": "#DIV/0!",
+        "__dcs_source_locator": "sheet=Sales!A9:F9"
+      }
+    ]
+  },
+  {
+    "name": "Sales (2)",
+    "locator": {
+      "sheet": "Sales",
+      "range": "H4:J7",
+      "header_rows": 1
+    },
+    "columns": [
+      "Branch",
+      "Opened",
+      "Shift"
+    ],
+    "original_columns": [
+      "Branch",
+      "Opened",
+      "Shift"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Branch": "N-01",
+        "Opened": "2019-03-01",
+        "Shift": "PT8H",
+        "__dcs_source_locator": "sheet=Sales!H5:J5"
+      },
+      {
+        "Branch": "S-02",
+        "Opened": "2021-06-01T08:30:00",
+        "Shift": "PT36H",
+        "__dcs_source_locator": "sheet=Sales!H6:J6"
+      },
+      {
+        "Branch": "E-03",
+        "Opened": "2023-11-15",
+        "Shift": "PT1H30M",
+        "__dcs_source_locator": "sheet=Sales!H7:J7"
+      }
+    ]
+  },
+  {
+    "name": "Zones",
+    "locator": {
+      "sheet": "Zones",
+      "range": "A1:C5",
+      "header_rows": 1
+    },
+    "columns": [
+      "Zone",
+      "Region",
+      "Manager"
+    ],
+    "original_columns": [
+      "Zone",
+      "Region",
+      "Manager"
+    ],
+    "warnings": [
+      "2 merged cell ranges in the rows: each cell a range covers repeats its value"
+    ],
+    "rows": [
+      {
+        "Zone": "Upper",
+        "Region": "North",
+        "Manager": "Asha Rao",
+        "__dcs_source_locator": "sheet=Zones!A2:C2"
+      },
+      {
+        "Zone": "Upper",
+        "Region": "East",
+        "Manager": "Li Wei",
+        "__dcs_source_locator": "sheet=Zones!A3:C3"
+      },
+      {
+        "Zone": "Lower",
+        "Region": "South",
+        "Manager": "José Núñez",
+        "__dcs_source_locator": "sheet=Zones!A4:C4"
+      },
+      {
+        "Zone": "Lower",
+        "Region": "West",
+        "Manager": "Emma Müller",
+        "__dcs_source_locator": "sheet=Zones!A5:C5"
+      }
+    ]
+  },
+  {
+    "name": "Readings",
+    "locator": {
+      "sheet": "Readings",
+      "range": "A1:C4",
+      "header_rows": 0
+    },
+    "columns": [
+      "column_1",
+      "column_2",
+      "column_3"
+    ],
+    "original_columns": [
+      null,
+      null,
+      null
+    ],
+    "warnings": [
+      "no header row found; columns are numbered"
+    ],
+    "rows": [
+      {
+        "column_1": "1",
+        "column_2": "20",
+        "column_3": "1013",
+        "__dcs_source_locator": "sheet=Readings!A1:C1"
+      },
+      {
+        "column_1": "2",
+        "column_2": "20.25",
+        "column_3": "1012",
+        "__dcs_source_locator": "sheet=Readings!A2:C2"
+      },
+      {
+        "column_1": "3",
+        "column_2": "20.5",
+        "column_3": "1011",
+        "__dcs_source_locator": "sheet=Readings!A3:C3"
+      },
+      {
+        "column_1": "4",
+        "column_2": "20.75",
+        "column_3": "1010",
+        "__dcs_source_locator": "sheet=Readings!A4:C4"
+      }
+    ]
+  },
+  {
+    "name": "Lookup",
+    "locator": {
+      "sheet": "Lookup",
+      "range": "A1:B3",
+      "header_rows": 1,
+      "visibility": "hidden"
+    },
+    "columns": [
+      "code",
+      "active"
+    ],
+    "original_columns": [
+      "code",
+      "active"
+    ],
+    "warnings": [
+      "from a hidden sheet"
+    ],
+    "rows": [
+      {
+        "code": "N",
+        "active": "true",
+        "__dcs_source_locator": "sheet=Lookup!A2:B2"
+      },
+      {
+        "code": "S",
+        "active": "false",
+        "__dcs_source_locator": "sheet=Lookup!A3:B3"
+      }
+    ]
+  },
+  {
+    "name": "cells outside tables",
+    "locator": {
+      "workbook": "cells outside tables"
+    },
+    "columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "original_columns": [
+      "sheet",
+      "cell",
+      "value",
+      "reason"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "sheet": "Sales",
+        "cell": "A1",
+        "value": "Quarterly sales report",
+        "reason": "outside_table",
+        "__dcs_source_locator": "sheet=Sales!A1"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "A2",
+        "value": "Prepared by finance",
+        "reason": "outside_table",
+        "__dcs_source_locator": "sheet=Sales!A2"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "A11",
+        "value": "Figures in thousands of euros",
+        "reason": "outside_table",
+        "__dcs_source_locator": "sheet=Sales!A11"
+      }
+    ]
+  },
+  {
+    "name": "formulas",
+    "locator": {
+      "workbook": "formulas"
+    },
+    "columns": [
+      "sheet",
+      "cell",
+      "formula"
+    ],
+    "original_columns": [
+      "sheet",
+      "cell",
+      "formula"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "sheet": "Sales",
+        "cell": "E6",
+        "formula": "SUM(B6:D6)",
+        "__dcs_source_locator": "sheet=Sales!E6"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "F6",
+        "formula": "E6/COUNTIF(B6:D6,\">0\")",
+        "__dcs_source_locator": "sheet=Sales!F6"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "E7",
+        "formula": "SUM(B7:D7)",
+        "__dcs_source_locator": "sheet=Sales!E7"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "F7",
+        "formula": "E7/COUNTIF(B7:D7,\">0\")",
+        "__dcs_source_locator": "sheet=Sales!F7"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "E8",
+        "formula": "SUM(B8:D8)",
+        "__dcs_source_locator": "sheet=Sales!E8"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "F8",
+        "formula": "E8/COUNTIF(B8:D8,\">0\")",
+        "__dcs_source_locator": "sheet=Sales!F8"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "E9",
+        "formula": "SUM(B9:D9)",
+        "__dcs_source_locator": "sheet=Sales!E9"
+      },
+      {
+        "sheet": "Sales",
+        "cell": "F9",
+        "formula": "E9/COUNTIF(B9:D9,\">0\")",
+        "__dcs_source_locator": "sheet=Sales!F9"
+      }
+    ]
+  }
+]

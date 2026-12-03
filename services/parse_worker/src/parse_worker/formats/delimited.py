@@ -36,7 +36,6 @@ import csv
 import io
 import itertools
 import json
-import math
 import re
 import tempfile
 import threading
@@ -62,6 +61,7 @@ from parse_worker.formats.base import (
     record_batches,
     row_locator,
 )
+from parse_worker.formats.layout import PREAMBLE_ROWS, cell_kind, is_header, needed_filled
 
 TABLE = "data"
 QUARANTINE = "quarantined rows"
@@ -70,7 +70,6 @@ PREAMBLE, TOO_MANY_FIELDS = "preamble", "too_many_fields"
 
 SAMPLE_BYTES = 1024 * 1024
 SAMPLE_ROWS = 200  # records the dialect and the layout are decided on
-PREAMBLE_ROWS = 20  # how far down the header may start
 FIELD_LIMIT = 8 * 1024 * 1024  # characters in one field: an unbalanced quote must not swallow the whole file
 MAX_COLUMNS = 16_384  # Excel's limit; wider "tables" are broken files
 CELLS_PER_BATCH = 2_000_000  # keeps a record batch's size bounded for wide tables
@@ -261,60 +260,9 @@ def sniff_dialect(text: str, extension: str | None = None) -> Dialect:
 
 
 # ----------------------------------------------------------------------------------------------------- layout
-_NUMBER = re.compile(r"^[-+(]?\s*[$€£₹¥]?\s*(\d[\d,.' ]*|\.\d+)(e[-+]?\d+)?\s*\)?\s*%?$", re.I)
-_TIME = r"\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(am|pm|z|[-+]\d{2}:?\d{2})?"
-_DAY = r"\d{1,4}[-/.](\d{1,2}|[a-z]{3,9})[-/.]\d{1,4}"  # 2024-01-31, 31/01/2024, 31-Jan-2024
-_WORDY = r"[a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2} [a-z]{3,9},? \d{2,4}"  # Jan 31, 2024; 31 Jan 2024
-_DATE = re.compile(rf"^(({_DAY}|{_WORDY})([ t]{_TIME})?|{_TIME})$", re.I)
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_YEAR = re.compile(r"^(19|20)\d{2}$")
-_BOOL = frozenset({"true", "false", "yes", "no", "y", "n"})
-_VALUE_KINDS = frozenset({"number", "year", "date", "email", "bool"})
-
-
-def cell_kind(cell: str) -> str:
-    """``empty`` | ``bool`` | ``year`` | ``number`` | ``date`` | ``email`` | ``code`` (letters and digits) | ``text``.
-
-    Years are their own kind: ``Region,2024,2025`` above amounts is a header, ``2024`` above ``2025`` is data."""
-    s = cell.strip()
-    if not s:
-        return "empty"
-    if s.lower() in _BOOL:
-        return "bool"
-    if _YEAR.match(s):
-        return "year"
-    if _NUMBER.match(s):
-        return "number"
-    if _DATE.match(s):
-        return "date"
-    if _EMAIL.match(s):
-        return "email"
-    if any(c.isdigit() for c in s):
-        return "code"
-    return "text"
-
-
 def looks_like_header(first: Sequence[str], rest: Sequence[Sequence[str]]) -> bool:
-    kinds = [cell_kind(c) for c in first]
-    if all(k == "empty" for k in kinds):
-        return False
-    votes = 0
-    for j, kind in enumerate(kinds):
-        if kind == "empty":
-            continue
-        column = [k for k in (cell_kind(r[j]) for r in rest if j < len(r)) if k != "empty"]
-        if not column:
-            continue
-        dominant, count = Counter(column).most_common(1)[0]
-        if count < 0.6 * len(column):
-            continue  # a mixed column says nothing
-        if kind != dominant:
-            votes += 1
-        elif dominant != "text":
-            votes -= 1  # a number above numbers, a date above dates: data
-    if votes:
-        return votes > 0
-    return not any(k in _VALUE_KINDS for k in kinds)
+    """Whether a record of strings is a header above the records below it (``layout.is_header``)."""
+    return is_header([cell_kind(c) for c in first], [[cell_kind(c) for c in r] for r in rest])
 
 
 def _trimmed(row: Sequence[str]) -> list[str]:
@@ -334,7 +282,7 @@ class Layout:
 def detect_layout(rows: Sequence[Sequence[str]]) -> Layout:
     multi = [r for r in rows if len(r) > 1]
     modal, _ = _modal_width(multi if 2 * len(multi) >= len(rows) else rows)
-    need = 1 if modal < 2 else max(2, math.ceil(modal / 2))
+    need = needed_filled(modal)
     start = next((i for i, row in enumerate(rows[:PREAMBLE_ROWS]) if _filled(row) >= need), 0)
     header = looks_like_header(rows[start], rows[start + 1 :])
     width = max(modal, len(_trimmed(rows[start]))) if header else modal

@@ -5,6 +5,8 @@
 * ``FakeClamd``  an in-process clamd that speaks INSTREAM / VERSION / PING over TCP.
 * ``FakeS3``     ``get_object`` with ``Range`` over in-memory objects.
 * ``FakeParser`` a format parser plugin that yields the tables it was given (or fails as told).
+* ``make_xls`` / ``make_ods``  minimal BIFF8 and OpenDocument workbooks; ``set_formula_results`` and
+  ``share_formulas`` give an openpyxl .xlsx the saved results and shared formulas a spreadsheet application writes.
 * ``snapshot``   a parser's output as plain data, for golden files (``tests/corpus/<family>/<file>.json``).
 * ``eicar()``    the EICAR anti-virus test string, assembled at run time so no source file contains it (desktop
   scanners would otherwise quarantine this file).
@@ -13,13 +15,19 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import io
+import re
 import struct
+import zipfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from parse_worker.contracts import SniffResult
+from parse_worker.formats import ooxml
 from parse_worker.formats.base import ExtractedTable, ParseSource, TableMeta, record_batches
 
 # Reversed, with "~" standing in for the backslash.
@@ -138,6 +146,196 @@ def make_cfb(streams: dict[str, bytes], storages: tuple[str, ...] = ()) -> bytes
         0,  # DIFAT sectors
     ) + struct.pack("<109I", 0, *([FREE] * 108))
     return header + struct.pack("<128I", *fat) + b"".join(data)
+
+
+# ----------------------------------------------------------------------------------------- spreadsheet files
+XLS_ERRORS = {"#NULL!": 0x00, "#DIV/0!": 0x07, "#VALUE!": 0x0F, "#REF!": 0x17, "#NAME?": 0x1D, "#NUM!": 0x24}
+
+
+@dataclass(frozen=True)
+class XlsError:
+    text: str  # "#DIV/0!"
+
+
+Cell = str | float | bool | dt.date | dt.timedelta | XlsError | None
+
+
+@dataclass(frozen=True)
+class Sheet:
+    """A worksheet for :func:`make_xls` / :func:`make_ods`. ``merges`` are 0-based inclusive (r0, r1, c0, c1)."""
+
+    name: str
+    rows: Sequence[Sequence[Cell]]
+    merges: Sequence[tuple[int, int, int, int]] = ()
+    hidden: bool = False
+
+
+def _record(kind: int, data: bytes) -> bytes:
+    return struct.pack("<HH", kind, len(data)) + data
+
+
+def _bof(kind: int) -> bytes:
+    return _record(0x0809, struct.pack("<HHHHII", 0x0600, kind, 0x0DBB, 0x07CC, 0, 0x06))
+
+
+def _xls_cell(r: int, c: int, value: Cell) -> bytes:
+    if isinstance(value, bool):
+        return _record(0x0205, struct.pack("<HHHBB", r, c, 0, int(value), 0))  # BOOLERR
+    if isinstance(value, XlsError):
+        return _record(0x0205, struct.pack("<HHHBB", r, c, 0, XLS_ERRORS[value.text], 1))
+    if isinstance(value, int | float):
+        return _record(0x0203, struct.pack("<HHHd", r, c, 0, float(value)))  # NUMBER
+    if isinstance(value, str):
+        raw = value.encode("utf-16-le")
+        return _record(0x0204, struct.pack("<HHHHB", r, c, 0, len(value), 1) + raw)  # LABEL, UTF-16
+    raise TypeError(f"make_xls has no record for {type(value).__name__}")
+
+
+def make_xls(sheets: Sequence[Sheet]) -> bytes:
+    """A minimal BIFF8 workbook (.xls) in an OLE2 container: BOF, CODEPAGE, BOUNDSHEET8 and EOF, then per sheet
+    BOF, DIMENSIONS, LABEL / NUMBER / BOOLERR cells, MERGECELLS and EOF. Small sheets only (``make_cfb``)."""
+    bodies = []
+    for sheet in sheets:
+        width = max((len(r) for r in sheet.rows), default=0)
+        cells = b"".join(
+            _xls_cell(r, c, v) for r, row in enumerate(sheet.rows) for c, v in enumerate(row) if v is not None
+        )
+        body = _bof(0x0010) + _record(0x0200, struct.pack("<IIHHH", 0, len(sheet.rows), 0, width, 0)) + cells
+        if sheet.merges:
+            refs = b"".join(struct.pack("<HHHH", *m) for m in sheet.merges)
+            body += _record(0x00E5, struct.pack("<H", len(sheet.merges)) + refs)
+        bodies.append(body + _record(0x000A, b""))
+
+    def boundsheet(position: int, sheet: Sheet) -> bytes:
+        name = sheet.name.encode("utf-16-le")
+        return _record(
+            0x0085, struct.pack("<IBBBB", position, int(sheet.hidden), 0, len(sheet.name), 1) + name
+        )
+
+    head = _bof(0x0005) + _record(0x0042, struct.pack("<H", 1200))
+    position = len(head) + sum(len(boundsheet(0, s)) for s in sheets) + 4  # + the globals' EOF
+    index = b""
+    for sheet, body in zip(sheets, bodies, strict=True):
+        index += boundsheet(position, sheet)
+        position += len(body)
+    return make_cfb({"Workbook": head + index + _record(0x000A, b"") + b"".join(bodies)})
+
+
+_ODS_NS = (
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+    'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+    'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'
+)
+ODS_MIME = "application/vnd.oasis.opendocument.spreadsheet"
+
+
+def _ods_cell(value: Cell) -> str:
+    if value is None:
+        return "<table:table-cell/>"
+    if isinstance(value, bool):
+        kind, attrs, shown = "boolean", f'office:boolean-value="{str(value).lower()}"', str(value).upper()
+    elif isinstance(value, int | float):
+        kind, attrs, shown = "float", f'office:value="{value!r}"', repr(value)
+    elif isinstance(value, dt.date):
+        kind, attrs, shown = "date", f'office:date-value="{value.isoformat()}"', value.isoformat()
+    elif isinstance(value, dt.timedelta):
+        seconds = int(value.total_seconds())
+        iso = f"PT{seconds // 3600:02d}H{seconds % 3600 // 60:02d}M{seconds % 60:02d}S"
+        kind, attrs, shown = "time", f'office:time-value="{iso}"', iso
+    elif isinstance(value, str):
+        kind, attrs, shown = "string", "", value
+    else:
+        raise TypeError(f"make_ods has no cell for {type(value).__name__}")
+    attrs = f" {attrs}" if attrs else ""
+    paragraph = f"<text:p>{xml_escape(shown)}</text:p>"
+    return f'<table:table-cell office:value-type="{kind}"{attrs}>{paragraph}</table:table-cell>'
+
+
+def make_ods(sheets: Sequence[Sheet]) -> bytes:
+    """A minimal OpenDocument spreadsheet: ``mimetype`` (stored, first), a manifest and ``content.xml``. Merged and
+    hidden sheets need styles this builder does not write: ``merges`` and ``hidden`` are ignored."""
+    tables = "".join(
+        f'<table:table table:name="{xml_escape(s.name)}">'
+        + "".join("<table:table-row>" + "".join(map(_ods_cell, row)) + "</table:table-row>" for row in s.rows)
+        + "</table:table>"
+        for s in sheets
+    )
+    content = (
+        f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {_ODS_NS} office:version="1.2">'
+        f"<office:body><office:spreadsheet>{tables}</office:spreadsheet></office:body></office:document-content>"
+    )
+    manifest = (
+        '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest manifest:version="1.2" '
+        'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'
+        f'<manifest:file-entry manifest:full-path="/" manifest:media-type="{ODS_MIME}"/>'
+        '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>'
+    )
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zf:
+        zf.writestr(zipfile.ZipInfo("mimetype"), ODS_MIME)
+        zf.writestr("META-INF/manifest.xml", manifest, zipfile.ZIP_DEFLATED)
+        zf.writestr("content.xml", content, zipfile.ZIP_DEFLATED)
+    return out.getvalue()
+
+
+_FORMULA = re.compile(r"<f(?:\s[^>]*)?>(.*?)</f>", re.S)
+
+
+def _rewrite_cells(path: Path, sheet: str, edit: Callable[[str, str, str], str], refs: Iterable[str]) -> None:
+    """Rewrite cells ``refs`` of one worksheet of an .xlsx in place: ``edit(ref, attrs, body)`` returns the new
+    ``<c>`` element (openpyxl writes formula cells as ``<c r="E6"><f>SUM(B6:D6)</f><v /></c>``)."""
+    with zipfile.ZipFile(path) as zf:
+        part = ooxml.sheet_parts(zf)[sheet]
+        items = [(info, zf.read(info)) for info in zf.infolist()]
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        for info, data in items:
+            if info.filename == part:
+                text = data.decode("utf-8")
+                for ref in refs:
+                    pattern = re.compile(rf'<c r="{ref}"(?P<attrs>[^>]*?)(?:/>|>(?P<body>.*?)</c>)', re.S)
+                    found = pattern.search(text)
+                    if found is None:
+                        raise KeyError(f"{sheet}!{ref} is not in the sheet XML")
+                    new = edit(ref, found["attrs"], found["body"] or "")
+                    text = text[: found.start()] + new + text[found.end() :]
+                data = text.encode("utf-8")
+            zf.writestr(info, data)
+    path.write_bytes(out.getvalue())
+
+
+def set_formula_results(path: Path, sheet: str, results: dict[str, str | float]) -> None:
+    """Give formula cells the saved result Excel would have written: a number, text, or an error (``#DIV/0!``)."""
+
+    def edit(ref: str, attrs: str, body: str) -> str:
+        formula = _FORMULA.search(body)
+        if formula is None:
+            raise ValueError(f"{sheet}!{ref} holds no formula")
+        value = results[ref]
+        attrs = re.sub(r'\st="[^"]*"', "", attrs)
+        if isinstance(value, str):
+            attrs += ' t="e"' if value.startswith("#") else ' t="str"'
+        return f'<c r="{ref}"{attrs}>{formula[0]}<v>{xml_escape(str(value))}</v></c>'
+
+    _rewrite_cells(path, sheet, edit, results)
+
+
+def share_formulas(path: Path, sheet: str, cells: Sequence[str]) -> None:
+    """Turn formula cells into one shared formula, as Excel writes a filled-down column: the first cell keeps the
+    text (``<f t="shared" ref="E6:E8" si="0">``), the others only point at it (``<f t="shared" si="0"/>``)."""
+    first, last = cells[0], cells[-1]
+
+    def edit(ref: str, attrs: str, body: str) -> str:
+        formula = _FORMULA.search(body)
+        if formula is None:
+            raise ValueError(f"{sheet}!{ref} holds no formula")
+        if ref == first:
+            shared = f'<f t="shared" ref="{first}:{last}" si="0">{formula[1]}</f>'
+        else:
+            shared = '<f t="shared" si="0"/>'
+        return f'<c r="{ref}"{attrs}>{body.replace(formula[0], shared)}</c>'
+
+    _rewrite_cells(path, sheet, edit, cells)
 
 
 # ------------------------------------------------------------------------------------------------------ clamd
