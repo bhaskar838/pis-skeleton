@@ -7,7 +7,13 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from temporalio.client import Client, Schedule, ScheduleActionStartWorkflow, ScheduleSpec
+from temporalio.client import (
+    Client,
+    Schedule,
+    ScheduleActionStartWorkflow,
+    ScheduleAlreadyRunningError,
+    ScheduleSpec,
+)
 from temporalio.common import WorkflowIDReusePolicy
 from temporalio.contrib.opentelemetry import TracingInterceptor
 from temporalio.exceptions import WorkflowAlreadyStartedError
@@ -99,6 +105,8 @@ async def ensure_schedules(client: Client, settings: ControlSettings) -> None:
             ),
         )
         log.info("created schedule", extra={"schedule": AUDIT_VERIFY_SCHEDULE_ID})
+    except ScheduleAlreadyRunningError:
+        pass  # every start after the first: the schedule is kept by Temporal
     except RPCError as exc:
         if "already" not in str(exc).lower():
             raise

@@ -117,6 +117,35 @@ async def test_channels_and_memory_publisher() -> None:
     assert pub.events == [("c", {"a": 1})]
 
 
+async def test_the_audit_schedule_survives_a_worker_restart() -> None:
+    import pytest
+    from temporalio.client import ScheduleAlreadyRunningError
+    from temporalio.service import RPCError, RPCStatusCode
+
+    from control_api.settings import ControlSettings
+    from control_api.worker import ensure_schedules
+
+    class Client:
+        def __init__(self, error: Exception | None) -> None:
+            self.error, self.created = error, 0
+
+        async def create_schedule(self, *args: object, **kwargs: object) -> None:
+            self.created += 1
+            if self.error is not None:
+                raise self.error
+
+    settings = ControlSettings(env="ci")
+    first = Client(None)
+    await ensure_schedules(first, settings)  # type: ignore[arg-type]
+    assert first.created == 1
+    await ensure_schedules(Client(ScheduleAlreadyRunningError()), settings)  # type: ignore[arg-type]  # restart
+    already = RPCError("schedule already exists", RPCStatusCode.ALREADY_EXISTS, b"")
+    await ensure_schedules(Client(already), settings)  # type: ignore[arg-type]
+    unavailable = RPCError("unavailable", RPCStatusCode.UNAVAILABLE, b"")
+    with pytest.raises(RPCError):
+        await ensure_schedules(Client(unavailable), settings)  # type: ignore[arg-type]
+
+
 async def test_the_worker_starts_one_tenant_schema_rollout_per_version() -> None:
     from temporalio.common import WorkflowIDReusePolicy
     from temporalio.exceptions import WorkflowAlreadyStartedError
