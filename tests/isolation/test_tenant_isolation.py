@@ -17,6 +17,8 @@ from typing import Any
 
 import pytest
 
+from dcs_cbm import CBM_VERSION
+
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
 # Isolation class per route: tenant | user | public | staff | internal | health
@@ -291,7 +293,7 @@ async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str,
     body = mine.json()
     assert body["database"] == a["org"]["tenant_id"]
     assert body["db_user"] == f"{a['org']['tenant_id']}_ro"
-    assert "core" in body["schemas"] and body["cbm_version"] == "0.0"
+    assert "core" in body["schemas"] and body["cbm_version"] == CBM_VERSION
     theirs = await data.client.get("/v1/tenant", headers=control.auth(a["token"], b["org"]["id"]))
     assert theirs.status_code == 404
     assert (await data.client.get("/v1/tenant", headers=control.auth(a["token"]))).status_code == 400

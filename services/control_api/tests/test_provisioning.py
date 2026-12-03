@@ -10,6 +10,7 @@ import asyncpg
 import pytest
 
 from control_api.workflows.activities import credential_kind
+from dcs_cbm import CBM_VERSION
 
 pytestmark = pytest.mark.integration
 
@@ -95,7 +96,7 @@ async def test_signup_provisions_tenant_in_under_30s(control: Any, cluster: Any)
             (await s.scalars(select(Credential.kind).where(Credential.org_id == uuid.UUID(org["id"])))).all()
         )
     assert key is not None and key.status == "active" and key.kms_key_arn.startswith("local:")
-    assert db is not None and db.status == "ready" and db.cbm_version == "0.0"
+    assert db is not None and db.status == "ready" and db.cbm_version == CBM_VERSION
     assert kinds == {credential_kind(k) for k in ("owner", "rw", "ro")}
 
     prefixes = await control.store.prefixes_present(tenant_id)

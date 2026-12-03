@@ -187,7 +187,7 @@ def build_test_state(settings: ControlSettings, tokens: TokenFactory, store: Ten
         publisher=publisher,
         mailer=mailer,
     )
-    return AppState(
+    state = AppState(
         settings=settings,
         db=db,
         validator=tokens.validator(),
@@ -196,6 +196,8 @@ def build_test_state(settings: ControlSettings, tokens: TokenFactory, store: Ten
         mailer=mailer,
         vault=vault,
     )
+    acts.config = state.config  # the worker reads the same panel values as the API
+    return state
 
 
 def new_store(client: Any, bucket: str) -> TenantObjectStore:

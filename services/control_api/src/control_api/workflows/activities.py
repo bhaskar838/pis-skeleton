@@ -1,4 +1,4 @@
-"""Provisioning, deprovisioning and audit-verification activities (SPEC §8.1, §8.5).
+"""Provisioning, deprovisioning, tenant schema upgrades and audit-verification activities (SPEC §8.1, §8.5, §12).
 
 Every activity is idempotent (safe to retry) and writes an audit event to the tenant's chain, so the audit trail
 shows every step (Phase 0 acceptance criterion).
@@ -7,7 +7,9 @@ shows every step (Phase 0 acceptance criterion).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
+import math
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -20,6 +22,7 @@ from temporalio import activity
 
 from control_api import audit
 from control_api.audit import Actor
+from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.infra import tenant_db
 from control_api.infra.keycloak import IdpAdmin
@@ -33,8 +36,10 @@ from control_api.workflows.inputs import (
     AuditVerifyResult,
     DeprovisionInput,
     FailureInput,
+    MigrationPlan,
     ProvisionInput,
     StepResult,
+    TenantToMigrate,
 )
 from dcs_cbm import CBM_VERSION
 from dcs_common import context
@@ -59,6 +64,7 @@ class ProvisioningActivities:
     idp: IdpAdmin
     publisher: Publisher
     mailer: Mailer
+    config: ConfigRegistry | None = None  # panel values; None in unit tests (defaults apply)
 
     # ----------------------------------------------------------------------------------- helpers
     def _bind(self, tenant_id: str) -> None:
@@ -179,19 +185,23 @@ class ProvisioningActivities:
         )
         return StepResult("database", inp.tenant_id)
 
-    @activity.defn(name="provision.run_tenant_migrations")
-    async def run_tenant_migrations(self, inp: ProvisionInput) -> StepResult:
-        self._bind(inp.tenant_id)
-        owner_pw = await self.role_password(inp.org_id, inp.tenant_id, "owner")
+    async def _migrate(self, org_id: str, tenant_id: str) -> None:
+        """Upgrade the tenant DB to the latest revision as its owner role, then record ``CBM_VERSION``."""
+        owner_pw = await self.role_password(org_id, tenant_id, "owner")
         await tenant_db.run_migrations(
-            self.settings.tenant_db_host, self.settings.tenant_db_port, inp.tenant_id, owner_pw
+            self.settings.tenant_db_host, self.settings.tenant_db_port, tenant_id, owner_pw
         )
         async with self.db.platform_tx() as s:
             await s.execute(
                 update(TenantDb)
-                .where(TenantDb.org_id == uuid.UUID(inp.org_id))
+                .where(TenantDb.org_id == uuid.UUID(org_id))
                 .values(cbm_version=CBM_VERSION, updated_at=datetime.now(UTC))
             )
+
+    @activity.defn(name="provision.run_tenant_migrations")
+    async def run_tenant_migrations(self, inp: ProvisionInput) -> StepResult:
+        self._bind(inp.tenant_id)
+        await self._migrate(inp.org_id, inp.tenant_id)
         await self._step(inp.org_id, inp.tenant_id, "tenant.provision.migrated", {"cbm_version": CBM_VERSION})
         return StepResult("migrations", CBM_VERSION)
 
@@ -365,6 +375,40 @@ class ProvisioningActivities:
             )
         return StepResult("finalize", "deleted")
 
+    # ------------------------------------------------------------------------ tenant schema upgrades
+    @activity.defn(name="tenant.migrations_due")
+    async def migrations_due(self) -> MigrationPlan:
+        """Every ready tenant DB whose recorded schema version is not ``CBM_VERSION``, split into two waves.
+
+        The canary wave is spread by a hash of the tenant ID, so it is not always the oldest tenants.
+        """
+        async with self.db.platform_tx() as s:
+            rows = (
+                await s.execute(
+                    select(Org.id, Org.tenant_id, TenantDb.cbm_version)
+                    .join(TenantDb, TenantDb.org_id == Org.id)
+                    .where(TenantDb.status == "ready", TenantDb.cbm_version.is_distinct_from(CBM_VERSION))
+                )
+            ).all()
+        due = sorted(
+            (TenantToMigrate(str(r.id), r.tenant_id, r.cbm_version) for r in rows),
+            key=lambda t: hashlib.sha256(t.tenant_id.encode()).digest(),
+        )
+        percent = (
+            5 if self.config is None else await self.config.get_int("chassis.tenant_migration_canary_percent")
+        )
+        size = min(len(due), max(1, math.ceil(len(due) * percent / 100)))
+        return MigrationPlan(CBM_VERSION, due[:size], due[size:])
+
+    @activity.defn(name="tenant.migrate")
+    async def migrate_tenant(self, t: TenantToMigrate) -> StepResult:
+        self._bind(t.tenant_id)
+        await self._migrate(t.org_id, t.tenant_id)
+        await self._step(
+            t.org_id, t.tenant_id, "tenant.migrated", {"from": t.from_version, "to": CBM_VERSION}
+        )
+        return StepResult("migrated", CBM_VERSION)
+
     # ------------------------------------------------------------------------------ audit verify
     @activity.defn(name="audit.verify_all")
     async def verify_all_chains(self) -> AuditVerifyResult:
@@ -407,4 +451,6 @@ class ProvisioningActivities:
             self.schedule_key_deletion,
             self.finalize_deprovision,
             self.verify_all_chains,
+            self.migrations_due,
+            self.migrate_tenant,
         ]

@@ -8,6 +8,7 @@ PROVISION_WORKFLOW = "ProvisionTenantWorkflow"
 DEPROVISION_WORKFLOW = "DeprovisionTenantWorkflow"
 AUDIT_VERIFY_WORKFLOW = "AuditVerifyWorkflow"
 AUDIT_VERIFY_SCHEDULE_ID = "audit-verify-nightly"
+TENANT_MIGRATE_WORKFLOW = "TenantMigrateWorkflow"
 
 
 @dataclass(frozen=True)
@@ -43,3 +44,25 @@ class StepResult:
 class AuditVerifyResult:
     chains: int
     failing: int
+
+
+@dataclass(frozen=True)
+class TenantToMigrate:
+    org_id: str
+    tenant_id: str
+    from_version: str | None
+
+
+@dataclass(frozen=True)
+class MigrationPlan:
+    """Tenants behind ``target``: the canary wave first, then the rest (SPEC §12 "canary-first rollout")."""
+
+    target: str
+    canary: list[TenantToMigrate]
+    rest: list[TenantToMigrate]
+
+
+@dataclass(frozen=True)
+class MigrateReport:
+    target: str
+    migrated: int

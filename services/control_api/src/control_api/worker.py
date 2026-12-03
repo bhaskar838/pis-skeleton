@@ -6,7 +6,9 @@ import asyncio
 import logging
 
 from temporalio.client import Client, Schedule, ScheduleActionStartWorkflow, ScheduleSpec
+from temporalio.common import WorkflowIDReusePolicy
 from temporalio.contrib.opentelemetry import TracingInterceptor
+from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError
 from temporalio.worker import Worker
 
@@ -21,7 +23,12 @@ from control_api.state import build_key_service
 from control_api.temporal import connect
 from control_api.workflows.activities import ProvisioningActivities
 from control_api.workflows.definitions import WORKFLOWS
-from control_api.workflows.inputs import AUDIT_VERIFY_SCHEDULE_ID, AUDIT_VERIFY_WORKFLOW
+from control_api.workflows.inputs import (
+    AUDIT_VERIFY_SCHEDULE_ID,
+    AUDIT_VERIFY_WORKFLOW,
+    TENANT_MIGRATE_WORKFLOW,
+)
+from dcs_cbm import CBM_VERSION
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
 from dcs_vault import Vault
@@ -48,6 +55,7 @@ def build_activities(settings: ControlSettings) -> ProvisioningActivities:
     )
     db = Database(settings.control_db_url.get_secret_value(), pool_size=5)
     vault = Vault(build_key_service(settings))
+    config = ConfigRegistry(db, settings, lambda: vault)
     return ProvisioningActivities(
         settings=settings,
         db=db,
@@ -57,7 +65,8 @@ def build_activities(settings: ControlSettings) -> ProvisioningActivities:
         ),
         idp=idp,
         publisher=RedisPublisher(settings.redis_url),
-        mailer=SmtpMailer(ConfigRegistry(db, settings, lambda: vault)),
+        mailer=SmtpMailer(config),
+        config=config,
     )
 
 
@@ -81,12 +90,35 @@ async def ensure_schedules(client: Client, settings: ControlSettings) -> None:
             raise
 
 
+def tenant_migrate_workflow_id(version: str = CBM_VERSION) -> str:
+    return f"wf:tenant-migrate:platform:cbm-{version}"
+
+
+async def ensure_tenant_migrations(client: Client, settings: ControlSettings) -> None:
+    """Start the rollout of the current tenant schema version once (SPEC §12).
+
+    One workflow ID per version: a completed rollout is not repeated, a failed one is started again by the next
+    worker start (after the fix is deployed). New tenants are provisioned at the current version anyway.
+    """
+    try:
+        await client.start_workflow(
+            TENANT_MIGRATE_WORKFLOW,
+            id=tenant_migrate_workflow_id(),
+            task_queue=settings.temporal_task_queue,
+            id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+        )
+        log.info("started tenant schema rollout", extra={"cbm_version": CBM_VERSION})
+    except WorkflowAlreadyStartedError:
+        pass  # running, or this version is already rolled out
+
+
 async def main() -> None:
     settings = get_settings()
     configure_logging("control-worker", settings.log_level)
     setup_telemetry(settings, "control-worker")
     client = await connect(settings)
     await ensure_schedules(client, settings)
+    await ensure_tenant_migrations(client, settings)
     acts = build_activities(settings)
     worker = Worker(
         client,

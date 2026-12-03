@@ -190,6 +190,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         min=7,
         max=30,
     ),
+    SettingDef(
+        "chassis.tenant_migration_canary_percent",
+        "chassis",
+        "Tenant schema upgrades: canary share (%)",
+        "When a new tenant schema version ships, the control worker first upgrades this share of tenant databases "
+        "(at least one). Only when every one of them succeeds does it upgrade the rest; a failure stops the "
+        "rollout and shows in Temporal (SPEC §12, TenantMigrateWorkflow).",
+        "int",
+        5,
+        min=1,
+        max=100,
+        used_from="P1",
+    ),
     # ---- Body: what customers see
     SettingDef(
         "body.product_name",

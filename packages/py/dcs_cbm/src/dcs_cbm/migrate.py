@@ -7,8 +7,10 @@ from importlib import resources
 from alembic import command
 from alembic.config import Config
 
-# "0.0" = Phase 0 schema baseline. Becomes "1.0" when the CBM v1 tables land in Phase 2.
-CBM_VERSION = "0.0"
+# The tenant schema version recorded in tenant_db.cbm_version: "0.0" = Phase 0 baseline, "0.1" = raw registry
+# (Phase 1). Becomes "1.0" when the CBM v1 tables land in Phase 2. Bump it with every tenant migration: the control
+# worker upgrades every tenant whose recorded version differs (TenantMigrateWorkflow).
+CBM_VERSION = "0.1"
 
 TENANT_SCHEMAS: tuple[str, ...] = (
     "raw_registry",

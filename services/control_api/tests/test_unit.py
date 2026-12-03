@@ -115,3 +115,31 @@ async def test_channels_and_memory_publisher() -> None:
     await pub.publish("c", {"a": 1})
     await pub.close()
     assert pub.events == [("c", {"a": 1})]
+
+
+async def test_the_worker_starts_one_tenant_schema_rollout_per_version() -> None:
+    from temporalio.common import WorkflowIDReusePolicy
+    from temporalio.exceptions import WorkflowAlreadyStartedError
+
+    from control_api.settings import ControlSettings
+    from control_api.worker import ensure_tenant_migrations, tenant_migrate_workflow_id
+    from dcs_cbm import CBM_VERSION
+
+    class Client:
+        def __init__(self, already: bool) -> None:
+            self.already, self.calls = already, []
+
+        async def start_workflow(self, workflow: str, **kwargs: object) -> None:
+            self.calls.append((workflow, kwargs))
+            if self.already:
+                raise WorkflowAlreadyStartedError(str(kwargs["id"]), workflow)
+
+    settings = ControlSettings(env="ci")
+    fresh, done = Client(False), Client(True)
+    await ensure_tenant_migrations(fresh, settings)  # type: ignore[arg-type]
+    await ensure_tenant_migrations(done, settings)  # type: ignore[arg-type]  # rolled out already: no error
+    workflow, kwargs = fresh.calls[0]
+    assert workflow == "TenantMigrateWorkflow"
+    assert kwargs["id"] == tenant_migrate_workflow_id() == f"wf:tenant-migrate:platform:cbm-{CBM_VERSION}"
+    assert kwargs["id_reuse_policy"] == WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY
+    assert kwargs["task_queue"] == settings.temporal_task_queue

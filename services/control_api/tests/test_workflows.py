@@ -18,11 +18,15 @@ from control_api.workflows.inputs import (
     AUDIT_VERIFY_WORKFLOW,
     DEPROVISION_WORKFLOW,
     PROVISION_WORKFLOW,
+    TENANT_MIGRATE_WORKFLOW,
     AuditVerifyResult,
     DeprovisionInput,
     FailureInput,
+    MigrateReport,
+    MigrationPlan,
     ProvisionInput,
     StepResult,
+    TenantToMigrate,
 )
 
 pytestmark = pytest.mark.integration
@@ -113,3 +117,63 @@ async def test_audit_verify_workflow(env: WorkflowEnvironment) -> None:
     result = await _run(env, calls, AUDIT_VERIFY_WORKFLOW, None)
     assert calls == ["audit.verify_all"]
     assert result == {"chains": 3, "failing": 0}  # untyped start by name returns the JSON payload
+
+
+# ------------------------------------------------------------------------- tenant schema rollout (P1-T11a)
+def tenants(*ids: str) -> list[TenantToMigrate]:
+    return [TenantToMigrate(f"org-{i}", i, "0.0") for i in ids]
+
+
+async def _rollout(
+    env: WorkflowEnvironment, plan: MigrationPlan, broken: set[str]
+) -> tuple[list[str], object]:
+    calls: list[str] = []
+
+    @activity.defn(name="tenant.migrations_due")
+    async def due() -> MigrationPlan:
+        calls.append("due")
+        return plan
+
+    @activity.defn(name="tenant.migrate")
+    async def migrate(t: TenantToMigrate) -> StepResult:
+        calls.append(t.tenant_id)
+        if t.tenant_id in broken:
+            raise ValueError("migration failed")  # non-retryable in RETRY: one attempt per tenant
+        return StepResult("migrated", plan.target)
+
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[due, migrate]):
+        try:
+            result: object = await env.client.execute_workflow(
+                TENANT_MIGRATE_WORKFLOW,
+                id=f"wf-{uuid.uuid4().hex}",
+                task_queue=queue,
+                result_type=MigrateReport,
+            )
+        except WorkflowFailureError as err:
+            result = err
+    return calls, result
+
+
+async def test_rollout_upgrades_the_canary_then_the_rest(env: WorkflowEnvironment) -> None:
+    calls, result = await _rollout(env, MigrationPlan("0.1", tenants("a"), tenants("b", "c")), set())
+    assert calls == ["due", "a", "b", "c"]
+    assert result == MigrateReport("0.1", 3)
+
+
+async def test_a_failing_canary_stops_the_rollout(env: WorkflowEnvironment) -> None:
+    calls, result = await _rollout(env, MigrationPlan("0.1", tenants("a", "b"), tenants("c")), {"a"})
+    assert calls == ["due", "a", "b"]  # the canary wave finishes, the rest never starts
+    assert isinstance(result, WorkflowFailureError)
+    assert "canary: 1 tenant(s) failed to migrate to 0.1 (a)" in str(result.cause)
+
+
+async def test_a_failure_in_the_rollout_wave_still_upgrades_the_others(env: WorkflowEnvironment) -> None:
+    calls, result = await _rollout(env, MigrationPlan("0.1", tenants("a"), tenants("b", "c")), {"b"})
+    assert calls == ["due", "a", "b", "c"]
+    assert isinstance(result, WorkflowFailureError) and "rollout: 1 tenant(s)" in str(result.cause)
+
+
+async def test_nothing_to_upgrade(env: WorkflowEnvironment) -> None:
+    calls, result = await _rollout(env, MigrationPlan("0.1", [], []), set())
+    assert calls == ["due"] and result == MigrateReport("0.1", 0)
