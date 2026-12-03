@@ -1,4 +1,6 @@
-"""control-worker: runs provisioning + audit workflows on task queue ``control``."""
+"""control-worker: provisioning, tenant upgrades and audit workflows on task queue ``control``; dataset
+registration (``registry.register_batch``) on queue ``registry``, because only this worker holds tenant DB
+credentials."""
 
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore, build_client
 from control_api.mailer import SmtpMailer
 from control_api.realtime import RedisPublisher
+from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
@@ -31,6 +34,7 @@ from control_api.workflows.inputs import (
 from dcs_cbm import CBM_VERSION
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
+from dcs_contracts.workflows import REGISTRY_TASK_QUEUE
 from dcs_vault import Vault
 
 log = logging.getLogger(__name__)
@@ -68,6 +72,16 @@ def build_activities(settings: ControlSettings) -> ProvisioningActivities:
         mailer=SmtpMailer(config),
         config=config,
     )
+
+
+def build_registry(settings: ControlSettings, acts: ProvisioningActivities) -> RegistryActivities:
+    s3 = build_client(
+        settings.s3_endpoint,
+        settings.s3_access_key.get_secret_value(),
+        settings.s3_secret_key.get_secret_value(),
+        settings.aws_region,
+    )
+    return RegistryActivities(settings, s3, acts.role_password, acts.publisher)
 
 
 async def ensure_schedules(client: Client, settings: ControlSettings) -> None:
@@ -127,8 +141,16 @@ async def main() -> None:
         activities=acts.all(),
         interceptors=[TracingInterceptor()],
     )
-    log.info("control-worker started", extra={"task_queue": settings.temporal_task_queue})
-    await worker.run()
+    registry = Worker(
+        client,
+        task_queue=REGISTRY_TASK_QUEUE,
+        activities=build_registry(settings, acts).all(),
+        interceptors=[TracingInterceptor()],
+    )
+    log.info(
+        "control-worker started", extra={"task_queues": [settings.temporal_task_queue, REGISTRY_TASK_QUEUE]}
+    )
+    await asyncio.gather(worker.run(), registry.run())
 
 
 def run() -> None:

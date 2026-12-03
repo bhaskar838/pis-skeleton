@@ -21,3 +21,24 @@ class IngestFileInput:
     tenant_id: str
     source_id: str
     sync_run_id: str
+
+
+# Registration of a stored Ingestion Manifest into the tenant's raw registry (P1-T11a). Every acquisition channel
+# calls it after writing its manifest; the control worker serves this queue because it holds the tenant DB
+# credentials, so the channel workers never do.
+REGISTRY_TASK_QUEUE = "registry"
+REGISTER_BATCH_ACTIVITY = "registry.register_batch"
+
+
+@dataclass(frozen=True)
+class RegisterBatchInput:
+    org_id: str
+    tenant_id: str
+    manifest_key: str  # object key of the manifest, inside the tenant's bronze/ zone
+
+
+@dataclass(frozen=True)
+class RegisterBatchResult:
+    batch_id: str
+    datasets: int
+    committed: bool  # False when an earlier attempt had already committed the batch

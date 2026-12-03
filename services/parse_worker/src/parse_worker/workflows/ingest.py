@@ -8,11 +8,13 @@ One received file, one run::
                                     └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
                                                               └─ parser → parse ─┬─ rejected → finish(quarantined)
                                                                                  └─ bronze → manifest
+                                                                                    → register (queue registry)
                                                                                     → finish(ingested)
-                                                                       [register → committed: P1-T11a]
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
-verdict, the sniffed format and the parse counts are kept in the run's stats.
+verdict, the sniffed format and the parse counts are kept in the run's stats. ``registry.register_batch`` runs on the
+control worker (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
+``ingestion.batch.committed``.
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -30,7 +32,15 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
-    from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+    from dcs_contracts.workflows import (
+        INGEST_FILE_WORKFLOW,
+        INGEST_TASK_QUEUE,
+        REGISTER_BATCH_ACTIVITY,
+        REGISTRY_TASK_QUEUE,
+        IngestFileInput,
+        RegisterBatchInput,
+        RegisterBatchResult,
+    )
     from parse_worker.contracts import (
         INGEST_SWEEP_WORKFLOW,
         INTERNAL_ERROR,
@@ -170,7 +180,16 @@ class IngestFileWorkflow:
                 **_opts(5),
             )
             stats["manifest"] = {"key": manifest.manifest_key, "streams": manifest.streams}
-            # The raw_registry rows (P1-T11a) slot in here.
+
+            self.step = "register"
+            registered: RegisterBatchResult = await workflow.execute_activity(
+                REGISTER_BATCH_ACTIVITY,
+                RegisterBatchInput(inp.org_id, inp.tenant_id, manifest.manifest_key),
+                task_queue=REGISTRY_TASK_QUEUE,
+                result_type=RegisterBatchResult,
+                **_opts(10),
+            )
+            stats["register"] = {"batch_id": registered.batch_id, "datasets": registered.datasets}
             return await self._finish(inp, "ingested", stats=stats)
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)

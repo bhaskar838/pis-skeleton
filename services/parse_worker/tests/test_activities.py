@@ -1,6 +1,6 @@
 """Ingest activities against real Postgres + S3 (+ clamd): landing (P1-T1c), pipeline steps (P1-T2a), scan and
 sniff (P1-T2b), the Object Lock on landing copies (P1-T2c), parse through the sandbox into Bronze (P1-T3b),
-the Ingestion Manifest (P1-T10)."""
+the Ingestion Manifest (P1-T10), registration in the tenant DB (P1-T11a)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
@@ -24,9 +25,16 @@ from temporalio.exceptions import ApplicationError
 from control_api.audit import Actor
 from control_api.models import AuditEvent, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
+from control_api.registry import RegistryActivities
 from control_api.testing import TUS_HOOK_SECRET
 from dcs_contracts.manifest import validate_manifest
-from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+from dcs_contracts.workflows import (
+    INGEST_FILE_WORKFLOW,
+    INGEST_TASK_QUEUE,
+    IngestFileInput,
+    RegisterBatchInput,
+    RegisterBatchResult,
+)
 from parse_sandbox.server import SandboxServer
 from parse_sandbox.settings import SandboxSettings
 from parse_sandbox.testing import serving
@@ -851,3 +859,58 @@ async def test_a_report_that_does_not_fit_the_batch_is_refused(
             await writer.manifest(ManifestInput(second, key, "wf:test"))
         assert err.value.type == MANIFEST_INVALID and err.value.non_retryable
     assert [k for k, _ in bronze_versions(s3_client, second) if "_manifests" in k] == []
+
+
+# ------------------------------------------------------------------------------------- register (P1-T11a)
+async def test_a_parsed_file_is_registered_in_the_tenant_db(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    sandbox: SandboxServer,
+) -> None:
+    """The thin slice end to end: landing, sandbox parse, Bronze, manifest, raw registry."""
+    f = await landed(control, s3_client, acts, org, b"alpha" + NL + b"beta" + NL)
+    up = f.upload
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        parsed = await parse.parse(ParseInput(f, "lines", TEXT))
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, parsed.report_key or "", "wf:test"))
+
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 1, True)
+
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        batch = uuid.UUID(up.sync_run_id)
+        row = await conn.fetchrow("SELECT * FROM raw_registry.raw_dataset WHERE batch_id = $1", batch)
+        status = await conn.fetchval("SELECT status FROM raw_registry.ingestion_batch WHERE id = $1", batch)
+    finally:
+        await conn.close()
+    assert status == "committed"
+    assert (row["stream"], row["name"], row["row_count"], row["source_id"]) == (
+        "t001_lines",
+        "lines",
+        2,
+        up.source_id,
+    )
+    assert json.loads(row["source_locator"]) == {"file": "members.csv"}
+    assert json.loads(row["schema_snapshot"]) == {
+        "bronze_version": "1",
+        "parser": "lines/1",
+        "columns": [{"name": "line", "original": "line", "type": "string"}],
+    }

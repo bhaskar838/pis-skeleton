@@ -14,7 +14,14 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+from dcs_contracts.workflows import (
+    INGEST_FILE_WORKFLOW,
+    INGEST_TASK_QUEUE,
+    REGISTRY_TASK_QUEUE,
+    IngestFileInput,
+    RegisterBatchInput,
+    RegisterBatchResult,
+)
 from parse_worker.contracts import (
     INGEST_SWEEP_WORKFLOW,
     SANDBOX_NOT_ISOLATED,
@@ -64,6 +71,7 @@ class Stubs:
         self.parsed: list[ParseInput] = []
         self.manifests: list[ManifestInput] = []
         self.manifest_error: Exception | None = None
+        self.registered: list[RegisterBatchInput] = []
         self.land_error: Exception | None = None
         self.scan_errors: list[Exception] = []
         self.scanned: list[LandedFile] = []
@@ -139,6 +147,17 @@ class Stubs:
 
         return [begin, land, scan, sniff, route, parse, manifest, finish, sweep, stuck]
 
+    def registry(self) -> list[Any]:
+        """The control worker's side: served on its own task queue."""
+
+        @activity.defn(name="registry.register_batch")
+        async def register(req: RegisterBatchInput) -> RegisterBatchResult:
+            self.calls.append("register")
+            self.registered.append(req)
+            return RegisterBatchResult("batch-1", 2, True)
+
+        return [register]
+
 
 @pytest.fixture(scope="module")
 async def env() -> AsyncIterator[WorkflowEnvironment]:
@@ -148,8 +167,9 @@ async def env() -> AsyncIterator[WorkflowEnvironment]:
 
 
 async def run_ingest(env: WorkflowEnvironment, stubs: Stubs, inp: IngestFileInput) -> IngestOutcome:
-    async with Worker(
-        env.client, task_queue=INGEST_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()
+    async with (
+        Worker(env.client, task_queue=INGEST_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()),
+        Worker(env.client, task_queue=REGISTRY_TASK_QUEUE, activities=stubs.registry()),
     ):
         result: IngestOutcome = await env.client.execute_workflow(
             INGEST_FILE_WORKFLOW,
@@ -211,13 +231,25 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
     inp = upload_input()
     result = await run_ingest(env, stubs, inp)
     assert result == IngestOutcome("ingested", None)
-    assert stubs.calls == ["begin", "land", "scan", "sniff", "route", "parse", "manifest", "finish:ingested"]
+    assert stubs.calls == [
+        "begin",
+        "land",
+        "scan",
+        "sniff",
+        "route",
+        "parse",
+        "manifest",
+        "register",
+        "finish:ingested",
+    ]
     landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
     assert stubs.parsed == [ParseInput(landed, "delimited", stubs.sniff_result)]
     wf_id = f"wf:ingest:{inp.tenant_id}:{inp.upload_id}"
     assert stubs.manifests == [ManifestInput(landed, "tenants/t/bronze/r.json", wf_id)]
     manifest = {"key": "tenants/t/bronze/s/_manifests/batch=b.json", "streams": 2}
     assert stubs.finished[0].stats["manifest"] == manifest
+    assert stubs.registered == [RegisterBatchInput(inp.org_id, inp.tenant_id, manifest["key"])]
+    assert stubs.finished[0].stats["register"] == {"batch_id": "batch-1", "datasets": 2}
     # Counts only: table names and headers stay in the parse report, out of Temporal's history.
     assert stubs.finished[0].stats["parse"] == {
         "parser": "delimited",
