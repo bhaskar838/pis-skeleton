@@ -14,6 +14,8 @@ INGEST_SWEEP_WORKFLOW = "IngestSweepWorkflow"
 INGEST_SWEEP_SCHEDULE_ID = "ingest-sweep"
 # Raised (non-retryable) when a stream exceeds clamd's StreamMaxLength: the segment setting and clamd disagree.
 SCAN_LIMIT_ERROR = "ScanLimitError"
+# Raised (non-retryable) when the parse sandbox's self-check says it is not isolated (ADR-0013: fail closed).
+SANDBOX_NOT_ISOLATED = "SandboxNotIsolated"
 
 LandingOutcome = Literal["landed", "duplicate", "failed"]
 FinalOutcome = Literal["ingested", "quarantined", "failed", "duplicate", "skipped"]
@@ -25,6 +27,8 @@ ENCRYPTED_FILE = "ENCRYPTED_FILE"
 CORRUPT_FILE = "CORRUPT_FILE"
 EMPTY_FILE = "EMPTY_FILE"
 INTERNAL_ERROR = "INTERNAL_ERROR"
+NO_TABLES_FOUND = "NO_TABLES_FOUND"  # the parser read the file and found nothing to extract
+# The sandbox adds PARSE_FAILED / PARSE_TIMEOUT (sandbox_protocol); parsers add their own (e.g. CORRUPT_FILE).
 
 ScanVerdict = Literal["clean", "infected"]
 
@@ -74,6 +78,29 @@ class SniffResult:
 class RouteInput:
     upload: IngestFileInput
     sniff: SniffResult
+
+
+@dataclass(frozen=True)
+class ParseInput:
+    landed: LandedFile
+    parser: str
+    sniff: SniffResult
+
+
+@dataclass(frozen=True)
+class ParseOutcome:
+    """Counts only: table names, headers and locators come from the file and stay in the parse report (S3).
+
+    ``ok=False`` means quarantine with ``reason``; ``detail`` is the sandbox's data-free explanation.
+    """
+
+    ok: bool
+    reason: str | None = None
+    detail: str = ""
+    datasets: int = 0
+    rows: int = 0
+    parts: int = 0
+    report_key: str | None = None
 
 
 @dataclass(frozen=True)

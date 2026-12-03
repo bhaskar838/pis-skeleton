@@ -1,17 +1,20 @@
 """Ingest activities against real Postgres + S3 (+ clamd): landing (P1-T1c), pipeline steps (P1-T2a), scan and
-sniff (P1-T2b), the Object Lock on landing copies (P1-T2c)."""
+sniff (P1-T2b), the Object Lock on landing copies (P1-T2c), parse through the sandbox into Bronze (P1-T3b)."""
 
 from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
+import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
 from sqlalchemy import select, update
@@ -22,10 +25,29 @@ from control_api.models import AuditEvent, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.testing import TUS_HOOK_SECRET
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
-from parse_worker.contracts import FinishInput, IngestOutcome, LandedFile, RouteInput, RouteResult, ScanResult
+from parse_sandbox.server import SandboxServer
+from parse_sandbox.settings import SandboxSettings
+from parse_sandbox.testing import serving
+from parse_worker.bronze_store import SHA_KEY, report_key
+from parse_worker.contracts import (
+    NO_TABLES_FOUND,
+    SANDBOX_NOT_ISOLATED,
+    FinishInput,
+    IngestOutcome,
+    LandedFile,
+    ParseInput,
+    ParseOutcome,
+    RouteInput,
+    RouteResult,
+    ScanResult,
+    SniffResult,
+)
+from parse_worker.formats.bronze import dataset_from_dict
 from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities, landing_key
+from parse_worker.parsing import ParseActivities
 from parse_worker.pipeline import PipelineActivities
+from parse_worker.sandbox_client import SandboxClient
 from parse_worker.scan import Clamd, segments
 from parse_worker.testing import eicar
 
@@ -575,3 +597,164 @@ async def test_stuck_uploads_are_found_for_restart(
     item = found[stuck.upload_id]
     assert item.upload == stuck
     assert item.workflow_id == f"wf:ingest:{stuck.tenant_id}:{stuck.upload_id}"
+
+
+# --------------------------------------------------------------------------------------- parse (P1-T3b)
+TEXT = SniffResult("text", "text/plain", ".txt")
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> SandboxServer:
+    """The real server and job processes, in-process on loopback TCP (isolation itself: parse_sandbox tests)."""
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    return SandboxServer(
+        SandboxSettings(scratch=str(scratch), registry="parse_sandbox.testing:registry", job_timeout_s=60)
+    )
+
+
+async def landed(
+    control: Any, s3: Any, acts: IngestActivities, org: dict[str, Any], data: bytes
+) -> LandedFile:
+    inp, _ = await receive(control, s3, org, data)
+    await acts.begin(inp)
+    result = await acts.land(inp)
+    assert result.landing_key is not None and result.size is not None
+    return LandedFile(inp, result.landing_key, result.size)
+
+
+def bronze_versions(s3: Any, f: LandedFile) -> list[tuple[str, str]]:
+    prefix = f"tenants/{f.upload.tenant_id}/bronze/{f.upload.source_id}/"
+    page = s3.list_object_versions(Bucket=BUCKET, Prefix=prefix)
+    return sorted((v["Key"][len(prefix) :], v["VersionId"]) for v in page.get("Versions", []))
+
+
+async def test_a_file_is_parsed_in_the_sandbox_into_locked_bronze(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    panel: Any,
+    events: MemoryPublisher,
+    sandbox: SandboxServer,
+) -> None:
+    await panel.set("wheels.raw_lock_days", 2)
+    f = await landed(control, s3_client, acts, org, "alpha\nbeta\nगामा\n".encode())
+    up = f.upload
+    settings = control.settings.model_copy(update={"object_lock_mode": "compliance"})
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            events,
+            client,
+            require_isolation=False,
+        )
+        started = datetime.now(UTC)
+        out = await parse.parse(ParseInput(f, "lines", TEXT))
+        stored = bronze_versions(s3_client, f)
+        again = await parse.parse(ParseInput(f, "lines", TEXT))  # an activity retry
+
+    rkey = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert out == ParseOutcome(True, datasets=1, rows=3, parts=1, report_key=rkey)
+    assert again == out
+    batch = f"batch={up.sync_run_id}"
+    assert [k for k, _ in stored] == [f"_reports/{batch}.json", f"t001_lines/{batch}/part-00000.parquet"]
+    assert bronze_versions(s3_client, f) == stored  # the retry wrote no new (locked) versions
+
+    part_key = f"tenants/{up.tenant_id}/bronze/{up.source_id}/t001_lines/{batch}/part-00000.parquet"
+    head = s3_client.head_object(Bucket=BUCKET, Key=part_key)
+    assert head["ObjectLockMode"] == "COMPLIANCE"
+    assert started + timedelta(days=2, seconds=-5) <= head["ObjectLockRetainUntilDate"]
+    assert head["Metadata"]["dcs-tenant"] == up.tenant_id and head["Metadata"]["dcs-upload"] == up.upload_id
+    body = s3_client.get_object(Bucket=BUCKET, Key=part_key)["Body"].read()
+    assert head["Metadata"][SHA_KEY] == hashlib.sha256(body).hexdigest()
+    assert pq.read_table(io.BytesIO(body)).column("line").to_pylist() == ["alpha", "beta", "गामा"]
+    with pytest.raises(ClientError):
+        s3_client.delete_object(Bucket=BUCKET, Key=part_key, VersionId=head["VersionId"])
+
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=rkey)["Body"].read())
+    assert s3_client.head_object(Bucket=BUCKET, Key=rkey)["ObjectLockMode"] == "COMPLIANCE"
+    assert (report["report_version"], report["batch_id"], report["upload_id"], report["parser"]) == (
+        "1",
+        up.sync_run_id,
+        up.upload_id,
+        "lines",
+    )
+    (item,) = report["datasets"]
+    assert (
+        item["bronze_uri"]
+        == f"s3://{BUCKET}/tenants/{up.tenant_id}/bronze/{up.source_id}/t001_lines/{batch}/"
+    )
+    ds = dataset_from_dict(item["description"])  # the manifest writer (P1-T10) reads it back like this
+    assert (ds.name, ds.columns, ds.row_count, ds.parser) == ("lines", ["line"], 3, "lines/1")
+
+    assert ("parse", "ingesting", None) in statuses(events, up.upload_id)
+    assert sandbox.jobs_started == 2
+    assert list(Path(sandbox.scratch).iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("parser", "reason", "detail"),
+    [
+        ("fail", "CORRUPT_FILE", "broken at record 3"),
+        ("buggy", "PARSE_FAILED", "ValueError"),  # the exception's message quotes the file: never sent
+        ("nothing", NO_TABLES_FOUND, ""),
+    ],
+)
+async def test_a_file_the_parser_rejects_leaves_nothing_in_bronze(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    sandbox: SandboxServer,
+    parser: str,
+    reason: str,
+    detail: str,
+) -> None:
+    f = await landed(control, s3_client, acts, org, b"one\ntwo\n")
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        out = await parse.parse(ParseInput(f, parser, TEXT))
+    assert out == ParseOutcome(False, reason, detail)
+    assert bronze_versions(s3_client, f) == []
+
+
+async def test_a_sandbox_that_is_not_isolated_gets_no_file(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], sandbox: SandboxServer
+) -> None:
+    # In-process on a developer machine or CI runner the self-check finds a network and a writable root.
+    f = await landed(control, s3_client, acts, org, b"one\n")
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings, control.state.db, s3_client, control.state.config, client=client
+        )
+        with pytest.raises(ApplicationError) as err:
+            await parse.parse(ParseInput(f, "lines", TEXT))
+    assert err.value.type == SANDBOX_NOT_ISOLATED and err.value.non_retryable
+    assert sandbox.jobs_started == 0
+    assert bronze_versions(s3_client, f) == []
+
+
+async def test_an_unreachable_sandbox_is_retried(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    async def refuse() -> Any:
+        raise ConnectionRefusedError
+
+    f = await landed(control, s3_client, acts, org, b"one\n")
+    parse = ParseActivities(
+        control.settings, control.state.db, s3_client, control.state.config, client=SandboxClient(refuse)
+    )
+    with pytest.raises(ApplicationError) as err:
+        await parse.parse(ParseInput(f, "lines", TEXT))
+    assert err.value.type == "SandboxUnavailable" and not err.value.non_retryable

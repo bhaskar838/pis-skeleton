@@ -1,12 +1,16 @@
 """Parsers for the sandbox's own tests (``DCS_SANDBOX_REGISTRY=parse_sandbox.testing:registry``; never set in a
-deployment). They misbehave on purpose: crash, hang, leak, hog memory, and report what the job process can reach."""
+deployment). They misbehave on purpose: crash, hang, leak, hog memory, and report what the job process can reach.
+
+``serving`` runs a sandbox handler on loopback TCP for tests on any machine (the deployment uses a Unix socket)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from parse_sandbox import selfcheck
@@ -20,6 +24,8 @@ from parse_worker.formats import (
     record_batches,
     row_locator,
 )
+from parse_worker.sandbox_client import SandboxClient
+from parse_worker.sandbox_protocol import CHUNK
 
 
 class _TestParser:
@@ -69,6 +75,15 @@ class FailParser(_TestParser):
         raise ParseError("CORRUPT_FILE", "broken at record 3")
 
 
+class NothingParser(_TestParser):
+    """Reads the file and finds no table in it."""
+
+    name = "nothing"
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        yield from ()
+
+
 class CrashParser(_TestParser):
     name = "crash"
 
@@ -105,5 +120,32 @@ class HogParser(_TestParser):
 
 def registry() -> Registry:
     return Registry(
-        [LinesParser(), ProbeParser(), FailParser(), CrashParser(), SlowParser(), BuggyParser(), HogParser()]
+        [
+            LinesParser(),
+            ProbeParser(),
+            FailParser(),
+            NothingParser(),
+            CrashParser(),
+            SlowParser(),
+            BuggyParser(),
+            HogParser(),
+        ]
     )
+
+
+Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
+
+
+@asynccontextmanager
+async def serving(handler: Handler, *, job_timeout: float = 60) -> AsyncIterator[SandboxClient]:
+    listener = await asyncio.start_server(handler, "127.0.0.1", 0, limit=CHUNK)
+    port = listener.sockets[0].getsockname()[1]
+
+    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        return await asyncio.open_connection("127.0.0.1", port, limit=CHUNK)
+
+    try:
+        yield SandboxClient(connect, timeout=job_timeout)
+    finally:
+        listener.close()
+        await listener.wait_closed()

@@ -17,11 +17,14 @@ from temporalio.worker import Worker
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
 from parse_worker.contracts import (
     INGEST_SWEEP_WORKFLOW,
+    SANDBOX_NOT_ISOLATED,
     SCAN_LIMIT_ERROR,
     FinishInput,
     IngestOutcome,
     LandedFile,
     LandingResult,
+    ParseInput,
+    ParseOutcome,
     RouteInput,
     RouteResult,
     ScanResult,
@@ -52,6 +55,11 @@ class Stubs:
         self.scan_result = ScanResult("clean", None, "ClamAV test", 1, [])
         self.sniff_result = SniffResult("text", "text/plain", ".csv")
         self.route_result = RouteResult(None, "UNSUPPORTED_FORMAT")
+        self.parse_result = ParseOutcome(
+            True, datasets=2, rows=12, parts=2, report_key="tenants/t/bronze/r.json"
+        )
+        self.parse_errors: list[Exception] = []
+        self.parsed: list[ParseInput] = []
         self.land_error: Exception | None = None
         self.scan_errors: list[Exception] = []
         self.scanned: list[LandedFile] = []
@@ -93,6 +101,14 @@ class Stubs:
             self.routed.append(req)
             return self.route_result
 
+        @activity.defn(name="ingest.parse")
+        async def parse(req: ParseInput) -> ParseOutcome:
+            self.calls.append("parse")
+            self.parsed.append(req)
+            if self.parse_errors:
+                raise self.parse_errors.pop(0)
+            return self.parse_result
+
         @activity.defn(name="ingest.finish")
         async def finish(fin: FinishInput) -> IngestOutcome:
             self.calls.append(f"finish:{fin.outcome}")
@@ -109,7 +125,7 @@ class Stubs:
             self.calls.append("stuck")
             return self.stuck
 
-        return [begin, land, scan, sniff, route, finish, sweep, stuck]
+        return [begin, land, scan, sniff, route, parse, finish, sweep, stuck]
 
 
 @pytest.fixture(scope="module")
@@ -175,6 +191,57 @@ async def test_route_reason_is_kept_with_the_stats(env: WorkflowEnvironment) -> 
     result = await run_ingest(env, stubs, upload_input())
     assert result == IngestOutcome("quarantined", "ENCRYPTED_FILE")
     assert stubs.finished[0].stats["sniff"]["flags"] == ["encrypted"]
+
+
+async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    inp = upload_input()
+    result = await run_ingest(env, stubs, inp)
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls == ["begin", "land", "scan", "sniff", "route", "parse", "finish:ingested"]
+    assert stubs.parsed == [
+        ParseInput(LandedFile(inp, "tenants/t/landing/s/u", 3), "delimited", stubs.sniff_result)
+    ]
+    # Counts only: table names and headers stay in the parse report, out of Temporal's history.
+    assert stubs.finished[0].stats["parse"] == {
+        "parser": "delimited",
+        "datasets": 2,
+        "rows": 12,
+        "parts": 2,
+        "detail": "",
+    }
+
+
+async def test_a_file_the_parser_rejects_is_quarantined_with_its_reason(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    stubs.parse_result = ParseOutcome(False, "PARSE_FAILED", "memory limit reached")
+    result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("quarantined", "PARSE_FAILED")
+    assert stubs.calls[-2:] == ["parse", "finish:quarantined"]
+    assert stubs.finished[0].stats["parse"]["detail"] == "memory limit reached"
+
+
+async def test_sandbox_outages_are_retried(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    stubs.parse_errors = [ApplicationError("sandbox down", type="SandboxUnavailable") for _ in range(2)]
+    result = await run_ingest(env, stubs, upload_input())
+    assert result.outcome == "ingested"
+    assert stubs.calls.count("parse") == 3
+
+
+async def test_a_sandbox_that_is_not_isolated_fails_the_run_at_once(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    # Retryable as raised: the workflow's retry policy is what stops it.
+    stubs.parse_errors = [ApplicationError("not isolated", type=SANDBOX_NOT_ISOLATED) for _ in range(3)]
+    with pytest.raises(WorkflowFailureError):
+        await run_ingest(env, stubs, upload_input())
+    assert stubs.calls[-2:] == ["parse", "finish:failed"]
+    assert stubs.calls.count("parse") == 1
+    assert stubs.finished[0].reason == "INTERNAL_ERROR"
 
 
 async def test_scanner_outages_are_waited_out(env: WorkflowEnvironment) -> None:

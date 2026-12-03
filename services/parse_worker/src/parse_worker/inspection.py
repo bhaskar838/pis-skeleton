@@ -40,7 +40,7 @@ KEEPALIVE_S = 30.0  # heartbeat while clamd works on a segment and nothing else 
 
 
 @contextlib.asynccontextmanager
-async def _keepalive() -> AsyncIterator[None]:
+async def keepalive() -> AsyncIterator[None]:
     """Heartbeat while the activity runs; clamd's own timeouts bound how long a hung scan can last."""
 
     async def beat() -> None:
@@ -111,7 +111,7 @@ class InspectActivities:
         parts = segments(f.size, self._segment)
         limits: list[str] = []
         try:
-            async with _keepalive():
+            async with keepalive():
                 engine = await self._clamd.version()
                 for start, end in parts:
                     reply = await self._clamd.scan(self._chunks(f.landing_key, start, end))

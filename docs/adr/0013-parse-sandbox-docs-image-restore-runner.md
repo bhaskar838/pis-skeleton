@@ -39,7 +39,12 @@ parse-worker needs the opposite: S3, the Control DB, Temporal and Redis. The two
   capped at 8 times the input with a 256 MiB floor. Every part is hashed again before upload (`bronze_store`).
 - **Fail closed.** parse-worker asks the sandbox for its self-check (`selfcheck.facts`) and refuses one that is not
   isolated. Isolated means: non-root, `CapEff` 0, `NoNewPrivs`, loopback only, no outbound connection, no DNS and a
-  read-only root.
+  read-only root. It asks before every job, because a sandbox can be redeployed between two files; a sandbox that
+  is not isolated fails the run without retries (`SandboxNotIsolated`).
+- **What comes out of the file stays out of Temporal.** `ingest.parse` uploads the parts to the tenant's Bronze
+  zone with the same SSE-KMS key and Object Lock retention as the landing copy. It then writes a parse report
+  (`bronze/<source>/_reports/batch=<id>.json`) with every dataset's description. Table names, column headers and
+  locators come from the file, so the workflow gets counts only, like file names, which never enter its history.
 - **Verified by test** (`services/parse_sandbox/tests/test_isolation.py`). It starts the real image with these flags
   and checks the self-check. It then sends real jobs through the Unix socket from inside the container. A probe
   parser reports what the *job process* can reach, including its address-space limit. Other test parsers hog

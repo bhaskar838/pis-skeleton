@@ -6,11 +6,12 @@ One received file, one run::
                   ├─ failed (size, missing object) ──────────────────────────→ finish(failed)
                   └─ landed → scan ─┬─ infected ─────────────────────────────→ finish(quarantined, MALWARE_DETECTED)
                                     └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
-                                                              └─ parser ─────→ [parse → bronze → manifest →
-                                                                                register → committed: P1-T3b+]
+                                                              └─ parser → parse ─┬─ rejected → finish(quarantined)
+                                                                                 └─ bronze ──→ finish(ingested)
+                                                                [manifest → register → committed: P1-T10/T11a]
 
-Nothing reads a file's content before ``scan`` has passed it. The scan verdict and the sniffed format are kept in
-the run's stats.
+Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
+verdict, the sniffed format and the parse counts are kept in the run's stats.
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -33,12 +34,15 @@ with workflow.unsafe.imports_passed_through():
         INGEST_SWEEP_WORKFLOW,
         INTERNAL_ERROR,
         MALWARE_DETECTED,
+        SANDBOX_NOT_ISOLATED,
         SCAN_LIMIT_ERROR,
         FinalOutcome,
         FinishInput,
         IngestOutcome,
         LandedFile,
         LandingResult,
+        ParseInput,
+        ParseOutcome,
         RouteInput,
         RouteResult,
         ScanResult,
@@ -61,6 +65,14 @@ SCAN_RETRY = RetryPolicy(
     maximum_interval=timedelta(minutes=2),
     maximum_attempts=20,
     non_retryable_error_types=[SCAN_LIMIT_ERROR],
+)
+# A sandbox restart takes seconds; a sandbox that is not isolated is never retried (ADR-0013: fail closed).
+PARSE_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=8,
+    non_retryable_error_types=[SANDBOX_NOT_ISOLATED],
 )
 
 
@@ -126,9 +138,28 @@ class IngestFileWorkflow:
             )
             if route.parser is None:
                 return await self._finish(inp, "quarantined", route.reason, stats)
-            # The parse step runs in the sandbox (P1-T3b). No parser is registered before P1-T4a, so a routed
-            # file cannot occur yet.
-            return await self._finish(inp, "quarantined", route.reason or "PARSER_NOT_AVAILABLE", stats)
+
+            self.step = "parse"
+            # Streams the file into the sandbox and the Parquet parts back, then uploads them; heartbeats throughout.
+            parsed: ParseOutcome = await workflow.execute_activity(
+                "ingest.parse",
+                ParseInput(landed_file, route.parser, sniffed),
+                result_type=ParseOutcome,
+                start_to_close_timeout=timedelta(minutes=240),
+                heartbeat_timeout=timedelta(minutes=2),
+                retry_policy=PARSE_RETRY,
+            )
+            stats["parse"] = {
+                "parser": route.parser,
+                "datasets": parsed.datasets,
+                "rows": parsed.rows,
+                "parts": parsed.parts,
+                "detail": parsed.detail,
+            }
+            if not parsed.ok:
+                return await self._finish(inp, "quarantined", parsed.reason, stats)
+            # The manifest (P1-T10) and the raw_registry rows (P1-T11a) slot in here.
+            return await self._finish(inp, "ingested", stats=stats)
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)
             raise

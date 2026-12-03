@@ -7,13 +7,18 @@ before anything is uploaded: dataset and part names must match the writer's patt
 every part is hashed again and must match. Parts are written with the caller's extra arguments: SSE-KMS with the
 tenant key and, in compliance mode, the Object Lock retention from ``objectstore.lock_args``. A part that is already
 stored with the same SHA-256 (an activity retry) is not written again, so a retry adds no locked versions.
+
+The parse report (``bronze/<source>/_reports/batch=<id>.json``) records what one parse produced: every dataset's
+description and Bronze URI. Table names, column headers and locators come from the file, so they travel through
+this report and never through Temporal's history; the manifest writer (P1-T10) reads it.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +31,7 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 SHA_KEY = "dcs-sha256"
+REPORT_VERSION = "1"
 
 
 class BronzeOutputError(Exception):
@@ -43,6 +49,11 @@ def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -
     if not DATASET_RE.match(dataset):
         raise BronzeOutputError("invalid dataset name")
     return f"{tenant_prefix(tenant_id)}bronze/{source_id}/{dataset}/batch={batch_id}/"
+
+
+def report_key(tenant_id: str, source_id: str, batch_id: str) -> str:
+    """``_reports`` cannot collide with a dataset directory (those match ``DATASET_RE``)."""
+    return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_reports/batch={batch_id}.json"
 
 
 def _sha256(path: Path) -> str:
@@ -97,3 +108,28 @@ def upload_bronze(
             uploaded += 1
         stored.append(StoredDataset(ds, f"s3://{bucket}/{prefix}", uploaded))
     return stored
+
+
+def parse_report(batch_id: str, upload_id: str, parser: str, stored: list[StoredDataset]) -> bytes:
+    """The same parse always gives the same bytes (sorted keys), so a retry finds the report already stored."""
+    doc = {
+        "report_version": REPORT_VERSION,
+        "batch_id": batch_id,
+        "upload_id": upload_id,
+        "parser": parser,
+        "datasets": [{"bronze_uri": item.bronze_uri, "description": asdict(item.dataset)} for item in stored],
+    }
+    return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+
+
+def put_once(
+    s3: S3Client, bucket: str, key: str, data: bytes, extra: Mapping[str, Any] | None = None
+) -> bool:
+    """Write a small object unless the same bytes are already stored there. Returns whether it wrote."""
+    sha = hashlib.sha256(data).hexdigest()
+    if _stored_sha(s3, bucket, key) == sha:
+        return False
+    args: dict[str, Any] = dict(extra or {})
+    args["Metadata"] = {**args.get("Metadata", {}), SHA_KEY: sha}
+    s3.put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/json", **args)
+    return True

@@ -69,6 +69,11 @@ class ControlSettings(DcsSettings):
     # --- ingest worker sizing (each running scan spools up to one segment on the clamd host)
     ingest_max_concurrent_activities: int = Field(default=8, ge=1, le=100)
 
+    # --- parse sandbox (ADR-0013): parse-worker's end of the Unix socket. The client's timeout covers streaming
+    # the file in, the job (the sandbox's own DCS_SANDBOX_JOB_TIMEOUT_S, 3600 s in compose) and the parts back.
+    parse_sandbox_socket: str = "/run/dcs-parse/sandbox.sock"
+    parse_timeout_s: int = Field(default=4200, ge=60, le=8 * 3600)
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

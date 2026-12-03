@@ -9,8 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import struct
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +18,11 @@ import pytest
 
 from parse_sandbox.server import SandboxServer, _verify
 from parse_sandbox.settings import SandboxSettings
+from parse_sandbox.testing import Handler, serving
 from parse_worker.contracts import SniffResult
 from parse_worker.formats.base import ROW_NUMBER, SOURCE_LOCATOR
 from parse_worker.sandbox_client import SandboxClient, SandboxError
-from parse_worker.sandbox_protocol import CHUNK, MAX_FRAME, read_frame, write_frame
+from parse_worker.sandbox_protocol import MAX_FRAME, read_frame, write_frame
 
 TEXT = SniffResult("text", "text/plain", ".txt")
 
@@ -30,24 +30,6 @@ TEXT = SniffResult("text", "text/plain", ".txt")
 async def chunks(data: bytes, step: int = 4) -> AsyncIterator[bytes]:
     for i in range(0, len(data), step):
         yield data[i : i + step]
-
-
-Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
-
-
-@asynccontextmanager
-async def serving(handler: Handler) -> AsyncIterator[SandboxClient]:
-    listener = await asyncio.start_server(handler, "127.0.0.1", 0, limit=CHUNK)
-    port = listener.sockets[0].getsockname()[1]
-
-    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        return await asyncio.open_connection("127.0.0.1", port, limit=CHUNK)
-
-    try:
-        yield SandboxClient(connect, timeout=60)
-    finally:
-        listener.close()
-        await listener.wait_closed()
 
 
 def make_server(tmp_path: Path, **overrides: Any) -> SandboxServer:

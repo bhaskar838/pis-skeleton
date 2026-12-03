@@ -46,6 +46,7 @@ def test_worker_registers_every_ingest_activity_and_workflow() -> None:
         "ingest.begin",
         "ingest.finish",
         "ingest.land",
+        "ingest.parse",
         "ingest.route",
         "ingest.scan",
         "ingest.sniff",

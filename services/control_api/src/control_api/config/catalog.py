@@ -455,4 +455,7 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Virus scan segment (MiB)", "clamav_segment_mb", True),
     DeploymentValue("Virus scan reply timeout (s)", "clamav_timeout_s", True),
     DeploymentValue("Ingest worker concurrent activities", "ingest_max_concurrent_activities", True),
+    # The sandbox's limits size its container (ADR-0013 §1), so parse-worker's side changes with it.
+    DeploymentValue("Parse sandbox socket", "parse_sandbox_socket", True),
+    DeploymentValue("Parse job timeout (s)", "parse_timeout_s", True),
 )

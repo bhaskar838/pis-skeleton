@@ -80,7 +80,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Export OpenAPI specs and regenerate the TypeScript client
