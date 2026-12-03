@@ -266,7 +266,9 @@ services:
   parse-worker:
     <<: *python-service
     command: ["python", "-m", "parse_worker.worker"]
-    volumes: []
+    volumes:
+      - parse-sock:/run/dcs-parse
+    group_add: ["10001"]  # the sandbox socket's group (mode 0660)
     environment:
       DCS_ENV: ${DCS_ENV:-local}
       DCS_LOG_LEVEL: INFO
@@ -290,6 +292,37 @@ services:
       redis: {condition: service_healthy}
       # Started, not healthy: clamd loads its database for a minute or two and the scan step retries meanwhile.
       clamav: {condition: service_started}
+      parse-sandbox: {condition: service_started}
+
+  # Format parsers on received files (plan D2, ADR-0013): no network at all, uid 10001, read-only root, no
+  # capabilities, no privilege gain, memory/PID/CPU caps. It holds no credentials and reaches nothing but its two
+  # volumes; parse-worker hands it one file per connection over the Unix socket in parse-sock.
+  parse-sandbox:
+    <<: *python-service
+    command: ["python", "-m", "parse_sandbox"]
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    pids_limit: 256
+    cpus: 2
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - parse-sock:/run/dcs-parse
+      - parse-scratch:/scratch
+    environment:
+      DCS_LOG_LEVEL: INFO
+      DCS_SANDBOX_MAX_JOBS: "2"
+      DCS_SANDBOX_JOB_MEMORY_MB: "1280"   # two jobs at once stay inside mem_limit
+      DCS_SANDBOX_JOB_TIMEOUT_S: "3600"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-parse/sandbox.sock').st_mode) else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   data-api:
     <<: *python-service
@@ -364,3 +397,5 @@ volumes:
   pg-data:
   s3-data:
   dcs-keys:
+  parse-sock:     # the sandbox's Unix socket, shared with parse-worker only
+  parse-scratch:  # received files and Bronze output while a job runs (disk, not memory: files reach 20 GB)

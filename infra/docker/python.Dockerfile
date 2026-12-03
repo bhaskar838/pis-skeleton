@@ -1,4 +1,5 @@
-# One image for every Python service (control-api, control-worker, data-api, realtime-gw, migrations).
+# One image for every Python service (control-api, control-worker, data-api, realtime-gw, migrations, parse-worker,
+# parse-sandbox).
 # The compose `command` selects the process. Non-root, no dev dependencies.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
@@ -15,17 +16,24 @@ COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml
 COPY services/realtime_gw/pyproject.toml services/realtime_gw/pyproject.toml
 COPY services/parse_worker/pyproject.toml services/parse_worker/pyproject.toml
+COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
 COPY services/data_api services/data_api
 COPY services/realtime_gw services/realtime_gw
 COPY services/parse_worker services/parse_worker
+COPY services/parse_sandbox services/parse_sandbox
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
+# parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
+# these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket.
 RUN groupadd --system dcs && useradd --system --gid dcs --home /app dcs \
- && mkdir -p /var/lib/dcs/keys && chown dcs:dcs /var/lib/dcs/keys
+ && groupadd --gid 10001 parsebox \
+ && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin parsebox \
+ && mkdir -p /var/lib/dcs/keys /scratch /run/dcs-parse && chown dcs:dcs /var/lib/dcs/keys \
+ && chown 10001:10001 /scratch /run/dcs-parse && chmod 0700 /scratch && chmod 0770 /run/dcs-parse
 WORKDIR /app
 COPY --from=build --chown=dcs:dcs /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

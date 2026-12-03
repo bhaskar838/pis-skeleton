@@ -10,6 +10,7 @@ members = [
     "dcs-contracts",
     "dcs-control-api",
     "dcs-data-api",
+    "dcs-parse-sandbox",
     "dcs-parse-worker",
     "dcs-pis-workspace",
     "dcs-realtime-gw",
@@ -525,6 +526,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-parse-sandbox"
+version = "0.0.1"
+source = { editable = "services/parse_sandbox" }
+dependencies = [
+    { name = "dcs-common" },
+    { name = "dcs-parse-worker" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-parse-worker", editable = "services/parse_worker" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
+]
+
+[[package]]
 name = "dcs-parse-worker"
 version = "0.0.1"
 source = { editable = "services/parse_worker" }
@@ -562,6 +580,7 @@ dependencies = [
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
     { name = "dcs-data-api" },
+    { name = "dcs-parse-sandbox" },
     { name = "dcs-parse-worker" },
     { name = "dcs-realtime-gw" },
     { name = "dcs-vault" },
@@ -593,6 +612,7 @@ requires-dist = [
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
     { name = "dcs-data-api", editable = "services/data_api" },
+    { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },

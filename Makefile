@@ -57,7 +57,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 
 test-integration: ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
-	  --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov-branch --cov-fail-under=80
+	  --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov=parse_sandbox --cov-branch --cov-fail-under=80
 
 test-isolation: ## Generated cross-tenant access tests (blocking)
 	$(PYTEST) tests/isolation -q -W ignore::DeprecationWarning

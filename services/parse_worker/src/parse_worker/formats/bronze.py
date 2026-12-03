@@ -213,6 +213,41 @@ def write_bronze(
     return datasets
 
 
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+class InvalidDescriptionError(ValueError):
+    """A dataset description (from the sandbox) is malformed or inconsistent."""
+
+
+def dataset_from_dict(value: Any) -> BronzeDataset:
+    """Validate a description that crossed a trust boundary (the sandbox's reply) and rebuild the dataclass."""
+    from pydantic import TypeAdapter, ValidationError
+
+    try:
+        ds = TypeAdapter(BronzeDataset).validate_python(value, strict=False)
+    except ValidationError as exc:
+        raise InvalidDescriptionError(f"malformed dataset description ({exc.error_count()} errors)") from None
+    if not DATASET_RE.match(ds.dataset) or not ds.parts:
+        raise InvalidDescriptionError("invalid dataset name or no parts")
+    for part in ds.parts:
+        if not PART_RE.match(part.file) or not _HEX64.match(part.sha256) or part.rows < 0 or part.bytes < 0:
+            raise InvalidDescriptionError("invalid part")
+    if len({p.file for p in ds.parts}) != len(ds.parts) or sum(p.rows for p in ds.parts) != ds.row_count:
+        raise InvalidDescriptionError("parts do not add up")
+    folded = {c.casefold() for c in ds.columns}
+    if len(folded) != len(ds.columns) or len(ds.columns) != len(ds.original_columns):
+        raise InvalidDescriptionError("columns must be unique and match the header cells")
+    lines = "\n".join(f"{p.file} {p.sha256}" for p in ds.parts)
+    if (
+        not _DIGEST.match(ds.schema_hash)
+        or ds.checksum != "sha256:" + hashlib.sha256(lines.encode()).hexdigest()
+    ):
+        raise InvalidDescriptionError("checksum does not match the parts")
+    return ds
+
+
 def parse_to_bronze(
     parser: FormatParser, source: ParseSource, out_dir: Path, *, rows_per_part: int = ROWS_PER_PART
 ) -> list[BronzeDataset]:
