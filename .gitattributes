@@ -3,3 +3,6 @@
 *.jpg binary
 *.ico binary
 *.woff2 binary
+# Parser test corpora: kept byte for byte (encodings, CRLF line ends, byte-order marks are what is tested)
+**/tests/corpus/** binary
+**/tests/corpus/**/*.json diff merge text eol=lf

@@ -5,6 +5,7 @@
 * ``FakeClamd``  an in-process clamd that speaks INSTREAM / VERSION / PING over TCP.
 * ``FakeS3``     ``get_object`` with ``Range`` over in-memory objects.
 * ``FakeParser`` a format parser plugin that yields the tables it was given (or fails as told).
+* ``snapshot``   a parser's output as plain data, for golden files (``tests/corpus/<family>/<file>.json``).
 * ``eicar()``    the EICAR anti-virus test string, assembled at run time so no source file contains it (desktop
   scanners would otherwise quarantine this file).
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import io
 import struct
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -269,3 +270,22 @@ class FakeParser:
             yield ExtractedTable(meta, record_batches(meta.columns, spec.rows, batch_rows=self.batch_rows))
         if self.error is not None:
             raise self.error
+
+
+def snapshot(tables: Iterable[ExtractedTable]) -> list[dict[str, Any]]:
+    """Every table with its rows; warnings are read after the rows, as the Bronze writer does."""
+    out: list[dict[str, Any]] = []
+    for table in tables:
+        rows = [row for batch in table.batches for row in batch.to_pylist()]
+        meta = table.meta
+        out.append(
+            {
+                "name": meta.name,
+                "locator": dict(meta.locator),
+                "columns": list(meta.columns),
+                "original_columns": list(meta.original_columns),
+                "warnings": list(meta.warnings),
+                "rows": rows,
+            }
+        )
+    return out

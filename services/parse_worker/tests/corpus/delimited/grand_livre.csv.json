@@ -1,0 +1,91 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "quote": "\"",
+      "header_line": 4
+    },
+    "columns": [
+      "Date",
+      "Libellé",
+      "Débit",
+      "Crédit"
+    ],
+    "original_columns": [
+      "Date",
+      "Libellé",
+      "Débit",
+      "Crédit"
+    ],
+    "warnings": [
+      "2 rows before the table moved to the quarantine table",
+      "1 blank or empty row skipped"
+    ],
+    "rows": [
+      {
+        "Date": "02/01/2026",
+        "Libellé": "Loyer bureau Créteil",
+        "Débit": "1 250,00 €",
+        "Crédit": "",
+        "__dcs_source_locator": "line=5"
+      },
+      {
+        "Date": "05/01/2026",
+        "Libellé": "Fournitures café",
+        "Débit": "48,90 €",
+        "Crédit": "",
+        "__dcs_source_locator": "line=6"
+      },
+      {
+        "Date": "12/01/2026",
+        "Libellé": "Facture n° 2026-004 à Müller",
+        "Débit": "",
+        "Crédit": "3 400,00 €",
+        "__dcs_source_locator": "line=7"
+      },
+      {
+        "Date": "20/01/2026",
+        "Libellé": "Frais bancaires",
+        "Débit": "7,50 €",
+        "Crédit": "",
+        "__dcs_source_locator": "line=8"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "quote": "\"",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "field_count",
+      "fields"
+    ],
+    "original_columns": [
+      "reason",
+      "field_count",
+      "fields"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "field_count": "4",
+        "fields": "[\"Grand livre\", \"\", \"\", \"\"]",
+        "__dcs_source_locator": "line=1"
+      },
+      {
+        "reason": "preamble",
+        "field_count": "4",
+        "fields": "[\"Export du 31/01/2026\", \"\", \"\", \"\"]",
+        "__dcs_source_locator": "line=2"
+      }
+    ]
+  }
+]

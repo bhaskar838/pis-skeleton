@@ -1,0 +1,42 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "cp1250",
+      "delimiter": ",",
+      "quote": "\"",
+      "header_line": 1
+    },
+    "columns": [
+      "Miasto",
+      "Ulica",
+      "2025"
+    ],
+    "original_columns": [
+      "Miasto",
+      "Ulica",
+      "2025"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Miasto": "Łódź",
+        "Ulica": "Piękna 4",
+        "2025": "1200.50",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "Miasto": "Kraków",
+        "Ulica": "Żółta 9",
+        "2025": "980.00",
+        "__dcs_source_locator": "line=3"
+      },
+      {
+        "Miasto": "Gdańsk",
+        "Ulica": "Świętojańska 12",
+        "2025": "1430.25",
+        "__dcs_source_locator": "line=4"
+      }
+    ]
+  }
+]

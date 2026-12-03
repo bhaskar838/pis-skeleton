@@ -1,0 +1,86 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "quote": "\"",
+      "header_line": 1
+    },
+    "columns": [
+      "id",
+      "product",
+      "qty",
+      "price"
+    ],
+    "original_columns": [
+      "id",
+      "product",
+      "qty",
+      "price"
+    ],
+    "warnings": [
+      "2 blank or empty rows skipped",
+      "2 short rows padded with empty cells",
+      "1 row with more fields than columns moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "id": "1",
+        "product": "Tea",
+        "qty": "10",
+        "price": "4.50",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "id": "2",
+        "product": "Coffee",
+        "qty": "3",
+        "price": null,
+        "__dcs_source_locator": "line=3"
+      },
+      {
+        "id": "3",
+        "product": "Sugar",
+        "qty": "5",
+        "price": "1.20",
+        "__dcs_source_locator": "line=5"
+      },
+      {
+        "id": "5",
+        "product": "Salt",
+        "qty": null,
+        "price": null,
+        "__dcs_source_locator": "line=8"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "quote": "\"",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "field_count",
+      "fields"
+    ],
+    "original_columns": [
+      "reason",
+      "field_count",
+      "fields"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "too_many_fields",
+        "field_count": "5",
+        "fields": "[\"4\", \"Milk\", \"2\", \"0.90\", \"SPECIAL OFFER\"]",
+        "__dcs_source_locator": "line=6"
+      }
+    ]
+  }
+]

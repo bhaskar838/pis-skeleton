@@ -565,6 +565,7 @@ version = "0.0.1"
 source = { editable = "services/parse_worker" }
 dependencies = [
     { name = "boto3" },
+    { name = "charset-normalizer" },
     { name = "dcs-common" },
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
@@ -577,6 +578,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
+    { name = "charset-normalizer", specifier = ">=3.4" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },

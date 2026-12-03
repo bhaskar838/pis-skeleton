@@ -83,8 +83,11 @@ async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons()
     assert await reason("empty") == "EMPTY_FILE"
     assert await reason("xlsx", "encrypted") == "ENCRYPTED_FILE"
     assert await reason("zip", "corrupt") == "CORRUPT_FILE"
-    assert await reason("xlsx", "macros") == "UNSUPPORTED_FORMAT"  # no parser is registered before P1-T4a
-    assert await reason("text") == "UNSUPPORTED_FORMAT"
+    assert await reason("png") == "UNSUPPORTED_FORMAT"  # no parser claims images in this build
+    # a flag wins over a parser that would claim the format
+    assert await reason("text", "corrupt") == "CORRUPT_FILE"
+    routed = await pipe.route(RouteInput(inp, SniffResult("text", "text/plain", ".csv")))
+    assert routed == RouteResult("delimited")
 
 
 async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable() -> None:

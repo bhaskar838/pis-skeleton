@@ -443,7 +443,10 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     acts = IngestActivities(
         control.settings, control.state.db, s3_client, control.state.config, events, part_size=5 * MIB
     )
-    inp, _ = await receive(control, s3_client, org, b"col_a;col_b" + bytes([10]) + b"1;2")
+    png = bytes.fromhex("89504e470d0a1a0a") + bytes(
+        64
+    )  # an image named members.csv: no parser claims images yet
+    inp, _ = await receive(control, s3_client, org, png)
     await acts.begin(inp)
     landed = await acts.land(inp)
     assert landed.landing_key is not None and landed.size is not None
@@ -452,7 +455,7 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     assert (scanned.verdict, scanned.signature, scanned.segments) == ("clean", None, 1)
     assert scanned.engine is not None and scanned.engine.startswith("ClamAV ")
     sniffed = await inspect.sniff(f)
-    assert (sniffed.format, sniffed.extension) == ("text", ".csv")
+    assert (sniffed.format, sniffed.extension) == ("png", ".csv")
     route = await pipe.route(RouteInput(inp, sniffed))
     assert route == RouteResult(None, "UNSUPPORTED_FORMAT")
     stats = {"scan": {"verdict": scanned.verdict}, "sniff": {"format": sniffed.format}}
@@ -463,7 +466,7 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     assert up.status == "quarantined" and up.error == {"code": "UNSUPPORTED_FORMAT"}
     run = await run_of(control, inp.sync_run_id)
     assert run.status == "quarantined" and run.finished_at is not None
-    assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "text"}
+    assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "png"}
     assert await last_action(control, inp.upload_id) == "file.quarantined"
     assert statuses(events, inp.upload_id) == [
         ("begin", "ingesting", None),
@@ -914,3 +917,79 @@ async def test_a_parsed_file_is_registered_in_the_tenant_db(
         "parser": "lines/1",
         "columns": [{"name": "line", "original": "line", "type": "string"}],
     }
+
+
+# ------------------------------------------------------------------------------------- delimited (P1-T4a)
+async def test_a_csv_goes_through_the_build_registry_into_the_tenant_db(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+    tmp_path: Path,
+) -> None:
+    """A real CSV with a title row and a ragged row: routed by the build's own registry, parsed in a sandbox that
+    loads the same registry, then registered as a table and its quarantine."""
+    csv_bytes = NL.join(
+        [b"Members export", b"Member ID;Name;Joined", b"M-1;Asha;2024-04-01", b"M-2;Ravi;2024-05-17;x"]
+    )
+    f = await landed(control, s3_client, acts, org, csv_bytes + NL)
+    up = f.upload
+    sniffed = await inspect.sniff(f)
+    route = await pipe.route(RouteInput(up, sniffed))
+    assert route == RouteResult("delimited")
+
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    sandbox = SandboxServer(SandboxSettings(scratch=str(scratch), job_timeout_s=60))  # no test registry
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        parsed = await parse.parse(ParseInput(f, "delimited", sniffed))
+    assert (parsed.ok, parsed.datasets, parsed.rows) == (True, 2, 3)
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, parsed.report_key or "", "wf:test"))
+    doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=manifest.manifest_key)["Body"].read())
+    assert doc["streams"][0]["warnings"] == [
+        "1 row before the table moved to the quarantine table",
+        "1 row with more fields than columns moved to the quarantine table",
+    ]
+
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 2, True)
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT stream, name, row_count, source_locator, schema_snapshot FROM raw_registry.raw_dataset "
+            "WHERE batch_id = $1 ORDER BY stream",
+            uuid.UUID(up.sync_run_id),
+        )
+    finally:
+        await conn.close()
+    assert [(r["stream"], r["name"], r["row_count"]) for r in rows] == [
+        ("t001_data", "data", 1),
+        ("t002_quarantined_rows", "quarantined rows", 2),
+    ]
+    assert json.loads(rows[0]["source_locator"]) == {
+        "encoding": "utf-8",
+        "delimiter": ";",
+        "quote": '"',
+        "header_line": 2,
+        "file": "members.csv",
+    }
+    snapshot = json.loads(rows[0]["schema_snapshot"])
+    assert snapshot["parser"] == "delimited/1"
+    assert [c["original"] for c in snapshot["columns"]] == ["Member ID", "Name", "Joined"]

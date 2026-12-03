@@ -59,7 +59,8 @@ class ParseSource:
 class TableMeta:
     """One extracted table. ``locator`` places the whole table in the file (``{"sheet": "Jan", "range": "A3:K412"}``)
     and becomes the manifest's ``source_locator``; ``columns`` are the unique Bronze column names and
-    ``original_columns`` the header cells as found (``None`` where there was none)."""
+    ``original_columns`` the header cells as found (``None`` where there was none). A parser may append to
+    ``warnings`` until its last batch is consumed (counts known only at the end); the writer reads them then."""
 
     name: str
     locator: Mapping[str, LocatorValue]

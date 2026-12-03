@@ -1,0 +1,60 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "quote": "\"",
+      "header_line": 1
+    },
+    "columns": [
+      "member_id",
+      "name",
+      "email",
+      "joined",
+      "note"
+    ],
+    "original_columns": [
+      "member_id",
+      "name",
+      "email",
+      "joined",
+      "note"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "member_id": "M-001",
+        "name": "Asha Rao",
+        "email": "asha.rao@example.com",
+        "joined": "2024-04-01",
+        "note": "Prefers e-mail, not phone",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "member_id": "M-002",
+        "name": "Ravi Kumar",
+        "email": "ravi.k@example.com",
+        "joined": "2024-05-17",
+        "note": "Said \"call after 6\"",
+        "__dcs_source_locator": "line=3"
+      },
+      {
+        "member_id": "M-003",
+        "name": "Meena Iyer",
+        "email": "meena@example.com",
+        "joined": "2025-01-09",
+        "note": "Two lines:\r\nfirst, second",
+        "__dcs_source_locator": "line=4"
+      },
+      {
+        "member_id": "M-004",
+        "name": "Kiran Shah",
+        "email": "kiran@example.com",
+        "joined": "2025-02-28",
+        "note": "",
+        "__dcs_source_locator": "line=6"
+      }
+    ]
+  }
+]

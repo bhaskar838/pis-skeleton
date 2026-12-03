@@ -57,4 +57,6 @@ class Registry:
 
 def default_registry() -> Registry:
     """Every parser of this build, specific ones first. Each format task (P1-T4a onwards) adds its parser here."""
-    return Registry([])
+    from parse_worker.formats.delimited import DelimitedParser
+
+    return Registry([DelimitedParser()])

@@ -1,0 +1,6 @@
+member_id,name,email,joined,note
+M-001,Asha Rao,asha.rao@example.com,2024-04-01,"Prefers e-mail, not phone"
+M-002,Ravi Kumar,ravi.k@example.com,2024-05-17,"Said ""call after 6"""
+M-003,Meena Iyer,meena@example.com,2025-01-09,"Two lines:
+first, second"
+M-004,Kiran Shah,kiran@example.com,2025-02-28,

@@ -12,6 +12,7 @@ dependencies = [
   "boto3>=1.35",
   "olefile>=0.47",  # OLE2 directories for sniffing xls / doc / msg / encrypted Office (BSD-2-Clause)
   "pyarrow>=18",  # Arrow tables and the Bronze Parquet files (Apache-2.0)
+  "charset-normalizer>=3.4",  # encoding detection for delimited text (MIT)
 ]
 
 [project.scripts]

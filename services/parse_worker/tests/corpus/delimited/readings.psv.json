@@ -1,0 +1,44 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "delimiter": "|",
+      "quote": "\"",
+      "first_line": 1
+    },
+    "columns": [
+      "column_1",
+      "column_2",
+      "column_3"
+    ],
+    "original_columns": [
+      null,
+      null,
+      null
+    ],
+    "warnings": [
+      "no header row found; columns are numbered"
+    ],
+    "rows": [
+      {
+        "column_1": "2026-01-01 00:00",
+        "column_2": "12.5",
+        "column_3": "230.1",
+        "__dcs_source_locator": "line=1"
+      },
+      {
+        "column_1": "2026-01-01 01:00",
+        "column_2": "12.7",
+        "column_3": "229.8",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "column_1": "2026-01-01 02:00",
+        "column_2": "12.4",
+        "column_3": "231.0",
+        "__dcs_source_locator": "line=3"
+      }
+    ]
+  }
+]

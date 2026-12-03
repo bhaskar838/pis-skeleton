@@ -1,0 +1,8 @@
+id,product,qty,price
+1,Tea,10,4.50
+2,Coffee,3
+
+3,Sugar,5,1.20,,
+4,Milk,2,0.90,SPECIAL OFFER
+,,,
+5,Salt

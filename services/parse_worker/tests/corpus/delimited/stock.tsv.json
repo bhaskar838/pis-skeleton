@@ -1,0 +1,40 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8-sig",
+      "delimiter": "\t",
+      "quote": "\"",
+      "header_line": 1
+    },
+    "columns": [
+      "SKU",
+      "Item",
+      "Qty",
+      "Price"
+    ],
+    "original_columns": [
+      "SKU",
+      "Item",
+      "Qty",
+      "Price"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "SKU": "A-100",
+        "Item": "Basmati rice 5 kg",
+        "Qty": "40",
+        "Price": "620.00",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "SKU": "B-220",
+        "Item": "Toor dal 1 kg",
+        "Qty": "125",
+        "Price": "145.50",
+        "__dcs_source_locator": "line=3"
+      }
+    ]
+  }
+]

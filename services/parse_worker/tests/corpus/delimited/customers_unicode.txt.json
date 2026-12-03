@@ -1,0 +1,36 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-16-le",
+      "delimiter": "\t",
+      "quote": "\"",
+      "header_line": 1
+    },
+    "columns": [
+      "नाम",
+      "शहर",
+      "राशि"
+    ],
+    "original_columns": [
+      "नाम",
+      "शहर",
+      "राशि"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "नाम": "अनिता शर्मा",
+        "शहर": "पुणे",
+        "राशि": "12500",
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "नाम": "राहुल वर्मा",
+        "शहर": "दिल्ली",
+        "राशि": "8300",
+        "__dcs_source_locator": "line=3"
+      }
+    ]
+  }
+]
