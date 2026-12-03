@@ -24,6 +24,7 @@
   "state.error.title": "Something went wrong",
   "state.error.body": "We couldn't load this page. Try again in a moment.",
   "state.retry": "Try again",
+  "state.loading.page": "Loading page…",
   "home.title": "Home",
   "home.provisioning": "We're setting up your private workspace",
   "home.provisioning.body": "Your database, encryption key and storage are being created. This takes less than a minute.",

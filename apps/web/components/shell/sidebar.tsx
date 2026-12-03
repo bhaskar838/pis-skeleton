@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { isActive, type NavItem } from "@/lib/nav";
 
 import { NavIcon } from "./icons";
+import { LinkPending } from "./link-pending";
 
 export function Sidebar({ items }: { items: NavItem[] }) {
   const pathname = usePathname() ?? "/";
@@ -36,6 +37,7 @@ export function Sidebar({ items }: { items: NavItem[] }) {
             >
               <NavIcon name={item.icon} />
               <span>{t(item.label)}</span>
+              <LinkPending />
             </Link>
           )}
           {item.children && pathname.startsWith("/settings") ? (
@@ -46,11 +48,12 @@ export function Sidebar({ items }: { items: NavItem[] }) {
                   href={child.href}
                   aria-current={isActive(child.href, pathname) ? "page" : undefined}
                   className={cn(
-                    "rounded px-2 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "flex items-center gap-2 rounded px-2 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground",
                     isActive(child.href, pathname) && "bg-muted font-medium text-foreground",
                   )}
                 >
                   {t(child.label)}
+                  <LinkPending />
                 </Link>
               ))}
             </div>

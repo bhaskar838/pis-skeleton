@@ -14,17 +14,18 @@ ADR-0012 (four regions cover the world). Environment as in the Phase 0 gate.
 | 4 | Every change is in the platform audit chain with before and after (secrets: version only); revert works | ✅ | `test_set_validate_history_revert_reset_and_audit` (actions `staff.config.set/revert/reset` with `old`/`new`; revert to an earlier version; reset has nothing to revert → 409). Secrets: `staff.secret.set/cleared` with version only. Regions/countries: `staff.region.*`, `staff.country.updated` with before/after |
 | 5 | Sign-up from a country that is not enabled is refused; enabling it in the panel allows sign-up at once | ✅ | `test_signup_follows_the_country_map`: Brazil refused (`country-not-available`, "DCS-PIS is not available in Brazil yet."); add region `sa-east-1` → move BR → enable refused while planned → activate → enable → sign-up lands in `sa-east-1`; region cannot be switched off with open countries or live tenants. `test_public_endpoints`: public list = India + 48 legal-Europe codes |
 | 6 | MFA is enforced in every environment; no setting disables it | ✅ | `DCS_MFA_ENFORCE` removed from code; `test_there_is_no_switch_to_disable_mfa`; staff token without MFA → 403 on the panel (`test_staff_permissions`) |
-| 7 | All console sections render with loading, empty, error and forbidden states; CI green; coverage ≥ thresholds | ✅ local / CI pending | `next build` of admin (new routes `/chassis`, `/body`, `/electricals`, `/trims`, `/wheels`, `/fuel-lines`, `/engine-bay`, `/config/[key]`) and web. Shared `ApiState` / `EmptyState`; section pages without settings show "fitted in later phases". Coverage: dcs_authz 100 %, dcs_common 97 %, services 88 %, admin 98 %, web 74 %. CI run: (to record) |
+| 7 | All console sections render with loading, empty, error and forbidden states; CI green; coverage ≥ thresholds | ✅ local / CI pending | `next build` of admin (new routes `/chassis`, `/body`, `/electricals`, `/trims`, `/wheels`, `/fuel-lines`, `/engine-bay`, `/config/[key]`) and web. Shared `ApiState` / `EmptyState`; section pages without settings show "fitted in later phases"; navigation shows a spinner on the sidebar link while a page loads (route-level `loading.tsx` removed, see known issues). Coverage: dcs_authz 100 %, dcs_common 97 %, services 88 %, admin 92 %, web 99 %. CI run: (to record) |
 
 ## Test summary
 
-unit: authz 468 ✓ (matrix incl. 4 new permissions) · common 99 ✓ · control-api unit incl. world map + catalog 82 ✓ · admin 18 ✓ ·
-web 23 ✓
+unit: authz 468 ✓ (matrix incl. 4 new permissions) · common 99 ✓ · control-api unit incl. world map + catalog 82 ✓ · admin 19 ✓ ·
+web 32 ✓
 integration (testcontainers Postgres 16, RustFS, Temporal test server): services 131 ✓ incl. 10 control-panel tests
 isolation: 62 ✓ — 12 new staff routes reject customer tokens; 2 public routes serve no tenant identifiers
 e2e: staff journey extended (Body change reaches the web app; Chassis shows Mumbai active / N. Virginia planned);
-new public test (sign-up offers IN and DE, not US or SG). Local run blocked: Docker Desktop's engine crashed (HTTP
-500 on every call) while starting the rebuilt stack; to be recorded from CI
+new public test (sign-up offers IN and DE, not US or SG). Both apps now submit a form straight after a sidebar click
+(Body save in admin, team invite in web). Local stack run blocked (Docker Desktop down); the CI-only Body save hang was
+reproduced locally against a production build of the admin app with a stub control API, then fixed (known issues)
 static: ruff + `mypy --strict` clean (79 files); `tsc --noEmit` + eslint clean in admin and web
 
 ## Demo script result
@@ -44,6 +45,8 @@ becomes optional (panel default). ADR-0011, ADR-0012 written.
 | RBAC role × permission matrix | Kept in `policies.yaml` with an exhaustive test matrix on purpose (a contract-like security boundary) |
 | Two-person approval for critical settings | Backlog (ADR-0011 consequences) |
 | Region activation without infrastructure | Staff admin only; region IaC arrives in P9 (ADR-0012 §5) |
+| Route-level `loading.tsx` removed (admin and web) | Next 15.5.29, the last 15.x release: a server action submitted right after a client navigation into a `loading.tsx` boundary stayed pending forever (the action's update never committed). Reproduced in 2 of 3 local runs and in CI; 0 of 10 without the boundary. Pages now block on navigation and the sidebar link shows a spinner (`useLinkStatus`). Upgrade to Next 16 and re-test before bringing streaming boundaries back → P9 hardening |
+| zod 3.25.76 HIGH advisory (GHSA-mrhx-c7xc-m3w5) | The fix needs zod 4 (breaking API). The trivy gate blocks CRITICAL only; upgrade with the next dependency pass |
 | Bedrock model availability per region | `aws bedrock list-foundation-models` in `ap-south-1` / `eu-west-2` must be checked before P2 (local AWS session expired) |
 
 ## Go / No-Go: ☐ GO ☐ NO-GO   — signed: …

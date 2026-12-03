@@ -4,6 +4,7 @@ import { Badge, cn } from "@dcs/ui";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { LinkPending } from "@/components/link-pending";
 import { type AdminNavGroup, isActive } from "@/lib/nav";
 
 export function AdminSidebar({ groups }: { groups: AdminNavGroup[] }) {
@@ -27,9 +28,10 @@ export function AdminSidebar({ groups }: { groups: AdminNavGroup[] }) {
                   <Link
                     href={i.href}
                     aria-current={isActive(i.href, pathname) ? "page" : undefined}
-                    className={cn("block rounded-md px-3 py-1.5 hover:bg-muted", isActive(i.href, pathname) && "bg-accent font-medium text-primary")}
+                    className={cn("flex items-center gap-2 rounded-md px-3 py-1.5 hover:bg-muted", isActive(i.href, pathname) && "bg-accent font-medium text-primary")}
                   >
                     {i.label}
+                    <LinkPending />
                   </Link>
                 )}
               </li>

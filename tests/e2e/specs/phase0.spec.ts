@@ -44,7 +44,9 @@ test("invite → accept → limited nav", async ({ browser }) => {
   // The owner's MFA-verified session from the sign-up journey.
   const ownerCtx = await browser.newContext({ storageState: OWNER_STATE });
   const owner = await ownerCtx.newPage();
-  await owner.goto("/settings/team");
+  await owner.goto("/settings/org");
+  // Into the form through the sidebar and submit at once: the customer-side guard for the loading.tsx race.
+  await owner.getByRole("link", { name: "Team & roles" }).click();
   await owner.getByLabel("E-mail address").fill(analystEmail);
   await owner.getByLabel("Role").selectOption("analyst");
   await owner.getByRole("button", { name: "Send invitation" }).click();
@@ -79,73 +81,55 @@ test("security headers are present", async ({ request }) => {
 test.describe("staff console", () => {
   test.describe.configure({ retries: 0 });
 
-test("staff console: first login (password change + TOTP) → M-02 lists the tenant", async ({ browser }) => {
-  const initial = process.env.E2E_STAFF_PASSWORD;
-  test.skip(!initial, "set E2E_STAFF_PASSWORD (DCS_KC_STAFF_PASSWORD from .env)");
-  const ctx = await browser.newContext({ baseURL: process.env.E2E_ADMIN_URL ?? "http://localhost:3001" });
-  const staff = await ctx.newPage();
-  await staff.goto("/auth/sign-in");
-  await staff.getByRole("button", { name: /staff SSO/i }).click();
-  await staff.waitForURL(/keycloak\.localhost/);
-  await staff.locator("#username").fill("staff@dcs.local");
-  await staff.locator("#password").fill(initial ?? "");
-  await staff.locator("#kc-login").click();
-  // First login: Keycloak asks for a new password and TOTP enrolment (order depends on required-action priority).
-  for (let step = 0; step < 3 && staff.url().includes("keycloak"); step++) {
-    if (await staff.locator("#password-new").isVisible().catch(() => false)) {
-      await staff.locator("#password-new").fill("Staff-Console-Pass-2026!");
-      await staff.locator("#password-confirm").fill("Staff-Console-Pass-2026!");
-      await staff.locator("input[type=submit], button[type=submit]").first().click();
-    } else if (await staff.getByText(/unable to scan/i).isVisible().catch(() => false)) {
-      await enrolTotp(staff);
+  test("staff console: first login (password change + TOTP) → M-02 lists the tenant", async ({ browser }) => {
+    const initial = process.env.E2E_STAFF_PASSWORD;
+    test.skip(!initial, "set E2E_STAFF_PASSWORD (DCS_KC_STAFF_PASSWORD from .env)");
+    const ctx = await browser.newContext({ baseURL: process.env.E2E_ADMIN_URL ?? "http://localhost:3001" });
+    const staff = await ctx.newPage();
+    await staff.goto("/auth/sign-in");
+    await staff.getByRole("button", { name: /staff SSO/i }).click();
+    await staff.waitForURL(/keycloak\.localhost/);
+    await staff.locator("#username").fill("staff@dcs.local");
+    await staff.locator("#password").fill(initial ?? "");
+    await staff.locator("#kc-login").click();
+    // First login: Keycloak asks for a new password and TOTP enrolment (order depends on required-action priority).
+    for (let step = 0; step < 3 && staff.url().includes("keycloak"); step++) {
+      if (await staff.locator("#password-new").isVisible().catch(() => false)) {
+        await staff.locator("#password-new").fill("Staff-Console-Pass-2026!");
+        await staff.locator("#password-confirm").fill("Staff-Console-Pass-2026!");
+        await staff.locator("input[type=submit], button[type=submit]").first().click();
+      } else if (await staff.getByText(/unable to scan/i).isVisible().catch(() => false)) {
+        await enrolTotp(staff);
+      }
+      await staff.waitForLoadState("domcontentloaded");
     }
-    await staff.waitForLoadState("domcontentloaded");
-  }
-  await staff.waitForURL(/localhost:3001\/$/);
-  await expect(staff.getByRole("heading", { name: "Instrument cluster" })).toBeVisible();
-  await staff.getByRole("link", { name: "Tenants" }).click();
-  await expect(staff.getByRole("link", { name: "Northwind Fitness" }).first()).toBeVisible();
+    await staff.waitForURL(/localhost:3001\/$/);
+    await expect(staff.getByRole("heading", { name: "Instrument cluster" })).toBeVisible();
+    await staff.getByRole("link", { name: "Tenants" }).click();
+    await expect(staff.getByRole("link", { name: "Northwind Fitness" }).first()).toBeVisible();
 
-  // Phase 0.5 (ADR-0011): a Body change in the control panel reaches the customer app without a deploy.
-  await staff.getByRole("link", { name: "Brand & legal" }).click();
-  await staff.waitForLoadState("networkidle");
-  const browserErrors: string[] = [];
-  staff.on("console", (m) => {
-    if (m.type() === "error") browserErrors.push(m.text());
-  });
-  staff.on("pageerror", (e) => browserErrors.push(String(e)));
-  await staff.getByLabel("Product name value").fill("Northwind Panel Check");
-  const actionPost = staff
-    .waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/body", { timeout: 20_000 })
-    .catch(() => null);
-  await staff.getByRole("button", { name: "Save" }).first().click();
-  const action = await actionPost;
-  try {
+    // Phase 0.5 (ADR-0011): a Body change in the control panel reaches the customer app without a deploy.
+    // Saved straight after a sidebar navigation on purpose: with Next 15.5 a route-level loading.tsx made this save hang
+    // (see components/link-pending.tsx), so this step guards against that coming back.
+    await staff.getByRole("link", { name: "Brand & legal" }).click();
+    await staff.getByLabel("Product name value").fill("Northwind Panel Check");
+    await staff.getByRole("button", { name: "Save" }).first().click();
     await expect(staff.getByText(/Saved\. Live everywhere/)).toBeVisible();
-  } catch {
-    // Diagnostics land in the CI annotation (job logs need a GitHub login).
-    const body = action ? (await action.text().catch(() => "")).slice(0, 500) : "";
-    const page = (await staff.locator("main").innerText().catch(() => "")).slice(0, 500);
-    throw new Error(
-      `Body save not confirmed. action=${action ? action.status() : "no POST seen"} body=${body} ` +
-        `browserErrors=${browserErrors.join(" | ").slice(0, 500)} page=${page}`,
-    );
-  }
-  const visitor = await browser.newPage();
-  await expect(async () => {
-    await visitor.goto(`${process.env.E2E_WEB_URL ?? "http://localhost:3000"}/auth/sign-in`);
-    await expect(visitor.getByText("Use your Northwind Panel Check account", { exact: false })).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
-  await staff.getByRole("button", { name: "Reset to default" }).click();
-  await expect(staff.getByLabel("Product name value")).toHaveValue("DCS-PIS");
+    const visitor = await browser.newPage();
+    await expect(async () => {
+      await visitor.goto(`${process.env.E2E_WEB_URL ?? "http://localhost:3000"}/auth/sign-in`);
+      await expect(visitor.getByText("Use your Northwind Panel Check account", { exact: false })).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    await staff.getByRole("button", { name: "Reset to default" }).click();
+    await expect(staff.getByLabel("Product name value")).toHaveValue("DCS-PIS");
 
-  // Chassis: the four-region world map with India and Europe live (ADR-0012).
-  await staff.getByRole("link", { name: "Regions & limits" }).click();
-  const regions = staff.getByRole("table").first();
-  await expect(regions.getByRole("row", { name: /Mumbai.*active/ })).toBeVisible();
-  await expect(regions.getByRole("row", { name: /N\. Virginia.*planned/ })).toBeVisible();
-  await visitor.close();
-});
+    // Chassis: the four-region world map with India and Europe live (ADR-0012).
+    await staff.getByRole("link", { name: "Regions & limits" }).click();
+    const regions = staff.getByRole("table").first();
+    await expect(regions.getByRole("row", { name: /Mumbai.*active/ })).toBeVisible();
+    await expect(regions.getByRole("row", { name: /N\. Virginia.*planned/ })).toBeVisible();
+    await visitor.close();
+  });
 });
 
 test("sign-up offers only the countries open in the control panel", async ({ page }) => {
