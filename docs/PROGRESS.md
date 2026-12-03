@@ -3,8 +3,8 @@
 | Phase | Status | Started | Gate passed | Tag | Notes |
 |---|---|---|---|---|---|
 | P0 Foundations | ✅ passed | 2026-11-06 | 2026-11-11 | v0.0.0 | GO signed by the founder; evidence in `docs/phases/PHASE_0_GATE.md` |
-| P0.5 Control Panel (founder-inserted, ADR-0011/0012) | 🟦 in progress | 2026-11-11 | | | Plan: `docs/phases/PHASE_0_5_PLAN.md` |
-| P1 Floor 1a: Files & Raw Zone | ⬜ not started | | | | |
+| P0.5 Control Panel (founder-inserted, ADR-0011/0012) | ✅ passed | 2026-11-11 | 2026-12-03 | v0.0.5 | GO signed by the founder; evidence in `docs/phases/PHASE_0_5_GATE.md` |
+| P1 Floor 1a: Files & Raw Zone | 🟨 planning | 2026-12-03 | | | Plan awaiting founder approval: `docs/phases/PHASE_1_PLAN.md` |
 | P2 Floor 2a: Profiling, CBM, LLM Mapping, Transform | ⬜ not started | | | | |
 | P3 Floor 3: Engine Bay & Marketplace | ⬜ not started | | | | |
 | P4 Floor 1b: API Connectors, OAuth, Catalog | ⬜ not started | | | | |
@@ -22,6 +22,9 @@
   P4 (source syncs) register theirs in `ProvisionTenantWorkflow`.
 - Nonce-based CSP for the Next.js apps → P9.
 - Break-glass access flow (M-03 / M-12 show empty states) → P9.
+- Next.js 16 upgrade, then re-test streaming `loading.tsx` boundaries (removed in P0.5 because of a server-action
+  race in 15.5; see PHASE_0_5_GATE known issues) → P9.
+- zod 4 upgrade (HIGH advisory GHSA-mrhx-c7xc-m3w5 on zod 3) → next dependency pass.
 
 ## Open questions
 See `docs/OPEN_QUESTIONS.md`. All resolved (F2: Claude Haiku 5.5 on Bedrock, editable in the panel). Deferred by

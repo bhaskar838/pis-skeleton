@@ -1,5 +1,5 @@
 # Phase 0.5 Gate — Control Panel
-Date: 2026-11-11 | Commits: 8516c08 (backend), 86e8822 (frontend) | Tag: v0.0.5 (after sign-off) | Reviewer: —
+Date: 2026-11-11 (signed 2026-12-03) | Commits: 8516c08 (backend), 86e8822 (frontend); CI fixes up to b7bbddd | Tag: v0.0.5 | Reviewer: founder
 
 Plan: `docs/phases/PHASE_0_5_PLAN.md`. Decisions: ADR-0011 (admin console is the control panel, car layout),
 ADR-0012 (four regions cover the world). Environment as in the Phase 0 gate.
@@ -14,7 +14,7 @@ ADR-0012 (four regions cover the world). Environment as in the Phase 0 gate.
 | 4 | Every change is in the platform audit chain with before and after (secrets: version only); revert works | ✅ | `test_set_validate_history_revert_reset_and_audit` (actions `staff.config.set/revert/reset` with `old`/`new`; revert to an earlier version; reset has nothing to revert → 409). Secrets: `staff.secret.set/cleared` with version only. Regions/countries: `staff.region.*`, `staff.country.updated` with before/after |
 | 5 | Sign-up from a country that is not enabled is refused; enabling it in the panel allows sign-up at once | ✅ | `test_signup_follows_the_country_map`: Brazil refused (`country-not-available`, "DCS-PIS is not available in Brazil yet."); add region `sa-east-1` → move BR → enable refused while planned → activate → enable → sign-up lands in `sa-east-1`; region cannot be switched off with open countries or live tenants. `test_public_endpoints`: public list = India + 48 legal-Europe codes |
 | 6 | MFA is enforced in every environment; no setting disables it | ✅ | `DCS_MFA_ENFORCE` removed from code; `test_there_is_no_switch_to_disable_mfa`; staff token without MFA → 403 on the panel (`test_staff_permissions`) |
-| 7 | All console sections render with loading, empty, error and forbidden states; CI green; coverage ≥ thresholds | ✅ local / CI pending | `next build` of admin (new routes `/chassis`, `/body`, `/electricals`, `/trims`, `/wheels`, `/fuel-lines`, `/engine-bay`, `/config/[key]`) and web. Shared `ApiState` / `EmptyState`; section pages without settings show "fitted in later phases"; navigation shows a spinner on the sidebar link while a page loads (route-level `loading.tsx` removed, see known issues). Coverage: dcs_authz 100 %, dcs_common 97 %, services 88 %, admin 92 %, web 99 %. CI run: (to record) |
+| 7 | All console sections render with loading, empty, error and forbidden states; CI green; coverage ≥ thresholds | ✅ | `next build` of admin (new routes `/chassis`, `/body`, `/electricals`, `/trims`, `/wheels`, `/fuel-lines`, `/engine-bay`, `/config/[key]`) and web. Shared `ApiState` / `EmptyState`; section pages without settings show "fitted in later phases"; navigation shows a spinner on the sidebar link while a page loads (route-level `loading.tsx` removed, see known issues). Coverage: dcs_authz 100 %, dcs_common 97 %, services 88 %, admin 92 %, web 99 %. CI run 47086041396 on b7bbddd: all 8 jobs green (python-quality, python-unit, python-integration, web, keycloak-theme, security, images, e2e-smoke) |
 
 ## Test summary
 
@@ -24,13 +24,14 @@ integration (testcontainers Postgres 16, RustFS, Temporal test server): services
 isolation: 62 ✓ — 12 new staff routes reject customer tokens; 2 public routes serve no tenant identifiers
 e2e: staff journey extended (Body change reaches the web app; Chassis shows Mumbai active / N. Virginia planned);
 new public test (sign-up offers IN and DE, not US or SG). Both apps now submit a form straight after a sidebar click
-(Body save in admin, team invite in web). Local stack run blocked (Docker Desktop down); the CI-only Body save hang was
+(Body save in admin, team invite in web). CI: 5 ✓ (run 47086041396). Local stack run blocked (Docker Desktop down); the CI-only Body save hang was
 reproduced locally against a production build of the admin app with a stub control API, then fixed (known issues)
 static: ruff + `mypy --strict` clean (79 files); `tsc --noEmit` + eslint clean in admin and web
 
 ## Demo script result
-Pending a running stack (local Docker engine down). Each step is covered by the integration tests above; the CI
-e2e run covers rename → web, and the Chassis view.
+Not run on a local stack (Docker Desktop down). Each step is covered by the integration tests above, and the green CI
+e2e run covers the live flow: staff first login → Body rename reaches the web sign-in page → reset → Chassis shows
+Mumbai active and N. Virginia planned; sign-up lists India and Europe only.
 
 ## Contracts changed
 None of the §17 contracts. OpenAPI grows (new `/v1/admin/*` and `/v1/public/*` routes); `DeprovisionRequest.pending_days`
@@ -49,7 +50,7 @@ becomes optional (panel default). ADR-0011, ADR-0012 written.
 | zod 3.25.76 HIGH advisory (GHSA-mrhx-c7xc-m3w5) | The fix needs zod 4 (breaking API). The trivy gate blocks CRITICAL only; upgrade with the next dependency pass |
 | Bedrock model availability per region | `aws bedrock list-foundation-models` in `ap-south-1` / `eu-west-2` must be checked before P2 (local AWS session expired) |
 
-## Go / No-Go: ☐ GO ☐ NO-GO   — signed: …
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-03 ("continue to next phase", given in the build chat on the condition of green CI; met by run 47086041396; recorded by the builder)
 
-Builder's assessment: criteria 1–6 met with test evidence; criterion 7 met locally and waits for the CI run.
-Recommend GO once CI is green.
+Builder's assessment: all seven criteria met with test and CI evidence. The CI e2e run found a real defect (form saves
+hanging after sidebar navigation, Next 15.5); fixed in b1f2680 and guarded by e2e in both apps.
