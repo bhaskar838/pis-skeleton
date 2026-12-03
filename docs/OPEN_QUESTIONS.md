@@ -33,3 +33,10 @@ DCS staff decide is editable from the admin console.
 | Q6 | Data retention | Deprovision waiting period for the tenant CMK (KMS allows 7–30 days). | 30 days by default; staff may choose 7–30 in M-03 (validated by the API). | resolved |
 | Q7 | Data retention | Audit events of a deprovisioned tenant: keep or delete? | **Keep** (append-only, no FK to `org`), so a deprovisioning stays provable. **Founder (2026-11-11):** the retention period is decided after the whole app is complete (with legal review under DPDP Act / UK GDPR, §16). Until then nothing is purged. | resolved (period: after app completion) |
 | Q8 | Tooling | MinIO community images are no longer published. Which S3-compatible store for local/CI? | RustFS (Apache-2.0) in docker-compose and testcontainers; production stays on AWS S3 with Object Lock. Swappable via `DCS_TEST_S3_IMAGE` / compose `s3` service. | resolved |
+
+## Phase 1 questions
+
+| # | Area | Question | Decision | Status |
+|---|---|---|---|---|
+| P1-Q1 | Licensing | Which SQL Server edition restores customer `.bak` / `.bacpac` files? The spec suggests Developer, whose licence forbids production use. | **Founder (2026-12-03):** SQL Server **Express** (free, production use allowed, 10 GB per database). Larger backups go to the concierge queue with a clear message (ADR-0013). | resolved |
+| P1-Q2 | Infrastructure | Which domain receives e-mail-in (`<tenant>.<token>@<domain>`)? | **Founder (2026-12-03):** a local domain for now (`in.dcs.local`, panel setting `wheels.email_in_domain`). A real domain with MX records is needed before staging (P9); it is entered in the panel, no code change. | resolved (real domain before staging) |

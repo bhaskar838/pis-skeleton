@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | P0 Foundations | ✅ passed | 2026-11-06 | 2026-11-11 | v0.0.0 | GO signed by the founder; evidence in `docs/phases/PHASE_0_GATE.md` |
 | P0.5 Control Panel (founder-inserted, ADR-0011/0012) | ✅ passed | 2026-11-11 | 2026-12-03 | v0.0.5 | GO signed by the founder; evidence in `docs/phases/PHASE_0_5_GATE.md` |
-| P1 Floor 1a: Files & Raw Zone | 🟨 planning | 2026-12-03 | | | Plan awaiting founder approval: `docs/phases/PHASE_1_PLAN.md` |
+| P1 Floor 1a: Files & Raw Zone | 🟦 in progress | 2026-12-03 | | | Plan approved 2026-12-03: `docs/phases/PHASE_1_PLAN.md` |
 | P2 Floor 2a: Profiling, CBM, LLM Mapping, Transform | ⬜ not started | | | | |
 | P3 Floor 3: Engine Bay & Marketplace | ⬜ not started | | | | |
 | P4 Floor 1b: API Connectors, OAuth, Catalog | ⬜ not started | | | | |

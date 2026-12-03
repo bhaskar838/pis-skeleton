@@ -10,7 +10,8 @@ traceable back to the cell or page.
 **Out of scope:** semantic mapping (P2), cloud-drive pickers (P4, need OAuth), Bridge folder watch (P5), LLM-assisted
 invoice extraction (P2 proposes, P1 only OCRs and stores key-value candidates).
 
-**Status: awaiting founder approval. No code is written until this plan is approved (§17.13).**
+**Status: approved by the founder (BHASKAR2411) on 2026-12-03: "Phase 1 plan approved, use Express and local domain".**
+D5 confirmed (SQL Server Express). E-mail-in uses a local domain until the founder chooses a real one (question 2).
 
 ## 1. Architecture decisions (approve or change)
 
@@ -20,7 +21,7 @@ invoice extraction (P2 proposes, P1 only OCRs and stores key-value candidates).
 | D2 | **Parsers run in a separate `parse-sandbox` container with no network** (`network_mode: none`, non-root uid 10001, read-only root FS, `cap_drop: ALL`, `no-new-privileges`, memory/PID/CPU limits, tmpfs scratch). `parse-worker` (Temporal queue `parse`) does S3 and DB I/O and hands each file to the sandbox over a Unix socket on a shared volume; the sandbox returns Arrow/Parquet files plus locators. | §8: "sandboxed parsers (non-root, seccomp, no network)". A crash or exploit in a parser cannot reach S3, the DB or the internet. Testable ("parsers run without network and as non-root"). | Subprocess with `unshare -n` (needs extra privileges inside Docker) |
 | D3 | **Documents and OCR get their own image** (`parse-docs`, queue `parse-docs`): Docling + pdfplumber + Tesseract (eng + hin). Same sandbox rules. | Docling pulls PyTorch and models (several GB); keeping it out of the main parser image keeps that image small and fast to scale. | One big image |
 | D4 | **Ephemeral restore runner** for `.sql` / `.dump` / `.bak` / `.bacpac` (ADR-0013): each restore starts a throw-away database container on an internal network with **no egress**, exports every table to Parquet, then destroys it. Dev/CI: a dedicated rootless Docker-in-Docker `restore-runner` service (no host Docker socket). Staging/prod: Kubernetes Jobs (IaC in P9). | §5.7, P1-T5. Never restore untrusted dumps into a shared database. | Parsing SQL text without restoring (breaks on real dumps) |
-| D5 | **MSSQL backups restore into SQL Server *Express*** (free, production use allowed, 10 GB per database). Larger backups go to the concierge queue with a clear message. | The spec suggests Developer edition, whose licence forbids production use; restoring customer backups to extract data is production use. **Founder/legal to confirm** (ADR-0013). | Developer edition (licence risk); paid Standard edition |
+| D5 | **MSSQL backups restore into SQL Server *Express*** (free, production use allowed, 10 GB per database). Larger backups go to the concierge queue with a clear message. | The spec suggests Developer edition, whose licence forbids production use; restoring customer backups to extract data is production use. **Founder confirmed Express (2026-12-03)**; recorded in ADR-0013. | Developer edition (licence risk); paid Standard edition |
 | D6 | **SFTP through our own `sftp-gateway`** (asyncssh, EPL-2.0): key-only login, one virtual chroot per tenant, uploads stream to the tenant staging prefix and start `IngestFileWorkflow` on close. Keys are managed by the tenant in S-05. AWS Transfer Family stays an option for prod. | Avoids AGPL (SFTPGo) and host OpenSSH chroot setups; same code in dev and prod. | SFTPGo; AWS Transfer Family only |
 | D7 | **E-mail-in behind an `InboundMail` adapter**: prod = SES receipt rule → raw MIME in S3 → SQS → worker; dev/CI = a small `mail-in` SMTP service (aiosmtpd) that writes the raw MIME to the same S3 prefix. Address `<tenant>.<token>@<inbound domain>`, per-tenant sender allowlist; attachments enter the normal pipeline. The inbound domain is a panel setting. | Same pipeline code in every environment; the dev path is testable without AWS. | Polling Mailpit's API in dev |
 | D8 | **Bronze keeps values as received** (text columns) plus `__dcs_row_number` and `__dcs_source_locator`; inferred types live in the profile, not in Bronze. Layout `tenants/<tid>/bronze/<source>/<dataset>/batch=<id>/part-*.parquet`. | §2 P1 "unknown in, known out": meaning is added in Floor 2. Re-typing never needs a re-parse. | Typed Bronze |
@@ -107,8 +108,11 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 
 ## 6. Risks and questions for the founder
 1. **MSSQL edition (D5):** Express (10 GB cap) instead of Developer, for licence safety. Larger backups → concierge.
+   **Founder: use Express (2026-12-03).**
 2. **E-mail-in domain:** the spec uses `in.dcs-pis.app`. A real domain with MX records is needed before staging; until
    then dev uses a local domain. Which domain will DCS own?
+   **Founder: use a local domain for now (2026-12-03).** Default `in.dcs.local`, a Wheels panel setting, so the real
+   domain is entered in the panel once DCS owns one (with MX records) before staging.
 3. **Corpus samples:** some binary formats (`.pst`, `.mdb`) are hard to generate on Linux. Plan: generate where
    possible (JVM/mssql containers); any public sample file is used only if its licence allows redistribution.
 4. **Size:** the spec estimates 3 weeks for 3–4 engineers. I will build milestone by milestone (A → D), committing
