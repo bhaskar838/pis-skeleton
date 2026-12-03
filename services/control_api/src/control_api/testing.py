@@ -35,6 +35,7 @@ from dcs_vault import LocalKeyService, Vault
 
 CUSTOMER_ISSUER = "http://kc.test/realms/dcs"
 STAFF_ISSUER = "http://kc.test/realms/dcs-staff"
+TUS_HOOK_SECRET = "test-hook-secret-0123456789abcdef"  # noqa: S105 - test-only value
 
 
 class TokenFactory:
@@ -120,6 +121,8 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "s3_bucket": "dcs-test",
         "s3_endpoint": None,
         "web_base_url": "http://web.test",
+        "tus_public_url": "http://tus.test/v1/tus/",
+        "tus_hook_secret": TUS_HOOK_SECRET,
     }
     values.update(overrides)
     return ControlSettings(**values)
@@ -130,13 +133,21 @@ class InlineWorkflows:
     """Stands in for Temporal: runs the workflow's activities in-process, in the same order as the definitions."""
 
     activities: ProvisioningActivities | None = None
-    started: list[tuple[str, Any, str]] = field(default_factory=list)
+    started: list[tuple[str, Any, str, str | None]] = field(
+        default_factory=list
+    )  # (workflow, arg, id, queue)
     run_inline: bool = True
 
     async def start(
-        self, workflow: str, arg: object, *, workflow_id: str, allow_retry_failed: bool = False
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        allow_retry_failed: bool = False,
+        task_queue: str | None = None,
     ) -> str:
-        self.started.append((workflow, arg, workflow_id))
+        self.started.append((workflow, arg, workflow_id, task_queue))
         if not self.run_inline or self.activities is None:
             return workflow_id
         acts = self.activities

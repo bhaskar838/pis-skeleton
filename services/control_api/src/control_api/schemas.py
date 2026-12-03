@@ -401,3 +401,106 @@ class PublicCountryOut(BaseModel):
     code: str
     name: str
     region: str
+
+
+# ------------------------------------------------------------------------------- received files (P1)
+_MIME_RE = re.compile(r"^[A-Za-z0-9][\w.+-]{0,63}/[A-Za-z0-9][\w.+-]{0,126}$")
+
+UploadStatus = Literal[
+    "ticketed",
+    "uploading",
+    "uploaded",
+    "ingesting",
+    "ingested",
+    "duplicate",
+    "quarantined",
+    "failed",
+    "expired",
+    "cancelled",
+]
+
+
+class UploadTicketIn(Strict):
+    filename: str = Field(min_length=1, max_length=1024, description="Display name; paths are stripped")
+    size: int = Field(ge=1, description="Exact file size in bytes")
+    content_type: str | None = Field(default=None, max_length=255)
+    source_id: uuid.UUID | None = Field(default=None, description="An upload source; default: 'File uploads'")
+
+    @field_validator("filename")
+    @classmethod
+    def _filename(cls, v: str) -> str:
+        from control_api.files import clean_filename
+
+        return clean_filename(v)
+
+    @field_validator("content_type")
+    @classmethod
+    def _content_type(cls, v: str | None) -> str | None:
+        # Only a hint (the ingest workflow sniffs the real type); anything malformed is dropped, not rejected.
+        if v is None:
+            return None
+        v = v.split(";", 1)[0].strip().lower()
+        return v if _MIME_RE.fullmatch(v) else None
+
+
+class UploadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    source_id: uuid.UUID
+    channel: str
+    filename: str
+    content_type: str | None
+    declared_size: int | None
+    size: int | None
+    sha256: str | None
+    status: UploadStatus
+    duplicate_of: uuid.UUID | None
+    sync_run_id: uuid.UUID | None
+    error: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime | None
+
+
+class UploadTicketOut(BaseModel):
+    upload: UploadOut
+    ticket: str = Field(description="Single-use; send it as tus metadata 'ticket'. Shown once.")
+    expires_at: datetime
+    tus_url: str = Field(description="tus endpoint to create the upload at")
+    max_bytes: int
+
+
+# tusd v2 HTTP hook request (only the fields we read; tusd may add more).
+class _TusModel(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+
+class TusStorage(_TusModel):
+    type: str | None = Field(default=None, alias="Type")
+    bucket: str | None = Field(default=None, alias="Bucket")
+    key: str | None = Field(default=None, alias="Key")
+
+
+class TusUpload(_TusModel):
+    id: str = Field(default="", alias="ID")
+    size: int = Field(default=0, alias="Size")
+    size_is_deferred: bool = Field(default=False, alias="SizeIsDeferred")
+    offset: int = Field(default=0, alias="Offset")
+    metadata: dict[str, str] = Field(default_factory=dict, alias="MetaData")
+    is_partial: bool = Field(default=False, alias="IsPartial")
+    is_final: bool = Field(default=False, alias="IsFinal")
+    storage: TusStorage | None = Field(default=None, alias="Storage")
+
+    @field_validator("metadata", mode="before")
+    @classmethod
+    def _metadata(cls, v: Any) -> Any:
+        return {} if v is None else v
+
+
+class TusEvent(_TusModel):
+    upload: TusUpload = Field(alias="Upload")
+
+
+class TusHook(_TusModel):
+    type: str = Field(alias="Type")
+    event: TusEvent = Field(alias="Event")

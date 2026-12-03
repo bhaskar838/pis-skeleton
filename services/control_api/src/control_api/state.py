@@ -35,7 +35,13 @@ class WorkflowStarter:
         return self._client
 
     async def start(
-        self, workflow: str, arg: object, *, workflow_id: str, allow_retry_failed: bool = False
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        allow_retry_failed: bool = False,
+        task_queue: str | None = None,
     ) -> str:
         from temporalio.common import WorkflowIDReusePolicy
         from temporalio.exceptions import WorkflowAlreadyStartedError
@@ -51,7 +57,7 @@ class WorkflowStarter:
                 workflow,
                 arg,
                 id=workflow_id,
-                task_queue=self._settings.temporal_task_queue,
+                task_queue=task_queue or self._settings.temporal_task_queue,
                 id_reuse_policy=policy,
             )
             return handle.id

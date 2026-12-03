@@ -15,7 +15,7 @@ PYTEST := $(UV) run pytest -p no:cacheprovider
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-env: ## Create .env with random local secrets (never overwrites)
+env: ## Create .env with random local secrets (never overwrites; appends keys new in .env.example)
 	python scripts/gen_env.py
 
 install: ## Install Python (uv) and Node (pnpm) dependencies
@@ -80,7 +80,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p control_api -p data_api -p realtime_gw
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Export OpenAPI specs and regenerate the TypeScript client

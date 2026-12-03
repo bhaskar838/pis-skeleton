@@ -51,6 +51,11 @@ class ControlSettings(DcsSettings):
     s3_sse: Literal["none", "aws:kms"] = "none"
     object_lock_mode: Literal["none", "compliance"] = "none"
 
+    # --- file uploads (Phase 1, ADR-0014): tusd writes to the staging prefix; its hooks call /internal/tus/hooks
+    tus_public_url: str = "http://localhost:1080/v1/tus/"
+    tus_hook_secret: SecretStr = SecretStr("")
+    s3_staging_prefix: str = "staging/"
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

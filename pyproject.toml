@@ -8,6 +8,7 @@ dependencies = [
   "dcs-authz",
   "dcs-vault",
   "dcs-cbm",
+  "dcs-contracts",
   "dcs-control-api",
   "dcs-data-api",
   "dcs-realtime-gw",
@@ -22,6 +23,7 @@ members = [
   "packages/py/dcs_authz",
   "packages/py/dcs_vault",
   "packages/py/dcs_cbm",
+  "packages/py/dcs_contracts",
   "services/control_api",
   "services/data_api",
   "services/realtime_gw",
@@ -32,6 +34,7 @@ dcs-common = { workspace = true }
 dcs-authz = { workspace = true }
 dcs-vault = { workspace = true }
 dcs-cbm = { workspace = true }
+dcs-contracts = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
@@ -77,7 +80,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "control_api", "data_api", "realtime_gw"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

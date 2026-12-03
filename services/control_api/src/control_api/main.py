@@ -9,7 +9,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from control_api.routers import activity, admin, me, orgs, panel, public, team
+from control_api.routers import activity, admin, me, orgs, panel, public, team, uploads
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import AppState
 from control_api.users import UserDirectory
@@ -60,6 +60,8 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         admin.router,
         panel.router,
         public.router,
+        uploads.router,
+        uploads.internal_router,
     ):
         app.include_router(router)
     return app

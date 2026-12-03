@@ -673,6 +673,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Upload
+         * @description Start a browser upload: returns a single-use ticket for the tus endpoint (limits from the panel).
+         */
+        post: operations["create_upload_v1_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/uploads/{upload_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Upload */
+        get: operations["get_upload_v1_uploads__upload_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -850,6 +887,11 @@ export interface components {
             flags: {
                 [key: string]: unknown;
             };
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
         };
         /** InviteCreate */
         InviteCreate: {
@@ -1345,6 +1387,92 @@ export interface components {
             /** Tenant Id */
             tenant_id: string;
         };
+        /** UploadOut */
+        UploadOut: {
+            /** Channel */
+            channel: string;
+            /** Content Type */
+            content_type: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Declared Size */
+            declared_size: number | null;
+            /** Duplicate Of */
+            duplicate_of: string | null;
+            /** Error */
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Sha256 */
+            sha256: string | null;
+            /** Size */
+            size: number | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ticketed" | "uploading" | "uploaded" | "ingesting" | "ingested" | "duplicate" | "quarantined" | "failed" | "expired" | "cancelled";
+            /** Sync Run Id */
+            sync_run_id: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** UploadTicketIn */
+        UploadTicketIn: {
+            /** Content Type */
+            content_type?: string | null;
+            /**
+             * Filename
+             * @description Display name; paths are stripped
+             */
+            filename: string;
+            /**
+             * Size
+             * @description Exact file size in bytes
+             */
+            size: number;
+            /**
+             * Source Id
+             * @description An upload source; default: 'File uploads'
+             */
+            source_id?: string | null;
+        };
+        /** UploadTicketOut */
+        UploadTicketOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Max Bytes */
+            max_bytes: number;
+            /**
+             * Ticket
+             * @description Single-use; send it as tus metadata 'ticket'. Shown once.
+             */
+            ticket: string;
+            /**
+             * Tus Url
+             * @description tus endpoint to create the upload at
+             */
+            tus_url: string;
+            upload: components["schemas"]["UploadOut"];
+        };
         /** UserOut */
         UserOut: {
             /** Email */
@@ -1356,6 +1484,19 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
         };
         /** VerificationRunOut */
         VerificationRunOut: {
@@ -5014,6 +5155,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    create_upload_v1_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadTicketIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadTicketOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_upload_v1_uploads__upload_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                upload_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

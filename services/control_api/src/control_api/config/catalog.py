@@ -309,6 +309,42 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         {},
         used_from="P6",
     ),
+    # ---- Wheels: Floor 1, files in (Phase 1)
+    SettingDef(
+        "wheels.max_upload_mb",
+        "wheels",
+        "Largest upload (MB)",
+        "Files above this size are refused before any bytes are sent; the customer is pointed to concierge "
+        "help. 20480 MB = 20 GB.",
+        "int",
+        20480,
+        min=1,
+        max=102400,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.max_concurrent_uploads",
+        "wheels",
+        "Uploads in progress per organisation",
+        "How many files one organisation may upload at the same time. Further uploads wait until one finishes.",
+        "int",
+        5,
+        min=1,
+        max=50,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.upload_ticket_minutes",
+        "wheels",
+        "Upload ticket lifetime (minutes)",
+        "A browser must start its upload within this time after asking for it. Short lifetimes limit misuse of "
+        "a leaked ticket.",
+        "int",
+        15,
+        min=5,
+        max=60,
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",
@@ -371,4 +407,6 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Object store bucket", "s3_bucket", True),
     DeploymentValue("Object store credentials", "s3_secret_key", False),
     DeploymentValue("Customer web address", "web_base_url", True),
+    DeploymentValue("Upload server address (tusd)", "tus_public_url", True),
+    DeploymentValue("Upload hook secret", "tus_hook_secret", False),
 )

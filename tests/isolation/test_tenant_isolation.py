@@ -4,6 +4,9 @@
 2. Every route must be classified in ROUTES; an unclassified (new) route fails the build.
 3. For every tenant-scoped route: create tenants A and B, seed objects in B, then call the route as A using B's
    IDs in the path and B's org in the header. Expect 403/404 — never data. Afterwards B's objects are unchanged.
+
+Routes are read from the app itself, not only from OpenAPI, so hidden routes (health, ``/internal``) are classified
+too. ``internal`` routes are machine-to-machine (e.g. tusd hooks) and must refuse callers without their key.
 """
 
 from __future__ import annotations
@@ -16,8 +19,10 @@ import pytest
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
-# Isolation class per route: tenant | user | public | staff | health
+# Isolation class per route: tenant | user | public | staff | internal | health
 CONTROL_ROUTES: dict[str, str] = {
+    "GET /healthz": "health",
+    "GET /readyz": "health",
     "GET /v1/me": "user",
     "POST /v1/orgs": "user",
     "GET /v1/orgs/{org_id}": "tenant",
@@ -64,10 +69,15 @@ CONTROL_ROUTES: dict[str, str] = {
     "PATCH /v1/admin/countries/{code}": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
+    # received files (Phase 1)
+    "POST /v1/uploads": "tenant",
+    "GET /v1/uploads/{upload_id}": "tenant",
+    "POST /internal/tus/hooks": "internal",
 }
 
-DATA_ROUTES: dict[str, str] = {"GET /v1/tenant": "tenant"}
+DATA_ROUTES: dict[str, str] = {"GET /healthz": "health", "GET /readyz": "health", "GET /v1/tenant": "tenant"}
 
+# A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "PATCH /v1/orgs/{org_id}/profile": {"name": "pwned"},
     "POST /v1/orgs/{org_id}/invites": {"email": "intruder@example.test", "role": "viewer"},
@@ -82,16 +92,28 @@ BODIES: dict[str, Any] = {
     "POST /v1/admin/regions": {"code": "xx-evil-1", "name": "Evil"},
     "PATCH /v1/admin/regions/{code}": {"status": "disabled"},
     "PATCH /v1/admin/countries/{code}": {"signup_enabled": True},
+    "POST /v1/uploads": lambda ids: {"filename": "steal.csv", "size": 10, "source_id": ids["source_id"]},
+    "POST /internal/tus/hooks": lambda ids: {
+        "Type": "post-terminate",
+        "Event": {"Upload": {"ID": ids["tus_id"], "Size": 10, "Offset": 0, "MetaData": {}}},
+    },
 }
 
 
-def routes_from_openapi(spec: dict[str, Any]) -> set[str]:
-    out = set()
-    for path, ops in spec["paths"].items():
-        for method in ops:
-            if method in ("get", "post", "put", "patch", "delete"):
-                out.add(f"{method.upper()} {path}")
-    return out
+def routes_from_app(app: Any) -> set[str]:
+    """Every API route, including those hidden from OpenAPI (docs pages are not API routes).
+
+    FastAPI >= 0.16x keeps included routers nested; ``iter_route_contexts`` flattens them with their prefixes.
+    """
+    from fastapi.routing import APIRoute, iter_route_contexts
+
+    return {
+        f"{method} {ctx.path}"
+        for ctx in iter_route_contexts(app.routes)
+        if isinstance(ctx.original_route, APIRoute)
+        for method in ctx.methods or ()
+        if method in ("GET", "POST", "PUT", "PATCH", "DELETE")
+    }
 
 
 def fill(path: str, ids: dict[str, str]) -> str:
@@ -100,7 +122,10 @@ def fill(path: str, ids: dict[str, str]) -> str:
 
 async def call(client: Any, route: str, ids: dict[str, str], headers: dict[str, str]) -> Any:
     method, path = route.split(" ", 1)
-    return await client.request(method, fill(path, ids), json=BODIES.get(route), headers=headers)
+    body = BODIES.get(route)
+    return await client.request(
+        method, fill(path, ids), json=body(ids) if callable(body) else body, headers=headers
+    )
 
 
 @pytest.fixture(scope="module")
@@ -123,7 +148,20 @@ async def tenants(control: Any) -> dict[str, Any]:
     team = (await control.client.get(f"/v1/orgs/{org_b['id']}/members", headers=hb)).json()
     membership_b = next(m for m in team["members"] if m["role"] == "viewer")
     notes = (await control.client.get("/v1/notifications", headers=hb)).json()
-    assert inv.status_code == pending.status_code == 201
+    upload = await control.client.post("/v1/uploads", json={"filename": "b.csv", "size": 10}, headers=hb)
+    assert inv.status_code == pending.status_code == upload.status_code == 201
+    # B's transfer is under way, so a hook replayed with B's tus ID would change state if it got through.
+    from control_api.testing import TUS_HOOK_SECRET
+
+    started = await control.client.post(
+        "/internal/tus/hooks",
+        headers={"X-DCS-Hook-Key": TUS_HOOK_SECRET},
+        json={
+            "Type": "pre-create",
+            "Event": {"Upload": {"Size": 10, "MetaData": {"ticket": upload.json()["ticket"]}}},
+        },
+    )
+    tus_id = started.json()["ChangeFileInfo"]["ID"]
     return {
         "a": {"token": owner_a, "org": org_a},
         "b": {
@@ -132,6 +170,8 @@ async def tenants(control: Any) -> dict[str, Any]:
             "invite": pending.json(),
             "membership": membership_b,
             "notification": notes["items"][0],
+            "upload": upload.json()["upload"],
+            "tus_id": tus_id,
         },
     }
 
@@ -143,20 +183,41 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "invite_id": b["invite"]["id"],
         "membership_id": b["membership"]["id"],
         "notification_id": b["notification"]["id"],
+        "upload_id": b["upload"]["id"],
+        "source_id": b["upload"]["source_id"],
+        "tus_id": b["tus_id"],
         "token": "x" * 43,
         "key": "system.maintenance",
     }
 
 
 async def test_every_control_route_is_classified(control: Any) -> None:
-    actual = routes_from_openapi(control.app.openapi())
+    actual = routes_from_app(control.app)
     assert actual - set(CONTROL_ROUTES) == set(), "new routes must declare their isolation behaviour"
     assert set(CONTROL_ROUTES) - actual == set(), "classified routes that no longer exist"
 
 
 async def test_every_data_route_is_classified(data: Any) -> None:
-    actual = routes_from_openapi(data.app.openapi())
+    actual = routes_from_app(data.app)
     assert actual == set(DATA_ROUTES)
+
+
+@pytest.mark.parametrize("route", sorted(r for r, c in CONTROL_ROUTES.items() if c == "internal"))
+@pytest.mark.parametrize("auth", ["none", "customer", "staff"])
+async def test_internal_routes_refuse_callers_without_the_key(
+    control: Any, tenants: dict[str, Any], route: str, auth: str
+) -> None:
+    """Bearer tokens mean nothing on internal routes: without the shared key they do not exist (404)."""
+    a = tenants["a"]
+    headers = {
+        "none": {},
+        "customer": control.auth(a["token"], a["org"]["id"]),
+        "staff": control.auth(control.tokens.staff("staff-x", ["staff_admin"])),
+    }[auth]
+    r = await call(control.client, route, b_ids(tenants), headers)
+    assert r.status_code == 404, f"{route} → {r.status_code}"
+    wrong = await call(control.client, route, b_ids(tenants), headers | {"X-DCS-Hook-Key": "guess"})
+    assert wrong.status_code == 404
 
 
 @pytest.mark.parametrize("route", sorted(r for r, c in CONTROL_ROUTES.items() if c == "tenant"))
@@ -218,6 +279,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     notes = (await control.client.get("/v1/notifications", headers=hb)).json()
     assert next(n for n in notes["items"] if n["id"] == b["notification"]["id"])["read_at"] is None
     assert not any(i["email"] == "intruder@example.test" for i in team["invites"])
+    upload = (await control.client.get(f"/v1/uploads/{b['upload']['id']}", headers=hb)).json()
+    assert upload["status"] == "uploading" and upload["filename"] == "b.csv"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

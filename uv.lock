@@ -7,6 +7,7 @@ members = [
     "dcs-authz",
     "dcs-cbm",
     "dcs-common",
+    "dcs-contracts",
     "dcs-control-api",
     "dcs-data-api",
     "dcs-pis-workspace",
@@ -448,6 +449,11 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-contracts"
+version = "0.0.1"
+source = { editable = "packages/py/dcs_contracts" }
+
+[[package]]
 name = "dcs-control-api"
 version = "0.0.1"
 source = { editable = "services/control_api" }
@@ -459,6 +465,7 @@ dependencies = [
     { name = "dcs-authz" },
     { name = "dcs-cbm" },
     { name = "dcs-common" },
+    { name = "dcs-contracts" },
     { name = "dcs-vault", extra = ["aws"] },
     { name = "fastapi" },
     { name = "httpx" },
@@ -479,6 +486,7 @@ requires-dist = [
     { name = "dcs-authz", editable = "packages/py/dcs_authz" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-vault", extras = ["aws"], editable = "packages/py/dcs_vault" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
@@ -523,6 +531,7 @@ dependencies = [
     { name = "dcs-authz" },
     { name = "dcs-cbm" },
     { name = "dcs-common" },
+    { name = "dcs-contracts" },
     { name = "dcs-control-api" },
     { name = "dcs-data-api" },
     { name = "dcs-realtime-gw" },
@@ -552,6 +561,7 @@ requires-dist = [
     { name = "dcs-authz", editable = "packages/py/dcs_authz" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
     { name = "dcs-data-api", editable = "services/data_api" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },

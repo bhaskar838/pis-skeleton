@@ -10,6 +10,7 @@ COPY packages/py/dcs_common/pyproject.toml packages/py/dcs_common/pyproject.toml
 COPY packages/py/dcs_authz/pyproject.toml packages/py/dcs_authz/pyproject.toml
 COPY packages/py/dcs_vault/pyproject.toml packages/py/dcs_vault/pyproject.toml
 COPY packages/py/dcs_cbm/pyproject.toml packages/py/dcs_cbm/pyproject.toml
+COPY packages/py/dcs_contracts/pyproject.toml packages/py/dcs_contracts/pyproject.toml
 COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml
 COPY services/realtime_gw/pyproject.toml services/realtime_gw/pyproject.toml

@@ -30,7 +30,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check packages services tests conftest.py
       - run: uv run ruff format --check packages services tests conftest.py
-      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p control_api -p data_api -p realtime_gw
+      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw
 
   python-unit:
     runs-on: ubuntu-24.04

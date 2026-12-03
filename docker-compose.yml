@@ -1,6 +1,7 @@
 # DCS-PIS local stack (SPEC §15 "local"). `make dev` boots everything; `make reset` wipes volumes.
 # Secrets come from .env (generate with `make env`). Ports: web 3000 · admin 3001 · control-api 8001 ·
-# data-api 8002 · realtime-gw 8003 · Keycloak 8080 · Temporal UI 8088 · Mailpit 8025 · Grafana 3002 · S3 9000.
+# data-api 8002 · realtime-gw 8003 · Keycloak 8080 · Temporal UI 8088 · Mailpit 8025 · Grafana 3002 · S3 9000 ·
+# tusd (browser uploads) 1080.
 
 name: dcs-pis
 
@@ -196,6 +197,8 @@ services:
       DCS_KEYCLOAK_ADMIN_ENABLED: "true"
       DCS_KEYCLOAK_BASE_URL: http://keycloak.localhost:8080
       DCS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${DCS_KC_CONTROL_API_CLIENT_SECRET}
+      DCS_TUS_PUBLIC_URL: http://localhost:1080/v1/tus/
+      DCS_TUS_HOOK_SECRET: ${DCS_TUS_HOOK_SECRET:?run make env}
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}
@@ -205,6 +208,41 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3).status == 200 else 1)"]
       interval: 10s
       timeout: 5s
+      retries: 20
+
+  # Resumable browser uploads (ADR-0014). Writes to <bucket>/staging/; its file hooks call control-api's
+  # /internal/tus/hooks with the shared key in a header (infra/tusd/hook.sh), never in a URL.
+  tusd:
+    image: dcs-pis/tusd:local
+    build:
+      context: .
+      dockerfile: infra/docker/tusd.Dockerfile
+    restart: unless-stopped
+    command:
+      - -port=1080
+      - -base-path=/v1/tus/
+      - -s3-bucket=dcs-data-local
+      - -s3-endpoint=http://s3:9000
+      - -s3-object-prefix=staging/
+      - -max-size=107374182400
+      - -hooks-dir=/srv/tusd-hooks
+      - -hooks-enabled-events=pre-create,post-finish,post-terminate
+      - -disable-download
+      - -disable-concatenation
+      - -cors-allow-origin=^http://localhost:3000$$
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-dcs-local}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      AWS_REGION: us-east-1
+      DCS_TUS_HOOK_URL: http://control-api:8000/internal/tus/hooks
+      DCS_TUS_HOOK_SECRET: ${DCS_TUS_HOOK_SECRET:?run make env}
+    ports: ["1080:1080"]
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:1080/metrics"]
+      interval: 10s
+      timeout: 3s
       retries: 20
 
   control-worker:
