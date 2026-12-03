@@ -75,6 +75,10 @@ test("security headers are present", async ({ request }) => {
   expect(res.headers()["strict-transport-security"]).toContain("max-age=");
 });
 
+// Keycloak's first-login actions (new password + TOTP) happen once per stack, so a retry can never pass: no retries.
+test.describe("staff console", () => {
+  test.describe.configure({ retries: 0 });
+
 test("staff console: first login (password change + TOTP) → M-02 lists the tenant", async ({ browser }) => {
   const initial = process.env.E2E_STAFF_PASSWORD;
   test.skip(!initial, "set E2E_STAFF_PASSWORD (DCS_KC_STAFF_PASSWORD from .env)");
@@ -104,9 +108,29 @@ test("staff console: first login (password change + TOTP) → M-02 lists the ten
 
   // Phase 0.5 (ADR-0011): a Body change in the control panel reaches the customer app without a deploy.
   await staff.getByRole("link", { name: "Brand & legal" }).click();
+  await staff.waitForLoadState("networkidle");
+  const browserErrors: string[] = [];
+  staff.on("console", (m) => {
+    if (m.type() === "error") browserErrors.push(m.text());
+  });
+  staff.on("pageerror", (e) => browserErrors.push(String(e)));
   await staff.getByLabel("Product name value").fill("Northwind Panel Check");
+  const actionPost = staff
+    .waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/body", { timeout: 20_000 })
+    .catch(() => null);
   await staff.getByRole("button", { name: "Save" }).first().click();
-  await expect(staff.getByText(/Saved\. Live everywhere/)).toBeVisible();
+  const action = await actionPost;
+  try {
+    await expect(staff.getByText(/Saved\. Live everywhere/)).toBeVisible();
+  } catch {
+    // Diagnostics land in the CI annotation (job logs need a GitHub login).
+    const body = action ? (await action.text().catch(() => "")).slice(0, 500) : "";
+    const page = (await staff.locator("main").innerText().catch(() => "")).slice(0, 500);
+    throw new Error(
+      `Body save not confirmed. action=${action ? action.status() : "no POST seen"} body=${body} ` +
+        `browserErrors=${browserErrors.join(" | ").slice(0, 500)} page=${page}`,
+    );
+  }
   const visitor = await browser.newPage();
   await expect(async () => {
     await visitor.goto(`${process.env.E2E_WEB_URL ?? "http://localhost:3000"}/auth/sign-in`);
@@ -121,6 +145,7 @@ test("staff console: first login (password change + TOTP) → M-02 lists the ten
   await expect(regions.getByRole("row", { name: /Mumbai.*active/ })).toBeVisible();
   await expect(regions.getByRole("row", { name: /N\. Virginia.*planned/ })).toBeVisible();
   await visitor.close();
+});
 });
 
 test("sign-up offers only the countries open in the control panel", async ({ page }) => {
