@@ -7,7 +7,9 @@
   ``wheels.duplicate_upload_policy = skip``: the multipart upload is aborted, so nothing new is written to the
   immutable landing zone, and the row points at the original's landing object. ``force_reingest`` (set by the
   customer, ``POST /v1/uploads/{id}/reingest``) processes it anyway, reusing the original's bytes.
-  Afterwards every version of the staging objects (``<key>``, ``<key>.info``) is deleted.
+  Afterwards every version of the staging objects (``<key>``, ``<key>.info``) is deleted. With
+  ``object_lock_mode = compliance`` the landing object is written under Object Lock for the panel setting
+  ``wheels.raw_lock_days`` (ADR-0016): nobody can delete or replace that version before the date in the audit event.
 * ``sweep_stale_uploads``  expires tickets nobody used and transfers abandoned for longer than the panel setting
   ``wheels.abandoned_upload_hours``, and removes their staging objects and unfinished multipart uploads.
 
@@ -38,7 +40,7 @@ from control_api import audit
 from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.db import Database
-from control_api.infra.objectstore import tenant_prefix
+from control_api.infra.objectstore import lock_args, tenant_prefix
 from control_api.models import SyncRun, TenantKey, Upload
 from control_api.realtime import Publisher
 from control_api.settings import ControlSettings
@@ -137,14 +139,17 @@ class IngestActivities:
             staging_key, declared = upload.staging_key, upload.declared_size
             kms_key = await self._kms_key(s, inp)
         key = landing_key(inp.tenant_id, inp.source_id, inp.upload_id)
+        lock = await self._lock_args()
         try:
-            mpu_id, parts, digest, size = await self._stream_copy(staging_key, key, declared, kms_key, inp)
+            mpu_id, parts, digest, size = await self._stream_copy(
+                staging_key, key, declared, kms_key, lock, inp
+            )
         except _SizeMismatchError:
             return await self._fail(inp, "size-mismatch")
         except self.s3.exceptions.NoSuchKey:
             return await self._fail(inp, "staging-missing")
         try:
-            result = await self._record(inp, key, mpu_id, parts, digest, size)
+            result = await self._record(inp, key, mpu_id, parts, digest, size, lock)
         except BaseException:
             await self._abort(key, mpu_id)
             raise
@@ -171,6 +176,12 @@ class IngestActivities:
             raise ApplicationError("tenant key missing", non_retryable=True)
         return row.kms_key_arn
 
+    async def _lock_args(self) -> dict[str, Any]:
+        """Object Lock for the landing copy (ADR-0016): compliance retention from the panel, or nothing."""
+        if self.settings.object_lock_mode != "compliance":
+            return {}
+        return lock_args("compliance", await self.config.get_int("wheels.raw_lock_days"))
+
     @staticmethod
     def _existing(upload: Upload) -> LandingResult:
         duplicate = upload.status == "duplicate" and not upload.force_reingest
@@ -183,13 +194,20 @@ class IngestActivities:
         )
 
     async def _stream_copy(
-        self, staging_key: str, key: str, declared: int | None, kms_key: str | None, inp: IngestFileInput
+        self,
+        staging_key: str,
+        key: str,
+        declared: int | None,
+        kms_key: str | None,
+        lock: dict[str, Any],
+        inp: IngestFileInput,
     ) -> tuple[str, list[dict[str, Any]], str, int]:
         obj = await asyncio.to_thread(self.s3.get_object, Bucket=self._bucket, Key=staging_key)
         body = obj["Body"]
         extra: dict[str, Any] = {"Metadata": {"dcs-tenant": inp.tenant_id, "dcs-upload": inp.upload_id}}
         if kms_key:
             extra.update({"ServerSideEncryption": "aws:kms", "SSEKMSKeyId": kms_key})
+        extra.update(lock)  # retention is fixed when the upload starts; the completed version inherits it
         mpu = await asyncio.to_thread(self.s3.create_multipart_upload, Bucket=self._bucket, Key=key, **extra)
         mpu_id = mpu["UploadId"]
         sha, total = hashlib.sha256(), 0
@@ -226,7 +244,14 @@ class IngestActivities:
         return mpu_id, parts, sha.hexdigest(), total
 
     async def _record(
-        self, inp: IngestFileInput, key: str, mpu_id: str, parts: list[dict[str, Any]], digest: str, size: int
+        self,
+        inp: IngestFileInput,
+        key: str,
+        mpu_id: str,
+        parts: list[dict[str, Any]],
+        digest: str,
+        size: int,
+        lock: dict[str, Any],
     ) -> LandingResult:
         """Decide duplicate or landed (serialised per org and checksum) and write the outcome."""
         org_id = uuid.UUID(inp.org_id)
@@ -272,7 +297,10 @@ class IngestActivities:
                     MultipartUpload={"Parts": parts},  # type: ignore[typeddict-item]
                 )
                 upload.landing_key = key
-                await self._audit(s, inp, "file.landed", {"sha256": digest, "size": size})
+                details: dict[str, Any] = {"sha256": digest, "size": size}
+                if lock:
+                    details["locked_until"] = lock["ObjectLockRetainUntilDate"].isoformat()
+                await self._audit(s, inp, "file.landed", details)
                 result = LandingResult("landed", key, digest, size)
                 abort = False
         if abort:

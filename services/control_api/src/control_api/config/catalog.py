@@ -368,6 +368,20 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         choices=("skip", "ingest"),
         used_from="P1",
     ),
+    SettingDef(
+        "wheels.raw_lock_days",
+        "wheels",
+        "Received files locked for (days)",
+        "Each received file (landing zone) and its Bronze copy is stored under Object Lock in compliance mode for "
+        "this many days: nobody, staff and cloud administrators included, can delete or change it before then, "
+        "and the period cannot be shortened later. A change applies to files received afterwards. Nothing is "
+        "deleted when the lock ends; how long files are kept is decided separately (open question Q7).",
+        "int",
+        30,
+        min=1,
+        max=3650,
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",
@@ -429,6 +443,8 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Object store endpoint", "s3_endpoint", True),
     DeploymentValue("Object store bucket", "s3_bucket", True),
     DeploymentValue("Object store credentials", "s3_secret_key", False),
+    # The bucket's Object Lock is infrastructure; staging/prod refuse to start without compliance (ADR-0016).
+    DeploymentValue("Object Lock on landing and Bronze", "object_lock_mode", True),
     DeploymentValue("Customer web address", "web_base_url", True),
     DeploymentValue("Upload server address (tusd)", "tus_public_url", True),
     DeploymentValue("Upload hook secret", "tus_hook_secret", False),

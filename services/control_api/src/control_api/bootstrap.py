@@ -79,20 +79,21 @@ def downgrade(admin_url: str, owner_password: str, revision: str) -> None:
 
 
 def ensure_dev_bucket() -> None:
-    """Local/CI only: create the data bucket with versioning (prod buckets come from Terraform)."""
-    from control_api.infra.objectstore import build_client
+    """Local/CI only: the versioned data bucket, with Object Lock when ``DCS_OBJECT_LOCK_MODE=compliance``
+    (ADR-0016; an existing dev bucket is upgraded in place). Prod buckets come from infrastructure-as-code."""
+    from control_api.infra.objectstore import build_client, ensure_bucket
 
-    bucket = os.environ.get("DCS_S3_BUCKET", "dcs-data-local")
     client = build_client(
         os.environ.get("DCS_S3_ENDPOINT"),
         os.environ.get("DCS_S3_ACCESS_KEY", ""),
         os.environ.get("DCS_S3_SECRET_KEY", ""),
         os.environ.get("DCS_AWS_REGION", "us-east-1"),
     )
-    existing = {b["Name"] for b in client.list_buckets().get("Buckets", [])}
-    if bucket not in existing:
-        client.create_bucket(Bucket=bucket)
-    client.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
+    ensure_bucket(
+        client,
+        os.environ.get("DCS_S3_BUCKET", "dcs-data-local"),
+        object_lock=os.environ.get("DCS_OBJECT_LOCK_MODE", "none") == "compliance",
+    )
 
 
 def main() -> None:

@@ -57,17 +57,15 @@ def s3_container() -> Iterator[dict[str, str]]:
 
 @pytest.fixture(scope="session")
 def s3_client(s3_container: dict[str, str]) -> Any:
-    from control_api.infra.objectstore import build_client
+    from control_api.infra.objectstore import build_client, ensure_bucket
 
     client = build_client(
         s3_container["endpoint"], s3_container["access_key"], s3_container["secret_key"], "us-east-1"
     )
     for attempt in range(30):
         try:
-            client.create_bucket(Bucket="dcs-test")
-            client.put_bucket_versioning(Bucket="dcs-test", VersioningConfiguration={"Status": "Enabled"})
-            break
-        except client.exceptions.BucketAlreadyOwnedByYou:
+            # Like the dev and prod buckets: versioned, Object Lock enabled without a default rule (ADR-0016).
+            ensure_bucket(client, "dcs-test", object_lock=True)
             break
         except Exception:
             if attempt == 29:

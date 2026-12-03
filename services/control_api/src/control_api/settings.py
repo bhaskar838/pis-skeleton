@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 
 from dcs_common.auth import IssuerConfig
 from dcs_common.settings import DcsSettings
@@ -49,6 +49,8 @@ class ControlSettings(DcsSettings):
     s3_access_key: SecretStr = SecretStr("")
     s3_secret_key: SecretStr = SecretStr("")
     s3_sse: Literal["none", "aws:kms"] = "none"
+    # ADR-0016: landing and Bronze objects are written under compliance-mode Object Lock; the period is the panel
+    # setting wheels.raw_lock_days. Required in staging/prod; local compose turns it on as well.
     object_lock_mode: Literal["none", "compliance"] = "none"
 
     # --- file uploads (Phase 1, ADR-0014): tusd writes to the staging prefix; its hooks call /internal/tus/hooks
@@ -89,6 +91,12 @@ class ControlSettings(DcsSettings):
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:3001"]
     )
+
+    @model_validator(mode="after")
+    def _immutable_raw_zones_in_production(self) -> ControlSettings:
+        if self.is_production_like and self.object_lock_mode != "compliance":
+            raise ValueError("object_lock_mode must be 'compliance' in staging and prod (ADR-0016)")
+        return self
 
     def issuers(self) -> list[IssuerConfig]:
         def jwks(issuer: str, override: str | None) -> str:

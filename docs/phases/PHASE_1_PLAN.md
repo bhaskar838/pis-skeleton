@@ -26,10 +26,11 @@ D5 confirmed (SQL Server Express). E-mail-in uses a local domain until the found
 | D7 | **E-mail-in behind an `InboundMail` adapter**: prod = SES receipt rule → raw MIME in S3 → SQS → worker; dev/CI = a small `mail-in` SMTP service (aiosmtpd) that writes the raw MIME to the same S3 prefix. Address `<tenant>.<token>@<inbound domain>`, per-tenant sender allowlist; attachments enter the normal pipeline. The inbound domain is a panel setting. | Same pipeline code in every environment; the dev path is testable without AWS. | Polling Mailpit's API in dev |
 | D8 | **Bronze keeps values as received** (text columns) plus `__dcs_row_number` and `__dcs_source_locator`; inferred types live in the profile, not in Bronze. Layout `tenants/<tid>/bronze/<source>/<dataset>/batch=<id>/part-*.parquet`. | §2 P1 "unknown in, known out": meaning is added in Floor 2. Re-typing never needs a re-parse. | Typed Bronze |
 | D9 | **data-api reads Bronze with DuckDB** (httpfs) using credentials scoped to the tenant prefix (prod: STS session policy per tenant; dev: shared local creds). Row preview pages by `__dcs_row_number` cursor. | §3.3 / §4 (DuckDB + Polars), no warehouse. | Copying Bronze into Postgres |
-| D10 | **Object Lock on `landing/` and `bronze/`**: compliance mode in staging/prod. Dev uses RustFS (Q8); its Object Lock/retention support is verified in P1-T2c, and if it is missing, dev enforces immutability with a deny-delete bucket policy and the gap is recorded. | Acceptance criterion "landing objects are immutable". | — |
+| D10 | **Object Lock on `landing/` and `bronze/`**: compliance mode in staging/prod. Dev uses RustFS (Q8); its Object Lock/retention support is verified in P1-T2c, and if it is missing, dev enforces immutability with a deny-delete bucket policy and the gap is recorded. **Verified (P1-T2c): RustFS supports it fully; dev uses the same per-object compliance lock, no fallback (ADR-0016).** | Acceptance criterion "landing objects are immutable". | — |
 
 New ADRs: **ADR-0013** (parse sandbox, docs image, restore runner, MSSQL edition), **ADR-0014** (tusd + upload tickets),
-**ADR-0015** (segmented virus scan, sniffing without libmagic).
+**ADR-0015** (segmented virus scan, sniffing without libmagic), **ADR-0016** (per-object Object Lock on landing and
+Bronze in every environment).
 New contract: **`contracts/ingestion_manifest.v1.json`** (first versioned contract, §17.1).
 
 ## 2. Control-panel settings this phase adds (ADR-0011)
@@ -38,7 +39,8 @@ Wheels section: max upload size (default 20 GB), concurrent uploads per tenant, 
 10 000 entries, 50 GB expanded), parser families on/off (off = quarantine with reason), OCR languages (eng, hin),
 e-mail-in domain and max message size, SFTP host/port shown to tenants, duplicate-upload policy. Virus scanning is
 always on (security floor, not a switch). Per-tenant inputs (sender allowlist, SFTP keys) are edited by the tenant in
-S-05. Landing/Bronze retention follows OPEN_QUESTIONS Q7 (decided later; nothing is purged meanwhile).
+S-05. Landing/Bronze retention follows OPEN_QUESTIONS Q7 (decided later; nothing is purged meanwhile); the
+Object Lock period is `wheels.raw_lock_days` (default 30, P1-Q5).
 
 ## 3. Tasks (each ≤ 1 day)
 
@@ -52,8 +54,8 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 | P1-T1c | Staging → landing copy with streaming SHA-256; duplicate detection by checksum (user may force re-ingest). Also (ADR-0014): delete `staging/<id>` and `staging/<id>.info` after the copy; sweeper expires stale `ticketed` / `uploading` rows and their staging objects. Panel: `wheels.duplicate_upload_policy` | `parse_worker/landing.py`, `POST /v1/uploads/{id}/reingest` | ✅ |
 | P1-T2a | `IngestFileWorkflow` skeleton: begin → land (T1c) → scan → sniff → route → parse → bronze → manifest → register → `ingestion.batch.committed`; retries, quarantine path, live status over realtime-gw. Worker process + compose service; Temporal schedule for `ingest.sweep_stale_uploads`, which also re-starts uploads stuck in `uploaded`. Until T2b/T3a slot in, `ingest.route` quarantines every file (`UNSUPPORTED_FORMAT`), so nothing is parsed unscanned. Panel: `wheels.abandoned_upload_hours` | `services/parse_worker/` | ✅ |
 | P1-T2b | ClamAV INSTREAM scan + magic-byte sniffing, OOXML/ODF/OLE2/zip disambiguation. ADR-0015: files above one segment (512 MiB) are scanned as 1 MiB-overlapping segments; limit alerts recorded, any other signature → `MALWARE_DETECTED`; pure-Python sniffing instead of libmagic (same answer on every platform); empty / encrypted / corrupt get their own reason codes. Deployment-owned: `clamav_*`, worker concurrency | `parse_worker/scan.py`, `sniff.py`, `inspection.py`, `infra/clamav/clamd.env` | ✅ |
-| P1-T2c | Object Lock / retention on landing + bronze (verify RustFS; fallback policy) | `infra/`, `objectstore.py` | ⬜ |
-| P1-T3a | `FormatParser` protocol (`detect()`, `parse()` → Arrow tables + locators), registry, Bronze Parquet writer | `parse_worker/formats/base.py` | ⬜ |
+| P1-T2c | Object Lock / retention on landing + bronze (verify RustFS; fallback policy). ADR-0016: RustFS verified, so no fallback; per-object compliance retention via `objectstore.lock_args` (no bucket default, staging stays deletable); dev bucket upgraded in place by `ensure_bucket`; staging/prod refuse to start without compliance. Panel: `wheels.raw_lock_days`; deployment-owned: `object_lock_mode` | `objectstore.py`, `landing.py`, `bootstrap.py`, `docker-compose.yml` | ✅ |
+| P1-T3a | `FormatParser` protocol (`detect()`, `parse()` → Arrow tables + locators), registry, Bronze Parquet writer (writes with `lock_args`, ADR-0016) | `parse_worker/formats/base.py` | ⬜ |
 | P1-T3b | `parse-sandbox` container + Unix-socket job protocol; tests prove no network and non-root | `services/parse_sandbox/` | ⬜ |
 | P1-T10 | Ingestion Manifest v1 JSON Schema + validator + writer | `contracts/ingestion_manifest.v1.json`, `packages/py/dcs_contracts` | ⬜ |
 | P1-T11a | Tenant migration (dcs_cbm 0002): `raw_registry.ingestion_batch`, `raw_dataset`, `dataset_profile`, `column_profile`, `review_item` | `dcs_cbm/migrations/` | ⬜ |

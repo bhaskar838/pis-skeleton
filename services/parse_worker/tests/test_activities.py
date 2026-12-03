@@ -1,5 +1,5 @@
 """Ingest activities against real Postgres + S3 (+ clamd): landing (P1-T1c), pipeline steps (P1-T2a), scan and
-sniff (P1-T2b)."""
+sniff (P1-T2b), the Object Lock on landing copies (P1-T2c)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from botocore.exceptions import ClientError
 from sqlalchemy import select, update
 from temporalio.exceptions import ApplicationError
 
@@ -167,6 +168,60 @@ async def test_land_streams_hashes_and_cleans_staging(
     # a retried activity returns the recorded result and writes nothing new
     assert await acts.land(inp) == result
     assert versions(s3_client, key) == [key]
+
+
+async def test_landing_copy_is_locked_for_the_panel_period(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], panel: Any
+) -> None:
+    # P1-T2c / ADR-0016: compliance-mode Object Lock on the landing copy, period from the panel.
+    locked = IngestActivities(
+        control.settings.model_copy(update={"object_lock_mode": "compliance"}),
+        control.state.db,
+        s3_client,
+        control.state.config,
+        part_size=5 * MIB,
+    )
+    await panel.set("wheels.raw_lock_days", 2)
+    data = os.urandom(6 * MIB)  # two parts: the completed multipart version carries the lock
+    inp, staging = await receive(control, s3_client, org, data)
+    await locked.begin(inp)
+    started = datetime.now(UTC)
+    result = await locked.land(inp)
+    assert result.outcome == "landed" and result.landing_key
+
+    head = s3_client.head_object(Bucket=BUCKET, Key=result.landing_key)
+    version, until = head["VersionId"], head["ObjectLockRetainUntilDate"]
+    assert head["ObjectLockMode"] == "COMPLIANCE"
+    assert (
+        started + timedelta(days=2, seconds=-5) <= until <= datetime.now(UTC) + timedelta(days=2, seconds=5)
+    )
+    with pytest.raises(ClientError):
+        s3_client.delete_object(Bucket=BUCKET, Key=result.landing_key, VersionId=version)
+    assert s3_client.get_object(Bucket=BUCKET, Key=result.landing_key)["Body"].read() == data
+    assert versions(s3_client, staging) == []  # staging carries no lock and is still purged
+
+    async with control.state.db.platform_tx() as s:
+        details = await s.scalar(
+            select(AuditEvent.details).where(
+                AuditEvent.target_id == inp.upload_id, AuditEvent.action == "file.landed"
+            )
+        )
+    assert abs(datetime.fromisoformat(details["locked_until"]) - until) < timedelta(seconds=1)
+
+    # The default deployment value (no Object Lock) writes plain versions into the same bucket.
+    plain, _ = await receive(control, s3_client, org, os.urandom(1000))
+    await acts.begin(plain)
+    landed = await acts.land(plain)
+    assert landed.landing_key and "ObjectLockMode" not in s3_client.head_object(
+        Bucket=BUCKET, Key=landed.landing_key
+    )
+    async with control.state.db.platform_tx() as s:
+        details = await s.scalar(
+            select(AuditEvent.details).where(
+                AuditEvent.target_id == plain.upload_id, AuditEvent.action == "file.landed"
+            )
+        )
+    assert "locked_until" not in details
 
 
 async def test_duplicate_is_not_stored_twice_and_can_be_forced(

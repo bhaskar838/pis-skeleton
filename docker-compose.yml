@@ -176,6 +176,8 @@ services:
       DCS_S3_BUCKET: dcs-data-local
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      # ADR-0016: the bucket gets Object Lock (no default rule; an existing dev bucket is upgraded in place).
+      DCS_OBJECT_LOCK_MODE: compliance
     depends_on:
       postgres: {condition: service_healthy}
       s3: {condition: service_healthy}
@@ -192,6 +194,7 @@ services:
       DCS_S3_BUCKET: dcs-data-local
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      DCS_OBJECT_LOCK_MODE: compliance
       DCS_AWS_REGION: us-east-1
       DCS_SMTP_HOST: mailpit
       DCS_SMTP_PORT: "1025"
@@ -277,6 +280,7 @@ services:
       DCS_S3_BUCKET: dcs-data-local
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      DCS_OBJECT_LOCK_MODE: compliance  # landing copies are locked (ADR-0016)
       DCS_AWS_REGION: us-east-1
       DCS_CLAMAV_HOST: clamav
       DCS_CLAMAV_PORT: "3310"
