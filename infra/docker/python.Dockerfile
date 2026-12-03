@@ -14,11 +14,13 @@ COPY packages/py/dcs_contracts/pyproject.toml packages/py/dcs_contracts/pyprojec
 COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml
 COPY services/realtime_gw/pyproject.toml services/realtime_gw/pyproject.toml
+COPY services/parse_worker/pyproject.toml services/parse_worker/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
 COPY services/data_api services/data_api
 COPY services/realtime_gw services/realtime_gw
+COPY services/parse_worker services/parse_worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime

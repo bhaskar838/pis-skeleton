@@ -10,6 +10,7 @@ members = [
     "dcs-contracts",
     "dcs-control-api",
     "dcs-data-api",
+    "dcs-parse-worker",
     "dcs-pis-workspace",
     "dcs-realtime-gw",
     "dcs-vault",
@@ -524,6 +525,29 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-parse-worker"
+version = "0.0.1"
+source = { editable = "services/parse_worker" }
+dependencies = [
+    { name = "boto3" },
+    { name = "dcs-common" },
+    { name = "dcs-contracts" },
+    { name = "dcs-control-api" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "temporalio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-control-api", editable = "services/control_api" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "temporalio", specifier = ">=1.8" },
+]
+
+[[package]]
 name = "dcs-pis-workspace"
 version = "0.0.0"
 source = { virtual = "." }
@@ -534,6 +558,7 @@ dependencies = [
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
     { name = "dcs-data-api" },
+    { name = "dcs-parse-worker" },
     { name = "dcs-realtime-gw" },
     { name = "dcs-vault" },
 ]
@@ -564,6 +589,7 @@ requires-dist = [
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
     { name = "dcs-data-api", editable = "services/data_api" },
+    { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
 ]

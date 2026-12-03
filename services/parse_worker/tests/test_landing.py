@@ -1,0 +1,299 @@
+"""Landing activities (P1-T1c) against real Postgres + S3: streaming copy, checksum, dedupe, force, sweep."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select, update
+from temporalio.exceptions import ApplicationError
+
+from control_api.audit import Actor
+from control_api.models import AuditEvent, SyncRun, Upload
+from control_api.testing import TUS_HOOK_SECRET
+from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+from parse_worker.landing import IngestActivities, landing_key
+
+pytestmark = pytest.mark.integration
+
+MIB = 1024 * 1024
+BUCKET = "dcs-test"
+KEY = {"X-DCS-Hook-Key": TUS_HOOK_SECRET}
+
+
+@pytest.fixture
+def acts(control: Any, s3_client: Any) -> IngestActivities:
+    # 5 MiB parts (the S3 minimum) so multi-part copies stay small in tests.
+    return IngestActivities(
+        control.settings, control.state.db, s3_client, control.state.config, part_size=5 * MIB
+    )
+
+
+@pytest.fixture
+async def org(control: Any) -> dict[str, Any]:
+    token, org = await control.signup("Landing Co", "IN")
+    return {"token": token, **org}
+
+
+@pytest.fixture
+async def panel(control: Any) -> AsyncIterator[Any]:
+    touched: list[str] = []
+    actor = Actor.system("test")
+
+    class Panel:
+        async def set(self, key: str, value: Any) -> None:
+            touched.append(key)
+            await control.state.config.set(key, value, actor)
+
+    yield Panel()
+    for key in touched:
+        await control.state.config.reset(key, actor)
+
+
+async def receive(
+    control: Any,
+    s3: Any,
+    org: dict[str, Any],
+    data: bytes,
+    *,
+    declared: int | None = None,
+    store: bool = True,
+) -> tuple[IngestFileInput, str]:
+    """Ticket → pre-create → (tusd writes staging) → post-finish; returns the workflow input and the staging key."""
+    h = control.auth(org["token"], org["id"])
+    size = len(data) if declared is None else declared
+    tkt = await control.client.post("/v1/uploads", json={"filename": "members.csv", "size": size}, headers=h)
+    assert tkt.status_code == 201, tkt.text
+    pre = await control.client.post(
+        "/internal/tus/hooks",
+        headers=KEY,
+        json={
+            "Type": "pre-create",
+            "Event": {"Upload": {"Size": size, "MetaData": {"ticket": tkt.json()["ticket"]}}},
+        },
+    )
+    tus_id = pre.json()["ChangeFileInfo"]["ID"]
+    staging = f"staging/{tus_id}"
+    if store:
+        s3.put_object(Bucket=BUCKET, Key=staging, Body=data)
+        s3.put_object(Bucket=BUCKET, Key=f"{staging}.info", Body=b'{"ID": "x"}')
+    storage = {"Type": "s3store", "Bucket": BUCKET, "Key": staging}
+    finish = {"ID": f"{tus_id}+mpu", "Size": size, "Offset": size, "Storage": storage}
+    r = await control.client.post(
+        "/internal/tus/hooks", headers=KEY, json={"Type": "post-finish", "Event": {"Upload": finish}}
+    )
+    assert r.status_code == 200 and r.json() == {}, r.text
+    workflow, arg, _, queue = control.state.workflows.started[-1]
+    assert workflow == INGEST_FILE_WORKFLOW and queue == INGEST_TASK_QUEUE
+    assert arg.upload_id == tkt.json()["upload"]["id"]
+    return arg, staging
+
+
+async def row(control: Any, upload_id: str) -> Upload:
+    async with control.state.db.platform_tx() as s:
+        out = await s.get(Upload, uuid.UUID(upload_id))
+    assert out is not None
+    return out
+
+
+async def run_of(control: Any, run_id: str) -> SyncRun:
+    async with control.state.db.platform_tx() as s:
+        out = await s.get(SyncRun, uuid.UUID(run_id))
+    assert out is not None
+    return out
+
+
+def versions(s3: Any, prefix: str) -> list[str]:
+    page = s3.list_object_versions(Bucket=BUCKET, Prefix=prefix)
+    return [v["Key"] for v in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]]
+
+
+def unfinished(s3: Any, prefix: str) -> list[str]:
+    return [u["Key"] for u in s3.list_multipart_uploads(Bucket=BUCKET, Prefix=prefix).get("Uploads", [])]
+
+
+async def last_action(control: Any, upload_id: str) -> str:
+    async with control.state.db.platform_tx() as s:
+        action = await s.scalar(
+            select(AuditEvent.action)
+            .where(AuditEvent.target_id == upload_id)
+            .order_by(AuditEvent.id.desc())
+            .limit(1)
+        )
+    return str(action)
+
+
+async def test_land_streams_hashes_and_cleans_staging(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    data = os.urandom(11 * MIB + 123)  # three 5 MiB parts
+    inp, staging = await receive(control, s3_client, org, data)
+    assert await acts.begin(inp) == "ingesting"
+    assert await acts.begin(inp) == "ingesting"  # idempotent
+    assert (await run_of(control, inp.sync_run_id)).status == "running"
+
+    result = await acts.land(inp)
+    key = landing_key(inp.tenant_id, inp.source_id, inp.upload_id)
+    assert key == f"tenants/{inp.tenant_id}/landing/{inp.source_id}/{inp.upload_id}"
+    assert result.outcome == "landed" and result.landing_key == key
+    assert result.sha256 == hashlib.sha256(data).hexdigest() and result.size == len(data)
+    obj = s3_client.get_object(Bucket=BUCKET, Key=key)
+    assert obj["Body"].read() == data
+    assert obj["Metadata"] == {"dcs-tenant": inp.tenant_id, "dcs-upload": inp.upload_id}
+    assert versions(s3_client, staging) == []  # object, .info and every version gone
+    up = await row(control, inp.upload_id)
+    assert (
+        up.status == "ingesting"
+        and up.landing_key == key
+        and up.sha256 == result.sha256
+        and up.size == len(data)
+    )
+    assert await last_action(control, inp.upload_id) == "file.landed"
+
+    # a retried activity returns the recorded result and writes nothing new
+    assert await acts.land(inp) == result
+    assert versions(s3_client, key) == [key]
+
+
+async def test_duplicate_is_not_stored_twice_and_can_be_forced(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    data = b"member_id,name\n1,Asha\n2,Ravi\n"
+    first, _ = await receive(control, s3_client, org, data)
+    await acts.begin(first)
+    original = await acts.land(first)
+
+    second, staging = await receive(control, s3_client, org, data)
+    await acts.begin(second)
+    dup = await acts.land(second)
+    assert dup.outcome == "duplicate" and dup.duplicate_of == first.upload_id
+    assert dup.landing_key == original.landing_key and dup.sha256 == original.sha256
+    own_key = landing_key(second.tenant_id, second.source_id, second.upload_id)
+    assert versions(s3_client, own_key) == [] and unfinished(s3_client, own_key) == []
+    assert versions(s3_client, staging) == []
+    up = await row(control, second.upload_id)
+    assert up.status == "duplicate" and str(up.duplicate_of) == first.upload_id
+    run = await run_of(control, second.sync_run_id)
+    assert run.status == "succeeded" and run.stats == {
+        "outcome": "duplicate",
+        "duplicate_of": first.upload_id,
+    }
+    assert await last_action(control, second.upload_id) == "file.duplicate"
+    assert await acts.land(second) == dup  # retry-safe
+
+    # the customer forces it through: a new run and workflow, reusing the original's landing object
+    h = control.auth(org["token"], org["id"])
+    forced = await control.client.post(f"/v1/uploads/{second.upload_id}/reingest", headers=h)
+    assert forced.status_code == 202, forced.text
+    assert forced.json()["status"] == "uploaded" and forced.json()["sync_run_id"] != second.sync_run_id
+    workflow, arg, wf_id, queue = control.state.workflows.started[-1]
+    assert (workflow, queue) == (INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE)
+    assert wf_id == f"wf:ingest:{second.tenant_id}:{second.upload_id}.force"
+    assert arg.sync_run_id == forced.json()["sync_run_id"]
+    assert (await run_of(control, arg.sync_run_id)).trigger == "manual"
+    assert await acts.begin(arg) == "ingesting"
+    again = await acts.land(arg)
+    assert again.outcome == "landed" and again.landing_key == original.landing_key
+    assert versions(s3_client, own_key) == []
+    assert (
+        await control.client.post(f"/v1/uploads/{second.upload_id}/reingest", headers=h)
+    ).status_code == 409
+
+
+async def test_policy_ingest_lands_every_copy(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], panel: Any
+) -> None:
+    await panel.set("wheels.duplicate_upload_policy", "ingest")
+    data = b"same bytes, processed twice"
+    first, _ = await receive(control, s3_client, org, data)
+    await acts.begin(first)
+    second, _ = await receive(control, s3_client, org, data)
+    await acts.begin(second)
+    a, b = await acts.land(first), await acts.land(second)
+    assert a.outcome == b.outcome == "landed" and a.landing_key != b.landing_key and a.sha256 == b.sha256
+
+
+@pytest.mark.parametrize("stored", [b"short", b"x" * 40])
+async def test_size_mismatch_fails_without_landing(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], stored: bytes
+) -> None:
+    inp, staging = await receive(control, s3_client, org, stored, declared=20)
+    await acts.begin(inp)
+    result = await acts.land(inp)
+    assert result.outcome == "failed" and result.error == "size-mismatch"
+    key = landing_key(inp.tenant_id, inp.source_id, inp.upload_id)
+    assert versions(s3_client, key) == [] and unfinished(s3_client, key) == []
+    up = await row(control, inp.upload_id)
+    assert up.status == "failed" and up.error == {"code": "size-mismatch"}
+    run = await run_of(control, inp.sync_run_id)
+    assert run.status == "failed" and run.error == {"code": "size-mismatch"}
+    assert await last_action(control, inp.upload_id) == "file.rejected"
+    assert versions(s3_client, staging) != []  # kept for investigation; the sweeper/lifecycle removes it
+
+
+async def test_missing_staging_object_fails(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    inp, _ = await receive(control, s3_client, org, b"never written", store=False)
+    await acts.begin(inp)
+    result = await acts.land(inp)
+    assert result.outcome == "failed" and result.error == "staging-missing"
+
+
+async def test_land_refuses_wrong_state_or_org(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    inp, _ = await receive(control, s3_client, org, b"abc")
+    with pytest.raises(ApplicationError, match="not ingesting") as err:
+        await acts.land(inp)  # begin was not called
+    assert err.value.non_retryable
+    _, other = await control.signup("Other Landing Co", "IN")
+    forged = IngestFileInput(inp.upload_id, other["id"], other["tenant_id"], inp.source_id, inp.sync_run_id)
+    with pytest.raises(ApplicationError, match="not found"):
+        await acts.begin(forged)
+    with pytest.raises(ApplicationError, match="not found"):
+        await acts.land(forged)
+
+
+async def test_sweep_expires_stale_rows_and_removes_staging(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    h = control.auth(org["token"], org["id"])
+    unused = (
+        await control.client.post("/v1/uploads", json={"filename": "a.csv", "size": 3}, headers=h)
+    ).json()
+    abandoned, staging = await receive(
+        control, s3_client, org, b"abc"
+    )  # tusd wrote it, but post-finish ran...
+    fresh = (
+        await control.client.post("/v1/uploads", json={"filename": "b.csv", "size": 3}, headers=h)
+    ).json()
+    old = datetime.now(UTC) - timedelta(hours=25)
+    async with control.state.db.platform_tx() as s:
+        unused_id = uuid.UUID(unused["upload"]["id"])
+        await s.execute(update(Upload).where(Upload.id == unused_id).values(ticket_expires_at=old))
+        # ...so make the second one look like a transfer that stopped a day ago
+        await s.execute(
+            update(Upload)
+            .where(Upload.id == uuid.UUID(abandoned.upload_id))
+            .values(status="uploading", updated_at=old)
+        )
+    pending = s3_client.create_multipart_upload(Bucket=BUCKET, Key=f"{staging}.part")
+    result = await acts.sweep_stale_uploads()
+    assert result.tickets_expired >= 1 and result.uploads_abandoned >= 1
+    assert (await row(control, unused["upload"]["id"])).status == "expired"
+    gone = await row(control, abandoned.upload_id)
+    assert gone.status == "expired" and gone.error == {"code": "upload-abandoned"}
+    assert (await row(control, fresh["upload"]["id"])).status == "ticketed"
+    assert versions(s3_client, staging) == []
+    assert pending["UploadId"] not in {
+        u["UploadId"]
+        for u in s3_client.list_multipart_uploads(Bucket=BUCKET, Prefix=staging).get("Uploads", [])
+    }
+    await acts.sweep_stale_uploads()  # a second pass leaves swept rows alone
+    assert (await row(control, abandoned.upload_id)).error == {"code": "upload-abandoned"}

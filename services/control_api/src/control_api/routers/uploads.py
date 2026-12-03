@@ -53,6 +53,16 @@ async def get_upload(
     return UploadOut.model_validate(await files.get_upload(state, ctx, upload_id))
 
 
+@router.post("/{upload_id}/reingest", status_code=202, response_model=UploadOut)
+async def reingest_upload(
+    upload_id: uuid.UUID,
+    state: StateDep,
+    ctx: Annotated[OrgContext, Depends(require("sources:write"))],
+) -> UploadOut:
+    """Process a file recorded as a duplicate anyway (once per upload)."""
+    return UploadOut.model_validate(await files.force_reingest(state, ctx, upload_id))
+
+
 def _hook_key_ok(state: StateDep, key: str) -> bool:
     secret = state.settings.tus_hook_secret.get_secret_value()
     return bool(secret) and hmac.compare_digest(key.encode(), secret.encode())

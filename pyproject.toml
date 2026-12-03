@@ -12,6 +12,7 @@ dependencies = [
   "dcs-control-api",
   "dcs-data-api",
   "dcs-realtime-gw",
+  "dcs-parse-worker",
 ]
 
 [tool.uv]
@@ -27,6 +28,7 @@ members = [
   "services/control_api",
   "services/data_api",
   "services/realtime_gw",
+  "services/parse_worker",
 ]
 
 [tool.uv.sources]
@@ -38,6 +40,7 @@ dcs-contracts = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
+dcs-parse-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -80,7 +83,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

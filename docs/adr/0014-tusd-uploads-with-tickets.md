@@ -46,8 +46,14 @@ needs a trustworthy record of who sent which file, how big it was, and where its
 - Every received file has an audited trail: `source.created` (first time), `file.upload_started`, `file.received`
   or `file.rejected` / `file.upload_cancelled`. Audit details hold IDs and sizes, not file names.
 - An upload that starts but never finishes stays `uploading`; it stops counting against the concurrency limit
-  after 24 hours. A sweeper that expires such rows and deletes their staging objects comes with the ingest
-  workflow (P1-T1c / P1-T2a), as does deleting `staging/<id>` and `staging/<id>.info` after the copy to landing.
+  after 24 hours. The sweeper activity (`ingest.sweep_stale_uploads`, P1-T1c; scheduled from P1-T2a) expires such
+  rows and unused tickets and deletes their staging objects and unfinished multipart uploads. After the copy to
+  landing, every version of `staging/<id>` and `staging/<id>.info` is deleted.
+- Landing copies stream once through the worker (S3 multipart, SHA-256 on the way). A file whose checksum the org
+  already has is a duplicate under the panel policy `wheels.duplicate_upload_policy` (`skip` by default): the
+  multipart upload is aborted before completion, so the immutable landing zone never holds a second copy, and the
+  row points at the original. `POST /v1/uploads/{id}/reingest` lets the customer force one through, reusing the
+  original's landing object.
 - A hook that fails after its retries leaves the row in its previous state (`uploading`); the sweeper reconciles
   it against the staging object.
 - tusd is pinned (`tusproject/tusd:v2.10.4`); upgrades must re-check the hook protocol and the startup log.

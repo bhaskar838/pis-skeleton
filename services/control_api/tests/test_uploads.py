@@ -304,11 +304,22 @@ async def test_upload_permissions(control: Any, owner_org: tuple[str, dict[str, 
     assert denied.status_code == 403 and denied.json()["permission"] == "sources:write"
     hidden = await control.client.get(f"/v1/uploads/{up['id']}", headers=h)
     assert hidden.status_code == 403 and hidden.json()["permission"] == "sources:read"
+    forced = await control.client.post(f"/v1/uploads/{up['id']}/reingest", headers=h)
+    assert forced.status_code == 403 and forced.json()["permission"] == "sources:write"
     assert (
         await control.client.post("/v1/uploads", json={"filename": "a.csv", "size": 1})
     ).status_code == 401
     unknown = await control.client.get(f"/v1/uploads/{uuid.uuid4()}", headers=owner_h)
     assert unknown.status_code == 404
+
+
+async def test_reingest_needs_a_duplicate(control: Any, owner_org: tuple[str, dict[str, Any]]) -> None:
+    token, org = owner_org
+    h = control.auth(token, org["id"])
+    up = (await ticket(control, token, org["id"])).json()["upload"]
+    r = await control.client.post(f"/v1/uploads/{up['id']}/reingest", headers=h)
+    assert r.status_code == 409 and r.json()["type"].endswith("/not-a-duplicate")
+    assert (await control.client.post(f"/v1/uploads/{uuid.uuid4()}/reingest", headers=h)).status_code == 404
 
 
 # --------------------------------------------------------------------------------------------- hooks

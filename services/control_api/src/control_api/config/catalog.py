@@ -345,6 +345,17 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=60,
         used_from="P1",
     ),
+    SettingDef(
+        "wheels.duplicate_upload_policy",
+        "wheels",
+        "Same file uploaded again",
+        "skip: a file identical to one already received (same SHA-256, same organisation) is recorded as a "
+        "duplicate and not processed again; the customer can still force it through. ingest: process every copy.",
+        "enum",
+        "skip",
+        choices=("skip", "ingest"),
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",

@@ -243,6 +243,56 @@ async def get_upload(state: AppState, ctx: OrgContext, upload_id: uuid.UUID) -> 
     return upload
 
 
+async def force_reingest(state: AppState, ctx: OrgContext, upload_id: uuid.UUID) -> Upload:
+    """Process a file that was recorded as a duplicate anyway (once). Reuses the original's landing object."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        upload = (
+            await session.execute(
+                select(Upload).where(Upload.id == upload_id, Upload.org_id == ctx.org_id).with_for_update()
+            )
+        ).scalar_one_or_none()
+        if upload is None:
+            raise not_found()
+        if upload.status != "duplicate":
+            raise ProblemError(
+                409, slug="not-a-duplicate", detail="Only a file recorded as a duplicate can be forced."
+            )
+        wf_id = workflow_id("ingest", ctx.tenant_id, f"{upload.id}.force")
+        run = SyncRun(
+            org_id=ctx.org_id,
+            source_id=upload.source_id,
+            trigger="manual",
+            status="queued",
+            workflow_id=wf_id,
+        )
+        session.add(run)
+        await session.flush()
+        upload.force_reingest = True
+        upload.status = "uploaded"
+        upload.sync_run_id = run.id
+        upload.updated_at = _now()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="file.reingest_requested",
+            org_id=ctx.org_id,
+            target_type="upload",
+            target_id=str(upload.id),
+            details={"duplicate_of": str(upload.duplicate_of), "sync_run_id": str(run.id)},
+        )
+        await session.flush()
+        await session.refresh(upload)
+        arg = IngestFileInput(
+            upload_id=str(upload.id),
+            org_id=str(ctx.org_id),
+            tenant_id=ctx.tenant_id,
+            source_id=str(upload.source_id),
+            sync_run_id=str(run.id),
+        )
+    await state.workflows.start(INGEST_FILE_WORKFLOW, arg, workflow_id=wf_id, task_queue=INGEST_TASK_QUEUE)
+    return upload
+
+
 # --------------------------------------------------------------------------------------------- hooks
 def reject(status: int, slug: str, detail: str) -> dict[str, Any]:
     """A tusd hook response that refuses the upload and sends a problem+json body to the client."""
