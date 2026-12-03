@@ -28,7 +28,8 @@ D5 confirmed (SQL Server Express). E-mail-in uses a local domain until the found
 | D9 | **data-api reads Bronze with DuckDB** (httpfs) using credentials scoped to the tenant prefix (prod: STS session policy per tenant; dev: shared local creds). Row preview pages by `__dcs_row_number` cursor. | §3.3 / §4 (DuckDB + Polars), no warehouse. | Copying Bronze into Postgres |
 | D10 | **Object Lock on `landing/` and `bronze/`**: compliance mode in staging/prod. Dev uses RustFS (Q8); its Object Lock/retention support is verified in P1-T2c, and if it is missing, dev enforces immutability with a deny-delete bucket policy and the gap is recorded. | Acceptance criterion "landing objects are immutable". | — |
 
-New ADRs: **ADR-0013** (parse sandbox, docs image, restore runner, MSSQL edition), **ADR-0014** (tusd + upload tickets).
+New ADRs: **ADR-0013** (parse sandbox, docs image, restore runner, MSSQL edition), **ADR-0014** (tusd + upload tickets),
+**ADR-0015** (segmented virus scan, sniffing without libmagic).
 New contract: **`contracts/ingestion_manifest.v1.json`** (first versioned contract, §17.1).
 
 ## 2. Control-panel settings this phase adds (ADR-0011)
@@ -50,7 +51,7 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 | P1-T1b | `tusd` sidecar in compose (S3 staging), upload tickets `POST /v1/uploads`, pre-create / post-finish hooks (`/internal/tus/hooks`, shared secret), limits from the panel. ADR-0014: the key travels in a header via a tusd file hook (tusd logs its HTTP hook URL) | `docker-compose.yml`, `routers/uploads.py`, `files.py`, `infra/tusd/` | ✅ |
 | P1-T1c | Staging → landing copy with streaming SHA-256; duplicate detection by checksum (user may force re-ingest). Also (ADR-0014): delete `staging/<id>` and `staging/<id>.info` after the copy; sweeper expires stale `ticketed` / `uploading` rows and their staging objects. Panel: `wheels.duplicate_upload_policy` | `parse_worker/landing.py`, `POST /v1/uploads/{id}/reingest` | ✅ |
 | P1-T2a | `IngestFileWorkflow` skeleton: begin → land (T1c) → scan → sniff → route → parse → bronze → manifest → register → `ingestion.batch.committed`; retries, quarantine path, live status over realtime-gw. Worker process + compose service; Temporal schedule for `ingest.sweep_stale_uploads`, which also re-starts uploads stuck in `uploaded`. Until T2b/T3a slot in, `ingest.route` quarantines every file (`UNSUPPORTED_FORMAT`), so nothing is parsed unscanned. Panel: `wheels.abandoned_upload_hours` | `services/parse_worker/` | ✅ |
-| P1-T2b | ClamAV INSTREAM scan + magic-byte sniffing (libmagic + OOXML/ODF/zip disambiguation) | `parse_worker/sniff.py` | ⬜ |
+| P1-T2b | ClamAV INSTREAM scan + magic-byte sniffing, OOXML/ODF/OLE2/zip disambiguation. ADR-0015: files above one segment (512 MiB) are scanned as 1 MiB-overlapping segments; limit alerts recorded, any other signature → `MALWARE_DETECTED`; pure-Python sniffing instead of libmagic (same answer on every platform); empty / encrypted / corrupt get their own reason codes. Deployment-owned: `clamav_*`, worker concurrency | `parse_worker/scan.py`, `sniff.py`, `inspection.py`, `infra/clamav/clamd.env` | ✅ |
 | P1-T2c | Object Lock / retention on landing + bronze (verify RustFS; fallback policy) | `infra/`, `objectstore.py` | ⬜ |
 | P1-T3a | `FormatParser` protocol (`detect()`, `parse()` → Arrow tables + locators), registry, Bronze Parquet writer | `parse_worker/formats/base.py` | ⬜ |
 | P1-T3b | `parse-sandbox` container + Unix-socket job protocol; tests prove no network and non-root | `services/parse_sandbox/` | ⬜ |
@@ -63,7 +64,7 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 | **B — all format families** ||||
 | P1-T4c | JSON / NDJSON / XML / YAML: flatten to root array, child tables with `parent_id`, XPath record inference, streaming | `formats/structured.py` | ⬜ |
 | P1-T4d | Columnar (parquet/avro/orc/feather/arrow), statistical (sav/sas7bdat/dta/xpt + value labels), SQLite (read-only, every table) | `formats/columnar.py`, `statistical.py`, `sqlite.py` | ⬜ |
-| P1-T8a | Archives (zip/7z/rar/tar/tgz/gz/bz2/zst) with bomb limits and path-traversal protection; children re-enter the router | `formats/archive.py` | ⬜ |
+| P1-T8a | Archives (zip/7z/rar/tar/tgz/gz/bz2/zst) with bomb limits and path-traversal protection; every child is scanned (ADR-0015) and re-enters the router | `formats/archive.py` | ⬜ |
 | P1-T8b | Unsupported format → `UNSUPPORTED_FORMAT` quarantine + concierge case stub (visible in M-08 later) | `workflows/ingest.py` | ⬜ |
 | P1-T6a | MS Access (mdbtools), dBase/FoxPro (dbfread + memo + codepage) | `formats/access.py`, `dbf.py` | ⬜ |
 | P1-T6b | Tally XML/JSON exports (vouchers, ledgers, stock items, parties), QuickBooks IIF/QBO | `formats/tally.py`, `quickbooks.py` | ⬜ |

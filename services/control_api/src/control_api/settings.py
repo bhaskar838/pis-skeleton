@@ -56,6 +56,17 @@ class ControlSettings(DcsSettings):
     tus_hook_secret: SecretStr = SecretStr("")
     s3_staging_prefix: str = "staging/"
 
+    # --- virus scanning (Phase 1, ADR-0015): always on. clamd's own limits live in infra/clamav/clamd.env; a file
+    # larger than one segment is scanned as overlapping segments, so a segment (+1 MiB overlap) must stay below
+    # clamd's StreamMaxLength.
+    clamav_host: str = "localhost"
+    clamav_port: int = 3310
+    clamav_segment_mb: int = Field(default=512, ge=1, le=3800)
+    clamav_timeout_s: float = Field(default=300.0, gt=0)
+
+    # --- ingest worker sizing (each running scan spools up to one segment on the clamd host)
+    ingest_max_concurrent_activities: int = Field(default=8, ge=1, le=100)
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

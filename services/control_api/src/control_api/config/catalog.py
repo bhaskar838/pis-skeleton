@@ -432,4 +432,11 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Customer web address", "web_base_url", True),
     DeploymentValue("Upload server address (tusd)", "tus_public_url", True),
     DeploymentValue("Upload hook secret", "tus_hook_secret", False),
+    # Virus scanning is a security floor, never a switch (Phase 1 plan §2). The segment size is tied to clamd's
+    # StreamMaxLength in infra/clamav/clamd.env, so it changes with the scanner deployment, not in the panel.
+    DeploymentValue("Virus scanner host (clamd)", "clamav_host", True),
+    DeploymentValue("Virus scanner port", "clamav_port", True),
+    DeploymentValue("Virus scan segment (MiB)", "clamav_segment_mb", True),
+    DeploymentValue("Virus scan reply timeout (s)", "clamav_timeout_s", True),
+    DeploymentValue("Ingest worker concurrent activities", "ingest_max_concurrent_activities", True),
 )

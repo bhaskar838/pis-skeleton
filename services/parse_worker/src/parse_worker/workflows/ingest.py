@@ -4,9 +4,13 @@ One received file, one run::
 
     begin → land ─┬─ duplicate ──────────────────────────────────────────────→ finish(duplicate)
                   ├─ failed (size, missing object) ──────────────────────────→ finish(failed)
-                  └─ landed → [scan → sniff: P1-T2b] → route ─┬─ no parser ───→ finish(quarantined, reason)
-                                                              └─ parser ──────→ [parse → bronze → manifest →
-                                                                                 register → committed: P1-T3a+]
+                  └─ landed → scan ─┬─ infected ─────────────────────────────→ finish(quarantined, MALWARE_DETECTED)
+                                    └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
+                                                              └─ parser ─────→ [parse → bronze → manifest →
+                                                                                register → committed: P1-T3a+]
+
+Nothing reads a file's content before ``scan`` has passed it. The scan verdict and the sniffed format are kept in
+the run's stats.
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -15,6 +19,7 @@ so it shows up in Temporal. Activities are referenced by name; this module impor
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import timedelta
 from typing import Any
 
@@ -27,11 +32,17 @@ with workflow.unsafe.imports_passed_through():
     from parse_worker.contracts import (
         INGEST_SWEEP_WORKFLOW,
         INTERNAL_ERROR,
+        MALWARE_DETECTED,
+        SCAN_LIMIT_ERROR,
         FinalOutcome,
         FinishInput,
         IngestOutcome,
+        LandedFile,
         LandingResult,
+        RouteInput,
         RouteResult,
+        ScanResult,
+        SniffResult,
         StuckUpload,
         SweepReport,
         SweepResult,
@@ -42,6 +53,14 @@ RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(minutes=1),
     maximum_attempts=8,
+)
+# clamd restarts and reloads its signature database now and then: wait for it longer (about 35 minutes in all).
+SCAN_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=20,
+    non_retryable_error_types=[SCAN_LIMIT_ERROR],
 )
 
 
@@ -79,14 +98,36 @@ class IngestFileWorkflow:
             if landed.outcome == "failed":
                 return await self._finish(inp, "failed", landed.error)
 
+            # A landed result always carries its key and size (land writes both before it returns "landed").
+            landed_file = LandedFile(inp, landed.landing_key or "", landed.size or 0)
+
+            self.step = "scan"
+            scanned: ScanResult = await workflow.execute_activity(
+                "ingest.scan",
+                landed_file,
+                result_type=ScanResult,
+                start_to_close_timeout=timedelta(minutes=180),
+                heartbeat_timeout=timedelta(minutes=2),
+                retry_policy=SCAN_RETRY,
+            )
+            stats: dict[str, Any] = {"scan": asdict(scanned)}
+            if scanned.verdict == "infected":
+                return await self._finish(inp, "quarantined", MALWARE_DETECTED, stats)
+
+            self.step = "sniff"
+            sniffed: SniffResult = await workflow.execute_activity(
+                "ingest.sniff", landed_file, result_type=SniffResult, **_opts(5)
+            )
+            stats["sniff"] = asdict(sniffed)
+
             self.step = "route"
             route: RouteResult = await workflow.execute_activity(
-                "ingest.route", inp, result_type=RouteResult, **_opts(2)
+                "ingest.route", RouteInput(inp, sniffed), result_type=RouteResult, **_opts(2)
             )
             if route.parser is None:
-                return await self._finish(inp, "quarantined", route.reason)
+                return await self._finish(inp, "quarantined", route.reason, stats)
             # Parsing and Bronze arrive with P1-T3a; a routed file cannot occur before then.
-            return await self._finish(inp, "quarantined", route.reason or "PARSER_NOT_AVAILABLE")
+            return await self._finish(inp, "quarantined", route.reason or "PARSER_NOT_AVAILABLE", stats)
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)
             raise

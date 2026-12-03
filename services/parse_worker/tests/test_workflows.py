@@ -17,10 +17,15 @@ from temporalio.worker import Worker
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
 from parse_worker.contracts import (
     INGEST_SWEEP_WORKFLOW,
+    SCAN_LIMIT_ERROR,
     FinishInput,
     IngestOutcome,
+    LandedFile,
     LandingResult,
+    RouteInput,
     RouteResult,
+    ScanResult,
+    SniffResult,
     StuckUpload,
     SweepReport,
     SweepResult,
@@ -44,8 +49,13 @@ class Stubs:
         self.finished: list[FinishInput] = []
         self.begin_status = "ingesting"
         self.landing = LandingResult("landed", "tenants/t/landing/s/u", "a" * 64, 3)
+        self.scan_result = ScanResult("clean", None, "ClamAV test", 1, [])
+        self.sniff_result = SniffResult("text", "text/plain", ".csv")
         self.route_result = RouteResult(None, "UNSUPPORTED_FORMAT")
         self.land_error: Exception | None = None
+        self.scan_errors: list[Exception] = []
+        self.scanned: list[LandedFile] = []
+        self.routed: list[RouteInput] = []
         self.stuck: list[StuckUpload] = []
         self.begin_gate: asyncio.Event | None = None
 
@@ -64,9 +74,23 @@ class Stubs:
                 raise self.land_error
             return self.landing
 
+        @activity.defn(name="ingest.scan")
+        async def scan(f: LandedFile) -> ScanResult:
+            self.calls.append("scan")
+            self.scanned.append(f)
+            if self.scan_errors:
+                raise self.scan_errors.pop(0)
+            return self.scan_result
+
+        @activity.defn(name="ingest.sniff")
+        async def sniff(f: LandedFile) -> SniffResult:
+            self.calls.append("sniff")
+            return self.sniff_result
+
         @activity.defn(name="ingest.route")
-        async def route(inp: IngestFileInput) -> RouteResult:
+        async def route(req: RouteInput) -> RouteResult:
             self.calls.append("route")
+            self.routed.append(req)
             return self.route_result
 
         @activity.defn(name="ingest.finish")
@@ -85,7 +109,7 @@ class Stubs:
             self.calls.append("stuck")
             return self.stuck
 
-        return [begin, land, route, finish, sweep, stuck]
+        return [begin, land, scan, sniff, route, finish, sweep, stuck]
 
 
 @pytest.fixture(scope="module")
@@ -114,8 +138,60 @@ async def test_landed_file_without_parser_is_quarantined(env: WorkflowEnvironmen
     inp = upload_input()
     result = await run_ingest(env, stubs, inp)
     assert result == IngestOutcome("quarantined", "UNSUPPORTED_FORMAT")
-    assert stubs.calls == ["begin", "land", "route", "finish:quarantined"]
+    assert stubs.calls == ["begin", "land", "scan", "sniff", "route", "finish:quarantined"]
     assert stubs.finished[0].upload == inp
+    assert stubs.scanned == [LandedFile(inp, "tenants/t/landing/s/u", 3)]
+    assert stubs.routed == [RouteInput(inp, stubs.sniff_result)]
+    stats = stubs.finished[0].stats
+    assert stats["scan"] == {
+        "verdict": "clean",
+        "signature": None,
+        "engine": "ClamAV test",
+        "segments": 1,
+        "limits": [],
+    }
+    assert stats["sniff"] == {
+        "format": "text",
+        "mime": "text/plain",
+        "extension": ".csv",
+        "encoding": None,
+        "flags": [],
+    }
+
+
+async def test_malware_is_quarantined_before_anything_reads_the_file(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.scan_result = ScanResult("infected", "Win.Test.EICAR_HDB-1", "ClamAV test", 2, [])
+    result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("quarantined", "MALWARE_DETECTED")
+    assert stubs.calls == ["begin", "land", "scan", "finish:quarantined"]  # never sniffed, never routed
+    assert stubs.finished[0].stats["scan"]["signature"] == "Win.Test.EICAR_HDB-1"
+
+
+async def test_route_reason_is_kept_with_the_stats(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("xlsx", "application/x", ".xlsx", None, ["encrypted"])
+    stubs.route_result = RouteResult(None, "ENCRYPTED_FILE")
+    result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("quarantined", "ENCRYPTED_FILE")
+    assert stubs.finished[0].stats["sniff"]["flags"] == ["encrypted"]
+
+
+async def test_scanner_outages_are_waited_out(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.scan_errors = [ApplicationError("clamd down", type="ScannerUnavailable") for _ in range(3)]
+    result = await run_ingest(env, stubs, upload_input())
+    assert result.outcome == "quarantined"
+    assert stubs.calls.count("scan") == 4
+
+
+async def test_a_scan_limit_mismatch_fails_at_once(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.scan_errors = [ApplicationError("size limit exceeded", type=SCAN_LIMIT_ERROR)]
+    with pytest.raises(WorkflowFailureError):
+        await run_ingest(env, stubs, upload_input())
+    assert stubs.calls == ["begin", "land", "scan", "finish:failed"]
+    assert stubs.finished[0].reason == "INTERNAL_ERROR"
 
 
 async def test_duplicate_stops_after_landing(env: WorkflowEnvironment) -> None:

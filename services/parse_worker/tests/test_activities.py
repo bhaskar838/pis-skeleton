@@ -1,10 +1,13 @@
-"""Ingest activities against real Postgres + S3: landing (P1-T1c) and the pipeline steps around it (P1-T2a)."""
+"""Ingest activities against real Postgres + S3 (+ clamd): landing (P1-T1c), pipeline steps (P1-T2a), scan and
+sniff (P1-T2b)."""
 
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import uuid
+import zipfile
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -18,9 +21,12 @@ from control_api.models import AuditEvent, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.testing import TUS_HOOK_SECRET
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
-from parse_worker.contracts import FinishInput, IngestOutcome, RouteResult
+from parse_worker.contracts import FinishInput, IngestOutcome, LandedFile, RouteInput, RouteResult, ScanResult
+from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities, landing_key
 from parse_worker.pipeline import PipelineActivities
+from parse_worker.scan import Clamd, segments
+from parse_worker.testing import eicar
 
 pytestmark = pytest.mark.integration
 
@@ -319,30 +325,61 @@ def statuses(events: MemoryPublisher, upload_id: str) -> list[tuple[str, str, st
     ]
 
 
+@pytest.fixture
+def inspect(
+    control: Any, s3_client: Any, events: MemoryPublisher, clamd_endpoint: tuple[str, int]
+) -> InspectActivities:
+    host, port = clamd_endpoint
+    return InspectActivities(
+        control.settings, control.state.db, s3_client, events, clamd=Clamd(host, port, timeout=120)
+    )
+
+
+def zipped(name: str, data: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(name, data)
+    return buf.getvalue()
+
+
 async def test_a_quarantined_run_end_to_end_with_live_status(
-    control: Any, s3_client: Any, org: dict[str, Any], events: MemoryPublisher, pipe: PipelineActivities
+    control: Any,
+    s3_client: Any,
+    org: dict[str, Any],
+    events: MemoryPublisher,
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
 ) -> None:
     acts = IngestActivities(
         control.settings, control.state.db, s3_client, control.state.config, events, part_size=5 * MIB
     )
     inp, _ = await receive(control, s3_client, org, b"col_a;col_b" + bytes([10]) + b"1;2")
     await acts.begin(inp)
-    await acts.land(inp)
-    route = await pipe.route(inp)
+    landed = await acts.land(inp)
+    assert landed.landing_key is not None and landed.size is not None
+    f = LandedFile(inp, landed.landing_key, landed.size)
+    scanned = await inspect.scan(f)
+    assert (scanned.verdict, scanned.signature, scanned.segments) == ("clean", None, 1)
+    assert scanned.engine is not None and scanned.engine.startswith("ClamAV ")
+    sniffed = await inspect.sniff(f)
+    assert (sniffed.format, sniffed.extension) == ("text", ".csv")
+    route = await pipe.route(RouteInput(inp, sniffed))
     assert route == RouteResult(None, "UNSUPPORTED_FORMAT")
-    out = await pipe.finish(FinishInput(inp, "quarantined", route.reason))
+    stats = {"scan": {"verdict": scanned.verdict}, "sniff": {"format": sniffed.format}}
+    out = await pipe.finish(FinishInput(inp, "quarantined", route.reason, stats))
     assert out == IngestOutcome("quarantined", "UNSUPPORTED_FORMAT")
 
     up = await row(control, inp.upload_id)
     assert up.status == "quarantined" and up.error == {"code": "UNSUPPORTED_FORMAT"}
     run = await run_of(control, inp.sync_run_id)
-    assert (
-        run.status == "quarantined" and run.finished_at is not None and run.stats["outcome"] == "quarantined"
-    )
+    assert run.status == "quarantined" and run.finished_at is not None
+    assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "text"}
     assert await last_action(control, inp.upload_id) == "file.quarantined"
     assert statuses(events, inp.upload_id) == [
         ("begin", "ingesting", None),
         ("land", "ingesting", None),
+        ("scan", "ingesting", None),
+        ("sniff", "ingesting", None),
         ("finish", "quarantined", "UNSUPPORTED_FORMAT"),
     ]
     channel, event = events.events[-1]
@@ -355,6 +392,91 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     await pipe.finish(FinishInput(inp, "quarantined", route.reason))
     async with control.state.db.platform_tx() as s:
         assert await s.scalar(select(AuditEvent.id).order_by(AuditEvent.id.desc()).limit(1)) == before
+
+
+async def test_malware_is_quarantined_with_its_signature_in_the_audit_trail(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+) -> None:
+    inp, _ = await receive(control, s3_client, org, eicar())
+    await acts.begin(inp)
+    landed = await acts.land(inp)
+    assert landed.landing_key is not None and landed.size is not None
+    scanned = await inspect.scan(LandedFile(inp, landed.landing_key, landed.size))
+    assert (
+        scanned.verdict == "infected"
+        and scanned.signature is not None
+        and "eicar" in scanned.signature.lower()
+    )
+    stats = {"scan": {"verdict": scanned.verdict, "signature": scanned.signature}}
+    await pipe.finish(FinishInput(inp, "quarantined", "MALWARE_DETECTED", stats))
+    up = await row(control, inp.upload_id)
+    assert up.status == "quarantined" and up.error == {"code": "MALWARE_DETECTED"}
+    async with control.state.db.platform_tx() as s:
+        details = await s.scalar(
+            select(AuditEvent.details)
+            .where(AuditEvent.target_id == inp.upload_id, AuditEvent.action == "file.quarantined")
+            .limit(1)
+        )
+    assert details["reason"] == "MALWARE_DETECTED" and details["signature"] == scanned.signature
+
+
+async def test_large_files_are_scanned_segment_by_segment(
+    control: Any, s3_client: Any, inspect: InspectActivities
+) -> None:
+    """A zip that carries EICAR is found wherever it sits in a stream (EICAR alone only counts as a whole file).
+
+    With 1 MiB segments and the 1 MiB overlap, streams cover [0, 2M), [1M, 3M), [2M, 4M), ...
+    """
+    carrier = zipped("eicar.com", eicar())
+    inspect.segment_bytes = MIB
+    inp = IngestFileInput(str(uuid.uuid4()), str(uuid.uuid4()), "t_segmentsxy", "src", str(uuid.uuid4()))
+
+    async def scan(name: str, data: bytes) -> Any:
+        key = f"tenants/t_segmentsxy/landing/src/{name}"
+        s3_client.put_object(Bucket=BUCKET, Key=key, Body=data)
+        return await inspect.scan(LandedFile(inp, key, len(data)))
+
+    late = os.urandom(3 * MIB + MIB // 2) + carrier + os.urandom(MIB)  # only the 3rd and 4th streams hold it
+    result = await scan("late", late)
+    assert (result.verdict, result.segments) == ("infected", len(segments(len(late), MIB)))
+
+    split_at = 2 * MIB  # the carrier straddles a segment start: only the overlap keeps it whole
+    straddle = os.urandom(split_at - len(carrier) // 2) + carrier + os.urandom(MIB)
+    assert (await scan("straddle", straddle)).verdict == "infected"
+    halves = [straddle[:split_at], straddle[split_at:]]  # what scanning without overlap would see
+    for half in halves:
+        assert (await inspect._clamd.scan(_one(half))).signature is None
+
+    clean = os.urandom(2 * MIB + 5)
+    assert await scan("clean", clean) == ScanResult("clean", None, result.engine, 2, [])
+
+
+async def _one(data: bytes) -> Any:
+    yield data
+
+
+async def test_sniff_trusts_bytes_over_the_file_name(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], inspect: InspectActivities
+) -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("[Content_Types].xml", b"<Types/>")
+        zf.writestr("xl/workbook.xml", b"<workbook/>")
+    workbook = buf.getvalue()
+    inp, _ = await receive(control, s3_client, org, workbook)  # uploaded as members.csv
+    await acts.begin(inp)
+    landed = await acts.land(inp)
+    assert landed.landing_key is not None and landed.size is not None
+    sniffed = await inspect.sniff(LandedFile(inp, landed.landing_key, landed.size))
+    assert (sniffed.format, sniffed.extension, sniffed.flags) == ("xlsx", ".csv", [])
+    forged = IngestFileInput(inp.upload_id, str(uuid.uuid4()), inp.tenant_id, inp.source_id, inp.sync_run_id)
+    with pytest.raises(ApplicationError, match="not found"):
+        await inspect.sniff(LandedFile(forged, landed.landing_key, landed.size))
 
 
 async def test_finish_after_a_landing_failure_does_not_audit_twice(

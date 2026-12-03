@@ -1,8 +1,8 @@
 """Pipeline activities around the parse steps (P1-T2a): routing, the final state of a run, stuck-upload recovery.
 
-* ``ingest.route``   chooses the parser family for a landed file. Until the parser registry exists (P1-T3a, with
-  sniffing from P1-T2b) no family is available, so every file is quarantined with ``UNSUPPORTED_FORMAT``: nothing
-  is parsed before it has been scanned and sniffed.
+* ``ingest.route``   chooses the parser family for a scanned and sniffed file. Empty, encrypted and corrupt files
+  get their own reason codes. Until the parser registry exists (P1-T3a) no family is available, so everything else
+  is quarantined with ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
   final ``ingest.status`` event. Idempotent: a repeat (or a state already written by ``land``) only re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
@@ -27,14 +27,19 @@ from control_api.realtime import Publisher
 from dcs_common import context
 from dcs_contracts.workflows import IngestFileInput
 from parse_worker.contracts import (
+    CORRUPT_FILE,
+    EMPTY_FILE,
+    ENCRYPTED_FILE,
     UNSUPPORTED_FORMAT,
     FinishInput,
     IngestOutcome,
+    RouteInput,
     RouteResult,
     StuckUpload,
 )
 from parse_worker.events import publish_status
 from parse_worker.landing import ACTOR
+from parse_worker.sniff import CORRUPT, ENCRYPTED
 
 STUCK_AFTER = timedelta(minutes=10)  # post-finish starts the workflow within seconds; this is a safety net
 STUCK_BATCH = 100
@@ -60,8 +65,15 @@ class PipelineActivities:
         return [self.route, self.finish, self.stuck_uploads]
 
     @activity.defn(name="ingest.route")
-    async def route(self, inp: IngestFileInput) -> RouteResult:
-        context.tenant_id_var.set(inp.tenant_id)
+    async def route(self, req: RouteInput) -> RouteResult:
+        context.tenant_id_var.set(req.upload.tenant_id)
+        sniffed = req.sniff
+        if sniffed.format == "empty":
+            return RouteResult(parser=None, reason=EMPTY_FILE)
+        if ENCRYPTED in sniffed.flags:
+            return RouteResult(parser=None, reason=ENCRYPTED_FILE)
+        if CORRUPT in sniffed.flags:
+            return RouteResult(parser=None, reason=CORRUPT_FILE)
         return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
 
     @activity.defn(name="ingest.finish")
@@ -88,6 +100,10 @@ class PipelineActivities:
                         run.status, run.finished_at = run_status, _now()
                         run.stats = {**(run.stats or {}), **fin.stats, "outcome": fin.outcome}
                         run.error = {"code": fin.reason} if fin.outcome == "failed" and fin.reason else None
+                    details: dict[str, Any] = {"reason": fin.reason, "sync_run_id": inp.sync_run_id}
+                    signature = (fin.stats.get("scan") or {}).get("signature")
+                    if signature:
+                        details["signature"] = signature  # malware name, for the security trail
                     await audit.emit(
                         s,
                         actor=ACTOR,
@@ -95,7 +111,7 @@ class PipelineActivities:
                         org_id=uuid.UUID(inp.org_id),
                         target_type="upload",
                         target_id=inp.upload_id,
-                        details={"reason": fin.reason, "sync_run_id": inp.sync_run_id},
+                        details=details,
                     )
         await publish_status(self.publisher, inp, fin.outcome, "finish", reason=fin.reason)
         return IngestOutcome(fin.outcome, fin.reason)

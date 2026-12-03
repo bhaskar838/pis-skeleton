@@ -11,6 +11,7 @@ from temporalio.client import (
     Client,
     Schedule,
     ScheduleActionStartWorkflow,
+    ScheduleAlreadyRunningError,
     ScheduleIntervalSpec,
     ScheduleSpec,
 )
@@ -28,6 +29,7 @@ from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import INGEST_TASK_QUEUE
 from parse_worker.contracts import INGEST_SWEEP_SCHEDULE_ID, INGEST_SWEEP_WORKFLOW
+from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities
 from parse_worker.pipeline import PipelineActivities
 from parse_worker.workflows.ingest import WORKFLOWS
@@ -49,8 +51,9 @@ def build_activities(settings: ControlSettings) -> list[Any]:
     # The worker reads plain panel values only; it never opens sealed secrets, so it gets no vault.
     config = ConfigRegistry(db, settings, lambda: None)
     ingest = IngestActivities(settings, db, s3, config, publisher)
+    inspect = InspectActivities(settings, db, s3, publisher)
     pipeline = PipelineActivities(db, publisher)
-    return [*ingest.all(), *pipeline.all()]
+    return [*ingest.all(), *inspect.all(), *pipeline.all()]
 
 
 async def ensure_schedules(client: Client) -> None:
@@ -67,6 +70,8 @@ async def ensure_schedules(client: Client) -> None:
             ),
         )
         log.info("created schedule", extra={"schedule": INGEST_SWEEP_SCHEDULE_ID})
+    except ScheduleAlreadyRunningError:
+        pass  # every start after the first: the schedule is kept by Temporal
     except RPCError as exc:
         if "already" not in str(exc).lower():
             raise
@@ -84,6 +89,8 @@ async def main() -> None:
         workflows=WORKFLOWS,
         activities=build_activities(settings),
         interceptors=[TracingInterceptor()],
+        # Bounds parallel scans: each one spools up to a segment on the clamd host.
+        max_concurrent_activities=settings.ingest_max_concurrent_activities,
     )
     log.info("parse-worker started", extra={"task_queue": INGEST_TASK_QUEUE})
     await worker.run()

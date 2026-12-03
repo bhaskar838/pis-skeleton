@@ -141,6 +141,8 @@ services:
 
   clamav:
     image: clamav/clamav:stable
+    # Scan limits (ADR-0015); the integration tests start clamd with the same file.
+    env_file: [infra/clamav/clamd.env]
     healthcheck:
       test: ["CMD-SHELL", "clamdcheck.sh"]
       interval: 30s
@@ -276,10 +278,14 @@ services:
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
       DCS_AWS_REGION: us-east-1
+      DCS_CLAMAV_HOST: clamav
+      DCS_CLAMAV_PORT: "3310"
     depends_on:
       control-migrate: {condition: service_completed_successfully}
       temporal: {condition: service_healthy}
       redis: {condition: service_healthy}
+      # Started, not healthy: clamd loads its database for a minute or two and the scan step retries meanwhile.
+      clamav: {condition: service_started}
 
   data-api:
     <<: *python-service
