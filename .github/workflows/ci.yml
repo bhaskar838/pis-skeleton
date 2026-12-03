@@ -14,12 +14,15 @@ concurrency:
 permissions:
   contents: read
 
+# Runners are pinned: `ubuntu-latest` moves to Ubuntu 26.04 from 2026-10-19, which the locked Playwright release does
+# not support (`playwright install --with-deps` fails). Move the pin together with a Playwright upgrade.
+
 env:
   UV_PYTHON: "3.12"
 
 jobs:
   python-quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -30,7 +33,7 @@ jobs:
       - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p control_api -p data_api -p realtime_gw
 
   python-unit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -44,7 +47,7 @@ jobs:
       - run: uv run pytest services -q -m "not integration"
 
   python-integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -58,7 +61,7 @@ jobs:
         run: uv run pytest tests/isolation -q -W ignore::DeprecationWarning
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -71,7 +74,7 @@ jobs:
       - run: pnpm --filter @dcs/web --filter @dcs/admin build
 
   keycloak-theme:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -85,7 +88,7 @@ jobs:
         with: {name: keycloak-theme, path: apps/keycloak-theme/dist_keycloak/*.jar}
 
   security:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -100,7 +103,7 @@ jobs:
           fs --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --skip-dirs node_modules /repo
 
   images:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [python-quality, python-unit, web]
     steps:
       - uses: actions/checkout@v4
@@ -121,7 +124,7 @@ jobs:
         with: {name: sbom, path: sbom-python.json}
 
   e2e-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [images]
     steps:
       - uses: actions/checkout@v4
