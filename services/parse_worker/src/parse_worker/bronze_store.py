@@ -1,0 +1,99 @@
+"""Upload Bronze parts to the tenant's ``bronze/`` zone (P1-T3a, plan D8, ADR-0016).
+
+``tenants/<tid>/bronze/<source>/<dataset>/batch=<batch id>/part-NNNNN.parquet``
+
+The description of what was written comes from the parse sandbox, which handles hostile files, so it is checked
+before anything is uploaded: dataset and part names must match the writer's patterns (no path or key tricks) and
+every part is hashed again and must match. Parts are written with the caller's extra arguments: SSE-KMS with the
+tenant key and, in compliance mode, the Object Lock retention from ``objectstore.lock_args``. A part that is already
+stored with the same SHA-256 (an activity retry) is not written again, so a retry adds no locked versions.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from botocore.exceptions import ClientError
+
+from control_api.infra.objectstore import tenant_prefix
+from parse_worker.formats.bronze import DATASET_RE, PART_RE, BronzeDataset
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+
+SHA_KEY = "dcs-sha256"
+
+
+class BronzeOutputError(Exception):
+    """The sandbox's output does not match its description: never uploaded."""
+
+
+@dataclass(frozen=True)
+class StoredDataset:
+    dataset: BronzeDataset
+    bronze_uri: str  # s3://<bucket>/<prefix>/ (the manifest's bronze_uri)
+    uploaded: int  # parts written now; the rest were already stored
+
+
+def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -> str:
+    if not DATASET_RE.match(dataset):
+        raise BronzeOutputError("invalid dataset name")
+    return f"{tenant_prefix(tenant_id)}bronze/{source_id}/{dataset}/batch={batch_id}/"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _stored_sha(s3: S3Client, bucket: str, key: str) -> str | None:
+    try:
+        head = s3.head_object(Bucket=bucket, Key=key)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise
+    return head.get("Metadata", {}).get(SHA_KEY)
+
+
+def upload_bronze(
+    s3: S3Client,
+    bucket: str,
+    out_dir: Path,
+    datasets: list[BronzeDataset],
+    *,
+    tenant_id: str,
+    source_id: str,
+    batch_id: str,
+    extra: Mapping[str, Any] | None = None,
+) -> list[StoredDataset]:
+    """Upload every part of ``datasets`` from ``out_dir``. Blocking: call it in a thread from async code."""
+    root = out_dir.resolve()
+    stored: list[StoredDataset] = []
+    for ds in datasets:
+        prefix = bronze_prefix(tenant_id, source_id, ds.dataset, batch_id)
+        uploaded = 0
+        for part in ds.parts:
+            if not PART_RE.match(part.file):
+                raise BronzeOutputError("invalid part name")
+            path = (root / ds.dataset / part.file).resolve()
+            if path.parent.parent != root or not path.is_file():
+                raise BronzeOutputError("part file missing")
+            if _sha256(path) != part.sha256:
+                raise BronzeOutputError("part checksum mismatch")
+            key = prefix + part.file
+            if _stored_sha(s3, bucket, key) == part.sha256:
+                continue
+            args: dict[str, Any] = dict(extra or {})
+            args["Metadata"] = {**args.get("Metadata", {}), SHA_KEY: part.sha256}
+            s3.upload_file(str(path), bucket, key, ExtraArgs=args)
+            uploaded += 1
+        stored.append(StoredDataset(ds, f"s3://{bucket}/{prefix}", uploaded))
+    return stored

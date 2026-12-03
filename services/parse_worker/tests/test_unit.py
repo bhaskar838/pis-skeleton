@@ -79,8 +79,34 @@ async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons()
     assert await reason("empty") == "EMPTY_FILE"
     assert await reason("xlsx", "encrypted") == "ENCRYPTED_FILE"
     assert await reason("zip", "corrupt") == "CORRUPT_FILE"
-    assert await reason("xlsx", "macros") == "UNSUPPORTED_FORMAT"  # no parser registry before P1-T3a
+    assert await reason("xlsx", "macros") == "UNSUPPORTED_FORMAT"  # no parser is registered before P1-T4a
     assert await reason("text") == "UNSUPPORTED_FORMAT"
+
+
+async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable() -> None:
+    from typing import Any
+
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.contracts import RouteInput, RouteResult, SniffResult
+    from parse_worker.formats import Registry
+    from parse_worker.pipeline import PipelineActivities
+    from parse_worker.testing import FakeParser
+
+    db: Any = None
+    pipe = PipelineActivities(db, registry=Registry([FakeParser(name="sheets", formats=frozenset({"xlsx"}))]))
+    inp = IngestFileInput("up", "org", "t_abcdefghij", "src", "run")
+
+    async def route(fmt: str, *flags: str) -> RouteResult:
+        out: RouteResult = await pipe.route(
+            RouteInput(inp, SniffResult(fmt, "x", ".xlsx", None, list(flags)))
+        )
+        return out
+
+    assert await route("xlsx") == RouteResult(parser="sheets")
+    assert await route("xlsx", "macros") == RouteResult(parser="sheets")  # macros are never run, only read
+    assert await route("xlsx", "encrypted") == RouteResult(parser=None, reason="ENCRYPTED_FILE")
+    assert await route("xlsx", "corrupt") == RouteResult(parser=None, reason="CORRUPT_FILE")
+    assert await route("ods") == RouteResult(parser=None, reason="UNSUPPORTED_FORMAT")
 
 
 async def test_schedules_survive_a_worker_restart() -> None:

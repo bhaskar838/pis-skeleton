@@ -93,7 +93,7 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*"]
+module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

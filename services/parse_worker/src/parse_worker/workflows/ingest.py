@@ -7,7 +7,7 @@ One received file, one run::
                   └─ landed → scan ─┬─ infected ─────────────────────────────→ finish(quarantined, MALWARE_DETECTED)
                                     └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
                                                               └─ parser ─────→ [parse → bronze → manifest →
-                                                                                register → committed: P1-T3a+]
+                                                                                register → committed: P1-T3b+]
 
 Nothing reads a file's content before ``scan`` has passed it. The scan verdict and the sniffed format are kept in
 the run's stats.
@@ -126,7 +126,8 @@ class IngestFileWorkflow:
             )
             if route.parser is None:
                 return await self._finish(inp, "quarantined", route.reason, stats)
-            # Parsing and Bronze arrive with P1-T3a; a routed file cannot occur before then.
+            # The parse step runs in the sandbox (P1-T3b). No parser is registered before P1-T4a, so a routed
+            # file cannot occur yet.
             return await self._finish(inp, "quarantined", route.reason or "PARSER_NOT_AVAILABLE", stats)
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)

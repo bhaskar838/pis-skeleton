@@ -1,0 +1,60 @@
+"""The format registry (P1-T3a): which parser handles a sniffed file.
+
+Several parsers may claim a format: an XML file can be a Tally export, a CAMT.053 statement or plain records. Each
+candidate scores the sniff result with ``detect()``; the best score above zero wins, and a tie goes to the parser
+registered first (register specific parsers before generic ones). The worker's ``ingest.route`` activity asks the
+registry; no candidate means the file is quarantined as ``UNSUPPORTED_FORMAT`` (SPEC §5.7: never silently dropped).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+from parse_worker.contracts import SniffResult
+from parse_worker.formats.base import FormatParser
+from parse_worker.sniff import MIME
+
+
+class Registry:
+    def __init__(self, parsers: Iterable[FormatParser] = ()) -> None:
+        self._parsers: dict[str, FormatParser] = {}
+        for parser in parsers:
+            self.register(parser)
+
+    def register(self, parser: FormatParser) -> None:
+        if not isinstance(parser, FormatParser):
+            raise TypeError(f"{parser!r} does not implement FormatParser")
+        if parser.name in self._parsers:
+            raise ValueError(f"parser {parser.name!r} is already registered")
+        unknown = sorted(set(parser.formats) - MIME.keys())
+        if unknown or not parser.formats:
+            raise ValueError(f"parser {parser.name!r} claims unknown formats {unknown or '(none)'}")
+        self._parsers[parser.name] = parser
+
+    @property
+    def names(self) -> list[str]:
+        return list(self._parsers)
+
+    def get(self, name: str) -> FormatParser:
+        try:
+            return self._parsers[name]
+        except KeyError:
+            raise KeyError(f"no parser named {name!r}") from None
+
+    def choose(self, sniff: SniffResult) -> FormatParser | None:
+        best: FormatParser | None = None
+        best_score = 0.0
+        for parser in self._parsers.values():
+            if sniff.format not in parser.formats:
+                continue
+            score = parser.detect(sniff)
+            if not 0.0 <= score <= 1.0:
+                raise ValueError(f"parser {parser.name!r} scored {score}, outside 0..1")
+            if score > best_score:
+                best, best_score = parser, score
+        return best
+
+
+def default_registry() -> Registry:
+    """Every parser of this build, specific ones first. Each format task (P1-T4a onwards) adds its parser here."""
+    return Registry([])

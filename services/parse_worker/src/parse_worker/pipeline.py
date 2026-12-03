@@ -1,8 +1,8 @@
 """Pipeline activities around the parse steps (P1-T2a): routing, the final state of a run, stuck-upload recovery.
 
-* ``ingest.route``   chooses the parser family for a scanned and sniffed file. Empty, encrypted and corrupt files
-  get their own reason codes. Until the parser registry exists (P1-T3a) no family is available, so everything else
-  is quarantined with ``UNSUPPORTED_FORMAT``.
+* ``ingest.route``   chooses the parser for a scanned and sniffed file from the format registry (P1-T3a). Empty,
+  encrypted and corrupt files get their own reason codes; a format no registered parser claims is quarantined with
+  ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
   final ``ingest.status`` event. Idempotent: a repeat (or a state already written by ``land``) only re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -38,6 +38,7 @@ from parse_worker.contracts import (
     StuckUpload,
 )
 from parse_worker.events import publish_status
+from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.landing import ACTOR
 from parse_worker.sniff import CORRUPT, ENCRYPTED
 
@@ -60,6 +61,7 @@ def _now() -> datetime:
 class PipelineActivities:
     db: Database
     publisher: Publisher | None = None
+    registry: Registry = field(default_factory=default_registry)
 
     def all(self) -> list[Any]:
         return [self.route, self.finish, self.stuck_uploads]
@@ -74,7 +76,10 @@ class PipelineActivities:
             return RouteResult(parser=None, reason=ENCRYPTED_FILE)
         if CORRUPT in sniffed.flags:
             return RouteResult(parser=None, reason=CORRUPT_FILE)
-        return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
+        parser = self.registry.choose(sniffed)
+        if parser is None:
+            return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
+        return RouteResult(parser=parser.name)
 
     @activity.defn(name="ingest.finish")
     async def finish(self, fin: FinishInput) -> IngestOutcome:

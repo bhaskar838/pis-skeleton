@@ -11,6 +11,7 @@ dependencies = [
   "sqlalchemy[asyncio]>=2.0.36",
   "boto3>=1.35",
   "olefile>=0.47",  # OLE2 directories for sniffing xls / doc / msg / encrypted Office (BSD-2-Clause)
+  "pyarrow>=18",  # Arrow tables and the Bronze Parquet files (Apache-2.0)
 ]
 
 [project.scripts]

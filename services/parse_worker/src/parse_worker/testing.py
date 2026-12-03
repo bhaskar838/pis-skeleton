@@ -4,6 +4,7 @@
   under 64 KiB), the directory as a right-sibling chain under the root, streams below 4096 bytes in the mini stream.
 * ``FakeClamd``  an in-process clamd that speaks INSTREAM / VERSION / PING over TCP.
 * ``FakeS3``     ``get_object`` with ``Range`` over in-memory objects.
+* ``FakeParser`` a format parser plugin that yields the tables it was given (or fails as told).
 * ``eicar()``    the EICAR anti-virus test string, assembled at run time so no source file contains it (desktop
   scanners would otherwise quarantine this file).
 """
@@ -13,8 +14,12 @@ from __future__ import annotations
 import asyncio
 import io
 import struct
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from typing import Any
+
+from parse_worker.contracts import SniffResult
+from parse_worker.formats.base import ExtractedTable, ParseSource, TableMeta, record_batches
 
 # Reversed, with "~" standing in for the backslash.
 _EICAR_REVERSED = "*H+H$!ELIF-TSET-SURIVITNA-DRADNATS-RACIE$}7)CC7)^P(45XZP~4[PA@%P!O5X"
@@ -229,3 +234,38 @@ class FakeS3:
             self.ranges.append((start, end))
             data = data[start : end + 1]
         return {"Body": io.BytesIO(data)}
+
+
+# ------------------------------------------------------------------------------------------------------ parsers
+@dataclass
+class TableSpec:
+    name: str
+    headers: Sequence[str | None]
+    rows: list[tuple[list[str | None], str]]
+    locator: dict[str, str | int] = field(default_factory=lambda: {"table": 1})
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class FakeParser:
+    """A parser plugin for tests: yields ``tables`` in batches of ``batch_rows``, then raises ``error`` if set."""
+
+    name: str = "fake"
+    formats: frozenset[str] = frozenset({"text"})
+    score: float = 1.0
+    tables: list[TableSpec] = field(default_factory=list)
+    error: Exception | None = None
+    version: str = "1"
+    batch_rows: int = 2
+    seen: list[ParseSource] = field(default_factory=list)
+
+    def detect(self, sniff: SniffResult) -> float:
+        return self.score
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        self.seen.append(source)
+        for spec in self.tables:
+            meta = TableMeta.from_headers(spec.name, spec.locator, spec.headers, spec.warnings)
+            yield ExtractedTable(meta, record_batches(meta.columns, spec.rows, batch_rows=self.batch_rows))
+        if self.error is not None:
+            raise self.error
