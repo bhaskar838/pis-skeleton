@@ -53,6 +53,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 	$(PYTEST) packages/py/dcs_authz -q --cov=dcs_authz --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_vault -q --cov=dcs_vault --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_common -q --cov=dcs_common --cov-branch --cov-fail-under=90
+	$(PYTEST) packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 
 test-integration: ## Service integration tests (Docker required: testcontainers)
@@ -83,7 +84,8 @@ typecheck: ## mypy --strict + tsc --noEmit
 	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox
 	$(PNPM) -r --if-present typecheck
 
-codegen: ## Export OpenAPI specs and regenerate the TypeScript client
+codegen: ## Copy contracts into dcs_contracts, export OpenAPI specs and regenerate the TypeScript client
+	$(UV) run python scripts/sync_contracts.py
 	$(UV) run python scripts/export_openapi.py
 	$(PNPM) --filter @dcs/api-client generate
 

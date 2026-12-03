@@ -23,6 +23,8 @@ from parse_worker.contracts import (
     IngestOutcome,
     LandedFile,
     LandingResult,
+    ManifestInput,
+    ManifestResult,
     ParseInput,
     ParseOutcome,
     RouteInput,
@@ -60,6 +62,8 @@ class Stubs:
         )
         self.parse_errors: list[Exception] = []
         self.parsed: list[ParseInput] = []
+        self.manifests: list[ManifestInput] = []
+        self.manifest_error: Exception | None = None
         self.land_error: Exception | None = None
         self.scan_errors: list[Exception] = []
         self.scanned: list[LandedFile] = []
@@ -109,6 +113,14 @@ class Stubs:
                 raise self.parse_errors.pop(0)
             return self.parse_result
 
+        @activity.defn(name="ingest.manifest")
+        async def manifest(req: ManifestInput) -> ManifestResult:
+            self.calls.append("manifest")
+            self.manifests.append(req)
+            if self.manifest_error is not None:
+                raise self.manifest_error
+            return ManifestResult("tenants/t/bronze/s/_manifests/batch=b.json", 2)
+
         @activity.defn(name="ingest.finish")
         async def finish(fin: FinishInput) -> IngestOutcome:
             self.calls.append(f"finish:{fin.outcome}")
@@ -125,7 +137,7 @@ class Stubs:
             self.calls.append("stuck")
             return self.stuck
 
-        return [begin, land, scan, sniff, route, parse, finish, sweep, stuck]
+        return [begin, land, scan, sniff, route, parse, manifest, finish, sweep, stuck]
 
 
 @pytest.fixture(scope="module")
@@ -199,10 +211,13 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
     inp = upload_input()
     result = await run_ingest(env, stubs, inp)
     assert result == IngestOutcome("ingested", None)
-    assert stubs.calls == ["begin", "land", "scan", "sniff", "route", "parse", "finish:ingested"]
-    assert stubs.parsed == [
-        ParseInput(LandedFile(inp, "tenants/t/landing/s/u", 3), "delimited", stubs.sniff_result)
-    ]
+    assert stubs.calls == ["begin", "land", "scan", "sniff", "route", "parse", "manifest", "finish:ingested"]
+    landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
+    assert stubs.parsed == [ParseInput(landed, "delimited", stubs.sniff_result)]
+    wf_id = f"wf:ingest:{inp.tenant_id}:{inp.upload_id}"
+    assert stubs.manifests == [ManifestInput(landed, "tenants/t/bronze/r.json", wf_id)]
+    manifest = {"key": "tenants/t/bronze/s/_manifests/batch=b.json", "streams": 2}
+    assert stubs.finished[0].stats["manifest"] == manifest
     # Counts only: table names and headers stay in the parse report, out of Temporal's history.
     assert stubs.finished[0].stats["parse"] == {
         "parser": "delimited",
@@ -241,6 +256,18 @@ async def test_a_sandbox_that_is_not_isolated_fails_the_run_at_once(env: Workflo
         await run_ingest(env, stubs, upload_input())
     assert stubs.calls[-2:] == ["parse", "finish:failed"]
     assert stubs.calls.count("parse") == 1
+    assert stubs.finished[0].reason == "INTERNAL_ERROR"
+
+
+async def test_a_manifest_that_breaks_the_contract_fails_the_run(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    stubs.manifest_error = ApplicationError(
+        "/streams/0/stream: pattern", type="ManifestInvalid", non_retryable=True
+    )
+    with pytest.raises(WorkflowFailureError):
+        await run_ingest(env, stubs, upload_input())
+    assert stubs.calls[-3:] == ["parse", "manifest", "finish:failed"]
     assert stubs.finished[0].reason == "INTERNAL_ERROR"
 
 

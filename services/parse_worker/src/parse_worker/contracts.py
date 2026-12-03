@@ -104,6 +104,19 @@ class ParseOutcome:
 
 
 @dataclass(frozen=True)
+class ManifestInput:
+    landed: LandedFile
+    report_key: str
+    workflow_id: str
+
+
+@dataclass(frozen=True)
+class ManifestResult:
+    manifest_key: str
+    streams: int
+
+
+@dataclass(frozen=True)
 class SweepResult:
     tickets_expired: int
     uploads_abandoned: int

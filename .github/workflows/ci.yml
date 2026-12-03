@@ -44,6 +44,7 @@ jobs:
           uv run pytest packages/py/dcs_authz -q --cov=dcs_authz --cov-branch --cov-fail-under=95
           uv run pytest packages/py/dcs_vault -q --cov=dcs_vault --cov-branch --cov-fail-under=95
           uv run pytest packages/py/dcs_common -q --cov=dcs_common --cov-branch --cov-fail-under=90
+          uv run pytest packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
       - run: uv run pytest services -q -m "not integration"
 
   python-integration:

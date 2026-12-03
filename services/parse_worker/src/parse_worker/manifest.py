@@ -1,0 +1,154 @@
+"""``ingest.manifest``: the Ingestion Manifest v1 of one parsed file (P1-T10, SPEC §17.1, ADR-0017).
+
+The manifest is built from the parse report (what the sandbox produced, already in Bronze), the upload row (file name,
+checksum) and the run (when ingestion began). It is validated against ``contracts/ingestion_manifest.v1.json`` and
+stored next to the Bronze datasets, ``bronze/<source>/_manifests/batch=<id>.json``, with the same SSE-KMS key and
+Object Lock retention. Its bytes are canonical, so a retry finds it already stored and writes nothing.
+
+For files: ``channel`` is ``FILE``; ``connector`` is the parser and its version; each ``stream`` is one extracted
+table, named by its dataset ID, with ``source_locator`` = the parser's locator plus the file name.
+``consent_record_id`` stays null until consent records exist (O-04, P1-T12b).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from importlib import metadata
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.models import SyncRun, Upload
+from control_api.realtime import Publisher
+from control_api.settings import ControlSettings
+from dcs_common import context
+from dcs_contracts.manifest import MANIFEST_VERSION, Manifest, ManifestError, Stream, manifest_bytes
+from dcs_contracts.workflows import IngestFileInput
+from parse_worker.bronze_store import BronzeOutputError, ParseReport, manifest_key, put_once, read_report
+from parse_worker.contracts import ManifestInput, ManifestResult
+from parse_worker.events import publish_status
+from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+
+PRODUCER = "parse-worker"
+MANIFEST_INVALID = "ManifestInvalid"
+
+
+def producer_version() -> str:
+    return metadata.version("dcs-parse-worker")
+
+
+@dataclass(frozen=True)
+class ReceivedFile:
+    """What the manifest needs from the upload row and its run."""
+
+    filename: str
+    sha256: str
+    landing_uri: str
+    started_at: datetime
+
+
+def connector_of(report: ParseReport) -> dict[str, str]:
+    """``lines/1`` → ``{"id": "lines", "version": "1"}``; every dataset of one parse names the same parser."""
+    names = {item.dataset.parser for item in report.datasets}
+    if len(names) != 1:
+        raise BronzeOutputError("datasets of one parse name different parsers")
+    name, _, version = names.pop().partition("/")
+    if name != report.parser or not version:
+        raise BronzeOutputError("the datasets' parser does not match the report")
+    return {"id": name, "version": version}
+
+
+def file_manifest(
+    up: IngestFileInput, report: ParseReport, received: ReceivedFile, workflow_id: str
+) -> Manifest:
+    streams: list[Stream] = []
+    for item in report.datasets:
+        ds = item.dataset
+        streams.append(
+            {
+                "stream": ds.dataset,
+                "source_locator": {**ds.locator, "file": received.filename},
+                "landing_uris": [received.landing_uri],
+                "bronze_uri": item.bronze_uri,
+                "row_count": ds.row_count,
+                "schema_snapshot_hash": ds.schema_hash,
+                "checksums": {"bronze": ds.checksum, "landing": "sha256:" + received.sha256},
+                "warnings": list(ds.warnings),
+            }
+        )
+    connector = connector_of(report)
+    return {
+        "manifest_version": MANIFEST_VERSION,
+        "batch_id": report.batch_id,
+        "tenant_id": up.tenant_id,
+        "source_id": up.source_id,
+        "channel": "FILE",
+        "connector": {"id": connector["id"], "version": connector["version"]},
+        "extracted_at": received.started_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+        "streams": streams,
+        "consent_record_id": None,
+        "producer": {"service": PRODUCER, "version": producer_version(), "workflow_id": workflow_id},
+    }
+
+
+@dataclass
+class ManifestActivities:
+    settings: ControlSettings
+    db: Database
+    s3: S3Client
+    config: ConfigRegistry
+    publisher: Publisher | None = None
+
+    def all(self) -> list[Any]:
+        return [self.manifest]
+
+    @activity.defn(name="ingest.manifest")
+    async def manifest(self, inp: ManifestInput) -> ManifestResult:
+        up = inp.landed.upload
+        context.tenant_id_var.set(up.tenant_id)
+        await publish_status(self.publisher, up, "ingesting", "manifest")
+        bucket = self.settings.s3_bucket
+        async with self.db.platform_tx() as s:
+            row = (
+                await s.execute(
+                    select(Upload.filename, Upload.sha256, SyncRun.started_at, SyncRun.created_at)
+                    .join(SyncRun, SyncRun.id == Upload.sync_run_id)
+                    .where(
+                        Upload.id == uuid.UUID(up.upload_id),
+                        Upload.org_id == uuid.UUID(up.org_id),
+                        SyncRun.id == uuid.UUID(up.sync_run_id),
+                    )
+                )
+            ).one_or_none()
+            kms_key = await tenant_kms_key(s, self.settings, up.org_id)
+        if row is None or row.sha256 is None:
+            raise ApplicationError("landed upload not found", non_retryable=True)
+        received = ReceivedFile(
+            row.filename,
+            row.sha256,
+            f"s3://{bucket}/{inp.landed.landing_key}",
+            row.started_at or row.created_at,
+        )
+        try:
+            report = await asyncio.to_thread(read_report, self.s3, bucket, inp.report_key)
+            if (report.batch_id, report.upload_id) != (up.sync_run_id, up.upload_id):
+                raise BronzeOutputError("the parse report belongs to another batch")
+            doc = file_manifest(up, report, received, inp.workflow_id)
+            data = manifest_bytes(doc)
+        except (BronzeOutputError, ManifestError) as exc:
+            # Our own output breaking the contract is a bug: retrying cannot fix it. The message names paths only.
+            raise ApplicationError(str(exc), type=MANIFEST_INVALID, non_retryable=True) from exc
+        key = manifest_key(up.tenant_id, up.source_id, up.sync_run_id)
+        extra = put_args(up.tenant_id, up.upload_id, kms_key, await raw_lock_args(self.settings, self.config))
+        await asyncio.to_thread(put_once, self.s3, bucket, key, data, extra)
+        return ManifestResult(key, len(doc["streams"]))

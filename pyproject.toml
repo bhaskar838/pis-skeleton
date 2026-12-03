@@ -58,6 +58,7 @@ dev = [
   "respx>=0.21",
   "asgi-lifespan>=2.1",
   "types-PyYAML>=6.0",
+  "types-jsonschema>=4.23",
   "boto3-stubs[kms,s3]>=1.35",
   "pre-commit>=4.0",
   "fakeredis>=2.26",
@@ -124,4 +125,4 @@ omit = ["**/tests/**", "**/migrations/**", "**/control_api/testing.py"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload", "\\.\\.\\."]
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload", "\\.\\.\\.", "if __name__ == .__main__.:"]

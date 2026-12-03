@@ -1,8 +1,11 @@
-"""Unit tests for the ingest worker (no Docker): landing helpers and worker wiring."""
+"""Unit tests for the ingest worker (no Docker): landing helpers, worker wiring, the file manifest builder."""
 
 from __future__ import annotations
 
 import io
+from typing import Any
+
+import pytest
 
 from parse_worker.landing import landing_key, read_exact
 
@@ -46,6 +49,7 @@ def test_worker_registers_every_ingest_activity_and_workflow() -> None:
         "ingest.begin",
         "ingest.finish",
         "ingest.land",
+        "ingest.manifest",
         "ingest.parse",
         "ingest.route",
         "ingest.scan",
@@ -60,7 +64,6 @@ def test_worker_registers_every_ingest_activity_and_workflow() -> None:
 
 
 async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons() -> None:
-    from typing import Any
 
     from dcs_contracts.workflows import IngestFileInput
     from parse_worker.contracts import RouteInput, RouteResult, SniffResult
@@ -85,7 +88,6 @@ async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons()
 
 
 async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable() -> None:
-    from typing import Any
 
     from dcs_contracts.workflows import IngestFileInput
     from parse_worker.contracts import RouteInput, RouteResult, SniffResult
@@ -111,7 +113,6 @@ async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable()
 
 
 async def test_schedules_survive_a_worker_restart() -> None:
-    from typing import Any
 
     import pytest
     from temporalio.client import ScheduleAlreadyRunningError
@@ -135,3 +136,72 @@ async def test_schedules_survive_a_worker_restart() -> None:
     await ensure_schedules(FakeClient(RPCError("schedule already exists", RPCStatusCode.ALREADY_EXISTS, b"")))  # type: ignore[arg-type]
     with pytest.raises(RPCError):
         await ensure_schedules(FakeClient(RPCError("unavailable", RPCStatusCode.UNAVAILABLE, b"")))  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------------------------- manifest (P1-T10)
+def _report(*parsers: str, report_parser: str = "spreadsheet") -> Any:
+    from parse_worker.bronze_store import ParseReport, StoredDataset
+    from parse_worker.formats.bronze import BronzeDataset, BronzePart
+
+    digest = "sha256:" + "0" * 64
+    items = []
+    for n, parser in enumerate(parsers, start=1):
+        ds = BronzeDataset(
+            dataset=f"t{n:03d}_jan",
+            name="Jan",
+            locator={"sheet": "Jan", "range": "A1:B3", "table": n},
+            columns=["a", "b"],
+            original_columns=["A", None],
+            row_count=2,
+            parts=[BronzePart("part-00000.parquet", 2, 100, "0" * 64)],
+            schema_hash=digest,
+            checksum=digest,
+            parser=parser,
+            warnings=["merged header"],
+        )
+        items.append(
+            StoredDataset(ds, f"s3://dcs-data/tenants/t_k3x9a0b2c4/bronze/s/t{n:03d}_jan/batch=b/", 0)
+        )
+    return ParseReport("0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a11", "u-1", report_parser, items)
+
+
+def test_the_file_manifest_satisfies_the_contract() -> None:
+    from datetime import UTC, datetime
+
+    from dcs_contracts.manifest import validate_manifest
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.manifest import ReceivedFile, file_manifest
+
+    up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a11")
+    received = ReceivedFile(
+        "सदस्य.xlsx",
+        "f" * 64,
+        "s3://dcs-data/tenants/t_k3x9a0b2c4/landing/src-1/u-1",
+        datetime(2026, 12, 3, tzinfo=UTC),
+    )
+    doc = validate_manifest(
+        file_manifest(up, _report("spreadsheet/2", "spreadsheet/2"), received, "wf:ingest:t:u")
+    )
+    assert doc["extracted_at"] == "2026-12-03T00:00:00Z"
+    assert doc.get("connector") == {"id": "spreadsheet", "version": "2"}
+    assert [s["stream"] for s in doc["streams"]] == ["t001_jan", "t002_jan"]
+    locator = {"sheet": "Jan", "range": "A1:B3", "table": 2, "file": "सदस्य.xlsx"}
+    assert doc["streams"][1].get("source_locator") == locator
+    assert doc["streams"][0]["checksums"] == {"bronze": "sha256:" + "0" * 64, "landing": "sha256:" + "f" * 64}
+    assert doc["streams"][0]["warnings"] == ["merged header"]
+
+
+@pytest.mark.parametrize(
+    ("parsers", "report_parser"),
+    [
+        (("spreadsheet/1", "delimited/1"), "spreadsheet"),  # two parsers in one parse
+        (("delimited/1",), "spreadsheet"),  # not the report's parser
+        (("spreadsheet",), "spreadsheet"),  # no version
+    ],
+)
+def test_a_report_naming_another_parser_is_refused(parsers: tuple[str, ...], report_parser: str) -> None:
+    from parse_worker.bronze_store import BronzeOutputError
+    from parse_worker.manifest import connector_of
+
+    with pytest.raises(BronzeOutputError):
+        connector_of(_report(*parsers, report_parser=report_parser))

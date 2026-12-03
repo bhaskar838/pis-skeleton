@@ -1,5 +1,6 @@
 """Ingest activities against real Postgres + S3 (+ clamd): landing (P1-T1c), pipeline steps (P1-T2a), scan and
-sniff (P1-T2b), the Object Lock on landing copies (P1-T2c), parse through the sandbox into Bronze (P1-T3b)."""
+sniff (P1-T2b), the Object Lock on landing copies (P1-T2c), parse through the sandbox into Bronze (P1-T3b),
+the Ingestion Manifest (P1-T10)."""
 
 from __future__ import annotations
 
@@ -24,17 +25,20 @@ from control_api.audit import Actor
 from control_api.models import AuditEvent, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.testing import TUS_HOOK_SECRET
+from dcs_contracts.manifest import validate_manifest
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
 from parse_sandbox.server import SandboxServer
 from parse_sandbox.settings import SandboxSettings
 from parse_sandbox.testing import serving
-from parse_worker.bronze_store import SHA_KEY, report_key
+from parse_worker.bronze_store import SHA_KEY, manifest_key, report_key
 from parse_worker.contracts import (
     NO_TABLES_FOUND,
     SANDBOX_NOT_ISOLATED,
     FinishInput,
     IngestOutcome,
     LandedFile,
+    ManifestInput,
+    ManifestResult,
     ParseInput,
     ParseOutcome,
     RouteInput,
@@ -45,6 +49,7 @@ from parse_worker.contracts import (
 from parse_worker.formats.bronze import dataset_from_dict
 from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities, landing_key
+from parse_worker.manifest import MANIFEST_INVALID, ManifestActivities, producer_version
 from parse_worker.parsing import ParseActivities
 from parse_worker.pipeline import PipelineActivities
 from parse_worker.sandbox_client import SandboxClient
@@ -758,3 +763,91 @@ async def test_an_unreachable_sandbox_is_retried(
     with pytest.raises(ApplicationError) as err:
         await parse.parse(ParseInput(f, "lines", TEXT))
     assert err.value.type == "SandboxUnavailable" and not err.value.non_retryable
+
+
+# ------------------------------------------------------------------------------------- manifest (P1-T10)
+NL = bytes([10])
+
+
+async def test_the_manifest_describes_the_batch_and_is_locked(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    panel: Any,
+    events: MemoryPublisher,
+    sandbox: SandboxServer,
+) -> None:
+    await panel.set("wheels.raw_lock_days", 2)
+    f = await landed(control, s3_client, acts, org, b"alpha" + NL + b"beta" + NL)
+    up = f.upload
+    settings = control.settings.model_copy(update={"object_lock_mode": "compliance"})
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        parsed = await parse.parse(ParseInput(f, "lines", TEXT))
+    assert parsed.ok and parsed.report_key
+
+    writer = ManifestActivities(settings, control.state.db, s3_client, control.state.config, events)
+    wf = f"wf:ingest:{up.tenant_id}:{up.upload_id}"
+    result = await writer.manifest(ManifestInput(f, parsed.report_key, wf))
+    mkey = manifest_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert result == ManifestResult(mkey, 1)
+    assert s3_client.head_object(Bucket=BUCKET, Key=mkey)["ObjectLockMode"] == "COMPLIANCE"
+
+    doc = validate_manifest(json.loads(s3_client.get_object(Bucket=BUCKET, Key=mkey)["Body"].read()))
+    assert (doc["batch_id"], doc["tenant_id"], doc["source_id"]) == (
+        up.sync_run_id,
+        up.tenant_id,
+        up.source_id,
+    )
+    assert doc["channel"] == "FILE" and doc.get("connector") == {"id": "lines", "version": "1"}
+    assert doc["producer"] == {"service": "parse-worker", "version": producer_version(), "workflow_id": wf}
+    assert doc.get("consent_record_id") is None
+    run = await run_of(control, up.sync_run_id)
+    assert datetime.fromisoformat(doc["extracted_at"]) == run.started_at
+    (stream,) = doc["streams"]
+    upload = await row(control, up.upload_id)
+    assert stream["stream"] == "t001_lines" and stream["row_count"] == 2
+    assert stream.get("source_locator") == {"file": "members.csv"}  # the real file name, not the parser's
+    assert stream["landing_uris"] == [f"s3://{BUCKET}/{f.landing_key}"]
+    assert stream["checksums"].get("landing") == f"sha256:{upload.sha256}"
+    prefix = f"s3://{BUCKET}/tenants/{up.tenant_id}/bronze/{up.source_id}"
+    assert stream["bronze_uri"] == f"{prefix}/t001_lines/batch={up.sync_run_id}/"
+    assert ("manifest", "ingesting", None) in statuses(events, up.upload_id)
+
+    stored = bronze_versions(s3_client, f)
+    assert await writer.manifest(ManifestInput(f, parsed.report_key, wf)) == result  # an activity retry
+    assert bronze_versions(s3_client, f) == stored  # wrote nothing new
+
+
+async def test_a_report_that_does_not_fit_the_batch_is_refused(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], sandbox: SandboxServer
+) -> None:
+    first = await landed(control, s3_client, acts, org, b"one" + NL)
+    second = await landed(control, s3_client, acts, org, b"two" + NL)
+    async with serving(sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        parsed = await parse.parse(ParseInput(first, "lines", TEXT))
+    up = second.upload
+    junk = f"tenants/{up.tenant_id}/bronze/{up.source_id}/_reports/junk.json"
+    s3_client.put_object(Bucket=BUCKET, Key=junk, Body=b'{"report_version": "9"}')
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    for key in (parsed.report_key or "", junk):  # another batch's report, then a report nobody wrote
+        with pytest.raises(ApplicationError) as err:
+            await writer.manifest(ManifestInput(second, key, "wf:test"))
+        assert err.value.type == MANIFEST_INVALID and err.value.non_retryable
+    assert [k for k, _ in bronze_versions(s3_client, second) if "_manifests" in k] == []

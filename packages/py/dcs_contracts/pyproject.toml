@@ -3,7 +3,7 @@ name = "dcs-contracts"
 version = "0.0.1"
 description = "Versioned cross-service contracts: workflow inputs, Ingestion Manifest (SPEC §17)"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = ["jsonschema>=4.23"]
 
 [build-system]
 requires = ["hatchling>=1.25"]

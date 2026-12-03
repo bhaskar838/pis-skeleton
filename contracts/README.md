@@ -1,0 +1,26 @@
+# Contracts
+
+Versioned JSON Schemas shared with other teams (SPEC §0 rule 3, §17). Each file here is the source of truth for its
+contract; code validates against these files, not against its own copy of the rules.
+
+| Contract | File | Since | Python |
+|---|---|---|---|
+| Ingestion Manifest v1 (§17.1) | `ingestion_manifest.v1.json` | P1-T10, ADR-0017 | `dcs_contracts.manifest` |
+
+## Rules
+
+- **Changing a published contract needs an ADR and a version bump.** A new version is a new file
+  (`ingestion_manifest.v2.json`); the old one stays until no producer writes it.
+- Schemas are strict (`additionalProperties: false`): a field that is not in the schema is an error, so a typo never
+  passes silently. Adding an optional field is therefore a new version too.
+- `dcs_contracts` ships a byte-identical copy of each file in `packages/py/dcs_contracts/src/dcs_contracts/schemas/`
+  (installed packages cannot read this directory). `make codegen` refreshes the copy; a unit test fails when the two
+  differ.
+
+## Validating a file by hand
+
+```sh
+uv run python -m dcs_contracts.manifest path/to/manifest.json
+```
+
+Errors name the JSON path and the rule that failed, never the value (manifests carry file names).

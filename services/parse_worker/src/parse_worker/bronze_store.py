@@ -10,7 +10,8 @@ stored with the same SHA-256 (an activity retry) is not written again, so a retr
 
 The parse report (``bronze/<source>/_reports/batch=<id>.json``) records what one parse produced: every dataset's
 description and Bronze URI. Table names, column headers and locators come from the file, so they travel through
-this report and never through Temporal's history; the manifest writer (P1-T10) reads it.
+this report and never through Temporal's history; the manifest writer (P1-T10) reads it. The batch's Ingestion
+Manifest goes next to it (``bronze/<source>/_manifests/batch=<id>.json``), under the same lock.
 """
 
 from __future__ import annotations
@@ -25,7 +26,13 @@ from typing import TYPE_CHECKING, Any
 from botocore.exceptions import ClientError
 
 from control_api.infra.objectstore import tenant_prefix
-from parse_worker.formats.bronze import DATASET_RE, PART_RE, BronzeDataset
+from parse_worker.formats.bronze import (
+    DATASET_RE,
+    PART_RE,
+    BronzeDataset,
+    InvalidDescriptionError,
+    dataset_from_dict,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -54,6 +61,18 @@ def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -
 def report_key(tenant_id: str, source_id: str, batch_id: str) -> str:
     """``_reports`` cannot collide with a dataset directory (those match ``DATASET_RE``)."""
     return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_reports/batch={batch_id}.json"
+
+
+def manifest_key(tenant_id: str, source_id: str, batch_id: str) -> str:
+    return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_manifests/batch={batch_id}.json"
+
+
+@dataclass(frozen=True)
+class ParseReport:
+    batch_id: str
+    upload_id: str
+    parser: str
+    datasets: list[StoredDataset]
 
 
 def _sha256(path: Path) -> str:
@@ -133,3 +152,22 @@ def put_once(
     args["Metadata"] = {**args.get("Metadata", {}), SHA_KEY: sha}
     s3.put_object(Bucket=bucket, Key=key, Body=data, ContentType="application/json", **args)
     return True
+
+
+def read_report(s3: S3Client, bucket: str, key: str) -> ParseReport:
+    """Read a parse report back, checking it as strictly as when the sandbox first described the datasets."""
+    body = s3.get_object(Bucket=bucket, Key=key)["Body"]
+    try:
+        doc = json.loads(body.read())
+    finally:
+        body.close()
+    try:
+        if not isinstance(doc, dict) or doc.get("report_version") != REPORT_VERSION:
+            raise BronzeOutputError("unknown parse report version")
+        items = doc["datasets"]
+        datasets = [
+            StoredDataset(dataset_from_dict(i["description"]), str(i["bronze_uri"]), 0) for i in items
+        ]
+        return ParseReport(str(doc["batch_id"]), str(doc["upload_id"]), str(doc["parser"]), datasets)
+    except (KeyError, TypeError, InvalidDescriptionError) as exc:
+        raise BronzeOutputError(f"malformed parse report ({type(exc).__name__})") from None

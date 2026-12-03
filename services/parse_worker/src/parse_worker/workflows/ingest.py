@@ -7,8 +7,9 @@ One received file, one run::
                   └─ landed → scan ─┬─ infected ─────────────────────────────→ finish(quarantined, MALWARE_DETECTED)
                                     └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
                                                               └─ parser → parse ─┬─ rejected → finish(quarantined)
-                                                                                 └─ bronze ──→ finish(ingested)
-                                                                [manifest → register → committed: P1-T10/T11a]
+                                                                                 └─ bronze → manifest
+                                                                                    → finish(ingested)
+                                                                       [register → committed: P1-T11a]
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
 verdict, the sniffed format and the parse counts are kept in the run's stats.
@@ -41,6 +42,8 @@ with workflow.unsafe.imports_passed_through():
         IngestOutcome,
         LandedFile,
         LandingResult,
+        ManifestInput,
+        ManifestResult,
         ParseInput,
         ParseOutcome,
         RouteInput,
@@ -158,7 +161,16 @@ class IngestFileWorkflow:
             }
             if not parsed.ok:
                 return await self._finish(inp, "quarantined", parsed.reason, stats)
-            # The manifest (P1-T10) and the raw_registry rows (P1-T11a) slot in here.
+
+            self.step = "manifest"
+            manifest: ManifestResult = await workflow.execute_activity(
+                "ingest.manifest",
+                ManifestInput(landed_file, parsed.report_key or "", workflow.info().workflow_id),
+                result_type=ManifestResult,
+                **_opts(5),
+            )
+            stats["manifest"] = {"key": manifest.manifest_key, "streams": manifest.streams}
+            # The raw_registry rows (P1-T11a) slot in here.
             return await self._finish(inp, "ingested", stats=stats)
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)

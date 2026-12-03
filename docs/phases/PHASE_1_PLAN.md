@@ -30,7 +30,7 @@ D5 confirmed (SQL Server Express). E-mail-in uses a local domain until the found
 
 New ADRs: **ADR-0013** (parse sandbox, docs image, restore runner, MSSQL edition), **ADR-0014** (tusd + upload tickets),
 **ADR-0015** (segmented virus scan, sniffing without libmagic), **ADR-0016** (per-object Object Lock on landing and
-Bronze in every environment).
+Bronze in every environment), **ADR-0017** (Ingestion Manifest v1 and how contracts change).
 New contract: **`contracts/ingestion_manifest.v1.json`** (first versioned contract, §17.1).
 
 ## 2. Control-panel settings this phase adds (ADR-0011)
@@ -57,7 +57,7 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 | P1-T2c | Object Lock / retention on landing + bronze (verify RustFS; fallback policy). ADR-0016: RustFS verified, so no fallback; per-object compliance retention via `objectstore.lock_args` (no bucket default, staging stays deletable); dev bucket upgraded in place by `ensure_bucket`; staging/prod refuse to start without compliance. Panel: `wheels.raw_lock_days`; deployment-owned: `object_lock_mode` | `objectstore.py`, `landing.py`, `bootstrap.py`, `docker-compose.yml` | ✅ |
 | P1-T3a | `FormatParser` protocol (`detect()`, `parse()` → Arrow tables + locators), registry, Bronze Parquet writer (writes with `lock_args`, ADR-0016). `detect()` scores the sniff result only (content inspection stays in `sniff.py`; routing never reads the file); best score wins, ties go to the first registered. Tables stream as all-text Arrow batches + `__dcs_source_locator`; the writer adds dense `__dcs_row_number`, rolls parts every 1M rows (zstd), records per-part SHA-256, a dataset checksum and a schema hash. The worker-side upload re-checks the sandbox's output (names, hashes) and skips parts already stored, so retries add no locked versions | `parse_worker/formats/{base,registry,bronze}.py`, `bronze_store.py` | ✅ |
 | P1-T3b | `parse-sandbox` container + Unix-socket job protocol; tests prove no network and non-root. ADR-0013: one child process per job under address-space/CPU/file-size limits; crashes, memory exhaustion and timeouts become `PARSE_FAILED` / `PARSE_TIMEOUT`; exception messages never leave the sandbox. `ingest.parse` checks the self-check before every job (not isolated → non-retryable failure), streams the landing object in, uploads the parts to locked Bronze (SSE-KMS, `wheels.raw_lock_days`) and writes a parse report (`bronze/<source>/_reports/batch=<id>.json`): table names, headers and locators stay out of Temporal's history, the workflow gets counts only. Nothing extracted → `NO_TABLES_FOUND`. Deployment-owned: `parse_sandbox_socket`, `parse_timeout_s` | `services/parse_sandbox/`, `parse_worker/{sandbox_client,sandbox_protocol,parsing,storage}.py` | ✅ |
-| P1-T10 | Ingestion Manifest v1 JSON Schema + validator + writer | `contracts/ingestion_manifest.v1.json`, `packages/py/dcs_contracts` | ⬜ |
+| P1-T10 | Ingestion Manifest v1 JSON Schema + validator + writer. ADR-0017: the schema file is the contract (strict, `additionalProperties: false`); `dcs_contracts` ships a byte-identical copy kept in step by `make codegen` and a test; errors name path and rule, never values; CLI `python -m dcs_contracts.manifest`. `ingest.manifest` builds each file's manifest from the parse report and the upload row and stores it under the same lock (`bronze/<source>/_manifests/batch=<id>.json`, canonical bytes, so retries write nothing). `consent_record_id` stays null until O-04 (P1-T12b) | `contracts/ingestion_manifest.v1.json`, `packages/py/dcs_contracts`, `parse_worker/manifest.py` | ✅ |
 | P1-T11a | Tenant migration (dcs_cbm 0002): `raw_registry.ingestion_batch`, `raw_dataset`, `dataset_profile`, `column_profile`, `review_item` | `dcs_cbm/migrations/` | ⬜ |
 | P1-T4a | Delimited parser: encoding (charset-normalizer), dialect sniffing, header detection, ragged rows → quarantine | `formats/delimited.py` | ⬜ |
 | P1-T4b | Spreadsheet parser: calamine + openpyxl (merged cells, formulas → cached value + formula text), multi-table islands, multi-row headers, hidden sheets | `formats/spreadsheet.py` | ⬜ |
@@ -80,7 +80,7 @@ Milestone A builds a thin vertical slice first (upload an XLSX → see datasets 
 | **C — other entry points, pages, panel** ||||
 | P1-T9a | E-mail-in: `InboundMail` adapter (SES / dev `mail-in`), per-tenant address + allowlist, attachments → pipeline | `services/mail_in/`, `routers/inbound.py` | ⬜ |
 | P1-T9b | `sftp-gateway` (asyncssh): key-only, virtual chroot, stream to staging, start workflow on close | `services/sftp_gateway/` | ⬜ |
-| P1-T12b | Pages O-01 business profile, O-04 consent (versioned DPA, LLM mode, retention), S-01 sources overview, S-08 source detail (file variant), S-09 run detail | `apps/web` | ⬜ |
+| P1-T12b | Pages O-01 business profile, O-04 consent (versioned DPA, LLM mode, retention; the manifest writer then links the active record in `consent_record_id`, ADR-0017), S-01 sources overview, S-08 source detail (file variant), S-09 run detail | `apps/web` | ⬜ |
 | P1-T12c | Panel: Wheels settings (§2); M-03 tenant detail shows sources and recent runs | `config/catalog.py`, `apps/admin` | ⬜ |
 | **D — corpus, quality, gate** ||||
 | P1-T13a | Messy Data Corpus v1 generator (Faker en_IN / en_GB; tenants A–E of §14.5) + golden-snapshot harness | `fixtures/corpus/`, `tests/corpus/` | ⬜ |
