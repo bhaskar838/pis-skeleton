@@ -9,12 +9,20 @@ One connection over a Unix socket per job. Messages are **frames**: a 4-byte big
     sandbox → worker   {"ok": true, "datasets": [...]}      then every part's bytes, in order, part.bytes each
                        or {"ok": false, "reason": ..., "detail": ...}
 
+    worker → sandbox   {"op": "expand", "sniff": {...}, "size": N, "limits": {"entries": E, "bytes": B}}
+    sandbox → worker   {"ready": true}                      or  {"ok": false, "reason": ..., "detail": ...}
+    worker → sandbox   N bytes: the archive
+    sandbox → worker   {"ok": true, "expansion": {...}}     then every extracted member's bytes, in order
+                       or {"ok": false, "reason": ..., "detail": ...}
+
     worker → sandbox   {"op": "selfcheck"}
     sandbox → worker   {"uid": ..., "isolated": true, ...}
 
 The sandbox handles hostile files, so the worker treats everything it sends back as untrusted: frames are size
 capped, dataset descriptions are validated, part names must match the writer's patterns and every part is hashed
-again before upload (``bronze_store``).
+again before upload (``bronze_store``). An expansion (one archive level, ADR-0024) is validated the same way
+(``formats.archive.expansion_from_dict``): member files are ``m000001``…, never names from the archive, and the
+counts must fit the limits the worker sent.
 """
 
 from __future__ import annotations

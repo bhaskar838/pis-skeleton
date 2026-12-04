@@ -1,8 +1,8 @@
 """Pipeline activities around the parse steps (P1-T2a): routing, the final state of a run, stuck-upload recovery.
 
 * ``ingest.route``   chooses the parser for a scanned and sniffed file from the format registry (P1-T3a). Empty,
-  encrypted and corrupt files get their own reason codes; a format no registered parser claims is quarantined with
-  ``UNSUPPORTED_FORMAT``.
+  encrypted and corrupt files get their own reason codes; archives go to ``ingest.archive`` (ADR-0024); a format no
+  registered parser claims is quarantined with ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
   final ``ingest.status`` event. Idempotent: a repeat (or a state already written by ``land``) only re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
@@ -27,6 +27,7 @@ from control_api.realtime import Publisher
 from dcs_common import context
 from dcs_contracts.workflows import IngestFileInput
 from parse_worker.contracts import (
+    ARCHIVE,
     CORRUPT_FILE,
     EMPTY_FILE,
     ENCRYPTED_FILE,
@@ -35,9 +36,11 @@ from parse_worker.contracts import (
     IngestOutcome,
     RouteInput,
     RouteResult,
+    SniffResult,
     StuckUpload,
 )
 from parse_worker.events import publish_status
+from parse_worker.formats.archive import ARCHIVE_FORMATS
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.landing import ACTOR
 from parse_worker.sniff import CORRUPT, ENCRYPTED
@@ -51,6 +54,22 @@ TERMINAL: dict[str, tuple[str, str, str]] = {
     "quarantined": ("quarantined", "quarantined", "file.quarantined"),
     "failed": ("failed", "failed", "file.failed"),
 }
+
+
+def route_decision(sniffed: SniffResult, registry: Registry) -> RouteResult:
+    """Where a sniffed file goes; the same rules for received files and archive members (ADR-0024)."""
+    if sniffed.format == "empty":
+        return RouteResult(parser=None, reason=EMPTY_FILE)
+    if ENCRYPTED in sniffed.flags:
+        return RouteResult(parser=None, reason=ENCRYPTED_FILE)
+    if CORRUPT in sniffed.flags:
+        return RouteResult(parser=None, reason=CORRUPT_FILE)
+    if sniffed.format in ARCHIVE_FORMATS:
+        return RouteResult(parser=ARCHIVE)
+    parser = registry.choose(sniffed)
+    if parser is None:
+        return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
+    return RouteResult(parser=parser.name)
 
 
 def _now() -> datetime:
@@ -69,17 +88,7 @@ class PipelineActivities:
     @activity.defn(name="ingest.route")
     async def route(self, req: RouteInput) -> RouteResult:
         context.tenant_id_var.set(req.upload.tenant_id)
-        sniffed = req.sniff
-        if sniffed.format == "empty":
-            return RouteResult(parser=None, reason=EMPTY_FILE)
-        if ENCRYPTED in sniffed.flags:
-            return RouteResult(parser=None, reason=ENCRYPTED_FILE)
-        if CORRUPT in sniffed.flags:
-            return RouteResult(parser=None, reason=CORRUPT_FILE)
-        parser = self.registry.choose(sniffed)
-        if parser is None:
-            return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
-        return RouteResult(parser=parser.name)
+        return route_decision(req.sniff, self.registry)
 
     @activity.defn(name="ingest.finish")
     async def finish(self, fin: FinishInput) -> IngestOutcome:
@@ -106,9 +115,12 @@ class PipelineActivities:
                         run.stats = {**(run.stats or {}), **fin.stats, "outcome": fin.outcome}
                         run.error = {"code": fin.reason} if fin.outcome == "failed" and fin.reason else None
                     details: dict[str, Any] = {"reason": fin.reason, "sync_run_id": inp.sync_run_id}
-                    signature = (fin.stats.get("scan") or {}).get("signature")
+                    # The malware name, from the upload's own scan or a member of its archive.
+                    signature = (fin.stats.get("scan") or {}).get("signature") or (
+                        fin.stats.get("archive") or {}
+                    ).get("signature")
                     if signature:
-                        details["signature"] = signature  # malware name, for the security trail
+                        details["signature"] = signature  # for the security trail
                     await audit.emit(
                         s,
                         actor=ACTOR,

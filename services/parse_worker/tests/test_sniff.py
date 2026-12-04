@@ -217,7 +217,7 @@ BIN = bytes(range(256))  # a binary tail after an ASCII magic
         (b"BZh91AY&SY" + BIN, "bzip2"),
         (b"\xfd7zXZ\x00" + BIN, "xz"),
         (b"\x28\xb5\x2f\xfd" + BIN, "zstd"),
-        (b"7z\xbc\xaf\x27\x1c" + BIN, "7z"),
+        (b"7z\xbc\xaf\x27\x1c\x00\x04" + bytes(24) + BIN, "7z"),  # an empty archive (next header size 0)
         (b"Rar!\x1a\x07\x01\x00" + BIN, "rar"),
         (tar_block(), "tar"),
         (b"\x00\x00\x00\x18ftypheic" + BIN, "heic"),
@@ -238,6 +238,12 @@ BIN = bytes(range(256))  # a binary tail after an ASCII magic
 )
 def test_binary_signatures(data: bytes, expected: str) -> None:
     assert kind(data) == (expected, [])
+
+
+def test_a_7z_whose_end_header_lies_beyond_the_file_is_corrupt() -> None:
+    head = b"7z\xbc\xaf\x27\x1c\x00\x04" + bytes(4) + struct.pack("<QQ", 10_000, 100) + bytes(4)
+    assert kind(head + BIN) == ("7z", ["corrupt"])  # truncated, or one volume of a split archive
+    assert kind(b"7z\xbc\xaf\x27\x1c\x00\x04") == ("7z", ["corrupt"])  # not even a start header
 
 
 @pytest.mark.parametrize(

@@ -1,8 +1,9 @@
 """parse-worker's side of the sandbox job protocol (P1-T3b, ``sandbox_protocol``).
 
 ``SandboxClient.parse`` streams one file into the sandbox and stores the Bronze parts it sends back under a local
-directory, ready for ``bronze_store.upload_bronze`` (which hashes them again). Nothing the sandbox sends is trusted:
-descriptions are validated, part names are checked before any path is built, and the total output is capped.
+directory, ready for ``bronze_store.upload_bronze`` (which hashes them again). ``SandboxClient.expand`` does the same
+for one level of an archive and its members (ADR-0024). Nothing the sandbox sends is trusted: descriptions are
+validated, file names are checked before any path is built, and the total output is capped.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from parse_worker.contracts import SniffResult
+from parse_worker.formats.archive import Expansion, InvalidExpansionError, Limits, expansion_from_dict
 from parse_worker.formats.bronze import BronzeDataset, InvalidDescriptionError, dataset_from_dict
 from parse_worker.sandbox_protocol import CHUNK, ProtocolError, read_frame, write_frame
 
@@ -46,6 +48,16 @@ class SandboxResult:
 
     ok: bool
     datasets: list[BronzeDataset] = field(default_factory=list)
+    reason: str | None = None
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class ExpandResult:
+    """``ok`` with the members written under ``out_dir``, or why the archive cannot be expanded."""
+
+    ok: bool
+    expansion: Expansion | None = None
     reason: str | None = None
     detail: str = ""
 
@@ -91,6 +103,47 @@ class SandboxClient:
                 await chunks.aclose()  # type: ignore[attr-defined]
             await _close(writer)
 
+    async def expand(
+        self, sniff: SniffResult, size: int, chunks: AsyncIterator[bytes], out_dir: Path, limits: Limits
+    ) -> ExpandResult:
+        reader, writer = await self._open()
+        try:
+            return await asyncio.wait_for(
+                self._expand(reader, writer, sniff, size, chunks, out_dir, limits), self._timeout
+            )
+        except (ProtocolError, OSError, InvalidExpansionError) as exc:
+            raise SandboxError(f"expand job failed ({type(exc).__name__}: {exc})") from exc
+        finally:
+            with contextlib.suppress(Exception):
+                await chunks.aclose()  # type: ignore[attr-defined]
+            await _close(writer)
+
+    async def _expand(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        sniff: SniffResult,
+        size: int,
+        chunks: AsyncIterator[bytes],
+        out_dir: Path,
+        limits: Limits,
+    ) -> ExpandResult:
+        header = {
+            "op": "expand",
+            "sniff": _sniff_doc(sniff),
+            "size": size,
+            "limits": {"entries": limits.entries, "bytes": limits.bytes},
+        }
+        reply = await _request(reader, writer, header, size, chunks)
+        if reply.get("ok") is not True:
+            reason, detail = _failure_of(reply)
+            return ExpandResult(False, reason=reason, detail=detail)
+        expansion = expansion_from_dict(reply.get("expansion"), limits)
+        for member in expansion.members:
+            if member.file is not None:  # names validated by expansion_from_dict
+                await _receive(reader, out_dir / member.file, member.size)
+        return ExpandResult(True, expansion)
+
     async def _parse(
         self,
         reader: asyncio.StreamReader,
@@ -101,28 +154,8 @@ class SandboxClient:
         chunks: AsyncIterator[bytes],
         out_dir: Path,
     ) -> SandboxResult:
-        sniff_doc = {
-            "format": sniff.format,
-            "mime": sniff.mime,
-            "extension": sniff.extension,
-            "encoding": sniff.encoding,
-            "flags": list(sniff.flags),
-        }
-        await write_frame(writer, {"op": "parse", "parser": parser, "sniff": sniff_doc, "size": size})
-        ready = await read_frame(reader)
-        if not ready.get("ready"):
-            return _failure(ready)
-        sent = 0
-        async for chunk in chunks:
-            sent += len(chunk)
-            if sent > size:
-                raise ProtocolError("the file is larger than declared")
-            writer.write(chunk)
-            await writer.drain()
-        if sent != size:
-            raise ProtocolError("the file is smaller than declared")
-
-        reply = await read_frame(reader)
+        header = {"op": "parse", "parser": parser, "sniff": _sniff_doc(sniff), "size": size}
+        reply = await _request(reader, writer, header, size, chunks)
         if reply.get("ok") is not True:
             return _failure(reply)
         raw = reply.get("datasets")
@@ -142,6 +175,40 @@ class SandboxClient:
         return SandboxResult(True, datasets)
 
 
+def _sniff_doc(sniff: SniffResult) -> dict[str, Any]:
+    return {
+        "format": sniff.format,
+        "mime": sniff.mime,
+        "extension": sniff.extension,
+        "encoding": sniff.encoding,
+        "flags": list(sniff.flags),
+    }
+
+
+async def _request(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    header: dict[str, Any],
+    size: int,
+    chunks: AsyncIterator[bytes],
+) -> dict[str, Any]:
+    """Send the request and, once the sandbox is ready, the file; return its reply (or its refusal)."""
+    await write_frame(writer, header)
+    ready = await read_frame(reader)
+    if not ready.get("ready"):
+        return ready
+    sent = 0
+    async for chunk in chunks:
+        sent += len(chunk)
+        if sent > size:
+            raise ProtocolError("the file is larger than declared")
+        writer.write(chunk)
+        await writer.drain()
+    if sent != size:
+        raise ProtocolError("the file is smaller than declared")
+    return await read_frame(reader)
+
+
 async def _receive(reader: asyncio.StreamReader, path: Path, length: int) -> None:
     remaining = length
     with path.open("wb") as fh:
@@ -154,11 +221,16 @@ async def _receive(reader: asyncio.StreamReader, path: Path, length: int) -> Non
             remaining -= len(block)
 
 
-def _failure(reply: dict[str, Any]) -> SandboxResult:
+def _failure_of(reply: dict[str, Any]) -> tuple[str, str]:
     reason, detail = reply.get("reason"), reply.get("detail", "")
     if not isinstance(reason, str) or not reason or not isinstance(detail, str):
         raise ProtocolError("malformed failure reply")
-    return SandboxResult(False, reason=reason[:64], detail=detail[:500])
+    return reason[:64], detail[:500]
+
+
+def _failure(reply: dict[str, Any]) -> SandboxResult:
+    reason, detail = _failure_of(reply)
+    return SandboxResult(False, reason=reason, detail=detail)
 
 
 async def _close(writer: asyncio.StreamWriter) -> None:

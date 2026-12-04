@@ -1,9 +1,10 @@
 """The sandbox's socket server (P1-T3b): one connection per job, at most ``max_jobs`` jobs at once.
 
-For a ``parse`` request the server checks the request, answers ``ready``, receives the file into a fresh job
-directory on the scratch volume (named by the server, never by the client), runs ``parse_sandbox.job`` in a child
-process under a wall-clock timeout, checks that what the job wrote matches its description and streams the parts
-back. The job directory is removed afterwards, whatever happened. ``selfcheck`` reports what this process can reach.
+For a ``parse`` or ``expand`` request the server checks the request, answers ``ready``, receives the file into a
+fresh job directory on the scratch volume (named by the server, never by the client), runs ``parse_sandbox.job`` in a
+child process under a wall-clock timeout, checks that what the job wrote matches its description and streams the
+output back: Bronze parts for ``parse``, an archive's members for ``expand`` (ADR-0024). The job directory is
+removed afterwards, whatever happened. ``selfcheck`` reports what this process can reach.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import math
 import os
 import shutil
 import sys
@@ -23,6 +25,7 @@ from typing import Any
 from parse_sandbox import selfcheck
 from parse_sandbox.job import load_registry
 from parse_sandbox.settings import SandboxSettings
+from parse_worker.formats.archive import ARCHIVE_FORMATS, InvalidExpansionError, Limits, expansion_from_dict
 from parse_worker.formats.bronze import BronzeDataset, InvalidDescriptionError, dataset_from_dict
 from parse_worker.sandbox_protocol import (
     BAD_REQUEST,
@@ -63,9 +66,9 @@ class SandboxServer:
             op = header.get("op")
             if op == "selfcheck":
                 await write_frame(writer, await asyncio.to_thread(selfcheck.facts, self.scratch))
-            elif op == "parse":
+            elif op in ("parse", "expand"):
                 async with self._slots:
-                    await self._parse(header, reader, writer)
+                    await self._job(header, reader, writer)
             else:
                 await write_frame(writer, failure(BAD_REQUEST, "unknown op"))
         except (ProtocolError, OSError, TimeoutError) as exc:
@@ -75,10 +78,27 @@ class SandboxServer:
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
 
-    def _check(self, header: dict[str, Any]) -> tuple[str, dict[str, Any], int] | str:
-        parser, sniff, size = header.get("parser"), header.get("sniff"), header.get("size")
-        if not isinstance(parser, str) or parser not in self.parsers:
-            return "unknown parser"
+    def _check(self, header: dict[str, Any]) -> dict[str, Any] | str:
+        """The job's specification, or why the request is refused."""
+        op, sniff, size = header.get("op"), header.get("sniff"), header.get("size")
+        spec: dict[str, Any] = {"op": op, "sniff": sniff}
+        if op == "parse":
+            parser = header.get("parser")
+            if not isinstance(parser, str) or parser not in self.parsers:
+                return "unknown parser"
+            spec["parser"] = parser
+            spec["file_mb"] = self.settings.max_output_file_mb
+        else:
+            limits = header.get("limits")
+            if not isinstance(sniff, dict) or sniff.get("format") not in ARCHIVE_FORMATS:
+                return "not an archive"
+            if not isinstance(limits, dict) or set(limits) != {"entries", "bytes"}:
+                return "malformed limits"
+            if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in limits.values()):
+                return "malformed limits"
+            spec["limits"] = limits
+            # One member may take the whole byte budget; the job's own metering stops it before this limit.
+            spec["file_mb"] = min(self.settings.max_input_mb, math.ceil(limits["bytes"] / MIB) + 1)
         if not isinstance(sniff, dict) or set(sniff) != _SNIFF_KEYS or sniff.get("format") not in MIME:
             return "malformed sniff result"
         if not isinstance(sniff.get("flags"), list) or not all(isinstance(f, str) for f in sniff["flags"]):
@@ -89,44 +109,70 @@ class SandboxServer:
             or not 0 <= size <= self.settings.max_input_mb * MIB
         ):
             return "invalid size"
-        return parser, sniff, size
+        spec["size"] = size
+        return spec
 
-    async def _parse(
+    async def _job(
         self, header: dict[str, Any], reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        checked = self._check(header)
-        if isinstance(checked, str):
-            await write_frame(writer, failure(BAD_REQUEST, checked))
+        spec = self._check(header)
+        if isinstance(spec, str):
+            await write_frame(writer, failure(BAD_REQUEST, spec))
             return
-        parser, sniff, size = checked
+        size = spec.pop("size")
         job = self.scratch / uuid.uuid4().hex
         job.mkdir(mode=0o700)
         self.jobs_started += 1
         try:
             await write_frame(writer, {"ready": True})
             await _receive(reader, job / "input", size)
-            spec = {
-                "parser": parser,
-                "sniff": sniff,
-                "registry": self.settings.registry,
-                "memory_mb": self.settings.job_memory_mb,
-                "cpu_s": self.settings.job_timeout_s,
-                "file_mb": self.settings.max_output_file_mb,
-            }
+            spec.update(
+                registry=self.settings.registry,
+                memory_mb=self.settings.job_memory_mb,
+                cpu_s=self.settings.job_timeout_s,
+            )
             (job / "job.json").write_text(json.dumps(spec), encoding="utf-8")
             result = await self._run(job)
-            datasets = _verify(job / "out", result) if result.get("ok") is True else None
-            if datasets is None:
+            if result.get("ok") is not True:
                 await write_frame(
                     writer, result if result.get("ok") is False else failure(PARSE_FAILED, "bad output")
                 )
                 return
-            await write_frame(writer, {"ok": True, "datasets": [asdict(ds) for ds in datasets]})
-            for ds in datasets:
-                for part in ds.parts:
-                    await _send(writer, job / "out" / ds.dataset / part.file)
+            if spec["op"] == "parse":
+                await self._send_parts(writer, job, result)
+            else:
+                await self._send_members(writer, job, result, Limits(**spec["limits"]))
         finally:
             await asyncio.to_thread(shutil.rmtree, job, True)
+
+    @staticmethod
+    async def _send_parts(writer: asyncio.StreamWriter, job: Path, result: dict[str, Any]) -> None:
+        datasets = _verify(job / "out", result)
+        if datasets is None:
+            await write_frame(writer, failure(PARSE_FAILED, "bad output"))
+            return
+        await write_frame(writer, {"ok": True, "datasets": [asdict(ds) for ds in datasets]})
+        for ds in datasets:
+            for part in ds.parts:
+                await _send(writer, job / "out" / ds.dataset / part.file)
+
+    @staticmethod
+    async def _send_members(
+        writer: asyncio.StreamWriter, job: Path, result: dict[str, Any], limits: Limits
+    ) -> None:
+        """The job's description must match the member files it wrote, or nothing is sent."""
+        try:
+            expansion = expansion_from_dict(result.get("expansion"), limits)
+        except InvalidExpansionError:
+            await write_frame(writer, failure(PARSE_FAILED, "bad output"))
+            return
+        files = [(job / "members" / m.file, m.size) for m in expansion.members if m.file is not None]
+        if any(not path.is_file() or path.stat().st_size != size for path, size in files):
+            await write_frame(writer, failure(PARSE_FAILED, "bad output"))
+            return
+        await write_frame(writer, {"ok": True, "expansion": expansion.as_dict()})
+        for path, _ in files:
+            await _send(writer, path)
 
     async def _run(self, job: Path) -> dict[str, Any]:
         env = {k: os.environ[k] for k in _ENV_KEEP if k in os.environ}

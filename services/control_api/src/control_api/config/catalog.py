@@ -408,6 +408,54 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=1_000_000_000,
         used_from="P1",
     ),
+    SettingDef(
+        "wheels.archive_max_depth",
+        "wheels",
+        "Archives inside archives, levels",
+        "How deep archives may sit inside one another (a zip in a zip is two levels; a .tar.gz counts as one). "
+        "Deeper nesting stops the whole upload as an archive bomb.",
+        "int",
+        5,
+        min=1,
+        max=20,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.archive_max_entries",
+        "wheels",
+        "Entries per archive upload",
+        "Most entries (files, folders, links) read from one upload, counting every archive inside it. More stops "
+        "the upload as an archive bomb.",
+        "int",
+        10_000,
+        min=1,
+        max=1_000_000,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.archive_max_expanded_gb",
+        "wheels",
+        "Expanded archive size (GB)",
+        "Most data one upload may expand to, counting every archive inside it. The ingest worker needs this much "
+        "free disk while it works through an archive.",
+        "int",
+        50,
+        min=1,
+        max=1000,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.archive_max_ratio",
+        "wheels",
+        "Expansion ratio",
+        "Most an upload may expand to, as a multiple of its own size (100 = 100:1), counting every archive inside "
+        "it. Applies once the expanded data passes 64 MB, so small, very compressible files are never stopped.",
+        "int",
+        100,
+        min=2,
+        max=100_000,
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",

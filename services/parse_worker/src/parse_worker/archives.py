@@ -1,0 +1,491 @@
+"""``ingest.archive``: an archive and everything in it, into the upload's one Bronze batch (P1-T8a, ADR-0024).
+
+1. **Expand, level by level.** The sandbox unpacks one archive at a time (``formats.archive``, op ``expand``) under
+   what is left of the upload's budget: the panel limits on nesting depth, entries, expanded bytes and the expansion
+   ratio. The budget covers the whole tree, so nesting cannot multiply it.
+2. **Every member is treated like a received file.** It is hashed, scanned by clamd and sniffed, then routed by the
+   same rules as an upload (``pipeline.route_decision``). An inner archive is expanded in turn, depth-first. Malware
+   in any member, or a crossed limit, stops the upload before anything reaches Bronze.
+3. **Parse.** Once the whole tree is expanded and clean, each routed member goes through the sandbox as a file of its
+   own. Its datasets join the upload's batch, numbered on from the previous member's, and the parse report names the
+   member each came from (``archive_member``, which the manifest puts in the source locator) and lists every member
+   with its outcome. A member the router or its parser rejects is quarantined on its own; the upload is ingested if
+   any member gave a dataset.
+
+Member names never travel through Temporal's history (the workflow gets counts): they stay on the worker's disk
+during the activity and in the parse report afterwards. ``TMPDIR`` must hold the expanded tree
+(``wheels.archive_max_expanded_gb``) plus one member's Bronze output.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+import shutil
+import tempfile
+import uuid
+from collections import Counter
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from sqlalchemy import select
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.models import Upload
+from control_api.realtime import Publisher
+from control_api.settings import ControlSettings
+from dcs_common import context
+from dcs_contracts.workflows import IngestFileInput
+from parse_worker.bronze_store import (
+    BronzeOutputError,
+    StoredDataset,
+    parse_report,
+    put_once,
+    report_key,
+    upload_bronze,
+)
+from parse_worker.contracts import (
+    ARCHIVE,
+    ARCHIVE_LIMIT_EXCEEDED,
+    CORRUPT_FILE,
+    MALWARE_DETECTED,
+    NO_TABLES_FOUND,
+    ArchiveOutcome,
+    ParseInput,
+    SniffResult,
+)
+from parse_worker.events import publish_status
+from parse_worker.formats.archive import ARCHIVE_VERSION, ENTRIES, LISTING, Limits
+from parse_worker.formats.bronze import BronzeDataset
+from parse_worker.formats.registry import Registry, default_registry
+from parse_worker.inspection import READ_SIZE, file_chunks, keepalive, scan_segments, scanner_failure
+from parse_worker.parsing import ensure_isolated, s3_chunks
+from parse_worker.pipeline import route_decision
+from parse_worker.sandbox_client import SandboxClient, SandboxError, unix_socket
+from parse_worker.scan import MIB, Clamd, ScannerError
+from parse_worker.sniff import FileSource, extension_of, sniff
+from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+    from mypy_boto3_s3 import S3Client
+
+GIB = 1024 * MIB
+RATIO_FREE_BYTES = 64 * MIB  # the ratio limit applies above this: smaller expansions cannot exhaust anything
+LEVEL = "!/"  # an inner archive's boundary in a member path: "inner.zip!/data/sales.csv"
+DEPTH = "depth"
+# A bare compressed file's member is named after it: sales.csv.gz -> sales.csv, data.tgz -> data.tar.
+_UNWRAP = {
+    ".gz": "",
+    ".gzip": "",
+    ".bz2": "",
+    ".xz": "",
+    ".zst": "",
+    ".zstd": "",
+    ".tgz": ".tar",
+    ".tbz": ".tar",
+    ".tbz2": ".tar",
+    ".txz": ".tar",
+    ".tzst": ".tar",
+}
+_INDEX = re.compile(r"^t\d+")
+
+# Member outcomes in the parse report.
+PARSED, QUARANTINED, EXPANDED, PENDING = "parsed", "quarantined", "archive", "pending"
+
+
+def unwrapped_name(name: str) -> str:
+    base = name.rsplit(LEVEL, 1)[-1].rsplit("/", 1)[-1]
+    stem, dot, ext = base.rpartition(".")
+    suffix = f".{ext.lower()}"
+    if dot and stem and suffix in _UNWRAP:
+        return stem + _UNWRAP[suffix]
+    return base or "data"
+
+
+@dataclass(frozen=True)
+class Budget:
+    """The upload's limits (panel, Wheels) for its whole archive tree."""
+
+    depth: int
+    entries: int
+    bytes: int
+    ratio: int
+    gigabytes: int
+    by_ratio: bool  # the ratio, not the size cap, sets ``bytes``
+
+    def message(self, which: str) -> str:
+        """The data-free explanation kept with the run (``which``: depth, entries or bytes)."""
+        if which == DEPTH:
+            return f"archives are nested more than {self.depth} levels deep"
+        if which == ENTRIES:
+            return f"the archive holds more than {self.entries:,} entries"
+        if which == LISTING:
+            return "the archive's file names are too long to list"
+        if self.by_ratio:
+            return f"the archive expands to more than {self.ratio} times its size"
+        return f"the archive expands to more than {self.gigabytes} GB"
+
+
+@dataclass
+class _Member:
+    n: int
+    path: str
+    parent: int | None
+    depth: int
+    size: int
+    sha256: str | None = None
+    format: str | None = None
+    outcome: str = QUARANTINED
+    reason: str | None = None
+    parser: str | None = None
+    datasets: int = 0
+    local: Path | None = None
+    sniff: SniffResult | None = None
+
+    def report(self) -> dict[str, Any]:
+        return {
+            "n": self.n,
+            "path": self.path,
+            "parent": self.parent,
+            "depth": self.depth,
+            "size": self.size,
+            "sha256": self.sha256,
+            "format": self.format,
+            "outcome": self.outcome,
+            "reason": self.reason,
+            "parser": self.parser,
+            "datasets": self.datasets,
+        }
+
+
+@dataclass
+class _Tree:
+    budget: Budget
+    work: Path
+    engine: str
+    members: list[_Member] = field(default_factory=list)
+    entries: int = 0
+    bytes: int = 0
+    links: int = 0
+    damaged: int = 0
+    depth: int = 0
+    levels: int = 0
+    scan_limits: set[str] = field(default_factory=set)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "version": ARCHIVE_VERSION,
+            "entries": self.entries,
+            "expanded_bytes": self.bytes,
+            "depth": self.depth,
+            "links": self.links,
+            "damaged": self.damaged,
+            "members": [m.report() for m in self.members],
+        }
+
+
+class _QuarantineError(Exception):
+    """The whole upload is quarantined: malware, a crossed limit, or an archive that cannot be read."""
+
+    def __init__(self, reason: str, detail: str = "", signature: str | None = None) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.detail = detail
+        self.signature = signature
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(MIB), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def renumber(src: Path, dst: Path, datasets: list[BronzeDataset], start: int) -> list[BronzeDataset]:
+    """Move a member's datasets into ``dst`` under batch-wide numbers (``t001_…`` continues across members)."""
+    moved: list[BronzeDataset] = []
+    for index, ds in enumerate(datasets, start=start):
+        name = _INDEX.sub(f"t{index:03d}", ds.dataset, count=1)  # names were validated (DATASET_RE)
+        (src / ds.dataset).rename(dst / name)
+        moved.append(replace(ds, dataset=name))
+    return moved
+
+
+def nothing_found(members: list[_Member]) -> tuple[str, str]:
+    """Why an archive gave no dataset: the members' one shared reason, or NO_TABLES_FOUND."""
+    files = [m for m in members if m.outcome != EXPANDED]
+    if not files:
+        return NO_TABLES_FOUND, "the archive holds no files"
+    detail = f"no file in the archive gave a table ({len(files)} files)"
+    reasons = {m.reason for m in files}
+    if len(reasons) == 1:
+        (only,) = reasons
+        if only:
+            return only, detail
+    return NO_TABLES_FOUND, detail
+
+
+@dataclass
+class ArchiveActivities:
+    settings: ControlSettings
+    db: Database
+    s3: S3Client
+    config: ConfigRegistry
+    publisher: Publisher | None = None
+    client: SandboxClient | None = None
+    clamd: Clamd | None = None
+    registry: Registry = field(default_factory=default_registry)
+    # Tests run the sandbox in-process, where it cannot be isolated; production never turns this off.
+    require_isolation: bool = True
+    segment_bytes: int | None = None  # tests use small segments; production uses clamav_segment_mb
+    read_size: int = READ_SIZE
+    _client: SandboxClient = field(init=False)
+    _clamd: Clamd = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._client = self.client or SandboxClient(
+            unix_socket(self.settings.parse_sandbox_socket), timeout=float(self.settings.parse_timeout_s)
+        )
+        self._clamd = self.clamd or Clamd(
+            self.settings.clamav_host, self.settings.clamav_port, timeout=self.settings.clamav_timeout_s
+        )
+
+    def all(self) -> list[Any]:
+        return [self.archive]
+
+    @property
+    def _segment(self) -> int:
+        return self.segment_bytes or self.settings.clamav_segment_mb * MIB
+
+    @activity.defn(name="ingest.archive")
+    async def archive(self, inp: ParseInput) -> ArchiveOutcome:
+        f = inp.landed
+        up = f.upload
+        context.tenant_id_var.set(up.tenant_id)
+        await publish_status(self.publisher, up, "ingesting", "archive")
+        filename = await self._filename(up)
+        budget = await self._budget(f.size)
+        async with keepalive():
+            await ensure_isolated(self._client, self.require_isolation)
+            try:
+                engine = await self._clamd.version()
+            except ScannerError as exc:
+                raise scanner_failure(exc) from exc
+            with tempfile.TemporaryDirectory(prefix="dcs-archive-") as tmp:
+                tree = _Tree(budget, Path(tmp), engine)
+                chunks = s3_chunks(self.s3, self.settings.s3_bucket, f.landing_key, self.read_size)
+                try:
+                    await self._expand(tree, inp.sniff, f.size, chunks, None, filename)
+                except _QuarantineError as stop:
+                    return self._outcome(tree, False, stop.reason, stop.detail, signature=stop.signature)
+                await publish_status(self.publisher, up, "ingesting", "parse")
+                extra = await self._put_args(up)
+                stored = await self._parse_members(up, tree, extra)
+                if not stored:
+                    reason, detail = nothing_found(tree.members)
+                    return self._outcome(tree, False, reason, detail)
+                key = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+                report = parse_report(up.sync_run_id, up.upload_id, ARCHIVE, stored, tree.summary())
+                await asyncio.to_thread(put_once, self.s3, self.settings.s3_bucket, key, report, extra)
+                return self._outcome(tree, True, stored=stored, report_key=key)
+
+    # ---------------------------------------------------------------------------------------- expand
+    async def _expand(
+        self,
+        tree: _Tree,
+        sniffed: SniffResult,
+        size: int,
+        chunks: AsyncIterator[bytes],
+        parent: _Member | None,
+        filename: str,
+    ) -> None:
+        depth = (parent.depth if parent else 0) + 1
+        if depth > tree.budget.depth:
+            raise _QuarantineError(ARCHIVE_LIMIT_EXCEEDED, tree.budget.message(DEPTH))
+        tree.levels += 1
+        level = tree.work / f"level-{tree.levels:05d}"
+        level.mkdir()
+        limits = Limits(tree.budget.entries - tree.entries, tree.budget.bytes - tree.bytes)
+        try:
+            result = await self._client.expand(sniffed, size, chunks, level, limits)
+        except SandboxError as exc:
+            raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+        if not result.ok or result.expansion is None:
+            if result.reason == ARCHIVE_LIMIT_EXCEEDED:
+                raise _QuarantineError(ARCHIVE_LIMIT_EXCEEDED, tree.budget.message(result.detail))
+            if parent is None:
+                raise _QuarantineError(result.reason or CORRUPT_FILE, result.detail)
+            parent.outcome, parent.reason = QUARANTINED, result.reason  # an inner archive that cannot be read
+            return
+        expansion = result.expansion
+        tree.entries += expansion.entries
+        tree.bytes += expansion.bytes
+        tree.links += expansion.links
+        tree.damaged += int(expansion.damaged)
+        tree.depth = max(tree.depth, depth)
+        container = parent.path if parent else filename
+        for item in expansion.members:
+            name = item.name or unwrapped_name(container)
+            member = _Member(
+                n=len(tree.members) + 1,
+                path=f"{parent.path}{LEVEL}{name}" if parent else name,
+                parent=parent.n if parent else None,
+                depth=depth,
+                size=item.size,
+            )
+            tree.members.append(member)
+            if item.file is None:
+                member.reason = item.refused
+                continue
+            await self._inspect(tree, member, level / item.file, name)
+
+    async def _inspect(self, tree: _Tree, member: _Member, local: Path, name: str) -> None:
+        """Hash, scan, sniff and route one member; expand it if it is an archive itself."""
+        member.sha256 = await asyncio.to_thread(_sha256, local)
+        try:
+            verdict = await scan_segments(
+                self._clamd,
+                member.size,
+                self._segment,
+                lambda start, end: file_chunks(local, start, end, self.read_size),
+                tree.engine,
+            )
+        except ScannerError as exc:
+            raise scanner_failure(exc) from exc
+        tree.scan_limits.update(verdict.limits)
+        if verdict.verdict == "infected":
+            raise _QuarantineError(
+                MALWARE_DETECTED, "a file in the archive carries malware", verdict.signature
+            )
+        sniffed = await asyncio.to_thread(sniff, FileSource(local), extension_of(name))
+        member.format = sniffed.format
+        route = route_decision(sniffed, self.registry)
+        if route.parser == ARCHIVE:
+            member.outcome = EXPANDED
+            chunks = file_chunks(local, size=self.read_size)
+            await self._expand(tree, sniffed, member.size, chunks, member, "")
+            await asyncio.to_thread(local.unlink)
+        elif route.parser is not None:
+            member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
+        else:
+            member.reason = route.reason
+            await asyncio.to_thread(local.unlink)
+
+    # ----------------------------------------------------------------------------------------- parse
+    async def _parse_members(
+        self, up: IngestFileInput, tree: _Tree, extra: dict[str, Any]
+    ) -> list[StoredDataset]:
+        stored: list[StoredDataset] = []
+        for member in tree.members:
+            local, parser, sniffed = member.local, member.parser, member.sniff
+            if member.outcome != PENDING or local is None or parser is None or sniffed is None:
+                continue
+            out = tree.work / f"out-{member.n:06d}"
+            out.mkdir()
+            try:
+                chunks = file_chunks(local, size=self.read_size)
+                result = await self._client.parse(parser, sniffed, member.size, chunks, out)
+            except SandboxError as exc:
+                raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+            if not result.ok or not result.datasets:
+                member.outcome, member.reason = (
+                    QUARANTINED,
+                    result.reason if not result.ok else NO_TABLES_FOUND,
+                )
+            else:
+                staged = tree.work / f"bronze-{member.n:06d}"
+                staged.mkdir()
+                datasets = renumber(out, staged, result.datasets, len(stored) + 1)
+                try:
+                    items = await asyncio.to_thread(
+                        upload_bronze,
+                        self.s3,
+                        self.settings.s3_bucket,
+                        staged,
+                        datasets,
+                        tenant_id=up.tenant_id,
+                        source_id=up.source_id,
+                        batch_id=up.sync_run_id,
+                        extra=extra,
+                    )
+                except BronzeOutputError as exc:
+                    raise ApplicationError(str(exc), type="BronzeOutputError") from exc
+                stored += [replace(item, archive_member=member.path) for item in items]
+                member.outcome, member.datasets = PARSED, len(items)
+                shutil.rmtree(staged, ignore_errors=True)
+            shutil.rmtree(out, ignore_errors=True)
+            local.unlink(missing_ok=True)
+            member.local = None
+        return stored
+
+    # --------------------------------------------------------------------------------------- helpers
+    async def _filename(self, up: IngestFileInput) -> str:
+        """Read here, from the database: names a bare ``.gz`` member, never travels through Temporal."""
+        async with self.db.platform_tx() as s:
+            filename = (
+                await s.execute(
+                    select(Upload.filename).where(
+                        Upload.id == uuid.UUID(up.upload_id), Upload.org_id == uuid.UUID(up.org_id)
+                    )
+                )
+            ).scalar_one_or_none()
+        if filename is None:
+            raise ApplicationError("upload not found", non_retryable=True)
+        return filename
+
+    async def _budget(self, root_size: int) -> Budget:
+        depth = await self.config.get_int("wheels.archive_max_depth")
+        entries = await self.config.get_int("wheels.archive_max_entries")
+        ratio = await self.config.get_int("wheels.archive_max_ratio")
+        gigabytes = await self.config.get_int("wheels.archive_max_expanded_gb")
+        size_cap = gigabytes * GIB
+        ratio_cap = max(ratio * root_size, RATIO_FREE_BYTES)
+        return Budget(depth, entries, min(size_cap, ratio_cap), ratio, gigabytes, ratio_cap < size_cap)
+
+    async def _put_args(self, up: IngestFileInput) -> dict[str, Any]:
+        async with self.db.platform_tx() as s:
+            kms_key = await tenant_kms_key(s, self.settings, up.org_id)
+        return put_args(up.tenant_id, up.upload_id, kms_key, await raw_lock_args(self.settings, self.config))
+
+    @staticmethod
+    def _outcome(
+        tree: _Tree,
+        ok: bool,
+        reason: str | None = None,
+        detail: str = "",
+        *,
+        signature: str | None = None,
+        stored: list[StoredDataset] | None = None,
+        report_key: str | None = None,
+    ) -> ArchiveOutcome:
+        outcomes = Counter(m.outcome for m in tree.members)
+        quarantined = Counter(m.reason or CORRUPT_FILE for m in tree.members if m.outcome == QUARANTINED)
+        items = stored or []
+        return ArchiveOutcome(
+            ok,
+            reason,
+            detail,
+            entries=tree.entries,
+            members=len(tree.members),
+            archives=outcomes[EXPANDED],
+            depth=tree.depth,
+            expanded_bytes=tree.bytes,
+            parsed=outcomes[PARSED],
+            quarantined=dict(sorted(quarantined.items())),
+            links=tree.links,
+            damaged=tree.damaged,
+            signature=signature,
+            scan_limits=sorted(tree.scan_limits),
+            datasets=len(items),
+            rows=sum(i.dataset.row_count for i in items),
+            parts=sum(len(i.dataset.parts) for i in items),
+            report_key=report_key,
+        )

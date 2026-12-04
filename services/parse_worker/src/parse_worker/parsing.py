@@ -79,22 +79,13 @@ class ParseActivities:
                 return await self._store(up, inp.parser, result, out)
 
     async def _ensure_isolated(self) -> None:
-        """Checked before every job: a sandbox can be redeployed between two files."""
-        try:
-            facts = await self._client.selfcheck()
-        except SandboxError as exc:
-            raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
-        if self.require_isolation and facts.get("isolated") is not True:
-            raise ApplicationError(
-                "the parse sandbox is not isolated; refusing to send it files",
-                type=SANDBOX_NOT_ISOLATED,
-                non_retryable=True,
-            )
+        await ensure_isolated(self._client, self.require_isolation)
 
     async def _run(self, inp: ParseInput, out: Path) -> SandboxResult:
         f = inp.landed
         try:
-            return await self._client.parse(inp.parser, inp.sniff, f.size, self._chunks(f.landing_key), out)
+            chunks = s3_chunks(self.s3, self.settings.s3_bucket, f.landing_key, self.read_size)
+            return await self._client.parse(inp.parser, inp.sniff, f.size, chunks, out)
         except SandboxError as exc:
             raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
 
@@ -131,14 +122,30 @@ class ParseActivities:
             report_key=key,
         )
 
-    async def _chunks(self, key: str) -> AsyncIterator[bytes]:
-        obj = await asyncio.to_thread(self.s3.get_object, Bucket=self.settings.s3_bucket, Key=key)
-        body = obj["Body"]
-        try:
-            while True:
-                chunk = await asyncio.to_thread(body.read, self.read_size)
-                if not chunk:
-                    return
-                yield chunk
-        finally:
-            body.close()
+
+async def ensure_isolated(client: SandboxClient, required: bool) -> None:
+    """Checked before every job: a sandbox can be redeployed between two files."""
+    try:
+        facts = await client.selfcheck()
+    except SandboxError as exc:
+        raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+    if required and facts.get("isolated") is not True:
+        raise ApplicationError(
+            "the parse sandbox is not isolated; refusing to send it files",
+            type=SANDBOX_NOT_ISOLATED,
+            non_retryable=True,
+        )
+
+
+async def s3_chunks(s3: S3Client, bucket: str, key: str, read_size: int) -> AsyncIterator[bytes]:
+    """One object, streamed in ``read_size`` pieces off the event loop."""
+    obj = await asyncio.to_thread(s3.get_object, Bucket=bucket, Key=key)
+    body = obj["Body"]
+    try:
+        while True:
+            chunk = await asyncio.to_thread(body.read, read_size)
+            if not chunk:
+                return
+            yield chunk
+    finally:
+        body.close()

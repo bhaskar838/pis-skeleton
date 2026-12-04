@@ -33,7 +33,14 @@ TOO_MANY_COLUMNS = "TOO_MANY_COLUMNS"  # wider than any real table (16,384 colum
 SHEET_TOO_LARGE = "SHEET_TOO_LARGE"  # a worksheet spans more cells than one parse may read
 STRUCTURE_TOO_COMPLEX = "STRUCTURE_TOO_COMPLEX"  # JSON/XML/YAML nested too deeply or in too many shapes
 UNSAFE_XML = "UNSAFE_XML"  # XML that declares entities or external references (never expanded)
+ARCHIVE_LIMIT_EXCEEDED = (
+    "ARCHIVE_LIMIT_EXCEEDED"  # nested too deep, too many entries, expands too far (bombs)
+)
+UNSAFE_ARCHIVE_ENTRY = "UNSAFE_ARCHIVE_ENTRY"  # an archive member whose path climbs out of the archive (../)
 # The sandbox adds PARSE_FAILED / PARSE_TIMEOUT (sandbox_protocol); parsers add their own (e.g. CORRUPT_FILE).
+
+# The route for archive formats: not a table parser, the ``ingest.archive`` step (ADR-0024).
+ARCHIVE = "archive"
 
 ScanVerdict = Literal["clean", "infected"]
 
@@ -102,6 +109,34 @@ class ParseOutcome:
     ok: bool
     reason: str | None = None
     detail: str = ""
+    datasets: int = 0
+    rows: int = 0
+    parts: int = 0
+    report_key: str | None = None
+
+
+@dataclass(frozen=True)
+class ArchiveOutcome:
+    """``ingest.archive``: counts only (member names stay in the parse report, as table names do).
+
+    ``ok=False`` quarantines the whole upload with ``reason``: malware in any member, a crossed bomb limit, an
+    archive that cannot be read, or no member that gave a dataset. ``quarantined`` counts members per reason.
+    """
+
+    ok: bool
+    reason: str | None = None
+    detail: str = ""
+    entries: int = 0  # entries read at every level (files, folders, links)
+    members: int = 0  # files found at every level, inner archives included
+    archives: int = 0  # inner archives expanded
+    depth: int = 0  # deepest level reached (1: the archive's own members)
+    expanded_bytes: int = 0
+    parsed: int = 0  # members that gave datasets
+    quarantined: dict[str, int] = field(default_factory=dict)
+    links: int = 0  # links and special files, never followed
+    damaged: int = 0  # archives that ended in damage (members after it are missing)
+    signature: str | None = None  # the malware found in a member
+    scan_limits: list[str] = field(default_factory=list)
     datasets: int = 0
     rows: int = 0
     parts: int = 0

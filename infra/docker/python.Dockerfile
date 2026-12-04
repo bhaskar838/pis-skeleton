@@ -27,12 +27,18 @@ COPY services/parse_sandbox services/parse_sandbox
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
+# bsdtar (libarchive, BSD-2-Clause) reads 7z and RAR archives inside the parse sandbox (ADR-0024).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libarchive-tools \
+ && rm -rf /var/lib/apt/lists/*
 # parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
-# these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket.
+# these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket; /var/lib/dcs/work
+# is its working disk (expanded archives, ADR-0024).
 RUN groupadd --system dcs && useradd --system --gid dcs --home /app dcs \
  && groupadd --gid 10001 parsebox \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin parsebox \
- && mkdir -p /var/lib/dcs/keys /scratch /run/dcs-parse && chown dcs:dcs /var/lib/dcs/keys \
+ && mkdir -p /var/lib/dcs/keys /var/lib/dcs/work /scratch /run/dcs-parse \
+ && chown dcs:dcs /var/lib/dcs/keys /var/lib/dcs/work && chmod 0700 /var/lib/dcs/work \
  && chown 10001:10001 /scratch /run/dcs-parse && chmod 0700 /scratch && chmod 0770 /run/dcs-parse
 WORKDIR /app
 COPY --from=build --chown=dcs:dcs /app/.venv /app/.venv

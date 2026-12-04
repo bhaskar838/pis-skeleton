@@ -46,6 +46,7 @@ def test_worker_registers_every_ingest_activity_and_workflow() -> None:
     acts = build_activities(settings)
     names = sorted(activity._Definition.must_from_callable(a).name for a in acts)
     assert names == [
+        "ingest.archive",
         "ingest.begin",
         "ingest.finish",
         "ingest.land",
@@ -211,3 +212,75 @@ def test_a_report_naming_another_parser_is_refused(parsers: tuple[str, ...], rep
 
     with pytest.raises(BronzeOutputError):
         connector_of(_report(*parsers, report_parser=report_parser))
+
+
+def _archive_report(*members: str | None) -> Any:
+    from dataclasses import replace
+
+    parsers = ["delimited/1" if n % 2 else "spreadsheet/2" for n in range(len(members))]
+    report = _report(*parsers, report_parser="archive")
+    items = [replace(item, archive_member=m) for item, m in zip(report.datasets, members, strict=True)]
+    return replace(report, datasets=items, archive={"version": "1", "members": []})
+
+
+def test_an_archive_manifest_names_the_archive_step_and_each_member() -> None:
+    from datetime import UTC, datetime
+
+    from dcs_contracts.manifest import validate_manifest
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.manifest import LOCATOR_MAX, ReceivedFile, file_manifest
+
+    up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a11")
+    landing = "s3://dcs-data/x/landing/src-1/u-1"
+    received = ReceivedFile("bundle.zip", "f" * 64, landing, datetime(2026, 12, 4, tzinfo=UTC))
+    deep = "!/".join(["d" * 900] * 3) + "!/sales.csv"
+    report = _archive_report("data/sales.csv", "inner.zip!/books/q1.xlsx", deep)
+    doc = validate_manifest(file_manifest(up, report, received, "wf:ingest:t:u"))
+    assert doc.get("connector") == {"id": "archive", "version": "1"}
+    locators = [s.get("source_locator") or {} for s in doc["streams"]]
+    assert [loc["archive_member"] for loc in locators[:2]] == ["data/sales.csv", "inner.zip!/books/q1.xlsx"]
+    assert all(loc["file"] == "bundle.zip" for loc in locators)
+    shortened = str(locators[2]["archive_member"])
+    assert len(shortened) == LOCATOR_MAX and shortened.startswith("…") and shortened.endswith("!/sales.csv")
+
+
+def test_an_archive_dataset_without_its_member_is_refused() -> None:
+    from parse_worker.bronze_store import BronzeOutputError
+    from parse_worker.manifest import connector_of
+
+    with pytest.raises(BronzeOutputError):
+        connector_of(_archive_report("a.csv", None))
+
+
+class _FakeS3:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def get_object(self, **_: Any) -> dict[str, Any]:
+        return {"Body": io.BytesIO(self.body)}
+
+
+def test_the_parse_report_keeps_archive_members_and_the_member_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    from parse_worker import bronze_store
+    from parse_worker.bronze_store import BronzeOutputError, parse_report, read_report
+    from parse_worker.formats.bronze import BronzeDataset, BronzePart
+
+    def described(doc: dict[str, Any]) -> BronzeDataset:  # descriptions are checked in test_bronze_store
+        return BronzeDataset(**{**doc, "parts": [BronzePart(**part) for part in doc["parts"]]})
+
+    monkeypatch.setattr(bronze_store, "dataset_from_dict", described)
+
+    report = _archive_report("a.csv", "x.tar!/" + "n" * 5000)
+    data = parse_report(report.batch_id, report.upload_id, "archive", report.datasets, report.archive)
+    assert parse_report(report.batch_id, report.upload_id, "archive", report.datasets, report.archive) == data
+    back = read_report(_FakeS3(data), "b", "k")  # type: ignore[arg-type]
+    assert [d.archive_member for d in back.datasets] == ["a.csv", "x.tar!/" + "n" * 5000]
+    assert (back.parser, back.archive) == ("archive", {"version": "1", "members": []})
+    plain = _report("delimited/1", report_parser="delimited")
+    data = parse_report(plain.batch_id, plain.upload_id, "delimited", plain.datasets)
+    assert b"archive" not in data  # reports of single files are unchanged
+    assert read_report(_FakeS3(data), "b", "k").archive is None  # type: ignore[arg-type]
+    for bad in (b'"archive_member": ""', b'"archive_member": 7'):
+        broken = data.replace(b'"bronze_uri"', bad + b', "bronze_uri"', 1)
+        with pytest.raises(BronzeOutputError):
+            read_report(_FakeS3(broken), "b", "k")  # type: ignore[arg-type]

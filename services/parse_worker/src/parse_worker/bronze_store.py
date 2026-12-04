@@ -10,8 +10,10 @@ stored with the same SHA-256 (an activity retry) is not written again, so a retr
 
 The parse report (``bronze/<source>/_reports/batch=<id>.json``) records what one parse produced: every dataset's
 description and Bronze URI. Table names, column headers and locators come from the file, so they travel through
-this report and never through Temporal's history; the manifest writer (P1-T10) reads it. The batch's Ingestion
-Manifest goes next to it (``bronze/<source>/_manifests/batch=<id>.json``), under the same lock.
+this report and never through Temporal's history; the manifest writer (P1-T10) reads it. For an archive (ADR-0024)
+each dataset also names the member it came from (``archive_member``), and an ``archive`` section lists every member
+with its size, SHA-256, format and outcome. The batch's Ingestion Manifest goes next to it
+(``bronze/<source>/_manifests/batch=<id>.json``), under the same lock.
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ class StoredDataset:
     dataset: BronzeDataset
     bronze_uri: str  # s3://<bucket>/<prefix>/ (the manifest's bronze_uri)
     uploaded: int  # parts written now; the rest were already stored
+    archive_member: str | None = None  # the member of an archive the table came from (ADR-0024)
 
 
 def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -> str:
@@ -73,6 +76,7 @@ class ParseReport:
     upload_id: str
     parser: str
     datasets: list[StoredDataset]
+    archive: dict[str, Any] | None = None
 
 
 def _sha256(path: Path) -> str:
@@ -129,15 +133,29 @@ def upload_bronze(
     return stored
 
 
-def parse_report(batch_id: str, upload_id: str, parser: str, stored: list[StoredDataset]) -> bytes:
+def parse_report(
+    batch_id: str,
+    upload_id: str,
+    parser: str,
+    stored: list[StoredDataset],
+    archive: dict[str, Any] | None = None,
+) -> bytes:
     """The same parse always gives the same bytes (sorted keys), so a retry finds the report already stored."""
-    doc = {
+    items: list[dict[str, Any]] = []
+    for item in stored:
+        entry: dict[str, Any] = {"bronze_uri": item.bronze_uri, "description": asdict(item.dataset)}
+        if item.archive_member is not None:
+            entry["archive_member"] = item.archive_member
+        items.append(entry)
+    doc: dict[str, Any] = {
         "report_version": REPORT_VERSION,
         "batch_id": batch_id,
         "upload_id": upload_id,
         "parser": parser,
-        "datasets": [{"bronze_uri": item.bronze_uri, "description": asdict(item.dataset)} for item in stored],
+        "datasets": items,
     }
+    if archive is not None:
+        doc["archive"] = archive
     return json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -164,10 +182,24 @@ def read_report(s3: S3Client, bucket: str, key: str) -> ParseReport:
     try:
         if not isinstance(doc, dict) or doc.get("report_version") != REPORT_VERSION:
             raise BronzeOutputError("unknown parse report version")
-        items = doc["datasets"]
         datasets = [
-            StoredDataset(dataset_from_dict(i["description"]), str(i["bronze_uri"]), 0) for i in items
+            StoredDataset(dataset_from_dict(i["description"]), str(i["bronze_uri"]), 0, _member(i))
+            for i in doc["datasets"]
         ]
-        return ParseReport(str(doc["batch_id"]), str(doc["upload_id"]), str(doc["parser"]), datasets)
+        archive = doc.get("archive")
+        if archive is not None and not isinstance(archive, dict):
+            raise TypeError("archive section")
+        return ParseReport(str(doc["batch_id"]), str(doc["upload_id"]), str(doc["parser"]), datasets, archive)
     except (KeyError, TypeError, InvalidDescriptionError) as exc:
         raise BronzeOutputError(f"malformed parse report ({type(exc).__name__})") from None
+
+
+# A member path: up to wheels.archive_max_depth levels of 1,000-character names (the manifest shortens it).
+MEMBER_PATH_MAX = 64 * 1024
+
+
+def _member(item: dict[str, Any]) -> str | None:
+    value = item.get("archive_member")
+    if value is not None and (not isinstance(value, str) or not value or len(value) > MEMBER_PATH_MAX):
+        raise TypeError("archive_member")
+    return value

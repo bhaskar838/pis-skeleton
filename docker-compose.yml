@@ -271,11 +271,13 @@ services:
     command: ["python", "-m", "parse_worker.worker"]
     volumes:
       - parse-sock:/run/dcs-parse
+      - ingest-work:/var/lib/dcs/work
     group_add: ["10001"]  # the sandbox socket's group (mode 0660)
     environment:
       DCS_ENV: ${DCS_ENV:-local}
       DCS_LOG_LEVEL: INFO
       DCS_SERVICE_NAME: parse-worker
+      TMPDIR: /var/lib/dcs/work  # expanded archives, staged Bronze output (up to wheels.archive_max_expanded_gb)
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       SENTRY_DSN: ${SENTRY_DSN:-}
       DCS_REDIS_URL: redis://redis:6379/0
@@ -408,3 +410,4 @@ volumes:
   dcs-keys:
   parse-sock:     # the sandbox's Unix socket, shared with parse-worker only
   parse-scratch:  # received files and Bronze output while a job runs (disk, not memory: files reach 20 GB)
+  ingest-work:    # parse-worker's working disk: an archive's expanded members while it is ingested (ADR-0024)

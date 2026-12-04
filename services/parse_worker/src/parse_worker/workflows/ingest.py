@@ -6,14 +6,18 @@ One received file, one run::
                   ├─ failed (size, missing object) ──────────────────────────→ finish(failed)
                   └─ landed → scan ─┬─ infected ─────────────────────────────→ finish(quarantined, MALWARE_DETECTED)
                                     └─ clean → sniff → route ─┬─ no parser ──→ finish(quarantined, reason)
-                                                              └─ parser → parse ─┬─ rejected → finish(quarantined)
-                                                                                 └─ bronze → manifest
-                                                                                    → register (queue registry)
-                                                                                    → finish(ingested)
-                                                                                    → profile (queue registry)
+                                                              ├─ parser → parse ───┬─ rejected → finish(quarantined)
+                                                              └─ archive → archive ┤
+                                                                                   └─ bronze → manifest
+                                                                                      → register (queue registry)
+                                                                                      → finish(ingested)
+                                                                                      → profile (queue registry)
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
-verdict, the sniffed format and the parse counts are kept in the run's stats. ``registry.register_batch`` runs on the
+verdict, the sniffed format and the parse counts are kept in the run's stats. An archive (zip, tar, 7z, RAR, a
+compressed file) goes to ``ingest.archive`` instead of ``ingest.parse``: it expands the tree in the sandbox, scans and
+routes every member like a received file and parses the members into the same one batch (ADR-0024); the run keeps
+its counts under ``archive``. ``registry.register_batch`` runs on the
 control worker (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
 ``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
 arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
@@ -48,11 +52,13 @@ with workflow.unsafe.imports_passed_through():
         RegisterBatchResult,
     )
     from parse_worker.contracts import (
+        ARCHIVE,
         INGEST_SWEEP_WORKFLOW,
         INTERNAL_ERROR,
         MALWARE_DETECTED,
         SANDBOX_NOT_ISOLATED,
         SCAN_LIMIT_ERROR,
+        ArchiveOutcome,
         FinalOutcome,
         FinishInput,
         IngestOutcome,
@@ -92,6 +98,14 @@ PARSE_RETRY = RetryPolicy(
     maximum_interval=timedelta(minutes=2),
     maximum_attempts=8,
     non_retryable_error_types=[SANDBOX_NOT_ISOLATED],
+)
+# An archive is scanned member by member inside the activity, so clamd and the sandbox are both waited for.
+ARCHIVE_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=12,
+    non_retryable_error_types=[SANDBOX_NOT_ISOLATED, SCAN_LIMIT_ERROR],
 )
 
 
@@ -158,16 +172,41 @@ class IngestFileWorkflow:
             if route.parser is None:
                 return await self._finish(inp, "quarantined", route.reason, stats)
 
-            self.step = "parse"
-            # Streams the file into the sandbox and the Parquet parts back, then uploads them; heartbeats throughout.
-            parsed: ParseOutcome = await workflow.execute_activity(
-                "ingest.parse",
-                ParseInput(landed_file, route.parser, sniffed),
-                result_type=ParseOutcome,
-                start_to_close_timeout=timedelta(minutes=240),
-                heartbeat_timeout=timedelta(minutes=2),
-                retry_policy=PARSE_RETRY,
-            )
+            parsed: ParseOutcome
+            if route.parser == ARCHIVE:
+                self.step = "archive"
+                # Expands, scans and parses every member; up to 50 GB expanded, so it may run for hours.
+                unpacked: ArchiveOutcome = await workflow.execute_activity(
+                    "ingest.archive",
+                    ParseInput(landed_file, ARCHIVE, sniffed),
+                    result_type=ArchiveOutcome,
+                    start_to_close_timeout=timedelta(hours=12),
+                    heartbeat_timeout=timedelta(minutes=2),
+                    retry_policy=ARCHIVE_RETRY,
+                )
+                archive_stats = asdict(unpacked)
+                del archive_stats["report_key"]
+                stats["archive"] = archive_stats
+                parsed = ParseOutcome(
+                    unpacked.ok,
+                    unpacked.reason,
+                    unpacked.detail,
+                    unpacked.datasets,
+                    unpacked.rows,
+                    unpacked.parts,
+                    unpacked.report_key,
+                )
+            else:
+                self.step = "parse"
+                # Streams the file into the sandbox and the Parquet parts back, then uploads them; heartbeats.
+                parsed = await workflow.execute_activity(
+                    "ingest.parse",
+                    ParseInput(landed_file, route.parser, sniffed),
+                    result_type=ParseOutcome,
+                    start_to_close_timeout=timedelta(minutes=240),
+                    heartbeat_timeout=timedelta(minutes=2),
+                    retry_policy=PARSE_RETRY,
+                )
             stats["parse"] = {
                 "parser": route.parser,
                 "datasets": parsed.datasets,

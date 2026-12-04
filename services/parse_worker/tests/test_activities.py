@@ -4,6 +4,7 @@ the Ingestion Manifest (P1-T10), registration in the tenant DB (P1-T11a)."""
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
 import json
@@ -11,6 +12,7 @@ import os
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -39,10 +41,16 @@ from dcs_contracts.workflows import (
 from parse_sandbox.server import SandboxServer
 from parse_sandbox.settings import SandboxSettings
 from parse_sandbox.testing import serving
+from parse_worker.archives import ArchiveActivities
 from parse_worker.bronze_store import SHA_KEY, manifest_key, report_key
 from parse_worker.contracts import (
+    ARCHIVE,
+    ARCHIVE_LIMIT_EXCEEDED,
+    MALWARE_DETECTED,
     NO_TABLES_FOUND,
     SANDBOX_NOT_ISOLATED,
+    UNSAFE_ARCHIVE_ENTRY,
+    ArchiveOutcome,
     FinishInput,
     IngestOutcome,
     LandedFile,
@@ -1080,3 +1088,310 @@ async def test_a_workbook_goes_through_the_build_registry_into_the_tenant_db(
     snapshot = json.loads(rows[0]["schema_snapshot"])
     assert snapshot["parser"] == "spreadsheet/1"
     assert [c["original"] for c in snapshot["columns"]] == ["Team", "H1 / Jan", "H1 / Feb"]
+
+
+# ------------------------------------------------------------------------------------- archives (P1-T8a)
+PNG = bytes.fromhex("89504e470d0a1a0a") + bytes(64)
+
+
+def csv_of(*lines: bytes) -> bytes:
+    return NL.join(lines) + NL
+
+
+def zip_of(entries: list[tuple[str, bytes]], *, encrypted: bool = False) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries:
+            zf.writestr(name, data)
+    data = bytearray(buf.getvalue())
+    if encrypted:  # zipfile cannot write encrypted entries: set the flag in every header
+        for sig, at in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+            pos = data.find(sig)
+            while pos != -1:
+                data[pos + at] |= 0x1
+                pos = data.find(sig, pos + 4)
+    return bytes(data)
+
+
+def gzip_named(name: str, data: bytes) -> bytes:
+    buf = io.BytesIO()
+    with gzip.GzipFile(name, "wb", fileobj=buf, mtime=0) as gz:
+        gz.write(data)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def real_sandbox(tmp_path: Path) -> SandboxServer:
+    """The sandbox with the build's own registry: archive members are parsed by the real parsers."""
+    scratch = tmp_path / "archive-scratch"
+    scratch.mkdir()
+    return SandboxServer(SandboxSettings(scratch=str(scratch), job_timeout_s=60))
+
+
+def archiver(
+    control: Any, s3: Any, client: SandboxClient, clamd_endpoint: tuple[str, int], events: Any = None
+) -> ArchiveActivities:
+    host, port = clamd_endpoint
+    return ArchiveActivities(
+        control.settings,
+        control.state.db,
+        s3,
+        control.state.config,
+        events,
+        client,
+        Clamd(host, port, timeout=120),
+        require_isolation=False,
+        segment_bytes=MIB,
+    )
+
+
+async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+    events: MemoryPublisher,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """A zip holding a CSV, a zip with a CSV, a gzip'd CSV, an image and a path that climbs out: every member is
+    scanned and routed, three tables reach one batch with the member each came from, the rest is reported."""
+    bundle = zip_of(
+        [
+            ("folder/", b""),
+            ("data/sales.csv", csv_of(b"id,name", b"1,Asha", b"2,Ravi")),
+            (
+                "inner.zip",
+                zip_of([("books/q1.csv", csv_of(b"month,amount", b"Jan,10", b"Feb,12", b"Mar,9"))]),
+            ),
+            ("picture.png", PNG),
+            ("../evil.csv", csv_of(b"a,b", b"1,2")),
+            ("daily.csv.gz", gzip_named("daily.csv", csv_of(b"day,visits", b"Mon,5"))),
+        ]
+    )
+    f = await landed(control, s3_client, acts, org, bundle, filename="bundle.zip")
+    up = f.upload
+    sniffed = await inspect.sniff(f)
+    assert await pipe.route(RouteInput(up, sniffed)) == RouteResult(ARCHIVE)
+    async with serving(real_sandbox.handle) as client:
+        arch = archiver(control, s3_client, client, clamd_endpoint, events)
+        out = await arch.archive(ParseInput(f, ARCHIVE, sniffed))
+        stored = bronze_versions(s3_client, f)
+        again = await arch.archive(ParseInput(f, ARCHIVE, sniffed))  # an activity retry
+
+    rkey = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert out == ArchiveOutcome(
+        True,
+        entries=8,
+        members=7,
+        archives=2,
+        depth=2,
+        expanded_bytes=out.expanded_bytes,
+        parsed=3,
+        quarantined={"UNSAFE_ARCHIVE_ENTRY": 1, "UNSUPPORTED_FORMAT": 1},
+        datasets=3,
+        rows=6,
+        parts=3,
+        report_key=rkey,
+    )
+    assert out.expanded_bytes > 0 and again == out
+    assert bronze_versions(s3_client, f) == stored  # the retry numbered and stored the same objects
+    assert [k.split("/")[0] for k, _ in stored] == ["_reports", "t001_data", "t002_data", "t003_data"]
+    assert ("archive", "ingesting", None) in statuses(events, up.upload_id)
+    assert list(Path(real_sandbox.scratch).iterdir()) == []
+
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=rkey)["Body"].read())
+    assert report["parser"] == "archive"
+    assert [i["archive_member"] for i in report["datasets"]] == [
+        "data/sales.csv",
+        "inner.zip!/books/q1.csv",
+        "daily.csv.gz!/daily.csv",
+    ]
+    members = [(m["path"], m["depth"], m["outcome"], m["reason"]) for m in report["archive"]["members"]]
+    assert members == [
+        ("data/sales.csv", 1, "parsed", None),
+        ("inner.zip", 1, "archive", None),
+        ("inner.zip!/books/q1.csv", 2, "parsed", None),
+        ("picture.png", 1, "quarantined", "UNSUPPORTED_FORMAT"),
+        ("../evil.csv", 1, "quarantined", "UNSAFE_ARCHIVE_ENTRY"),
+        ("daily.csv.gz", 1, "archive", None),
+        ("daily.csv.gz!/daily.csv", 2, "parsed", None),
+    ]
+    first = report["archive"]["members"][0]
+    assert first["sha256"] == hashlib.sha256(csv_of(b"id,name", b"1,Asha", b"2,Ravi")).hexdigest()
+    assert report["archive"]["members"][4]["sha256"] is None  # never written, never hashed
+
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, rkey, "wf:test"))
+    doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=manifest.manifest_key)["Body"].read())
+    assert doc["connector"] == {"id": "archive", "version": "1"}
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 3, True)
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT stream, row_count, source_locator, schema_snapshot FROM raw_registry.raw_dataset "
+            "WHERE batch_id = $1 ORDER BY stream",
+            uuid.UUID(up.sync_run_id),
+        )
+    finally:
+        await conn.close()
+    assert [(r["stream"], r["row_count"]) for r in rows] == [
+        ("t001_data", 2),
+        ("t002_data", 3),
+        ("t003_data", 1),
+    ]
+    locators = [json.loads(r["source_locator"]) for r in rows]
+    assert [(loc["file"], loc["archive_member"]) for loc in locators] == [
+        ("bundle.zip", "data/sales.csv"),
+        ("bundle.zip", "inner.zip!/books/q1.csv"),
+        ("bundle.zip", "daily.csv.gz!/daily.csv"),
+    ]
+    assert {json.loads(r["schema_snapshot"])["parser"] for r in rows} == {"delimited/1"}
+
+
+async def test_malware_inside_a_nested_archive_quarantines_the_whole_upload(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    clean = csv_of(b"id,name", b"1,Asha")
+    bundle = zip_of([("ok.csv", clean), ("more.zip", zip_of([("tools/eicar.com", eicar())]))])
+    f = await landed(control, s3_client, acts, org, bundle, filename="bundle.zip")
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    assert (out.ok, out.reason, out.datasets) == (False, MALWARE_DETECTED, 0)
+    assert out.signature is not None and "eicar" in out.signature.lower()
+    assert out.detail == "a file in the archive carries malware"
+    assert bronze_versions(s3_client, f) == []  # stopped before anything was parsed
+
+    stats = {"archive": asdict(out)}
+    await pipe.finish(FinishInput(f.upload, "quarantined", out.reason, stats))
+    async with control.state.db.platform_tx() as s:
+        details = await s.scalar(
+            select(AuditEvent.details)
+            .where(AuditEvent.target_id == f.upload.upload_id, AuditEvent.action == "file.quarantined")
+            .limit(1)
+        )
+    assert details["reason"] == MALWARE_DETECTED and details["signature"] == out.signature
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "build", "detail"),
+    [
+        (
+            "wheels.archive_max_depth",
+            2,
+            lambda: zip_of([("a.zip", zip_of([("b.zip", zip_of([("c.csv", b"x,y" + NL)]))]))]),
+            "archives are nested more than 2 levels deep",
+        ),
+        (
+            "wheels.archive_max_entries",
+            3,
+            lambda: zip_of(
+                [
+                    ("f.csv", b"x,y" + NL),
+                    ("g.csv", b"x,y" + NL),
+                    ("in.zip", zip_of([("h", b"1"), ("i", b"2")])),
+                ]
+            ),
+            "the archive holds more than 3 entries",
+        ),
+        (
+            "wheels.archive_max_ratio",
+            100,
+            lambda: zip_of([("zeros.bin", bytes(65 * MIB))]),
+            "the archive expands to more than 100 times its size",
+        ),
+    ],
+)
+async def test_archive_bombs_stop_at_the_panel_limits(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    panel: Any,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+    setting: str,
+    value: int,
+    build: Any,
+    detail: str,
+) -> None:
+    await panel.set(setting, value)
+    f = await landed(control, s3_client, acts, org, build(), filename="bomb.zip")
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    assert (out.ok, out.reason, out.detail) == (False, ARCHIVE_LIMIT_EXCEEDED, detail)
+    assert bronze_versions(s3_client, f) == []
+
+
+@pytest.mark.parametrize(
+    ("entries", "reason", "detail"),
+    [
+        ([("../a.csv", b"a" + NL), ("../../b.csv", b"b" + NL)], UNSAFE_ARCHIVE_ENTRY, "(2 files)"),
+        (
+            [("../a.csv", b"a" + NL), ("locked.zip", zip_of([("x.csv", b"x" + NL)], encrypted=True))],
+            NO_TABLES_FOUND,
+            "(2 files)",
+        ),
+        ([("empty/", b"")], NO_TABLES_FOUND, "the archive holds no files"),
+    ],
+)
+async def test_an_archive_with_no_table_is_quarantined_with_the_members_reason(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+    entries: list[tuple[str, bytes]],
+    reason: str,
+    detail: str,
+) -> None:
+    f = await landed(control, s3_client, acts, org, zip_of(entries), filename="nothing.zip")
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    assert (out.ok, out.reason) == (False, reason)
+    assert out.detail.endswith(detail)
+    assert bronze_versions(s3_client, f) == []
+
+
+async def test_a_compressed_file_is_named_after_the_upload(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    inspect: InspectActivities,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    data = gzip.compress(csv_of(b"id,name", b"1,Asha"), mtime=0)  # no name stored in the header
+    f = await landed(control, s3_client, acts, org, data, filename="Sales.CSV.gz")
+    sniffed = await inspect.sniff(f)
+    assert sniffed.format == "gzip"
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (out.ok, out.datasets, out.members, out.depth) == (True, 1, 1, 1)
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
+    assert [i["archive_member"] for i in report["datasets"]] == ["Sales.CSV"]

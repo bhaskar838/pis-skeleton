@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
+import json
 import struct
+import zipfile
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +23,16 @@ import pytest
 from parse_sandbox.server import SandboxServer, _verify
 from parse_sandbox.settings import SandboxSettings
 from parse_sandbox.testing import Handler, serving
-from parse_worker.contracts import SniffResult
+from parse_worker.contracts import ARCHIVE_LIMIT_EXCEEDED, ENCRYPTED_FILE, UNSAFE_ARCHIVE_ENTRY, SniffResult
+from parse_worker.formats.archive import Limits
 from parse_worker.formats.base import ROW_NUMBER, SOURCE_LOCATOR
 from parse_worker.sandbox_client import SandboxClient, SandboxError
 from parse_worker.sandbox_protocol import MAX_FRAME, read_frame, write_frame
 
 TEXT = SniffResult("text", "text/plain", ".txt")
+ZIP = SniffResult("zip", "application/zip", ".zip")
+MIB = 1024 * 1024
+PLENTY = Limits(entries=100, bytes=10 * MIB)
 
 
 async def chunks(data: bytes, step: int = 4) -> AsyncIterator[bytes]:
@@ -119,17 +127,49 @@ async def test_bad_requests_are_refused_before_any_byte_is_sent(
 
 async def test_request_checks(tmp_path: Path) -> None:
     server = make_server(tmp_path, max_input_mb=1)
-    sniff = {"format": "text", "mime": "text/plain", "extension": None, "encoding": None, "flags": []}
-    assert server._check({"parser": "lines", "sniff": sniff, "size": 5}) == ("lines", sniff, 5)
-    assert server._check({"parser": "lines", "sniff": sniff, "size": 2 * 1024 * 1024}) == "invalid size"
-    assert server._check({"parser": "lines", "sniff": sniff, "size": True}) == "invalid size"
-    assert (
-        server._check({"parser": "lines", "sniff": {**sniff, "flags": [1]}, "size": 1})
-        == "malformed sniff flags"
-    )
-    assert (
-        server._check({"parser": "lines", "sniff": {**sniff, "x": 1}, "size": 1}) == "malformed sniff result"
-    )
+    sniff: dict[str, Any] = {
+        "format": "text",
+        "mime": "text/plain",
+        "extension": None,
+        "encoding": None,
+        "flags": [],
+    }
+    req = {"op": "parse", "parser": "lines", "sniff": sniff}
+    assert server._check({**req, "size": 5}) == {
+        "op": "parse",
+        "parser": "lines",
+        "sniff": sniff,
+        "size": 5,
+        "file_mb": server.settings.max_output_file_mb,
+    }
+    assert server._check({**req, "size": 2 * 1024 * 1024}) == "invalid size"
+    assert server._check({**req, "size": True}) == "invalid size"
+    assert server._check({**req, "sniff": {**sniff, "flags": [1]}, "size": 1}) == "malformed sniff flags"
+    assert server._check({**req, "sniff": {**sniff, "x": 1}, "size": 1}) == "malformed sniff result"
+
+
+async def test_expand_request_checks(tmp_path: Path) -> None:
+    server = make_server(tmp_path, max_input_mb=100)
+    sniff: dict[str, Any] = {
+        "format": "zip",
+        "mime": "application/zip",
+        "extension": ".zip",
+        "encoding": None,
+        "flags": [],
+    }
+    req: dict[str, Any] = {
+        "op": "expand",
+        "sniff": sniff,
+        "size": 10,
+        "limits": {"entries": 5, "bytes": 3 * MIB},
+    }
+    spec = server._check(req)
+    assert spec == {"op": "expand", "sniff": sniff, "size": 10, "limits": req["limits"], "file_mb": 4}
+    assert server._check({**req, "limits": {"entries": 5, "bytes": 10**12}})["file_mb"] == 100  # type: ignore[index]
+    assert server._check({**req, "sniff": {**sniff, "format": "text"}}) == "not an archive"
+    bad: list[Any] = [{"entries": 5}, {"entries": -1, "bytes": 1}, {"entries": True, "bytes": 1}, [], None]
+    for limits in bad:
+        assert server._check({**req, "limits": limits}) == "malformed limits", limits
 
 
 async def test_a_file_of_the_wrong_size_breaks_the_job_not_the_sandbox(tmp_path: Path) -> None:
@@ -258,3 +298,123 @@ async def test_an_unreachable_sandbox_is_a_retryable_error() -> None:
     client = SandboxClient(refuse)
     with pytest.raises(SandboxError, match="unreachable"):
         await client.selfcheck()
+
+
+# ---------------------------------------------------------------------------------------------- expand (ADR-0024)
+def make_zip(entries: list[tuple[str, bytes]]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries:
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+async def expand(client: SandboxClient, data: bytes, out: Path, limits: Limits = PLENTY) -> Any:
+    out.mkdir(exist_ok=True)
+    return await client.expand(ZIP, len(data), chunks(data, 64), out, limits)
+
+
+async def test_an_archive_goes_in_and_its_members_come_back(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    data = make_zip([("data/a.csv", b"id\n1\n"), ("../../evil.sh", b"x"), ("b.txt", b"hello")])
+    async with serving(server.handle) as client:
+        result = await expand(client, data, tmp_path / "out")
+    assert result.ok and result.expansion is not None
+    assert [(m.name, m.file, m.refused) for m in result.expansion.members] == [
+        ("data/a.csv", "m000001", None),
+        ("../../evil.sh", None, UNSAFE_ARCHIVE_ENTRY),
+        ("b.txt", "m000003", None),
+    ]
+    assert (tmp_path / "out" / "m000001").read_bytes() == b"id\n1\n"
+    assert (tmp_path / "out" / "m000003").read_bytes() == b"hello"
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["m000001", "m000003"]
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+async def test_expand_failures_become_reasons(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    many = make_zip([(f"f{i}.csv", b"x") for i in range(5)])
+    encrypted = bytearray(make_zip([("a.csv", b"x")]))
+    for sig, at in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        encrypted[encrypted.find(sig) + at] |= 0x1
+    async with serving(server.handle) as client:
+        limited = await expand(client, many, tmp_path / "a", Limits(entries=3, bytes=MIB))
+        locked = await expand(client, bytes(encrypted), tmp_path / "b")
+        bomb = await expand(client, make_zip([("z", bytes(4 * MIB))]), tmp_path / "c", Limits(10, MIB))
+    assert (limited.ok, limited.reason, limited.detail) == (False, ARCHIVE_LIMIT_EXCEEDED, "entries")
+    assert (locked.ok, locked.reason) == (False, ENCRYPTED_FILE)
+    assert (bomb.ok, bomb.reason, bomb.detail) == (False, ARCHIVE_LIMIT_EXCEEDED, "bytes")
+    assert list((tmp_path / "c").iterdir()) == []
+
+
+class _Writer:
+    def __init__(self) -> None:
+        self.data = bytearray()
+
+    def write(self, data: bytes) -> None:
+        self.data += data
+
+    async def drain(self) -> None:
+        return None
+
+
+async def test_members_that_do_not_match_their_description_are_not_sent(tmp_path: Path) -> None:
+    (tmp_path / "members").mkdir()
+    (tmp_path / "members" / "m000001").write_bytes(b"1234")
+    member: dict[str, Any] = {"name": "a.csv", "file": "m000001", "size": 4, "refused": None}
+    cases: list[tuple[dict[str, Any], bool]] = [
+        (expanded([member]), True),
+        (expanded([{**member, "size": 5}]), False),
+        (expanded([{**member, "file": "m000002"}]), False),
+        (expanded([{**member, "file": "../x"}]), False),
+        ({"ok": True}, False),
+    ]
+    for result, ok in cases:
+        writer = _Writer()
+        await SandboxServer._send_members(writer, tmp_path, result, PLENTY)  # type: ignore[arg-type]
+        reply = json.loads(bytes(writer.data[4 : 4 + struct.unpack(">I", writer.data[:4])[0]]))
+        assert reply.get("ok") is ok, result
+        assert writer.data.endswith(b"1234") is ok
+
+
+def expanded(members: list[dict[str, Any]], entries: int = 1) -> dict[str, Any]:
+    return {"ok": True, "expansion": {"members": members, "entries": entries, "links": 0, "damaged": False}}
+
+
+@pytest.mark.parametrize(
+    ("handler", "match"),
+    [
+        (
+            evil(expanded([{"name": "a", "file": "../../etc/x", "size": 1, "refused": None}])),
+            "InvalidExpansion",
+        ),
+        (
+            evil(expanded([{"name": "a", "file": "m000001", "size": 1 << 40, "refused": None}])),
+            "InvalidExpansion",
+        ),
+        (evil(expanded([], entries=10**6)), "InvalidExpansion"),
+        (
+            evil(expanded([{"name": "a", "file": "m000001", "size": 10, "refused": None}]), b"short"),
+            "middle of",
+        ),
+        (evil({"ok": False, "reason": None}), "malformed failure"),
+    ],
+)
+async def test_the_client_refuses_a_misbehaving_expansion(
+    tmp_path: Path, handler: Handler, match: str
+) -> None:
+    async with serving(handler) as client:
+        with pytest.raises(SandboxError, match=match):
+            await expand(client, b"PK", tmp_path / "out")
+
+
+def test_an_oversized_member_listing_is_a_limit_not_a_broken_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from parse_sandbox import job
+
+    (tmp_path / "input").write_bytes(make_zip([("\u4e2d" * 300 + f"{i}", b"x") for i in range(20)]))
+    spec = {"op": "expand", "sniff": asdict(ZIP), "limits": {"entries": 100, "bytes": MIB}}
+    (tmp_path / "job.json").write_text(json.dumps({**spec, "memory_mb": 512, "cpu_s": 30, "file_mb": 2}))
+    monkeypatch.setattr(job, "LISTING_LIMIT", 10_000)  # 20 names of 900 bytes each
+    assert job.run(tmp_path) == {"ok": False, "reason": ARCHIVE_LIMIT_EXCEEDED, "detail": "listing"}

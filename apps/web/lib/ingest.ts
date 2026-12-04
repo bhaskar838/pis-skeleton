@@ -36,6 +36,7 @@ export const STEP_LABELS: Record<string, string> = {
   land: "Storing the original",
   scan: "Checking for viruses",
   sniff: "Recognising the format",
+  archive: "Unpacking the archive",
   parse: "Reading tables",
   manifest: "Recording what was found",
   finish: "Finishing",
@@ -92,6 +93,14 @@ export const REASONS: Record<string, ReasonText> = {
   UNSAFE_XML: {
     title: "XML with entity declarations",
     help: "The file declares XML entities or points to outside files, which we never process, for security. Export it again without a DTD or entity declarations.",
+  },
+  ARCHIVE_LIMIT_EXCEEDED: {
+    title: "Archive too large or too deeply nested",
+    help: "The archive holds too many files, expands far beyond its own size, or has archives nested too deep inside it. Upload its files separately, or in smaller archives.",
+  },
+  UNSAFE_ARCHIVE_ENTRY: {
+    title: "Unsafe path in the archive",
+    help: "Files in the archive have paths that point outside it (\"../\"), which we never extract, for security. Create the archive again from the folder itself.",
   },
   INTERNAL_ERROR: {
     title: "Something went wrong on our side",
@@ -231,12 +240,27 @@ export function rowLocation(locator: string | null | undefined): string | undefi
     .join(", ");
 }
 
-/** Where a whole table sits in its file (the manifest's `source_locator`). */
+/**
+ * A file inside an archive: `inner.zip!/data/sales.csv` in `bundle.zip` → "data/sales.csv in inner.zip in bundle.zip"
+ * (`!/` is the boundary of an archive inside another).
+ */
+export function memberLocation(member: string, file?: string): string {
+  const levels = member.split("!/").reverse();
+  if (file) levels.push(file);
+  return levels.join(" in ");
+}
+
+/** Where a whole table sits in its file (the manifest's `source_locator`); an archive member comes first. */
 export function tableLocation(locator: Record<string, unknown> | null | undefined): string | undefined {
   if (!locator) return undefined;
   const parts: string[] = [];
+  const member = locator.archive_member;
+  if (typeof member === "string" && member) {
+    parts.push(memberLocation(member, typeof locator.file === "string" ? locator.file : undefined));
+  }
   for (const [key, value] of Object.entries(locator)) {
     if (value === null || value === undefined || typeof value === "object") continue;
+    if (parts.length > 0 && (key === "archive_member" || key === "file")) continue;
     if (key === "sheet") parts.push(`Sheet ${String(value)}`);
     else if (key === "range") parts.push(`cells ${String(value)}`);
     else if (key === "parent") parts.push(`child table of ${String(value)}`);

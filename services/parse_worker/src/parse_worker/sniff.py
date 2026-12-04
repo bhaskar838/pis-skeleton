@@ -24,6 +24,7 @@ import zipfile
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from parse_worker.contracts import SniffResult
@@ -162,6 +163,24 @@ class BytesSource:
 
     def read_at(self, offset: int, length: int) -> bytes:
         return self.data[offset : offset + length]
+
+
+@dataclass
+class FileSource:
+    """A local file: archive members on the worker (P1-T8a)."""
+
+    path: Path
+    size: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.size = self.path.stat().st_size
+
+    def read_at(self, offset: int, length: int) -> bytes:
+        if length <= 0 or offset >= self.size:
+            return b""
+        with self.path.open("rb") as fh:
+            fh.seek(offset)
+            return fh.read(length)
 
 
 class BudgetExceededError(Exception):
@@ -436,6 +455,10 @@ def _binary_after(head: bytes, start: int) -> bool:
 def _signature(head: bytes, f: RangeFile) -> Found:
     for prefix, fmt in _PREFIXES:
         if head.startswith(prefix) and (fmt not in _ASCII_MAGIC or _binary_after(head, len(prefix))):
+            if fmt == "7z":
+                return fmt, _seven_zip_flags(head, f)
+            if fmt == "rar":
+                return fmt, _rar_flags(head, f)
             return fmt, []
     if b"%PDF-" in head[:1024]:
         return "pdf", []
@@ -459,6 +482,118 @@ def _signature(head: bytes, f: RangeFile) -> Found:
     if _is_dbf(head, f.size):
         return "dbf", []
     return None
+
+
+# 7z and RAR: libarchive, which unpacks them (ADR-0024), reports password-protected entries only as "(null)", so
+# sniffing reads the headers: the 7z end header, and the first 64 file headers of a RAR archive.
+_7Z_AES = bytes.fromhex("06f10701")  # coder ID of 7zAES (AES-256 + SHA-256)
+_HEADER_LIMIT = 4 * 1024 * 1024
+_RAR5 = b"Rar!" + bytes.fromhex("1a070100")
+_RAR_BLOCKS = 64
+
+
+def _seven_zip_flags(head: bytes, f: RangeFile) -> list[str]:
+    """The end header lists every coder, AES included, also when the header itself is encoded."""
+    if len(head) < 32:
+        return [CORRUPT]
+    offset, size = struct.unpack_from("<QQ", head, 12)
+    start = 32 + offset
+    if size == 0:
+        return []  # an empty archive
+    if start + size > f.size:
+        return [CORRUPT]  # truncated, or one volume of a multi-volume set
+    if size > _HEADER_LIMIT:
+        return []
+    try:
+        header = f.read_at(start, size)
+    except BudgetExceededError:
+        return []
+    return [ENCRYPTED] if _7Z_AES in header else []
+
+
+def _vint(buf: bytes, pos: int) -> tuple[int, int]:
+    value = shift = 0
+    while pos < len(buf) and shift <= 63:
+        byte = buf[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return value, pos
+        shift += 7
+    raise ValueError("truncated vint")
+
+
+def _rar_flags(head: bytes, f: RangeFile) -> list[str]:
+    try:
+        return _rar5_flags(f) if head.startswith(_RAR5) else _rar4_flags(f)
+    except (ValueError, struct.error, BudgetExceededError):
+        return []  # the reader decides
+
+
+def _rar5_flags(f: RangeFile) -> list[str]:
+    pos = 8
+    for _ in range(_RAR_BLOCKS):
+        start = f.read_at(pos, 16)
+        size, body = _vint(start, 4)  # CRC32, then the header size
+        if not 0 < size <= 2 * 1024 * 1024:
+            return []
+        header = f.read_at(pos, body + size)
+        if len(header) < body + size:
+            return []
+        kind, q = _vint(header, body)
+        flags, q = _vint(header, q)
+        extra = data = 0
+        if flags & 0x01:
+            extra, q = _vint(header, q)
+        if flags & 0x02:
+            data, q = _vint(header, q)
+        if kind == 4:
+            return [ENCRYPTED]  # archive encryption header: names and data are encrypted
+        if kind == 2 and _rar5_encrypted_file(
+            header, body + size - extra if extra else body + size, body + size
+        ):
+            return [ENCRYPTED]
+        if kind == 5:
+            return []  # end of archive
+        pos += body + size + data
+    return []
+
+
+def _rar5_encrypted_file(header: bytes, r: int, end: int) -> bool:
+    """A file header's extra area: records of (size, type, ...); type 1 is file encryption."""
+    while r < end:
+        length, after = _vint(header, r)
+        record, _ = _vint(header, after)
+        if record == 0x01:
+            return True
+        r = after + length
+    return False
+
+
+def _rar4_flags(f: RangeFile) -> list[str]:
+    pos = 7
+    for _ in range(_RAR_BLOCKS):
+        block = f.read_at(pos, 40)
+        if len(block) < 7:
+            return []
+        kind, flags, size = (
+            block[2],
+            int.from_bytes(block[3:5], "little"),
+            int.from_bytes(block[5:7], "little"),
+        )
+        if kind == 0x73 and flags & 0x0080:
+            return [ENCRYPTED]  # MHD_PASSWORD: every header after this one is encrypted
+        if kind == 0x74 and flags & 0x0004:
+            return [ENCRYPTED]  # LHD_PASSWORD
+        if kind == 0x7B or size < 7:
+            return []
+        added = int.from_bytes(block[7:11], "little") if flags & 0x8000 and len(block) >= 11 else 0
+        if (
+            kind == 0x74 and flags & 0x0100 and len(block) >= 36
+        ):  # LHD_LARGE: the high half of the packed size
+            added += int.from_bytes(block[32:36], "little") << 32
+        pos += size + added
+    return []
 
 
 def _is_pe(head: bytes) -> bool:

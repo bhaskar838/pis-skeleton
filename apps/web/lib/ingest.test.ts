@@ -6,6 +6,7 @@ import {
   formatBytes,
   formatPattern,
   isTerminal,
+  memberLocation,
   parserLabel,
   percent,
   reasonText,
@@ -23,7 +24,7 @@ import {
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
   "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML",
-  "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
+  "ARCHIVE_LIMIT_EXCEEDED", "UNSAFE_ARCHIVE_ENTRY", "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
 ];
 
 describe("upload labels", () => {
@@ -54,6 +55,7 @@ describe("upload labels", () => {
 
   it("labels live steps", () => {
     expect(stepLabel("scan")).toBe("Checking for viruses");
+    expect(stepLabel("archive")).toBe("Unpacking the archive");
     expect(stepLabel("later-step")).toBe("later-step");
     expect(stepLabel(null)).toBeUndefined();
   });
@@ -120,6 +122,14 @@ describe("formatting", () => {
     expect(tableLocation({ first_line: 2, nested: { a: 1 }, none: null })).toBe("first line 2");
     expect(tableLocation({ table: "customers" })).toBe("table customers");
     expect(tableLocation({ path: "$.data[*].lines[*]", parent: "data" })).toBe("path $.data[*].lines[*], child table of data");
+    expect(tableLocation({ file: "bundle.zip", archive_member: "data/sales.csv", first_line: 1 })).toBe(
+      "data/sales.csv in bundle.zip, first line 1",
+    );
+    expect(tableLocation({ sheet: "Jan", archive_member: "inner.zip!/books/q1.xlsx", file: "all.7z" })).toBe(
+      "books/q1.xlsx in inner.zip in all.7z, Sheet Jan",
+    );
+    expect(tableLocation({ archive_member: "sales.csv" })).toBe("sales.csv");
+    expect(memberLocation("a.tar!/b.zip!/c.csv")).toBe("c.csv in b.zip in a.tar");
     expect(tableLocation({})).toBeUndefined();
     expect(tableLocation(null)).toBeUndefined();
   });

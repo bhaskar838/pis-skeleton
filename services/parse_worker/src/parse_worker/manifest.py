@@ -6,7 +6,8 @@ stored next to the Bronze datasets, ``bronze/<source>/_manifests/batch=<id>.json
 Object Lock retention. Its bytes are canonical, so a retry finds it already stored and writes nothing.
 
 For files: ``channel`` is ``FILE``; ``connector`` is the parser and its version; each ``stream`` is one extracted
-table, named by its dataset ID, with ``source_locator`` = the parser's locator plus the file name.
+table, named by its dataset ID, with ``source_locator`` = the parser's locator plus the file name. An archive's
+connector is ``archive/1`` and each locator adds ``archive_member``, the member's path (ADR-0024).
 ``consent_record_id`` stays null until consent records exist (O-04, P1-T12b).
 """
 
@@ -32,8 +33,9 @@ from dcs_common import context
 from dcs_contracts.manifest import MANIFEST_VERSION, Manifest, ManifestError, Stream, manifest_bytes
 from dcs_contracts.workflows import IngestFileInput
 from parse_worker.bronze_store import BronzeOutputError, ParseReport, manifest_key, put_once, read_report
-from parse_worker.contracts import ManifestInput, ManifestResult
+from parse_worker.contracts import ARCHIVE, ManifestInput, ManifestResult
 from parse_worker.events import publish_status
+from parse_worker.formats.archive import ARCHIVE_VERSION
 from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
 
 if TYPE_CHECKING:
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
 
 PRODUCER = "parse-worker"
 MANIFEST_INVALID = "ManifestInvalid"
+LOCATOR_MAX = 1024  # the manifest's limit on a source locator value
 
 
 def producer_version() -> str:
@@ -58,7 +61,15 @@ class ReceivedFile:
 
 
 def connector_of(report: ParseReport) -> dict[str, str]:
-    """``lines/1`` → ``{"id": "lines", "version": "1"}``; every dataset of one parse names the same parser."""
+    """``lines/1`` → ``{"id": "lines", "version": "1"}``; every dataset of one parse names the same parser.
+
+    An archive's datasets come from several parsers (each dataset still names its own in the Parquet footer): the
+    batch's connector is the archive step, ``archive/1``.
+    """
+    if report.parser == ARCHIVE:
+        if any(item.archive_member is None for item in report.datasets):
+            raise BronzeOutputError("an archive dataset does not name its member")
+        return {"id": ARCHIVE, "version": ARCHIVE_VERSION}
     names = {item.dataset.parser for item in report.datasets}
     if len(names) != 1:
         raise BronzeOutputError("datasets of one parse name different parsers")
@@ -68,16 +79,25 @@ def connector_of(report: ParseReport) -> dict[str, str]:
     return {"id": name, "version": version}
 
 
+def locator_text(value: str) -> str:
+    """A locator value within the manifest's limit; a deep member path keeps its end (the full path is in the
+    parse report)."""
+    return value if len(value) <= LOCATOR_MAX else "…" + value[-(LOCATOR_MAX - 1) :]
+
+
 def file_manifest(
     up: IngestFileInput, report: ParseReport, received: ReceivedFile, workflow_id: str
 ) -> Manifest:
     streams: list[Stream] = []
     for item in report.datasets:
         ds = item.dataset
+        locator: dict[str, str | int] = {**ds.locator, "file": received.filename}
+        if item.archive_member is not None:
+            locator["archive_member"] = locator_text(item.archive_member)
         streams.append(
             {
                 "stream": ds.dataset,
-                "source_locator": {**ds.locator, "file": received.filename},
+                "source_locator": locator,
                 "landing_uris": [received.landing_uri],
                 "bronze_uri": item.bronze_uri,
                 "row_count": ds.row_count,

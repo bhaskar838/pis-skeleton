@@ -28,6 +28,7 @@ from control_api.temporal import connect
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import INGEST_TASK_QUEUE
+from parse_worker.archives import ArchiveActivities
 from parse_worker.contracts import INGEST_SWEEP_SCHEDULE_ID, INGEST_SWEEP_WORKFLOW
 from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities
@@ -56,8 +57,9 @@ def build_activities(settings: ControlSettings) -> list[Any]:
     inspect = InspectActivities(settings, db, s3, publisher)
     pipeline = PipelineActivities(db, publisher)
     parse = ParseActivities(settings, db, s3, config, publisher)
+    archive = ArchiveActivities(settings, db, s3, config, publisher)
     manifest = ManifestActivities(settings, db, s3, config, publisher)
-    return [*ingest.all(), *inspect.all(), *pipeline.all(), *parse.all(), *manifest.all()]
+    return [*ingest.all(), *inspect.all(), *pipeline.all(), *parse.all(), *archive.all(), *manifest.all()]
 
 
 async def ensure_schedules(client: Client) -> None:

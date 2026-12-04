@@ -14,8 +14,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -56,6 +57,46 @@ async def keepalive() -> AsyncIterator[None]:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+
+
+Chunks = Callable[[int, int], AsyncIterator[bytes]]  # the bytes in [start, end) of the file being scanned
+
+
+async def scan_segments(clamd: Clamd, size: int, segment: int, chunks: Chunks, engine: str) -> ScanResult:
+    """clamd's verdict on ``size`` bytes, scanned as overlapping segments (ADR-0015). Raises ``ScannerError``."""
+    parts = segments(size, segment)
+    limits: list[str] = []
+    for start, end in parts:
+        reply = await clamd.scan(chunks(start, end))
+        if reply.infected:
+            return ScanResult("infected", reply.signature, engine, len(parts), sorted(set(limits)))
+        if reply.signature is not None:  # Heuristics.Limits.Exceeded.*: clamd skipped a part
+            limits.append(reply.signature)
+    return ScanResult("clean", None, engine, len(parts), sorted(set(limits)))
+
+
+def scanner_failure(exc: ScannerError) -> ApplicationError:
+    """A limit mismatch is never retried (the settings disagree); clamd being away is."""
+    if isinstance(exc, ScanLimitError):
+        return ApplicationError(str(exc), type=SCAN_LIMIT_ERROR, non_retryable=True)
+    return ApplicationError(str(exc), type="ScannerUnavailable")
+
+
+async def file_chunks(
+    path: Path, start: int = 0, end: int | None = None, size: int = READ_SIZE
+) -> AsyncIterator[bytes]:
+    """The bytes of a local file in ``[start, end)``, read off the event loop."""
+    with path.open("rb") as fh:
+        fh.seek(start)
+        remaining = None if end is None else max(0, end - start)
+        while remaining is None or remaining > 0:
+            want = size if remaining is None else min(size, remaining)
+            block = await asyncio.to_thread(fh.read, want)
+            if not block:
+                return
+            if remaining is not None:
+                remaining -= len(block)
+            yield block
 
 
 @dataclass
@@ -108,24 +149,14 @@ class InspectActivities:
     async def scan(self, f: LandedFile) -> ScanResult:
         context.tenant_id_var.set(f.upload.tenant_id)
         await publish_status(self.publisher, f.upload, "ingesting", "scan")
-        parts = segments(f.size, self._segment)
-        limits: list[str] = []
         try:
             async with keepalive():
                 engine = await self._clamd.version()
-                for start, end in parts:
-                    reply = await self._clamd.scan(self._chunks(f.landing_key, start, end))
-                    if reply.infected:
-                        return ScanResult(
-                            "infected", reply.signature, engine, len(parts), sorted(set(limits))
-                        )
-                    if reply.signature is not None:  # Heuristics.Limits.Exceeded.*: clamd skipped a part
-                        limits.append(reply.signature)
-        except ScanLimitError as exc:
-            raise ApplicationError(str(exc), type=SCAN_LIMIT_ERROR, non_retryable=True) from exc
+                return await scan_segments(
+                    self._clamd, f.size, self._segment, lambda a, b: self._chunks(f.landing_key, a, b), engine
+                )
         except ScannerError as exc:
-            raise ApplicationError(str(exc), type="ScannerUnavailable") from exc
-        return ScanResult("clean", None, engine, len(parts), sorted(set(limits)))
+            raise scanner_failure(exc) from exc
 
     async def _chunks(self, key: str, start: int, end: int) -> AsyncIterator[bytes]:
         if end <= start:

@@ -25,9 +25,11 @@ from dcs_contracts.workflows import (
     RegisterBatchResult,
 )
 from parse_worker.contracts import (
+    ARCHIVE,
     INGEST_SWEEP_WORKFLOW,
     SANDBOX_NOT_ISOLATED,
     SCAN_LIMIT_ERROR,
+    ArchiveOutcome,
     FinishInput,
     IngestOutcome,
     LandedFile,
@@ -71,6 +73,22 @@ class Stubs:
         )
         self.parse_errors: list[Exception] = []
         self.parsed: list[ParseInput] = []
+        self.archive_result = ArchiveOutcome(
+            True,
+            entries=4,
+            members=3,
+            archives=1,
+            depth=2,
+            expanded_bytes=900,
+            parsed=2,
+            quarantined={"UNSUPPORTED_FORMAT": 1},
+            datasets=3,
+            rows=40,
+            parts=3,
+            report_key="tenants/t/bronze/archive.json",
+        )
+        self.archive_errors: list[Exception] = []
+        self.unpacked: list[ParseInput] = []
         self.manifests: list[ManifestInput] = []
         self.manifest_error: Exception | None = None
         self.registered: list[RegisterBatchInput] = []
@@ -125,6 +143,14 @@ class Stubs:
                 raise self.parse_errors.pop(0)
             return self.parse_result
 
+        @activity.defn(name="ingest.archive")
+        async def archive(req: ParseInput) -> ArchiveOutcome:
+            self.calls.append("archive")
+            self.unpacked.append(req)
+            if self.archive_errors:
+                raise self.archive_errors.pop(0)
+            return self.archive_result
+
         @activity.defn(name="ingest.manifest")
         async def manifest(req: ManifestInput) -> ManifestResult:
             self.calls.append("manifest")
@@ -149,7 +175,7 @@ class Stubs:
             self.calls.append("stuck")
             return self.stuck
 
-        return [begin, land, scan, sniff, route, parse, manifest, finish, sweep, stuck]
+        return [begin, land, scan, sniff, route, parse, archive, manifest, finish, sweep, stuck]
 
     def registry(self) -> list[Any]:
         """The control worker's side: served on its own task queue."""
@@ -272,6 +298,93 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
         "parts": 2,
         "detail": "",
     }
+
+
+async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("zip", "application/zip", ".zip")
+    stubs.route_result = RouteResult(ARCHIVE)
+    inp = upload_input()
+    result = await run_ingest(env, stubs, inp)
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls == [
+        "begin",
+        "land",
+        "scan",
+        "sniff",
+        "route",
+        "archive",
+        "manifest",
+        "register",
+        "finish:ingested",
+        "profile",
+    ]
+    landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
+    assert stubs.unpacked == [ParseInput(landed, ARCHIVE, stubs.sniff_result)]
+    assert stubs.parsed == []
+    wf_id = f"wf:ingest:{inp.tenant_id}:{inp.upload_id}"
+    assert stubs.manifests == [ManifestInput(landed, "tenants/t/bronze/archive.json", wf_id)]
+    stats = stubs.finished[0].stats
+    assert stats["parse"] == {"parser": ARCHIVE, "datasets": 3, "rows": 40, "parts": 3, "detail": ""}
+    # Counts only: member names stay in the parse report.
+    assert stats["archive"] == {
+        "ok": True,
+        "reason": None,
+        "detail": "",
+        "entries": 4,
+        "members": 3,
+        "archives": 1,
+        "depth": 2,
+        "expanded_bytes": 900,
+        "parsed": 2,
+        "quarantined": {"UNSUPPORTED_FORMAT": 1},
+        "links": 0,
+        "damaged": 0,
+        "signature": None,
+        "scan_limits": [],
+        "datasets": 3,
+        "rows": 40,
+        "parts": 3,
+    }
+
+
+@pytest.mark.parametrize(
+    ("reason", "signature"),
+    [
+        ("MALWARE_DETECTED", "Win.Test.EICAR_HDB-1"),
+        ("ARCHIVE_LIMIT_EXCEEDED", None),
+        ("NO_TABLES_FOUND", None),
+    ],
+)
+async def test_an_archive_that_is_stopped_quarantines_the_upload(
+    env: WorkflowEnvironment, reason: str, signature: str | None
+) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult(ARCHIVE)
+    stubs.archive_result = ArchiveOutcome(False, reason, "why", members=2, signature=signature)
+    result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("quarantined", reason)
+    assert stubs.calls[-2:] == ["archive", "finish:quarantined"]
+    assert stubs.finished[0].stats["archive"]["signature"] == signature
+    assert stubs.finished[0].stats["parse"]["detail"] == "why"
+
+
+async def test_archive_outages_are_retried_but_a_scan_limit_mismatch_is_not(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult(ARCHIVE)
+    stubs.archive_errors = [
+        ApplicationError("sandbox down", type="SandboxUnavailable"),
+        ApplicationError("clamd down", type="ScannerUnavailable"),
+    ]
+    assert (await run_ingest(env, stubs, upload_input())).outcome == "ingested"
+    assert stubs.calls.count("archive") == 3
+    stubs = Stubs()
+    stubs.route_result = RouteResult(ARCHIVE)
+    stubs.archive_errors = [ApplicationError("limits", type=SCAN_LIMIT_ERROR) for _ in range(3)]
+    with pytest.raises(WorkflowFailureError):
+        await run_ingest(env, stubs, upload_input())
+    assert stubs.calls.count("archive") == 1
+    assert stubs.finished[0].reason == "INTERNAL_ERROR"
 
 
 async def test_a_file_the_parser_rejects_is_quarantined_with_its_reason(env: WorkflowEnvironment) -> None:
