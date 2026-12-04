@@ -5,7 +5,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 
 import type { components as ControlComponents, paths as ControlPaths } from "./generated/control";
-import type { paths as DataPaths } from "./generated/data";
+import type { components as DataComponents, paths as DataPaths } from "./generated/data";
 
 export type { ControlPaths, DataPaths };
 export type Schemas = ControlComponents["schemas"];
@@ -20,6 +20,20 @@ export type NotificationItem = Schemas["NotificationOut"];
 export type TenantRow = Schemas["TenantRow"];
 export type TenantDetail = Schemas["TenantDetail"];
 export type CustomerRole = Membership["role"];
+export type Upload = Schemas["UploadOut"];
+export type UploadTicket = Schemas["UploadTicketOut"];
+export type UploadPage = Schemas["Page_UploadOut_"];
+
+/** data-api schemas (raw registry datasets, P1-T11b). */
+export type DataSchemas = DataComponents["schemas"];
+export type DatasetSummary = DataSchemas["DatasetSummary"];
+export type DatasetList = DataSchemas["DatasetList"];
+export type DatasetDetail = DataSchemas["DatasetDetail"];
+export type DatasetColumn = DataSchemas["ColumnInfo"];
+export type DatasetRowPage = DataSchemas["RowPage"];
+export type DatasetRow = DataSchemas["Row"];
+export type DatasetProfile = DataSchemas["DatasetProfileOut"];
+export type ColumnProfile = DataSchemas["ColumnProfileOut"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

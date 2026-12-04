@@ -304,6 +304,8 @@ async def test_upload_permissions(control: Any, owner_org: tuple[str, dict[str, 
     assert denied.status_code == 403 and denied.json()["permission"] == "sources:write"
     hidden = await control.client.get(f"/v1/uploads/{up['id']}", headers=h)
     assert hidden.status_code == 403 and hidden.json()["permission"] == "sources:read"
+    listed = await control.client.get("/v1/uploads", headers=h)
+    assert listed.status_code == 403 and listed.json()["permission"] == "sources:read"
     forced = await control.client.post(f"/v1/uploads/{up['id']}/reingest", headers=h)
     assert forced.status_code == 403 and forced.json()["permission"] == "sources:write"
     assert (
@@ -451,3 +453,23 @@ async def test_post_terminate_cancels_a_transfer(control: Any, owner_org: tuple[
     # a late post-finish for a cancelled upload changes nothing
     assert await send(control, finished(control, tus_id, 1234)) == {}
     assert (await upload_row(control, tkt["upload"]["id"])).status == "cancelled"
+
+
+async def test_uploads_are_listed_newest_first(control: Any) -> None:
+    token, org = await control.signup("Upload List Co", "IN")
+    made = [
+        (await ticket(control, token, org["id"], filename=f"f{i}.csv")).json()["upload"] for i in range(3)
+    ]
+    h = control.auth(token, org["id"])
+    first = (await control.client.get("/v1/uploads", params={"limit": 2}, headers=h)).json()
+    assert [u["filename"] for u in first["items"]] == ["f2.csv", "f1.csv"] and first["next_cursor"]
+    rest = (
+        await control.client.get(
+            "/v1/uploads", params={"limit": 2, "cursor": first["next_cursor"]}, headers=h
+        )
+    ).json()
+    assert [u["id"] for u in rest["items"]] == [made[0]["id"]] and rest["next_cursor"] is None
+    by_source = await control.client.get("/v1/uploads", params={"source_id": made[0]["source_id"]}, headers=h)
+    assert len(by_source.json()["items"]) == 3
+    none = await control.client.get("/v1/uploads", params={"source_id": str(uuid.uuid4())}, headers=h)
+    assert none.json() == {"items": [], "next_cursor": None}

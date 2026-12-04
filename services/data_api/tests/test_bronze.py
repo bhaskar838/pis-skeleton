@@ -88,3 +88,22 @@ def test_missing_or_broken_parts() -> None:
         BronzeReader(FakeS3({}), "b").index("p/")
     with pytest.raises(BronzeUnreadableError, match="unreadable Bronze part"):
         BronzeReader(FakeS3({"p/part-00000.parquet": b"PAR1 broken PAR1"}), "b").index("p/")
+
+
+def test_the_client_is_built_on_first_use_only() -> None:
+    from data_api.bronze import LazyClient, build_client
+
+    built: list[FakeS3] = []
+
+    def factory() -> FakeS3:
+        built.append(store())
+        return built[-1]
+
+    lazy = LazyClient(factory)
+    assert built == []
+    assert lazy.list_objects_v2(Bucket="b", Prefix="p/")["Contents"]
+    assert lazy.get_object(Bucket="b", Key="p/_SUCCESS", Range="bytes=0-0")["Body"].read() == b""
+    assert len(built) == 1
+    client = build_client("http://s3.test:9000", "key", "secret", "us-east-1")  # nothing is contacted yet
+    assert isinstance(client, LazyClient)
+    assert client._get().meta.endpoint_url == "http://s3.test:9000"

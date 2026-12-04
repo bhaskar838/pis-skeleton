@@ -12,13 +12,13 @@ import hmac
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from control_api import files
 from control_api.deps import OrgContext, StateDep, require
-from control_api.schemas import TusHook, UploadOut, UploadTicketIn, UploadTicketOut
+from control_api.schemas import Page, TusHook, UploadOut, UploadTicketIn, UploadTicketOut
 from dcs_common.problem import ProblemError, not_found
 
 router = APIRouter(prefix="/v1/uploads", tags=["uploads"])
@@ -42,6 +42,20 @@ async def create_upload(
         tus_url=state.settings.tus_public_url,
         max_bytes=await state.config.get_int("wheels.max_upload_mb") * 1024 * 1024,
     )
+
+
+@router.get("", response_model=Page[UploadOut])
+async def list_uploads(
+    state: StateDep,
+    ctx: Annotated[OrgContext, Depends(require("sources:read"))],
+    cursor: uuid.UUID | None = None,
+    source_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> Page[UploadOut]:
+    """Files received by the active org, newest first (S-05 upload centre)."""
+    rows = await files.list_uploads(state, ctx, before=cursor, limit=limit, source_id=source_id)
+    items = [UploadOut.model_validate(u) for u in rows[:limit]]
+    return Page(items=items, next_cursor=str(rows[limit - 1].id) if len(rows) > limit else None)
 
 
 @router.get("/{upload_id}", response_model=UploadOut)

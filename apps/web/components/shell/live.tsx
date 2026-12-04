@@ -101,6 +101,20 @@ export function ProvisioningSteps({ orgId, realtimeUrl }: { orgId: string; realt
   );
 }
 
+/**
+ * Refreshes the server-rendered page when one of `events` arrives (D-01, D-02). With `datasetId`, only events about
+ * that dataset count.
+ */
+export function LiveRefresh({ orgId, events, datasetId, realtimeUrl }: { orgId: string; events: string[]; datasetId?: string; realtimeUrl?: string }) {
+  const router = useRouter();
+  useLiveEvents(orgId, (e) => {
+    if (!events.includes(e.type)) return;
+    if (datasetId && e.dataset_id !== datasetId) return;
+    router.refresh();
+  }, realtimeUrl);
+  return null;
+}
+
 export const STEP_LABELS: Record<string, string> = {
   "tenant.provision.idp_group_created": "Identity group created",
   "tenant.provision.key_created": "Encryption key created",

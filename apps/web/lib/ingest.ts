@@ -1,0 +1,202 @@
+/**
+ * Labels for the upload centre (S-05) and the dataset pages (D-01, D-02): upload states, live ingest steps, the
+ * reason codes a file can be stopped with, and the column types of a basic profile (ADR-0021).
+ */
+import type { Upload } from "@dcs/api-client";
+
+export type UploadStatus = Upload["status"];
+export type Tone = "neutral" | "primary" | "success" | "warning" | "danger";
+
+export const UPLOAD_STATUS: Record<UploadStatus, { label: string; tone: Tone }> = {
+  ticketed: { label: "Waiting to upload", tone: "neutral" },
+  uploading: { label: "Uploading", tone: "primary" },
+  uploaded: { label: "Received", tone: "primary" },
+  ingesting: { label: "Processing", tone: "primary" },
+  ingested: { label: "Ready", tone: "success" },
+  duplicate: { label: "Already received", tone: "neutral" },
+  quarantined: { label: "Needs attention", tone: "warning" },
+  failed: { label: "Failed", tone: "danger" },
+  expired: { label: "Expired", tone: "neutral" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+const TERMINAL: ReadonlySet<string> = new Set(["ingested", "duplicate", "quarantined", "failed", "expired", "cancelled"]);
+
+export function isTerminal(status: string): boolean {
+  return TERMINAL.has(status);
+}
+
+export function statusLabel(status: string): { label: string; tone: Tone } {
+  return UPLOAD_STATUS[status as UploadStatus] ?? { label: status, tone: "neutral" };
+}
+
+/** Live steps of a running ingest (`ingest.status` events). */
+export const STEP_LABELS: Record<string, string> = {
+  begin: "Starting",
+  land: "Storing the original",
+  scan: "Checking for viruses",
+  sniff: "Recognising the format",
+  parse: "Reading tables",
+  manifest: "Recording what was found",
+  finish: "Finishing",
+};
+
+export function stepLabel(step: string | null | undefined): string | undefined {
+  return step ? (STEP_LABELS[step] ?? step) : undefined;
+}
+
+export interface ReasonText {
+  title: string;
+  help: string;
+}
+
+/** Why a file was stopped. Codes come from the ingest pipeline and the transfer hooks; texts never name the file. */
+export const REASONS: Record<string, ReasonText> = {
+  UNSUPPORTED_FORMAT: {
+    title: "Format not supported yet",
+    help: "We can't read this kind of file yet. Our team can help: it is kept safely and nothing is lost.",
+  },
+  MALWARE_DETECTED: {
+    title: "Virus found",
+    help: "The virus scanner found malware in this file. It is quarantined and will not be read.",
+  },
+  ENCRYPTED_FILE: {
+    title: "Password-protected file",
+    help: "Remove the password (save an unprotected copy) and upload it again.",
+  },
+  CORRUPT_FILE: {
+    title: "File is damaged",
+    help: "The file could not be opened. Export it again from the program that made it and upload the new copy.",
+  },
+  EMPTY_FILE: { title: "File is empty", help: "The file has no content. Check that you picked the right file." },
+  NO_TABLES_FOUND: {
+    title: "No tables found",
+    help: "We read the file but found no rows of data in it.",
+  },
+  UNKNOWN_ENCODING: {
+    title: "Text encoding not recognised",
+    help: "The text is in an encoding we can't detect. Save it as UTF-8 (\"CSV UTF-8\" in Excel) and upload it again.",
+  },
+  TOO_MANY_COLUMNS: {
+    title: "Too many columns",
+    help: "A table is wider than 16,384 columns, Excel's limit, so the file is probably not a table. Check the delimiter or export again.",
+  },
+  SHEET_TOO_LARGE: {
+    title: "Worksheet too large",
+    help: "A worksheet spans more cells than we can read in one go. Split it into smaller sheets or export it as CSV.",
+  },
+  INTERNAL_ERROR: {
+    title: "Something went wrong on our side",
+    help: "Processing stopped because of an error on our side. We have been told; try again later.",
+  },
+  "size-mismatch": {
+    title: "Upload incomplete",
+    help: "The file we received is not the size your browser announced. Upload it again.",
+  },
+  "staging-missing": { title: "Upload lost", help: "The uploaded data could not be found. Upload the file again." },
+  "transfer-size": {
+    title: "Upload incomplete",
+    help: "The transfer ended before the whole file arrived. Upload it again.",
+  },
+  "transfer-location": { title: "Upload refused", help: "The transfer did not arrive where expected. Upload the file again." },
+};
+
+export function reasonText(code: string | null | undefined): ReasonText | undefined {
+  if (!code) return undefined;
+  return REASONS[code] ?? { title: "Stopped", help: `Processing stopped (${code}).` };
+}
+
+/** The reason code stored on an upload (`error.code`). */
+export function uploadReason(upload: Pick<Upload, "error">): string | undefined {
+  const code = upload.error?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 ? value : value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+/** Column types of a basic profile (ADR-0021). */
+export const TYPE_LABELS: Record<string, string> = {
+  boolean: "Yes/No",
+  integer: "Whole number",
+  decimal: "Decimal",
+  percentage: "Percentage",
+  date: "Date",
+  datetime: "Date & time",
+  time: "Time",
+  text: "Text",
+  empty: "Empty",
+};
+
+export function typeLabel(type: string): string {
+  return TYPE_LABELS[type] ?? type;
+}
+
+/** "%d/%m/%Y" → "DD/MM/YYYY", for people rather than programmers. */
+export function formatPattern(format: string | null | undefined): string | undefined {
+  if (!format) return undefined;
+  const parts: Record<string, string> = {
+    "%Y": "YYYY", "%y": "YY", "%m": "MM", "%d": "DD", "%b": "Mon", "%H": "HH", "%I": "hh", "%M": "mm", "%S": "ss", "%p": "AM/PM",
+  };
+  return format.replace(/%[YymdbHIMSp]/g, (m) => parts[m] ?? m);
+}
+
+export function percent(part: number, whole: number): string {
+  if (whole <= 0) return "0%";
+  const share = (part / whole) * 100;
+  if (share > 0 && share < 0.1) return "<0.1%";
+  return `${share.toFixed(share < 10 ? 1 : 0)}%`;
+}
+
+/** Where a row came from: `line=17` → "Line 17", `sheet=Sales!A2:K2` → "Sheet Sales, cells A2:K2". */
+export function rowLocation(locator: string | null | undefined): string | undefined {
+  if (!locator) return undefined;
+  const eq = locator.indexOf("=");
+  if (eq < 0) return locator;
+  const kind = locator.slice(0, eq);
+  const where = locator.slice(eq + 1);
+  if (kind === "line") return `Line ${where}`;
+  if (kind === "sheet") {
+    const bang = where.lastIndexOf("!");
+    return bang < 0 ? `Sheet ${where}` : `Sheet ${where.slice(0, bang)}, cells ${where.slice(bang + 1)}`;
+  }
+  return `${kind} ${where}`;
+}
+
+/** Where a whole table sits in its file (the manifest's `source_locator`). */
+export function tableLocation(locator: Record<string, unknown> | null | undefined): string | undefined {
+  if (!locator) return undefined;
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(locator)) {
+    if (value === null || value === undefined || typeof value === "object") continue;
+    if (key === "sheet") parts.push(`Sheet ${String(value)}`);
+    else if (key === "range") parts.push(`cells ${String(value)}`);
+    else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
+  }
+  return parts.length > 0 ? parts.join(", ") : undefined;
+}
+
+/** A dataset's registry status, as its profile state (ADR-0021: the profile follows the data). */
+export function datasetStatus(status: string): { label: string; tone: Tone } {
+  if (status === "profiled") return { label: "Profiled", tone: "success" };
+  if (status === "registered") return { label: "Profile pending", tone: "neutral" };
+  if (status === "archived") return { label: "Archived", tone: "neutral" };
+  return { label: status, tone: "neutral" };
+}
+
+const PARSERS: Record<string, string> = { delimited: "CSV / text", spreadsheet: "Spreadsheet" };
+
+export function parserLabel(parser: string | null | undefined): string {
+  if (!parser) return "—";
+  const name = parser.split("/")[0] ?? parser;
+  return PARSERS[name] ?? name;
+}

@@ -64,6 +64,14 @@ describe("visibleNav", () => {
     }
   });
 
+  it("sources and studio open their Phase 1 pages", () => {
+    const byId = Object.fromEntries(NAV.map((i) => [i.id, i]));
+    expect([byId.sources?.href, byId.sources?.soon]).toEqual(["/sources/upload", undefined]);
+    expect([byId.studio?.href, byId.studio?.soon]).toEqual(["/studio/datasets", undefined]);
+    expect(PAGE_PERMISSIONS["/sources/upload"]).toBe("sources:read");
+    expect(PAGE_PERMISSIONS["/studio/datasets"]).toBe("studio:read");
+  });
+
   it("every nav label has an English string", () => {
     for (const item of NAV.flatMap((i) => [i, ...(i.children ?? [])])) {
       expect(messages[item.label]).toBeTruthy();

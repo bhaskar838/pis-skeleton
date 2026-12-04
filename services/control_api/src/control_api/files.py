@@ -242,6 +242,24 @@ async def get_upload(state: AppState, ctx: OrgContext, upload_id: uuid.UUID) -> 
     return upload
 
 
+async def list_uploads(
+    state: AppState,
+    ctx: OrgContext,
+    *,
+    before: uuid.UUID | None,
+    limit: int,
+    source_id: uuid.UUID | None = None,
+) -> list[Upload]:
+    """The org's uploads, newest first (IDs are UUIDv7, so ID order is creation order); ``limit + 1`` rows at most."""
+    q = select(Upload).where(Upload.org_id == ctx.org_id)
+    if before is not None:
+        q = q.where(Upload.id < before)
+    if source_id is not None:
+        q = q.where(Upload.source_id == source_id)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        return list((await session.scalars(q.order_by(Upload.id.desc()).limit(limit + 1))).all())
+
+
 async def force_reingest(state: AppState, ctx: OrgContext, upload_id: uuid.UUID) -> Upload:
     """Process a file that was recorded as a duplicate anyway (once). Reuses the original's landing object."""
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:

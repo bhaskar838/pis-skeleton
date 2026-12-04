@@ -73,6 +73,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/public/countries": "public",
     # received files (Phase 1)
     "POST /v1/uploads": "tenant",
+    "GET /v1/uploads": "tenant",
     "GET /v1/uploads/{upload_id}": "tenant",
     "POST /v1/uploads/{upload_id}/reingest": "tenant",
     "POST /internal/tus/hooks": "internal",

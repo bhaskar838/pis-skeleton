@@ -18,8 +18,8 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { id: "home", href: "/", label: "nav.home", icon: "home", permission: "org:read" },
-  { id: "sources", href: "/sources", label: "nav.sources", icon: "sources", permission: "sources:read", soon: true },
-  { id: "studio", href: "/studio/datasets", label: "nav.studio", icon: "studio", permission: "studio:read", soon: true },
+  { id: "sources", href: "/sources/upload", label: "nav.sources", icon: "sources", permission: "sources:read" },
+  { id: "studio", href: "/studio/datasets", label: "nav.studio", icon: "studio", permission: "studio:read" },
   { id: "toolkit", href: "/toolkit/recommendation", label: "nav.toolkit", icon: "toolkit", permission: "tools:read", soon: true },
   { id: "insights", href: "/insights", label: "nav.insights", icon: "insights", permission: "insights:read", soon: true },
   { id: "billing", href: "/billing", label: "nav.billing", icon: "billing", permission: "billing:read", soon: true },
@@ -75,4 +75,6 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/settings/audit": "audit:read",
   "/settings/notifications": "notifications:read",
   "/notifications": "notifications:read",
+  "/sources/upload": "sources:read",
+  "/studio/datasets": "studio:read",
 };

@@ -16,6 +16,7 @@ import bisect
 import re
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -164,16 +165,46 @@ class BronzeReader:
         return table
 
 
-def build_client(endpoint: str | None, access_key: str, secret_key: str, region: str) -> Any:
-    """A boto3 S3 client for Bronze reads (path-style addressing for local S3-compatible stores)."""
-    import boto3
-    from botocore.config import Config
+class LazyClient:
+    """Builds the S3 client on first use, so creating the app (tests, the OpenAPI export) needs no credentials."""
 
-    return boto3.client(
-        "s3",
-        endpoint_url=endpoint,
-        aws_access_key_id=access_key or None,
-        aws_secret_access_key=secret_key or None,
-        region_name=region,
-        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 5, "mode": "standard"}),
-    )
+    def __init__(self, factory: Callable[[], ObjectClient]) -> None:
+        self._factory = factory
+        self._client: ObjectClient | None = None
+        self._lock = threading.Lock()
+
+    def _get(self) -> ObjectClient:
+        with self._lock:
+            if self._client is None:
+                self._client = self._factory()
+            return self._client
+
+    def get_object(self, **kwargs: Any) -> Any:
+        return self._get().get_object(**kwargs)
+
+    def list_objects_v2(self, **kwargs: Any) -> Any:
+        return self._get().list_objects_v2(**kwargs)
+
+
+def build_client(endpoint: str | None, access_key: str, secret_key: str, region: str) -> ObjectClient:
+    """A lazily built boto3 S3 client for Bronze reads (path-style addressing for local S3-compatible stores).
+    Without keys, boto3's default chain applies (the task role in AWS)."""
+
+    def factory() -> ObjectClient:
+        import boto3
+        from botocore.config import Config
+
+        kwargs: dict[str, Any] = {
+            "region_name": region,
+            "config": Config(
+                s3={"addressing_style": "path"}, retries={"max_attempts": 5, "mode": "standard"}
+            ),
+        }
+        if endpoint:
+            kwargs["endpoint_url"] = endpoint
+        if access_key:
+            kwargs["aws_access_key_id"] = access_key
+            kwargs["aws_secret_access_key"] = secret_key
+        return boto3.client("s3", **kwargs)
+
+    return LazyClient(factory)

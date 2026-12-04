@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import { nearEnd, windowRange } from "./grid";
+import {
+  datasetStatus,
+  formatBytes,
+  formatPattern,
+  isTerminal,
+  parserLabel,
+  percent,
+  reasonText,
+  REASONS,
+  rowLocation,
+  statusLabel,
+  stepLabel,
+  tableLocation,
+  typeLabel,
+  UPLOAD_STATUS,
+  uploadReason,
+} from "./ingest";
+
+// Reason codes the backend can store on an upload (parse_worker.contracts and the tus hooks).
+const BACKEND_REASONS = [
+  "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
+  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE",
+  "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
+];
+
+describe("upload labels", () => {
+  it("labels every status and knows which are final", () => {
+    expect(Object.keys(UPLOAD_STATUS)).toHaveLength(10);
+    expect(statusLabel("ingested")).toEqual({ label: "Ready", tone: "success" });
+    expect(statusLabel("quarantined").tone).toBe("warning");
+    expect(statusLabel("something-new")).toEqual({ label: "something-new", tone: "neutral" });
+    for (const s of ["ingested", "duplicate", "quarantined", "failed", "expired", "cancelled"]) expect(isTerminal(s)).toBe(true);
+    for (const s of ["ticketed", "uploading", "uploaded", "ingesting"]) expect(isTerminal(s)).toBe(false);
+  });
+
+  it("explains every reason code without naming the file", () => {
+    for (const code of BACKEND_REASONS) {
+      const text = REASONS[code];
+      expect(text?.title, code).toBeTruthy();
+      expect(text?.help, code).toBeTruthy();
+    }
+    expect(reasonText("UNKNOWN_ENCODING")?.help).toMatch(/UTF-8/);
+    expect(reasonText("TOO_MANY_COLUMNS")?.help).toMatch(/16,384/);
+    expect(reasonText("SHEET_TOO_LARGE")?.title).toBe("Worksheet too large");
+    expect(reasonText("NEW_CODE")).toEqual({ title: "Stopped", help: "Processing stopped (NEW_CODE)." });
+    expect(reasonText(undefined)).toBeUndefined();
+    expect(uploadReason({ error: { code: "EMPTY_FILE" } })).toBe("EMPTY_FILE");
+    expect(uploadReason({ error: { code: 7 } })).toBeUndefined();
+    expect(uploadReason({ error: null })).toBeUndefined();
+  });
+
+  it("labels live steps", () => {
+    expect(stepLabel("scan")).toBe("Checking for viruses");
+    expect(stepLabel("later-step")).toBe("later-step");
+    expect(stepLabel(null)).toBeUndefined();
+  });
+});
+
+describe("formatting", () => {
+  it("formats sizes, shares and patterns", () => {
+    expect(formatBytes(null)).toBe("—");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1536)).toBe("1.5 KB");
+    expect(formatBytes(25 * 1024 * 1024)).toBe("25 MB");
+    expect(formatBytes(3 * 1024 ** 5)).toBe("3072 TB");
+    expect(percent(0, 0)).toBe("0%");
+    expect(percent(1, 10_000)).toBe("<0.1%");
+    expect(percent(5, 100)).toBe("5.0%");
+    expect(percent(50, 100)).toBe("50%");
+    expect(formatPattern("%d/%m/%Y")).toBe("DD/MM/YYYY");
+    expect(formatPattern("%m/%d/%Y %I:%M %p")).toBe("MM/DD/YYYY hh:mm AM/PM");
+    expect(formatPattern("%d-%b-%y")).toBe("DD-Mon-YY");
+    expect(formatPattern("ISO 8601")).toBe("ISO 8601");
+    expect(formatPattern(null)).toBeUndefined();
+  });
+
+  it("labels types, parsers and dataset states", () => {
+    expect(typeLabel("datetime")).toBe("Date & time");
+    expect(typeLabel("geo")).toBe("geo");
+    expect(parserLabel("delimited/1")).toBe("CSV / text");
+    expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");
+    expect(parserLabel("pdf/1")).toBe("pdf");
+    expect(parserLabel(null)).toBe("—");
+    expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
+    expect(datasetStatus("registered").label).toBe("Profile pending");
+    expect(datasetStatus("archived").label).toBe("Archived");
+    expect(datasetStatus("other").label).toBe("other");
+  });
+
+  it("says where rows and tables came from", () => {
+    expect(rowLocation("line=17")).toBe("Line 17");
+    expect(rowLocation("sheet=Sales!A2:K2")).toBe("Sheet Sales, cells A2:K2");
+    expect(rowLocation("sheet=Q1!Plan!B3:C3")).toBe("Sheet Q1!Plan, cells B3:C3");
+    expect(rowLocation("sheet=Notes")).toBe("Sheet Notes");
+    expect(rowLocation("page=4")).toBe("page 4");
+    expect(rowLocation("free text")).toBe("free text");
+    expect(rowLocation(null)).toBeUndefined();
+    expect(tableLocation({ sheet: "Jan", range: "A3:K412" })).toBe("Sheet Jan, cells A3:K412");
+    expect(tableLocation({ first_line: 2, nested: { a: 1 }, none: null })).toBe("first line 2");
+    expect(tableLocation({})).toBeUndefined();
+    expect(tableLocation(null)).toBeUndefined();
+  });
+});
+
+describe("grid windowing", () => {
+  it("renders only the rows in view plus overscan", () => {
+    expect(windowRange({ scrollTop: 0, height: 320, rowHeight: 32, count: 1000, overscan: 5 })).toEqual({
+      start: 0, end: 16, before: 0, after: 984 * 32,
+    });
+    const middle = windowRange({ scrollTop: 32 * 500, height: 320, rowHeight: 32, count: 1000, overscan: 5 });
+    expect(middle).toEqual({ start: 495, end: 516, before: 495 * 32, after: 484 * 32 });
+    const bottom = windowRange({ scrollTop: 32 * 2000, height: 320, rowHeight: 32, count: 1000 });
+    expect([bottom.end, bottom.after]).toEqual([1000, 0]);
+    expect(windowRange({ scrollTop: -50, height: 64, rowHeight: 32, count: 3, overscan: 0 })).toEqual({ start: 0, end: 3, before: 0, after: 0 });
+    expect(windowRange({ scrollTop: 0, height: 320, rowHeight: 32, count: 0 })).toEqual({ start: 0, end: 0, before: 0, after: 0 });
+  });
+
+  it("asks for more rows near the end of what is loaded", () => {
+    const range = windowRange({ scrollTop: 0, height: 320, rowHeight: 32, count: 60, overscan: 0 });
+    expect(nearEnd(range, 60)).toBe(true);
+    expect(nearEnd(range, 500)).toBe(false);
+  });
+});
