@@ -155,12 +155,13 @@ class DataHarness:
 
 
 @pytest.fixture(scope="session")
-async def data(control: ControlHarness, cluster: Any) -> AsyncIterator[DataHarness]:
-    """data-api wired to the same cluster and key directory as the control harness."""
+async def data(control: ControlHarness, cluster: Any, s3_client: Any) -> AsyncIterator[DataHarness]:
+    """data-api wired to the same cluster, key directory and bucket as the control harness."""
     import base64
 
     import httpx
 
+    from data_api.bronze import BronzeReader
     from data_api.main import DataState, create_app
     from data_api.settings import DataSettings
     from data_api.tenancy import ControlReader, TenantPools, vault_password_resolver
@@ -175,11 +176,14 @@ async def data(control: ControlHarness, cluster: Any) -> AsyncIterator[DataHarne
         oidc_issuer=cs.oidc_issuer,
         local_master_key=cs.local_master_key,
         local_key_dir=cs.local_key_dir,
+        s3_bucket=cs.s3_bucket,
     )
     keys = LocalKeyService(base64.b64decode(cs.local_master_key.get_secret_value()), Path(cs.local_key_dir))
     reader = ControlReader(settings.control_reader_url.get_secret_value())
     pools = TenantPools(cluster.host, cluster.port, vault_password_resolver(reader, Vault(keys)), pool_size=2)
-    state = DataState(settings, control.tokens.validator(), reader, pools)
+    state = DataState(
+        settings, control.tokens.validator(), reader, pools, bronze=BronzeReader(s3_client, cs.s3_bucket)
+    )
     app = create_app(settings, state)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://data.test"

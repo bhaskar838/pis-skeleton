@@ -256,6 +256,9 @@ services:
     environment:
       <<: *control-env
       DCS_SERVICE_NAME: control-worker
+      # Dataset profiles (ADR-0021): DuckDB threads and memory; Bronze parts are copied to the container's /tmp.
+      DCS_PROFILE_THREADS: "2"
+      DCS_PROFILE_MEMORY_MB: "1024"
     depends_on:
       control-migrate: {condition: service_completed_successfully}
       temporal: {condition: service_healthy}
@@ -331,6 +334,12 @@ services:
       <<: *python-env
       DCS_SERVICE_NAME: data-api
       DCS_CONTROL_READER_URL: postgresql+asyncpg://dcs_control_reader:${DCS_CONTROL_READER_PASSWORD}@postgres:5432/dcs_control
+      # Bronze rows for the dataset explorer (ADR-0021). Dev shares the local S3 key; prod gets a read-only role.
+      DCS_S3_ENDPOINT: http://s3:9000
+      DCS_S3_BUCKET: dcs-data-local
+      DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
+      DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      DCS_AWS_REGION: us-east-1
     ports: ["8002:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}

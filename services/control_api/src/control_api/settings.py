@@ -69,6 +69,13 @@ class ControlSettings(DcsSettings):
     # --- ingest worker sizing (each running scan spools up to one segment on the clamd host)
     ingest_max_concurrent_activities: int = Field(default=8, ge=1, le=100)
 
+    # --- dataset profiles (P1-T11b, ADR-0021): DuckDB on the control worker, over local copies of Bronze parts.
+    # Sizing of the worker container, not a product choice; how many rows are read is the panel setting
+    # wheels.profile_full_scan_rows. The temp directory needs room for the parts read (empty: the system default).
+    profile_threads: int = Field(default=2, ge=1, le=64)
+    profile_memory_mb: int = Field(default=1024, ge=128, le=262144)
+    profile_temp_dir: str = ""
+
     # --- parse sandbox (ADR-0013): parse-worker's end of the Unix socket. The client's timeout covers streaming
     # the file in, the job (the sandbox's own DCS_SANDBOX_JOB_TIMEOUT_S, 3600 s in compose) and the parts back.
     parse_sandbox_socket: str = "/run/dcs-parse/sandbox.sock"

@@ -206,3 +206,123 @@ def new_store(client: Any, bucket: str) -> TenantObjectStore:
 
 def unique_email(prefix: str = "user") -> str:
     return f"{prefix}.{uuid.uuid4().hex[:10]}@example.test"
+
+
+# ------------------------------------------------------------------------------------------- datasets (P1-T11b)
+@dataclass(frozen=True)
+class SeededDataset:
+    batch_id: str
+    dataset_id: str
+    source_id: str
+    stream: str
+    bronze_uri: str
+    rows: int
+
+
+def bronze_part(
+    columns: dict[str, list[str | None]],
+    first_row: int,
+    *,
+    name: str,
+    parser: str,
+    originals: list[str | None] | None,
+    row_group_rows: int,
+) -> bytes:
+    """One Bronze Parquet part the way the parse worker writes it (plan D8): text columns, then the row number and
+    the source locator, plus the writer's metadata."""
+    import io
+    import json
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    rows = len(next(iter(columns.values()))) if columns else 0
+    arrays: dict[str, Any] = {k: pa.array(v, type=pa.string()) for k, v in columns.items()}
+    arrays["__dcs_row_number"] = pa.array(range(first_row, first_row + rows), type=pa.int64())
+    arrays["__dcs_source_locator"] = pa.array(
+        [f"line={first_row + i + 1}" for i in range(rows)], type=pa.string()
+    )
+    table = pa.table(arrays).replace_schema_metadata(
+        {
+            "dcs.bronze_version": "1",
+            "dcs.parser": parser,
+            "dcs.table": name,
+            "dcs.original_columns": json.dumps(originals or [None] * len(columns), ensure_ascii=False),
+        }
+    )
+    sink = io.BytesIO()
+    pq.write_table(table, sink, row_group_size=max(1, row_group_rows))
+    return sink.getvalue()
+
+
+async def seed_dataset(
+    registry: Any,
+    s3: Any,
+    org: dict[str, Any],
+    columns: dict[str, list[str | None]],
+    *,
+    name: str = "Members",
+    parser: str = "delimited/1",
+    originals: list[str | None] | None = None,
+    warnings: list[str] | None = None,
+    rows_per_part: int = 1_000_000,
+    row_group_rows: int = 1_000,
+    profile: bool = True,
+) -> SeededDataset:
+    """Write one dataset's Bronze parts and manifest for ``org``, register the batch and (by default) profile it,
+    through ``registry`` (a ``RegistryActivities``) exactly as the control worker does."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.manifest import manifest_bytes
+    from dcs_contracts.workflows import ProfileBatchInput, RegisterBatchInput
+
+    bucket, tenant = registry.settings.s3_bucket, org["tenant_id"]
+    batch, source, stream = (
+        str(uuid.uuid4()),
+        str(uuid.uuid4()),
+        "t001_" + (name.lower().replace(" ", "_") or "table"),
+    )
+    zone = f"tenants/{tenant}/bronze/"
+    prefix = f"{zone}{source}/{stream}/batch={batch}/"
+    total = len(next(iter(columns.values()))) if columns else 0
+    starts = range(0, max(total, 1), max(1, rows_per_part))
+    for index, start in enumerate(starts):
+        chunk = {k: v[start : start + rows_per_part] for k, v in columns.items()}
+        body = bronze_part(
+            chunk, start + 1, name=name, parser=parser, originals=originals, row_group_rows=row_group_rows
+        )
+        s3.put_object(Bucket=bucket, Key=f"{prefix}part-{index:05d}.parquet", Body=body)
+    digest = "sha256:" + "ab" * 32
+    doc = {
+        "manifest_version": "1.0",
+        "batch_id": batch,
+        "tenant_id": tenant,
+        "source_id": source,
+        "channel": "FILE",
+        "connector": {"id": parser.split("/")[0], "version": "1"},
+        "extracted_at": "2026-12-04T09:30:00Z",
+        "streams": [
+            {
+                "stream": stream,
+                "source_locator": {"file": "members.csv"},
+                "landing_uris": [f"s3://{bucket}/tenants/{tenant}/landing/{source}/u"],
+                "bronze_uri": f"s3://{bucket}/{prefix}",
+                "row_count": total,
+                "schema_snapshot_hash": digest,
+                "checksums": {"bronze": digest},
+                "warnings": warnings or [],
+            }
+        ],
+        "consent_record_id": None,
+        "producer": {"service": "parse-worker", "version": "0.0.1", "workflow_id": "wf:ingest:test"},
+    }
+    key = f"{zone}{source}/_manifests/batch={batch}.json"
+    s3.put_object(Bucket=bucket, Key=key, Body=manifest_bytes(doc))
+    await registry.register_batch(RegisterBatchInput(org["id"], tenant, key))
+    if profile:
+        await registry.profile_batch(ProfileBatchInput(org["id"], tenant, batch))
+    ctx = TenantContext(uuid.UUID(org["id"]), tenant)
+    async with registry.tenant_db(ctx) as conn:
+        dataset = await conn.fetchval(
+            "SELECT id FROM raw_registry.raw_dataset WHERE batch_id = $1", uuid.UUID(batch)
+        )
+    return SeededDataset(batch, str(dataset), source, stream, f"s3://{bucket}/{prefix}", total)

@@ -19,6 +19,8 @@ from dcs_contracts.workflows import (
     INGEST_TASK_QUEUE,
     REGISTRY_TASK_QUEUE,
     IngestFileInput,
+    ProfileBatchInput,
+    ProfileBatchResult,
     RegisterBatchInput,
     RegisterBatchResult,
 )
@@ -72,6 +74,8 @@ class Stubs:
         self.manifests: list[ManifestInput] = []
         self.manifest_error: Exception | None = None
         self.registered: list[RegisterBatchInput] = []
+        self.profiled: list[ProfileBatchInput] = []
+        self.profile_error: Exception | None = None
         self.land_error: Exception | None = None
         self.scan_errors: list[Exception] = []
         self.scanned: list[LandedFile] = []
@@ -156,7 +160,15 @@ class Stubs:
             self.registered.append(req)
             return RegisterBatchResult("batch-1", 2, True)
 
-        return [register]
+        @activity.defn(name="registry.profile_batch")
+        async def profile(req: ProfileBatchInput) -> ProfileBatchResult:
+            self.calls.append("profile")
+            self.profiled.append(req)
+            if self.profile_error is not None:
+                raise self.profile_error
+            return ProfileBatchResult(req.batch_id, 2, 0)
+
+        return [register, profile]
 
 
 @pytest.fixture(scope="module")
@@ -241,6 +253,7 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
         "manifest",
         "register",
         "finish:ingested",
+        "profile",
     ]
     landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
     assert stubs.parsed == [ParseInput(landed, "delimited", stubs.sniff_result)]
@@ -250,6 +263,7 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
     assert stubs.finished[0].stats["manifest"] == manifest
     assert stubs.registered == [RegisterBatchInput(inp.org_id, inp.tenant_id, manifest["key"])]
     assert stubs.finished[0].stats["register"] == {"batch_id": "batch-1", "datasets": 2}
+    assert stubs.profiled == [ProfileBatchInput(inp.org_id, inp.tenant_id, "batch-1")]
     # Counts only: table names and headers stay in the parse report, out of Temporal's history.
     assert stubs.finished[0].stats["parse"] == {
         "parser": "delimited",
@@ -400,3 +414,13 @@ async def test_sweep_leaves_a_running_workflow_alone(env: WorkflowEnvironment) -
         stubs.begin_gate.set()
         assert (await handle.result()).outcome == "quarantined"
     assert stubs.calls.count("begin") == 1
+
+
+async def test_a_failed_profile_never_fails_the_run(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    stubs.profile_error = ApplicationError("duckdb gave up", non_retryable=True)
+    result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls[-2:] == ["finish:ingested", "profile"]
+    assert [f.outcome for f in stubs.finished] == ["ingested"]  # not finished a second time as failed

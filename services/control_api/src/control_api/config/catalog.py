@@ -395,6 +395,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=3650,
         used_from="P1",
     ),
+    SettingDef(
+        "wheels.profile_full_scan_rows",
+        "wheels",
+        "Profile every row up to (rows)",
+        "Each new table gets a basic profile: blanks, distinct values and a likely type per column. Tables up to "
+        "this many rows are read in full; larger ones are profiled from their first rows (about this many), and "
+        "the profile says so. A million rows of 20 columns take about 12 seconds on one worker thread.",
+        "int",
+        10_000_000,
+        min=10_000,
+        max=1_000_000_000,
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",

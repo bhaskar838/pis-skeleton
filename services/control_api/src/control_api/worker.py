@@ -1,6 +1,6 @@
 """control-worker: provisioning, tenant upgrades and audit workflows on task queue ``control``; dataset
-registration (``registry.register_batch``) on queue ``registry``, because only this worker holds tenant DB
-credentials."""
+registration and profiles (``registry.register_batch``, ``registry.profile_batch``) on queue ``registry``, because
+only this worker holds tenant DB credentials."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def build_registry(settings: ControlSettings, acts: ProvisioningActivities) -> R
         settings.s3_secret_key.get_secret_value(),
         settings.aws_region,
     )
-    return RegistryActivities(settings, s3, acts.role_password, acts.publisher)
+    return RegistryActivities(settings, s3, acts.role_password, acts.publisher, acts.config)
 
 
 async def ensure_schedules(client: Client, settings: ControlSettings) -> None:

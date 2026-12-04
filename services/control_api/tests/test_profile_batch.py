@@ -1,0 +1,172 @@
+"""``registry.profile_batch`` against a real tenant DB and S3 (P1-T11b): profile once, sample above the limit,
+skip what cannot be read."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any
+
+import asyncpg
+import pytest
+from temporalio.exceptions import ApplicationError
+
+from control_api.profiling import PROFILER_VERSION
+from control_api.realtime import MemoryPublisher
+from control_api.registry import REGISTRATION_REFUSED, RegistryActivities
+from control_api.testing import seed_dataset
+from dcs_contracts.workflows import ProfileBatchInput, ProfileBatchResult
+
+pytestmark = pytest.mark.integration
+
+
+class Panel:
+    """Stands in for the ConfigRegistry: one panel value."""
+
+    def __init__(self, full_scan_rows: int) -> None:
+        self.full_scan_rows, self.asked = full_scan_rows, []
+
+    async def get_int(self, key: str) -> int:
+        self.asked.append(key)
+        return self.full_scan_rows
+
+
+@pytest.fixture
+def events() -> MemoryPublisher:
+    return MemoryPublisher()
+
+
+@pytest.fixture
+def registry(control: Any, s3_client: Any, events: MemoryPublisher) -> RegistryActivities:
+    return RegistryActivities(
+        control.settings, s3_client, control.state.workflows.activities.role_password, events
+    )
+
+
+async def ro(control: Any, cluster: Any, org: dict[str, Any]) -> asyncpg.Connection:
+    """The data-api's view: the tenant's read-only role."""
+    pw = await control.state.workflows.activities.role_password(org["id"], org["tenant_id"], "ro")
+    return await asyncpg.connect(
+        host=cluster.host,
+        port=cluster.port,
+        user=f"{org['tenant_id']}_ro",
+        password=pw,
+        database=org["tenant_id"],
+    )
+
+
+async def test_a_batch_is_profiled_once(
+    control: Any, cluster: Any, s3_client: Any, registry: RegistryActivities, events: MemoryPublisher
+) -> None:
+    _, org = await control.signup("Profile Co", "IN")
+    seeded = await seed_dataset(
+        registry,
+        s3_client,
+        org,
+        {
+            "member_id": ["101", "102", "103", None],
+            "joined": ["05/01/2024", "13/02/2024", "", "01/03/2024"],
+            "fee": ["1,200.50", "800", "950.25", "1,000"],
+            "name": ["Asha", "Ravi", "Meera", "Kabir"],
+        },
+        originals=["Member ID", "Joined", "Fee (₹)", None],
+        profile=False,
+    )
+    inp = ProfileBatchInput(org["id"], org["tenant_id"], seeded.batch_id)
+    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 1, 0)
+    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 0, 0)  # an activity retry
+
+    conn = await ro(control, cluster, org)
+    try:
+        dataset = await conn.fetchrow("SELECT status FROM raw_registry.raw_dataset")
+        profile = await conn.fetchrow("SELECT * FROM raw_registry.dataset_profile")
+        columns = await conn.fetch("SELECT * FROM raw_registry.column_profile ORDER BY ordinal")
+    finally:
+        await conn.close()
+    assert dataset["status"] == "profiled"
+    assert str(profile["dataset_id"]) == seeded.dataset_id
+    assert (profile["row_count"], profile["column_count"], profile["profiler_version"]) == (
+        4,
+        4,
+        PROFILER_VERSION,
+    )
+    doc = json.loads(profile["profile"])
+    assert doc["sampled"] is False and doc["scanned_rows"] == 4
+    assert doc["types"] == {"date": 1, "decimal": 1, "integer": 1, "text": 1}
+    got = [
+        (c["ordinal"], c["name"], c["original_name"], c["inferred_type"], c["null_count"]) for c in columns
+    ]
+    assert got == [
+        (1, "member_id", "Member ID", "integer", 1),
+        (2, "joined", "Joined", "date", 1),
+        (3, "fee", "Fee (₹)", "decimal", 0),
+        (4, "name", None, "text", 0),
+    ]
+    joined = json.loads(columns[1]["stats"])
+    assert (joined["format"], joined["min"], joined["max"]) == ("%d/%m/%Y", "05/01/2024", "01/03/2024")
+    assert json.loads(columns[2]["stats"])["scale"] == 2
+    assert columns[3]["distinct_count"] == 4
+    profiled = [e for _, e in events.events if e["type"] == "dataset.profiled"]
+    assert profiled == [
+        {
+            "type": "dataset.profiled",
+            "batch_id": seeded.batch_id,
+            "dataset_id": seeded.dataset_id,
+            "sampled": False,
+        }
+    ]
+
+
+async def test_large_datasets_are_sampled_by_the_panel_limit(
+    control: Any, cluster: Any, s3_client: Any, events: MemoryPublisher
+) -> None:
+    panel = Panel(full_scan_rows=2)
+    registry = RegistryActivities(
+        control.settings,
+        s3_client,
+        control.state.workflows.activities.role_password,
+        events,
+        panel,  # type: ignore[arg-type]
+    )
+    _, org = await control.signup("Sampled Co", "IN")
+    seeded = await seed_dataset(
+        registry, s3_client, org, {"n": [str(i) for i in range(1, 6)]}, rows_per_part=2, profile=False
+    )
+    result = await registry.profile_batch(ProfileBatchInput(org["id"], org["tenant_id"], seeded.batch_id))
+    assert result == ProfileBatchResult(seeded.batch_id, 1, 1)
+    assert panel.asked == ["wheels.profile_full_scan_rows"]
+    conn = await ro(control, cluster, org)
+    try:
+        profile = await conn.fetchrow("SELECT row_count, profile FROM raw_registry.dataset_profile")
+        column = await conn.fetchrow("SELECT null_count, stats FROM raw_registry.column_profile")
+    finally:
+        await conn.close()
+    doc = json.loads(profile["profile"])
+    assert (profile["row_count"], doc["scanned_rows"], doc["sampled"]) == (5, 2, True)  # the first part only
+    assert json.loads(column["stats"])["max"] == "2"
+
+
+async def test_unknown_uncommitted_or_unreadable_datasets_are_skipped(
+    control: Any, cluster: Any, s3_client: Any, registry: RegistryActivities
+) -> None:
+    _, org = await control.signup("Skipped Co", "IN")
+    unknown = ProfileBatchInput(org["id"], org["tenant_id"], str(uuid.uuid4()))
+    assert await registry.profile_batch(unknown) == ProfileBatchResult(unknown.batch_id, 0, 0)
+
+    seeded = await seed_dataset(registry, s3_client, org, {"x": ["1"]}, profile=False)
+    bucket, prefix = control.settings.s3_bucket, seeded.bronze_uri.split("/", 3)[3]
+    s3_client.delete_object(
+        Bucket=bucket, Key=f"{prefix}part-00000.parquet"
+    )  # a delete marker hides the part
+    inp = ProfileBatchInput(org["id"], org["tenant_id"], seeded.batch_id)
+    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 0, 0)
+    conn = await ro(control, cluster, org)
+    try:
+        assert await conn.fetchval("SELECT status FROM raw_registry.raw_dataset") == "registered"
+        assert await conn.fetchval("SELECT count(*) FROM raw_registry.dataset_profile") == 0
+    finally:
+        await conn.close()
+
+    with pytest.raises(ApplicationError, match="not a UUID") as err:
+        await registry.profile_batch(ProfileBatchInput(org["id"], org["tenant_id"], "batch-1"))
+    assert err.value.type == REGISTRATION_REFUSED and err.value.non_retryable

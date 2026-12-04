@@ -42,3 +42,22 @@ class RegisterBatchResult:
     batch_id: str
     datasets: int
     committed: bool  # False when an earlier attempt had already committed the batch
+
+
+# Basic profile of each dataset a batch registered (P1-T11b): row and column counts, nulls, distinct estimates and
+# an inferred type per column. Same queue as registration: it writes the tenant DB.
+PROFILE_BATCH_ACTIVITY = "registry.profile_batch"
+
+
+@dataclass(frozen=True)
+class ProfileBatchInput:
+    org_id: str
+    tenant_id: str
+    batch_id: str
+
+
+@dataclass(frozen=True)
+class ProfileBatchResult:
+    batch_id: str
+    profiled: int  # datasets profiled by this call (0 when an earlier attempt had profiled them all)
+    sampled: int  # of those, datasets profiled from their first rows only (above the full-scan limit)

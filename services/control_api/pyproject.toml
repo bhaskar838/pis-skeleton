@@ -17,6 +17,7 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "temporalio>=1.8",
   "pyarrow>=18",  # reads Bronze Parquet schemas when registering datasets (Apache-2.0)
+  "duckdb>=1.4",  # basic dataset profiles over local copies of Bronze parts (MIT)
   "redis>=5.2",
   "boto3>=1.35",
   "aiosmtplib>=3.0",

@@ -13,17 +13,23 @@ files (plan D8), so files now and connectors later register the same way. It run
    activity retry changes nothing; a batch ID registered with a different manifest is refused.
 
 A refusal (invalid or misplaced manifest, missing Bronze parts) is non-retryable: retrying cannot fix the data.
+
+``registry.profile_batch`` (P1-T11b, ADR-0021) then gives each dataset of a committed batch its basic profile
+(``control_api.profiling``): one ``dataset_profile`` row, one ``column_profile`` row per column, status ``profiled``,
+in one transaction per dataset, and announces ``dataset.profiled``. A dataset that cannot be profiled keeps status
+``registered`` and the others go on.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
-import io
 import json
+import logging
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -33,25 +39,45 @@ import pyarrow.parquet as pq
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from control_api.config.catalog import SETTINGS_BY_KEY
+from control_api.profiling import (
+    PROFILER_VERSION,
+    RESERVED_PREFIX,
+    DatasetProfile,
+    ProfileError,
+    profile_dataset,
+)
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_common.ids import uuid7
+from dcs_common.objects import ZoneError, list_objects, open_ranged, zone_prefix
 from dcs_common.tenant import TenantContext
 from dcs_contracts.manifest import Manifest, ManifestError, Stream, validate_manifest
-from dcs_contracts.workflows import REGISTER_BATCH_ACTIVITY, RegisterBatchInput, RegisterBatchResult
+from dcs_contracts.workflows import (
+    PROFILE_BATCH_ACTIVITY,
+    REGISTER_BATCH_ACTIVITY,
+    ProfileBatchInput,
+    ProfileBatchResult,
+    RegisterBatchInput,
+    RegisterBatchResult,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+
+    from control_api.config import ConfigRegistry
+
+log = logging.getLogger(__name__)
 
 PasswordSource = Callable[[str, str, str], Awaitable[str]]  # (org_id, tenant_id, role kind) -> password
 
 REGISTRATION_REFUSED = "RegistrationRefused"
 EVENT_TYPE = "ingestion.batch.committed"
-RESERVED_PREFIX = "__dcs_"
+PROFILED_EVENT = "dataset.profiled"
+FULL_SCAN_SETTING = "wheels.profile_full_scan_rows"
 MAX_NAME = 512
 _PART = re.compile(r"^part-\d{5}\.parquet$")
-_S3_URI = re.compile(r"^s3://([^/]+)/(.+)$")
 
 
 class RegistrationError(Exception):
@@ -64,61 +90,19 @@ class BronzeShape:
     snapshot: dict[str, Any]  # raw_dataset.schema_snapshot
 
 
-class S3Seekable(io.RawIOBase):
-    """A read-only, seekable view of one S3 object; every read is a ranged GET (for Parquet footers)."""
-
-    def __init__(self, s3: S3Client, bucket: str, key: str, size: int) -> None:
-        self._s3, self._bucket, self._key, self._size, self._pos = s3, bucket, key, size, 0
-
-    def readable(self) -> bool:
-        return True
-
-    def seekable(self) -> bool:
-        return True
-
-    def tell(self) -> int:
-        return self._pos
-
-    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
-        base = {io.SEEK_SET: 0, io.SEEK_CUR: self._pos, io.SEEK_END: self._size}[whence]
-        self._pos = max(0, base + offset)
-        return self._pos
-
-    def readinto(self, buffer: Any) -> int:
-        view = memoryview(buffer).cast("B")
-        if self._pos >= self._size or not len(view):
-            return 0
-        end = min(self._pos + len(view), self._size) - 1
-        body = self._s3.get_object(Bucket=self._bucket, Key=self._key, Range=f"bytes={self._pos}-{end}")[
-            "Body"
-        ]
-        try:
-            data = body.read()
-        finally:
-            body.close()
-        view[: len(data)] = data
-        self._pos += len(data)
-        return len(data)
-
-
-def split_s3_uri(uri: str) -> tuple[str, str]:
-    match = _S3_URI.match(uri)
-    if match is None:
-        raise RegistrationError("not an s3:// URI")
-    return match.group(1), match.group(2)
+def bronze_parts(s3: S3Client, bucket: str, prefix: str) -> list[tuple[str, int]]:
+    """The Parquet parts of one Bronze dataset, in order (``part-00000.parquet`` …)."""
+    return [(k, n) for k, n in list_objects(s3, bucket, prefix) if _PART.match(k[len(prefix) :])]
 
 
 def read_bronze_shape(s3: S3Client, bucket: str, prefix: str, stream: str) -> BronzeShape:
     """Column names, types and the writer's metadata from the first Parquet part under ``prefix``."""
-    listing = s3.list_objects_v2(Bucket=bucket, Prefix=prefix)
-    parts = sorted(
-        (o["Key"], o["Size"]) for o in listing.get("Contents", []) if _PART.match(o["Key"][len(prefix) :])
-    )
+    parts = bronze_parts(s3, bucket, prefix)
     if not parts:
         raise RegistrationError("no Bronze parts under the stream's bronze_uri")
     key, size = parts[0]
     try:
-        schema = pq.read_schema(io.BufferedReader(S3Seekable(s3, bucket, key, size), buffer_size=1 << 16))
+        schema = pq.read_schema(open_ranged(s3, bucket, key, size, buffer=1 << 16))
     except (OSError, ValueError) as exc:  # pyarrow raises ArrowInvalid (a ValueError) for a broken footer
         raise RegistrationError(f"unreadable Bronze part ({type(exc).__name__})") from None
     meta = {k.decode(): v.decode(errors="replace") for k, v in (schema.metadata or {}).items()}
@@ -155,19 +139,15 @@ class RegistryActivities:
     s3: S3Client
     passwords: PasswordSource
     publisher: Publisher | None = None
+    config: ConfigRegistry | None = None  # panel settings; None: catalog defaults (tests)
 
     def all(self) -> list[Any]:
-        return [self.register_batch]
+        return [self.register_batch, self.profile_batch]
 
-    @activity.defn(name=REGISTER_BATCH_ACTIVITY)
-    async def register_batch(self, inp: RegisterBatchInput) -> RegisterBatchResult:
-        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
-        context.tenant_id_var.set(ctx.tenant_id)
-        try:
-            raw, doc, shapes = await self._read(ctx, inp.manifest_key)
-        except RegistrationError as exc:
-            raise _refused(str(exc)) from exc
-        password = await self.passwords(inp.org_id, ctx.tenant_id, "rw")
+    @asynccontextmanager
+    async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
+        """A connection to the tenant DB as ``<tenant>_rw``, after the TenantContext guard."""
+        password = await self.passwords(str(ctx.org_id), ctx.tenant_id, "rw")
         conn = await asyncpg.connect(
             host=self.settings.tenant_db_host,
             port=self.settings.tenant_db_port,
@@ -177,12 +157,23 @@ class RegistryActivities:
         )
         try:
             ctx.assert_database(await conn.fetchval("SELECT current_database()"))
-            async with conn.transaction():
+            yield conn
+        finally:
+            await conn.close()
+
+    @activity.defn(name=REGISTER_BATCH_ACTIVITY)
+    async def register_batch(self, inp: RegisterBatchInput) -> RegisterBatchResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        try:
+            raw, doc, shapes = await self._read(ctx, inp.manifest_key)
+        except RegistrationError as exc:
+            raise _refused(str(exc)) from exc
+        try:
+            async with self.tenant_db(ctx) as conn, conn.transaction():
                 committed = await self._write(conn, inp.manifest_key, raw, doc, shapes)
         except RegistrationError as exc:
             raise _refused(str(exc)) from exc
-        finally:
-            await conn.close()
         if committed and self.publisher is not None:
             await self.publisher.publish(
                 org_channel(ctx.tenant_id),
@@ -215,9 +206,10 @@ class RegistryActivities:
             raise RegistrationError("the manifest lists a stream twice")
         shapes = []
         for stream in doc["streams"]:
-            uri_bucket, prefix = split_s3_uri(stream["bronze_uri"])
-            if uri_bucket != bucket or not prefix.startswith(zone) or ".." in prefix.split("/"):
-                raise RegistrationError("a bronze_uri points outside the tenant's Bronze zone")
+            try:
+                prefix = zone_prefix(ctx, stream["bronze_uri"], bucket, "bronze")
+            except ZoneError:
+                raise RegistrationError("a bronze_uri points outside the tenant's Bronze zone") from None
             shapes.append(
                 await asyncio.to_thread(read_bronze_shape, self.s3, bucket, prefix, stream["stream"])
             )
@@ -301,3 +293,119 @@ class RegistryActivities:
             stream["schema_snapshot_hash"],
             stream["row_count"],
         )
+
+    # ------------------------------------------------------------------------------------------ profiles
+    @activity.defn(name=PROFILE_BATCH_ACTIVITY)
+    async def profile_batch(self, inp: ProfileBatchInput) -> ProfileBatchResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        try:
+            batch = uuid.UUID(inp.batch_id)
+        except ValueError:
+            raise _refused("the batch ID is not a UUID") from None
+        limit = await self._full_scan_rows()
+        async with self.tenant_db(ctx) as conn:
+            datasets = await conn.fetch(
+                "SELECT d.id, d.bronze_uri, d.row_count, d.schema_snapshot FROM raw_registry.raw_dataset d "
+                "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+                "WHERE d.batch_id = $1 AND d.status = 'registered' AND b.status = 'committed' ORDER BY d.stream",
+                batch,
+            )
+        profiled = sampled = 0
+        for row in datasets:
+            if activity.in_activity():
+                activity.heartbeat()
+            try:
+                profile = await self._profile(ctx, row, limit)
+            except ProfileError as exc:  # the message names rules and exception types only
+                log.warning("dataset not profiled", extra={"dataset_id": str(row["id"]), "reason": str(exc)})
+                continue
+            async with self.tenant_db(ctx) as conn, conn.transaction():
+                wrote = await self._write_profile(conn, row["id"], profile)
+            if not wrote:
+                continue  # an earlier attempt profiled it
+            profiled += 1
+            sampled += profile.sampled
+            if self.publisher is not None:
+                await self.publisher.publish(
+                    org_channel(ctx.tenant_id),
+                    {
+                        "type": PROFILED_EVENT,
+                        "batch_id": str(batch),
+                        "dataset_id": str(row["id"]),
+                        "sampled": profile.sampled,
+                    },
+                )
+        return ProfileBatchResult(str(batch), profiled, sampled)
+
+    async def _full_scan_rows(self) -> int:
+        if self.config is not None:
+            return await self.config.get_int(FULL_SCAN_SETTING)
+        default: int = SETTINGS_BY_KEY[FULL_SCAN_SETTING].default
+        return default
+
+    async def _profile(self, ctx: TenantContext, row: asyncpg.Record, limit: int) -> DatasetProfile:
+        bucket = self.settings.s3_bucket
+        try:
+            prefix = zone_prefix(ctx, row["bronze_uri"], bucket, "bronze")
+        except ZoneError:
+            raise ProfileError("the dataset's bronze_uri is outside the tenant's Bronze zone") from None
+        snapshot = row["schema_snapshot"]
+        snapshot = _json(snapshot) if isinstance(snapshot, str) else snapshot
+        columns = snapshot.get("columns") if isinstance(snapshot, dict) else None
+        originals = {
+            c["name"]: c.get("original") if isinstance(c.get("original"), str) else None
+            for c in columns or []
+            if isinstance(c, dict) and isinstance(c.get("name"), str)
+        }
+        parts = await asyncio.to_thread(bronze_parts, self.s3, bucket, prefix)
+        return await asyncio.to_thread(
+            profile_dataset,
+            self.s3,
+            bucket,
+            parts,
+            row_count=row["row_count"],
+            originals=originals,
+            limit_rows=limit,
+            threads=self.settings.profile_threads,
+            memory_mb=self.settings.profile_memory_mb,
+            temp_dir=self.settings.profile_temp_dir or None,
+        )
+
+    @staticmethod
+    async def _write_profile(
+        conn: asyncpg.Connection, dataset_id: uuid.UUID, profile: DatasetProfile
+    ) -> bool:
+        inserted = await conn.fetchval(
+            "INSERT INTO raw_registry.dataset_profile (dataset_id, row_count, column_count, profiler_version, "
+            "profile) VALUES ($1, $2, $3, $4, $5::jsonb) ON CONFLICT (dataset_id) DO NOTHING RETURNING dataset_id",
+            dataset_id,
+            profile.row_count,
+            len(profile.columns),
+            PROFILER_VERSION,
+            json.dumps(profile.document()),
+        )
+        if inserted is None:
+            return False
+        await conn.executemany(
+            "INSERT INTO raw_registry.column_profile (dataset_id, ordinal, name, original_name, inferred_type, "
+            "null_count, distinct_count, stats) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)",
+            [
+                (
+                    dataset_id,
+                    c.ordinal,
+                    c.name,
+                    c.original_name,
+                    c.inferred_type,
+                    c.null_count,
+                    c.distinct_count,
+                    json.dumps(c.stats, ensure_ascii=False),
+                )
+                for c in profile.columns
+            ],
+        )
+        await conn.execute(
+            "UPDATE raw_registry.raw_dataset SET status = 'profiled' WHERE id = $1 AND status = 'registered'",
+            dataset_id,
+        )
+        return True

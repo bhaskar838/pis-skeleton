@@ -78,7 +78,15 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /internal/tus/hooks": "internal",
 }
 
-DATA_ROUTES: dict[str, str] = {"GET /healthz": "health", "GET /readyz": "health", "GET /v1/tenant": "tenant"}
+DATA_ROUTES: dict[str, str] = {
+    "GET /healthz": "health",
+    "GET /readyz": "health",
+    "GET /v1/tenant": "tenant",
+    "GET /v1/datasets": "tenant",
+    "GET /v1/datasets/{dataset_id}": "tenant",
+    "GET /v1/datasets/{dataset_id}/rows": "tenant",
+    "GET /v1/datasets/{dataset_id}/profile": "tenant",
+}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
@@ -131,9 +139,17 @@ async def call(client: Any, route: str, ids: dict[str, str], headers: dict[str, 
     )
 
 
+def registry_for(control: Any, s3_client: Any) -> Any:
+    from control_api.registry import RegistryActivities
+
+    return RegistryActivities(control.settings, s3_client, control.state.workflows.activities.role_password)
+
+
 @pytest.fixture(scope="module")
-async def tenants(control: Any) -> dict[str, Any]:
+async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
+    from control_api.testing import seed_dataset
+
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
     hb = control.auth(owner_b, org_b["id"])
@@ -165,9 +181,16 @@ async def tenants(control: Any) -> dict[str, Any]:
         },
     )
     tus_id = started.json()["ChangeFileInfo"]["ID"]
+    # A registered, profiled dataset in each tenant (B's is the target; A's is the positive control).
+    registry = registry_for(control, s3_client)
+    dataset_a = await seed_dataset(registry, s3_client, org_a, {"item": ["a-1", "a-2"]}, name="Mine")
+    dataset_b = await seed_dataset(
+        registry, s3_client, org_b, {"secret": ["b-1", "b-2", "b-3"]}, name="Secret"
+    )
     return {
-        "a": {"token": owner_a, "org": org_a},
+        "a": {"token": owner_a, "org": org_a, "dataset": dataset_a},
         "b": {
+            "dataset": dataset_b,
             "token": owner_b,
             "org": org_b,
             "invite": pending.json(),
@@ -189,6 +212,8 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "upload_id": b["upload"]["id"],
         "source_id": b["upload"]["source_id"],
         "tus_id": b["tus_id"],
+        "dataset_id": b["dataset"].dataset_id,
+        "batch_id": b["dataset"].batch_id,
         "token": "x" * 43,
         "key": "system.maintenance",
     }
@@ -302,3 +327,74 @@ async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str,
         await data.client.get("/v1/tenant", headers=control.auth(staff, a["org"]["id"]))
     ).status_code == 403
     assert (await data.client.get("/v1/tenant")).status_code == 401
+
+
+@pytest.mark.parametrize("route", sorted(r for r, c in DATA_ROUTES.items() if c == "tenant"))
+async def test_data_route_with_b_ids_under_a_org(
+    control: Any, data: Any, tenants: dict[str, Any], route: str
+) -> None:
+    """data-api: A's token, A's org header, B's dataset and batch IDs → never B's data."""
+    a, ids = tenants["a"], b_ids(tenants)
+    method, path = route.split(" ", 1)
+    query = (
+        {"batch_id": ids["batch_id"], "source_id": tenants["b"]["dataset"].source_id}
+        if "{" not in path
+        else {}
+    )
+    r = await data.client.request(
+        method, fill(path, ids), params=query, headers=control.auth(a["token"], a["org"]["id"])
+    )
+    if "{" in path:
+        assert r.status_code in (403, 404), f"{route} → {r.status_code} {r.text[:200]}"
+    else:
+        assert r.status_code == 200, f"{route} → {r.status_code} {r.text[:200]}"
+    body = r.text.replace(
+        fill(path, ids), ""
+    )  # a problem's ``instance`` echoes the attacker's own request path
+    for value in (ids["dataset_id"], ids["batch_id"], tenants["b"]["org"]["tenant_id"], "b-1", "secret"):
+        assert value not in body, f"{route} leaked B data"
+
+
+@pytest.mark.parametrize("route", sorted(r for r, c in DATA_ROUTES.items() if c == "tenant"))
+async def test_data_route_with_b_org_header(
+    control: Any, data: Any, tenants: dict[str, Any], route: str
+) -> None:
+    """data-api: A's token claiming B's org → 404 (membership check)."""
+    a = tenants["a"]
+    r = await call(data.client, route, b_ids(tenants), control.auth(a["token"], tenants["b"]["org"]["id"]))
+    assert r.status_code == 404, f"{route} → {r.status_code} {r.text[:200]}"
+
+
+async def test_a_forged_registry_row_cannot_read_another_tenants_bronze(
+    control: Any, data: Any, s3_client: Any, tenants: dict[str, Any]
+) -> None:
+    """Defence in depth: even a row in A's own registry that points at B's Bronze is refused by the reader."""
+    from dcs_common.ids import uuid7
+    from dcs_common.tenant import TenantContext
+
+    a, b = tenants["a"], tenants["b"]
+    ctx = TenantContext(uuid.UUID(a["org"]["id"]), a["org"]["tenant_id"])
+    forged = uuid7()
+    async with registry_for(control, s3_client).tenant_db(ctx) as conn:
+        await conn.execute(
+            "INSERT INTO raw_registry.raw_dataset (id, batch_id, source_id, stream, name, bronze_uri, "
+            "schema_snapshot, schema_hash, row_count) SELECT $1, batch_id, source_id, 'forged', 'Forged', $2, "
+            "schema_snapshot, schema_hash, 3 FROM raw_registry.raw_dataset WHERE id = $3",
+            forged,
+            b["dataset"].bronze_uri,
+            uuid.UUID(a["dataset"].dataset_id),
+        )
+    headers = control.auth(a["token"], a["org"]["id"])
+    r = await data.client.get(f"/v1/datasets/{forged}/rows", headers=headers)
+    assert r.status_code == 404 and "b-1" not in r.text
+    mine = await data.client.get(f"/v1/datasets/{a['dataset'].dataset_id}/rows", headers=headers)
+    assert mine.status_code == 200 and [row["values"] for row in mine.json()["rows"]] == [["a-1"], ["a-2"]]
+
+
+async def test_victim_dataset_unchanged(control: Any, data: Any, tenants: dict[str, Any]) -> None:
+    b = tenants["b"]
+    hb = control.auth(b["token"], b["org"]["id"])
+    detail = await data.client.get(f"/v1/datasets/{b['dataset'].dataset_id}", headers=hb)
+    assert detail.status_code == 200 and detail.json()["status"] == "profiled"
+    rows = (await data.client.get(f"/v1/datasets/{b['dataset'].dataset_id}/rows", headers=hb)).json()
+    assert [row["values"] for row in rows["rows"]] == [["b-1"], ["b-2"], ["b-3"]]

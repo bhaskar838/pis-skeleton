@@ -11,6 +11,8 @@ dependencies = [
   "uvicorn[standard]>=0.32",
   "sqlalchemy[asyncio]>=2.0.36",
   "asyncpg>=0.30",
+  "boto3>=1.35",  # Bronze rows from the object store
+  "pyarrow>=18",  # Parquet footers and row groups (Apache-2.0)
 ]
 
 [project.scripts]

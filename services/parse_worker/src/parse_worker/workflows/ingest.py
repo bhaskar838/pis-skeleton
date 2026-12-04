@@ -10,11 +10,14 @@ One received file, one run::
                                                                                  └─ bronze → manifest
                                                                                     → register (queue registry)
                                                                                     → finish(ingested)
+                                                                                    → profile (queue registry)
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
 verdict, the sniffed format and the parse counts are kept in the run's stats. ``registry.register_batch`` runs on the
 control worker (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
-``ingestion.batch.committed``.
+``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
+arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
+the run (ADR-0021).
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -35,9 +38,12 @@ with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
+        PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
         IngestFileInput,
+        ProfileBatchInput,
+        ProfileBatchResult,
         RegisterBatchInput,
         RegisterBatchResult,
     )
@@ -190,10 +196,27 @@ class IngestFileWorkflow:
                 **_opts(10),
             )
             stats["register"] = {"batch_id": registered.batch_id, "datasets": registered.datasets}
-            return await self._finish(inp, "ingested", stats=stats)
+            outcome = await self._finish(inp, "ingested", stats=stats)
+            await self._profile(inp, registered.batch_id)
+            return outcome
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)
             raise
+
+    async def _profile(self, inp: IngestFileInput, batch_id: str) -> None:
+        """Basic profiles of the batch's datasets; never fails the run (the file is ingested already)."""
+        self.step = "profile"
+        try:
+            await workflow.execute_activity(
+                PROFILE_BATCH_ACTIVITY,
+                ProfileBatchInput(inp.org_id, inp.tenant_id, batch_id),
+                task_queue=REGISTRY_TASK_QUEUE,
+                result_type=ProfileBatchResult,
+                **_opts(120),
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("profiling failed", extra={"cause": type(exc.cause).__name__})
+        self.step = "ingested"
 
     async def _finish(
         self,
