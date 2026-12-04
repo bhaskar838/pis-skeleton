@@ -1,0 +1,14 @@
+%YAML 1.1
+---
+batch: B-01
+items:
+  - {code: "007", qty: 10}
+  - {code: "008", qty: 0}
+---
+batch: B-02
+items: []
+---
+batch: B-03
+items:
+  - {code: "009", qty: 1.50}
+...

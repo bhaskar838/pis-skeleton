@@ -1,0 +1,129 @@
+[
+  {
+    "name": "Invoices",
+    "locator": {
+      "path": "/Invoices"
+    },
+    "columns": [
+      "@exported"
+    ],
+    "original_columns": [
+      "@exported"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@exported": "2024-04-01",
+        "__dcs_source_locator": "path=/Invoices"
+      }
+    ]
+  },
+  {
+    "name": "Invoices/Invoice",
+    "locator": {
+      "path": "/Invoices/Invoice",
+      "parent": "Invoices"
+    },
+    "columns": [
+      "_parent_row",
+      "@number",
+      "@status",
+      "Date",
+      "Customer/@id",
+      "Customer/Name",
+      "Customer/City",
+      "Note",
+      "Remark/Em",
+      "Remark"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "@number",
+      "@status",
+      "Date",
+      "Customer/@id",
+      "Customer/Name",
+      "Customer/City",
+      "Note",
+      "Remark/Em",
+      "Remark"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "@number": "INV-501",
+        "@status": "paid",
+        "Date": "2024-03-28",
+        "Customer/@id": "C-9",
+        "Customer/Name": "Meera & Sons",
+        "Customer/City": "Kochi",
+        "Note": "Leave at gate <back>",
+        "Remark/Em": null,
+        "Remark": null,
+        "__dcs_source_locator": "path=/Invoices/Invoice[1]"
+      },
+      {
+        "_parent_row": "1",
+        "@number": "INV-502",
+        "@status": "due",
+        "Date": "2024-03-29",
+        "Customer/@id": "C-12",
+        "Customer/Name": "  Joseph  ",
+        "Customer/City": null,
+        "Note": "",
+        "Remark/Em": "before",
+        "Remark": "Call  delivery",
+        "__dcs_source_locator": "path=/Invoices/Invoice[2]"
+      }
+    ]
+  },
+  {
+    "name": "Invoices/Invoice/Line",
+    "locator": {
+      "path": "/Invoices/Invoice/Line",
+      "parent": "Invoices/Invoice"
+    },
+    "columns": [
+      "_parent_row",
+      "@sku",
+      "@qty",
+      "Amount/@currency",
+      "Amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "@sku",
+      "@qty",
+      "Amount/@currency",
+      "Amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "@sku": "RICE-5",
+        "@qty": "2",
+        "Amount/@currency": "INR",
+        "Amount": "640.00",
+        "__dcs_source_locator": "path=/Invoices/Invoice[1]/Line[1]"
+      },
+      {
+        "_parent_row": "1",
+        "@sku": "DAL-1",
+        "@qty": "3",
+        "Amount/@currency": "INR",
+        "Amount": "405.00",
+        "__dcs_source_locator": "path=/Invoices/Invoice[1]/Line[2]"
+      },
+      {
+        "_parent_row": "2",
+        "@sku": "OIL-1",
+        "@qty": "1",
+        "Amount/@currency": "INR",
+        "Amount": "180.50",
+        "__dcs_source_locator": "path=/Invoices/Invoice[2]/Line[1]"
+      }
+    ]
+  }
+]

@@ -630,16 +630,22 @@ def _markup_format(low: str) -> str:
 
 
 def _json_format(text: str) -> str:
+    """JSON Lines when the first line is a whole JSON object and most of the first lines are JSON (one bad line
+    is quarantined by the parser, not a reason to read the file as one broken document)."""
     lines = [ln.strip() for ln in text.splitlines()]
     complete = [ln for ln in lines[:-1] if ln][:5]  # the last line may be cut off by the sample
-    if len(complete) >= 2 and complete[0].startswith("{"):
+    if len(complete) < 2 or not complete[0].startswith("{"):
+        return "json"
+    valid = 0
+    for n, ln in enumerate(complete):
         try:
-            for ln in complete:
-                json.loads(ln)
+            json.loads(ln)
         except ValueError:
-            return "json"
-        return "ndjson"
-    return "json"
+            if n == 0:
+                return "json"  # a pretty-printed document starts with a lone "{"
+            continue
+        valid += 1
+    return "ndjson" if 2 * valid > len(complete) else "json"
 
 
 def _is_email(text: str) -> bool:

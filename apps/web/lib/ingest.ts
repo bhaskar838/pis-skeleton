@@ -85,6 +85,14 @@ export const REASONS: Record<string, ReasonText> = {
     title: "Worksheet too large",
     help: "A worksheet spans more cells than we can read in one go. Split it into smaller sheets or export it as CSV.",
   },
+  STRUCTURE_TOO_COMPLEX: {
+    title: "Structure too complex",
+    help: "The data is nested too deeply, or in too many different shapes, to turn into tables. Export a flatter file (CSV, for example) or split it into smaller files.",
+  },
+  UNSAFE_XML: {
+    title: "XML with entity declarations",
+    help: "The file declares XML entities or points to outside files, which we never process, for security. Export it again without a DTD or entity declarations.",
+  },
   INTERNAL_ERROR: {
     title: "Something went wrong on our side",
     help: "Processing stopped because of an error on our side. We have been told; try again later.",
@@ -157,19 +165,59 @@ export function percent(part: number, whole: number): string {
   return `${share.toFixed(share < 10 ? 1 : 0)}%`;
 }
 
-/** Where a row came from: `line=17` → "Line 17", `sheet=Sales!A2:K2` → "Sheet Sales, cells A2:K2". */
+/** A row locator as `[key, value]` pairs (`line=17,path=$.items[2]`); values with a comma or quote are JSON strings. */
+export function locatorParts(locator: string): [string, string][] | undefined {
+  const parts: [string, string][] = [];
+  let i = 0;
+  while (i < locator.length) {
+    const eq = locator.indexOf("=", i);
+    if (eq < 0) return undefined;
+    const key = locator.slice(i, eq);
+    if (!/^[a-z][a-z0-9_]*$/.test(key)) return undefined;
+    let value: string;
+    let next: number;
+    if (locator[eq + 1] === '"') {
+      let j = eq + 2;
+      while (j < locator.length && locator[j] !== '"') j += locator[j] === "\\" ? 2 : 1;
+      try {
+        value = JSON.parse(locator.slice(eq + 1, j + 1)) as string;
+      } catch {
+        return undefined;
+      }
+      next = j + 1;
+    } else {
+      const comma = locator.indexOf(",", eq + 1);
+      next = comma < 0 ? locator.length : comma;
+      value = locator.slice(eq + 1, next);
+    }
+    if (next < locator.length && locator[next] !== ",") return undefined;
+    parts.push([key, value]);
+    i = next + 1;
+  }
+  return parts.length > 0 ? parts : undefined;
+}
+
+function sheetCells(where: string): string {
+  const bang = where.lastIndexOf("!");
+  return bang < 0 ? `Sheet ${where}` : `Sheet ${where.slice(0, bang)}, cells ${where.slice(bang + 1)}`;
+}
+
+/**
+ * Where a row came from: `line=17` → "Line 17", `sheet=Sales!A2:K2` → "Sheet Sales, cells A2:K2",
+ * `line=4,path=$.items[2]` → "Line 4, path $.items[2]", `path=/orders/order[3]` → "Path /orders/order[3]".
+ */
 export function rowLocation(locator: string | null | undefined): string | undefined {
   if (!locator) return undefined;
-  const eq = locator.indexOf("=");
-  if (eq < 0) return locator;
-  const kind = locator.slice(0, eq);
-  const where = locator.slice(eq + 1);
-  if (kind === "line") return `Line ${where}`;
-  if (kind === "sheet") {
-    const bang = where.lastIndexOf("!");
-    return bang < 0 ? `Sheet ${where}` : `Sheet ${where.slice(0, bang)}, cells ${where.slice(bang + 1)}`;
-  }
-  return `${kind} ${where}`;
+  const parts = locatorParts(locator);
+  if (!parts) return locator;
+  return parts
+    .map(([kind, where], n) => {
+      if (kind === "line") return `${n === 0 ? "Line" : "line"} ${where}`;
+      if (kind === "path") return `${n === 0 ? "Path" : "path"} ${where}`;
+      if (kind === "sheet") return sheetCells(where);
+      return `${kind} ${where}`;
+    })
+    .join(", ");
 }
 
 /** Where a whole table sits in its file (the manifest's `source_locator`). */
@@ -180,6 +228,7 @@ export function tableLocation(locator: Record<string, unknown> | null | undefine
     if (value === null || value === undefined || typeof value === "object") continue;
     if (key === "sheet") parts.push(`Sheet ${String(value)}`);
     else if (key === "range") parts.push(`cells ${String(value)}`);
+    else if (key === "parent") parts.push(`child table of ${String(value)}`);
     else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
   }
   return parts.length > 0 ? parts.join(", ") : undefined;
@@ -193,7 +242,11 @@ export function datasetStatus(status: string): { label: string; tone: Tone } {
   return { label: status, tone: "neutral" };
 }
 
-const PARSERS: Record<string, string> = { delimited: "CSV / text", spreadsheet: "Spreadsheet" };
+const PARSERS: Record<string, string> = {
+  delimited: "CSV / text",
+  spreadsheet: "Spreadsheet",
+  structured: "JSON / XML / YAML",
+};
 
 export function parserLabel(parser: string | null | undefined): string {
   if (!parser) return "—";

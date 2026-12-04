@@ -281,6 +281,9 @@ def test_dbf_needs_a_consistent_header() -> None:
         (b'[{"id": 1}, {"id": 2}]', "json"),
         (b'{"id": 1}', "json"),
         (b'{"id": 1}\n{"id": 2}\n{"id": 3}\n', "ndjson"),
+        (b'{"id": 1}\n{"id": 2}\nnot json\n{"id": 4}\n', "ndjson"),  # one bad line: still JSON Lines
+        (b'{"id": 1}\nnope\nnot json\n{"id": 4}\n', "json"),
+        (b'{\n  "id": 1,\n  "b": 2\n}\n', "json"),
         (b'{"id": 1}\n{"id": 2, broken\n{"id": 3}\n', "json"),
         (b'<?xml version="1.0"?>\n<members><m id="1"/></members>', "xml"),
         (b"<members><m id='1'/></members>", "xml"),

@@ -1,0 +1,8 @@
+{"ts": "2024-04-01T10:00:00Z", "event": "login", "user": {"id": 17, "email_domain": "example.in"}}
+{"ts": "2024-04-01T10:00:05Z", "event": "view", "user": {"id": 17}, "items": ["SKU-1", "SKU-2"]}
+
+{"ts": "2024-04-01T10:01:00Z", "event": "purchase", "user": {"id": 17}, "items": [{"sku": "SKU-1", "price": 199.0}], "amount": 199.0}
+{"ts": "2024-04-01T10:02:00Z", "event": "logout", "user": {"id": 17}, "event": "logout-timeout"}
+{"ts": "2024-04-01T10:03:00Z", "event": "view", "user": 
+["2024-04-01T10:04:00Z", "heartbeat", 3]
+{"ts": "2024-04-01T10:05:00Z", "event": "note", "text": "café ₹ 中文"}

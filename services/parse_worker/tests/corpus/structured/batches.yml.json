@@ -1,0 +1,69 @@
+[
+  {
+    "name": "document",
+    "locator": {
+      "path": "$"
+    },
+    "columns": [
+      "batch"
+    ],
+    "original_columns": [
+      "batch"
+    ],
+    "warnings": [
+      "1 empty list or object without values"
+    ],
+    "rows": [
+      {
+        "batch": "B-01",
+        "__dcs_source_locator": "line=3"
+      },
+      {
+        "batch": "B-02",
+        "__dcs_source_locator": "line=8"
+      },
+      {
+        "batch": "B-03",
+        "__dcs_source_locator": "line=11"
+      }
+    ]
+  },
+  {
+    "name": "items",
+    "locator": {
+      "path": "$.items[*]",
+      "parent": "document"
+    },
+    "columns": [
+      "_parent_row",
+      "code",
+      "qty"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "code",
+      "qty"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "code": "007",
+        "qty": "10",
+        "__dcs_source_locator": "line=5,path=$.items[0]"
+      },
+      {
+        "_parent_row": "1",
+        "code": "008",
+        "qty": "0",
+        "__dcs_source_locator": "line=6,path=$.items[1]"
+      },
+      {
+        "_parent_row": "3",
+        "code": "009",
+        "qty": "1.50",
+        "__dcs_source_locator": "line=13,path=$.items[0]"
+      }
+    ]
+  }
+]

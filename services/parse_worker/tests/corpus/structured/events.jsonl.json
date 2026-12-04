@@ -1,0 +1,174 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "path": "$"
+    },
+    "columns": [
+      "ts",
+      "event",
+      "user.id",
+      "user.email_domain",
+      "amount",
+      "1",
+      "2",
+      "3",
+      "text"
+    ],
+    "original_columns": [
+      "ts",
+      "event",
+      "user.id",
+      "user.email_domain",
+      "amount",
+      "1",
+      "2",
+      "3",
+      "text"
+    ],
+    "warnings": [
+      "1 blank line skipped",
+      "1 line of invalid JSON moved to the quarantine table",
+      "1 repeated key in one record; the last value is kept"
+    ],
+    "rows": [
+      {
+        "ts": "2024-04-01T10:00:00Z",
+        "event": "login",
+        "user.id": "17",
+        "user.email_domain": "example.in",
+        "amount": null,
+        "1": null,
+        "2": null,
+        "3": null,
+        "text": null,
+        "__dcs_source_locator": "line=1"
+      },
+      {
+        "ts": "2024-04-01T10:00:05Z",
+        "event": "view",
+        "user.id": "17",
+        "user.email_domain": null,
+        "amount": null,
+        "1": null,
+        "2": null,
+        "3": null,
+        "text": null,
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "ts": "2024-04-01T10:01:00Z",
+        "event": "purchase",
+        "user.id": "17",
+        "user.email_domain": null,
+        "amount": "199.0",
+        "1": null,
+        "2": null,
+        "3": null,
+        "text": null,
+        "__dcs_source_locator": "line=4"
+      },
+      {
+        "ts": "2024-04-01T10:02:00Z",
+        "event": "logout-timeout",
+        "user.id": "17",
+        "user.email_domain": null,
+        "amount": null,
+        "1": null,
+        "2": null,
+        "3": null,
+        "text": null,
+        "__dcs_source_locator": "line=5"
+      },
+      {
+        "ts": null,
+        "event": null,
+        "user.id": null,
+        "user.email_domain": null,
+        "amount": null,
+        "1": "2024-04-01T10:04:00Z",
+        "2": "heartbeat",
+        "3": "3",
+        "text": null,
+        "__dcs_source_locator": "line=7"
+      },
+      {
+        "ts": "2024-04-01T10:05:00Z",
+        "event": "note",
+        "user.id": null,
+        "user.email_domain": null,
+        "amount": null,
+        "1": null,
+        "2": null,
+        "3": null,
+        "text": "café ₹ 中文",
+        "__dcs_source_locator": "line=8"
+      }
+    ]
+  },
+  {
+    "name": "items",
+    "locator": {
+      "path": "$.items[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "value",
+      "sku",
+      "price"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value",
+      "sku",
+      "price"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "2",
+        "value": "SKU-1",
+        "sku": null,
+        "price": null,
+        "__dcs_source_locator": "line=2,path=$.items[0]"
+      },
+      {
+        "_parent_row": "2",
+        "value": "SKU-2",
+        "sku": null,
+        "price": null,
+        "__dcs_source_locator": "line=2,path=$.items[1]"
+      },
+      {
+        "_parent_row": "3",
+        "value": null,
+        "sku": "SKU-1",
+        "price": "199.0",
+        "__dcs_source_locator": "line=4,path=$.items[0]"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "path": "$"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "invalid_json",
+        "text": "{\"ts\": \"2024-04-01T10:03:00Z\", \"event\": \"view\", \"user\": ",
+        "__dcs_source_locator": "line=6"
+      }
+    ]
+  }
+]

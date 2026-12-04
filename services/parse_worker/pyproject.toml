@@ -16,6 +16,8 @@ dependencies = [
   "python-calamine>=0.3",  # spreadsheet values: xlsx, xlsm, xlsb, xls, ods (MIT)
   "openpyxl>=3.1",  # formula translation for OOXML workbooks (MIT)
   "defusedxml>=0.7",  # XML of received files: no DTDs, no entities (PSF); openpyxl uses it too
+  "ijson>=3.3",  # streaming JSON with the yajl2 C backend (BSD-3-Clause)
+  "pyyaml>=6.0",  # YAML event stream, safe loader only (MIT)
 ]
 
 [project.scripts]

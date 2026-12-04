@@ -1,0 +1,24 @@
+# Club members export (one document)
+defaults: &defaults
+  country: India
+  plan: basic
+  renew: yes
+members:
+  - id: M-001
+    name: "Priya Nair"
+    <<: *defaults
+    plan: gold
+    phones: ["+91 98450 12345", "+91 80 2345 6789"]
+  - id: M-002
+    name: Arjun Mehta
+    joined: 2023-07-15
+    <<: *defaults
+    renew: no
+    notes: |
+      Prefers e-mail.
+      Pays annually.
+  - id: M-003
+    name: ~
+    plan: "null"
+    country: India
+updated: 2024-04-01

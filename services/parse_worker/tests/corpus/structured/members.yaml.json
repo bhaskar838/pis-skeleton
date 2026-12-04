@@ -1,0 +1,121 @@
+[
+  {
+    "name": "document",
+    "locator": {
+      "path": "$"
+    },
+    "columns": [
+      "defaults.country",
+      "defaults.plan",
+      "defaults.renew",
+      "updated"
+    ],
+    "original_columns": [
+      "defaults.country",
+      "defaults.plan",
+      "defaults.renew",
+      "updated"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "defaults.country": "India",
+        "defaults.plan": "basic",
+        "defaults.renew": "yes",
+        "updated": "2024-04-01",
+        "__dcs_source_locator": "line=2"
+      }
+    ]
+  },
+  {
+    "name": "members",
+    "locator": {
+      "path": "$.members[*]",
+      "parent": "document"
+    },
+    "columns": [
+      "_parent_row",
+      "id",
+      "name",
+      "country",
+      "plan",
+      "renew",
+      "joined",
+      "notes"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "id",
+      "name",
+      "country",
+      "plan",
+      "renew",
+      "joined",
+      "notes"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "id": "M-001",
+        "name": "Priya Nair",
+        "country": "India",
+        "plan": "gold",
+        "renew": "yes",
+        "joined": null,
+        "notes": null,
+        "__dcs_source_locator": "line=7,path=$.members[0]"
+      },
+      {
+        "_parent_row": "1",
+        "id": "M-002",
+        "name": "Arjun Mehta",
+        "country": "India",
+        "plan": "basic",
+        "renew": "no",
+        "joined": "2023-07-15",
+        "notes": "Prefers e-mail.\nPays annually.\n",
+        "__dcs_source_locator": "line=12,path=$.members[1]"
+      },
+      {
+        "_parent_row": "1",
+        "id": "M-003",
+        "name": null,
+        "country": "India",
+        "plan": "null",
+        "renew": null,
+        "joined": null,
+        "notes": null,
+        "__dcs_source_locator": "line=20,path=$.members[2]"
+      }
+    ]
+  },
+  {
+    "name": "members.phones",
+    "locator": {
+      "path": "$.members[*].phones[*]",
+      "parent": "members"
+    },
+    "columns": [
+      "_parent_row",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value": "+91 98450 12345",
+        "__dcs_source_locator": "line=11,path=$.members[0].phones[0]"
+      },
+      {
+        "_parent_row": "1",
+        "value": "+91 80 2345 6789",
+        "__dcs_source_locator": "line=11,path=$.members[0].phones[1]"
+      }
+    ]
+  }
+]

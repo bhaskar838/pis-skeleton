@@ -6,3 +6,6 @@
 # Parser test corpora: kept byte for byte (encodings, CRLF line ends, byte-order marks are what is tested)
 **/tests/corpus/** binary
 **/tests/corpus/**/*.json diff merge text eol=lf
+# Structured-data inputs are JSON themselves: byte for byte; only their snapshots (<file>.<ext>.json) are text
+**/tests/corpus/structured/*.json binary
+**/tests/corpus/structured/*.*.json diff merge text eol=lf

@@ -430,7 +430,10 @@ def test_detect_scores_text_files_by_extension(fmt: str, ext: str | None, score:
 def test_the_default_registry_routes_delimited_text() -> None:
     chosen = default_registry().choose(text_file(".csv"))
     assert chosen is not None and chosen.name == "delimited"
-    assert default_registry().choose(SniffResult("json", "application/json", ".csv")) is None
+    # The bytes decide, not the name: JSON called .csv goes to the structured parser, never to delimited.
+    json_named_csv = default_registry().choose(SniffResult("json", "application/json", ".csv"))
+    assert json_named_csv is not None and json_named_csv.name == "structured"
+    assert default_registry().choose(SniffResult("html", "text/html", ".csv")) is None
 
 
 def test_counts_reach_the_bronze_datasets(tmp_path: Path) -> None:

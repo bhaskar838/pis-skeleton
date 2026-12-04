@@ -1,0 +1,198 @@
+[
+  {
+    "name": "document",
+    "locator": {
+      "path": "$"
+    },
+    "columns": [
+      "meta.page",
+      "meta.per_page",
+      "meta.generated_at"
+    ],
+    "original_columns": [
+      "meta.page",
+      "meta.per_page",
+      "meta.generated_at"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "meta.page": "1",
+        "meta.per_page": "3",
+        "meta.generated_at": "2024-04-01T09:30:00+05:30",
+        "__dcs_source_locator": "path=$"
+      }
+    ]
+  },
+  {
+    "name": "data",
+    "locator": {
+      "path": "$.data[*]",
+      "parent": "document"
+    },
+    "columns": [
+      "_parent_row",
+      "id",
+      "date",
+      "total",
+      "currency",
+      "customer.name",
+      "customer.gstin",
+      "customer.address.city",
+      "customer.address.pin",
+      "paid",
+      "notes",
+      "customer"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "id",
+      "date",
+      "total",
+      "currency",
+      "customer.name",
+      "customer.gstin",
+      "customer.address.city",
+      "customer.address.pin",
+      "paid",
+      "notes",
+      "customer"
+    ],
+    "warnings": [
+      "2 empty lists or objects without values"
+    ],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "id": "ORD-1001",
+        "date": "01/04/2024",
+        "total": "1180.00",
+        "currency": "INR",
+        "customer.name": "Asha Verma",
+        "customer.gstin": "27AAPFU0939F1ZV",
+        "customer.address.city": "Pune",
+        "customer.address.pin": "411001",
+        "paid": "true",
+        "notes": null,
+        "customer": null,
+        "__dcs_source_locator": "path=$.data[0]"
+      },
+      {
+        "_parent_row": "1",
+        "id": "ORD-1002",
+        "date": "02/04/2024",
+        "total": "2.5E+3",
+        "currency": "INR",
+        "customer.name": "Ravi Kumar",
+        "customer.gstin": null,
+        "customer.address.city": "Chennai",
+        "customer.address.pin": "600001",
+        "paid": "false",
+        "notes": "Deliver after 6 pm, call first",
+        "customer": null,
+        "__dcs_source_locator": "path=$.data[1]"
+      },
+      {
+        "_parent_row": "1",
+        "id": "ORD-1003",
+        "date": "02/04/2024",
+        "total": "₹ 75.00",
+        "currency": null,
+        "customer.name": null,
+        "customer.gstin": null,
+        "customer.address.city": null,
+        "customer.address.pin": null,
+        "paid": null,
+        "notes": null,
+        "customer": "walk-in",
+        "__dcs_source_locator": "path=$.data[2]"
+      }
+    ]
+  },
+  {
+    "name": "data.tags",
+    "locator": {
+      "path": "$.data[*].tags[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value": "b2b",
+        "__dcs_source_locator": "path=$.data[0].tags[0]"
+      },
+      {
+        "_parent_row": "1",
+        "value": "priority",
+        "__dcs_source_locator": "path=$.data[0].tags[1]"
+      }
+    ]
+  },
+  {
+    "name": "data.lines",
+    "locator": {
+      "path": "$.data[*].lines[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "rate",
+      "tax.cgst",
+      "tax.sgst",
+      "discount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "rate",
+      "tax.cgst",
+      "tax.sgst",
+      "discount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "sku": "TEA-250",
+        "qty": "2",
+        "rate": "250.00",
+        "tax.cgst": "0.09",
+        "tax.sgst": "0.09",
+        "discount": null,
+        "__dcs_source_locator": "path=$.data[0].lines[0]"
+      },
+      {
+        "_parent_row": "1",
+        "sku": "MUG-01",
+        "qty": "1",
+        "rate": "500.00",
+        "tax.cgst": "0.09",
+        "tax.sgst": "0.09",
+        "discount": null,
+        "__dcs_source_locator": "path=$.data[0].lines[1]"
+      },
+      {
+        "_parent_row": "2",
+        "sku": "COF-500",
+        "qty": "5",
+        "rate": "500",
+        "tax.cgst": null,
+        "tax.sgst": null,
+        "discount": "10%",
+        "__dcs_source_locator": "path=$.data[1].lines[0]"
+      }
+    ]
+  }
+]

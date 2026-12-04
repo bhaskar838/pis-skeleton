@@ -1,0 +1,33 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "path": "$[*]"
+    },
+    "columns": [
+      "name",
+      "city",
+      "score"
+    ],
+    "original_columns": [
+      "name",
+      "city",
+      "score"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "Zoë",
+        "city": "Bengaluru",
+        "score": "91.5",
+        "__dcs_source_locator": "path=$[0]"
+      },
+      {
+        "name": "Ishaan",
+        "city": "Delhi",
+        "score": "78",
+        "__dcs_source_locator": "path=$[1]"
+      }
+    ]
+  }
+]

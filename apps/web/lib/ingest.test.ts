@@ -22,7 +22,7 @@ import {
 // Reason codes the backend can store on an upload (parse_worker.contracts and the tus hooks).
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
-  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE",
+  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML",
   "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
 ];
 
@@ -82,6 +82,7 @@ describe("formatting", () => {
     expect(typeLabel("geo")).toBe("geo");
     expect(parserLabel("delimited/1")).toBe("CSV / text");
     expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");
+    expect(parserLabel("structured/1")).toBe("JSON / XML / YAML");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -97,9 +98,20 @@ describe("formatting", () => {
     expect(rowLocation("sheet=Notes")).toBe("Sheet Notes");
     expect(rowLocation("page=4")).toBe("page 4");
     expect(rowLocation("free text")).toBe("free text");
+    expect(rowLocation("path=$.orders[0]")).toBe("Path $.orders[0]");
+    expect(rowLocation("line=4,path=$.items[2]")).toBe("Line 4, path $.items[2]");
+    expect(rowLocation("path=/orders/order[3]/line[1]")).toBe("Path /orders/order[3]/line[1]");
+    expect(rowLocation(`path="$['a,b'][0]"`)).toBe("Path $['a,b'][0]");
+    expect(rowLocation(`path="$['say \\"hi\\"']"`)).toBe(`Path $['say "hi"']`);
+    expect(rowLocation('sheet="Q1, Plan!A2:B2"')).toBe("Sheet Q1, Plan, cells A2:B2");
+    expect(rowLocation('path="unterminated')).toBe('path="unterminated');
+    expect(rowLocation("line=1;x")).toBe("Line 1;x");
+    expect(rowLocation("Line=1")).toBe("Line=1");
+    expect(rowLocation('path="a"x')).toBe('path="a"x');
     expect(rowLocation(null)).toBeUndefined();
     expect(tableLocation({ sheet: "Jan", range: "A3:K412" })).toBe("Sheet Jan, cells A3:K412");
     expect(tableLocation({ first_line: 2, nested: { a: 1 }, none: null })).toBe("first line 2");
+    expect(tableLocation({ path: "$.data[*].lines[*]", parent: "data" })).toBe("path $.data[*].lines[*], child table of data");
     expect(tableLocation({})).toBeUndefined();
     expect(tableLocation(null)).toBeUndefined();
   });

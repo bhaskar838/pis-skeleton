@@ -184,7 +184,7 @@ def test_registry_chooses_the_best_score_and_the_first_on_a_tie() -> None:
 
 def test_default_registry_lists_the_parsers_of_this_build() -> None:
     # Each format task (P1-T4a onwards) registers its parser here.
-    assert default_registry().names == ["delimited", "spreadsheet"]
+    assert default_registry().names == ["delimited", "spreadsheet", "structured"]
 
 
 # ------------------------------------------------------------------------------------------ bronze writer

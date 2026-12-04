@@ -1,0 +1,66 @@
+[
+  {
+    "name": "columns",
+    "locator": {
+      "path": "$.columns[*]"
+    },
+    "columns": [
+      "value"
+    ],
+    "original_columns": [
+      "value"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "value": "month",
+        "__dcs_source_locator": "path=$.columns[0]"
+      },
+      {
+        "value": "sales",
+        "__dcs_source_locator": "path=$.columns[1]"
+      },
+      {
+        "value": "returns",
+        "__dcs_source_locator": "path=$.columns[2]"
+      }
+    ]
+  },
+  {
+    "name": "data",
+    "locator": {
+      "path": "$.data[*]"
+    },
+    "columns": [
+      "1",
+      "2",
+      "3"
+    ],
+    "original_columns": [
+      "1",
+      "2",
+      "3"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "1": "Jan",
+        "2": "120",
+        "3": "4",
+        "__dcs_source_locator": "path=$.data[0]"
+      },
+      {
+        "1": "Feb",
+        "2": "98",
+        "3": null,
+        "__dcs_source_locator": "path=$.data[1]"
+      },
+      {
+        "1": "Mar",
+        "2": "143",
+        "3": "7",
+        "__dcs_source_locator": "path=$.data[2]"
+      }
+    ]
+  }
+]
