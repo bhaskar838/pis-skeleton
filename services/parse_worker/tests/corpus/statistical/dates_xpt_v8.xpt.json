@@ -1,0 +1,390 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "member": "DATES",
+      "label": "dataset label for the dates test dataset"
+    },
+    "columns": [
+      "dt",
+      "string_dt",
+      "timezone",
+      "dates",
+      "string_dates",
+      "times",
+      "string_times",
+      "seconds",
+      "missings"
+    ],
+    "original_columns": [
+      "dt",
+      "string_dt",
+      "timezone",
+      "dates",
+      "string_dates",
+      "times",
+      "string_times",
+      "seconds",
+      "missings"
+    ],
+    "source_types": [
+      "DATETIME",
+      "string",
+      "string",
+      "DATE",
+      "string",
+      "TIME",
+      "string",
+      "12.",
+      "double"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "dt": "1959-12-30T23:59:59",
+        "string_dt": "1959-12-30 23:59:59",
+        "timezone": "UTC",
+        "dates": "1959-12-30",
+        "string_dates": "1959-12-30",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "-86401",
+        "missings": "1",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "dt": "1959-12-31T00:00:00",
+        "string_dt": "1959-12-31 00:00:00",
+        "timezone": "UTC",
+        "dates": "1959-12-31",
+        "string_dates": "1959-12-31",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "-86400",
+        "missings": null,
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "dt": "1959-12-31T00:00:01",
+        "string_dt": "1959-12-31 00:00:01",
+        "timezone": "UTC",
+        "dates": "1959-12-31",
+        "string_dates": "1959-12-31",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "-86399",
+        "missings": "3",
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "dt": "1959-12-31T23:59:59",
+        "string_dt": "1959-12-31 23:59:59",
+        "timezone": "UTC",
+        "dates": "1959-12-31",
+        "string_dates": "1959-12-31",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "-1",
+        "missings": "4",
+        "__dcs_source_locator": "row=4"
+      },
+      {
+        "dt": "1960-01-01T00:00:00",
+        "string_dt": "1960-01-01 00:00:00",
+        "timezone": "UTC",
+        "dates": "1960-01-01",
+        "string_dates": "1960-01-01",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "0",
+        "missings": null,
+        "__dcs_source_locator": "row=5"
+      },
+      {
+        "dt": "1960-01-01T00:00:01",
+        "string_dt": "1960-01-01 00:00:01",
+        "timezone": "UTC",
+        "dates": "1960-01-01",
+        "string_dates": "1960-01-01",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "1",
+        "missings": "6",
+        "__dcs_source_locator": "row=6"
+      },
+      {
+        "dt": "1960-01-01T23:59:59",
+        "string_dt": "1960-01-01 23:59:59",
+        "timezone": "UTC",
+        "dates": "1960-01-01",
+        "string_dates": "1960-01-01",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "86399",
+        "missings": "7",
+        "__dcs_source_locator": "row=7"
+      },
+      {
+        "dt": "1960-01-02T00:00:00",
+        "string_dt": "1960-01-02 00:00:00",
+        "timezone": "UTC",
+        "dates": "1960-01-02",
+        "string_dates": "1960-01-02",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "86400",
+        "missings": null,
+        "__dcs_source_locator": "row=8"
+      },
+      {
+        "dt": "1960-01-02T00:00:01",
+        "string_dt": "1960-01-02 00:00:01",
+        "timezone": "UTC",
+        "dates": "1960-01-02",
+        "string_dates": "1960-01-02",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "86401",
+        "missings": "9",
+        "__dcs_source_locator": "row=9"
+      },
+      {
+        "dt": "1969-12-30T23:59:59",
+        "string_dt": "1969-12-30 23:59:59",
+        "timezone": "UTC",
+        "dates": "1969-12-30",
+        "string_dates": "1969-12-30",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "315532799",
+        "missings": "10",
+        "__dcs_source_locator": "row=10"
+      },
+      {
+        "dt": "1969-12-31T00:00:00",
+        "string_dt": "1969-12-31 00:00:00",
+        "timezone": "UTC",
+        "dates": "1969-12-31",
+        "string_dates": "1969-12-31",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "315532800",
+        "missings": null,
+        "__dcs_source_locator": "row=11"
+      },
+      {
+        "dt": "1969-12-31T00:00:01",
+        "string_dt": "1969-12-31 00:00:01",
+        "timezone": "UTC",
+        "dates": "1969-12-31",
+        "string_dates": "1969-12-31",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "315532801",
+        "missings": "12",
+        "__dcs_source_locator": "row=12"
+      },
+      {
+        "dt": "1969-12-31T23:59:59",
+        "string_dt": "1969-12-31 23:59:59",
+        "timezone": "UTC",
+        "dates": "1969-12-31",
+        "string_dates": "1969-12-31",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "315619199",
+        "missings": "13",
+        "__dcs_source_locator": "row=13"
+      },
+      {
+        "dt": "1970-01-01T00:00:00",
+        "string_dt": "1970-01-01 00:00:00",
+        "timezone": "UTC",
+        "dates": "1970-01-01",
+        "string_dates": "1970-01-01",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "315619200",
+        "missings": null,
+        "__dcs_source_locator": "row=14"
+      },
+      {
+        "dt": "1970-01-01T00:00:01",
+        "string_dt": "1970-01-01 00:00:01",
+        "timezone": "UTC",
+        "dates": "1970-01-01",
+        "string_dates": "1970-01-01",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "315619201",
+        "missings": "15",
+        "__dcs_source_locator": "row=15"
+      },
+      {
+        "dt": "1970-01-01T23:59:59",
+        "string_dt": "1970-01-01 23:59:59",
+        "timezone": "UTC",
+        "dates": "1970-01-01",
+        "string_dates": "1970-01-01",
+        "times": "23:59:59",
+        "string_times": "23:59:59",
+        "seconds": "315705599",
+        "missings": "16",
+        "__dcs_source_locator": "row=16"
+      },
+      {
+        "dt": "1970-01-02T00:00:00",
+        "string_dt": "1970-01-02 00:00:00",
+        "timezone": "UTC",
+        "dates": "1970-01-02",
+        "string_dates": "1970-01-02",
+        "times": "00:00:00",
+        "string_times": "00:00:00",
+        "seconds": "315705600",
+        "missings": null,
+        "__dcs_source_locator": "row=17"
+      },
+      {
+        "dt": "1970-01-02T00:00:01",
+        "string_dt": "1970-01-02 00:00:01",
+        "timezone": "UTC",
+        "dates": "1970-01-02",
+        "string_dates": "1970-01-02",
+        "times": "00:00:01",
+        "string_times": "00:00:01",
+        "seconds": "315705601",
+        "missings": "18",
+        "__dcs_source_locator": "row=18"
+      },
+      {
+        "dt": "2038-10-08T12:39:25",
+        "string_dt": "2038-10-08 12:39:25",
+        "timezone": "UTC",
+        "dates": "2038-10-08",
+        "string_dates": "2038-10-08",
+        "times": "12:39:25",
+        "string_times": "12:39:25",
+        "seconds": "2485773565",
+        "missings": "19",
+        "__dcs_source_locator": "row=19"
+      }
+    ]
+  },
+  {
+    "name": "variables",
+    "locator": {
+      "metadata": "variables"
+    },
+    "columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "original_columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "dt",
+        "label": "a very long label for testing accuracy of transformations",
+        "type": "double",
+        "format": "DATETIME",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=dt"
+      },
+      {
+        "name": "string_dt",
+        "label": "datetime (UTC) as character string",
+        "type": "string",
+        "format": null,
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=string_dt"
+      },
+      {
+        "name": "timezone",
+        "label": null,
+        "type": "string",
+        "format": null,
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=timezone"
+      },
+      {
+        "name": "dates",
+        "label": null,
+        "type": "double",
+        "format": "DATE",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=dates"
+      },
+      {
+        "name": "string_dates",
+        "label": null,
+        "type": "string",
+        "format": null,
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=string_dates"
+      },
+      {
+        "name": "times",
+        "label": null,
+        "type": "double",
+        "format": "TIME",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=times"
+      },
+      {
+        "name": "string_times",
+        "label": "time of day as character string",
+        "type": "string",
+        "format": null,
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=string_times"
+      },
+      {
+        "name": "seconds",
+        "label": "this variable counts the number of seconds since 1960-01-01T00:00:00",
+        "type": "double",
+        "format": "12.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=seconds"
+      },
+      {
+        "name": "missings",
+        "label": "a variable with some values missing",
+        "type": "double",
+        "format": null,
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=missings"
+      }
+    ]
+  }
+]

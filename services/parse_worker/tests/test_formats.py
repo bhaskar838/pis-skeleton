@@ -78,7 +78,9 @@ def test_a_generated_name_never_takes_a_later_header() -> None:
         (42, "42"),
         (-7, "-7"),
         (0.1, "0.1"),
-        (3.0, "3.0"),
+        (3.0, "3"),
+        (-0.0, "0"),
+        (2.0**53, "9007199254740992.0"),
         (1e20, "1e+20"),
         (float("nan"), "NaN"),
         (float("inf"), "Infinity"),
@@ -184,7 +186,14 @@ def test_registry_chooses_the_best_score_and_the_first_on_a_tie() -> None:
 
 def test_default_registry_lists_the_parsers_of_this_build() -> None:
     # Each format task (P1-T4a onwards) registers its parser here.
-    assert default_registry().names == ["delimited", "spreadsheet", "structured"]
+    assert default_registry().names == [
+        "delimited",
+        "spreadsheet",
+        "structured",
+        "columnar",
+        "statistical",
+        "sqlite",
+    ]
 
 
 # ------------------------------------------------------------------------------------------ bronze writer

@@ -1,0 +1,88 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "mychar"
+    ],
+    "original_columns": [
+      "mychar"
+    ],
+    "source_types": [
+      "A8"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "mychar": "Z",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "mychar": "a",
+        "__dcs_source_locator": "row=2"
+      }
+    ]
+  },
+  {
+    "name": "variables",
+    "locator": {
+      "metadata": "variables"
+    },
+    "columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "original_columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "mychar",
+        "label": null,
+        "type": "string",
+        "format": "A8",
+        "measure": "nominal",
+        "value_labels": "labels0",
+        "missing_values": "Z",
+        "__dcs_source_locator": "variable=mychar"
+      }
+    ]
+  },
+  {
+    "name": "value labels",
+    "locator": {
+      "metadata": "value labels"
+    },
+    "columns": [
+      "variable",
+      "value",
+      "label"
+    ],
+    "original_columns": [
+      "variable",
+      "value",
+      "label"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "variable": "mychar",
+        "value": "a",
+        "label": "labeled",
+        "__dcs_source_locator": "variable=mychar,value=a"
+      }
+    ]
+  }
+]

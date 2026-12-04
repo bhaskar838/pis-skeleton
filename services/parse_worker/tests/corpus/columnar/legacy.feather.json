@@ -1,0 +1,31 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "code",
+      "qty"
+    ],
+    "original_columns": [
+      "code",
+      "qty"
+    ],
+    "source_types": [
+      "string",
+      "int32"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "code": "A1",
+        "qty": "5",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "code": "B2",
+        "qty": null,
+        "__dcs_source_locator": "row=2"
+      }
+    ]
+  }
+]

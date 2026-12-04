@@ -57,8 +57,20 @@ class Registry:
 
 def default_registry() -> Registry:
     """Every parser of this build, specific ones first. Each format task (P1-T4a onwards) adds its parser here."""
+    from parse_worker.formats.columnar import ColumnarParser
     from parse_worker.formats.delimited import DelimitedParser
     from parse_worker.formats.spreadsheet import SpreadsheetParser
+    from parse_worker.formats.sqlite import SqliteParser
+    from parse_worker.formats.statistical import StatisticalParser
     from parse_worker.formats.structured import StructuredParser
 
-    return Registry([DelimitedParser(), SpreadsheetParser(), StructuredParser()])
+    return Registry(
+        [
+            DelimitedParser(),
+            SpreadsheetParser(),
+            StructuredParser(),
+            ColumnarParser(),
+            StatisticalParser(),
+            SqliteParser(),
+        ]
+    )

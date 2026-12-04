@@ -247,7 +247,7 @@ class Sink:
         for table in order:
             if not table.columns:
                 continue  # rows without a single value (``{"orders": [...]}`` at the top): nothing to show
-            names[table.index] = name = _unique(table.name, taken)
+            names[table.index] = name = unique_name(table.name, taken)
             linked = table.parent is not None and table.parent.index in names
             locator: dict[str, LocatorValue] = {"path": _cut(table.path)}
             if linked and table.parent is not None:
@@ -321,7 +321,7 @@ def _batches(
         yield pa.RecordBatch.from_arrays(arrays, schema=schema)
 
 
-def _unique(name: str, taken: set[str]) -> str:
+def unique_name(name: str, taken: set[str]) -> str:
     base = name[:MAX_NAME] or ROOT_TABLE
     candidate, n = base, 1
     while candidate.casefold() in taken:

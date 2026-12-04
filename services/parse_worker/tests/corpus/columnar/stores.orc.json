@@ -1,0 +1,116 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "store",
+      "sales",
+      "units",
+      "open"
+    ],
+    "original_columns": [
+      "store",
+      "sales",
+      "units",
+      "open"
+    ],
+    "source_types": [
+      "string",
+      "decimal128(10, 2)",
+      "int32",
+      "date32[day]"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "store": "S1",
+        "sales": "10.50",
+        "units": "3",
+        "open": "2020-01-01",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "store": "S2",
+        "sales": null,
+        "units": "0",
+        "open": null,
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "store": "S3",
+        "sales": "7.00",
+        "units": null,
+        "open": "2026-04-01",
+        "__dcs_source_locator": "row=3"
+      }
+    ]
+  },
+  {
+    "name": "staff",
+    "locator": {
+      "path": "$.staff[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "role"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "role"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "string"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "Ira",
+        "role": "lead",
+        "__dcs_source_locator": "row=1,path=$.staff[0]"
+      }
+    ]
+  },
+  {
+    "name": "hours",
+    "locator": {
+      "path": "$.hours[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "int64"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "key": "mon",
+        "value": "8",
+        "__dcs_source_locator": "row=1,path=$.hours[0]"
+      },
+      {
+        "_parent_row": "1",
+        "key": "sat",
+        "value": "4",
+        "__dcs_source_locator": "row=1,path=$.hours[1]"
+      }
+    ]
+  }
+]

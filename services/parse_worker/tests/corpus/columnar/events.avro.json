@@ -1,0 +1,157 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "id",
+      "at",
+      "local_at",
+      "day",
+      "amount",
+      "kind",
+      "note",
+      "previous",
+      "same_kind"
+    ],
+    "original_columns": [
+      "id",
+      "at",
+      "local_at",
+      "day",
+      "amount",
+      "kind",
+      "note",
+      "previous",
+      "same_kind"
+    ],
+    "source_types": [
+      "string",
+      "timestamp[ms, tz=UTC]",
+      "timestamp[us]",
+      "date32[day]",
+      "decimal128(10, 2)",
+      "string",
+      "string",
+      "string",
+      "string"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "id": "00000000-0000-0000-0000-00000000000a",
+        "at": "2026-04-01T09:00:00.000Z",
+        "local_at": null,
+        "day": "2026-04-01",
+        "amount": "0.00",
+        "kind": "CLICK",
+        "note": null,
+        "previous": null,
+        "same_kind": null,
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "id": "00000000-0000-0000-0000-00000000000b",
+        "at": "2026-04-01T09:05:30.500Z",
+        "local_at": "2026-04-01T14:35:30.500000",
+        "day": "2026-04-01",
+        "amount": "1499.99",
+        "kind": "BUY",
+        "note": "42",
+        "previous": "{\"id\":\"00000000-0000-0000-0000-00000000000a\",\"at\":\"2026-04-01T09:00:00+00:00\",\"local_at\":null,\"day\":\"2026-04-01\",\"amount\":\"0.00\",\"kind\":\"CLICK\",\"items\":[],\"context\":{\"page\":\"/home\",\"ref\":null},\"note\":null,\"previous\":null,\"same_kind\":null}",
+        "same_kind": "BUY",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "id": "00000000-0000-0000-0000-00000000000c",
+        "at": "2026-04-01T09:05:30.500Z",
+        "local_at": "2026-04-01T14:35:30.500000",
+        "day": "2026-04-01",
+        "amount": "-1499.99",
+        "kind": "REFUND",
+        "note": "late",
+        "previous": null,
+        "same_kind": "BUY",
+        "__dcs_source_locator": "row=3"
+      }
+    ]
+  },
+  {
+    "name": "items",
+    "locator": {
+      "path": "$.items[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "hash"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "hash"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "int32",
+      "fixed_size_binary[4]"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "2",
+        "sku": "TEA-1",
+        "qty": "2",
+        "hash": "base64:AQIDBA==",
+        "__dcs_source_locator": "row=2,path=$.items[0]"
+      },
+      {
+        "_parent_row": "2",
+        "sku": "MUG",
+        "qty": "1",
+        "hash": "base64:YWJjZA==",
+        "__dcs_source_locator": "row=2,path=$.items[1]"
+      }
+    ]
+  },
+  {
+    "name": "context",
+    "locator": {
+      "path": "$.context[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "string"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "key": "page",
+        "value": "/home",
+        "__dcs_source_locator": "row=1,path=$.context[0]"
+      },
+      {
+        "_parent_row": "1",
+        "key": "ref",
+        "value": null,
+        "__dcs_source_locator": "row=1,path=$.context[1]"
+      }
+    ]
+  }
+]

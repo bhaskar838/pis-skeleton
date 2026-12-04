@@ -1,0 +1,189 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "label": "Household survey 2026"
+    },
+    "columns": [
+      "resp_id",
+      "gender",
+      "age",
+      "income",
+      "city",
+      "interviewed"
+    ],
+    "original_columns": [
+      "resp_id",
+      "gender",
+      "age",
+      "income",
+      "city",
+      "interviewed"
+    ],
+    "source_types": [
+      "%10.0g",
+      "%10.0g",
+      "%10.0g",
+      "%10.0g",
+      "%-9s",
+      "%td"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "resp_id": "101",
+        "gender": "1",
+        "age": "34",
+        "income": "55000.5",
+        "city": "Pune",
+        "interviewed": "2026-03-01",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "resp_id": "102",
+        "gender": "2",
+        "age": "99",
+        "income": "98",
+        "city": "Kochi",
+        "interviewed": "2026-03-02",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "resp_id": "103",
+        "gender": "2",
+        "age": "51",
+        "income": null,
+        "city": null,
+        "interviewed": null,
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "resp_id": "104",
+        "gender": null,
+        "age": "28",
+        "income": "10000000",
+        "city": "Delhi",
+        "interviewed": "2026-03-04",
+        "__dcs_source_locator": "row=4"
+      }
+    ]
+  },
+  {
+    "name": "variables",
+    "locator": {
+      "metadata": "variables"
+    },
+    "columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "original_columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "resp_id",
+        "label": "Respondent ID",
+        "type": "double",
+        "format": "%10.0g",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=resp_id"
+      },
+      {
+        "name": "gender",
+        "label": "Gender of respondent",
+        "type": "double",
+        "format": "%10.0g",
+        "measure": null,
+        "value_labels": "gender0",
+        "missing_values": null,
+        "__dcs_source_locator": "variable=gender"
+      },
+      {
+        "name": "age",
+        "label": "Age in years",
+        "type": "double",
+        "format": "%10.0g",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=age"
+      },
+      {
+        "name": "income",
+        "label": "Monthly income (INR)",
+        "type": "double",
+        "format": "%10.0g",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=income"
+      },
+      {
+        "name": "city",
+        "label": "City",
+        "type": "string",
+        "format": "%-9s",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=city"
+      },
+      {
+        "name": "interviewed",
+        "label": "Interview date",
+        "type": "double",
+        "format": "%td",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=interviewed"
+      }
+    ]
+  },
+  {
+    "name": "value labels",
+    "locator": {
+      "metadata": "value labels"
+    },
+    "columns": [
+      "variable",
+      "value",
+      "label"
+    ],
+    "original_columns": [
+      "variable",
+      "value",
+      "label"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "variable": "gender",
+        "value": "1",
+        "label": "Male",
+        "__dcs_source_locator": "variable=gender,value=1"
+      },
+      {
+        "variable": "gender",
+        "value": "2",
+        "label": "Female",
+        "__dcs_source_locator": "variable=gender,value=2"
+      }
+    ]
+  }
+]

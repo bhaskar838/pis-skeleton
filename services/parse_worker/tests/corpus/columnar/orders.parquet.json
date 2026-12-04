@@ -1,0 +1,329 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "order_id",
+      "placed_at",
+      "ship_date",
+      "total",
+      "discount",
+      "paid",
+      "channel",
+      "customer.name",
+      "customer.address.city",
+      "customer.address.pin",
+      "location",
+      "receipt",
+      "prep_time"
+    ],
+    "original_columns": [
+      "order_id",
+      "placed_at",
+      "ship_date",
+      "total",
+      "discount",
+      "paid",
+      "channel",
+      "customer.name",
+      "customer.address.city",
+      "customer.address.pin",
+      "location",
+      "receipt",
+      "prep_time"
+    ],
+    "source_types": [
+      "int64",
+      "timestamp[ms, tz=Asia/Kolkata]",
+      "date32[day]",
+      "decimal128(12, 2)",
+      "double",
+      "bool",
+      "string",
+      "string",
+      "string",
+      "string",
+      "fixed_size_list<element: double>[2]",
+      "binary",
+      "duration[s]"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "order_id": "1001",
+        "placed_at": "2026-04-01T15:00:15.250+05:30",
+        "ship_date": "2026-04-03",
+        "total": "1180.00",
+        "discount": "0.1",
+        "paid": "true",
+        "channel": "web",
+        "customer.name": "Asha Rao",
+        "customer.address.city": "Pune",
+        "customer.address.pin": "411001",
+        "location": "[18.52,73.86]",
+        "receipt": "base64:JVBERg==",
+        "prep_time": "PT1M30S",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "order_id": "1002",
+        "placed_at": "2026-04-02T23:30:00.000+05:30",
+        "ship_date": null,
+        "total": "99.50",
+        "discount": "0",
+        "paid": "false",
+        "channel": "store",
+        "customer.name": "Ben",
+        "customer.address.city": null,
+        "customer.address.pin": null,
+        "location": null,
+        "receipt": null,
+        "prep_time": "PT1H",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "order_id": "1003",
+        "placed_at": null,
+        "ship_date": "2026-04-05",
+        "total": null,
+        "discount": "NaN",
+        "paid": null,
+        "channel": "web",
+        "customer.name": null,
+        "customer.address.city": null,
+        "customer.address.pin": null,
+        "location": "[9.93,76.27]",
+        "receipt": "base64:",
+        "prep_time": null,
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "order_id": "1004",
+        "placed_at": "2026-04-04T05:29:59.000+05:30",
+        "ship_date": "2026-04-06",
+        "total": "-10.00",
+        "discount": "1",
+        "paid": "true",
+        "channel": null,
+        "customer.name": "Chitra",
+        "customer.address.city": "Kochi",
+        "customer.address.pin": null,
+        "location": "[0.0,-0.0]",
+        "receipt": "base64:AP8=",
+        "prep_time": "PT1H30M",
+        "__dcs_source_locator": "row=4"
+      },
+      {
+        "order_id": "1005",
+        "placed_at": "2026-04-04T05:30:00.000+05:30",
+        "ship_date": null,
+        "total": "0.01",
+        "discount": "Infinity",
+        "paid": "true",
+        "channel": "app",
+        "customer.name": " Dev ",
+        "customer.address.city": "",
+        "customer.address.pin": "0",
+        "location": null,
+        "receipt": null,
+        "prep_time": "PT1S",
+        "__dcs_source_locator": "row=5"
+      }
+    ]
+  },
+  {
+    "name": "lines",
+    "locator": {
+      "path": "$.lines[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "price"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "sku",
+      "qty",
+      "price"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "int32",
+      "decimal128(9, 2)"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "sku": "TEA-1",
+        "qty": "2",
+        "price": "500.00",
+        "__dcs_source_locator": "row=1,path=$.lines[0]"
+      },
+      {
+        "_parent_row": "1",
+        "sku": "MUG",
+        "qty": "1",
+        "price": "180.00",
+        "__dcs_source_locator": "row=1,path=$.lines[1]"
+      },
+      {
+        "_parent_row": "2",
+        "sku": "BAG",
+        "qty": "1",
+        "price": "99.50",
+        "__dcs_source_locator": "row=2,path=$.lines[0]"
+      },
+      {
+        "_parent_row": "5",
+        "sku": "GIFT",
+        "qty": null,
+        "price": null,
+        "__dcs_source_locator": "row=5,path=$.lines[0]"
+      }
+    ]
+  },
+  {
+    "name": "lines.taxes",
+    "locator": {
+      "path": "$.lines[*].taxes[*]",
+      "parent": "lines"
+    },
+    "columns": [
+      "_parent_row",
+      "code",
+      "rate"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "code",
+      "rate"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "float"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "code": "CGST",
+        "rate": "0.09",
+        "__dcs_source_locator": "row=1,path=$.lines[0].taxes[0]"
+      },
+      {
+        "_parent_row": "1",
+        "code": "SGST",
+        "rate": "0.09",
+        "__dcs_source_locator": "row=1,path=$.lines[0].taxes[1]"
+      },
+      {
+        "_parent_row": "4",
+        "code": "IGST",
+        "rate": "0.18",
+        "__dcs_source_locator": "row=5,path=$.lines[0].taxes[0]"
+      }
+    ]
+  },
+  {
+    "name": "tags",
+    "locator": {
+      "path": "$.tags[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value"
+    ],
+    "source_types": [
+      null,
+      "string"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value": "gift",
+        "__dcs_source_locator": "row=1,path=$.tags[0]"
+      },
+      {
+        "_parent_row": "1",
+        "value": "repeat",
+        "__dcs_source_locator": "row=1,path=$.tags[1]"
+      },
+      {
+        "_parent_row": "4",
+        "value": "b2b",
+        "__dcs_source_locator": "row=4,path=$.tags[0]"
+      },
+      {
+        "_parent_row": "5",
+        "value": null,
+        "__dcs_source_locator": "row=5,path=$.tags[0]"
+      },
+      {
+        "_parent_row": "5",
+        "value": "x",
+        "__dcs_source_locator": "row=5,path=$.tags[1]"
+      }
+    ]
+  },
+  {
+    "name": "attributes",
+    "locator": {
+      "path": "$.attributes[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "key",
+      "value"
+    ],
+    "source_types": [
+      null,
+      "string",
+      "string"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "key": "source",
+        "value": "ad",
+        "__dcs_source_locator": "row=1,path=$.attributes[0]"
+      },
+      {
+        "_parent_row": "1",
+        "key": "coupon",
+        "value": "NEW10",
+        "__dcs_source_locator": "row=1,path=$.attributes[1]"
+      },
+      {
+        "_parent_row": "4",
+        "key": "source",
+        "value": "email",
+        "__dcs_source_locator": "row=4,path=$.attributes[0]"
+      },
+      {
+        "_parent_row": "5",
+        "key": "note",
+        "value": null,
+        "__dcs_source_locator": "row=5,path=$.attributes[0]"
+      }
+    ]
+  }
+]

@@ -1,0 +1,146 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "id",
+      "name",
+      "view",
+      "at",
+      "logged",
+      "big",
+      "half",
+      "empty",
+      "interval"
+    ],
+    "original_columns": [
+      "id",
+      "name",
+      "view",
+      "at",
+      "logged",
+      "big",
+      "half",
+      "empty",
+      "interval"
+    ],
+    "source_types": [
+      "arrow.uuid",
+      "large_string",
+      "string_view",
+      "time64[us]",
+      "timestamp[us]",
+      "decimal128(5, -3)",
+      "halffloat",
+      "null",
+      "month_day_nano_interval"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "name": "Ann",
+        "view": "s",
+        "at": "09:05:00.123456",
+        "logged": "2026-01-02T03:04:05.000000",
+        "big": "1000",
+        "half": "1.5",
+        "empty": null,
+        "interval": "P1M2DT3S",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "id": "00000000-0000-0000-0000-000000abcdef",
+        "name": "Bé",
+        "view": null,
+        "at": null,
+        "logged": null,
+        "big": null,
+        "half": null,
+        "empty": null,
+        "interval": null,
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "id": null,
+        "name": null,
+        "view": "t",
+        "at": "23:59:00.000000",
+        "logged": "1999-12-31T23:59:59.999999",
+        "big": "-5000",
+        "half": "0.099975586",
+        "empty": null,
+        "interval": "P0M0D",
+        "__dcs_source_locator": "row=3"
+      }
+    ]
+  },
+  {
+    "name": "matrix",
+    "locator": {
+      "path": "$.matrix[*]",
+      "parent": "data"
+    },
+    "columns": [
+      "_parent_row"
+    ],
+    "original_columns": [
+      "_parent_row"
+    ],
+    "source_types": [
+      null
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "__dcs_source_locator": "row=1,path=$.matrix[0]"
+      },
+      {
+        "_parent_row": "1",
+        "__dcs_source_locator": "row=1,path=$.matrix[1]"
+      },
+      {
+        "_parent_row": "3",
+        "__dcs_source_locator": "row=3,path=$.matrix[0]"
+      }
+    ]
+  },
+  {
+    "name": "matrix.value",
+    "locator": {
+      "path": "$.matrix[*][*]",
+      "parent": "matrix"
+    },
+    "columns": [
+      "_parent_row",
+      "value"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value"
+    ],
+    "source_types": [
+      null,
+      "int16"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value": "1",
+        "__dcs_source_locator": "row=1,path=$.matrix[0][0]"
+      },
+      {
+        "_parent_row": "1",
+        "value": "2",
+        "__dcs_source_locator": "row=1,path=$.matrix[0][1]"
+      },
+      {
+        "_parent_row": "2",
+        "value": "3",
+        "__dcs_source_locator": "row=1,path=$.matrix[1][0]"
+      }
+    ]
+  }
+]

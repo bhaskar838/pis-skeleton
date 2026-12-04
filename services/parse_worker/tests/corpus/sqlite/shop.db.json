@@ -1,0 +1,342 @@
+[
+  {
+    "name": "customers",
+    "locator": {
+      "table": "customers"
+    },
+    "columns": [
+      "id",
+      "name",
+      "city",
+      "credit",
+      "photo"
+    ],
+    "original_columns": [
+      "id",
+      "name",
+      "city",
+      "credit",
+      "photo"
+    ],
+    "source_types": [
+      "INTEGER",
+      "TEXT",
+      "TEXT",
+      "REAL",
+      "BLOB"
+    ],
+    "warnings": [
+      "1 text values are not UTF-8; their bad bytes were replaced"
+    ],
+    "rows": [
+      {
+        "id": "1",
+        "name": "Asha",
+        "city": "Pune",
+        "credit": "1500",
+        "photo": null,
+        "__dcs_source_locator": "rowid=1"
+      },
+      {
+        "id": "2",
+        "name": "Ben",
+        "city": "",
+        "credit": "0.25",
+        "photo": "base64:iVBORw==",
+        "__dcs_source_locator": "rowid=2"
+      },
+      {
+        "id": "3",
+        "name": "Chitra",
+        "city": null,
+        "credit": null,
+        "photo": "base64:",
+        "__dcs_source_locator": "rowid=3"
+      },
+      {
+        "id": "4",
+        "name": "Dev",
+        "city": "Pun�e",
+        "credit": null,
+        "photo": null,
+        "__dcs_source_locator": "rowid=4"
+      }
+    ]
+  },
+  {
+    "name": "orders",
+    "locator": {
+      "table": "orders"
+    },
+    "columns": [
+      "id",
+      "customer_id",
+      "placed",
+      "total",
+      "total_with_tax",
+      "label"
+    ],
+    "original_columns": [
+      "id",
+      "customer_id",
+      "placed",
+      "total",
+      "total_with_tax",
+      "label"
+    ],
+    "source_types": [
+      "INTEGER",
+      "INTEGER",
+      "TEXT",
+      "NUMERIC",
+      null,
+      null
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "id": "10",
+        "customer_id": "1",
+        "placed": "2026-04-01 09:30",
+        "total": "1180",
+        "total_with_tax": "1392.4",
+        "label": "#10",
+        "__dcs_source_locator": "rowid=10"
+      },
+      {
+        "id": "11",
+        "customer_id": "2",
+        "placed": "2026-04-02",
+        "total": "99.5",
+        "total_with_tax": "117.41",
+        "label": "#11",
+        "__dcs_source_locator": "rowid=11"
+      },
+      {
+        "id": "12",
+        "customer_id": null,
+        "placed": null,
+        "total": null,
+        "total_with_tax": null,
+        "label": "#12",
+        "__dcs_source_locator": "rowid=12"
+      },
+      {
+        "id": "20",
+        "customer_id": "1",
+        "placed": "2026-04-03",
+        "total": "n/a",
+        "total_with_tax": "0",
+        "label": "#20",
+        "__dcs_source_locator": "rowid=20"
+      }
+    ]
+  },
+  {
+    "name": "settings",
+    "locator": {
+      "table": "settings"
+    },
+    "columns": [
+      "key",
+      "value"
+    ],
+    "original_columns": [
+      "key",
+      "value"
+    ],
+    "source_types": [
+      "TEXT",
+      null
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "key": "currency",
+        "value": "INR",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "key": "max",
+        "value": "9007199254740993",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "key": "tax",
+        "value": "0.18",
+        "__dcs_source_locator": "row=3"
+      }
+    ]
+  },
+  {
+    "name": "odd \"table\"",
+    "locator": {
+      "table": "odd \"table\""
+    },
+    "columns": [
+      "rowid",
+      "a,b"
+    ],
+    "original_columns": [
+      "rowid",
+      "a,b"
+    ],
+    "source_types": [
+      "TEXT",
+      "INTEGER"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "rowid": "r1",
+        "a,b": "7",
+        "__dcs_source_locator": "rowid=1"
+      }
+    ]
+  },
+  {
+    "name": "notes",
+    "locator": {
+      "table": "notes"
+    },
+    "columns": [
+      "body"
+    ],
+    "original_columns": [
+      "body"
+    ],
+    "source_types": [
+      null
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "body": "first delivery late",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "body": "loyal customer",
+        "__dcs_source_locator": "row=2"
+      }
+    ]
+  },
+  {
+    "name": "sqlite_schema",
+    "locator": {
+      "table": "sqlite_schema"
+    },
+    "columns": [
+      "type",
+      "name",
+      "tbl_name",
+      "sql"
+    ],
+    "original_columns": [
+      "type",
+      "name",
+      "tbl_name",
+      "sql"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "type": "table",
+        "name": "customers",
+        "tbl_name": "customers",
+        "sql": "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, city TEXT, credit REAL, photo BLOB)",
+        "__dcs_source_locator": "object=customers"
+      },
+      {
+        "type": "table",
+        "name": "sqlite_sequence",
+        "tbl_name": "sqlite_sequence",
+        "sql": "CREATE TABLE sqlite_sequence(name,seq)",
+        "__dcs_source_locator": "object=sqlite_sequence"
+      },
+      {
+        "type": "table",
+        "name": "orders",
+        "tbl_name": "orders",
+        "sql": "CREATE TABLE orders (\n        id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), placed TEXT, total NUMERIC,\n        total_with_tax AS (round(total * 1.18, 2)) VIRTUAL, label AS ('#' || id) STORED\n    )",
+        "__dcs_source_locator": "object=orders"
+      },
+      {
+        "type": "table",
+        "name": "settings",
+        "tbl_name": "settings",
+        "sql": "CREATE TABLE settings (key TEXT PRIMARY KEY, value) WITHOUT ROWID",
+        "__dcs_source_locator": "object=settings"
+      },
+      {
+        "type": "table",
+        "name": "notes_data",
+        "tbl_name": "notes_data",
+        "sql": "CREATE TABLE 'notes_data'(id INTEGER PRIMARY KEY, block BLOB)",
+        "__dcs_source_locator": "object=notes_data"
+      },
+      {
+        "type": "table",
+        "name": "notes_idx",
+        "tbl_name": "notes_idx",
+        "sql": "CREATE TABLE 'notes_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID",
+        "__dcs_source_locator": "object=notes_idx"
+      },
+      {
+        "type": "table",
+        "name": "notes_content",
+        "tbl_name": "notes_content",
+        "sql": "CREATE TABLE 'notes_content'(id INTEGER PRIMARY KEY, c0)",
+        "__dcs_source_locator": "object=notes_content"
+      },
+      {
+        "type": "table",
+        "name": "notes_docsize",
+        "tbl_name": "notes_docsize",
+        "sql": "CREATE TABLE 'notes_docsize'(id INTEGER PRIMARY KEY, sz BLOB)",
+        "__dcs_source_locator": "object=notes_docsize"
+      },
+      {
+        "type": "table",
+        "name": "notes_config",
+        "tbl_name": "notes_config",
+        "sql": "CREATE TABLE 'notes_config'(k PRIMARY KEY, v) WITHOUT ROWID",
+        "__dcs_source_locator": "object=notes_config"
+      },
+      {
+        "type": "table",
+        "name": "odd \"table\"",
+        "tbl_name": "odd \"table\"",
+        "sql": "CREATE TABLE \"odd \"\"table\"\"\" (rowid TEXT, \"a,b\" INTEGER)",
+        "__dcs_source_locator": "object=\"odd \\\"table\\\"\""
+      },
+      {
+        "type": "index",
+        "name": "orders_by_customer",
+        "tbl_name": "orders",
+        "sql": "CREATE INDEX orders_by_customer ON orders(customer_id)",
+        "__dcs_source_locator": "object=orders_by_customer"
+      },
+      {
+        "type": "view",
+        "name": "big_orders",
+        "tbl_name": "big_orders",
+        "sql": "CREATE VIEW big_orders AS SELECT * FROM orders WHERE total > 100",
+        "__dcs_source_locator": "object=big_orders"
+      },
+      {
+        "type": "trigger",
+        "name": "orders_audit",
+        "tbl_name": "orders",
+        "sql": "CREATE TRIGGER orders_audit AFTER INSERT ON orders BEGIN SELECT 1; END",
+        "__dcs_source_locator": "object=orders_audit"
+      },
+      {
+        "type": "table",
+        "name": "notes",
+        "tbl_name": "notes",
+        "sql": "CREATE VIRTUAL TABLE notes USING fts5(body)",
+        "__dcs_source_locator": "object=notes"
+      }
+    ]
+  }
+]

@@ -202,9 +202,21 @@ function sheetCells(where: string): string {
   return bang < 0 ? `Sheet ${where}` : `Sheet ${where.slice(0, bang)}, cells ${where.slice(bang + 1)}`;
 }
 
+// Locator keys shown as words (`rowid=7` → "Row ID 7"); others are shown as they are.
+const LOCATOR_WORDS: Record<string, string> = {
+  line: "line",
+  path: "path",
+  row: "row",
+  rowid: "row ID",
+  variable: "variable",
+  value: "value",
+  object: "object",
+};
+
 /**
  * Where a row came from: `line=17` → "Line 17", `sheet=Sales!A2:K2` → "Sheet Sales, cells A2:K2",
- * `line=4,path=$.items[2]` → "Line 4, path $.items[2]", `path=/orders/order[3]` → "Path /orders/order[3]".
+ * `line=4,path=$.items[2]` → "Line 4, path $.items[2]", `row=3,path=$.lines[0]` → "Row 3, path $.lines[0]",
+ * `rowid=7` → "Row ID 7", `variable=sex,value=1` → "Variable sex, value 1".
  */
 export function rowLocation(locator: string | null | undefined): string | undefined {
   if (!locator) return undefined;
@@ -212,10 +224,9 @@ export function rowLocation(locator: string | null | undefined): string | undefi
   if (!parts) return locator;
   return parts
     .map(([kind, where], n) => {
-      if (kind === "line") return `${n === 0 ? "Line" : "line"} ${where}`;
-      if (kind === "path") return `${n === 0 ? "Path" : "path"} ${where}`;
       if (kind === "sheet") return sheetCells(where);
-      return `${kind} ${where}`;
+      const word = LOCATOR_WORDS[kind] ?? kind;
+      return `${n === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word} ${where}`;
     })
     .join(", ");
 }
@@ -246,6 +257,9 @@ const PARSERS: Record<string, string> = {
   delimited: "CSV / text",
   spreadsheet: "Spreadsheet",
   structured: "JSON / XML / YAML",
+  columnar: "Parquet / Avro / ORC / Arrow",
+  statistical: "SPSS / Stata / SAS",
+  sqlite: "SQLite",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

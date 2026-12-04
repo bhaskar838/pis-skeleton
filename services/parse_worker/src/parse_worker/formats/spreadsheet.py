@@ -49,12 +49,14 @@ from parse_worker.contracts import CORRUPT_FILE, ENCRYPTED_FILE, SHEET_TOO_LARGE
 from parse_worker.formats import ooxml
 from parse_worker.formats.base import (
     BATCH_ROWS,
+    EXACT_INT,
     ExtractedTable,
     LocatorValue,
     ParseError,
     ParseSource,
     TableMeta,
     as_text,
+    duration_text,
     record_batches,
     row_locator,
 )
@@ -81,7 +83,6 @@ MAX_HEADER_ROWS = 3
 # plus its text), so 20 million fits the sandbox's 1.5 GB job limit; bigger sheets end there or here.
 MAX_CELLS = 20_000_000
 CELLS_PER_BATCH = 2_000_000
-EXACT_INT = 2**53  # floats below this are exact integers when whole
 
 Value = Any  # what calamine returns: str | float | int | bool | date | datetime | time | timedelta
 Row = tuple[Sequence[str | None], str]
@@ -89,19 +90,6 @@ LooseSink = Callable[[str, int, int, str, str], None]  # sheet, row, column (0-b
 
 
 # ----------------------------------------------------------------------------------------------------- values
-def duration_text(value: dt.timedelta) -> str:
-    """ISO 8601 duration: ``PT36H``, ``PT1H30M``, ``PT0.5S``, ``-PT2H``."""
-    micro = value // dt.timedelta(microseconds=1)
-    sign = "-" if micro < 0 else ""
-    hours, rest = divmod(abs(micro), 3_600_000_000)
-    minutes, rest = divmod(rest, 60_000_000)
-    seconds, micro = divmod(rest, 1_000_000)
-    out = f"{sign}PT" + (f"{hours}H" if hours else "") + (f"{minutes}M" if minutes else "")
-    if seconds or micro or not (hours or minutes):
-        out += f"{seconds}.{micro:06d}".rstrip("0").rstrip(".") + "S"
-    return out
-
-
 def is_blank(value: Value) -> bool:
     """An empty cell (calamine gives ``""``) or one holding only whitespace."""
     return value is None or (isinstance(value, str) and not value.strip())

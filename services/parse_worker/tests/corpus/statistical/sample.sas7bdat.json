@@ -1,0 +1,185 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "member": "SAMPLE"
+    },
+    "columns": [
+      "mychar",
+      "mynum",
+      "mydate",
+      "dtime",
+      "mylabl",
+      "myord",
+      "mytime"
+    ],
+    "original_columns": [
+      "mychar",
+      "mynum",
+      "mydate",
+      "dtime",
+      "mylabl",
+      "myord",
+      "mytime"
+    ],
+    "source_types": [
+      "$1.",
+      "BEST12.",
+      "YYMMDD10.",
+      "DATETIME.",
+      "BEST12.",
+      "BEST12.",
+      "TIME20.3"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "mychar": "a",
+        "mynum": "1.1",
+        "mydate": "2018-05-06",
+        "dtime": "2018-05-06T10:10:10",
+        "mylabl": "1",
+        "myord": "1",
+        "mytime": "10:10:10",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "mychar": "b",
+        "mynum": "1.2",
+        "mydate": "1880-05-06",
+        "dtime": "1880-05-06T10:10:10",
+        "mylabl": "2",
+        "myord": "2",
+        "mytime": "23:10:10",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "mychar": "c",
+        "mynum": "-1000.3",
+        "mydate": "1960-01-01",
+        "dtime": "1960-01-01T00:00:00",
+        "mylabl": "1",
+        "myord": "3",
+        "mytime": "00:00:00",
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "mychar": "d",
+        "mynum": "-1.4",
+        "mydate": "1583-01-01",
+        "dtime": "1583-01-01T00:00:00",
+        "mylabl": "2",
+        "myord": "1",
+        "mytime": "16:10:10",
+        "__dcs_source_locator": "row=4"
+      },
+      {
+        "mychar": "e",
+        "mynum": "1000.3",
+        "mydate": null,
+        "dtime": null,
+        "mylabl": "1",
+        "myord": "1",
+        "mytime": null,
+        "__dcs_source_locator": "row=5"
+      }
+    ]
+  },
+  {
+    "name": "variables",
+    "locator": {
+      "metadata": "variables"
+    },
+    "columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "original_columns": [
+      "name",
+      "label",
+      "type",
+      "format",
+      "measure",
+      "value_labels",
+      "missing_values"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "mychar",
+        "label": null,
+        "type": "string",
+        "format": "$1.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=mychar"
+      },
+      {
+        "name": "mynum",
+        "label": null,
+        "type": "double",
+        "format": "BEST12.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=mynum"
+      },
+      {
+        "name": "mydate",
+        "label": null,
+        "type": "double",
+        "format": "YYMMDD10.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=mydate"
+      },
+      {
+        "name": "dtime",
+        "label": null,
+        "type": "double",
+        "format": "DATETIME.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=dtime"
+      },
+      {
+        "name": "mylabl",
+        "label": null,
+        "type": "double",
+        "format": "BEST12.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=mylabl"
+      },
+      {
+        "name": "myord",
+        "label": null,
+        "type": "double",
+        "format": "BEST12.",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=myord"
+      },
+      {
+        "name": "mytime",
+        "label": null,
+        "type": "double",
+        "format": "TIME20.3",
+        "measure": null,
+        "value_labels": null,
+        "missing_values": null,
+        "__dcs_source_locator": "variable=mytime"
+      }
+    ]
+  }
+]

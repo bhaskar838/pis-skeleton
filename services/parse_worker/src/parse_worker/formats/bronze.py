@@ -9,8 +9,9 @@ parts afterwards (``parse_worker.bronze_store``). Layout under ``out_dir``::
 
 Every part has the table's value columns as text (as received), then ``__dcs_row_number`` (1..N over the whole
 table, dense, the preview cursor of plan D9) and ``__dcs_source_locator``. A table without rows still gets one part,
-so the dataset and its columns exist. Parquet metadata carries the parser, the table name, its locator and the
-header cells as found. If parsing fails half-way the exception propagates and ``out_dir`` must be discarded.
+so the dataset and its columns exist. Parquet metadata carries the parser, the table name, its locator, the
+header cells as found and, for typed files, the column types the file declared (``dcs.source_types``). If parsing
+fails half-way the exception propagates and ``out_dir`` must be discarded.
 """
 
 from __future__ import annotations
@@ -90,6 +91,8 @@ def bronze_schema(meta: TableMeta, parser: str) -> pa.Schema:
         "dcs.source_locator": json.dumps(dict(meta.locator), ensure_ascii=False),
         "dcs.original_columns": json.dumps(meta.original_columns, ensure_ascii=False),
     }
+    if meta.source_types:
+        metadata["dcs.source_types"] = json.dumps(meta.source_types, ensure_ascii=False)
     return pa.schema(fields, metadata=metadata)
 
 
@@ -180,6 +183,8 @@ def write_bronze(
         folded = {c.casefold() for c in meta.columns}
         if len(meta.columns) != len(meta.original_columns) or len(folded) != len(meta.columns):
             raise ValueError(f"table {meta.name!r}: columns must be unique and match the header cells")
+        if meta.source_types and len(meta.source_types) != len(meta.columns):
+            raise ValueError(f"table {meta.name!r}: source types must match the columns")
         name = dataset_dir(index, meta.name)
         directory = out_dir / name
         directory.mkdir()

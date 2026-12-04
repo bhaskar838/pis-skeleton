@@ -83,6 +83,9 @@ describe("formatting", () => {
     expect(parserLabel("delimited/1")).toBe("CSV / text");
     expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");
     expect(parserLabel("structured/1")).toBe("JSON / XML / YAML");
+    expect(parserLabel("columnar/1")).toBe("Parquet / Avro / ORC / Arrow");
+    expect(parserLabel("statistical/1")).toBe("SPSS / Stata / SAS");
+    expect(parserLabel("sqlite/1")).toBe("SQLite");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -96,7 +99,11 @@ describe("formatting", () => {
     expect(rowLocation("sheet=Sales!A2:K2")).toBe("Sheet Sales, cells A2:K2");
     expect(rowLocation("sheet=Q1!Plan!B3:C3")).toBe("Sheet Q1!Plan, cells B3:C3");
     expect(rowLocation("sheet=Notes")).toBe("Sheet Notes");
-    expect(rowLocation("page=4")).toBe("page 4");
+    expect(rowLocation("page=4")).toBe("Page 4");
+    expect(rowLocation("row=3,path=$.lines[0]")).toBe("Row 3, path $.lines[0]");
+    expect(rowLocation("rowid=7")).toBe("Row ID 7");
+    expect(rowLocation("variable=sex,value=1")).toBe("Variable sex, value 1");
+    expect(rowLocation("object=orders")).toBe("Object orders");
     expect(rowLocation("free text")).toBe("free text");
     expect(rowLocation("path=$.orders[0]")).toBe("Path $.orders[0]");
     expect(rowLocation("line=4,path=$.items[2]")).toBe("Line 4, path $.items[2]");
@@ -111,6 +118,7 @@ describe("formatting", () => {
     expect(rowLocation(null)).toBeUndefined();
     expect(tableLocation({ sheet: "Jan", range: "A3:K412" })).toBe("Sheet Jan, cells A3:K412");
     expect(tableLocation({ first_line: 2, nested: { a: 1 }, none: null })).toBe("first line 2");
+    expect(tableLocation({ table: "customers" })).toBe("table customers");
     expect(tableLocation({ path: "$.data[*].lines[*]", parent: "data" })).toBe("path $.data[*].lines[*], child table of data");
     expect(tableLocation({})).toBeUndefined();
     expect(tableLocation(null)).toBeUndefined();

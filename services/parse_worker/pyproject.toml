@@ -18,6 +18,9 @@ dependencies = [
   "defusedxml>=0.7",  # XML of received files: no DTDs, no entities (PSF); openpyxl uses it too
   "ijson>=3.3",  # streaming JSON with the yajl2 C backend (BSD-3-Clause)
   "pyyaml>=6.0",  # YAML event stream, safe loader only (MIT)
+  "fastavro[codecs]>=1.9",  # Avro container files with snappy / zstd / lz4 blocks (MIT)
+  "pyreadstat>=1.3",  # SPSS, Stata and SAS files via ReadStat, value labels kept (Apache-2.0; numpy, no pandas)
+  "numpy>=1.26",  # child-row numbering for nested columnar files (BSD-3-Clause); pyarrow and pyreadstat need it too
 ]
 
 [project.scripts]

@@ -471,19 +471,21 @@ class FakeParser:
 
 
 def snapshot(tables: Iterable[ExtractedTable]) -> list[dict[str, Any]]:
-    """Every table with its rows; warnings are read after the rows, as the Bronze writer does."""
+    """Every table with its rows; warnings are read after the rows, as the Bronze writer does. Declared column
+    types appear only for typed formats (``source_types``)."""
     out: list[dict[str, Any]] = []
     for table in tables:
         rows = [row for batch in table.batches for row in batch.to_pylist()]
         meta = table.meta
-        out.append(
-            {
-                "name": meta.name,
-                "locator": dict(meta.locator),
-                "columns": list(meta.columns),
-                "original_columns": list(meta.original_columns),
-                "warnings": list(meta.warnings),
-                "rows": rows,
-            }
-        )
+        entry: dict[str, Any] = {
+            "name": meta.name,
+            "locator": dict(meta.locator),
+            "columns": list(meta.columns),
+            "original_columns": list(meta.original_columns),
+        }
+        if meta.source_types:
+            entry["source_types"] = list(meta.source_types)
+        entry["warnings"] = list(meta.warnings)
+        entry["rows"] = rows
+        out.append(entry)
     return out

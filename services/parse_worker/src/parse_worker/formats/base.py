@@ -33,6 +33,7 @@ SOURCE_LOCATOR = "__dcs_source_locator"
 RESERVED_PREFIX = "__dcs_"
 BATCH_ROWS = 65_536
 MAX_COLUMN_CHARS = 128
+EXACT_INT = 2**53  # floats below this are exact integers when whole
 
 LocatorValue = str | int
 
@@ -60,13 +61,17 @@ class TableMeta:
     """One extracted table. ``locator`` places the whole table in the file (``{"sheet": "Jan", "range": "A3:K412"}``)
     and becomes the manifest's ``source_locator``; ``columns`` are the unique Bronze column names and
     ``original_columns`` the header cells as found (``None`` where there was none). A parser may append to
-    ``warnings`` until its last batch is consumed (counts known only at the end); the writer reads them then."""
+    ``warnings`` until its last batch is consumed (counts known only at the end); the writer reads them then.
+    ``source_types`` are the column types a typed file declared (``decimal128(10, 2)``, ``INTEGER``, ``F8.2``), one
+    per column (``None`` where there was none), or empty for formats without types; Bronze keeps them as metadata
+    so Floor 2 can type the text values without reading the file again."""
 
     name: str
     locator: Mapping[str, LocatorValue]
     columns: list[str]
     original_columns: list[str | None]
     warnings: list[str] = field(default_factory=list)
+    source_types: list[str | None] = field(default_factory=list)
 
     @classmethod
     def from_headers(
@@ -75,8 +80,11 @@ class TableMeta:
         locator: Mapping[str, LocatorValue],
         headers: Sequence[str | None],
         warnings: Sequence[str] = (),
+        source_types: Sequence[str | None] = (),
     ) -> TableMeta:
-        return cls(name, dict(locator), normalise_columns(headers), list(headers), list(warnings))
+        return cls(
+            name, dict(locator), normalise_columns(headers), list(headers), list(warnings), list(source_types)
+        )
 
 
 @dataclass
@@ -177,9 +185,11 @@ def normalise_columns(headers: Sequence[str | None]) -> list[str]:
 def as_text(value: Any) -> str | None:
     """The Bronze text of a typed value from a parser library (sqlite, parquet, statistical files, …).
 
-    ``None`` stays null; booleans are ``true``/``false``; floats use the shortest exact form (``0.1``, ``1e+20``,
-    ``NaN``, ``Infinity``); decimals are written out in full; dates and times are ISO 8601; bytes are ``base64:…``;
-    lists and mappings become compact JSON. Anything else is a parser bug and raises ``TypeError``.
+    ``None`` stays null; booleans are ``true``/``false``; whole floats are written as integers (``3``, as spreadsheets
+    and statistical packages show them; below 2**53, where they are exact), other floats in the shortest exact form
+    (``0.1``, ``1e+20``, ``NaN``, ``Infinity``); decimals are written out in full; dates, times and durations are
+    ISO 8601; bytes are ``base64:…``; lists and mappings become compact JSON. Anything else is a parser bug and
+    raises ``TypeError``.
     """
     if value is None or isinstance(value, str):
         return value
@@ -188,6 +198,8 @@ def as_text(value: Any) -> str | None:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
+        if value.is_integer() and -EXACT_INT < value < EXACT_INT:
+            return str(int(value))
         if math.isnan(value):
             return "NaN"
         if math.isinf(value):
@@ -197,6 +209,8 @@ def as_text(value: Any) -> str | None:
         return format(value, "f")
     if isinstance(value, dt.datetime | dt.date | dt.time):
         return value.isoformat()
+    if isinstance(value, dt.timedelta):
+        return duration_text(value)
     if isinstance(value, bytes | bytearray | memoryview):
         return "base64:" + base64.b64encode(bytes(value)).decode("ascii")
     if isinstance(value, uuid.UUID):
@@ -204,6 +218,19 @@ def as_text(value: Any) -> str | None:
     if isinstance(value, Mapping | list | tuple):
         return json.dumps(_jsonable(value), ensure_ascii=False, separators=(",", ":"))
     raise TypeError(f"no Bronze text form for {type(value).__name__}")
+
+
+def duration_text(value: dt.timedelta) -> str:
+    """ISO 8601 duration: ``PT36H``, ``PT1H30M``, ``PT0.5S``, ``-PT2H``."""
+    micro = value // dt.timedelta(microseconds=1)
+    sign = "-" if micro < 0 else ""
+    hours, rest = divmod(abs(micro), 3_600_000_000)
+    minutes, rest = divmod(rest, 60_000_000)
+    seconds, micro = divmod(rest, 1_000_000)
+    out = f"{sign}PT" + (f"{hours}H" if hours else "") + (f"{minutes}M" if minutes else "")
+    if seconds or micro or not (hours or minutes):
+        out += f"{seconds}.{micro:06d}".rstrip("0").rstrip(".") + "S"
+    return out
 
 
 def _jsonable(value: Any) -> Any:
