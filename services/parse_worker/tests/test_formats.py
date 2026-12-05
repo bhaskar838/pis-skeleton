@@ -195,6 +195,8 @@ def test_default_registry_lists_the_parsers_of_this_build() -> None:
         "sqlite",
         "access",
         "dbf",
+        "tally",
+        "quickbooks",
     ]
 
 

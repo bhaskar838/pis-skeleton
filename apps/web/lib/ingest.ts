@@ -286,6 +286,8 @@ const PARSERS: Record<string, string> = {
   sqlite: "SQLite",
   access: "Microsoft Access",
   dbf: "dBase / FoxPro",
+  tally: "Tally",
+  quickbooks: "QuickBooks IIF",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

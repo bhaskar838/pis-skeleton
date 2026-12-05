@@ -1,0 +1,457 @@
+[
+  {
+    "name": "vouchers",
+    "locator": {
+      "path": "voucher",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "@remoteid",
+      "@vchkey",
+      "@vchtype",
+      "@action",
+      "@objview",
+      "address",
+      "oldauditentryids",
+      "date",
+      "guid",
+      "statename",
+      "narration",
+      "partygstin",
+      "vouchertypename",
+      "partyledgername",
+      "vouchernumber",
+      "gstregistration",
+      "gstregistration.taxtype",
+      "vchgstclass",
+      "persistedview",
+      "isdeleted",
+      "isinvoice",
+      "effectivedate",
+      "udf:vehicleno"
+    ],
+    "original_columns": [
+      "@remoteid",
+      "@vchkey",
+      "@vchtype",
+      "@action",
+      "@objview",
+      "address",
+      "oldauditentryids",
+      "date",
+      "guid",
+      "statename",
+      "narration",
+      "partygstin",
+      "vouchertypename",
+      "partyledgername",
+      "vouchernumber",
+      "gstregistration",
+      "gstregistration.taxtype",
+      "vchgstclass",
+      "persistedview",
+      "isdeleted",
+      "isinvoice",
+      "effectivedate",
+      "udf:vehicleno"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@remoteid": "6c1d3a52-0001-4b8e-9c55-000000000001",
+        "@vchkey": "6c1d3a52-0001-4b8e-9c55-000000000001-0000a8c1:00000008",
+        "@vchtype": "Sales",
+        "@action": "Create",
+        "@objview": "Invoice Voucher View",
+        "address": "12, Mandi Road\nIndore",
+        "oldauditentryids": "-1",
+        "date": "20240401",
+        "guid": "6c1d3a52-0001-4b8e-9c55-000000000001",
+        "statename": "Madhya Pradesh",
+        "narration": "Rice, 200 Kg\r\nDelivered by road",
+        "partygstin": "23AAAAA0000A1Z5",
+        "vouchertypename": "Sales",
+        "partyledgername": "राम ट्रेडर्स",
+        "vouchernumber": "1",
+        "gstregistration": "Madhya Pradesh Registration",
+        "gstregistration.taxtype": "GST",
+        "vchgstclass": "\u0004 Not Applicable",
+        "persistedview": "Invoice Voucher View",
+        "isdeleted": "false",
+        "isinvoice": "true",
+        "effectivedate": "20240401",
+        "udf:vehicleno": "MP09 AB 1234",
+        "__dcs_source_locator": "object=1"
+      },
+      {
+        "@remoteid": "6c1d3a52-0001-4b8e-9c55-000000000002",
+        "@vchkey": "6c1d3a52-0001-4b8e-9c55-000000000002-0000a8d0:00000010",
+        "@vchtype": "Receipt",
+        "@action": "Create",
+        "@objview": "Accounting Voucher View",
+        "address": null,
+        "oldauditentryids": null,
+        "date": "20240415",
+        "guid": "6c1d3a52-0001-4b8e-9c55-000000000002",
+        "statename": null,
+        "narration": "Part payment, cheque 004512",
+        "partygstin": null,
+        "vouchertypename": "Receipt",
+        "partyledgername": "राम ट्रेडर्स",
+        "vouchernumber": "1",
+        "gstregistration": null,
+        "gstregistration.taxtype": null,
+        "vchgstclass": null,
+        "persistedview": "Accounting Voucher View",
+        "isdeleted": "false",
+        "isinvoice": null,
+        "effectivedate": null,
+        "udf:vehicleno": null,
+        "__dcs_source_locator": "object=2"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries",
+    "locator": {
+      "path": "voucher/inventoryentries",
+      "parent": "vouchers",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "_list",
+      "stockitemname",
+      "isdeemedpositive",
+      "rate",
+      "amount",
+      "actualqty",
+      "billedqty"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "_list",
+      "stockitemname",
+      "isdeemedpositive",
+      "rate",
+      "amount",
+      "actualqty",
+      "billedqty"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "_list": "allinventoryentries",
+        "stockitemname": "Basmati Rice",
+        "isdeemedpositive": "false",
+        "rate": "50.00/Kg",
+        "amount": "10000.00",
+        "actualqty": " 200 Kg",
+        "billedqty": " 200 Kg",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries / batch allocations",
+    "locator": {
+      "path": "voucher/inventoryentries/batchallocations",
+      "parent": "vouchers / inventory entries",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "godownname",
+      "batchname",
+      "amount",
+      "actualqty",
+      "billedqty"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "godownname",
+      "batchname",
+      "amount",
+      "actualqty",
+      "billedqty"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "godownname": "Main Location",
+        "batchname": "Primary Batch",
+        "amount": "10000.00",
+        "actualqty": " 200 Kg",
+        "billedqty": " 200 Kg",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/batchallocations[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries / accounting allocations",
+    "locator": {
+      "path": "voucher/inventoryentries/accountingallocations",
+      "parent": "vouchers / inventory entries",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "oldauditentryids",
+      "ledgername",
+      "isdeemedpositive",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "oldauditentryids",
+      "ledgername",
+      "isdeemedpositive",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "oldauditentryids": "-1",
+        "ledgername": "Sales",
+        "isdeemedpositive": "false",
+        "amount": "10000.00",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/accountingallocations[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries / accounting allocations / category allocations",
+    "locator": {
+      "path": "voucher/inventoryentries/accountingallocations/categoryallocations",
+      "parent": "vouchers / inventory entries / accounting allocations",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "category"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "category"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "category": "Primary Cost Category",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/accountingallocations[1]/categoryallocations[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries / accounting allocations / category allocations / cost centre allocations",
+    "locator": {
+      "path": "voucher/inventoryentries/accountingallocations/categoryallocations/costcentreallocations",
+      "parent": "vouchers / inventory entries / accounting allocations / category allocations",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "Indore Branch",
+        "amount": "10000.00",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/accountingallocations[1]/categoryallocations[1]/costcentreallocations[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / inventory entries / rate details",
+    "locator": {
+      "path": "voucher/inventoryentries/ratedetails",
+      "parent": "vouchers / inventory entries",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "gstratedutyhead"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "gstratedutyhead"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "gstratedutyhead": "CGST",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/ratedetails[1]"
+      },
+      {
+        "_parent_row": "1",
+        "gstratedutyhead": "SGST/UTGST",
+        "__dcs_source_locator": "object=1,path=allinventoryentries[1]/ratedetails[2]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / ledger entries",
+    "locator": {
+      "path": "voucher/ledgerentries",
+      "parent": "vouchers",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "_list",
+      "oldauditentryids",
+      "ledgername",
+      "isdeemedpositive",
+      "ispartyledger",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "_list",
+      "oldauditentryids",
+      "ledgername",
+      "isdeemedpositive",
+      "ispartyledger",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "_list": "ledgerentries",
+        "oldauditentryids": "-1",
+        "ledgername": "राम ट्रेडर्स",
+        "isdeemedpositive": "true",
+        "ispartyledger": "true",
+        "amount": "-10500.00",
+        "__dcs_source_locator": "object=1,path=ledgerentries[1]"
+      },
+      {
+        "_parent_row": "1",
+        "_list": "ledgerentries",
+        "oldauditentryids": null,
+        "ledgername": "Output CGST",
+        "isdeemedpositive": "false",
+        "ispartyledger": null,
+        "amount": "250.00",
+        "__dcs_source_locator": "object=1,path=ledgerentries[2]"
+      },
+      {
+        "_parent_row": "1",
+        "_list": "ledgerentries",
+        "oldauditentryids": null,
+        "ledgername": "Output SGST",
+        "isdeemedpositive": "false",
+        "ispartyledger": null,
+        "amount": "250.00",
+        "__dcs_source_locator": "object=1,path=ledgerentries[3]"
+      },
+      {
+        "_parent_row": "2",
+        "_list": "allledgerentries",
+        "oldauditentryids": null,
+        "ledgername": "राम ट्रेडर्स",
+        "isdeemedpositive": "false",
+        "ispartyledger": null,
+        "amount": "5000.00",
+        "__dcs_source_locator": "object=2,path=allledgerentries[1]"
+      },
+      {
+        "_parent_row": "2",
+        "_list": "allledgerentries",
+        "oldauditentryids": null,
+        "ledgername": "State Bank of India",
+        "isdeemedpositive": "true",
+        "ispartyledger": null,
+        "amount": "-5000.00",
+        "__dcs_source_locator": "object=2,path=allledgerentries[2]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / ledger entries / bill allocations",
+    "locator": {
+      "path": "voucher/ledgerentries/billallocations",
+      "parent": "vouchers / ledger entries",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "billtype",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "billtype",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "1",
+        "billtype": "New Ref",
+        "amount": "-10500.00",
+        "__dcs_source_locator": "object=1,path=ledgerentries[1]/billallocations[1]"
+      },
+      {
+        "_parent_row": "4",
+        "name": "1",
+        "billtype": "Agst Ref",
+        "amount": "5000.00",
+        "__dcs_source_locator": "object=2,path=allledgerentries[1]/billallocations[1]"
+      }
+    ]
+  },
+  {
+    "name": "vouchers / ledger entries / bank allocations",
+    "locator": {
+      "path": "voucher/ledgerentries/bankallocations",
+      "parent": "vouchers / ledger entries",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "date",
+      "instrumentdate",
+      "transactiontype",
+      "instrumentnumber",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "date",
+      "instrumentdate",
+      "transactiontype",
+      "instrumentnumber",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "5",
+        "date": "20240415",
+        "instrumentdate": "20240414",
+        "transactiontype": "Cheque",
+        "instrumentnumber": "004512",
+        "amount": "-5000.00",
+        "__dcs_source_locator": "object=2,path=allledgerentries[2]/bankallocations[1]"
+      }
+    ]
+  }
+]

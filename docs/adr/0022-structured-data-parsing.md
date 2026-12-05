@@ -126,10 +126,12 @@ configuration-sized files.
 | `yaml` | 0.9 |
 | `xml` | 0.8 |
 | `tally-xml` | 0.3 |
+| `tally-json` | 0.3 |
 | `camt053` | 0.3 |
 
-The dedicated Tally (P1-T6b) and CAMT.053 (P1-T6c) parsers will score higher. Until they exist, those files are
-read generically instead of being quarantined.
+The dedicated Tally (P1-T6b, ADR-0026) and CAMT.053 (P1-T6c) parsers score higher. Until a dedicated parser
+exists, its files are read generically instead of being quarantined. A `tally-json` file is always read as one JSON
+document, whatever its extension.
 
 Sniffing changed in one way: a file whose first line is a whole JSON object, with most of its first lines valid
 JSON, is NDJSON even if one line is broken. That line is quarantined instead of failing the file. A `.jsonl`,

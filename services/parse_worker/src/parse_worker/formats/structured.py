@@ -101,8 +101,9 @@ SCORES: dict[str, float] = {
     "ndjson": 0.9,
     "yaml": 0.9,
     "xml": 0.8,
-    # Dedicated parsers (P1-T6b Tally, P1-T6c CAMT.053) will score these higher; until then they are read generically.
+    # Dedicated parsers (P1-T6b Tally, P1-T6c CAMT.053) score these higher; read generically if they are switched off.
     "tally-xml": 0.3,
+    "tally-json": 0.3,
     "camt053": 0.3,
 }
 
@@ -311,7 +312,7 @@ def _batches(
         locators: list[str] = []
         add = locators.append
         if linked:
-            columns[0] = [str(parent) for parent, _, _, _ in chunk]
+            columns[0] = [None if parent is None else str(parent) for parent, _, _, _ in chunk]  # IIF orphans
         for r, (_, line, path, cells) in enumerate(chunk):
             for index, value in cells.items():
                 columns[index + shift][r] = value
@@ -1151,7 +1152,7 @@ class StructuredParser:
                 locate = xml_locator
             else:
                 walker = Walker(sink, max_depth=self.max_depth)
-                if fmt == "json" and source.sniff.extension not in NDJSON_EXTENSIONS:
+                if fmt == "tally-json" or (fmt == "json" and source.sniff.extension not in NDJSON_EXTENSIONS):
                     _read_json(source, walker)
                 elif fmt in ("json", "ndjson"):
                     _read_ndjson(source, walker, sink)

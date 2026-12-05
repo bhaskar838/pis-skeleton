@@ -9,4 +9,6 @@
 # Structured-data inputs are JSON themselves: byte for byte; only their snapshots (<file>.<ext>.json) are text
 **/tests/corpus/structured/*.json binary
 **/tests/corpus/structured/*.*.json diff merge text eol=lf
+**/tests/corpus/tally/*.json binary
+**/tests/corpus/tally/*.*.json diff merge text eol=lf
 **/tests/corpus/**/*.md diff merge text eol=lf

@@ -90,6 +90,8 @@ describe("formatting", () => {
     expect(parserLabel("sqlite/1")).toBe("SQLite");
     expect(parserLabel("access/1")).toBe("Microsoft Access");
     expect(parserLabel("dbf/1")).toBe("dBase / FoxPro");
+    expect(parserLabel("tally/1")).toBe("Tally");
+    expect(parserLabel("quickbooks/1")).toBe("QuickBooks IIF");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });

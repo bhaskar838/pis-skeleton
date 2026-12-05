@@ -1,0 +1,200 @@
+{
+  "static_variables": [
+    {
+      "name": "svVchImportFormat",
+      "value": "jsonex"
+    },
+    {
+      "name": "svCurrentCompany",
+      "value": "Arjun Traders"
+    }
+  ],
+  "tallymessage": [
+    {
+      "metadata": {
+        "type": "Voucher",
+        "remoteid": "6c1d3a52-0001-4b8e-9c55-000000000001",
+        "vchkey": "6c1d3a52-0001-4b8e-9c55-000000000001-0000a8c1:00000008",
+        "vchtype": "Sales",
+        "action": "Create",
+        "objview": "Invoice Voucher View"
+      },
+      "address": [
+        {
+          "metadata": true,
+          "type": "String"
+        },
+        "12, Mandi Road",
+        "Indore"
+      ],
+      "oldauditentryids": [
+        {
+          "type": "Number"
+        },
+        "-1"
+      ],
+      "date": "20240401",
+      "guid": "6c1d3a52-0001-4b8e-9c55-000000000001",
+      "statename": "Madhya Pradesh",
+      "narration": "Rice, 200 Kg\r\nDelivered by road",
+      "partygstin": "23AAAAA0000A1Z5",
+      "vouchertypename": "Sales",
+      "partyledgername": "राम ट्रेडर्स",
+      "vouchernumber": "1",
+      "basicbuyername": "",
+      "gstregistration": {
+        "value": "Madhya Pradesh Registration",
+        "taxtype": "GST",
+        "taxregistration": ""
+      },
+      "vchgstclass": "\u0004 Not Applicable",
+      "persistedview": "Invoice Voucher View",
+      "isdeleted": false,
+      "isinvoice": true,
+      "effectivedate": "20240401",
+      "allinventoryentries": [
+        {
+          "stockitemname": "Basmati Rice",
+          "isdeemedpositive": false,
+          "rate": "50.00/Kg",
+          "amount": "10000.00",
+          "actualqty": " 200 Kg",
+          "billedqty": " 200 Kg",
+          "batchallocations": [
+            {
+              "godownname": "Main Location",
+              "batchname": "Primary Batch",
+              "amount": "10000.00",
+              "actualqty": " 200 Kg",
+              "billedqty": " 200 Kg"
+            }
+          ],
+          "accountingallocations": [
+            {
+              "oldauditentryids": [
+                {
+                  "type": "Number"
+                },
+                "-1"
+              ],
+              "ledgername": "Sales",
+              "isdeemedpositive": false,
+              "amount": "10000.00",
+              "categoryallocations": [
+                {
+                  "category": "Primary Cost Category",
+                  "costcentreallocations": [
+                    {
+                      "name": "Indore Branch",
+                      "amount": "10000.00"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "ratedetails": [
+            {
+              "gstratedutyhead": "CGST"
+            },
+            {
+              "gstratedutyhead": "SGST/UTGST"
+            }
+          ]
+        }
+      ],
+      "ledgerentries": [
+        {
+          "oldauditentryids": [
+            {
+              "type": "Number"
+            },
+            "-1"
+          ],
+          "ledgername": "राम ट्रेडर्स",
+          "isdeemedpositive": true,
+          "ispartyledger": true,
+          "amount": "-10500.00",
+          "billallocations": [
+            {
+              "name": "1",
+              "billtype": "New Ref",
+              "amount": "-10500.00"
+            }
+          ],
+          "bankallocations": [
+            {}
+          ]
+        },
+        {
+          "ledgername": "Output CGST",
+          "isdeemedpositive": false,
+          "amount": "250.00"
+        },
+        {
+          "ledgername": "Output SGST",
+          "isdeemedpositive": false,
+          "amount": "250.00"
+        }
+      ],
+      "udf:vehicleno": [
+        {
+          "desc": "`Vehicleno`",
+          "is_list": true,
+          "type": "String",
+          "index": "1001"
+        },
+        {
+          "desc": "`Vehicleno`",
+          "value": "MP09 AB 1234"
+        }
+      ]
+    },
+    {
+      "metadata": {
+        "type": "Voucher",
+        "remoteid": "6c1d3a52-0001-4b8e-9c55-000000000002",
+        "vchkey": "6c1d3a52-0001-4b8e-9c55-000000000002-0000a8d0:00000010",
+        "vchtype": "Receipt",
+        "action": "Create",
+        "objview": "Accounting Voucher View"
+      },
+      "date": "20240415",
+      "guid": "6c1d3a52-0001-4b8e-9c55-000000000002",
+      "narration": "Part payment, cheque 004512",
+      "vouchertypename": "Receipt",
+      "vouchernumber": "1",
+      "partyledgername": "राम ट्रेडर्स",
+      "persistedview": "Accounting Voucher View",
+      "isdeleted": false,
+      "allledgerentries": [
+        {
+          "ledgername": "राम ट्रेडर्स",
+          "isdeemedpositive": false,
+          "amount": "5000.00",
+          "billallocations": [
+            {
+              "name": "1",
+              "billtype": "Agst Ref",
+              "amount": "5000.00"
+            }
+          ]
+        },
+        {
+          "ledgername": "State Bank of India",
+          "isdeemedpositive": true,
+          "amount": "-5000.00",
+          "bankallocations": [
+            {
+              "date": "20240415",
+              "instrumentdate": "20240414",
+              "transactiontype": "Cheque",
+              "instrumentnumber": "004512",
+              "amount": "-5000.00"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

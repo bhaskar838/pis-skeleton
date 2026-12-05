@@ -1,0 +1,25 @@
+!HDR	PROD	VER	REL	IIFVER	DATE	TIME	ACCNTNT	ACCNTNTSPLITTIME
+HDR	QuickBooks Pro	Version 33.0D	Release R5P	1	2024-07-31	1722384000	N	0
+!ACCNT	NAME	REFNUM	ACCNTTYPE	OBAMOUNT	DESC	ACCNUM	
+ACCNT	Checking	1	BANK	12500.00	Main current account	1000
+ACCNT	Accounts Receivable	2	AR	0.00		1200
+ACCNT	Sales	3	INC	0.00	"Sales - café & bakery"	4000
+ACCNT	VAT Payable	4	OCLIAB	0.00	VAT at 20 %	2200
+ACCNT	Office Supplies	5	EXP	0.00	Paper, toner (£)	6100
+!CUST	NAME	BADDR1	BADDR2	EMAIL	TERMS
+CUST	Brightpath Agency	1 King's Road	London SW3	accounts@example.com	Net 30
+CUST	"Müller & Söhne GmbH"	Hauptstraße 5	Köln		Net 15
+!VEND	NAME	ADDR1	TERMS
+VEND	Office Supplies Ltd	22 Mill Lane	Due on receipt
+!INVITEM	NAME	INVITEMTYPE	DESC	PRICE	ACCNT
+INVITEM	Consulting	SERV	Consulting hour	95.00	Sales
+!TRNS	TRNSID	TRNSTYPE	DATE	ACCNT	NAME	AMOUNT	DOCNUM	MEMO
+!SPL	SPLID	TRNSTYPE	DATE	ACCNT	NAME	AMOUNT	DOCNUM	MEMO	QNTY	PRICE	INVITEM
+!ENDTRNS
+TRNS	101	INVOICE	7/1/2024	Accounts Receivable	Brightpath Agency	1140.00	INV-1001	July retainer
+SPL	102	INVOICE	7/1/2024	Sales	Brightpath Agency	-950.00	INV-1001	Consulting	-10	95.00	Consulting
+SPL	103	INVOICE	7/1/2024	VAT Payable	Brightpath Agency	-190.00	INV-1001	VAT 20%
+ENDTRNS
+TRNS	104	CHECK	7/3/2024	Checking	Office Supplies Ltd	-48.60	1043	Paper and toner, £48.60
+SPL	105	CHECK	7/3/2024	Office Supplies	Office Supplies Ltd	48.60	1043
+ENDTRNS

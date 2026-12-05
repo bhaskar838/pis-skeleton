@@ -478,21 +478,30 @@ def test_xml_large_flat_file_streams(tmp_path: Path) -> None:
 
 # --------------------------------------------------------------------------------------------------- routing
 @pytest.mark.parametrize(
-    ("data", "ext", "score"),
+    ("data", "ext", "score", "chosen"),
     [
-        (b'{"a": 1}', ".json", 0.9),
-        (b'{"a": 1}\n{"a": 2}\n{"a": 3}\n', ".jsonl", 0.9),
-        (b"---\na: 1\n", ".yaml", 0.9),
-        (b"<r/>", ".xml", 0.8),
-        (b"<ENVELOPE><HEADER><TALLYREQUEST>Import</TALLYREQUEST></HEADER></ENVELOPE>", ".xml", 0.3),
-        (b'<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"/>', ".xml", 0.3),
+        (b'{"a": 1}', ".json", 0.9, "structured"),
+        (b'{"a": 1}\n{"a": 2}\n{"a": 3}\n', ".jsonl", 0.9, "structured"),
+        (b"---\na: 1\n", ".yaml", 0.9, "structured"),
+        (b"<r/>", ".xml", 0.8, "structured"),
+        # formats with their own parser: structured stays the fallback, below the specific parser
+        (b"<ENVELOPE><HEADER><TALLYREQUEST>Import</TALLYREQUEST></HEADER></ENVELOPE>", ".xml", 0.3, "tally"),
+        (b'{"tallymessage": []}', ".json", 0.3, "tally"),
+        (b'<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"/>', ".xml", 0.3, "structured"),
     ],
 )
-def test_registry_routes_structured_files(data: bytes, ext: str, score: float) -> None:
+def test_registry_routes_structured_files(data: bytes, ext: str, score: float, chosen: str) -> None:
     sniffed = sniff(BytesSource(data), ext)
     parser = default_registry().choose(sniffed)
-    assert parser is not None and parser.name == "structured"
-    assert parser.detect(sniffed) == score
+    assert parser is not None and parser.name == chosen
+    assert StructuredParser().detect(sniffed) == score
+
+
+def test_a_tally_json_export_reads_as_plain_json_when_structured_is_asked(tmp_path: Path) -> None:
+    """The fallback: even a ``.jsonl`` name does not turn a Tally export into line-delimited JSON."""
+    data = b'{"tallymessage": [{"metadata": {"type": "Ledger"}, "parent": "Cash-in-Hand"}]}'
+    tables = parse(tmp_path, data, "daybook.jsonl", fmt="tally-json")
+    assert values(table(tables, "tallymessage"), "parent") == [("Cash-in-Hand",)]
 
 
 def test_structured_does_not_claim_other_text() -> None:

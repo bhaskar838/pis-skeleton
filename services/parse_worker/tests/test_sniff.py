@@ -291,6 +291,8 @@ def test_dbf_needs_a_consistent_header() -> None:
         (b'{"id": 1}\nnope\nnot json\n{"id": 4}\n', "json"),
         (b'{\n  "id": 1,\n  "b": 2\n}\n', "json"),
         (b'{"id": 1}\n{"id": 2, broken\n{"id": 3}\n', "json"),
+        (b'{"static_variables": [], "tallymessage": [{"metadata": {"type": "Ledger"}}]}', "tally-json"),
+        (b'{\n  "TallyMessage": []\n}', "tally-json"),
         (b'<?xml version="1.0"?>\n<members><m id="1"/></members>', "xml"),
         (b"<members><m id='1'/></members>", "xml"),
         (b"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX>", "ofx"),

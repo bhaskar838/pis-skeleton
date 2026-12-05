@@ -1,0 +1,341 @@
+[
+  {
+    "name": "file header",
+    "locator": {
+      "path": "HDR"
+    },
+    "columns": [
+      "PROD",
+      "VER",
+      "REL",
+      "IIFVER",
+      "DATE",
+      "TIME",
+      "ACCNTNT",
+      "ACCNTNTSPLITTIME"
+    ],
+    "original_columns": [
+      "PROD",
+      "VER",
+      "REL",
+      "IIFVER",
+      "DATE",
+      "TIME",
+      "ACCNTNT",
+      "ACCNTNTSPLITTIME"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "PROD": "QuickBooks Pro",
+        "VER": "Version 33.0D",
+        "REL": "Release R5P",
+        "IIFVER": "1",
+        "DATE": "2024-07-31",
+        "TIME": "1722384000",
+        "ACCNTNT": "N",
+        "ACCNTNTSPLITTIME": "0",
+        "__dcs_source_locator": "line=2"
+      }
+    ]
+  },
+  {
+    "name": "accounts",
+    "locator": {
+      "path": "ACCNT"
+    },
+    "columns": [
+      "NAME",
+      "REFNUM",
+      "ACCNTTYPE",
+      "OBAMOUNT",
+      "DESC",
+      "ACCNUM"
+    ],
+    "original_columns": [
+      "NAME",
+      "REFNUM",
+      "ACCNTTYPE",
+      "OBAMOUNT",
+      "DESC",
+      "ACCNUM"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "NAME": "Checking",
+        "REFNUM": "1",
+        "ACCNTTYPE": "BANK",
+        "OBAMOUNT": "12500.00",
+        "DESC": "Main current account",
+        "ACCNUM": "1000",
+        "__dcs_source_locator": "line=4"
+      },
+      {
+        "NAME": "Accounts Receivable",
+        "REFNUM": "2",
+        "ACCNTTYPE": "AR",
+        "OBAMOUNT": "0.00",
+        "DESC": null,
+        "ACCNUM": "1200",
+        "__dcs_source_locator": "line=5"
+      },
+      {
+        "NAME": "Sales",
+        "REFNUM": "3",
+        "ACCNTTYPE": "INC",
+        "OBAMOUNT": "0.00",
+        "DESC": "Sales - café & bakery",
+        "ACCNUM": "4000",
+        "__dcs_source_locator": "line=6"
+      },
+      {
+        "NAME": "VAT Payable",
+        "REFNUM": "4",
+        "ACCNTTYPE": "OCLIAB",
+        "OBAMOUNT": "0.00",
+        "DESC": "VAT at 20 %",
+        "ACCNUM": "2200",
+        "__dcs_source_locator": "line=7"
+      },
+      {
+        "NAME": "Office Supplies",
+        "REFNUM": "5",
+        "ACCNTTYPE": "EXP",
+        "OBAMOUNT": "0.00",
+        "DESC": "Paper, toner (£)",
+        "ACCNUM": "6100",
+        "__dcs_source_locator": "line=8"
+      }
+    ]
+  },
+  {
+    "name": "customers",
+    "locator": {
+      "path": "CUST"
+    },
+    "columns": [
+      "NAME",
+      "BADDR1",
+      "BADDR2",
+      "EMAIL",
+      "TERMS"
+    ],
+    "original_columns": [
+      "NAME",
+      "BADDR1",
+      "BADDR2",
+      "EMAIL",
+      "TERMS"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "NAME": "Brightpath Agency",
+        "BADDR1": "1 King's Road",
+        "BADDR2": "London SW3",
+        "EMAIL": "accounts@example.com",
+        "TERMS": "Net 30",
+        "__dcs_source_locator": "line=10"
+      },
+      {
+        "NAME": "Müller & Söhne GmbH",
+        "BADDR1": "Hauptstraße 5",
+        "BADDR2": "Köln",
+        "EMAIL": null,
+        "TERMS": "Net 15",
+        "__dcs_source_locator": "line=11"
+      }
+    ]
+  },
+  {
+    "name": "vendors",
+    "locator": {
+      "path": "VEND"
+    },
+    "columns": [
+      "NAME",
+      "ADDR1",
+      "TERMS"
+    ],
+    "original_columns": [
+      "NAME",
+      "ADDR1",
+      "TERMS"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "NAME": "Office Supplies Ltd",
+        "ADDR1": "22 Mill Lane",
+        "TERMS": "Due on receipt",
+        "__dcs_source_locator": "line=13"
+      }
+    ]
+  },
+  {
+    "name": "items",
+    "locator": {
+      "path": "INVITEM"
+    },
+    "columns": [
+      "NAME",
+      "INVITEMTYPE",
+      "DESC",
+      "PRICE",
+      "ACCNT"
+    ],
+    "original_columns": [
+      "NAME",
+      "INVITEMTYPE",
+      "DESC",
+      "PRICE",
+      "ACCNT"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "NAME": "Consulting",
+        "INVITEMTYPE": "SERV",
+        "DESC": "Consulting hour",
+        "PRICE": "95.00",
+        "ACCNT": "Sales",
+        "__dcs_source_locator": "line=15"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": "TRNS"
+    },
+    "columns": [
+      "TRNSID",
+      "TRNSTYPE",
+      "DATE",
+      "ACCNT",
+      "NAME",
+      "AMOUNT",
+      "DOCNUM",
+      "MEMO"
+    ],
+    "original_columns": [
+      "TRNSID",
+      "TRNSTYPE",
+      "DATE",
+      "ACCNT",
+      "NAME",
+      "AMOUNT",
+      "DOCNUM",
+      "MEMO"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "TRNSID": "101",
+        "TRNSTYPE": "INVOICE",
+        "DATE": "7/1/2024",
+        "ACCNT": "Accounts Receivable",
+        "NAME": "Brightpath Agency",
+        "AMOUNT": "1140.00",
+        "DOCNUM": "INV-1001",
+        "MEMO": "July retainer",
+        "__dcs_source_locator": "line=19"
+      },
+      {
+        "TRNSID": "104",
+        "TRNSTYPE": "CHECK",
+        "DATE": "7/3/2024",
+        "ACCNT": "Checking",
+        "NAME": "Office Supplies Ltd",
+        "AMOUNT": "-48.60",
+        "DOCNUM": "1043",
+        "MEMO": "Paper and toner, £48.60",
+        "__dcs_source_locator": "line=23"
+      }
+    ]
+  },
+  {
+    "name": "transaction splits",
+    "locator": {
+      "path": "SPL",
+      "parent": "transactions"
+    },
+    "columns": [
+      "_parent_row",
+      "SPLID",
+      "TRNSTYPE",
+      "DATE",
+      "ACCNT",
+      "NAME",
+      "AMOUNT",
+      "DOCNUM",
+      "MEMO",
+      "QNTY",
+      "PRICE",
+      "INVITEM"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "SPLID",
+      "TRNSTYPE",
+      "DATE",
+      "ACCNT",
+      "NAME",
+      "AMOUNT",
+      "DOCNUM",
+      "MEMO",
+      "QNTY",
+      "PRICE",
+      "INVITEM"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "SPLID": "102",
+        "TRNSTYPE": "INVOICE",
+        "DATE": "7/1/2024",
+        "ACCNT": "Sales",
+        "NAME": "Brightpath Agency",
+        "AMOUNT": "-950.00",
+        "DOCNUM": "INV-1001",
+        "MEMO": "Consulting",
+        "QNTY": "-10",
+        "PRICE": "95.00",
+        "INVITEM": "Consulting",
+        "__dcs_source_locator": "line=20"
+      },
+      {
+        "_parent_row": "1",
+        "SPLID": "103",
+        "TRNSTYPE": "INVOICE",
+        "DATE": "7/1/2024",
+        "ACCNT": "VAT Payable",
+        "NAME": "Brightpath Agency",
+        "AMOUNT": "-190.00",
+        "DOCNUM": "INV-1001",
+        "MEMO": "VAT 20%",
+        "QNTY": null,
+        "PRICE": null,
+        "INVITEM": null,
+        "__dcs_source_locator": "line=21"
+      },
+      {
+        "_parent_row": "2",
+        "SPLID": "105",
+        "TRNSTYPE": "CHECK",
+        "DATE": "7/3/2024",
+        "ACCNT": "Office Supplies",
+        "NAME": "Office Supplies Ltd",
+        "AMOUNT": "48.60",
+        "DOCNUM": "1043",
+        "MEMO": null,
+        "QNTY": null,
+        "PRICE": null,
+        "INVITEM": null,
+        "__dcs_source_locator": "line=24"
+      }
+    ]
+  }
+]

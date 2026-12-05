@@ -1,0 +1,277 @@
+[
+  {
+    "name": "groups",
+    "locator": {
+      "path": "group",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "@name",
+      "@reservedname",
+      "parent",
+      "isbillwiseon"
+    ],
+    "original_columns": [
+      "@name",
+      "@reservedname",
+      "parent",
+      "isbillwiseon"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@name": "Current Assets",
+        "@reservedname": "Current Assets",
+        "parent": "\u0004 Primary",
+        "isbillwiseon": null,
+        "__dcs_source_locator": "object=1"
+      },
+      {
+        "@name": "Sundry Debtors",
+        "@reservedname": "Sundry Debtors",
+        "parent": "Current Assets",
+        "isbillwiseon": "Yes",
+        "__dcs_source_locator": "object=2"
+      }
+    ]
+  },
+  {
+    "name": "groups / names",
+    "locator": {
+      "path": "group/languagename",
+      "parent": "groups",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "Current Assets",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=1,path=languagename[1]"
+      },
+      {
+        "_parent_row": "2",
+        "name": "Sundry Debtors",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=2,path=languagename[1]"
+      }
+    ]
+  },
+  {
+    "name": "ledgers",
+    "locator": {
+      "path": "ledger",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "@name",
+      "address",
+      "mailingname",
+      "oldauditentryids",
+      "parent",
+      "partygstin",
+      "ledstatename",
+      "countryname",
+      "isbillwiseon",
+      "openingbalance"
+    ],
+    "original_columns": [
+      "@name",
+      "address",
+      "mailingname",
+      "oldauditentryids",
+      "parent",
+      "partygstin",
+      "ledstatename",
+      "countryname",
+      "isbillwiseon",
+      "openingbalance"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@name": "राम ट्रेडर्स",
+        "address": "12, Mandi Road\nIndore",
+        "mailingname": "Ram Traders",
+        "oldauditentryids": "-1",
+        "parent": "Sundry Debtors",
+        "partygstin": "23AAAAA0000A1Z5",
+        "ledstatename": "Madhya Pradesh",
+        "countryname": "India",
+        "isbillwiseon": "Yes",
+        "openingbalance": "-25000.00",
+        "__dcs_source_locator": "object=3"
+      },
+      {
+        "@name": "State Bank of India",
+        "address": null,
+        "mailingname": null,
+        "oldauditentryids": null,
+        "parent": "Bank Accounts",
+        "partygstin": null,
+        "ledstatename": null,
+        "countryname": null,
+        "isbillwiseon": null,
+        "openingbalance": "-100000.00",
+        "__dcs_source_locator": "object=4"
+      },
+      {
+        "@name": "Sales",
+        "address": null,
+        "mailingname": null,
+        "oldauditentryids": null,
+        "parent": "Sales Accounts",
+        "partygstin": null,
+        "ledstatename": null,
+        "countryname": null,
+        "isbillwiseon": null,
+        "openingbalance": null,
+        "__dcs_source_locator": "object=5"
+      }
+    ]
+  },
+  {
+    "name": "ledgers / names",
+    "locator": {
+      "path": "ledger/languagename",
+      "parent": "ledgers",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "राम ट्रेडर्स\nRam Traders",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=3,path=languagename[1]"
+      },
+      {
+        "_parent_row": "2",
+        "name": "State Bank of India\nSBI",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=4,path=languagename[1]"
+      },
+      {
+        "_parent_row": "3",
+        "name": "Sales",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=5,path=languagename[1]"
+      }
+    ]
+  },
+  {
+    "name": "stock items",
+    "locator": {
+      "path": "stockitem",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "@name",
+      "parent",
+      "gstapplicable",
+      "baseunits",
+      "openingbalance",
+      "openingvalue",
+      "openingrate"
+    ],
+    "original_columns": [
+      "@name",
+      "parent",
+      "gstapplicable",
+      "baseunits",
+      "openingbalance",
+      "openingvalue",
+      "openingrate"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@name": "Basmati Rice",
+        "parent": "Grains",
+        "gstapplicable": "\u0004 Applicable",
+        "baseunits": "Kg",
+        "openingbalance": " 1000 Kg",
+        "openingvalue": "-50000.00",
+        "openingrate": "50.00/Kg",
+        "__dcs_source_locator": "object=6"
+      }
+    ]
+  },
+  {
+    "name": "stock items / names",
+    "locator": {
+      "path": "stockitem/languagename",
+      "parent": "stock items",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "name",
+      "languageid"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "name": "Basmati Rice\nचावल",
+        "languageid": " 1033",
+        "__dcs_source_locator": "object=6,path=languagename[1]"
+      }
+    ]
+  },
+  {
+    "name": "units",
+    "locator": {
+      "path": "unit",
+      "company": "Arjun Traders"
+    },
+    "columns": [
+      "@name",
+      "name",
+      "originalname",
+      "issimpleunit"
+    ],
+    "original_columns": [
+      "@name",
+      "name",
+      "originalname",
+      "issimpleunit"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "@name": "Kg",
+        "name": "Kg",
+        "originalname": "Kilograms",
+        "issimpleunit": "Yes",
+        "__dcs_source_locator": "object=7"
+      }
+    ]
+  }
+]

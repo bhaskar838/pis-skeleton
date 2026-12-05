@@ -61,10 +61,12 @@ def default_registry() -> Registry:
     from parse_worker.formats.columnar import ColumnarParser
     from parse_worker.formats.dbf import DbfParser
     from parse_worker.formats.delimited import DelimitedParser
+    from parse_worker.formats.quickbooks import IifParser
     from parse_worker.formats.spreadsheet import SpreadsheetParser
     from parse_worker.formats.sqlite import SqliteParser
     from parse_worker.formats.statistical import StatisticalParser
     from parse_worker.formats.structured import StructuredParser
+    from parse_worker.formats.tally import TallyParser
 
     return Registry(
         [
@@ -76,5 +78,7 @@ def default_registry() -> Registry:
             SqliteParser(),
             AccessParser(),
             DbfParser(),
+            TallyParser(),
+            IifParser(),
         ]
     )

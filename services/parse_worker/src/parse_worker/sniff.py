@@ -108,6 +108,7 @@ MIME: dict[str, str] = {
     "rtf": "application/rtf",
     "spreadsheetml": "application/xml",
     "tally-xml": "application/xml",
+    "tally-json": "application/json",
     "camt053": "application/xml",
     "ofx": "application/x-ofx",
     "qif": "application/qif",
@@ -766,7 +767,10 @@ def _markup_format(low: str) -> str:
 
 def _json_format(text: str) -> str:
     """JSON Lines when the first line is a whole JSON object and most of the first lines are JSON (one bad line
-    is quarantined by the parser, not a reason to read the file as one broken document)."""
+    is quarantined by the parser, not a reason to read the file as one broken document). A TallyPrime export
+    (native JSON: its objects in a ``tallymessage`` array) is ``tally-json``."""
+    if '"tallymessage"' in text[:8192].lower():
+        return "tally-json"
     lines = [ln.strip() for ln in text.splitlines()]
     complete = [ln for ln in lines[:-1] if ln][:5]  # the last line may be cut off by the sample
     if len(complete) < 2 or not complete[0].startswith("{"):
