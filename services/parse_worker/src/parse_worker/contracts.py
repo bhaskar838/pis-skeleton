@@ -16,6 +16,8 @@ INGEST_SWEEP_SCHEDULE_ID = "ingest-sweep"
 SCAN_LIMIT_ERROR = "ScanLimitError"
 # Raised (non-retryable) when the parse sandbox's self-check says it is not isolated (ADR-0013: fail closed).
 SANDBOX_NOT_ISOLATED = "SandboxNotIsolated"
+# Documents are parsed by workers of their own, beside the parse-docs sandbox (plan D3, ADR-0028).
+PARSE_DOCS_TASK_QUEUE = "parse-docs"
 
 LandingOutcome = Literal["landed", "duplicate", "failed"]
 FinalOutcome = Literal["ingested", "quarantined", "failed", "duplicate", "skipped"]
@@ -165,10 +167,12 @@ class SweepResult:
 
 @dataclass(frozen=True)
 class RouteResult:
-    """Which parser family handles the file; ``parser=None`` means quarantine with ``reason``."""
+    """Which parser family handles the file; ``parser=None`` means quarantine with ``reason``. ``queue`` names the
+    task queue whose workers run that family's sandbox (``parse-docs``), or ``None`` for the ingest worker's own."""
 
     parser: str | None
     reason: str | None = None
+    queue: str | None = None
 
 
 @dataclass(frozen=True)

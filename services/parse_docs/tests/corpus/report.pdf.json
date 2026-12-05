@@ -1,0 +1,156 @@
+[
+  {
+    "name": "page 1 table 1",
+    "locator": {
+      "page": 1,
+      "table": 1
+    },
+    "columns": [
+      "Region",
+      "Q1",
+      "Q2"
+    ],
+    "original_columns": [
+      "Region",
+      "Q1",
+      "Q2"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Region": "North",
+        "Q1": "1,200",
+        "Q2": "1,350",
+        "__dcs_source_locator": "page=1,table=1,row=2"
+      },
+      {
+        "Region": "South",
+        "Q1": "980",
+        "Q2": "1,010",
+        "__dcs_source_locator": "page=1,table=1,row=3"
+      },
+      {
+        "Region": "West",
+        "Q1": "1,105",
+        "Q2": null,
+        "__dcs_source_locator": "page=1,table=1,row=4"
+      }
+    ]
+  },
+  {
+    "name": "page 1 table 2",
+    "locator": {
+      "page": 1,
+      "table": 2
+    },
+    "columns": [
+      "Team",
+      "2024 / H1",
+      "2024 / H2"
+    ],
+    "original_columns": [
+      "Team",
+      "2024 / H1",
+      "2024 / H2"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Team": "Sales",
+        "2024 / H1": "12",
+        "2024 / H2": "14",
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      },
+      {
+        "Team": "Support",
+        "2024 / H1": "7",
+        "2024 / H2": "7",
+        "__dcs_source_locator": "page=1,table=2,row=4"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "Quarterly report",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Sales grew in the north. Total revenue was ₹ 12,40,000 against ₹ 10,95,500 a year earlier.",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "ें",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "बिक्री उत्तर क्षे त्र म बढ़ी।",
+        "__dcs_source_locator": "page=1,block=4"
+      },
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "Regional sales",
+        "__dcs_source_locator": "page=1,block=5"
+      },
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "Staff by quarter",
+        "__dcs_source_locator": "page=1,block=6"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Next steps:",
+        "__dcs_source_locator": "page=1,block=7"
+      },
+      {
+        "page": "1",
+        "kind": "list_item",
+        "level": null,
+        "text": "Open the Pune branch",
+        "__dcs_source_locator": "page=1,block=8"
+      },
+      {
+        "page": "1",
+        "kind": "list_item",
+        "level": null,
+        "text": "Hire two engineers",
+        "__dcs_source_locator": "page=1,block=9"
+      }
+    ]
+  }
+]

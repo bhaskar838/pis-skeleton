@@ -1,0 +1,79 @@
+[
+  {
+    "name": "slide 2 table 1",
+    "locator": {
+      "slide": 2,
+      "table": 1
+    },
+    "columns": [
+      "Team",
+      "Staff"
+    ],
+    "original_columns": [
+      "Team",
+      "Staff"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Team": "Sales",
+        "Staff": "14",
+        "__dcs_source_locator": "slide=2,table=1,row=2"
+      },
+      {
+        "Team": "Support",
+        "Staff": "7",
+        "__dcs_source_locator": "slide=2,table=1,row=3"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "slide",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "slide",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "slide": "1",
+        "kind": "title",
+        "level": null,
+        "text": "Branch review",
+        "__dcs_source_locator": "slide=1,block=1"
+      },
+      {
+        "slide": "1",
+        "kind": "list_item",
+        "level": null,
+        "text": "Pune opened in March",
+        "__dcs_source_locator": "slide=1,block=2"
+      },
+      {
+        "slide": "1",
+        "kind": "list_item",
+        "level": null,
+        "text": "Two engineers hired",
+        "__dcs_source_locator": "slide=1,block=3"
+      },
+      {
+        "slide": "2",
+        "kind": "title",
+        "level": null,
+        "text": "Headcount",
+        "__dcs_source_locator": "slide=2,block=1"
+      }
+    ]
+  }
+]

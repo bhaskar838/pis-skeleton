@@ -273,7 +273,7 @@ services:
       - parse-sock:/run/dcs-parse
       - ingest-work:/var/lib/dcs/work
     group_add: ["10001"]  # the sandbox socket's group (mode 0660)
-    environment:
+    environment: &parse-worker-env
       DCS_ENV: ${DCS_ENV:-local}
       DCS_LOG_LEVEL: INFO
       DCS_SERVICE_NAME: parse-worker
@@ -322,6 +322,61 @@ services:
       DCS_LOG_LEVEL: INFO
       DCS_SANDBOX_MAX_JOBS: "2"
       DCS_SANDBOX_JOB_MEMORY_MB: "1280"   # two jobs at once stay inside mem_limit
+      DCS_SANDBOX_JOB_TIMEOUT_S: "3600"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-parse/sandbox.sock').st_mode) else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Documents (plan D3, ADR-0028): parse jobs for PDF, Word, RTF, OpenDocument text, PowerPoint and HTML wait on
+  # Temporal queue "parse-docs" for this worker, which hands them to the parse-docs sandbox beside it. Heavy (PyTorch
+  # and models, about 3 GB): start with `docker compose --profile heavy up -d`. Without it, documents wait.
+  parse-docs-worker:
+    <<: *python-service
+    profiles: [heavy]
+    command: ["python", "-m", "parse_worker.docs_worker"]
+    volumes:
+      - parse-docs-sock:/run/dcs-parse
+      - docs-work:/var/lib/dcs/work
+    group_add: ["10001"]
+    environment:
+      <<: *parse-worker-env
+      DCS_SERVICE_NAME: parse-docs-worker
+      DCS_INGEST_MAX_CONCURRENT_ACTIVITIES: "1"  # one job at a time, as the sandbox below runs them
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+      temporal: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      parse-docs: {condition: service_started}
+
+  # The document sandbox: the parse-sandbox server with Docling, pdfplumber, Tesseract (eng + hin) and LibreOffice,
+  # under the same isolation as parse-sandbox. One job at a time: the layout and table models take about 1.5 GB.
+  parse-docs:
+    image: dcs-pis/parse-docs:local
+    build:
+      context: .
+      dockerfile: infra/docker/parse-docs.Dockerfile
+    profiles: [heavy]
+    restart: unless-stopped
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 512
+    cpus: 2
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - parse-docs-sock:/run/dcs-parse
+      - parse-docs-scratch:/scratch
+    environment:
+      DCS_LOG_LEVEL: INFO
+      DCS_SANDBOX_MAX_JOBS: "1"
+      DCS_SANDBOX_JOB_MEMORY_MB: "6144"  # address space: PyTorch reserves far more than it uses; mem_limit caps RAM
+      DCS_SANDBOX_JOB_OPEN_FILES: "1024"  # LibreOffice and PyTorch open more files than the table parsers
       DCS_SANDBOX_JOB_TIMEOUT_S: "3600"
     healthcheck:
       test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-parse/sandbox.sock').st_mode) else 1)"]
@@ -411,3 +466,6 @@ volumes:
   parse-sock:     # the sandbox's Unix socket, shared with parse-worker only
   parse-scratch:  # received files and Bronze output while a job runs (disk, not memory: files reach 20 GB)
   ingest-work:    # parse-worker's working disk: an archive's expanded members while it is ingested (ADR-0024)
+  parse-docs-sock:     # the parse-docs sandbox's Unix socket, shared with parse-docs-worker only (ADR-0028)
+  parse-docs-scratch:  # documents and their Bronze output while a job runs
+  docs-work:           # parse-docs-worker's working disk: Bronze parts before upload

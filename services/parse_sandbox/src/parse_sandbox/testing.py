@@ -8,9 +8,12 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
+import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from parse_sandbox import selfcheck
@@ -64,6 +67,30 @@ class ProbeParser(_TestParser):
     def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
         found: dict[str, Any] = selfcheck.facts(source.path.parent)
         meta = TableMeta.from_headers("facts", {"probe": 1}, ["fact", "value"])
+        rows = [([k, json.dumps(v)], row_locator(fact=k)) for k, v in sorted(found.items())]
+        yield ExtractedTable(meta, record_batches(meta.columns, rows))
+
+
+class EnvironmentParser(_TestParser):
+    """Reports the job process's environment names, temporary directory, home and open-file limit."""
+
+    name = "environment"
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        tmp = Path(tempfile.gettempdir()).resolve()
+        open_files: int | None = None
+        if sys.platform == "linux":
+            import resource
+
+            open_files = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        found = {
+            "names": sorted(os.environ),
+            "tmp_in_job": tmp.parent == source.path.parent.resolve(),
+            "home_is_tmp": Path(os.environ.get("HOME", "")).resolve() == tmp,
+            "passed": os.environ.get("DCS_TEST_PASSED"),
+            "open_files": open_files,
+        }
+        meta = TableMeta.from_headers("environment", {"probe": 1}, ["fact", "value"])
         rows = [([k, json.dumps(v)], row_locator(fact=k)) for k, v in sorted(found.items())]
         yield ExtractedTable(meta, record_batches(meta.columns, rows))
 
@@ -123,6 +150,7 @@ def registry() -> Registry:
         [
             LinesParser(),
             ProbeParser(),
+            EnvironmentParser(),
             FailParser(),
             NothingParser(),
             CrashParser(),

@@ -125,7 +125,7 @@ def test_the_sandbox_reports_itself_isolated(sandbox: DockerContainer) -> None:
 
 
 def test_jobs_run_isolated_and_limited_and_a_bad_file_harms_no_other(sandbox: DockerContainer) -> None:
-    parsers = ["lines", "probe", "hog", "crash", "buggy", "fail", "lines"]
+    parsers = ["lines", "probe", "hog", "crash", "buggy", "fail", "lines", "environment"]
     out = run_json(sandbox, ["python", "-c", CLIENT, *parsers])
 
     assert out["selfcheck"]["isolated"] is True  # what parse-worker checks before its first job
@@ -145,6 +145,9 @@ def test_jobs_run_isolated_and_limited_and_a_bad_file_harms_no_other(sandbox: Do
     assert (out["4:buggy"]["reason"], out["4:buggy"]["detail"]) == ("PARSE_FAILED", "ValueError")
     assert out["5:fail"]["reason"] == "CORRUPT_FILE"
     assert out["6:lines"]["ok"] is True  # the sandbox kept serving
+    env = {r["fact"]: json.loads(r["value"]) for r in out["7:environment"]["rows"]}
+    assert env["open_files"] == 256 and env["tmp_in_job"] is True and env["home_is_tmp"] is True
+    assert set(env["names"]) <= {"PATH", "LANG", "LC_ALL", "TZ", "TMPDIR", "HOME"}
 
     leftovers = sandbox.exec(["python", "-c", "import os; print(len(os.listdir('/scratch')))"])
     assert leftovers.output.decode().strip() == "0"

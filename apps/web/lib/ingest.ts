@@ -264,6 +264,7 @@ export function tableLocation(locator: Record<string, unknown> | null | undefine
     if (key === "sheet") parts.push(`Sheet ${String(value)}`);
     else if (key === "range") parts.push(`cells ${String(value)}`);
     else if (key === "parent") parts.push(`child table of ${String(value)}`);
+    else if (key === "content" && value === "text") parts.push("the text of the document");
     else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
   }
   return parts.length > 0 ? parts.join(", ") : undefined;
@@ -289,6 +290,7 @@ const PARSERS: Record<string, string> = {
   tally: "Tally",
   quickbooks: "QuickBooks IIF",
   bank: "Bank statement",
+  documents: "Document",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

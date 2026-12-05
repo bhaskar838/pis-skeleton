@@ -44,6 +44,7 @@ from parse_worker.contracts import (
 )
 from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_FORMATS
+from parse_worker.formats.documents import parser_queue
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.landing import ACTOR
 from parse_worker.sniff import CORRUPT, ENCRYPTED
@@ -72,7 +73,7 @@ def route_decision(sniffed: SniffResult, registry: Registry) -> RouteResult:
     parser = registry.choose(sniffed)
     if parser is None:
         return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
-    return RouteResult(parser=parser.name)
+    return RouteResult(parser=parser.name, queue=parser_queue(parser))
 
 
 def _now() -> datetime:

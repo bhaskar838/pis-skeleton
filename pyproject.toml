@@ -14,6 +14,7 @@ dependencies = [
   "dcs-realtime-gw",
   "dcs-parse-worker",
   "dcs-parse-sandbox",
+  "dcs-parse-docs",  # without its `docling` extra: only the parse-docs image installs Docling (ADR-0028)
 ]
 
 [tool.uv]
@@ -31,6 +32,7 @@ members = [
   "services/realtime_gw",
   "services/parse_sandbox",
   "services/parse_worker",
+  "services/parse_docs",
 ]
 
 [tool.uv.sources]
@@ -44,6 +46,7 @@ dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
 dcs-parse-worker = { workspace = true }
 dcs-parse-sandbox = { workspace = true }
+dcs-parse-docs = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -99,7 +102,8 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*", "dbfread.*"]
+module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*", "dbfread.*",
+  "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*"]  # docling: only in the parse-docs image (ADR-0028)
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

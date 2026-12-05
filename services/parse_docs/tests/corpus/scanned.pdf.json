@@ -1,0 +1,30 @@
+[
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "TAX INVOICE No. 4711 Date: 12-03-2024 Amount due: Rs. 1,234.50 धन्यवाद",
+        "__dcs_source_locator": "page=1,block=1"
+      }
+    ]
+  }
+]

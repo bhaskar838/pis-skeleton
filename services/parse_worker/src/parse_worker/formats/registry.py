@@ -62,6 +62,7 @@ def default_registry() -> Registry:
     from parse_worker.formats.columnar import ColumnarParser
     from parse_worker.formats.dbf import DbfParser
     from parse_worker.formats.delimited import DelimitedParser
+    from parse_worker.formats.documents import DocumentsRoute
     from parse_worker.formats.quickbooks import IifParser
     from parse_worker.formats.spreadsheet import SpreadsheetParser
     from parse_worker.formats.sqlite import SqliteParser
@@ -82,5 +83,6 @@ def default_registry() -> Registry:
             TallyParser(),
             IifParser(),
             BankParser(),
+            DocumentsRoute(),  # parsed in the parse-docs sandbox (ADR-0028)
         ]
     )

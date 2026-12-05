@@ -148,6 +148,7 @@ class SandboxServer:
                 registry=self.settings.registry,
                 memory_mb=self.settings.job_memory_mb,
                 cpu_s=self.settings.job_timeout_s,
+                open_files=self.settings.job_open_files,
             )
             (job / "job.json").write_text(json.dumps(spec), encoding="utf-8")
             result = await self._run(job)
@@ -193,7 +194,13 @@ class SandboxServer:
             await _send(writer, path)
 
     async def _run(self, job: Path) -> dict[str, Any]:
-        env = {k: os.environ[k] for k in _ENV_KEEP if k in os.environ}
+        keep = {*_ENV_KEEP, *(name.strip() for name in self.settings.job_env.split(",") if name.strip())}
+        env = {k: os.environ[k] for k in sorted(keep) if k in os.environ}
+        # Temporary files (LibreOffice, Docling, parsers' spill files) stay in the job directory on the scratch
+        # volume, and go when the job does; the container's /tmp is a small tmpfs.
+        tmp = job / "tmp"
+        tmp.mkdir(mode=0o700)
+        env.update(TMPDIR=str(tmp), HOME=str(tmp))
         proc = await asyncio.create_subprocess_exec(
             sys.executable,
             "-m",

@@ -1382,6 +1382,28 @@ async def test_an_archive_with_no_table_is_quarantined_with_the_members_reason(
     assert bronze_versions(s3_client, f) == []
 
 
+async def test_a_document_in_an_archive_waits_for_the_concierge_until_documents_can_be_handed_over(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """ADR-0028: documents are parsed on the parse-docs queue, which this activity cannot reach yet (P1-T7f). The
+    member is reported as an unsupported file; the main sandbox never receives it."""
+    pdf = b"%PDF-1.7\n" + b"1 0 obj << >> endobj\n" * 4 + b"%%EOF\n"
+    entries = [("sales.csv", csv_of(b"id,name", b"1,Asha")), ("invoice.pdf", pdf)]
+    f = await landed(control, s3_client, acts, org, zip_of(entries), filename="mixed.zip")
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    assert (out.ok, out.parsed, out.datasets) == (True, 1, 1)
+    assert out.quarantined == {"UNSUPPORTED_FORMAT": 1} and out.unsupported == {"pdf": 1}
+    assert real_sandbox.jobs_started == 2  # the expansion and the CSV; never the PDF
+
+
 async def test_a_compressed_file_is_named_after_the_upload(
     control: Any,
     s3_client: Any,

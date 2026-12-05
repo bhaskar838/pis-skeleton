@@ -418,6 +418,11 @@ class ArchiveActivities:
             chunks = file_chunks(local, size=self.read_size)
             await self._expand(tree, sniffed, member.size, chunks, member, "")
             await asyncio.to_thread(local.unlink)
+        elif route.parser is not None and route.queue is not None:
+            # A family parsed on another queue (documents, ADR-0028) cannot be reached from this activity yet: the
+            # member waits for the concierge as an unsupported file until P1-T7f hands such members over.
+            member.reason = UNSUPPORTED_FORMAT
+            await asyncio.to_thread(local.unlink)
         elif route.parser is not None:
             member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
         elif (

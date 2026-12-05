@@ -1,0 +1,39 @@
+[project]
+name = "dcs-parse-docs"
+version = "0.0.1"
+description = "DCS-PIS document parsers for the parse-docs sandbox: Docling, pdfplumber, Tesseract (Phase 1, plan D3)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "dcs-parse-worker",  # the parser framework, the Bronze writer and the documents route
+  "dcs-parse-sandbox",  # the parse-docs image runs the same sandbox server with this package's registry
+  "pdfplumber>=0.11",  # PDF fallback: text layer and ruled tables (MIT; pdfminer.six MIT, pypdfium2 Apache-2.0/BSD)
+  "pypdfium2>=4.30",  # opens PDFs first: password and damage checks, page count (Apache-2.0 / BSD-3-Clause)
+]
+
+[project.optional-dependencies]
+# Only the parse-docs image installs these (PyTorch and models of several GB, ADR-0028); the workspace and the
+# other images never do. Docling: MIT; docling-ibm-models: MIT; torch / torchvision: BSD-3-Clause; OpenCV:
+# Apache-2.0 (TableFormer imports cv2 without declaring it).
+docling = [
+  "docling-slim[convert-core,format-pdf,format-office,format-html,format-opendocument,models-local,cli]==2.156.0",
+  "opencv-python-headless>=4.10",
+  "torch>=2.6",
+  "torchvision>=0.21",
+]
+
+[tool.uv.sources]
+# CPU builds of PyTorch: the default Linux wheels pull CUDA libraries of several GB the sandbox never uses.
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/parse_docs"]

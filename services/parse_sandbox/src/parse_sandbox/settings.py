@@ -16,7 +16,13 @@ class SandboxSettings(BaseSettings):
     job_memory_mb: int = Field(default=1536, ge=128, le=65536)  # address-space limit of each job process
     max_input_mb: int = Field(default=102400, ge=1)
     max_output_file_mb: int = Field(default=8192, ge=1)  # largest file a job may write
-    # "module:function" returning a Registry. Unset in every deployment (the build's default registry);
-    # the isolation tests point it at parse_sandbox.testing:registry.
+    # "module:function" returning a Registry. Unset: the build's default registry. The parse-docs sandbox sets
+    # parse_docs.registry:registry (ADR-0028); the isolation tests point it at parse_sandbox.testing:registry.
     registry: str | None = None
+    # Names of environment variables the job process may see besides what Python needs (comma-separated): the
+    # parse-docs image's model path, offline flags and thread counts. Never credentials: the sandbox holds none.
+    job_env: str = ""
+    job_open_files: int = Field(
+        default=256, ge=64, le=65536
+    )  # LibreOffice and PyTorch need more than parsers
     log_level: str = Field(default="INFO", validation_alias="DCS_LOG_LEVEL")

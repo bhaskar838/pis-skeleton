@@ -105,6 +105,8 @@ how far, how members join the batch, and what the customer sees.
   - `archive`: the member was expanded;
   - `quarantined`, with a reason. The router's reasons are `UNSUPPORTED_FORMAT`, `ENCRYPTED_FILE`,
     `CORRUPT_FILE` and `EMPTY_FILE`. A parser's reasons also apply, and so does `UNSAFE_ARCHIVE_ENTRY`.
+- A document member (PDF, Word, slides, HTML) is parsed on another queue (ADR-0028). Until P1-T7f it is
+  quarantined `UNSUPPORTED_FORMAT` and counted for the concierge; the main sandbox never receives it.
 - The upload is ingested if any member gave a dataset. The customer sees the quarantined members' counts in the
   run stats, and their names in the parse report.
 

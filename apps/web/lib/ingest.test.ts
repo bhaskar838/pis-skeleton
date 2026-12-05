@@ -93,6 +93,7 @@ describe("formatting", () => {
     expect(parserLabel("tally/1")).toBe("Tally");
     expect(parserLabel("quickbooks/1")).toBe("QuickBooks IIF");
     expect(parserLabel("bank/1")).toBe("Bank statement");
+    expect(parserLabel("documents/1")).toBe("Document");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -134,6 +135,9 @@ describe("formatting", () => {
       "books/q1.xlsx in inner.zip in all.7z, Sheet Jan",
     );
     expect(tableLocation({ archive_member: "sales.csv" })).toBe("sales.csv");
+    expect(tableLocation({ page: 4, table: 2, last_page: 5 })).toBe("page 4, table 2, last page 5");
+    expect(tableLocation({ content: "text" })).toBe("the text of the document");
+    expect(rowLocation("page=4,table=2,row=3")).toBe("Page 4, table 2, row 3");
     expect(memberLocation("a.tar!/b.zip!/c.csv")).toBe("c.csv in b.zip in a.tar");
     expect(tableLocation({})).toBeUndefined();
     expect(tableLocation(null)).toBeUndefined();

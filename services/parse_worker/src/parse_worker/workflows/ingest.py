@@ -17,7 +17,9 @@ Nothing reads a file's content before ``scan`` has passed it, and only the sandb
 verdict, the sniffed format and the parse counts are kept in the run's stats. An archive (zip, tar, 7z, RAR, a
 compressed file) goes to ``ingest.archive`` instead of ``ingest.parse``: it expands the tree in the sandbox, scans and
 routes every member like a received file and parses the members into the same one batch (ADR-0024); the run keeps
-its counts under ``archive``. ``registry.register_batch`` runs on the
+its counts under ``archive``. Documents (PDF, Word, slides, HTML) are parsed by the same activity on the
+``parse-docs`` queue, served by the parse-docs workers and their own sandbox image; a document waits there up to
+a day while none runs (ADR-0028). ``registry.register_batch`` runs on the
 control worker (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
 ``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
 arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
@@ -99,6 +101,9 @@ PARSE_RETRY = RetryPolicy(
     maximum_attempts=8,
     non_retryable_error_types=[SANDBOX_NOT_ISOLATED],
 )
+# How long a document may wait on the parse-docs queue for a worker before the run fails (dev runs those workers
+# only with `docker compose --profile heavy`).
+DOCS_QUEUE_WAIT = timedelta(hours=24)
 # An archive is scanned member by member inside the activity, so clamd and the sandbox are both waited for.
 ARCHIVE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=5),
@@ -199,10 +204,13 @@ class IngestFileWorkflow:
             else:
                 self.step = "parse"
                 # Streams the file into the sandbox and the Parquet parts back, then uploads them; heartbeats.
+                # Documents go to the parse-docs workers (ADR-0028); a file waits there while none is running.
                 parsed = await workflow.execute_activity(
                     "ingest.parse",
                     ParseInput(landed_file, route.parser, sniffed),
                     result_type=ParseOutcome,
+                    task_queue=route.queue,
+                    schedule_to_start_timeout=None if route.queue is None else DOCS_QUEUE_WAIT,
                     start_to_close_timeout=timedelta(minutes=240),
                     heartbeat_timeout=timedelta(minutes=2),
                     retry_policy=PARSE_RETRY,

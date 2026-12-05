@@ -27,6 +27,7 @@ from dcs_contracts.workflows import (
 from parse_worker.contracts import (
     ARCHIVE,
     INGEST_SWEEP_WORKFLOW,
+    PARSE_DOCS_TASK_QUEUE,
     SANDBOX_NOT_ISOLATED,
     SCAN_LIMIT_ERROR,
     ArchiveOutcome,
@@ -299,6 +300,29 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
         "parts": 2,
         "detail": "",
     }
+
+
+async def test_a_document_is_parsed_on_the_parse_docs_queue(env: WorkflowEnvironment) -> None:
+    """ADR-0028: the route names the queue; the ingest worker's own sandbox never sees the document."""
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("pdf", "application/pdf", ".pdf")
+    stubs.route_result = RouteResult("documents", queue=PARSE_DOCS_TASK_QUEUE)
+    docs: list[ParseInput] = []
+
+    @activity.defn(name="ingest.parse")
+    async def docs_parse(req: ParseInput) -> ParseOutcome:
+        docs.append(req)
+        return ParseOutcome(True, datasets=3, rows=20, parts=3, report_key="tenants/t/bronze/r.json")
+
+    inp = upload_input()
+    async with Worker(env.client, task_queue=PARSE_DOCS_TASK_QUEUE, activities=[docs_parse]):
+        result = await run_ingest(env, stubs, inp)
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.parsed == []  # not the ingest worker's parse
+    landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
+    assert docs == [ParseInput(landed, "documents", stubs.sniff_result)]
+    assert "parse" not in stubs.calls and stubs.calls[-2:] == ["finish:ingested", "profile"]
+    assert stubs.finished[0].stats["parse"]["datasets"] == 3
 
 
 async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowEnvironment) -> None:

@@ -28,7 +28,7 @@ MEMO_FILES = frozenset(f"memo.{kind}" for kind in MEMO_KINDS)
 LISTING_LIMIT = MAX_FRAME // 2  # an expansion's description travels in one frame; JSON escaping may grow it
 
 
-def apply_limits(memory_mb: int, cpu_s: int, file_mb: int) -> bool:
+def apply_limits(memory_mb: int, cpu_s: int, file_mb: int, open_files: int = 256) -> bool:
     """Returns whether the limits are in force (always on Linux, where the sandbox runs)."""
     if sys.platform == "linux":
         import resource
@@ -36,7 +36,7 @@ def apply_limits(memory_mb: int, cpu_s: int, file_mb: int) -> bool:
         resource.setrlimit(resource.RLIMIT_AS, (memory_mb * MIB, memory_mb * MIB))
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s + 5))
         resource.setrlimit(resource.RLIMIT_FSIZE, (file_mb * MIB, file_mb * MIB))
-        resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (open_files, open_files))
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         return True
     else:
@@ -55,7 +55,7 @@ def load_registry(spec: str | None) -> Registry:
 
 def run(job_dir: Path) -> dict[str, Any]:
     job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
-    apply_limits(job["memory_mb"], job["cpu_s"], job["file_mb"])
+    apply_limits(job["memory_mb"], job["cpu_s"], job["file_mb"], job.get("open_files", 256))
     try:
         import pyarrow as pa
 

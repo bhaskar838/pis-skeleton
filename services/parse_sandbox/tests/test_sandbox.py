@@ -78,6 +78,30 @@ async def test_a_file_goes_in_and_bronze_parts_come_back(tmp_path: Path) -> None
     assert server.jobs_started == 1
 
 
+async def test_jobs_get_only_the_named_environment_and_a_temporary_directory_of_their_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-0028: an image names the variables its engine needs (``job_env``); nothing else reaches the job, and
+    temporary files (LibreOffice, Docling) go in the job directory, which goes when the job does."""
+    monkeypatch.setenv("DCS_TEST_PASSED", "yes")
+    monkeypatch.setenv("DCS_TEST_SECRET", "never")
+    server = make_server(tmp_path, job_env="DCS_TEST_PASSED, ,DCS_TEST_UNSET", job_open_files=512)
+    async with serving(server.handle) as client:
+        result = await parse(client, "environment", b"x\n", tmp_path / "out")
+    assert result.ok, result.detail
+    table = pq.read_table(tmp_path / "out" / result.datasets[0].dataset).to_pylist()
+    facts = {r["fact"]: json.loads(r["value"]) for r in table}
+    assert facts["passed"] == "yes" and "DCS_TEST_SECRET" not in facts["names"]
+    assert "DCS_TEST_UNSET" not in facts["names"]
+    assert facts["tmp_in_job"] is True and facts["home_is_tmp"] is True
+    if facts["open_files"] is not None:  # limits apply on Linux, where the sandbox runs
+        assert facts["open_files"] == 512
+    assert list((tmp_path / "scratch").iterdir()) == []  # the temporary directory went with the job
+
+    default = SandboxSettings(scratch=str(tmp_path))
+    assert (default.job_env, default.job_open_files) == ("", 256)
+
+
 @pytest.mark.parametrize(
     ("parser", "reason", "detail"),
     [

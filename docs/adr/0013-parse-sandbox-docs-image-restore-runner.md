@@ -1,5 +1,5 @@
 # ADR-0013: Parse sandbox, documents image, restore runner and the MSSQL edition
-- Status: Accepted (sandbox built in P1-T3b; documents image with P1-T7a; restore runner with P1-T5a/T5b)
+- Status: Accepted (sandbox built in P1-T3b; documents image built in P1-T7a, ADR-0028; restore runner with P1-T5a/T5b)
 - Date: 2026-12-03
 - Spec references: §5.7 (format registry, "restore into an ephemeral DB container"), §8 threat "malicious uploaded
   file" ("sandboxed parsers: non-root, seccomp, no network"), Phase 1 acceptance "parsers run without network and as
@@ -61,6 +61,8 @@ seccomp profile can be added to the compose/Kubernetes spec later without code c
 ### 2. Documents and OCR in their own image (`parse-docs`, plan D3), built in P1-T7a
 Docling, pdfplumber and Tesseract (eng + hin) pull in PyTorch and models of several GB. They get their own image and
 task queue `parse-docs`, with the same sandbox rules, so the main sandbox image stays small.
+Built as decided in ADR-0028, which also adds the job settings heavy engines need (`DCS_SANDBOX_JOB_ENV`, a
+`TMPDIR` per job, `DCS_SANDBOX_JOB_OPEN_FILES`).
 
 ### 3. Ephemeral restore runner (plan D4), built in P1-T5a
 `.sql`, `.dump`, `.bak` and `.bacpac` files are restored into a throw-away database container on an internal network
