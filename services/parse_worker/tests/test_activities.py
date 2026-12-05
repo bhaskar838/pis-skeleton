@@ -15,6 +15,7 @@ import zipfile
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
@@ -1269,6 +1270,126 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
     assert (case.kind, case.payload["format"], case.payload["files"]) == ("unsupported_format", "media", 1)
 
 
+def mail(subject: str, *attachments: tuple[str, Any]) -> EmailMessage:
+    msg = EmailMessage()
+    msg["From"] = "Asha Rao <asha@example.in>"
+    msg["To"] = "books@example.in"
+    msg["Subject"] = subject
+    msg["Date"] = "Sat, 05 Dec 2026 10:00:00 +0530"
+    msg.set_content("See attached.\n")
+    for name, content in attachments:
+        if isinstance(content, EmailMessage):
+            msg.add_attachment(content, filename=name)
+        else:
+            kind = ("application", "pdf") if name.endswith(".pdf") else ("text", "plain")
+            msg.add_attachment(content, maintype=kind[0], subtype=kind[1], filename=name)
+    return msg
+
+
+async def test_an_email_and_its_attachments_reach_one_batch(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+    events: MemoryPublisher,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """An e-mail file is a container (ADR-0032): its own messages table leads the batch, its attachments are members
+    (a forwarded e-mail with its own messages table and attachment, a contact card) and the manifest and registry
+    take the table without a member."""
+    vcard = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ravi Kumar\r\nTEL:+91 80 1234 5678\r\nEND:VCARD\r\n"
+    forwarded = mail("Q1 figures", ("q1.csv", csv_of(b"month,amount", b"Jan,10", b"Feb,12")))
+    message = mail(
+        "Invoice 42",
+        ("sales.csv", csv_of(b"id,name", b"1,Asha", b"2,Ravi")),
+        ("fwd.eml", forwarded),
+        ("ravi.vcf", vcard),
+    )
+    f = await landed(control, s3_client, acts, org, message.as_bytes(), filename="invoice.eml")
+    up = f.upload
+    sniffed = await inspect.sniff(f)
+    assert sniffed.format == "eml"
+    assert await pipe.route(RouteInput(up, sniffed)) == RouteResult(ARCHIVE)
+    async with serving(real_sandbox.handle) as client:
+        arch = archiver(control, s3_client, client, clamd_endpoint, events)
+        out = await arch.archive(ParseInput(f, ARCHIVE, sniffed))
+        stored = bronze_versions(s3_client, f)
+        again = await arch.archive(ParseInput(f, ARCHIVE, sniffed))  # an activity retry
+
+    rkey = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert out == ArchiveOutcome(
+        True,
+        entries=4,
+        members=4,
+        archives=1,
+        depth=2,
+        expanded_bytes=out.expanded_bytes,
+        parsed=3,
+        datasets=5,
+        rows=1 + 2 + 1 + 2 + 1,
+        parts=5,
+        report_key=rkey,
+    )
+    assert again == out and bronze_versions(s3_client, f) == stored
+    assert [k.split("/")[0] for k, _ in stored] == [
+        "_reports",
+        "t001_messages",
+        "t002_data",
+        "t003_messages",
+        "t004_data",
+        "t005_contacts",
+    ]
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=rkey)["Body"].read())
+    assert report["archive"]["root"] == {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
+    assert [i.get("archive_member") for i in report["datasets"]] == [
+        None,
+        "sales.csv",
+        "fwd.eml",
+        "fwd.eml!/q1.csv",
+        "ravi.vcf",
+    ]
+    members = [(m["path"], m["outcome"], m["parser"], m["datasets"]) for m in report["archive"]["members"]]
+    assert members == [
+        ("sales.csv", "parsed", "delimited", 1),
+        ("fwd.eml", "archive", "email", 1),
+        ("fwd.eml!/q1.csv", "parsed", "delimited", 1),
+        ("ravi.vcf", "parsed", "contacts", 1),
+    ]
+
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, rkey, "wf:test"))
+    doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=manifest.manifest_key)["Body"].read())
+    assert doc["connector"] == {"id": "archive", "version": "1"}
+    assert doc["streams"][0]["source_locator"] == {"content": "messages", "file": "invoice.eml"}
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 5, True)
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT stream, row_count, schema_snapshot FROM raw_registry.raw_dataset WHERE batch_id = $1 "
+            "ORDER BY stream",
+            uuid.UUID(up.sync_run_id),
+        )
+    finally:
+        await conn.close()
+    assert [(r["stream"], r["row_count"], json.loads(r["schema_snapshot"])["parser"]) for r in rows] == [
+        ("t001_messages", 1, "email/1"),
+        ("t002_data", 2, "delimited/1"),
+        ("t003_messages", 1, "email/1"),
+        ("t004_data", 2, "delimited/1"),
+        ("t005_contacts", 1, "contacts/1"),
+    ]
+
+
 async def test_malware_inside_a_nested_archive_quarantines_the_whole_upload(
     control: Any,
     s3_client: Any,
@@ -1559,6 +1680,41 @@ async def test_documents_and_images_in_an_archive_are_parsed_on_the_parse_docs_q
     await pipe.finish(FinishInput(up, "ingested", None, {"archive": asdict(out)}))
     assert handover_objects(s3_client, f) == []  # every version, whatever the outcome
     assert await cases_of(control, up.org_id) == []  # nothing left for the concierge
+
+
+async def test_an_emails_pdf_attachment_is_parsed_on_the_parse_docs_queue_after_its_messages(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    real_sandbox: SandboxServer,
+    docs_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """ADR-0032 with ADR-0031: the e-mail's messages table is stored before the handover, its root section travels
+    in the archive's state and the parse-docs worker's report keeps it."""
+    message = mail("Bill", ("bill.pdf", PDF))
+    f = await landed(control, s3_client, acts, org, message.as_bytes(), filename="bill.eml")
+    up = f.upload
+    sniffed = SniffResult("eml", "message/rfc822", ".eml")
+    async with serving(real_sandbox.handle) as client:
+        first = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (first.ok, first.datasets, first.handed) == (True, 1, 1)
+    assert [k.split("/")[0] for k, _ in bronze_versions(s3_client, f)] == ["t001_messages"]
+    async with serving(docs_sandbox.handle) as client:
+        out = await docs_worker(control, s3_client, client).archive_documents(
+            ArchiveDocumentsInput(f, state_key(up.tenant_id, up.upload_id))
+        )
+    assert (out.ok, out.datasets, out.parsed, out.archives) == (True, 2, 1, 0)
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
+    assert report["archive"]["root"] == {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
+    assert [i.get("archive_member") for i in report["datasets"]] == [None, "bill.pdf"]
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, out.report_key or "", "wf:test"))
+    doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=manifest.manifest_key)["Body"].read())
+    assert [s["stream"] for s in doc["streams"]] == ["t001_messages", "t002_text"]
 
 
 async def test_an_archive_of_unreadable_documents_is_quarantined_after_the_handover(

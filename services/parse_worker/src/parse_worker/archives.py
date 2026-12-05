@@ -18,6 +18,10 @@
    ``handover/`` area with the archive's state (``handover``), and the activity returns the counts so far with
    ``handed`` and the state's key; ``ingest.archive_documents`` finishes the batch on the parse-docs worker
    (``archive_docs``) and writes the report. An archive with nothing to hand over is finished here.
+5. **E-mail files** (ADR-0032) are containers too: their attachments are the members. An ``.eml``, ``.msg`` or
+   ``.mbox`` also has a messages table of its own (parser ``email``): the received file's comes first in the batch
+   (no ``archive_member``; the report's ``root`` section says what it gave), a member's is parsed with the other
+   members while the member stays ``archive``.
 
 Member names never travel through Temporal's history (the workflow gets counts): they stay on the worker's disk
 during the activity and in the parse report afterwards. ``TMPDIR`` must hold the expanded tree
@@ -70,6 +74,7 @@ from parse_worker.contracts import (
 from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_VERSION, ENTRIES, LISTING, Limits
 from parse_worker.formats.bronze import BronzeDataset
+from parse_worker.formats.email import MAIL_PARSER, MESSAGE_FORMATS
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.handover import (
     HANDED,
@@ -237,9 +242,10 @@ class _Tree:
     depth: int = 0
     levels: int = 0
     scan_limits: set[str] = field(default_factory=set)
+    root: dict[str, Any] | None = None  # an e-mail file's own messages table (ADR-0032)
 
     def summary(self) -> dict[str, Any]:
-        return {
+        summary = {
             "version": ARCHIVE_VERSION,
             "entries": self.entries,
             "expanded_bytes": self.bytes,
@@ -248,6 +254,9 @@ class _Tree:
             "damaged": self.damaged,
             "members": [m.report() for m in self.members],
         }
+        if self.root is not None:
+            summary["root"] = self.root
+        return summary
 
 
 class _QuarantineError(Exception):
@@ -396,7 +405,8 @@ class ArchiveActivities:
                 await publish_status(self.publisher, up, "ingesting", "parse")
                 await asyncio.to_thread(pair_companions, tree.members)
                 extra = await upload_put_args(self.db, self.settings, self.config, up)
-                stored = await self._parse_members(up, tree, extra)
+                stored = await self._parse_root(inp, tree, extra)
+                stored = await self._parse_members(up, tree, extra, stored)
                 handed = await self._hand_over(up, tree, extra)
                 if handed:  # the parse-docs workers finish the batch (ADR-0031)
                     key = state_key(up.tenant_id, up.upload_id)
@@ -488,7 +498,11 @@ class ArchiveActivities:
             member.outcome = EXPANDED
             chunks = file_chunks(local, size=self.read_size)
             await self._expand(tree, sniffed, member.size, chunks, member, "")
-            await asyncio.to_thread(local.unlink)
+            if member.outcome == EXPANDED and sniffed.format in MESSAGE_FORMATS:
+                # An attached e-mail or a PST's mailbox: its messages table is parsed with the other members.
+                member.parser, member.sniff, member.local = MAIL_PARSER, sniffed, local
+            else:
+                await asyncio.to_thread(local.unlink)
         elif route.parser is not None and route.queue is not None:
             # Parsed by another queue's workers (documents and images: parse-docs): handed over once the whole tree
             # is expanded and clean and the rest is parsed (ADR-0031). The main sandbox never receives it.
@@ -509,59 +523,115 @@ class ArchiveActivities:
             await asyncio.to_thread(local.unlink)
 
     # ----------------------------------------------------------------------------------------- parse
+    async def _parse_root(self, inp: ParseInput, tree: _Tree, extra: dict[str, Any]) -> list[StoredDataset]:
+        """A received e-mail file's own messages table, first in the batch (ADR-0032); nothing for an archive."""
+        f, sniffed = inp.landed, inp.sniff
+        if sniffed.format not in MESSAGE_FORMATS:
+            return []
+        chunks = s3_chunks(self.s3, self.settings.s3_bucket, f.landing_key, self.read_size)
+        items, reason = await self._parse_file(
+            f.upload, tree, "root", MAIL_PARSER, sniffed, f.size, chunks, None, 1, extra
+        )
+        tree.root = {
+            "format": sniffed.format,
+            "parser": MAIL_PARSER,
+            "datasets": len(items),
+            "reason": reason,
+        }
+        return items
+
     async def _parse_members(
-        self, up: IngestFileInput, tree: _Tree, extra: dict[str, Any]
+        self, up: IngestFileInput, tree: _Tree, extra: dict[str, Any], stored: list[StoredDataset]
     ) -> list[StoredDataset]:
-        stored: list[StoredDataset] = []
+        """Each routed member, and each e-mail member's messages table (it stays ``archive``)."""
+        stored = list(stored)
         for member in tree.members:
             local, parser, sniffed = member.local, member.parser, member.sniff
-            if member.outcome != PENDING or local is None or parser is None or sniffed is None:
+            if (
+                member.outcome not in (PENDING, EXPANDED)
+                or local is None
+                or parser is None
+                or sniffed is None
+            ):
                 continue
-            out = tree.work / f"out-{member.n:06d}"
-            out.mkdir()
             memo = member.memo
-            try:
-                chunks = file_chunks(local, size=self.read_size)
-                companion = None
-                if memo is not None and memo.local is not None:
-                    kind = memo.folder_and_name[2]
-                    companion = Memo(kind, memo.size, file_chunks(memo.local, size=self.read_size))
-                result = await self._client.parse(parser, sniffed, member.size, chunks, out, companion)
-            except SandboxError as exc:
-                raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
-            if not result.ok or not result.datasets:
-                member.outcome, member.reason = (
-                    QUARANTINED,
-                    result.reason if not result.ok else NO_TABLES_FOUND,
-                )
-            else:
-                staged = tree.work / f"bronze-{member.n:06d}"
-                staged.mkdir()
-                datasets = renumber(out, staged, result.datasets, len(stored) + 1)
-                try:
-                    items = await asyncio.to_thread(
-                        upload_bronze,
-                        self.s3,
-                        self.settings.s3_bucket,
-                        staged,
-                        datasets,
-                        tenant_id=up.tenant_id,
-                        source_id=up.source_id,
-                        batch_id=up.sync_run_id,
-                        extra=extra,
-                    )
-                except BronzeOutputError as exc:
-                    raise ApplicationError(str(exc), type="BronzeOutputError") from exc
+            companion = None
+            if memo is not None and memo.local is not None:
+                kind = memo.folder_and_name[2]
+                companion = Memo(kind, memo.size, file_chunks(memo.local, size=self.read_size))
+            chunks = file_chunks(local, size=self.read_size)
+            items, reason = await self._parse_file(
+                up,
+                tree,
+                f"{member.n:06d}",
+                parser,
+                sniffed,
+                member.size,
+                chunks,
+                companion,
+                len(stored) + 1,
+                extra,
+            )
+            member.reason = reason
+            if reason is None:
                 stored += [replace(item, archive_member=member.path) for item in items]
-                member.outcome, member.datasets = PARSED, len(items)
-                shutil.rmtree(staged, ignore_errors=True)
-            shutil.rmtree(out, ignore_errors=True)
+                member.datasets = len(items)
+            if member.outcome == PENDING:
+                member.outcome = PARSED if reason is None else QUARANTINED
             local.unlink(missing_ok=True)
             member.local = None
             if memo is not None and memo.local is not None:
                 memo.local.unlink(missing_ok=True)
                 memo.local = None
         return stored
+
+    async def _parse_file(
+        self,
+        up: IngestFileInput,
+        tree: _Tree,
+        label: str,
+        parser: str,
+        sniffed: SniffResult,
+        size: int,
+        chunks: AsyncIterator[bytes],
+        companion: Memo | None,
+        start: int,
+        extra: dict[str, Any],
+    ) -> tuple[list[StoredDataset], str | None]:
+        """One file through the sandbox into Bronze, its datasets numbered from ``start``; or why it gave none."""
+        out = tree.work / f"out-{label}"
+        out.mkdir()
+        try:
+            try:
+                result = await self._client.parse(parser, sniffed, size, chunks, out, companion)
+            except SandboxError as exc:
+                raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+            if not result.ok:
+                return [], result.reason or CORRUPT_FILE
+            if not result.datasets:
+                return [], NO_TABLES_FOUND
+            staged = tree.work / f"bronze-{label}"
+            staged.mkdir()
+            try:
+                datasets = renumber(out, staged, result.datasets, start)
+                items = await asyncio.to_thread(
+                    upload_bronze,
+                    self.s3,
+                    self.settings.s3_bucket,
+                    staged,
+                    datasets,
+                    tenant_id=up.tenant_id,
+                    source_id=up.source_id,
+                    batch_id=up.sync_run_id,
+                    extra=extra,
+                )
+            except BronzeOutputError as exc:
+                raise ApplicationError(str(exc), type="BronzeOutputError") from exc
+            finally:
+                shutil.rmtree(staged, ignore_errors=True)
+            return items, None
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
 
     async def _hand_over(self, up: IngestFileInput, tree: _Tree, extra: dict[str, Any]) -> list[Handed]:
         """Write each handed member to the tenant's handover area (``handover``); a retry finds them written."""

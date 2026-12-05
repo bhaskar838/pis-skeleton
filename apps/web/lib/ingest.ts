@@ -223,6 +223,7 @@ const LOCATOR_WORDS: Record<string, string> = {
   row: "row",
   rowid: "row ID",
   variable: "variable",
+  message: "message",
   value: "value",
   object: "object",
 };
@@ -271,6 +272,7 @@ export function tableLocation(locator: Record<string, unknown> | null | undefine
     else if (key === "parent") parts.push(`child table of ${String(value)}`);
     else if (key === "content" && value === "text") parts.push("the text of the document");
     else if (key === "content" && value === "fields") parts.push("invoice or receipt fields found in the text");
+    else if (key === "content" && value === "messages") parts.push("the messages' headers");
     else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
   }
   return parts.length > 0 ? parts.join(", ") : undefined;
@@ -298,6 +300,8 @@ const PARSERS: Record<string, string> = {
   bank: "Bank statement",
   documents: "Document",
   images: "Image (OCR)",
+  email: "E-mail",
+  contacts: "Contacts / calendar",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

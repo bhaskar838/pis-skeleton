@@ -126,6 +126,14 @@ def test_the_state_reads_back_as_it_was_written() -> None:
     assert state.members is state.summary["members"]
 
 
+ROOT = {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
+
+
+def test_an_email_files_root_section_travels_with_the_state() -> None:
+    state = read(state_bytes(UP, [], {**SUMMARY, "root": ROOT}, [], [handed(2), handed(3)]))
+    assert state.summary["root"] == ROOT
+
+
 def tampered(change: Any) -> bytes:
     doc = json.loads(state_bytes(UP, [], SUMMARY, [], [handed(2), handed(3)]))
     change(doc)
@@ -152,6 +160,9 @@ def tampered(change: Any) -> bytes:
         lambda d: d["archive"].update(depth="2"),
         lambda d: d.update(upload_id="01900000-0000-7000-8000-00000000000f"),
         lambda d: d.update(parser="documents"),
+        lambda d: d["archive"].update(root={"format": "eml"}),
+        lambda d: d["archive"].update(root={**ROOT, "datasets": -1}),
+        lambda d: d["archive"].update(root=[]),
     ],
 )
 def test_a_state_that_does_not_fit_the_upload_is_refused(change: Any) -> None:

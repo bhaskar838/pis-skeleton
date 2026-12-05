@@ -20,7 +20,8 @@ how far, how members join the batch, and what the customer sees.
 ## Decision
 ### 1. One upload, one batch, one step
 - `ingest.route` sends `zip`, `tar`, `gzip`, `bzip2`, `xz`, `zstd`, `7z` and `rar` to the new activity
-  `ingest.archive` instead of `ingest.parse`. Encryption found by sniffing stops the upload first
+  `ingest.archive` instead of `ingest.parse`. E-mail files (`eml`, `msg`, `mbox`, `pst`) go there too: their
+  attachments are the members (ADR-0032). Encryption found by sniffing stops the upload first
   (`ENCRYPTED_FILE`), as for any other file.
 - `ingest.archive` does all of the work for the whole tree:
   1. expands it level by level;

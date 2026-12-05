@@ -75,7 +75,26 @@ def _sectors(blob: bytes, size: int) -> list[bytes]:
 
 
 def make_cfb(streams: dict[str, bytes], storages: tuple[str, ...] = ()) -> bytes:
-    names = [*streams, *storages]
+    """A small OLE2 compound file. Names may be paths (``storage/stream``): the storages on the way are made."""
+    given = [*streams, *storages]
+    implied = [
+        "/".join(parts[:i]) for parts in (name.split("/") for name in given) for i in range(1, len(parts))
+    ]
+    names = list(dict.fromkeys([*given, *implied]))
+    ids = {name: i for i, name in enumerate(names, start=1)}
+    children: dict[str, list[int]] = {}
+    for name in names:
+        children.setdefault(name.rpartition("/")[0], []).append(ids[name])
+
+    def first_child(parent: str) -> int:
+        kids = children.get(parent)
+        return kids[0] if kids else NOSTREAM
+
+    def right_of(name: str) -> int:
+        siblings = children[name.rpartition("/")[0]]
+        at = siblings.index(ids[name]) + 1
+        return siblings[at] if at < len(siblings) else NOSTREAM
+
     fat = [FREE] * (SECTOR // 4)
     fat[0] = FATSECT
     data: list[bytes] = []  # sectors 1.. in order
@@ -111,16 +130,14 @@ def make_cfb(streams: dict[str, bytes], storages: tuple[str, ...] = ()) -> bytes
     if 1 + len(data) > SECTOR // 4:
         raise ValueError("test CFB too large for one FAT sector")
 
-    entries = [
-        _entry("Root Entry", ROOT, child=1 if names else NOSTREAM, start=root_start, size=len(mini_stream))
-    ]
-    for i, name in enumerate(names, start=1):
-        right = i + 1 if i < len(names) else NOSTREAM
+    entries = [_entry("Root Entry", ROOT, child=first_child(""), start=root_start, size=len(mini_stream))]
+    for name in names:
+        leaf = name.rpartition("/")[2]
         if name in streams:
             start, size = starts[name]
-            entries.append(_entry(name, STREAM, right=right, start=start, size=size))
+            entries.append(_entry(leaf, STREAM, right=right_of(name), start=start, size=size))
         else:
-            entries.append(_entry(name, STORAGE, right=right))
+            entries.append(_entry(leaf, STORAGE, right=right_of(name), child=first_child(name)))
     used = b"".join(entries)
     spare = (n_dir * SECTOR - len(used)) // 128
     directory = used + b"".join(_entry("", 0) for _ in range(spare))  # unused slots point nowhere

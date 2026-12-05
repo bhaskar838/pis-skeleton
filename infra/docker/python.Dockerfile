@@ -32,9 +32,10 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-edi
 FROM python:3.12-slim-bookworm AS runtime
 # bsdtar (libarchive, BSD-2-Clause) reads 7z and RAR archives inside the parse sandbox (ADR-0024). mdbtools reads MS
 # Access databases (ADR-0025): its programs are GPL and its library LGPL; the sandbox only runs the programs
-# (mdb-tables, mdb-schema, mdb-export) as separate processes and links nothing against them.
+# (mdb-tables, mdb-schema, mdb-export) as separate processes and links nothing against them. pst-utils (libpst, GPL)
+# gives readpst, which turns Outlook .pst/.ost files into mailboxes and vCards (ADR-0032); run the same way.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libarchive-tools mdbtools \
+ && apt-get install -y --no-install-recommends libarchive-tools mdbtools pst-utils \
  && rm -rf /var/lib/apt/lists/*
 # parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
 # these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket; /var/lib/dcs/work

@@ -254,6 +254,42 @@ def test_an_archive_dataset_without_its_member_is_refused() -> None:
         connector_of(_archive_report("a.csv", None))
 
 
+ROOT = {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
+
+
+def test_an_email_files_own_messages_table_is_the_one_dataset_without_a_member() -> None:
+    from dataclasses import replace
+
+    from parse_worker.manifest import connector_of
+
+    report = _archive_report(None, "sales.csv")
+    assert connector_of(replace(report, archive={**report.archive, "root": ROOT})) == {
+        "id": "archive",
+        "version": "1",
+    }
+
+
+@pytest.mark.parametrize(
+    ("members", "root"),
+    [
+        ((None, None), ROOT),  # the root gave one table, not two
+        (("a.csv",), {**ROOT, "datasets": True}),  # a count that is not a number
+        (("a.csv",), {**ROOT, "extra": 1}),
+        (("a.csv",), {**ROOT, "reason": 7}),
+        (("a.csv",), "root"),
+    ],
+)
+def test_a_malformed_root_section_is_refused(members: tuple[str | None, ...], root: Any) -> None:
+    from dataclasses import replace
+
+    from parse_worker.bronze_store import BronzeOutputError
+    from parse_worker.manifest import connector_of
+
+    report = _archive_report(*members)
+    with pytest.raises(BronzeOutputError):
+        connector_of(replace(report, archive={**report.archive, "root": root}))
+
+
 class _FakeS3:
     def __init__(self, body: bytes) -> None:
         self.body = body

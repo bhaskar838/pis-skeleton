@@ -25,7 +25,7 @@ from typing import Any
 from parse_sandbox import selfcheck
 from parse_sandbox.job import load_registry
 from parse_sandbox.settings import SandboxSettings
-from parse_worker.formats.archive import ARCHIVE_FORMATS, InvalidExpansionError, Limits, expansion_from_dict
+from parse_worker.formats.archive import CONTAINER_FORMATS, InvalidExpansionError, Limits, expansion_from_dict
 from parse_worker.formats.bronze import BronzeDataset, InvalidDescriptionError, dataset_from_dict
 from parse_worker.sandbox_protocol import (
     BAD_REQUEST,
@@ -102,7 +102,7 @@ class SandboxServer:
                 spec["memo"], spec["memo_size"] = f"memo.{memo['kind']}", memo["size"]
         else:
             limits = header.get("limits")
-            if not isinstance(sniff, dict) or sniff.get("format") not in ARCHIVE_FORMATS:
+            if not isinstance(sniff, dict) or sniff.get("format") not in CONTAINER_FORMATS:
                 return "not an archive"
             if not isinstance(limits, dict) or set(limits) != {"entries", "bytes"}:
                 return "malformed limits"

@@ -8,6 +8,8 @@ here one level at a time.
 * **tar**, and tar compressed with gzip, bzip2, xz or zstd, in one streaming pass (:mod:`tarfile`).
 * **gz, bz2, xz, zst** holding one file: that file is the only member, named by the gzip header when it has one.
 * **7z, rar** with libarchive: ``bsdtar`` rewrites the entries as a pax tar stream, read like any tar.
+* **E-mail files** (eml, msg, mbox, pst: ``formats.email``, ADR-0032): their attachments, or a PST's folders, are the
+  members.
 
 Rules for every format:
 
@@ -64,6 +66,8 @@ ARCHIVE_VERSION = "1"
 COMPRESSED = frozenset({"gzip", "bzip2", "xz", "zstd"})
 VIA_LIBARCHIVE = frozenset({"7z", "rar"})
 ARCHIVE_FORMATS = frozenset({"zip", "tar"}) | COMPRESSED | VIA_LIBARCHIVE
+MAIL_FORMATS = frozenset({"eml", "msg", "mbox", "pst"})  # e-mail files: containers of attachments (ADR-0032)
+CONTAINER_FORMATS = ARCHIVE_FORMATS | MAIL_FORMATS  # what the archive step expands
 NAMES = {
     "zip": "zip",
     "tar": "tar",
@@ -411,7 +415,7 @@ def bsdtar() -> str | None:
     return None
 
 
-def _tool_env() -> dict[str, str]:
+def tool_env() -> dict[str, str]:
     env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
     if sys.platform == "win32":
         env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
@@ -430,7 +434,7 @@ def _expand_libarchive(path: Path, fmt: str, w: _Writer) -> None:
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=err,
-            env=_tool_env(),
+            env=tool_env(),
         )
         if proc.stdout is None:  # not reached: stdout is a pipe
             raise OutputError("no pipe")
@@ -473,10 +477,14 @@ def expand(path: Path, fmt: str, out: Path, limits: Limits) -> Expansion:
         _expand_compressed(path, fmt, w)
     elif fmt in VIA_LIBARCHIVE:
         _expand_libarchive(path, fmt, w)
+    elif fmt in MAIL_FORMATS:
+        from parse_worker.formats.email import expand_mail  # it imports this module
+
+        expand_mail(path, fmt, w)
     else:
         raise ParseError(UNSUPPORTED_FORMAT, f"{fmt} is not an archive format")
     if w.result.damaged and not w.result.members:
-        raise ParseError(CORRUPT_FILE, f"the {NAMES[fmt]} archive cannot be read")
+        raise ParseError(CORRUPT_FILE, f"the {NAMES.get(fmt, fmt)} archive cannot be read")
     return w.result
 
 

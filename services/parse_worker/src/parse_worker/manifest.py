@@ -32,7 +32,14 @@ from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_contracts.manifest import MANIFEST_VERSION, Manifest, ManifestError, Stream, manifest_bytes
 from dcs_contracts.workflows import IngestFileInput
-from parse_worker.bronze_store import BronzeOutputError, ParseReport, manifest_key, put_once, read_report
+from parse_worker.bronze_store import (
+    BronzeOutputError,
+    ParseReport,
+    manifest_key,
+    put_once,
+    read_report,
+    root_datasets,
+)
 from parse_worker.contracts import ARCHIVE, ManifestInput, ManifestResult
 from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_VERSION
@@ -64,10 +71,15 @@ def connector_of(report: ParseReport) -> dict[str, str]:
     """``lines/1`` → ``{"id": "lines", "version": "1"}``; every dataset of one parse names the same parser.
 
     An archive's datasets come from several parsers (each dataset still names its own in the Parquet footer): the
-    batch's connector is the archive step, ``archive/1``.
+    batch's connector is the archive step, ``archive/1``. Only an e-mail file's own messages table has no member
+    (ADR-0032): the report's ``root`` section counts it.
     """
     if report.parser == ARCHIVE:
-        if any(item.archive_member is None for item in report.datasets):
+        try:
+            rooted = root_datasets(report.archive or {})
+        except TypeError:
+            raise BronzeOutputError("the archive report's root section is malformed") from None
+        if sum(item.archive_member is None for item in report.datasets) != rooted:
             raise BronzeOutputError("an archive dataset does not name its member")
         return {"id": ARCHIVE, "version": ARCHIVE_VERSION}
     names = {item.dataset.parser for item in report.datasets}

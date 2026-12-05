@@ -195,6 +195,26 @@ def read_report(s3: S3Client, bucket: str, key: str) -> ParseReport:
         raise BronzeOutputError(f"malformed parse report ({type(exc).__name__})") from None
 
 
+def root_datasets(summary: dict[str, Any]) -> int:
+    """How many datasets the received file itself gave (an e-mail file's messages table, ADR-0032); they are the
+    only datasets of an archive without a member. Raises ``TypeError`` when the ``root`` section is malformed."""
+    root = summary.get("root")
+    if root is None:
+        return 0
+    if (
+        not isinstance(root, dict)
+        or set(root) != {"format", "parser", "datasets", "reason"}
+        or not isinstance(root["format"], str)
+        or not isinstance(root["parser"], str)
+        or not isinstance(root["reason"], str | None)
+        or not isinstance(root["datasets"], int)
+        or isinstance(root["datasets"], bool)
+        or root["datasets"] < 0
+    ):
+        raise TypeError("root")
+    return root["datasets"]
+
+
 # A member path: up to wheels.archive_max_depth levels of 1,000-character names (the manifest shortens it).
 MEMBER_PATH_MAX = 64 * 1024
 

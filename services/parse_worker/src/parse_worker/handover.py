@@ -32,6 +32,7 @@ from parse_worker.bronze_store import (
     StoredDataset,
     parse_report,
     read_report,
+    root_datasets,
     stored_sha,
 )
 from parse_worker.contracts import ARCHIVE, SniffResult
@@ -141,6 +142,8 @@ def read_state(s3: S3Client, bucket: str, key: str, up: IngestFileInput) -> Arch
         for name in ("entries", "expanded_bytes", "depth", "links", "damaged"):
             if not isinstance(summary[name], int):
                 raise TypeError(name)
+        if "root" in summary:
+            root_datasets(summary)
     except (KeyError, TypeError, ValueError) as exc:
         raise BronzeOutputError(f"malformed archive state ({type(exc).__name__})") from None
     return ArchiveState(summary, report.datasets, limits, handed)

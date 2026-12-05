@@ -46,7 +46,7 @@ from parse_worker.contracts import (
     StuckUpload,
 )
 from parse_worker.events import publish_status
-from parse_worker.formats.archive import ARCHIVE_FORMATS
+from parse_worker.formats.archive import CONTAINER_FORMATS
 from parse_worker.formats.documents import parser_queue
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.handover import handover_prefix, purge
@@ -77,7 +77,7 @@ def route_decision(sniffed: SniffResult, registry: Registry) -> RouteResult:
         return RouteResult(parser=None, reason=ENCRYPTED_FILE)
     if CORRUPT in sniffed.flags:
         return RouteResult(parser=None, reason=CORRUPT_FILE)
-    if sniffed.format in ARCHIVE_FORMATS:
+    if sniffed.format in CONTAINER_FORMATS:  # archives and e-mail files (ADR-0024, ADR-0032)
         return RouteResult(parser=ARCHIVE)
     parser = registry.choose(sniffed)
     if parser is None:

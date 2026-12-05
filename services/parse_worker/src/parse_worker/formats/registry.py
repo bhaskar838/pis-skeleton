@@ -60,9 +60,11 @@ def default_registry() -> Registry:
     from parse_worker.formats.access import AccessParser
     from parse_worker.formats.bank import BankParser
     from parse_worker.formats.columnar import ColumnarParser
+    from parse_worker.formats.contacts import ContactsParser
     from parse_worker.formats.dbf import DbfParser
     from parse_worker.formats.delimited import DelimitedParser
     from parse_worker.formats.documents import DocumentsRoute, ImagesRoute
+    from parse_worker.formats.email import EmailParser
     from parse_worker.formats.quickbooks import IifParser
     from parse_worker.formats.spreadsheet import SpreadsheetParser
     from parse_worker.formats.sqlite import SqliteParser
@@ -83,6 +85,8 @@ def default_registry() -> Registry:
             TallyParser(),
             IifParser(),
             BankParser(),
+            ContactsParser(),
+            EmailParser(),  # an e-mail file's messages table; its attachments are expanded first (ADR-0032)
             DocumentsRoute(),  # parsed in the parse-docs sandbox (ADR-0028)
             ImagesRoute(),  # OCR, in the parse-docs sandbox too (ADR-0030)
         ]

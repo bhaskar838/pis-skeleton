@@ -96,6 +96,8 @@ describe("formatting", () => {
     expect(parserLabel("bank/1")).toBe("Bank statement");
     expect(parserLabel("documents/1")).toBe("Document");
     expect(parserLabel("images/1")).toBe("Image (OCR)");
+    expect(parserLabel("email/1")).toBe("E-mail");
+    expect(parserLabel("contacts/1")).toBe("Contacts / calendar");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -112,6 +114,7 @@ describe("formatting", () => {
     expect(rowLocation("page=4")).toBe("Page 4");
     expect(rowLocation("row=3,path=$.lines[0]")).toBe("Row 3, path $.lines[0]");
     expect(rowLocation("rowid=7")).toBe("Row ID 7");
+    expect(rowLocation("message=12")).toBe("Message 12");
     expect(rowLocation("variable=sex,value=1")).toBe("Variable sex, value 1");
     expect(rowLocation("object=orders")).toBe("Object orders");
     expect(rowLocation("free text")).toBe("free text");
@@ -140,6 +143,10 @@ describe("formatting", () => {
     expect(tableLocation({ page: 4, table: 2, last_page: 5 })).toBe("page 4, table 2, last page 5");
     expect(tableLocation({ content: "text" })).toBe("the text of the document");
     expect(tableLocation({ file: "bill.jpg", content: "fields" })).toBe("file bill.jpg, invoice or receipt fields found in the text");
+    expect(tableLocation({ content: "messages", file: "invoice.eml" })).toBe("the messages' headers");
+    expect(tableLocation({ path: "VCALENDAR/VEVENT", parent: "calendars", archive_member: "fwd.eml!/a.ics", file: "in.eml" })).toBe(
+      "a.ics in fwd.eml in in.eml, path VCALENDAR/VEVENT, child table of calendars",
+    );
     expect(rowLocation("page=4,table=2,row=3")).toBe("Page 4, table 2, row 3");
     expect(memberLocation("a.tar!/b.zip!/c.csv")).toBe("c.csv in b.zip in a.tar");
     expect(tableLocation({})).toBeUndefined();
