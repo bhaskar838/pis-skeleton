@@ -1,4 +1,5 @@
-"""Tenant schema 0002 (raw registry) and its rollout to existing tenants (P1-T11a), against real Postgres."""
+"""Tenant schemas 0002 (raw registry, P1-T11a) and 0003 (documents store, P1-T7e), and their rollout to existing
+tenants, against real Postgres."""
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ from dcs_cbm import CBM_VERSION, downgrade_tenant
 pytestmark = pytest.mark.integration
 
 RAW_TABLES = {"ingestion_batch", "raw_dataset", "dataset_profile", "column_profile", "review_item"}
+DOCUMENT_TABLES = {"document", "chunk"}
 
 
 async def connect(control: Any, cluster: Any, org: dict[str, Any], kind: str) -> asyncpg.Connection:
@@ -35,8 +37,8 @@ async def connect(control: Any, cluster: Any, org: dict[str, Any], kind: str) ->
     )
 
 
-async def raw_tables(conn: asyncpg.Connection) -> set[str]:
-    rows = await conn.fetch("SELECT tablename FROM pg_tables WHERE schemaname = 'raw_registry'")
+async def raw_tables(conn: asyncpg.Connection, schema: str = "raw_registry") -> set[str]:
+    rows = await conn.fetch("SELECT tablename FROM pg_tables WHERE schemaname = $1", schema)
     return {r["tablename"] for r in rows}
 
 
@@ -115,6 +117,49 @@ async def test_the_raw_registry_is_writable_by_workers_and_immutable(control: An
         await ro.close()
 
 
+async def test_the_documents_store_is_derived_data_the_workers_rebuild(control: Any, cluster: Any) -> None:
+    _, org = await control.signup("Documents Store Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    try:
+        assert await raw_tables(rw, "documents") == DOCUMENT_TABLES
+        batch = uuid.uuid4()
+        dataset = await insert_batch(rw, batch)
+        doc = uuid.uuid4()
+        await rw.execute(
+            "INSERT INTO documents.document (id, dataset_id, batch_id, source_id, unit, indexer_version) "
+            "VALUES ($1, $2, $3, 'src', 'page', '1')",
+            doc,
+            dataset,
+            batch,
+        )
+        await rw.execute(
+            "INSERT INTO documents.chunk (document_id, ordinal, block, page, kind, text) "
+            "VALUES ($1, 1, 1, 1, 'text', 'Invoice paid. धन्यवाद')",
+            doc,
+        )
+        assert await ro.fetchval("SELECT tsv::text FROM documents.chunk") == "'invoice':1 'paid':2 'धन्यवाद':3"
+        with pytest.raises(asyncpg.UniqueViolationError):  # one document per text dataset
+            await rw.execute(
+                "INSERT INTO documents.document (id, dataset_id, batch_id, source_id, indexer_version) "
+                "VALUES ($1, $2, $3, 'src', '1')",
+                uuid.uuid4(),
+                dataset,
+                batch,
+            )
+        with pytest.raises(asyncpg.CheckViolationError):
+            await rw.execute("UPDATE documents.document SET unit = 'sheet'")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute("DELETE FROM documents.chunk")
+        await rw.execute(
+            "DELETE FROM documents.document"
+        )  # derived from Bronze: removed and rebuilt by workers
+        assert await ro.fetchval("SELECT count(*) FROM documents.chunk") == 0  # chunks go with their document
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -164,6 +209,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
         conn = await connect(control, cluster, org, "rw")
         try:
             assert await raw_tables(conn) == RAW_TABLES
+            assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
         finally:
             await conn.close()
         async with control.state.db.platform_tx() as s:

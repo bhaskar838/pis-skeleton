@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { t } from "@/lib/i18n";
-import { isActive, type NavItem } from "@/lib/nav";
+import { isActive, type NavItem, sectionOf } from "@/lib/nav";
 
 import { NavIcon } from "./icons";
 import { LinkPending } from "./link-pending";
@@ -32,7 +32,7 @@ export function Sidebar({ items }: { items: NavItem[] }) {
               aria-current={isActive(item.href, pathname) && !item.children ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted",
-                isActive(item.children ? "/settings" : item.href, pathname) && "bg-accent font-medium text-primary",
+                isActive(item.children ? sectionOf(item) : item.href, pathname) && "bg-accent font-medium text-primary",
               )}
             >
               <NavIcon name={item.icon} />
@@ -40,7 +40,7 @@ export function Sidebar({ items }: { items: NavItem[] }) {
               <LinkPending />
             </Link>
           )}
-          {item.children && pathname.startsWith("/settings") ? (
+          {item.children && isActive(sectionOf(item), pathname) ? (
             <div className="ml-7 mt-1 flex flex-col gap-0.5 border-l border-border pl-3">
               {item.children.map((child) => (
                 <Link

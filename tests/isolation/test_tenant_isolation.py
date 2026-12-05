@@ -87,6 +87,10 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/datasets/{dataset_id}": "tenant",
     "GET /v1/datasets/{dataset_id}/rows": "tenant",
     "GET /v1/datasets/{dataset_id}/profile": "tenant",
+    "GET /v1/documents": "tenant",
+    "GET /v1/documents/search": "tenant",
+    "GET /v1/documents/{document_id}": "tenant",
+    "GET /v1/documents/{document_id}/chunks": "tenant",
 }
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
@@ -149,7 +153,7 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 @pytest.fixture(scope="module")
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
-    from control_api.testing import seed_dataset
+    from control_api.testing import seed_dataset, seed_document
 
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
@@ -188,10 +192,19 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     dataset_b = await seed_dataset(
         registry, s3_client, org_b, {"secret": ["b-1", "b-2", "b-3"]}, name="Secret"
     )
+    # A document in each tenant: B's text holds the word A will search for.
+    await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
+    document_b = await seed_document(
+        registry,
+        s3_client,
+        org_b,
+        [(1, "title", None, "Secret plan"), (1, "text", None, "secret b-1 merger")],
+    )
     return {
         "a": {"token": owner_a, "org": org_a, "dataset": dataset_a},
         "b": {
             "dataset": dataset_b,
+            "document": document_b,
             "token": owner_b,
             "org": org_b,
             "invite": pending.json(),
@@ -214,6 +227,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "source_id": b["upload"]["source_id"],
         "tus_id": b["tus_id"],
         "dataset_id": b["dataset"].dataset_id,
+        "document_id": b["document"].document_id,
         "batch_id": b["dataset"].batch_id,
         "token": "x" * 43,
         "key": "system.maintenance",
@@ -338,7 +352,7 @@ async def test_data_route_with_b_ids_under_a_org(
     a, ids = tenants["a"], b_ids(tenants)
     method, path = route.split(" ", 1)
     query = (
-        {"batch_id": ids["batch_id"], "source_id": tenants["b"]["dataset"].source_id}
+        {"batch_id": ids["batch_id"], "source_id": tenants["b"]["dataset"].source_id, "q": "secret"}
         if "{" not in path
         else {}
     )
@@ -352,7 +366,15 @@ async def test_data_route_with_b_ids_under_a_org(
     body = r.text.replace(
         fill(path, ids), ""
     )  # a problem's ``instance`` echoes the attacker's own request path
-    for value in (ids["dataset_id"], ids["batch_id"], tenants["b"]["org"]["tenant_id"], "b-1", "secret"):
+    document = tenants["b"]["document"]
+    leaks = (
+        ids["dataset_id"],
+        ids["batch_id"],
+        document.document_id,
+        document.text_dataset_id,
+        document.batch_id,
+    )
+    for value in (*leaks, tenants["b"]["org"]["tenant_id"], "b-1", "secret", "merger"):
         assert value not in body, f"{route} leaked B data"
 
 
@@ -399,3 +421,18 @@ async def test_victim_dataset_unchanged(control: Any, data: Any, tenants: dict[s
     assert detail.status_code == 200 and detail.json()["status"] == "profiled"
     rows = (await data.client.get(f"/v1/datasets/{b['dataset'].dataset_id}/rows", headers=hb)).json()
     assert [row["values"] for row in rows["rows"]] == [["b-1"], ["b-2"], ["b-3"]]
+
+
+async def test_each_tenant_searches_its_own_documents_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the leak checks above: the words are there to be found, in their own tenant."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    theirs = (await data.client.get("/v1/documents/search", params={"q": "merger"}, headers=hb)).json()
+    assert [h["document_id"] for h in theirs["hits"]] == [b["document"].document_id]
+    mine = (await data.client.get("/v1/documents/search", params={"q": "minutes"}, headers=ha)).json()
+    assert len(mine["hits"]) == 1 and mine["hits"][0]["document_id"] != b["document"].document_id
+    assert (await data.client.get("/v1/documents/search", params={"q": "merger"}, headers=ha)).json()[
+        "hits"
+    ] == []

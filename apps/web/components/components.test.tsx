@@ -24,6 +24,13 @@ describe("Sidebar", () => {
     expect(screen.getByRole("link", { name: "Team & roles" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "Audit log" })).not.toBeInTheDocument();
   });
+
+  it("opens a section's pages only inside that section", () => {
+    render(<Sidebar items={visibleNav(["org:read", "members:read", "studio:read"])} />);
+    expect(screen.getByRole("link", { name: "Data Studio" })).toHaveAttribute("href", "/studio/datasets");
+    expect(screen.queryByRole("link", { name: "Documents" })).not.toBeInTheDocument(); // we are in Settings
+    expect(screen.getByRole("link", { name: "Team & roles" })).toBeInTheDocument();
+  });
 });
 
 describe("forms", () => {

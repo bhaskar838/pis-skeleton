@@ -3,6 +3,8 @@
   "nav.home": "Home",
   "nav.sources": "Data Sources",
   "nav.studio": "Data Studio",
+  "nav.studio.datasets": "Datasets",
+  "nav.studio.documents": "Documents",
   "nav.toolkit": "Toolkit",
   "nav.insights": "Insights",
   "nav.billing": "Billing",

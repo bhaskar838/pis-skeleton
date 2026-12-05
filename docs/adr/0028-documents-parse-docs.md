@@ -88,8 +88,8 @@ image tests.
 - **Locators:** the table's is `{"content": "text"}`. A row's is `page=2,block=3`, counted within the page, or
   `block=n` in flowing documents.
 - **Left out:** page headers and footers (Docling's "furniture"), and text inside pictures.
-- The `text` dataset is a Bronze table like any other. SPEC's searchable `documents` store is P1-T7e, and is filled
-  from it.
+- The `text` dataset is a Bronze table like any other. SPEC's searchable `documents` store is filled from it
+  (P1-T7e, ADR-0029).
 
 **Nothing found.** A document with no text and no tables is quarantined as `NO_TABLES_FOUND`. The detail gives the
 document's warnings, such as scanned pages that could not be read.
@@ -191,7 +191,7 @@ Each file has a snapshot, `<file>.json`. `DCS_UPDATE_GOLDEN=1` rewrites the snap
   - **Language packs:** only English and Hindi. SPEC's regional language packs come later.
   - **Size bounds:** there are no page caps and no Docling `document_timeout`. A long document is bounded only by
     the job timeout and the memory cap.
-  - **The `documents` store and search:** P1-T7e.
+  - **The `documents` store and search:** built in P1-T7e (ADR-0029).
   - **Document members of archives:** P1-T7f.
   - **Images:** P1-T7b.
   - **Content left out:** text in pictures, page headers and footers, form fields, comments, tracked changes and

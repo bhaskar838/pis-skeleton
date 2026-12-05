@@ -227,9 +227,10 @@ def bronze_part(
     parser: str,
     originals: list[str | None] | None,
     row_group_rows: int,
+    locators: list[str] | None = None,
 ) -> bytes:
     """One Bronze Parquet part the way the parse worker writes it (plan D8): text columns, then the row number and
-    the source locator, plus the writer's metadata."""
+    the source locator (``line=<n>`` unless ``locators`` are given), plus the writer's metadata."""
     import io
     import json
 
@@ -240,7 +241,8 @@ def bronze_part(
     arrays: dict[str, Any] = {k: pa.array(v, type=pa.string()) for k, v in columns.items()}
     arrays["__dcs_row_number"] = pa.array(range(first_row, first_row + rows), type=pa.int64())
     arrays["__dcs_source_locator"] = pa.array(
-        [f"line={first_row + i + 1}" for i in range(rows)], type=pa.string()
+        locators if locators is not None else [f"line={first_row + i + 1}" for i in range(rows)],
+        type=pa.string(),
     )
     table = pa.table(arrays).replace_schema_metadata(
         {
@@ -326,3 +328,117 @@ async def seed_dataset(
             "SELECT id FROM raw_registry.raw_dataset WHERE batch_id = $1", uuid.UUID(batch)
         )
     return SeededDataset(batch, str(dataset), source, stream, f"s3://{bucket}/{prefix}", total)
+
+
+@dataclass(frozen=True)
+class SeededDocument:
+    batch_id: str
+    text_dataset_id: str
+    table_dataset_id: str
+    document_id: str | None  # None when not indexed
+
+
+async def seed_document(
+    registry: Any,
+    s3: Any,
+    org: dict[str, Any],
+    blocks: list[tuple[int | None, str, int | None, str]],
+    *,
+    file: str = "report.pdf",
+    unit: str | None = "page",
+    archive_member: str | None = None,
+    index: bool = True,
+) -> SeededDocument:
+    """One document as the documents parser and the ingest worker leave it (ADR-0028): a table dataset and the
+    ``text`` dataset (``blocks`` = ``(page, kind, level, text)`` in reading order) in one registered batch, then (by
+    default) ``registry.index_documents`` as the control worker runs it."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.manifest import manifest_bytes
+    from dcs_contracts.workflows import IndexDocumentsInput, RegisterBatchInput
+
+    bucket, tenant = registry.settings.s3_bucket, org["tenant_id"]
+    batch, source = str(uuid.uuid4()), str(uuid.uuid4())
+    zone = f"tenants/{tenant}/bronze/"
+    digest = "sha256:" + "cd" * 32
+    origin: dict[str, str] = {"file": file} | ({"archive_member": archive_member} if archive_member else {})
+    counters: dict[int | None, int] = {}
+    locators: list[str] = []
+    for page, *_ in blocks:
+        counters[page] = counters.get(page, 0) + 1
+        locators.append(
+            f"{unit}={page},block={counters[page]}"
+            if unit and page is not None
+            else f"block={len(locators) + 1}"
+        )
+    text_columns: dict[str, list[str | None]] = {
+        **({unit: [None if b[0] is None else str(b[0]) for b in blocks]} if unit else {}),
+        "kind": [b[1] for b in blocks],
+        "level": [None if b[2] is None else str(b[2]) for b in blocks],
+        "text": [b[3] for b in blocks],
+    }
+    tables: list[tuple[str, str, dict[str, list[str | None]], dict[str, Any]]] = [
+        (
+            "t001_page_1_table_1",
+            "page 1 table 1",
+            {"region": ["North"], "q1": ["1,200"]},
+            {"page": 1, "table": 1},
+        ),
+        ("t002_text", "text", text_columns, {"content": "text"}),
+    ]
+    streams = []
+    for stream, name, columns, locator in tables:
+        prefix = f"{zone}{source}/{stream}/batch={batch}/"
+        rows = len(next(iter(columns.values())))
+        body = bronze_part(
+            columns,
+            1,
+            name=name,
+            parser="documents/1",
+            originals=None,
+            row_group_rows=1_000,
+            locators=locators if stream == "t002_text" else ["page=1,table=1,row=2"],
+        )
+        s3.put_object(Bucket=bucket, Key=f"{prefix}part-00000.parquet", Body=body)
+        streams.append(
+            {
+                "stream": stream,
+                "source_locator": {**locator, **origin},
+                "landing_uris": [f"s3://{bucket}/tenants/{tenant}/landing/{source}/u"],
+                "bronze_uri": f"s3://{bucket}/{prefix}",
+                "row_count": rows,
+                "schema_snapshot_hash": digest,
+                "checksums": {"bronze": digest},
+                "warnings": [],
+            }
+        )
+    doc = {
+        "manifest_version": "1.0",
+        "batch_id": batch,
+        "tenant_id": tenant,
+        "source_id": source,
+        "channel": "FILE",
+        "connector": {"id": "documents", "version": "1"},
+        "extracted_at": "2026-12-05T09:30:00Z",
+        "streams": streams,
+        "consent_record_id": None,
+        "producer": {"service": "parse-worker", "version": "0.0.1", "workflow_id": "wf:ingest:test"},
+    }
+    key = f"{zone}{source}/_manifests/batch={batch}.json"
+    s3.put_object(Bucket=bucket, Key=key, Body=manifest_bytes(doc))
+    await registry.register_batch(RegisterBatchInput(org["id"], tenant, key))
+    if index:
+        await registry.index_documents(IndexDocumentsInput(org["id"], tenant, batch))
+    ctx = TenantContext(uuid.UUID(org["id"]), tenant)
+    async with registry.tenant_db(ctx) as conn:
+        ids = {
+            r["stream"]: str(r["id"])
+            for r in await conn.fetch(
+                "SELECT stream, id FROM raw_registry.raw_dataset WHERE batch_id = $1", uuid.UUID(batch)
+            )
+        }
+        document = await conn.fetchval(
+            "SELECT id FROM documents.document WHERE dataset_id = $1", uuid.UUID(ids["t002_text"])
+        )
+    return SeededDocument(
+        batch, ids["t002_text"], ids["t001_page_1_table_1"], None if document is None else str(document)
+    )

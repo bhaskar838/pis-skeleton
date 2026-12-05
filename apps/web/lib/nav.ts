@@ -19,7 +19,17 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { id: "home", href: "/", label: "nav.home", icon: "home", permission: "org:read" },
   { id: "sources", href: "/sources/upload", label: "nav.sources", icon: "sources", permission: "sources:read" },
-  { id: "studio", href: "/studio/datasets", label: "nav.studio", icon: "studio", permission: "studio:read" },
+  {
+    id: "studio",
+    href: "/studio/datasets",
+    label: "nav.studio",
+    icon: "studio",
+    permission: "studio:read",
+    children: [
+      { id: "studio-datasets", href: "/studio/datasets", label: "nav.studio.datasets", permission: "studio:read" },
+      { id: "studio-documents", href: "/studio/documents", label: "nav.studio.documents", permission: "studio:read" },
+    ],
+  },
   { id: "toolkit", href: "/toolkit/recommendation", label: "nav.toolkit", icon: "toolkit", permission: "tools:read", soon: true },
   { id: "insights", href: "/insights", label: "nav.insights", icon: "insights", permission: "insights:read", soon: true },
   { id: "billing", href: "/billing", label: "nav.billing", icon: "billing", permission: "billing:read", soon: true },
@@ -61,6 +71,11 @@ export function visibleNav(permissions: Iterable<string>, items: NavItem[] = NAV
   return out;
 }
 
+/** The URL section a parent item stands for ("/settings", "/studio"): its children's pages live under it. */
+export function sectionOf(item: NavItem): string {
+  return `/${item.href.split("/")[1] ?? ""}`;
+}
+
 export function isActive(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -77,4 +92,5 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/notifications": "notifications:read",
   "/sources/upload": "sources:read",
   "/studio/datasets": "studio:read",
+  "/studio/documents": "studio:read",
 };

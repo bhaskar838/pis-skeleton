@@ -18,6 +18,8 @@ from dcs_contracts.workflows import (
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
     REGISTRY_TASK_QUEUE,
+    IndexDocumentsInput,
+    IndexDocumentsResult,
     IngestFileInput,
     ProfileBatchInput,
     ProfileBatchResult,
@@ -96,6 +98,8 @@ class Stubs:
         self.registered: list[RegisterBatchInput] = []
         self.profiled: list[ProfileBatchInput] = []
         self.profile_error: Exception | None = None
+        self.indexed: list[IndexDocumentsInput] = []
+        self.index_error: Exception | None = None
         self.land_error: Exception | None = None
         self.scan_errors: list[Exception] = []
         self.scanned: list[LandedFile] = []
@@ -196,7 +200,15 @@ class Stubs:
                 raise self.profile_error
             return ProfileBatchResult(req.batch_id, 2, 0)
 
-        return [register, profile]
+        @activity.defn(name="registry.index_documents")
+        async def index(req: IndexDocumentsInput) -> IndexDocumentsResult:
+            self.calls.append("index")
+            self.indexed.append(req)
+            if self.index_error is not None:
+                raise self.index_error
+            return IndexDocumentsResult(req.batch_id, 1, 4)
+
+        return [register, profile, index]
 
 
 @pytest.fixture(scope="module")
@@ -292,6 +304,7 @@ async def test_routed_file_is_parsed_into_bronze_and_ingested(env: WorkflowEnvir
     assert stubs.registered == [RegisterBatchInput(inp.org_id, inp.tenant_id, manifest["key"])]
     assert stubs.finished[0].stats["register"] == {"batch_id": "batch-1", "datasets": 2}
     assert stubs.profiled == [ProfileBatchInput(inp.org_id, inp.tenant_id, "batch-1")]
+    assert stubs.indexed == []  # only documents and archives can hold a document's text
     # Counts only: table names and headers stay in the parse report, out of Temporal's history.
     assert stubs.finished[0].stats["parse"] == {
         "parser": "delimited",
@@ -321,8 +334,24 @@ async def test_a_document_is_parsed_on_the_parse_docs_queue(env: WorkflowEnviron
     assert stubs.parsed == []  # not the ingest worker's parse
     landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
     assert docs == [ParseInput(landed, "documents", stubs.sniff_result)]
-    assert "parse" not in stubs.calls and stubs.calls[-2:] == ["finish:ingested", "profile"]
+    assert "parse" not in stubs.calls and stubs.calls[-3:] == ["finish:ingested", "index", "profile"]
     assert stubs.finished[0].stats["parse"]["datasets"] == 3
+    assert stubs.indexed == [IndexDocumentsInput(inp.org_id, inp.tenant_id, "batch-1")]  # ADR-0029
+
+
+async def test_a_failed_index_never_fails_an_ingested_document(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.route_result = RouteResult("documents", queue=PARSE_DOCS_TASK_QUEUE)
+    stubs.index_error = ApplicationError("the store is gone", non_retryable=True)
+
+    @activity.defn(name="ingest.parse")
+    async def docs_parse(req: ParseInput) -> ParseOutcome:
+        return ParseOutcome(True, datasets=1, rows=2, parts=1, report_key="tenants/t/bronze/r.json")
+
+    async with Worker(env.client, task_queue=PARSE_DOCS_TASK_QUEUE, activities=[docs_parse]):
+        result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls[-3:] == ["finish:ingested", "index", "profile"]  # profiles still follow
 
 
 async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowEnvironment) -> None:
@@ -342,6 +371,7 @@ async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowE
         "manifest",
         "register",
         "finish:ingested",
+        "index",
         "profile",
     ]
     landed = LandedFile(inp, "tenants/t/landing/s/u", 3)

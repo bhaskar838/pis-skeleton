@@ -33,6 +33,14 @@ export type DatasetColumn = DataSchemas["ColumnInfo"];
 export type DatasetRowPage = DataSchemas["RowPage"];
 export type DatasetRow = DataSchemas["Row"];
 export type DatasetProfile = DataSchemas["DatasetProfileOut"];
+export type DocumentSummary = DataSchemas["DocumentSummary"];
+export type DocumentList = DataSchemas["DocumentList"];
+export type DocumentDetail = DataSchemas["DocumentDetail"];
+export type DocumentTable = DataSchemas["DocumentTable"];
+export type DocumentChunk = DataSchemas["Chunk"];
+export type DocumentChunkPage = DataSchemas["ChunkPage"];
+export type DocumentSearchHit = DataSchemas["SearchHit"];
+export type DocumentSearchResult = DataSchemas["SearchResult"];
 export type ColumnProfile = DataSchemas["ColumnProfileOut"];
 
 /** RFC 9457 problem details as returned by every DCS API. */

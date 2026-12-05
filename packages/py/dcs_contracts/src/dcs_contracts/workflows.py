@@ -61,3 +61,22 @@ class ProfileBatchResult:
     batch_id: str
     profiled: int  # datasets profiled by this call (0 when an earlier attempt had profiled them all)
     sampled: int  # of those, datasets profiled from their first rows only (above the full-scan limit)
+
+
+# The text of each document a batch registered goes into the tenant's searchable documents store (P1-T7e,
+# ADR-0029). Same queue as registration: it writes the tenant DB.
+INDEX_DOCUMENTS_ACTIVITY = "registry.index_documents"
+
+
+@dataclass(frozen=True)
+class IndexDocumentsInput:
+    org_id: str
+    tenant_id: str
+    batch_id: str
+
+
+@dataclass(frozen=True)
+class IndexDocumentsResult:
+    batch_id: str
+    documents: int  # documents indexed by this call (0 when an earlier attempt had indexed them all)
+    chunks: int  # text chunks those documents gave

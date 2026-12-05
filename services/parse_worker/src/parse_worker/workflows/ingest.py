@@ -11,6 +11,7 @@ One received file, one run::
                                                                                    └─ bronze → manifest
                                                                                       → register (queue registry)
                                                                                       → finish(ingested)
+                                                                                      → index (documents only)
                                                                                       → profile (queue registry)
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
@@ -23,7 +24,8 @@ a day while none runs (ADR-0028). ``registry.register_batch`` runs on the
 control worker (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
 ``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
 arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
-the run (ADR-0021).
+the run (ADR-0021). After a document or an archive, ``registry.index_documents`` puts each document's text in the
+tenant's searchable documents store (ADR-0029); it never fails the run either.
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -42,11 +44,14 @@ from temporalio.exceptions import ActivityError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
+        INDEX_DOCUMENTS_ACTIVITY,
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
         PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
+        IndexDocumentsInput,
+        IndexDocumentsResult,
         IngestFileInput,
         ProfileBatchInput,
         ProfileBatchResult,
@@ -58,6 +63,7 @@ with workflow.unsafe.imports_passed_through():
         INGEST_SWEEP_WORKFLOW,
         INTERNAL_ERROR,
         MALWARE_DETECTED,
+        PARSE_DOCS_TASK_QUEUE,
         SANDBOX_NOT_ISOLATED,
         SCAN_LIMIT_ERROR,
         ArchiveOutcome,
@@ -104,6 +110,8 @@ PARSE_RETRY = RetryPolicy(
 # How long a document may wait on the parse-docs queue for a worker before the run fails (dev runs those workers
 # only with `docker compose --profile heavy`).
 DOCS_QUEUE_WAIT = timedelta(hours=24)
+# Runs started before the documents store (P1-T7e) replay without the index step.
+INDEX_DOCUMENTS_PATCH = "index-documents-v1"
 # An archive is scanned member by member inside the activity, so clamd and the sandbox are both waited for.
 ARCHIVE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=5),
@@ -244,11 +252,28 @@ class IngestFileWorkflow:
             )
             stats["register"] = {"batch_id": registered.batch_id, "datasets": registered.datasets}
             outcome = await self._finish(inp, "ingested", stats=stats)
+            documents = route.queue == PARSE_DOCS_TASK_QUEUE or route.parser == ARCHIVE
+            if documents and workflow.patched(INDEX_DOCUMENTS_PATCH):
+                await self._index(inp, registered.batch_id)
             await self._profile(inp, registered.batch_id)
             return outcome
         except ActivityError:
             await self._finish(inp, "failed", INTERNAL_ERROR)
             raise
+
+    async def _index(self, inp: IngestFileInput, batch_id: str) -> None:
+        """The batch's documents into the searchable store; never fails the run (the file is ingested already)."""
+        self.step = "index"
+        try:
+            await workflow.execute_activity(
+                INDEX_DOCUMENTS_ACTIVITY,
+                IndexDocumentsInput(inp.org_id, inp.tenant_id, batch_id),
+                task_queue=REGISTRY_TASK_QUEUE,
+                result_type=IndexDocumentsResult,
+                **_opts(60, heartbeat_s=120),
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("indexing documents failed", extra={"cause": type(exc.cause).__name__})
 
     async def _profile(self, inp: IngestFileInput, batch_id: str) -> None:
         """Basic profiles of the batch's datasets; never fails the run (the file is ingested already)."""

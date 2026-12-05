@@ -18,6 +18,11 @@ A refusal (invalid or misplaced manifest, missing Bronze parts) is non-retryable
 (``control_api.profiling``): one ``dataset_profile`` row, one ``column_profile`` row per column, status ``profiled``,
 in one transaction per dataset, and announces ``dataset.profiled``. A dataset that cannot be profiled keeps status
 ``registered`` and the others go on.
+
+``registry.index_documents`` (P1-T7e, ADR-0029) puts the text of each document in a committed batch (the ``text``
+dataset the documents parser wrote) into the tenant's searchable documents store (``control_api.documents``): one
+``documents.document`` row and its chunks in one transaction per document, and announces ``documents.indexed``. A
+document whose text cannot be read is left out and the others go on.
 """
 
 from __future__ import annotations
@@ -40,6 +45,15 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api.config.catalog import SETTINGS_BY_KEY
+from control_api.documents import (
+    DOCUMENTS_PARSER,
+    INDEXER_VERSION,
+    TEXT_CONTENT,
+    Chunker,
+    TextColumns,
+    TextDatasetError,
+    text_batches,
+)
 from control_api.profiling import (
     PROFILER_VERSION,
     RESERVED_PREFIX,
@@ -55,8 +69,11 @@ from dcs_common.objects import ZoneError, list_objects, open_ranged, zone_prefix
 from dcs_common.tenant import TenantContext
 from dcs_contracts.manifest import Manifest, ManifestError, Stream, validate_manifest
 from dcs_contracts.workflows import (
+    INDEX_DOCUMENTS_ACTIVITY,
     PROFILE_BATCH_ACTIVITY,
     REGISTER_BATCH_ACTIVITY,
+    IndexDocumentsInput,
+    IndexDocumentsResult,
     ProfileBatchInput,
     ProfileBatchResult,
     RegisterBatchInput,
@@ -75,7 +92,10 @@ PasswordSource = Callable[[str, str, str], Awaitable[str]]  # (org_id, tenant_id
 REGISTRATION_REFUSED = "RegistrationRefused"
 EVENT_TYPE = "ingestion.batch.committed"
 PROFILED_EVENT = "dataset.profiled"
+INDEXED_EVENT = "documents.indexed"
 FULL_SCAN_SETTING = "wheels.profile_full_scan_rows"
+INDEX_CHARS_SETTING = "wheels.documents_index_max_chars"
+CHUNK_COLUMNS = ["document_id", "ordinal", "block", "part", "page", "kind", "level", "text", "locator"]
 MAX_NAME = 512
 _PART = re.compile(r"^part-\d{5}\.parquet$")
 
@@ -142,7 +162,7 @@ class RegistryActivities:
     config: ConfigRegistry | None = None  # panel settings; None: catalog defaults (tests)
 
     def all(self) -> list[Any]:
-        return [self.register_batch, self.profile_batch]
+        return [self.register_batch, self.profile_batch, self.index_documents]
 
     @asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -339,10 +359,7 @@ class RegistryActivities:
         return ProfileBatchResult(str(batch), profiled, sampled)
 
     async def _full_scan_rows(self) -> int:
-        if self.config is not None:
-            return await self.config.get_int(FULL_SCAN_SETTING)
-        default: int = SETTINGS_BY_KEY[FULL_SCAN_SETTING].default
-        return default
+        return await self._setting(FULL_SCAN_SETTING)
 
     async def _profile(self, ctx: TenantContext, row: asyncpg.Record, limit: int) -> DatasetProfile:
         bucket = self.settings.s3_bucket
@@ -409,3 +426,131 @@ class RegistryActivities:
             dataset_id,
         )
         return True
+
+    # ----------------------------------------------------------------------------------------- documents
+    @activity.defn(name=INDEX_DOCUMENTS_ACTIVITY)
+    async def index_documents(self, inp: IndexDocumentsInput) -> IndexDocumentsResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        try:
+            batch = uuid.UUID(inp.batch_id)
+        except ValueError:
+            raise _refused("the batch ID is not a UUID") from None
+        max_chars = await self._setting(INDEX_CHARS_SETTING)
+        async with self.tenant_db(ctx) as conn:
+            texts = await conn.fetch(
+                "SELECT d.id, d.batch_id, d.source_id, d.bronze_uri, d.source_locator, d.schema_snapshot "
+                "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+                "WHERE d.batch_id = $1 AND b.status = 'committed' AND d.source_locator ->> 'content' = $2 "
+                "AND starts_with(d.schema_snapshot ->> 'parser', $3) "
+                "AND NOT EXISTS (SELECT 1 FROM documents.document x WHERE x.dataset_id = d.id) ORDER BY d.stream",
+                batch,
+                TEXT_CONTENT,
+                DOCUMENTS_PARSER,
+            )
+        documents = chunks = 0
+        for row in texts:
+            if activity.in_activity():
+                activity.heartbeat()
+            try:
+                indexed = await self._index(ctx, row, max_chars)
+            except (
+                TextDatasetError,
+                OSError,
+                ValueError,
+            ) as exc:  # pyarrow's errors are OSError / ValueError
+                log.warning(
+                    "document not indexed", extra={"dataset_id": str(row["id"]), "reason": type(exc).__name__}
+                )
+                continue
+            if indexed is None:
+                continue  # an earlier attempt indexed it
+            document_id, count = indexed
+            documents += 1
+            chunks += count
+            if self.publisher is not None:
+                await self.publisher.publish(
+                    org_channel(ctx.tenant_id),
+                    {
+                        "type": INDEXED_EVENT,
+                        "batch_id": str(batch),
+                        "document_id": str(document_id),
+                        "dataset_id": str(row["id"]),
+                        "chunks": count,
+                    },
+                )
+        return IndexDocumentsResult(str(batch), documents, chunks)
+
+    async def _setting(self, key: str) -> int:
+        if self.config is not None:
+            return await self.config.get_int(key)
+        default: int = SETTINGS_BY_KEY[key].default
+        return default
+
+    async def _index(
+        self, ctx: TenantContext, row: asyncpg.Record, max_chars: int
+    ) -> tuple[uuid.UUID, int] | None:
+        """One document and its chunks, in one transaction; None when the document is indexed already."""
+        bucket = self.settings.s3_bucket
+        try:
+            prefix = zone_prefix(ctx, row["bronze_uri"], bucket, "bronze")
+        except ZoneError:
+            raise TextDatasetError("the dataset's bronze_uri is outside the tenant's Bronze zone") from None
+        snapshot = row["schema_snapshot"]
+        snapshot = _json(snapshot) if isinstance(snapshot, str) else snapshot
+        columns = TextColumns.of(snapshot if isinstance(snapshot, dict) else {})
+        locator = row["source_locator"]
+        locator = (_json(locator) if isinstance(locator, str) else locator) or {}
+        parts = await asyncio.to_thread(bronze_parts, self.s3, bucket, prefix)
+        chunker = Chunker(columns, max_chars)
+        batches = text_batches(self.s3, bucket, parts, columns)
+        document_id = uuid7()
+        try:
+            async with self.tenant_db(ctx) as conn, conn.transaction():
+                inserted = await conn.fetchval(
+                    "INSERT INTO documents.document (id, dataset_id, batch_id, source_id, file, archive_member, "
+                    "unit, indexer_version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+                    "ON CONFLICT (dataset_id) DO NOTHING RETURNING id",
+                    document_id,
+                    row["id"],
+                    row["batch_id"],
+                    row["source_id"],
+                    _text(locator.get("file")),
+                    _text(locator.get("archive_member")),
+                    columns.unit,
+                    INDEXER_VERSION,
+                )
+                if inserted is None:
+                    return None
+                while not chunker.truncated:
+                    rows = await asyncio.to_thread(next, batches, None)
+                    if rows is None:
+                        break
+                    records = chunker.add(rows)
+                    if records:
+                        await conn.copy_records_to_table(
+                            "chunk",
+                            schema_name="documents",
+                            columns=CHUNK_COLUMNS,
+                            records=[(document_id, *r) for r in records],
+                        )
+                    if activity.in_activity():
+                        activity.heartbeat()
+                await conn.execute(
+                    "UPDATE documents.document SET title = $2, page_count = $3, block_count = $4, chunk_count = $5, "
+                    "char_count = $6, truncated = $7 WHERE id = $1",
+                    document_id,
+                    chunker.name,
+                    chunker.pages,
+                    chunker.blocks,
+                    chunker.chunks,
+                    chunker.chars,
+                    chunker.truncated,
+                )
+        finally:
+            await asyncio.to_thread(batches.close)
+        return document_id, chunker.chunks
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None

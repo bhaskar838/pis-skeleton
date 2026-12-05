@@ -409,6 +409,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P1",
     ),
     SettingDef(
+        "wheels.documents_index_max_chars",
+        "wheels",
+        "Searchable text per document (characters)",
+        "The text of each document (PDF, Word, slides, HTML) is made searchable up to this many characters; the "
+        "rest of a longer document stays in its text dataset, and the document is marked as partly indexed. "
+        "Twenty million characters is about ten thousand pages.",
+        "int",
+        20_000_000,
+        min=100_000,
+        max=500_000_000,
+        used_from="P1",
+    ),
+    SettingDef(
         "wheels.archive_max_depth",
         "wheels",
         "Archives inside archives, levels",

@@ -30,14 +30,15 @@ function ids(items: ReturnType<typeof visibleNav>): string[] {
 describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
-      "home", "sources", "studio", "toolkit", "insights", "billing", "settings",
+      "home", "sources", "studio", "studio-datasets", "studio-documents", "toolkit", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
   });
 
   it("analyst sees a limited nav (no sources, billing, team, audit)", () => {
     expect(ids(visibleNav(perms("analyst")))).toEqual([
-      "home", "studio", "toolkit", "insights", "settings", "settings-org", "settings-notifications",
+      "home", "studio", "studio-datasets", "studio-documents", "toolkit", "insights", "settings", "settings-org",
+      "settings-notifications",
     ]);
   });
 
