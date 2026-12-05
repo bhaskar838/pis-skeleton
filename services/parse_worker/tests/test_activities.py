@@ -1872,6 +1872,79 @@ async def test_a_dbase_table_and_its_memo_file_are_read_together_from_an_archive
     assert pq.read_table(io.BytesIO(body)).column("NOTE").to_pylist() == ["Livré à Pune", "Paid in cash"]
 
 
+async def test_mainframe_files_are_read_with_the_copybooks_beside_them(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    inspect: InspectActivities,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """``CUSTOMERS.DAT`` (EBCDIC, packed decimals) with ``CUSTOMERS.CPY`` and ``orders.txt`` with ``ORDERS.cpy``
+    (P1-T7d, ADR-0033): each data file is parsed by the copybook parser with its copybook as the memo file, the
+    copybooks are companions, and a copybook with no data file is an unsupported file."""
+    customers = "01 CUSTOMER-REC.\n   05 CUST-ID PIC 9(4).\n   05 NAME PIC X(10).\n   05 BALANCE PIC S9(5)V99 COMP-3.\n"
+    data = b"".join(
+        cid.encode("cp037") + name.ljust(10).encode("cp037") + bytes.fromhex(packed)
+        for cid, name, packed in (("0001", "ASHA RAO", "1234567D"), ("0002", "RAVI", "0000100C"))
+    )
+    orders = "01 ORDER-REC.\n   05 ORDER-NO PIC 9(3).\n   05 AMOUNT PIC S9(3)V99.\n"
+    bundle = zip_of(
+        [
+            ("extract/CUSTOMERS.DAT", data),
+            ("extract/CUSTOMERS.CPY", customers.encode()),
+            ("extract/orders.txt", b"0010120{\n0020500}\n"),
+            ("extract/ORDERS.cpy", orders.encode()),
+            ("PARTIES.CPY", customers.encode()),  # its data file did not come with it
+        ]
+    )
+    f = await landed(control, s3_client, acts, org, bundle, filename="extract.zip")
+    sniffed = await inspect.sniff(f)
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (out.ok, out.members, out.parsed, out.datasets, out.rows) == (True, 5, 2, 2, 4)
+    assert out.quarantined == {"UNSUPPORTED_FORMAT": 1}
+    assert list(Path(real_sandbox.scratch).iterdir()) == []
+
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
+    members = [
+        (m["path"], m["format"], m["outcome"], m["parser"], m["companion_of"])
+        for m in report["archive"]["members"]
+    ]
+    assert members == [
+        ("extract/CUSTOMERS.DAT", "binary", "parsed", "copybook", None),
+        ("extract/CUSTOMERS.CPY", "copybook", "companion", None, 1),
+        ("extract/orders.txt", "text", "parsed", "copybook", None),
+        ("extract/ORDERS.cpy", "copybook", "companion", None, 3),
+        ("PARTIES.CPY", "copybook", "quarantined", None, None),
+    ]
+    first, second = report["datasets"]
+    assert (first["archive_member"], second["archive_member"]) == (
+        "extract/CUSTOMERS.DAT",
+        "extract/orders.txt",
+    )
+    assert (first["description"]["parser"], first["description"]["name"]) == ("copybook/1", "CUSTOMER-REC")
+    assert first["description"]["locator"] == {
+        "layout": "CUSTOMER-REC",
+        "record_length": 18,
+        "records": "fixed",
+        "code_page": "cp037",
+    }
+
+    def table(item: dict[str, Any]) -> Any:
+        prefix = item["bronze_uri"].removeprefix(f"s3://{BUCKET}/")
+        (part,) = s3_client.list_objects_v2(Bucket=BUCKET, Prefix=prefix)["Contents"]
+        return pq.read_table(io.BytesIO(s3_client.get_object(Bucket=BUCKET, Key=part["Key"])["Body"].read()))
+
+    customers_table = table(first)
+    assert customers_table.column("NAME").to_pylist() == ["ASHA RAO", "RAVI"]
+    assert customers_table.column("BALANCE").to_pylist() == ["-12345.67", "1.00"]
+    assert table(second).column("AMOUNT").to_pylist() == ["12.00", "-50.00"]
+
+
 # ------------------------------------------------------------------------------------- concierge (P1-T8b)
 async def cases_of(control: Any, org_id: str) -> list[ConciergeCase]:
     async with control.state.db.platform_tx() as s:

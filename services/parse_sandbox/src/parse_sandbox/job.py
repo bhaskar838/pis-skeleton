@@ -1,7 +1,7 @@
 """One sandbox job in its own process: ``python -m parse_sandbox.job <job dir>`` (P1-T3b, ADR-0013).
 
-The server writes ``<job dir>/input`` (the file; a dBase table's memo file beside it as ``memo.fpt``/``memo.dbt``)
-and ``job.json`` (the operation: ``parse`` with a parser, or
+The server writes ``<job dir>/input`` (the file; a dBase table's memo file beside it as ``memo.fpt``/``memo.dbt``, a
+fixed-width file's copybook as ``memo.cpy``) and ``job.json`` (the operation: ``parse`` with a parser, or
 ``expand`` an archive one level (ADR-0024); the sniff result and the limits), starts this process and waits for it.
 Before touching the file the process caps its address space, CPU time, file size, open files and core dumps (Linux),
 so a parser that runs away on a hostile file dies alone and the next job starts clean. The outcome goes to
@@ -73,7 +73,7 @@ def run(job_dir: Path) -> dict[str, Any]:
         parser = load_registry(job.get("registry")).get(job["parser"])
         out = job_dir / "out"
         out.mkdir()
-        memo = job.get("memo")  # written by the server: memo.fpt or memo.dbt, never a client's name
+        memo = job.get("memo")  # written by the server: memo.fpt, memo.dbt or memo.cpy, never a client's name
         memo_path = job_dir / memo if memo in MEMO_FILES else None
         datasets = parse_to_bronze(parser, ParseSource(job_dir / "input", sniff, memo_path), out)
     except ParseError as exc:

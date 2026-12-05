@@ -141,3 +141,5 @@ A dBase table's long text (memo fields) lives in a second file beside it (`SALES
   - **Access attachment and multi-value fields** (ACE complex columns) have not been tried. They come out as
     whatever mdbtools prints.
   - **A table and its memo uploaded as two separate files** are not joined. Only an archive brings them together.
+- **Later use (P1-T7d):** the same pairing and memo transport carry a fixed-width file's COBOL copybook
+  (`CUSTOMERS.CPY` beside `CUSTOMERS.DAT`, memo kind `cpy`); see ADR-0033.

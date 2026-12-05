@@ -44,7 +44,8 @@ class SandboxError(Exception):
 
 @dataclass(frozen=True)
 class Memo:
-    """A dBase/FoxPro table's memo file, sent after the table (``kind``: ``fpt`` or ``dbt``, P1-T6a)."""
+    """A file read with the one parsed, sent after it: a dBase/FoxPro table's memo file (``kind``: ``fpt`` or
+    ``dbt``, P1-T6a) or a fixed-width file's copybook (``cpy``, P1-T7d)."""
 
     kind: str
     size: int

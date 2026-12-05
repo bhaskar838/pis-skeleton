@@ -224,6 +224,7 @@ const LOCATOR_WORDS: Record<string, string> = {
   rowid: "row ID",
   variable: "variable",
   message: "message",
+  record: "record",
   value: "value",
   object: "object",
 };
@@ -256,6 +257,13 @@ export function memberLocation(member: string, file?: string): string {
   return levels.join(" in ");
 }
 
+// How a fixed-width file's records were found (copybook parser, ADR-0033).
+const RECORD_FRAMING: Record<string, string> = {
+  fixed: "fixed-length records",
+  rdw: "variable-length records (RDW)",
+  lines: "one record per line",
+};
+
 /** Where a whole table sits in its file (the manifest's `source_locator`); an archive member comes first. */
 export function tableLocation(locator: Record<string, unknown> | null | undefined): string | undefined {
   if (!locator) return undefined;
@@ -273,7 +281,10 @@ export function tableLocation(locator: Record<string, unknown> | null | undefine
     else if (key === "content" && value === "text") parts.push("the text of the document");
     else if (key === "content" && value === "fields") parts.push("invoice or receipt fields found in the text");
     else if (key === "content" && value === "messages") parts.push("the messages' headers");
-    else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
+    else if (key === "record_length") parts.push(`${String(value)}-byte layout`);
+    else if (key === "records" && typeof value === "string" && value in RECORD_FRAMING) {
+      parts.push(RECORD_FRAMING[value] ?? value);
+    } else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
   }
   return parts.length > 0 ? parts.join(", ") : undefined;
 }
@@ -302,6 +313,7 @@ const PARSERS: Record<string, string> = {
   images: "Image (OCR)",
   email: "E-mail",
   contacts: "Contacts / calendar",
+  copybook: "Fixed-width (copybook)",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

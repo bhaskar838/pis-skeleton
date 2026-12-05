@@ -207,8 +207,11 @@ async def test_memo_request_checks(tmp_path: Path) -> None:
     req = {"op": "parse", "parser": "lines", "sniff": sniff, "size": 5}
     spec = server._check({**req, "memo": {"kind": "fpt", "size": 7}})
     assert isinstance(spec, dict) and (spec["memo"], spec["memo_size"]) == ("memo.fpt", 7)
+    spec = server._check({**req, "memo": {"kind": "cpy", "size": 9}})  # a copybook (P1-T7d)
+    assert isinstance(spec, dict) and (spec["memo"], spec["memo_size"]) == ("memo.cpy", 9)
     bad_memos: list[Any] = [
         {"kind": "../x", "size": 1},
+        {"kind": "CPY", "size": 1},
         {"kind": "fpt"},
         {"kind": "fpt", "size": 1, "name": "x"},
         "fpt",

@@ -22,9 +22,10 @@ The sandbox handles hostile files, so the worker treats everything it sends back
 capped, dataset descriptions are validated, part names must match the writer's patterns and every part is hashed
 again before upload (``bronze_store``). An expansion (one archive level, ADR-0024) is validated the same way
 (``formats.archive.expansion_from_dict``): member files are ``m000001``…, never names from the archive, and the
-counts must fit the limits the worker sent. A memo file (P1-T6a: ``SALES.FPT`` beside ``SALES.DBF`` in an archive)
-is written by the sandbox as ``memo.fpt`` or ``memo.dbt`` in the job directory: the kind is checked against
-``MEMO_KINDS``, the name never comes from the client.
+counts must fit the limits the worker sent. A memo file (P1-T6a: ``SALES.FPT`` beside ``SALES.DBF`` in an archive;
+P1-T7d: the copybook ``CUSTOMERS.CPY`` beside ``CUSTOMERS.DAT``) is written by the sandbox as ``memo.fpt``,
+``memo.dbt`` or ``memo.cpy`` in the job directory: the kind is checked against ``MEMO_KINDS``, the name never comes
+from the client.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from typing import Any
 
 MAX_FRAME = 16 * 1024 * 1024
 CHUNK = 1024 * 1024
-MEMO_KINDS = ("fpt", "dbt")  # FoxPro and dBase memo files, sent after their table
+MEMO_KINDS = ("fpt", "dbt", "cpy")  # FoxPro and dBase memo files; a fixed-width file's copybook (ADR-0033)
 _LEN = struct.Struct(">I")
 
 # Reason codes the sandbox adds to the parsers' own (shown to the customer, SPEC §5.12).

@@ -27,6 +27,7 @@ from parse_worker.archives import (
     COMPANION,
     DBF,
     PENDING,
+    QUARANTINED,
     WAITING,
     Budget,
     _Member,
@@ -58,6 +59,7 @@ from parse_worker.formats.archive import (
     gzip_name,
     looks_like_tar,
 )
+from parse_worker.formats.copybook import COPYBOOK
 from parse_worker.pipeline import route_decision
 from parse_worker.sniff import ENCRYPTED, FileSource, sniff
 
@@ -619,3 +621,39 @@ def test_memo_and_index_files_pair_with_the_table_beside_them(tmp_path: Path) ->
     assert memo.report()["companion_of"] == 1
     # A companion is not a file that failed to give a table.
     assert nothing_found([memo.report(), index.report()]) == (NO_TABLES_FOUND, "the archive holds no files")
+
+
+def test_a_copybook_pairs_with_every_data_file_of_its_name(tmp_path: Path) -> None:
+    """``CUSTOMERS.CPY`` beside ``CUSTOMERS.DAT`` and ``customers.txt`` (P1-T7d, ADR-0033): both are read with it by
+    the copybook parser. A data file with no copybook stays what it was; a copybook with no data file, a second
+    copybook of a name already taken and a binary file nobody claimed are quarantined, their files removed."""
+    files = {n: tmp_path / n for n in ("cpy", "dat", "txt", "lone", "spare", "notes", "blob", "again")}
+    for f in files.values():
+        f.write_bytes(b"x")
+
+    def member(n: int, path: str, outcome: str, fmt: str, parser: str | None = None) -> _Member:
+        reason = None if outcome == PENDING else UNSUPPORTED_FORMAT
+        m = _Member(n, path, None, 1, 10, outcome=outcome, reason=reason, parser=parser, format=fmt)
+        m.local = files[("cpy", "dat", "txt", "lone", "spare", "notes", "blob", "again")[n - 1]]
+        return m
+
+    members = [
+        copybook := member(1, "extract/CUSTOMERS.CPY", WAITING, "copybook"),
+        dat := member(2, "extract/CUSTOMERS.DAT", QUARANTINED, "binary"),  # kept on disk until pairing
+        txt := member(3, "extract/customers.txt", PENDING, "text", "delimited"),
+        lone := member(4, "extract/PARTIES.CPY", WAITING, "copybook"),
+        spare := member(5, "extract/customers.cpy", WAITING, "copybook"),  # the name is taken
+        notes := member(6, "extract/NOTES.TXT", PENDING, "text", "delimited"),
+        blob := member(7, "extract/IMAGE.BIN", QUARANTINED, "binary"),
+        again := member(8, "CUSTOMERS.DAT", QUARANTINED, "ebcdic-text"),  # another folder
+    ]
+    pair_companions(members)
+    assert (copybook.outcome, copybook.reason, copybook.companion_of) == (COMPANION, None, 2)
+    assert copybook.local == files["cpy"] and files["cpy"].exists()  # read with each data file
+    for m in (dat, txt):
+        assert (m.outcome, m.reason, m.parser, m.memo) == (PENDING, None, COPYBOOK, copybook)
+        assert m.local is not None and m.local.exists()
+    assert (notes.outcome, notes.parser, notes.memo) == (PENDING, "delimited", None)
+    for m in (lone, spare, blob, again):
+        assert (m.outcome, m.reason, m.local) == (QUARANTINED, UNSUPPORTED_FORMAT, None)
+    assert not any(files[n].exists() for n in ("lone", "spare", "blob", "again"))

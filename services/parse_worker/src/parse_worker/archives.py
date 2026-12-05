@@ -12,7 +12,9 @@
    with its outcome. A member the router or its parser rejects is quarantined on its own; the upload is ingested if
    any member gave a dataset. A dBase table's memo file (``SALES.FPT``/``SALES.DBT`` beside ``SALES.DBF``, P1-T6a)
    travels to the sandbox with the table; it and the table's index files (``.cdx``, ``.mdx``, …) are its
-   ``companion`` members, not unsupported files.
+   ``companion`` members, not unsupported files. A COBOL copybook (``CUSTOMERS.CPY``, P1-T7d, ADR-0033) is the
+   companion of every data file of its name in its folder (``CUSTOMERS.DAT``): each is read with it by the
+   ``copybook`` parser, instead of as delimited text or not at all.
 4. **Hand over.** A member routed to another queue's workers (documents and images: ``parse-docs``) never reaches the
    main sandbox: it is ``handed`` over (ADR-0031). Once the rest is parsed, it is written to the tenant's transient
    ``handover/`` area with the archive's state (``handover``), and the activity returns the counts so far with
@@ -74,6 +76,7 @@ from parse_worker.contracts import (
 from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_VERSION, ENTRIES, LISTING, Limits
 from parse_worker.formats.bronze import BronzeDataset
+from parse_worker.formats.copybook import COPYBOOK, DATA_FORMATS
 from parse_worker.formats.email import MAIL_PARSER, MESSAGE_FORMATS
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.handover import (
@@ -118,14 +121,15 @@ _UNWRAP = {
 }
 _INDEX = re.compile(r"^t\d+")
 
-# Member outcomes in the parse report. A companion is a dBase table's memo or index file, read with (or ignored for)
-# the table beside it; WAITING is a candidate companion until the whole tree is expanded and pairing is done; HANDED
-# (``handover``) waits for another queue's workers, which leave it parsed or quarantined.
+# Member outcomes in the parse report. A companion is read with (or ignored for) the file beside it: a dBase table's
+# memo or index file, a data file's copybook; WAITING is a candidate companion until the whole tree is expanded and
+# pairing is done; HANDED (``handover``) waits for another queue's workers, which leave it parsed or quarantined.
 PARSED, QUARANTINED, EXPANDED, PENDING = "parsed", "quarantined", "archive", "pending"
 COMPANION, WAITING = "companion", "waiting"
 DBF = "dbf"
 MEMO_EXTENSIONS = frozenset({"fpt", "dbt"})  # memo files: their values belong to the table
 INDEX_EXTENSIONS = frozenset({"cdx", "idx", "mdx", "ndx", "ntx"})  # index files: nothing to read
+COPYBOOK_MEMO = "cpy"  # the memo kind a copybook travels to the sandbox as (``MEMO_KINDS``)
 
 
 def unwrapped_name(name: str) -> str:
@@ -176,8 +180,12 @@ class _Member:
     datasets: int = 0
     local: Path | None = None
     sniff: SniffResult | None = None
-    companion_of: int | None = None  # the table member this memo or index file belongs to
-    memo: _Member | None = None  # a dBase table's memo file member
+    companion_of: int | None = (
+        None  # the member this memo, index or copybook file belongs to (the first, for a copybook)
+    )
+    memo: _Member | None = (
+        None  # the member read with this one: a dBase table's memo file, a data file's copybook
+    )
 
     def report(self) -> dict[str, Any]:
         return {
@@ -203,22 +211,47 @@ class _Member:
         return folder, (stem if dot else name).casefold(), (ext if dot else "").casefold()
 
 
+def _data_file(m: _Member) -> bool:
+    """A member a copybook could describe: text routed to the delimited parser, or a file no parser reads, kept on
+    disk until pairing (``binary``, ``ebcdic-text``, ``log``)."""
+    if m.local is None or m.format not in DATA_FORMATS:
+        return False
+    return m.outcome == PENDING or (m.outcome == QUARANTINED and m.reason == UNSUPPORTED_FORMAT)
+
+
 def pair_companions(members: list[_Member]) -> None:
-    """Pair each waiting memo or index file with the dBase table of the same name in the same folder of the same
-    archive (``SALES.DBF`` + ``sales.fpt``). A memo goes to its table; an index has nothing to read. A file with no
-    table is quarantined as the unsupported format it is."""
+    """Pair each waiting companion with the file of the same name in the same folder of the same archive.
+
+    * A dBase table takes its memo and index files (``SALES.DBF`` + ``sales.fpt``, ADR-0025): a memo goes to its
+      table, an index has nothing to read.
+    * A copybook takes every data file of its name (``CUSTOMERS.CPY`` + ``CUSTOMERS.DAT``, ADR-0033): each is then
+      parsed by the ``copybook`` parser, with the copybook as its memo file.
+
+    A companion with no file is quarantined as the unsupported format it is, and so is a data file kept for a
+    copybook that did not come."""
     tables: dict[tuple[int | None, str, str], _Member] = {}
+    data: dict[tuple[int | None, str, str], list[_Member]] = {}
     for m in members:
+        folder, stem, _ = m.folder_and_name
         if m.outcome == PENDING and m.parser == DBF:
-            folder, stem, _ = m.folder_and_name
             tables.setdefault((m.parent, folder, stem), m)
+        elif _data_file(m):
+            data.setdefault((m.parent, folder, stem), []).append(m)
     for m in members:
         if m.outcome != WAITING:
             continue
         folder, stem, ext = m.folder_and_name
-        table = tables.get((m.parent, folder, stem))
-        if table is None:
+        key = (m.parent, folder, stem)
+        if m.format == COPYBOOK:
+            files = data.pop(key, [])  # a second copybook of the same name finds them taken
+            if files:
+                m.outcome, m.reason, m.companion_of = COMPANION, None, files[0].n
+                for f in files:
+                    f.outcome, f.reason, f.parser, f.memo = PENDING, None, COPYBOOK, m
+                continue  # its file is read with each of them
             m.outcome = QUARANTINED  # reason UNSUPPORTED_FORMAT, set when it was routed
+        elif (table := tables.get(key)) is None:
+            m.outcome = QUARANTINED
         else:
             m.outcome, m.reason, m.companion_of = COMPANION, None, table.n
             if ext in MEMO_EXTENSIONS and table.memo is None:
@@ -227,6 +260,11 @@ def pair_companions(members: list[_Member]) -> None:
         if m.local is not None:
             m.local.unlink(missing_ok=True)
             m.local = None
+    for files in data.values():  # no copybook came for these: an unsupported file is not kept any longer
+        for f in files:
+            if f.outcome == QUARANTINED and f.local is not None:
+                f.local.unlink(missing_ok=True)
+                f.local = None
 
 
 @dataclass
@@ -509,15 +547,17 @@ class ArchiveActivities:
             member.outcome, member.parser, member.sniff, member.local = HANDED, route.parser, sniffed, local
         elif route.parser is not None:
             member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
-        elif (
-            route.reason == UNSUPPORTED_FORMAT
-            and member.folder_and_name[2] in MEMO_EXTENSIONS | INDEX_EXTENSIONS
+        elif route.reason == UNSUPPORTED_FORMAT and (
+            sniffed.format == COPYBOOK or member.folder_and_name[2] in MEMO_EXTENSIONS | INDEX_EXTENSIONS
         ):
             member.outcome, member.reason, member.local = (
                 WAITING,
                 route.reason,
                 local,
             )  # pair_companions decides
+        elif route.reason == UNSUPPORTED_FORMAT and sniffed.format in DATA_FORMATS:
+            # Quarantined unless a copybook of its name pairs with it: kept on disk until pairing.
+            member.reason, member.sniff, member.local = route.reason, sniffed, local
         else:
             member.reason = route.reason
             await asyncio.to_thread(local.unlink)
@@ -557,7 +597,7 @@ class ArchiveActivities:
             memo = member.memo
             companion = None
             if memo is not None and memo.local is not None:
-                kind = memo.folder_and_name[2]
+                kind = COPYBOOK_MEMO if memo.format == COPYBOOK else memo.folder_and_name[2]
                 companion = Memo(kind, memo.size, file_chunks(memo.local, size=self.read_size))
             chunks = file_chunks(local, size=self.read_size)
             items, reason = await self._parse_file(
@@ -580,9 +620,10 @@ class ArchiveActivities:
                 member.outcome = PARSED if reason is None else QUARANTINED
             local.unlink(missing_ok=True)
             member.local = None
-            if memo is not None and memo.local is not None:
-                memo.local.unlink(missing_ok=True)
-                memo.local = None
+        for member in tree.members:  # memo files and copybooks, once every file they go with is parsed
+            if member.outcome == COMPANION and member.local is not None:
+                member.local.unlink(missing_ok=True)
+                member.local = None
         return stored
 
     async def _parse_file(

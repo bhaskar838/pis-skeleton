@@ -98,6 +98,7 @@ describe("formatting", () => {
     expect(parserLabel("images/1")).toBe("Image (OCR)");
     expect(parserLabel("email/1")).toBe("E-mail");
     expect(parserLabel("contacts/1")).toBe("Contacts / calendar");
+    expect(parserLabel("copybook/1")).toBe("Fixed-width (copybook)");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -115,6 +116,7 @@ describe("formatting", () => {
     expect(rowLocation("row=3,path=$.lines[0]")).toBe("Row 3, path $.lines[0]");
     expect(rowLocation("rowid=7")).toBe("Row ID 7");
     expect(rowLocation("message=12")).toBe("Message 12");
+    expect(rowLocation("record=12")).toBe("Record 12");
     expect(rowLocation("variable=sex,value=1")).toBe("Variable sex, value 1");
     expect(rowLocation("object=orders")).toBe("Object orders");
     expect(rowLocation("free text")).toBe("free text");
@@ -144,6 +146,11 @@ describe("formatting", () => {
     expect(tableLocation({ content: "text" })).toBe("the text of the document");
     expect(tableLocation({ file: "bill.jpg", content: "fields" })).toBe("file bill.jpg, invoice or receipt fields found in the text");
     expect(tableLocation({ content: "messages", file: "invoice.eml" })).toBe("the messages' headers");
+    expect(
+      tableLocation({ archive_member: "extract/CUSTOMERS.DAT", layout: "CUSTOMER-REC", record_length: 18, records: "rdw", code_page: "cp037" }),
+    ).toBe("extract/CUSTOMERS.DAT, layout CUSTOMER-REC, 18-byte layout, variable-length records (RDW), code page cp037");
+    expect(tableLocation({ records: "lines" })).toBe("one record per line");
+    expect(tableLocation({ records: "other" })).toBe("records other");
     expect(tableLocation({ path: "VCALENDAR/VEVENT", parent: "calendars", archive_member: "fwd.eml!/a.ics", file: "in.eml" })).toBe(
       "a.ics in fwd.eml in in.eml, path VCALENDAR/VEVENT, child table of calendars",
     );
