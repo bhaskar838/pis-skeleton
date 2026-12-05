@@ -37,6 +37,7 @@ export const STEP_LABELS: Record<string, string> = {
   scan: "Checking for viruses",
   sniff: "Recognising the format",
   archive: "Unpacking the archive",
+  documents: "Reading documents and images",
   parse: "Reading tables",
   manifest: "Recording what was found",
   finish: "Finishing",

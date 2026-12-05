@@ -32,6 +32,7 @@ from parse_worker.contracts import (
     PARSE_DOCS_TASK_QUEUE,
     SANDBOX_NOT_ISOLATED,
     SCAN_LIMIT_ERROR,
+    ArchiveDocumentsInput,
     ArchiveOutcome,
     FinishInput,
     IngestOutcome,
@@ -401,7 +402,76 @@ async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowE
         "datasets": 3,
         "rows": 40,
         "parts": 3,
+        "handed": 0,
     }
+
+
+@pytest.mark.parametrize("ok", [True, False])
+async def test_an_archives_documents_are_parsed_on_the_parse_docs_queue(
+    env: WorkflowEnvironment, ok: bool
+) -> None:
+    """ADR-0031: members the archive step handed over finish on the parse-docs workers, whose counts and report the
+    rest of the run uses; the state's key and the report's never reach the stats."""
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("zip", "application/zip", ".zip")
+    stubs.route_result = RouteResult(ARCHIVE)
+    handover = "tenants/t/handover/u/archive.json"
+    stubs.archive_result = ArchiveOutcome(
+        True,
+        entries=3,
+        members=3,
+        depth=1,
+        expanded_bytes=500,
+        parsed=1,
+        datasets=1,
+        rows=4,
+        parts=1,
+        handed=2,
+        handover_key=handover,
+    )
+    finished = (
+        ArchiveOutcome(
+            True,
+            entries=3,
+            members=3,
+            depth=1,
+            expanded_bytes=500,
+            parsed=3,
+            datasets=3,
+            rows=9,
+            parts=3,
+            handed=2,
+            report_key="tenants/t/bronze/archive.json",
+        )
+        if ok
+        else ArchiveOutcome(
+            False, "CORRUPT_FILE", "no file in the archive gave a table (2 files)", members=2, handed=2
+        )
+    )
+    docs: list[ArchiveDocumentsInput] = []
+
+    @activity.defn(name="ingest.archive_documents")
+    async def archive_documents(req: ArchiveDocumentsInput) -> ArchiveOutcome:
+        docs.append(req)
+        return finished
+
+    inp = upload_input()
+    async with Worker(env.client, task_queue=PARSE_DOCS_TASK_QUEUE, activities=[archive_documents]):
+        result = await run_ingest(env, stubs, inp)
+    landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
+    assert docs == [ArchiveDocumentsInput(landed, handover)]
+    stats = stubs.finished[0].stats
+    assert "handover_key" not in stats["archive"] and "report_key" not in stats["archive"]
+    if not ok:
+        assert result == IngestOutcome("quarantined", "CORRUPT_FILE")
+        assert stubs.calls[-2:] == ["archive", "finish:quarantined"]
+        return
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls[5:] == ["archive", "manifest", "register", "finish:ingested", "index", "profile"]
+    wf_id = f"wf:ingest:{inp.tenant_id}:{inp.upload_id}"
+    assert stubs.manifests == [ManifestInput(landed, "tenants/t/bronze/archive.json", wf_id)]
+    assert (stats["archive"]["parsed"], stats["archive"]["handed"]) == (3, 2)
+    assert stats["parse"] == {"parser": ARCHIVE, "datasets": 3, "rows": 9, "parts": 3, "detail": ""}
 
 
 @pytest.mark.parametrize(

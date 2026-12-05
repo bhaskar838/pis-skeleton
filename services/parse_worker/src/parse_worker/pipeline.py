@@ -5,18 +5,21 @@
   registered parser claims is quarantined with ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
   final ``ingest.status`` event. Files in a format no parser reads yet (the upload, or members of its archive) go to
-  the concierge queue in the same transaction (P1-T8b, ``concierge``). Idempotent: a repeat (or a state already
-  written by ``land``) only re-publishes.
+  the concierge queue in the same transaction (P1-T8b, ``concierge``). It then deletes the upload's handover
+  objects, if an archive left any (ADR-0031). Idempotent: a repeat (or a state already written by ``land``) only
+  re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
   Temporal was down when tusd's post-finish hook ran); the sweep workflow starts them again under the same ID.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 from temporalio import activity
@@ -46,8 +49,14 @@ from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_FORMATS
 from parse_worker.formats.documents import parser_queue
 from parse_worker.formats.registry import Registry, default_registry
+from parse_worker.handover import handover_prefix, purge
 from parse_worker.landing import ACTOR
 from parse_worker.sniff import CORRUPT, ENCRYPTED
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+
+log = logging.getLogger(__name__)
 
 STUCK_AFTER = timedelta(minutes=10)  # post-finish starts the workflow within seconds; this is a safety net
 STUCK_BATCH = 100
@@ -85,6 +94,9 @@ class PipelineActivities:
     db: Database
     publisher: Publisher | None = None
     registry: Registry = field(default_factory=default_registry)
+    # Where ``finish`` clears an archive's handover objects (ADR-0031); the ingest worker always passes both.
+    s3: S3Client | None = None
+    bucket: str | None = None
 
     def all(self) -> list[Any]:
         return [self.route, self.finish, self.stuck_uploads]
@@ -137,6 +149,12 @@ class PipelineActivities:
                     unsupported = unsupported_files(fin)
                     if unsupported:  # never silently dropped: the concierge queue hears of it (P1-T8b)
                         await record_unsupported(s, upload, unsupported, ACTOR, _now())
+        if self.s3 is not None and self.bucket:  # whatever the outcome: no working copy outlives its run
+            prefix = handover_prefix(inp.tenant_id, inp.upload_id)
+            try:
+                await asyncio.to_thread(purge, self.s3, self.bucket, prefix)
+            except Exception:  # never fails the run: the lifecycle rule expires tagged leftovers
+                log.warning("could not delete handover objects", exc_info=True)
         await publish_status(self.publisher, inp, fin.outcome, "finish", reason=fin.reason)
         return IngestOutcome(fin.outcome, fin.reason)
 

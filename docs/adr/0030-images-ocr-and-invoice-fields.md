@@ -32,8 +32,8 @@ Images bring their own hazards:
   `UNSUPPORTED_FORMAT`.
 - **Beyond SPEC's list:** BMP and GIF. Pillow reads them with no extra library.
 - **Not claimed:** AVIF. `pi-heif` cannot decode it, so an AVIF file still goes to the concierge queue.
-- **Archives:** an image inside an archive is held for the concierge, like a document member, until P1-T7f
-  (ADR-0028 §6).
+- **Archives:** an image inside an archive is handed over to the parse-docs workers, like a document member
+  (ADR-0031).
 
 ### 2. Opening the image
 - Pillow opens the file with the decoder of the sniffed format only. A PNG named `.jpg` is read as PNG, and a file
@@ -191,4 +191,4 @@ Names, GSTINs and phone numbers are made up; the GSTINs carry valid check charac
     line only.
   - **More languages and templates:** labels in English and Hindi only; vendor-specific templates later.
   - **Other values:** HSN codes, place of supply and bank details are in the text and tables, not in `fields`.
-  - **Images inside archives:** P1-T7f.
+  - **Images inside archives:** P1-T7f (ADR-0031).

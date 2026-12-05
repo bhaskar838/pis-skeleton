@@ -1,5 +1,6 @@
 """Parsers for the sandbox's own tests (``DCS_SANDBOX_REGISTRY=parse_sandbox.testing:registry``; never set in a
 deployment). They misbehave on purpose: crash, hang, leak, hog memory, and report what the job process can reach.
+``documents_registry`` stands in for the parse-docs sandbox's parsers, which need the parse-docs image.
 
 ``serving`` runs a sandbox handler on loopback TCP for tests on any machine (the deployment uses a Unix socket)."""
 
@@ -159,6 +160,34 @@ def registry() -> Registry:
             HogParser(),
         ]
     )
+
+
+class StandInDocuments(_TestParser):
+    """Stands in for the parse-docs image's documents parser, whose Docling is not in the workspace: a ``text`` table
+    of one block naming the file's size. A file holding ``%%DAMAGED`` is corrupt."""
+
+    name = "documents"
+    formats = frozenset({"pdf"})
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        data = source.path.read_bytes()
+        if b"%%DAMAGED" in data:
+            raise ParseError("CORRUPT_FILE", "the stand-in cannot read it")
+        meta = TableMeta.from_headers("text", {"content": "text"}, ["page", "kind", "level", "text"])
+        rows = [(["1", "text", None, f"{len(data)} bytes"], row_locator(page=1, block=1))]
+        yield ExtractedTable(meta, record_batches(meta.columns, rows))
+
+
+class StandInImages(StandInDocuments):
+    """Stands in for the images parser (ADR-0030)."""
+
+    name = "images"
+    formats = frozenset({"png", "jpeg"})
+
+
+def documents_registry() -> Registry:
+    """The parse-docs sandbox's parsers, as stand-ins (``parse_sandbox.testing:documents_registry``)."""
+    return Registry([StandInDocuments(), StandInImages()])
 
 
 Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]

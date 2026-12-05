@@ -87,7 +87,8 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _stored_sha(s3: S3Client, bucket: str, key: str) -> str | None:
+def stored_sha(s3: S3Client, bucket: str, key: str) -> str | None:
+    """The SHA-256 an object was written with (``SHA_KEY`` metadata), or ``None`` when there is no object."""
     try:
         head = s3.head_object(Bucket=bucket, Key=key)
     except ClientError as exc:
@@ -123,7 +124,7 @@ def upload_bronze(
             if _sha256(path) != part.sha256:
                 raise BronzeOutputError("part checksum mismatch")
             key = prefix + part.file
-            if _stored_sha(s3, bucket, key) == part.sha256:
+            if stored_sha(s3, bucket, key) == part.sha256:
                 continue
             args: dict[str, Any] = dict(extra or {})
             args["Metadata"] = {**args.get("Metadata", {}), SHA_KEY: part.sha256}
@@ -164,7 +165,7 @@ def put_once(
 ) -> bool:
     """Write a small object unless the same bytes are already stored there. Returns whether it wrote."""
     sha = hashlib.sha256(data).hexdigest()
-    if _stored_sha(s3, bucket, key) == sha:
+    if stored_sha(s3, bucket, key) == sha:
         return False
     args: dict[str, Any] = dict(extra or {})
     args["Metadata"] = {**args.get("Metadata", {}), SHA_KEY: sha}

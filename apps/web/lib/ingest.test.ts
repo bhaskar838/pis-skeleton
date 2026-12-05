@@ -56,6 +56,7 @@ describe("upload labels", () => {
   it("labels live steps", () => {
     expect(stepLabel("scan")).toBe("Checking for viruses");
     expect(stepLabel("archive")).toBe("Unpacking the archive");
+    expect(stepLabel("documents")).toBe("Reading documents and images");
     expect(stepLabel("later-step")).toBe("later-step");
     expect(stepLabel(null)).toBeUndefined();
   });

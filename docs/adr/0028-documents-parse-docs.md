@@ -146,6 +146,8 @@ These are deployment-owned (ADR-0013, ADR-0011 §3).
 - `parse-docs-worker` handles one activity at a time, with its own working volume (`docs-work`).
 
 ### 6. Documents inside archives, for now
+*Superseded by ADR-0031 (P1-T7f): document and image members are handed over to the parse-docs workers.*
+
 The archive activity (ADR-0024) runs on parse-worker against the main sandbox, and cannot reach the parse-docs
 queue. Until P1-T7f:
 - a document member is quarantined `UNSUPPORTED_FORMAT`;
@@ -192,7 +194,7 @@ Each file has a snapshot, `<file>.json`. `DCS_UPDATE_GOLDEN=1` rewrites the snap
   - **Size bounds:** there are no page caps and no Docling `document_timeout`. A long document is bounded only by
     the job timeout and the memory cap.
   - **The `documents` store and search:** built in P1-T7e (ADR-0029).
-  - **Document members of archives:** P1-T7f.
+  - **Document members of archives:** P1-T7f (ADR-0031).
   - **Images:** P1-T7b (ADR-0030).
   - **Content left out:** text in pictures, page headers and footers, form fields, comments, tracked changes and
     speaker notes.

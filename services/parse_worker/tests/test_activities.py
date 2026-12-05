@@ -42,6 +42,7 @@ from dcs_contracts.workflows import (
 from parse_sandbox.server import SandboxServer
 from parse_sandbox.settings import SandboxSettings
 from parse_sandbox.testing import serving
+from parse_worker.archive_docs import ArchiveDocsActivities
 from parse_worker.archives import ArchiveActivities
 from parse_worker.bronze_store import SHA_KEY, manifest_key, report_key
 from parse_worker.contracts import (
@@ -51,6 +52,7 @@ from parse_worker.contracts import (
     NO_TABLES_FOUND,
     SANDBOX_NOT_ISOLATED,
     UNSAFE_ARCHIVE_ENTRY,
+    ArchiveDocumentsInput,
     ArchiveOutcome,
     FinishInput,
     IngestOutcome,
@@ -65,6 +67,7 @@ from parse_worker.contracts import (
     SniffResult,
 )
 from parse_worker.formats.bronze import dataset_from_dict
+from parse_worker.handover import handover_prefix, member_key, state_key
 from parse_worker.inspection import InspectActivities
 from parse_worker.landing import IngestActivities, landing_key
 from parse_worker.manifest import MANIFEST_INVALID, ManifestActivities, producer_version
@@ -416,8 +419,8 @@ def events() -> MemoryPublisher:
 
 
 @pytest.fixture
-def pipe(control: Any, events: MemoryPublisher) -> PipelineActivities:
-    return PipelineActivities(control.state.db, events)
+def pipe(control: Any, s3_client: Any, events: MemoryPublisher) -> PipelineActivities:
+    return PipelineActivities(control.state.db, events, s3=s3_client, bucket=BUCKET)
 
 
 def statuses(events: MemoryPublisher, upload_id: str) -> list[tuple[str, str, str | None]]:
@@ -1091,6 +1094,9 @@ async def test_a_workbook_goes_through_the_build_registry_into_the_tenant_db(
 
 # ------------------------------------------------------------------------------------- archives (P1-T8a)
 PNG = bytes.fromhex("89504e470d0a1a0a") + bytes(64)
+VIDEO = b"\x00\x00\x00\x18ftypmp42" + bytes(64)  # no parser reads video
+PDF = b"%PDF-1.7\n" + b"1 0 obj << >> endobj\n" * 4 + b"%%EOF\n"
+DAMAGED_PDF = b"%PDF-1.7\n%%DAMAGED\n" + b"1 0 obj << >> endobj\n" * 4 + b"%%EOF\n"  # the stand-in refuses it
 
 
 def csv_of(*lines: bytes) -> bytes:
@@ -1156,7 +1162,7 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
     real_sandbox: SandboxServer,
     clamd_endpoint: tuple[str, int],
 ) -> None:
-    """A zip holding a CSV, a zip with a CSV, a gzip'd CSV, an image and a path that climbs out: every member is
+    """A zip holding a CSV, a zip with a CSV, a gzip'd CSV, a video and a path that climbs out: every member is
     scanned and routed, three tables reach one batch with the member each came from, the rest is reported."""
     bundle = zip_of(
         [
@@ -1166,7 +1172,7 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
                 "inner.zip",
                 zip_of([("books/q1.csv", csv_of(b"month,amount", b"Jan,10", b"Feb,12", b"Mar,9"))]),
             ),
-            ("picture.png", PNG),
+            ("clip.mp4", VIDEO),
             ("../evil.csv", csv_of(b"a,b", b"1,2")),
             ("daily.csv.gz", gzip_named("daily.csv", csv_of(b"day,visits", b"Mon,5"))),
         ]
@@ -1191,7 +1197,7 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
         expanded_bytes=out.expanded_bytes,
         parsed=3,
         quarantined={"UNSAFE_ARCHIVE_ENTRY": 1, "UNSUPPORTED_FORMAT": 1},
-        unsupported={"png": 1},
+        unsupported={"media": 1},
         datasets=3,
         rows=6,
         parts=3,
@@ -1215,7 +1221,7 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
         ("data/sales.csv", 1, "parsed", None),
         ("inner.zip", 1, "archive", None),
         ("inner.zip!/books/q1.csv", 2, "parsed", None),
-        ("picture.png", 1, "quarantined", "UNSUPPORTED_FORMAT"),
+        ("clip.mp4", 1, "quarantined", "UNSUPPORTED_FORMAT"),
         ("../evil.csv", 1, "quarantined", "UNSAFE_ARCHIVE_ENTRY"),
         ("daily.csv.gz", 1, "archive", None),
         ("daily.csv.gz!/daily.csv", 2, "parsed", None),
@@ -1257,10 +1263,10 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
     ]
     assert {json.loads(r["schema_snapshot"])["parser"] for r in rows} == {"delimited/1"}
 
-    # The image no parser reads goes to the concierge queue although the upload was ingested (P1-T8b).
+    # The video no parser reads goes to the concierge queue although the upload was ingested (P1-T8b).
     await pipe.finish(FinishInput(up, "ingested", None, {"sniff": asdict(sniffed), "archive": asdict(out)}))
     (case,) = await cases_of(control, up.org_id)
-    assert (case.kind, case.payload["format"], case.payload["files"]) == ("unsupported_format", "png", 1)
+    assert (case.kind, case.payload["format"], case.payload["files"]) == ("unsupported_format", "media", 1)
 
 
 async def test_malware_inside_a_nested_archive_quarantines_the_whole_upload(
@@ -1380,26 +1386,258 @@ async def test_an_archive_with_no_table_is_quarantined_with_the_members_reason(
     assert bronze_versions(s3_client, f) == []
 
 
-async def test_a_document_in_an_archive_waits_for_the_concierge_until_documents_can_be_handed_over(
+@pytest.fixture
+def docs_sandbox(tmp_path: Path) -> SandboxServer:
+    """Stands in for the parse-docs sandbox: its ``documents`` and ``images`` parsers need no Docling."""
+    scratch = tmp_path / "docs-scratch"
+    scratch.mkdir()
+    return SandboxServer(
+        SandboxSettings(
+            scratch=str(scratch), registry="parse_sandbox.testing:documents_registry", job_timeout_s=60
+        )
+    )
+
+
+def docs_worker(control: Any, s3: Any, client: SandboxClient, events: Any = None) -> ArchiveDocsActivities:
+    return ArchiveDocsActivities(
+        control.settings, control.state.db, s3, control.state.config, events, client, require_isolation=False
+    )
+
+
+def handover_objects(s3: Any, f: LandedFile) -> list[str]:
+    prefix = handover_prefix(f.upload.tenant_id, f.upload.upload_id)
+    page = s3.list_object_versions(Bucket=BUCKET, Prefix=prefix)
+    versions = [*page.get("Versions", []), *page.get("DeleteMarkers", [])]
+    return sorted(v["Key"][len(prefix) :] for v in versions)
+
+
+async def test_documents_and_images_in_an_archive_are_parsed_on_the_parse_docs_queue(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    events: MemoryPublisher,
+    real_sandbox: SandboxServer,
+    docs_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """ADR-0031: the archive activity parses the CSV and hands the PDF, the PNG and a damaged PDF over through the
+    tenant's handover area; the parse-docs activity parses them on into the same batch and writes its report; finish
+    clears the area. The main sandbox never receives a document or an image."""
+    entries = [
+        ("sales.csv", csv_of(b"id,name", b"1,Asha")),
+        ("scans/invoice.pdf", PDF),
+        ("scans/receipt.png", PNG),
+        ("scans/torn.pdf", DAMAGED_PDF),
+    ]
+    f = await landed(control, s3_client, acts, org, zip_of(entries), filename="mixed.zip")
+    up = f.upload
+    zipped = SniffResult("zip", "application/zip", ".zip")
+    async with serving(real_sandbox.handle) as client:
+        arch = archiver(control, s3_client, client, clamd_endpoint)
+        first = await arch.archive(ParseInput(f, ARCHIVE, zipped))
+        assert await arch.archive(ParseInput(f, ARCHIVE, zipped)) == first  # an activity retry
+    assert real_sandbox.jobs_started == 4  # the expansion and the CSV, twice; never a document or an image
+
+    state = state_key(up.tenant_id, up.upload_id)
+    assert first == ArchiveOutcome(
+        True,
+        entries=4,
+        members=4,
+        depth=1,
+        expanded_bytes=first.expanded_bytes,
+        parsed=1,
+        datasets=1,
+        rows=1,
+        parts=1,
+        handed=3,
+        handover_key=state,
+    )
+    assert [k.split("/")[0] for k, _ in bronze_versions(s3_client, f)] == ["t001_data"]  # no report yet
+    assert handover_objects(s3_client, f) == [
+        "archive.json",
+        "m000002",
+        "m000003",
+        "m000004",
+    ]  # one version each
+    prefix = handover_prefix(up.tenant_id, up.upload_id)
+    head = s3_client.head_object(Bucket=BUCKET, Key=prefix + "m000002")
+    assert head["Metadata"] == {
+        "dcs-tenant": up.tenant_id,
+        "dcs-upload": up.upload_id,
+        SHA_KEY: hashlib.sha256(PDF).hexdigest(),
+    }  # IDs only, never the member's name
+    assert "ObjectLockMode" not in head  # a working copy: the archive is the locked original
+    tags = s3_client.get_object_tagging(Bucket=BUCKET, Key=prefix + "m000002")["TagSet"]
+    assert tags == [{"Key": "dcs-transient", "Value": "handover"}]
+
+    async with serving(docs_sandbox.handle) as client:
+        docs = docs_worker(control, s3_client, client, events)
+        out = await docs.archive_documents(ArchiveDocumentsInput(f, state))
+        stored = bronze_versions(s3_client, f)
+        again = await docs.archive_documents(ArchiveDocumentsInput(f, state))  # an activity retry
+    rkey = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert out == ArchiveOutcome(
+        True,
+        entries=4,
+        members=4,
+        depth=1,
+        expanded_bytes=first.expanded_bytes,
+        parsed=3,
+        quarantined={"CORRUPT_FILE": 1},
+        datasets=3,
+        rows=3,
+        parts=3,
+        handed=3,
+        report_key=rkey,
+    )
+    assert again == out and bronze_versions(s3_client, f) == stored
+    assert [k.split("/")[0] for k, _ in stored] == ["_reports", "t001_data", "t002_text", "t003_text"]
+    assert ("documents", "ingesting", None) in statuses(events, up.upload_id)
+    assert list(Path(docs_sandbox.scratch).iterdir()) == []
+
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=rkey)["Body"].read())
+    assert [i["archive_member"] for i in report["datasets"]] == [
+        "sales.csv",
+        "scans/invoice.pdf",
+        "scans/receipt.png",
+    ]
+    members = [
+        (m["path"], m["outcome"], m["reason"], m["parser"], m["datasets"])
+        for m in report["archive"]["members"]
+    ]
+    assert members == [
+        ("sales.csv", "parsed", None, "delimited", 1),
+        ("scans/invoice.pdf", "parsed", None, "documents", 1),
+        ("scans/receipt.png", "parsed", None, "images", 1),
+        ("scans/torn.pdf", "quarantined", "CORRUPT_FILE", "documents", 0),
+    ]
+    assert set(report["archive"]) == {
+        "version",
+        "entries",
+        "expanded_bytes",
+        "depth",
+        "links",
+        "damaged",
+        "members",
+    }
+
+    writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
+    manifest = await writer.manifest(ManifestInput(f, rkey, "wf:test"))
+    passwords = control.state.workflows.activities.role_password
+    registry = RegistryActivities(control.settings, s3_client, passwords)
+    result = await registry.register_batch(RegisterBatchInput(up.org_id, up.tenant_id, manifest.manifest_key))
+    assert result == RegisterBatchResult(up.sync_run_id, 3, True)
+    pw = await passwords(up.org_id, up.tenant_id, "ro")
+    conn = await asyncpg.connect(
+        host=cluster.host, port=cluster.port, user=f"{up.tenant_id}_ro", password=pw, database=up.tenant_id
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT stream, source_locator, schema_snapshot FROM raw_registry.raw_dataset "
+            "WHERE batch_id = $1 ORDER BY stream",
+            uuid.UUID(up.sync_run_id),
+        )
+    finally:
+        await conn.close()
+    got = [
+        (
+            r["stream"],
+            json.loads(r["source_locator"])["archive_member"],
+            json.loads(r["schema_snapshot"])["parser"],
+        )
+        for r in rows
+    ]
+    assert got == [
+        ("t001_data", "sales.csv", "delimited/1"),
+        ("t002_text", "scans/invoice.pdf", "documents/1"),
+        ("t003_text", "scans/receipt.png", "images/1"),
+    ]
+
+    await pipe.finish(FinishInput(up, "ingested", None, {"archive": asdict(out)}))
+    assert handover_objects(s3_client, f) == []  # every version, whatever the outcome
+    assert await cases_of(control, up.org_id) == []  # nothing left for the concierge
+
+
+async def test_an_archive_of_unreadable_documents_is_quarantined_after_the_handover(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    real_sandbox: SandboxServer,
+    docs_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    f = await landed(
+        control,
+        s3_client,
+        acts,
+        org,
+        zip_of([("a.pdf", DAMAGED_PDF), ("b.pdf", DAMAGED_PDF)]),
+        filename="torn.zip",
+    )
+    async with serving(real_sandbox.handle) as client:
+        first = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    assert (first.ok, first.datasets, first.handed) == (True, 0, 2)  # the parse-docs workers decide
+    assert first.handover_key is not None
+    async with serving(docs_sandbox.handle) as client:
+        out = await docs_worker(control, s3_client, client).archive_documents(
+            ArchiveDocumentsInput(f, first.handover_key)
+        )
+    assert (out.ok, out.reason, out.detail) == (
+        False,
+        "CORRUPT_FILE",
+        "no file in the archive gave a table (2 files)",
+    )
+    assert (out.quarantined, out.handed, out.report_key) == ({"CORRUPT_FILE": 2}, 2, None)
+    assert bronze_versions(s3_client, f) == []
+    await pipe.finish(FinishInput(f.upload, "quarantined", out.reason, {"archive": asdict(out)}))
+    assert handover_objects(s3_client, f) == []
+
+
+async def test_a_handover_that_does_not_fit_its_upload_is_refused(
     control: Any,
     s3_client: Any,
     acts: IngestActivities,
     org: dict[str, Any],
     real_sandbox: SandboxServer,
+    docs_sandbox: SandboxServer,
     clamd_endpoint: tuple[str, int],
 ) -> None:
-    """ADR-0028: documents are parsed on the parse-docs queue, which this activity cannot reach yet (P1-T7f). The
-    member is reported as an unsupported file; the main sandbox never receives it."""
-    pdf = b"%PDF-1.7\n" + b"1 0 obj << >> endobj\n" * 4 + b"%%EOF\n"
-    entries = [("sales.csv", csv_of(b"id,name", b"1,Asha")), ("invoice.pdf", pdf)]
-    f = await landed(control, s3_client, acts, org, zip_of(entries), filename="mixed.zip")
+    """The state names this upload's objects only, and a member must still be the bytes clamd passed."""
+    f = await landed(control, s3_client, acts, org, zip_of([("a.pdf", PDF)]), filename="one.zip")
+    up = f.upload
     async with serving(real_sandbox.handle) as client:
-        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+        first = await archiver(control, s3_client, client, clamd_endpoint).archive(
             ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
         )
-    assert (out.ok, out.parsed, out.datasets) == (True, 1, 1)
-    assert out.quarantined == {"UNSUPPORTED_FORMAT": 1} and out.unsupported == {"pdf": 1}
-    assert real_sandbox.jobs_started == 2  # the expansion and the CSV; never the PDF
+    key = first.handover_key or ""
+    other = state_key(up.tenant_id, str(uuid.uuid4()))
+    state = json.loads(s3_client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+
+    async def refused(inp: ArchiveDocumentsInput) -> ApplicationError:
+        async with serving(docs_sandbox.handle) as client:
+            with pytest.raises(ApplicationError) as caught:
+                await docs_worker(control, s3_client, client).archive_documents(inp)
+        assert caught.value.non_retryable
+        return caught.value
+
+    assert "not this upload's" in str(await refused(ArchiveDocumentsInput(f, other)))
+    elsewhere = json.loads(json.dumps(state))
+    elsewhere["archive"]["handover"][0]["key"] = member_key("t_someoneelse", up.upload_id, 1)
+    s3_client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(elsewhere).encode())
+    assert "malformed archive state" in str(await refused(ArchiveDocumentsInput(f, key)))
+
+    s3_client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(state).encode())
+    member = handover_prefix(up.tenant_id, up.upload_id) + "m000001"
+    s3_client.put_object(Bucket=BUCKET, Key=member, Body=PDF.replace(b"1 0 obj", b"2 0 obj"))
+    assert (await refused(ArchiveDocumentsInput(f, key))).type == "HandoverMismatch"
+    assert bronze_versions(s3_client, f) == []
 
 
 async def test_a_compressed_file_is_named_after_the_upload(

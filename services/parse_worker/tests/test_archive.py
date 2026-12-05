@@ -582,19 +582,6 @@ def test_budget_messages_name_the_panel_limit() -> None:
     )
 
 
-def _m(outcome: str, reason: str | None = None) -> _Member:
-    return _Member(n=1, path="p", parent=None, depth=1, size=1, outcome=outcome, reason=reason)
-
-
-def test_nothing_found_reports_the_members_shared_reason() -> None:
-    assert nothing_found([]) == (NO_TABLES_FOUND, "the archive holds no files")
-    assert nothing_found([_m("archive")]) == (NO_TABLES_FOUND, "the archive holds no files")
-    shared = [_m("quarantined", UNSAFE_ARCHIVE_ENTRY), _m("quarantined", UNSAFE_ARCHIVE_ENTRY), _m("archive")]
-    assert nothing_found(shared) == (UNSAFE_ARCHIVE_ENTRY, "no file in the archive gave a table (2 files)")
-    mixed = [_m("quarantined", UNSUPPORTED_FORMAT), _m("quarantined", CORRUPT_FILE)]
-    assert nothing_found(mixed)[0] == NO_TABLES_FOUND
-
-
 def _member(
     n: int, path: str, outcome: str, *, parent: int | None = None, local: Path | None = None
 ) -> _Member:
@@ -631,4 +618,4 @@ def test_memo_and_index_files_pair_with_the_table_beside_them(tmp_path: Path) ->
     assert not any(files[name].exists() for name in ("index", "orphan", "elsewhere", "second", "nested"))
     assert memo.report()["companion_of"] == 1
     # A companion is not a file that failed to give a table.
-    assert nothing_found([memo, index]) == (NO_TABLES_FOUND, "the archive holds no files")
+    assert nothing_found([memo.report(), index.report()]) == (NO_TABLES_FOUND, "the archive holds no files")

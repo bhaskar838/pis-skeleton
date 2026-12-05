@@ -124,6 +124,9 @@ class ArchiveOutcome:
 
     ``ok=False`` quarantines the whole upload with ``reason``: malware in any member, a crossed bomb limit, an
     archive that cannot be read, or no member that gave a dataset. ``quarantined`` counts members per reason.
+
+    ``handed > 0`` with a ``handover_key`` means members wait for another queue's workers (documents and images,
+    ADR-0031): the counts so far, and no report yet. ``ingest.archive_documents`` returns the final counts.
     """
 
     ok: bool
@@ -144,7 +147,17 @@ class ArchiveOutcome:
     datasets: int = 0
     rows: int = 0
     parts: int = 0
+    handed: int = 0  # members handed to the parse-docs workers
     report_key: str | None = None
+    handover_key: str | None = None  # the archive's state while members wait on another queue
+
+
+@dataclass(frozen=True)
+class ArchiveDocumentsInput:
+    """``ingest.archive_documents`` (ADR-0031): the archive's state key holds IDs only, like the landing key."""
+
+    landed: LandedFile
+    handover_key: str
 
 
 @dataclass(frozen=True)

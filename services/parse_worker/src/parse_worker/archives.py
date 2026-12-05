@@ -13,6 +13,11 @@
    any member gave a dataset. A dBase table's memo file (``SALES.FPT``/``SALES.DBT`` beside ``SALES.DBF``, P1-T6a)
    travels to the sandbox with the table; it and the table's index files (``.cdx``, ``.mdx``, …) are its
    ``companion`` members, not unsupported files.
+4. **Hand over.** A member routed to another queue's workers (documents and images: ``parse-docs``) never reaches the
+   main sandbox: it is ``handed`` over (ADR-0031). Once the rest is parsed, it is written to the tenant's transient
+   ``handover/`` area with the archive's state (``handover``), and the activity returns the counts so far with
+   ``handed`` and the state's key; ``ingest.archive_documents`` finishes the batch on the parse-docs worker
+   (``archive_docs``) and writes the report. An archive with nothing to hand over is finished here.
 
 Member names never travel through Temporal's history (the workflow gets counts): they stay on the worker's disk
 during the activity and in the parse report afterwards. ``TMPDIR`` must hold the expanded tree
@@ -66,13 +71,22 @@ from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_VERSION, ENTRIES, LISTING, Limits
 from parse_worker.formats.bronze import BronzeDataset
 from parse_worker.formats.registry import Registry, default_registry
+from parse_worker.handover import (
+    HANDED,
+    Handed,
+    member_key,
+    put_member,
+    state_bytes,
+    state_key,
+    transient_args,
+)
 from parse_worker.inspection import READ_SIZE, file_chunks, keepalive, scan_segments, scanner_failure
 from parse_worker.parsing import ensure_isolated, s3_chunks
 from parse_worker.pipeline import route_decision
 from parse_worker.sandbox_client import Memo, SandboxClient, SandboxError, unix_socket
 from parse_worker.scan import MIB, Clamd, ScannerError
 from parse_worker.sniff import FileSource, extension_of, sniff
-from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
+from parse_worker.storage import upload_put_args
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -100,7 +114,8 @@ _UNWRAP = {
 _INDEX = re.compile(r"^t\d+")
 
 # Member outcomes in the parse report. A companion is a dBase table's memo or index file, read with (or ignored for)
-# the table beside it; WAITING is a candidate companion until the whole tree is expanded and pairing is done.
+# the table beside it; WAITING is a candidate companion until the whole tree is expanded and pairing is done; HANDED
+# (``handover``) waits for another queue's workers, which leave it parsed or quarantined.
 PARSED, QUARANTINED, EXPANDED, PENDING = "parsed", "quarantined", "archive", "pending"
 COMPANION, WAITING = "companion", "waiting"
 DBF = "dbf"
@@ -263,18 +278,66 @@ def renumber(src: Path, dst: Path, datasets: list[BronzeDataset], start: int) ->
     return moved
 
 
-def nothing_found(members: list[_Member]) -> tuple[str, str]:
-    """Why an archive gave no dataset: the members' one shared reason, or NO_TABLES_FOUND."""
-    files = [m for m in members if m.outcome not in (EXPANDED, COMPANION)]
+def nothing_found(members: list[dict[str, Any]]) -> tuple[str, str]:
+    """Why an archive gave no dataset: the members' (parse report entries) one shared reason, or NO_TABLES_FOUND."""
+    files = [m for m in members if m["outcome"] not in (EXPANDED, COMPANION)]
     if not files:
         return NO_TABLES_FOUND, "the archive holds no files"
     detail = f"no file in the archive gave a table ({len(files)} files)"
-    reasons = {m.reason for m in files}
+    reasons = {m["reason"] for m in files}
     if len(reasons) == 1:
         (only,) = reasons
         if only:
-            return only, detail
+            return str(only), detail
     return NO_TABLES_FOUND, detail
+
+
+def archive_outcome(
+    summary: dict[str, Any],
+    scan_limits: list[str],
+    ok: bool,
+    reason: str | None = None,
+    detail: str = "",
+    *,
+    signature: str | None = None,
+    stored: list[StoredDataset] | None = None,
+    report_key: str | None = None,
+    handed: int = 0,
+    handover_key: str | None = None,
+) -> ArchiveOutcome:
+    """The counts the workflow keeps, from the parse report's ``archive`` section (``_Tree.summary``)."""
+    members: list[dict[str, Any]] = summary["members"]
+    outcomes = Counter(m["outcome"] for m in members)
+    quarantined = Counter(m["reason"] or CORRUPT_FILE for m in members if m["outcome"] == QUARANTINED)
+    unsupported = Counter(
+        m["format"] or "unknown"
+        for m in members
+        if m["outcome"] == QUARANTINED and m["reason"] == UNSUPPORTED_FORMAT
+    )
+    items = stored or []
+    return ArchiveOutcome(
+        ok,
+        reason,
+        detail,
+        entries=summary["entries"],
+        members=len(members),
+        archives=outcomes[EXPANDED],
+        depth=summary["depth"],
+        expanded_bytes=summary["expanded_bytes"],
+        parsed=outcomes[PARSED],
+        quarantined=dict(sorted(quarantined.items())),
+        unsupported=dict(sorted(unsupported.items())),
+        links=summary["links"],
+        damaged=summary["damaged"],
+        signature=signature,
+        scan_limits=list(scan_limits),
+        datasets=len(items),
+        rows=sum(i.dataset.row_count for i in items),
+        parts=sum(len(i.dataset.parts) for i in items),
+        handed=handed,
+        report_key=report_key,
+        handover_key=handover_key,
+    )
 
 
 @dataclass
@@ -332,10 +395,18 @@ class ArchiveActivities:
                     return self._outcome(tree, False, stop.reason, stop.detail, signature=stop.signature)
                 await publish_status(self.publisher, up, "ingesting", "parse")
                 await asyncio.to_thread(pair_companions, tree.members)
-                extra = await self._put_args(up)
+                extra = await upload_put_args(self.db, self.settings, self.config, up)
                 stored = await self._parse_members(up, tree, extra)
+                handed = await self._hand_over(up, tree, extra)
+                if handed:  # the parse-docs workers finish the batch (ADR-0031)
+                    key = state_key(up.tenant_id, up.upload_id)
+                    limits = sorted(tree.scan_limits)
+                    state = state_bytes(up, stored, tree.summary(), limits, handed)
+                    args = transient_args(extra)
+                    await asyncio.to_thread(put_once, self.s3, self.settings.s3_bucket, key, state, args)
+                    return self._outcome(tree, True, stored=stored, handed=len(handed), handover_key=key)
                 if not stored:
-                    reason, detail = nothing_found(tree.members)
+                    reason, detail = nothing_found([m.report() for m in tree.members])
                     return self._outcome(tree, False, reason, detail)
                 key = report_key(up.tenant_id, up.source_id, up.sync_run_id)
                 report = parse_report(up.sync_run_id, up.upload_id, ARCHIVE, stored, tree.summary())
@@ -419,10 +490,9 @@ class ArchiveActivities:
             await self._expand(tree, sniffed, member.size, chunks, member, "")
             await asyncio.to_thread(local.unlink)
         elif route.parser is not None and route.queue is not None:
-            # A family parsed on another queue (documents, ADR-0028) cannot be reached from this activity yet: the
-            # member waits for the concierge as an unsupported file until P1-T7f hands such members over.
-            member.reason = UNSUPPORTED_FORMAT
-            await asyncio.to_thread(local.unlink)
+            # Parsed by another queue's workers (documents and images: parse-docs): handed over once the whole tree
+            # is expanded and clean and the rest is parsed (ADR-0031). The main sandbox never receives it.
+            member.outcome, member.parser, member.sniff, member.local = HANDED, route.parser, sniffed, local
         elif route.parser is not None:
             member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
         elif (
@@ -493,6 +563,26 @@ class ArchiveActivities:
                 memo.local = None
         return stored
 
+    async def _hand_over(self, up: IngestFileInput, tree: _Tree, extra: dict[str, Any]) -> list[Handed]:
+        """Write each handed member to the tenant's handover area (``handover``); a retry finds them written."""
+        handed: list[Handed] = []
+        for member in tree.members:
+            local, parser, sniffed, sha256 = member.local, member.parser, member.sniff, member.sha256
+            if (
+                member.outcome != HANDED
+                or local is None
+                or parser is None
+                or sniffed is None
+                or sha256 is None
+            ):
+                continue
+            key = member_key(up.tenant_id, up.upload_id, member.n)
+            await asyncio.to_thread(put_member, self.s3, self.settings.s3_bucket, local, key, sha256, extra)
+            local.unlink(missing_ok=True)
+            member.local = None
+            handed.append(Handed(member.n, key, parser, member.size, sha256, sniffed))
+        return handed
+
     # --------------------------------------------------------------------------------------- helpers
     async def _filename(self, up: IngestFileInput) -> str:
         """Read here, from the database: names a bare ``.gz`` member, never travels through Temporal."""
@@ -517,11 +607,6 @@ class ArchiveActivities:
         ratio_cap = max(ratio * root_size, RATIO_FREE_BYTES)
         return Budget(depth, entries, min(size_cap, ratio_cap), ratio, gigabytes, ratio_cap < size_cap)
 
-    async def _put_args(self, up: IngestFileInput) -> dict[str, Any]:
-        async with self.db.platform_tx() as s:
-            kms_key = await tenant_kms_key(s, self.settings, up.org_id)
-        return put_args(up.tenant_id, up.upload_id, kms_key, await raw_lock_args(self.settings, self.config))
-
     @staticmethod
     def _outcome(
         tree: _Tree,
@@ -532,33 +617,18 @@ class ArchiveActivities:
         signature: str | None = None,
         stored: list[StoredDataset] | None = None,
         report_key: str | None = None,
+        handed: int = 0,
+        handover_key: str | None = None,
     ) -> ArchiveOutcome:
-        outcomes = Counter(m.outcome for m in tree.members)
-        quarantined = Counter(m.reason or CORRUPT_FILE for m in tree.members if m.outcome == QUARANTINED)
-        unsupported = Counter(
-            m.format or "unknown"
-            for m in tree.members
-            if m.outcome == QUARANTINED and m.reason == UNSUPPORTED_FORMAT
-        )
-        items = stored or []
-        return ArchiveOutcome(
+        return archive_outcome(
+            tree.summary(),
+            sorted(tree.scan_limits),
             ok,
             reason,
             detail,
-            entries=tree.entries,
-            members=len(tree.members),
-            archives=outcomes[EXPANDED],
-            depth=tree.depth,
-            expanded_bytes=tree.bytes,
-            parsed=outcomes[PARSED],
-            quarantined=dict(sorted(quarantined.items())),
-            unsupported=dict(sorted(unsupported.items())),
-            links=tree.links,
-            damaged=tree.damaged,
             signature=signature,
-            scan_limits=sorted(tree.scan_limits),
-            datasets=len(items),
-            rows=sum(i.dataset.row_count for i in items),
-            parts=sum(len(i.dataset.parts) for i in items),
+            stored=stored,
             report_key=report_key,
+            handed=handed,
+            handover_key=handover_key,
         )

@@ -14,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio.exceptions import ApplicationError
 
 from control_api.config import ConfigRegistry
+from control_api.db import Database
 from control_api.infra.objectstore import lock_args
 from control_api.models import TenantKey
 from control_api.settings import ControlSettings
+from dcs_contracts.workflows import IngestFileInput
 
 
 async def tenant_kms_key(session: AsyncSession, settings: ControlSettings, org_id: str) -> str | None:
@@ -41,3 +43,12 @@ def put_args(tenant_id: str, upload_id: str, kms_key: str | None, lock: dict[str
         extra.update({"ServerSideEncryption": "aws:kms", "SSEKMSKeyId": kms_key})
     extra.update(lock)
     return extra
+
+
+async def upload_put_args(
+    db: Database, settings: ControlSettings, config: ConfigRegistry, up: IngestFileInput
+) -> dict[str, Any]:
+    """The put arguments for an upload's Bronze objects: its tenant's key, its IDs, the panel's lock."""
+    async with db.platform_tx() as s:
+        kms_key = await tenant_kms_key(s, settings, up.org_id)
+    return put_args(up.tenant_id, up.upload_id, kms_key, await raw_lock_args(settings, config))

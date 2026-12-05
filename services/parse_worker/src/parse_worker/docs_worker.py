@@ -2,7 +2,8 @@
 
 The same activity as the ingest worker's, pointed at the ``parse-docs`` sandbox (``DCS_PARSE_SANDBOX_SOCKET``),
 whose image holds Docling, pdfplumber and Tesseract. Workflows stay on the ingest worker; only document parse jobs
-come here, so documents scale (and wait) apart from every other file. Each worker sits beside one docs sandbox;
+come here, so documents scale (and wait) apart from every other file. ``ingest.archive_documents`` reads the
+documents and images an archive handed over (P1-T7f, ADR-0031). Each worker sits beside one docs sandbox;
 ``DCS_INGEST_MAX_CONCURRENT_ACTIVITIES`` should match that sandbox's ``DCS_SANDBOX_MAX_JOBS``.
 """
 
@@ -22,6 +23,7 @@ from control_api.settings import get_settings
 from control_api.temporal import connect
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
+from parse_worker.archive_docs import ArchiveDocsActivities
 from parse_worker.contracts import PARSE_DOCS_TASK_QUEUE
 from parse_worker.parsing import ParseActivities
 
@@ -41,11 +43,13 @@ async def main() -> None:
         settings.aws_region,
     )
     config = ConfigRegistry(db, settings, lambda: None)  # plain panel values only, no vault
-    parse = ParseActivities(settings, db, s3, config, RedisPublisher(settings.redis_url))
+    publisher = RedisPublisher(settings.redis_url)
+    parse = ParseActivities(settings, db, s3, config, publisher)
+    archived = ArchiveDocsActivities(settings, db, s3, config, publisher)
     worker = Worker(
         client,
         task_queue=PARSE_DOCS_TASK_QUEUE,
-        activities=parse.all(),
+        activities=[*parse.all(), *archived.all()],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=settings.ingest_max_concurrent_activities,
     )
