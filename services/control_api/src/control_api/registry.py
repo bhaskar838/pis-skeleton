@@ -46,7 +46,7 @@ from temporalio.exceptions import ApplicationError
 
 from control_api.config.catalog import SETTINGS_BY_KEY
 from control_api.documents import (
-    DOCUMENTS_PARSER,
+    DOCUMENT_PARSERS,
     INDEXER_VERSION,
     TEXT_CONTENT,
     Chunker,
@@ -442,11 +442,11 @@ class RegistryActivities:
                 "SELECT d.id, d.batch_id, d.source_id, d.bronze_uri, d.source_locator, d.schema_snapshot "
                 "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
                 "WHERE d.batch_id = $1 AND b.status = 'committed' AND d.source_locator ->> 'content' = $2 "
-                "AND starts_with(d.schema_snapshot ->> 'parser', $3) "
+                "AND split_part(d.schema_snapshot ->> 'parser', '/', 1) = ANY($3::text[]) "
                 "AND NOT EXISTS (SELECT 1 FROM documents.document x WHERE x.dataset_id = d.id) ORDER BY d.stream",
                 batch,
                 TEXT_CONTENT,
-                DOCUMENTS_PARSER,
+                DOCUMENT_PARSERS,
             )
         documents = chunks = 0
         for row in texts:

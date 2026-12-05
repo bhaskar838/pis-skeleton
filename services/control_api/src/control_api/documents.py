@@ -29,7 +29,9 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 INDEXER_VERSION = "1"
-DOCUMENTS_PARSER = "documents/"  # schema_snapshot.parser of every dataset the documents parser wrote
+# Parser families whose datasets are a document's: schema_snapshot.parser "documents/1" or "images/1"
+# (ADR-0028, ADR-0030).
+DOCUMENT_PARSERS = ["documents", "images"]
 TEXT_CONTENT = "text"  # source_locator.content of a document's text dataset
 UNIT_COLUMNS = ("page", "slide")
 ROW_NUMBER = "__dcs_row_number"

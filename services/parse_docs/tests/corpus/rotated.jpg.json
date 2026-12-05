@@ -1,0 +1,209 @@
+[
+  {
+    "name": "page 1 table 1",
+    "locator": {
+      "page": 1,
+      "table": 1
+    },
+    "columns": [
+      "Item",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "original_columns": [
+      "Item",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Item": "Hammer",
+        "Qty": "1",
+        "Rate": "350.00",
+        "Amount": "350.00",
+        "__dcs_source_locator": "page=1,table=1,row=2"
+      },
+      {
+        "Item": "Nails 1 kg",
+        "Qty": "2",
+        "Rate": "45.00",
+        "Amount": "90.00",
+        "__dcs_source_locator": "page=1,table=1,row=3"
+      }
+    ]
+  },
+  {
+    "name": "page 1 table 2",
+    "locator": {
+      "page": 1,
+      "table": 2
+    },
+    "columns": [
+      "column_1",
+      "column_2"
+    ],
+    "original_columns": [
+      null,
+      null
+    ],
+    "warnings": [
+      "no header row found; columns are numbered"
+    ],
+    "rows": [
+      {
+        "column_1": "Sub Total",
+        "column_2": "440.00",
+        "__dcs_source_locator": "page=1,table=2,row=1"
+      },
+      {
+        "column_1": "Discount",
+        "column_2": "40.00",
+        "__dcs_source_locator": "page=1,table=2,row=2"
+      },
+      {
+        "column_1": null,
+        "column_2": "440.00",
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      }
+    ]
+  },
+  {
+    "name": "fields",
+    "locator": {
+      "content": "fields"
+    },
+    "columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "original_columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "warnings": [
+      "candidate values found by rules in the OCR text: check them before use",
+      "the total as read is not subtotal − discount (400.00)"
+    ],
+    "rows": [
+      {
+        "field": "document_type",
+        "value": "bill",
+        "evidence": "Total 440.00",
+        "check": null,
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      },
+      {
+        "field": "seller",
+        "value": "Patil Hardware",
+        "evidence": "Patil Hardware",
+        "check": "the first name on the page",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "field": "invoice_number",
+        "value": "3321",
+        "evidence": "Bill No: 3321 Date: 02/12/2026",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "field": "invoice_date",
+        "value": "02/12/2026",
+        "evidence": "Bill No: 3321 Date: 02/12/2026",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "field": "subtotal",
+        "value": "440.00",
+        "evidence": "Sub Total 440.00",
+        "check": "the line amounts add up to it",
+        "__dcs_source_locator": "page=1,table=2,row=1"
+      },
+      {
+        "field": "discount",
+        "value": "40.00",
+        "evidence": "Discount 40.00",
+        "check": null,
+        "__dcs_source_locator": "page=1,table=2,row=2"
+      },
+      {
+        "field": "total",
+        "value": "440.00",
+        "evidence": "Total 440.00",
+        "check": "subtotal − discount come to 400.00, not the total as read",
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "Patil Hardware",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Bill No:",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "3321",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Date:",
+        "__dcs_source_locator": "page=1,block=4"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "02/12/2026",
+        "__dcs_source_locator": "page=1,block=5"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Total",
+        "__dcs_source_locator": "page=1,block=6"
+      }
+    ]
+  }
+]

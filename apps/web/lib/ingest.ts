@@ -86,6 +86,10 @@ export const REASONS: Record<string, ReasonText> = {
     title: "Worksheet too large",
     help: "A worksheet spans more cells than we can read in one go. Split it into smaller sheets or export it as CSV.",
   },
+  IMAGE_TOO_LARGE: {
+    title: "Image too large",
+    help: "The image has more pixels, or more frames, than we read in one go. Scan or export it at a lower resolution (300 dpi is plenty for text), or split a multi-page TIFF into smaller files.",
+  },
   STRUCTURE_TOO_COMPLEX: {
     title: "Structure too complex",
     help: "The data is nested too deeply, or in too many different shapes, to turn into tables. Export a flatter file (CSV, for example) or split it into smaller files.",
@@ -265,6 +269,7 @@ export function tableLocation(locator: Record<string, unknown> | null | undefine
     else if (key === "range") parts.push(`cells ${String(value)}`);
     else if (key === "parent") parts.push(`child table of ${String(value)}`);
     else if (key === "content" && value === "text") parts.push("the text of the document");
+    else if (key === "content" && value === "fields") parts.push("invoice or receipt fields found in the text");
     else parts.push(`${key.replace(/_/g, " ")} ${String(value)}`);
   }
   return parts.length > 0 ? parts.join(", ") : undefined;
@@ -291,6 +296,7 @@ const PARSERS: Record<string, string> = {
   quickbooks: "QuickBooks IIF",
   bank: "Bank statement",
   documents: "Document",
+  images: "Image (OCR)",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

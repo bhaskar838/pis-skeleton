@@ -454,10 +454,8 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     acts = IngestActivities(
         control.settings, control.state.db, s3_client, control.state.config, events, part_size=5 * MIB
     )
-    png = bytes.fromhex("89504e470d0a1a0a") + bytes(
-        64
-    )  # an image named members.csv: no parser claims images yet
-    inp, _ = await receive(control, s3_client, org, png)
+    video = b"\x00\x00\x00\x18ftypmp42" + bytes(64)  # a video named members.csv: no parser claims video
+    inp, _ = await receive(control, s3_client, org, video)
     await acts.begin(inp)
     landed = await acts.land(inp)
     assert landed.landing_key is not None and landed.size is not None
@@ -466,7 +464,7 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     assert (scanned.verdict, scanned.signature, scanned.segments) == ("clean", None, 1)
     assert scanned.engine is not None and scanned.engine.startswith("ClamAV ")
     sniffed = await inspect.sniff(f)
-    assert (sniffed.format, sniffed.extension) == ("png", ".csv")
+    assert (sniffed.format, sniffed.extension) == ("media", ".csv")
     route = await pipe.route(RouteInput(inp, sniffed))
     assert route == RouteResult(None, "UNSUPPORTED_FORMAT")
     stats = {"scan": {"verdict": scanned.verdict}, "sniff": {"format": sniffed.format}}
@@ -477,7 +475,7 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     assert up.status == "quarantined" and up.error == {"code": "UNSUPPORTED_FORMAT"}
     run = await run_of(control, inp.sync_run_id)
     assert run.status == "quarantined" and run.finished_at is not None
-    assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "png"}
+    assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "media"}
     assert await last_action(control, inp.upload_id) == "file.quarantined"
     assert statuses(events, inp.upload_id) == [
         ("begin", "ingesting", None),

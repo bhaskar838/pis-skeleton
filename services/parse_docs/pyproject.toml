@@ -8,6 +8,11 @@ dependencies = [
   "dcs-parse-sandbox",  # the parse-docs image runs the same sandbox server with this package's registry
   "pdfplumber>=0.11",  # PDF fallback: text layer and ruled tables (MIT; pdfminer.six MIT, pypdfium2 Apache-2.0/BSD)
   "pypdfium2>=4.30",  # opens PDFs first: password and damage checks, page count (Apache-2.0 / BSD-3-Clause)
+  "pillow>=11",  # images: decoding, orientation, scaling to PDF pages for OCR (MIT-CMU)
+  "numpy>=2",  # images: ruling lines found in the pixels (BSD-3-Clause)
+  # HEIC decoding only (ADR-0030): BSD-3-Clause; its wheels bundle libheif and libde265 (LGPL-3.0) as shared
+  # libraries, and no HEVC encoder (pillow-heif's x265 is GPL).
+  "pi-heif>=0.18",
 ]
 
 [project.optional-dependencies]

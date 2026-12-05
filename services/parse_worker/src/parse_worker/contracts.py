@@ -33,6 +33,7 @@ NO_TABLES_FOUND = "NO_TABLES_FOUND"  # the parser read the file and found nothin
 UNKNOWN_ENCODING = "UNKNOWN_ENCODING"  # text in no supported encoding (delimited parser)
 TOO_MANY_COLUMNS = "TOO_MANY_COLUMNS"  # wider than any real table (16,384 columns, Excel's limit)
 SHEET_TOO_LARGE = "SHEET_TOO_LARGE"  # a worksheet spans more cells than one parse may read
+IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE"  # an image with more pixels or frames than one parse may decode (bombs)
 STRUCTURE_TOO_COMPLEX = "STRUCTURE_TOO_COMPLEX"  # JSON/XML/YAML nested too deeply or in too many shapes
 UNSAFE_XML = "UNSAFE_XML"  # XML that declares entities or external references (never expanded)
 ARCHIVE_LIMIT_EXCEEDED = (

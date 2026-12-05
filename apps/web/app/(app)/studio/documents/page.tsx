@@ -32,7 +32,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title="Documents"
-        description="The text of your PDFs, Word files, slides and web pages, ready to search. Their tables are datasets."
+        description="The text of your PDFs, Word files, slides, web pages and scanned or photographed images, ready to search. Their tables are datasets."
       />
       <LiveRefresh orgId={membership.org_id} events={["documents.indexed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <form className="mb-6 flex flex-wrap items-end gap-2" method="get" role="search">
@@ -102,7 +102,7 @@ async function Inventory({ cursor, org, canUpload }: { cursor?: string; org: str
     return (
       <EmptyState
         title="No documents yet"
-        description="Upload a PDF, a Word file, slides or a web page. Its text becomes searchable here, and its tables become datasets."
+        description="Upload a PDF, a Word file, slides, a web page or a scan. Its text becomes searchable here, and its tables become datasets."
         action={
           canUpload ? (
             <Button asChild size="sm">

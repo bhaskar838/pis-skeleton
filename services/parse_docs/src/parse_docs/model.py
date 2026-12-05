@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-PAGE = "page"  # PDF pages
+PAGE = "page"  # PDF pages (and an image's frames)
 SLIDE = "slide"  # presentations: Docling numbers slides as pages
 
 
@@ -14,15 +14,20 @@ class EngineFailedError(Exception):
     """The engine could not read the file. The message is a fixed description, never text from the file."""
 
 
+Box = tuple[float, float, float, float]  # left, top, right, bottom, in points from the page's top-left corner
+
+
 @dataclass(frozen=True)
 class Block:
     """One piece of running text. ``kind`` is the engine's label (``section_header``, ``text``, ``list_item``,
-    ``caption``, …); ``level`` is a heading's level; ``page`` is where it starts (``None`` in flowing documents)."""
+    ``caption``, …); ``level`` is a heading's level; ``page`` is where it starts (``None`` in flowing documents).
+    ``box`` is where it is printed, when the engine knows (paged documents); it is not part of any dataset."""
 
     page: int | None
     kind: str
     level: int | None
     text: str
+    box: Box | None = None
 
 
 @dataclass
@@ -36,6 +41,8 @@ class Grid:
     rows: list[list[str]]
     header_rows: int | None = None
     spans: int = 0
+    box: Box | None = None  # where the table is printed, when the engine knows; not part of any dataset
+    row_boxes: list[Box | None] = field(default_factory=list)  # where each row is printed, when known
 
     @property
     def width(self) -> int:

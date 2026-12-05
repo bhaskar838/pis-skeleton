@@ -17,7 +17,7 @@ Cell and block texts are kept as the engine read them (plan D8); an empty cell i
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
 from parse_docs.model import Document, Grid
@@ -113,6 +113,24 @@ def _continues(prev: _Part, part: _Part) -> bool:
     return prev.header_cells() == part.header_cells()
 
 
+@dataclass(frozen=True)
+class PrintedTable:
+    """One printed piece of a table as the datasets name it: where it is (``page``/``table``) and its grid."""
+
+    where: dict[str, LocatorValue]
+    header: int
+    grid: Grid
+
+
+def printed_tables(doc: Document) -> list[PrintedTable]:
+    """Every printed table part with the locator its rows get in its dataset (``page=1,table=2``)."""
+    return [
+        PrintedTable(_locator_parts(doc.unit, part), part.header, part.grid)
+        for parts in _parts(doc)
+        for part in parts
+    ]
+
+
 def _locator_parts(unit: str | None, part: _Part) -> dict[str, LocatorValue]:
     if unit is None or part.grid.page is None:
         return {"table": part.index}
@@ -175,11 +193,15 @@ def _text(doc: Document, warnings: list[str]) -> ExtractedTable:
     return ExtractedTable(meta, record_batches(meta.columns, rows()))
 
 
-def document_tables(doc: Document) -> Iterator[ExtractedTable]:
-    """Tables first, in document order, then ``text``. The document's own warnings go on the first dataset."""
+Extra = Callable[[list[str]], ExtractedTable]  # builds one more dataset, given the warnings it carries
+
+
+def document_tables(doc: Document, extra: Sequence[Extra] = ()) -> Iterator[ExtractedTable]:
+    """Tables first, in document order, then any ``extra`` datasets (an image's ``fields``), then ``text``. The
+    document's own warnings go on the first dataset."""
     tables = _parts(doc)
     has_text = any(block.text.strip() for block in doc.blocks)
-    if not tables and not has_text:
+    if not tables and not has_text and not extra:
         detail = "the document holds no text and no tables"
         if doc.warnings:
             detail += f" ({'; '.join(doc.warnings)})"
@@ -188,6 +210,9 @@ def document_tables(doc: Document) -> Iterator[ExtractedTable]:
     for parts in tables:
         warnings, pending = pending, []
         yield _table(doc, parts, warnings)
+    for build in extra:
+        warnings, pending = pending, []
+        yield build(warnings)
     if has_text:
         doc.blocks = [block for block in doc.blocks if block.text.strip()]
         yield _text(doc, pending)

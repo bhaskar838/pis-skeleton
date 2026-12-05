@@ -1,0 +1,4 @@
+{
+  "reason": "IMAGE_TOO_LARGE",
+  "detail": "the image has more than the 100,000,000 pixels read at once"
+}

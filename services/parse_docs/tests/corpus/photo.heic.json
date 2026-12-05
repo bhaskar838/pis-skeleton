@@ -1,0 +1,51 @@
+[
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "SHOP TIMINGS",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Mon to Sat:",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "10 am to 8 pm",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "दुकान का समय",
+        "__dcs_source_locator": "page=1,block=4"
+      }
+    ]
+  }
+]

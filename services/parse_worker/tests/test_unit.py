@@ -84,7 +84,9 @@ async def test_route_gives_empty_encrypted_and_corrupt_files_their_own_reasons()
     assert await reason("empty") == "EMPTY_FILE"
     assert await reason("xlsx", "encrypted") == "ENCRYPTED_FILE"
     assert await reason("zip", "corrupt") == "CORRUPT_FILE"
-    assert await reason("png") == "UNSUPPORTED_FORMAT"  # no parser claims images in this build
+    assert await reason("media") == "UNSUPPORTED_FORMAT"  # no parser claims audio or video
+    images = await pipe.route(RouteInput(inp, SniffResult("heic", "image/heic", ".heic")))
+    assert images == RouteResult("images", queue="parse-docs")  # OCR, in the parse-docs sandbox (ADR-0030)
     # a flag wins over a parser that would claim the format
     assert await reason("text", "corrupt") == "CORRUPT_FILE"
     routed = await pipe.route(RouteInput(inp, SniffResult("text", "text/plain", ".csv")))

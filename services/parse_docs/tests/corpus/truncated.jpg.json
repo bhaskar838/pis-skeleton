@@ -1,0 +1,4 @@
+{
+  "reason": "CORRUPT_FILE",
+  "detail": "the image cannot be decoded (OSError)"
+}

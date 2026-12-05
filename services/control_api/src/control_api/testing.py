@@ -336,6 +336,7 @@ class SeededDocument:
     text_dataset_id: str
     table_dataset_id: str
     document_id: str | None  # None when not indexed
+    fields_dataset_id: str | None = None  # an image's invoice or receipt fields (ADR-0030)
 
 
 async def seed_document(
@@ -348,10 +349,12 @@ async def seed_document(
     unit: str | None = "page",
     archive_member: str | None = None,
     index: bool = True,
+    parser: str = "documents/1",
 ) -> SeededDocument:
     """One document as the documents parser and the ingest worker leave it (ADR-0028): a table dataset and the
     ``text`` dataset (``blocks`` = ``(page, kind, level, text)`` in reading order) in one registered batch, then (by
-    default) ``registry.index_documents`` as the control worker runs it."""
+    default) ``registry.index_documents`` as the control worker runs it. With ``parser="images/1"`` it is an image
+    (ADR-0030), with a ``fields`` dataset between the table and the text."""
     from dcs_common.tenant import TenantContext
     from dcs_contracts.manifest import manifest_bytes
     from dcs_contracts.workflows import IndexDocumentsInput, RegisterBatchInput
@@ -383,8 +386,17 @@ async def seed_document(
             {"region": ["North"], "q1": ["1,200"]},
             {"page": 1, "table": 1},
         ),
-        ("t002_text", "text", text_columns, {"content": "text"}),
     ]
+    if parser.startswith("images/"):
+        fields: dict[str, list[str | None]] = {
+            "field": ["document_type", "total"],
+            "value": ["invoice", "1,180.00"],
+            "evidence": ["TAX INVOICE", "Total 1,180.00"],
+            "check": [None, "subtotal + taxes = total"],
+        }
+        tables.append((f"t{len(tables) + 1:03d}_fields", "fields", fields, {"content": "fields"}))
+    text_stream = f"t{len(tables) + 1:03d}_text"
+    tables.append((text_stream, "text", text_columns, {"content": "text"}))
     streams = []
     for stream, name, columns, locator in tables:
         prefix = f"{zone}{source}/{stream}/batch={batch}/"
@@ -393,10 +405,16 @@ async def seed_document(
             columns,
             1,
             name=name,
-            parser="documents/1",
+            parser=parser,
             originals=None,
             row_group_rows=1_000,
-            locators=locators if stream == "t002_text" else ["page=1,table=1,row=2"],
+            locators=(
+                locators
+                if stream == text_stream
+                else [f"page=1,line={n + 1}" for n in range(rows)]
+                if name == "fields"
+                else ["page=1,table=1,row=2"]
+            ),
         )
         s3.put_object(Bucket=bucket, Key=f"{prefix}part-00000.parquet", Body=body)
         streams.append(
@@ -437,8 +455,13 @@ async def seed_document(
             )
         }
         document = await conn.fetchval(
-            "SELECT id FROM documents.document WHERE dataset_id = $1", uuid.UUID(ids["t002_text"])
+            "SELECT id FROM documents.document WHERE dataset_id = $1", uuid.UUID(ids[text_stream])
         )
+    fields_id = next((v for k, v in ids.items() if k.endswith("_fields")), None)
     return SeededDocument(
-        batch, ids["t002_text"], ids["t001_page_1_table_1"], None if document is None else str(document)
+        batch,
+        ids[text_stream],
+        ids["t001_page_1_table_1"],
+        None if document is None else str(document),
+        fields_id,
     )

@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from parse_docs.model import PAGE, SLIDE, Block, Document, EngineFailedError, Grid
+from parse_docs.model import PAGE, SLIDE, Block, Box, Document, EngineFailedError, Grid
 from parse_docs.output import MAX_HEADER_ROWS
 
 ENGINE = "docling"
@@ -91,7 +91,32 @@ def header_rows(grid: list[list[Any]]) -> int | None:
     return count
 
 
-def table_grid(item: Any, page: int | None) -> Grid | None:
+def row_boxes(cells: list[list[Any]], page_height: float | None) -> list[Box | None]:
+    """Where each row is printed: the union of its filled cells that span no other row (top-left origin)."""
+    boxes: list[Box | None] = []
+    for r, row in enumerate(cells):
+        found = []
+        for cell in row:
+            bbox = getattr(cell, "bbox", None)
+            if bbox is None or not cell.text.strip() or cell.start_row_offset_idx != r or cell.row_span != 1:
+                continue
+            if page_height is not None:
+                bbox = bbox.to_top_left_origin(page_height=page_height)
+            found.append((float(bbox.l), float(bbox.t), float(bbox.r), float(bbox.b)))
+        boxes.append(
+            (
+                min(b[0] for b in found),
+                min(b[1] for b in found),
+                max(b[2] for b in found),
+                max(b[3] for b in found),
+            )
+            if found
+            else None
+        )
+    return boxes
+
+
+def table_grid(item: Any, page: int | None, page_height: float | None = None) -> Grid | None:
     cells = item.data.grid
     if not cells or not cells[0]:
         return None
@@ -106,7 +131,19 @@ def table_grid(item: Any, page: int | None) -> Grid | None:
         for cell in row
         if (cell.row_span > 1 or cell.col_span > 1) and cell.start_row_offset_idx >= body_start
     }
-    return Grid(page, rows, header_rows=header, spans=len(spanning))
+    grid = Grid(page, rows, header_rows=header, spans=len(spanning))
+    if page is not None:
+        grid.row_boxes = row_boxes(cells, page_height)
+    return grid
+
+
+def _box(document: Any, prov: Any) -> Box | None:
+    """Where a block is printed, measured from the page's top-left corner (Docling measures PDFs from the bottom)."""
+    page = document.pages.get(prov.page_no)
+    if page is None or page.size is None:
+        return None
+    box = prov.bbox.to_top_left_origin(page_height=page.size.height)
+    return (float(box.l), float(box.t), float(box.r), float(box.b))
 
 
 def read(path: Path, fmt: str) -> Document:
@@ -135,10 +172,17 @@ def read(path: Path, fmt: str) -> Document:
         prov = getattr(item, "prov", None) or []
         page = int(prov[0].page_no) if prov and unit is not None else None
         if isinstance(item, TableItem):
-            found = table_grid(item, page)
+            size = (
+                result.document.pages[page].size
+                if page is not None and page in result.document.pages
+                else None
+            )
+            found = table_grid(item, page, size.height if size is not None else None)
             if found is not None:
+                found.box = _box(result.document, prov[0]) if prov and unit is not None else None
                 doc.tables.append(found)
         elif isinstance(item, TextItem) and item.text.strip():
             level = int(item.level) if isinstance(item, SectionHeaderItem) else None
-            doc.blocks.append(Block(page, str(item.label.value), level, item.text))
+            box = _box(result.document, prov[0]) if prov and unit is not None else None
+            doc.blocks.append(Block(page, str(item.label.value), level, item.text, box))
     return doc

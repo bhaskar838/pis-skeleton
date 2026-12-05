@@ -103,7 +103,7 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*", "dbfread.*",
-  "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*"]  # docling: only in the parse-docs image (ADR-0028)
+  "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*", "pi_heif.*"]  # docling: only in the parse-docs image (ADR-0028)
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

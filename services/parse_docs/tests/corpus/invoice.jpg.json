@@ -1,0 +1,379 @@
+[
+  {
+    "name": "page 1 table 1",
+    "locator": {
+      "page": 1,
+      "table": 1
+    },
+    "columns": [
+      "#",
+      "Item",
+      "HSN",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "original_columns": [
+      "#",
+      "Item",
+      "HSN",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "#": "1",
+        "Item": "Basmati rice 5 kg",
+        "HSN": "1006",
+        "Qty": "2",
+        "Rate": "450.00",
+        "Amount": "900.00",
+        "__dcs_source_locator": "page=1,table=1,row=2"
+      },
+      {
+        "#": "2",
+        "Item": "Sunflower oil 1 L",
+        "HSN": "1512",
+        "Qty": "4",
+        "Rate": "150.00",
+        "Amount": "600.00",
+        "__dcs_source_locator": "page=1,table=1,row=3"
+      },
+      {
+        "#": "3",
+        "Item": "Toor dal 1 kg",
+        "HSN": "0713",
+        "Qty": "3",
+        "Rate": "120.00",
+        "Amount": "360.00",
+        "__dcs_source_locator": "page=1,table=1,row=4"
+      }
+    ]
+  },
+  {
+    "name": "page 1 table 2",
+    "locator": {
+      "page": 1,
+      "table": 2
+    },
+    "columns": [
+      "column_1",
+      "column_2"
+    ],
+    "original_columns": [
+      null,
+      null
+    ],
+    "warnings": [
+      "no header row found; columns are numbered"
+    ],
+    "rows": [
+      {
+        "column_1": "Sub Total",
+        "column_2": "1,860.00",
+        "__dcs_source_locator": "page=1,table=2,row=1"
+      },
+      {
+        "column_1": "CGST @ 2.5%",
+        "column_2": "46.50",
+        "__dcs_source_locator": "page=1,table=2,row=2"
+      },
+      {
+        "column_1": "SGST @ 2.5%",
+        "column_2": "46.50",
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      }
+    ]
+  },
+  {
+    "name": "fields",
+    "locator": {
+      "content": "fields"
+    },
+    "columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "original_columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "warnings": [
+      "candidate values found by rules in the OCR text: check them before use"
+    ],
+    "rows": [
+      {
+        "field": "document_type",
+        "value": "invoice",
+        "evidence": "Sharma Traders TAX INVOICE",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "field": "seller",
+        "value": "Sharma Traders",
+        "evidence": "Sharma Traders TAX INVOICE",
+        "check": "the first name on the page",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "field": "invoice_number",
+        "value": "INV-2026-0042",
+        "evidence": "12 MG Road, Pune 411001 Invoice No: INV-2026-0042",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "field": "invoice_date",
+        "value": "05/12/2026",
+        "evidence": "GSTIN: 27AAPFU0939F1ZV Invoice Date: 05/12/2026",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=3"
+      },
+      {
+        "field": "due_date",
+        "value": "04/01/2027",
+        "evidence": "Phone: +91 98200 12345 Due Date: 04/01/2027",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "field": "buyer",
+        "value": "Mehta Stores",
+        "evidence": "Bill To: Mehta Stores",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "field": "gstin",
+        "value": "27AAPFU0939F1ZV",
+        "evidence": "GSTIN: 27AAPFU0939F1ZV Invoice Date: 05/12/2026",
+        "check": "a valid GSTIN",
+        "__dcs_source_locator": "page=1,line=3"
+      },
+      {
+        "field": "gstin",
+        "value": "27AABCM1234D1Z1",
+        "evidence": "GSTIN: 27AABCM1234D1Z1",
+        "check": "a valid GSTIN",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "field": "phone",
+        "value": "+91 98200 12345",
+        "evidence": "Phone: +91 98200 12345 Due Date: 04/01/2027",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "field": "subtotal",
+        "value": "1,860.00",
+        "evidence": "Sub Total 1,860.00",
+        "check": "the line amounts add up to it",
+        "__dcs_source_locator": "page=1,table=2,row=1"
+      },
+      {
+        "field": "cgst",
+        "value": "46.50",
+        "evidence": "CGST @ 2.5% 46.50",
+        "check": null,
+        "__dcs_source_locator": "page=1,table=2,row=2"
+      },
+      {
+        "field": "sgst",
+        "value": "46.50",
+        "evidence": "SGST @ 2.5% 46.50",
+        "check": null,
+        "__dcs_source_locator": "page=1,table=2,row=3"
+      },
+      {
+        "field": "total",
+        "value": "Rs. 1,953.00",
+        "evidence": "Grand Total Rs. 1,953.00",
+        "check": "subtotal + taxes = total",
+        "__dcs_source_locator": "page=1,line=8"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "Sharma Traders",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "12 MG Road, Pune 411001",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "GSTIN:",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "27AAPFU0939F1ZV",
+        "__dcs_source_locator": "page=1,block=4"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Phone:",
+        "__dcs_source_locator": "page=1,block=5"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "+91 98200 12345",
+        "__dcs_source_locator": "page=1,block=6"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Bill To:",
+        "__dcs_source_locator": "page=1,block=7"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Mehta Stores",
+        "__dcs_source_locator": "page=1,block=8"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "45 Station Road, Nashik 422001",
+        "__dcs_source_locator": "page=1,block=9"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "GSTIN:",
+        "__dcs_source_locator": "page=1,block=10"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "27AABCM1234D1Z1",
+        "__dcs_source_locator": "page=1,block=11"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Grand Total Rs. 1,953.00",
+        "__dcs_source_locator": "page=1,block=12"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Amount in words:",
+        "__dcs_source_locator": "page=1,block=13"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "धन्यवाद! फिर पधारें",
+        "__dcs_source_locator": "page=1,block=14"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "One thousand nine hundred fifty-three rupees only",
+        "__dcs_source_locator": "page=1,block=15"
+      },
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "TAX INVOICE",
+        "__dcs_source_locator": "page=1,block=16"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Invoice No:",
+        "__dcs_source_locator": "page=1,block=17"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "INV-2026-0042",
+        "__dcs_source_locator": "page=1,block=18"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Invoice Date:",
+        "__dcs_source_locator": "page=1,block=19"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "05/12/2026",
+        "__dcs_source_locator": "page=1,block=20"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Due Date:",
+        "__dcs_source_locator": "page=1,block=21"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "04/01/2027",
+        "__dcs_source_locator": "page=1,block=22"
+      }
+    ]
+  }
+]

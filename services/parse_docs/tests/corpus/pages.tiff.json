@@ -1,0 +1,104 @@
+[
+  {
+    "name": "page 1 table 1",
+    "locator": {
+      "page": 1,
+      "table": 1
+    },
+    "columns": [
+      "Item",
+      "Cartons",
+      "Weight kg"
+    ],
+    "original_columns": [
+      "Item",
+      "Cartons",
+      "Weight kg"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Item": "Rice",
+        "Cartons": "12",
+        "Weight kg": "300",
+        "__dcs_source_locator": "page=1,table=1,row=2"
+      },
+      {
+        "Item": "Oil",
+        "Cartons": "8",
+        "Weight kg": "96",
+        "__dcs_source_locator": "page=1,table=1,row=3"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "DELIVERY NOTE",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Challan:",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "DN-77",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Dispatched:",
+        "__dcs_source_locator": "page=1,block=4"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "01/12/2026",
+        "__dcs_source_locator": "page=1,block=5"
+      },
+      {
+        "page": "2",
+        "kind": "text",
+        "level": null,
+        "text": "Received in good condition.",
+        "__dcs_source_locator": "page=2,block=1"
+      },
+      {
+        "page": "2",
+        "kind": "text",
+        "level": null,
+        "text": "Checked by the stores team on arrival.",
+        "__dcs_source_locator": "page=2,block=2"
+      }
+    ]
+  }
+]

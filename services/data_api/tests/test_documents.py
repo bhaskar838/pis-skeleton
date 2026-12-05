@@ -142,6 +142,28 @@ async def test_a_document_shows_its_tables_and_its_text_in_order(
     assert [t["source_locator"]["archive_member"] for t in memo["tables"]] == ["2024/memo.docx"]
 
 
+async def test_an_images_tables_include_its_invoice_fields(
+    control: Any, data: Any, s3_client: Any, workspace: dict[str, Any]
+) -> None:
+    registry = RegistryActivities(
+        control.settings, s3_client, control.state.workflows.activities.role_password
+    )
+    scan = await seed_document(
+        registry,
+        s3_client,
+        workspace["org"],
+        [(1, "text", None, "TAX INVOICE")],
+        file="bill.jpg",
+        parser="images/1",
+    )
+    r = await data.client.get(f"/v1/documents/{scan.document_id}", headers=owner(control, workspace))
+    assert r.status_code == 200, r.text
+    assert [(t["dataset_id"], t["name"], t["source_locator"]) for t in r.json()["tables"]] == [
+        (scan.table_dataset_id, "page 1 table 1", {"page": 1, "table": 1, "file": "bill.jpg"}),
+        (scan.fields_dataset_id, "fields", {"content": "fields", "file": "bill.jpg"}),
+    ]
+
+
 async def test_search_finds_words_in_any_script_and_marks_them(
     control: Any, data: Any, workspace: dict[str, Any]
 ) -> None:

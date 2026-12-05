@@ -1,0 +1,193 @@
+[
+  {
+    "name": "page 1 table 1",
+    "locator": {
+      "page": 1,
+      "table": 1
+    },
+    "columns": [
+      "column_1",
+      "column_2"
+    ],
+    "original_columns": [
+      null,
+      null
+    ],
+    "warnings": [
+      "no header row found; columns are numbered"
+    ],
+    "rows": [
+      {
+        "column_1": "Kaju katli 250 6",
+        "column_2": "180.00",
+        "__dcs_source_locator": "page=1,table=1,row=1"
+      },
+      {
+        "column_1": "Samosa x 4",
+        "column_2": "60.00",
+        "__dcs_source_locator": "page=1,table=1,row=2"
+      },
+      {
+        "column_1": "Masala chai x 2",
+        "column_2": "40.00",
+        "__dcs_source_locator": "page=1,table=1,row=3"
+      }
+    ]
+  },
+  {
+    "name": "fields",
+    "locator": {
+      "content": "fields"
+    },
+    "columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "original_columns": [
+      "field",
+      "value",
+      "evidence",
+      "check"
+    ],
+    "warnings": [
+      "candidate values found by rules in the OCR text: check them before use"
+    ],
+    "rows": [
+      {
+        "field": "document_type",
+        "value": "receipt",
+        "evidence": "CASH RECEIPT",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=3"
+      },
+      {
+        "field": "seller",
+        "value": "ANNAPURNA SWEETS",
+        "evidence": "ANNAPURNA SWEETS",
+        "check": "the first name on the page",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "field": "invoice_number",
+        "value": "R-1187",
+        "evidence": "Receipt No: R-1187",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "field": "invoice_date",
+        "value": "05/12/2026",
+        "evidence": "Date: 05/12/2026",
+        "check": null,
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "field": "total",
+        "value": "280.00",
+        "evidence": "TOTAL 280.00",
+        "check": "the line amounts add up to it",
+        "__dcs_source_locator": "page=1,line=6"
+      }
+    ]
+  },
+  {
+    "name": "text",
+    "locator": {
+      "content": "text"
+    },
+    "columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "original_columns": [
+      "page",
+      "kind",
+      "level",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "ANNAPURNA SWEETS",
+        "__dcs_source_locator": "page=1,block=1"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Shop 4, FC Road, Pune",
+        "__dcs_source_locator": "page=1,block=2"
+      },
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "CASH RECEIPT",
+        "__dcs_source_locator": "page=1,block=3"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Receipt No:",
+        "__dcs_source_locator": "page=1,block=4"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Date:",
+        "__dcs_source_locator": "page=1,block=5"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "R-1187",
+        "__dcs_source_locator": "page=1,block=6"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "05/12/2026",
+        "__dcs_source_locator": "page=1,block=7"
+      },
+      {
+        "page": "1",
+        "kind": "section_header",
+        "level": "1",
+        "text": "TOTAL",
+        "__dcs_source_locator": "page=1,block=8"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "280.00",
+        "__dcs_source_locator": "page=1,block=9"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "Paid by UPI",
+        "__dcs_source_locator": "page=1,block=10"
+      },
+      {
+        "page": "1",
+        "kind": "text",
+        "level": null,
+        "text": "धन्यवाद",
+        "__dcs_source_locator": "page=1,block=11"
+      }
+    ]
+  }
+]

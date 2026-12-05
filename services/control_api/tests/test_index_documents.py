@@ -179,6 +179,26 @@ async def test_flowing_documents_and_archive_members_keep_their_origin(
     assert [tuple(c) for c in chunks] == [(None, None, "block=1"), (None, 2, "block=2")]
 
 
+async def test_an_images_text_is_indexed_and_its_fields_are_not(
+    control: Any, cluster: Any, s3_client: Any, registry: RegistryActivities
+) -> None:
+    _, org = await control.signup("Scan Co", "IN")
+    blocks: list[tuple[int | None, str, int | None, str]] = [
+        (1, "section_header", 1, "Sharma Traders"),
+        (1, "text", None, "TAX INVOICE"),
+    ]
+    seeded = await seed_document(registry, s3_client, org, blocks, file="bill.jpg", parser="images/1")
+    assert seeded.document_id is not None and seeded.fields_dataset_id is not None
+    conn = await ro(control, cluster, org)
+    try:
+        docs = await conn.fetch("SELECT dataset_id, file, unit, title FROM documents.document")
+    finally:
+        await conn.close()
+    assert [tuple(d) for d in docs] == [
+        (uuid.UUID(seeded.text_dataset_id), "bill.jpg", "page", "Sharma Traders")
+    ]
+
+
 async def test_only_a_documents_text_is_indexed(
     control: Any, cluster: Any, s3_client: Any, registry: RegistryActivities
 ) -> None:

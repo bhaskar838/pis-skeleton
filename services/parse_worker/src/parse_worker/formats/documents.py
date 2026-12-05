@@ -4,9 +4,13 @@ PDF, Word (``.docx``, ``.doc``), RTF, OpenDocument text, PowerPoint (``.pptx``, 
 Docling, pdfplumber and Tesseract, which need PyTorch and models of several GB. They live in the ``parse-docs``
 image and its sandbox, not in this one, and their jobs go to the Temporal task queue ``parse-docs``.
 
-This module is the routing half: the ``documents`` parser as the router sees it (name, formats, score, queue).
-The parsing half is ``parse_docs.parser.DocumentsParser``, a subclass that the ``parse-docs`` sandbox registers
-under the same name. This sandbox never reads a document; a job that reaches it anyway is refused.
+Images (PNG, JPEG, TIFF, WebP, HEIC, BMP, GIF) are read the same way, by OCR (P1-T7b, ADR-0030), and go to the same
+queue under their own parser name, ``images``.
+
+This module is the routing half: the ``documents`` and ``images`` parsers as the router sees them (name, formats,
+score, queue). The parsing halves are ``parse_docs.parser.DocumentsParser`` and ``parse_docs.images.ImagesParser``,
+subclasses that the ``parse-docs`` sandbox registers under the same names. This sandbox never reads a document or an
+image; a job that reaches it anyway is refused.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from parse_worker.contracts import PARSE_DOCS_TASK_QUEUE, UNSUPPORTED_FORMAT, Sn
 from parse_worker.formats.base import ExtractedTable, FormatParser, ParseError, ParseSource
 
 DOCUMENT_FORMATS = frozenset({"pdf", "docx", "doc", "rtf", "odt", "pptx", "ppt", "html"})
+IMAGE_FORMATS = frozenset({"png", "jpeg", "tiff", "webp", "heic", "bmp", "gif"})
 
 
 @dataclass
@@ -32,6 +37,15 @@ class DocumentsRoute:
 
     def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
         raise ParseError(UNSUPPORTED_FORMAT, "documents are read in the parse-docs sandbox")
+
+
+@dataclass
+class ImagesRoute(DocumentsRoute):
+    name: str = "images"
+    formats: frozenset[str] = IMAGE_FORMATS
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        raise ParseError(UNSUPPORTED_FORMAT, "images are read in the parse-docs sandbox")
 
 
 def parser_queue(parser: FormatParser) -> str | None:

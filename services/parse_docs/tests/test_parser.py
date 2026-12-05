@@ -50,9 +50,9 @@ def test_the_main_sandbox_refuses_a_document_job() -> None:
     assert parser_queue(default_registry().get("delimited")) is None
 
 
-def test_the_parse_docs_registry_holds_the_documents_parser_only() -> None:
+def test_the_parse_docs_registry_holds_the_documents_and_images_parsers_only() -> None:
     docs = registry()
-    assert docs.names == ["documents"]
+    assert docs.names == ["documents", "images"]
     parser = docs.get("documents")
     assert isinstance(parser, DocumentsParser) and isinstance(parser, DocumentsRoute)
     assert docs.choose(SniffResult("text", "text/plain", ".csv")) is None

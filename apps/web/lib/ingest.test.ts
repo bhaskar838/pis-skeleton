@@ -23,7 +23,7 @@ import {
 // Reason codes the backend can store on an upload (parse_worker.contracts and the tus hooks).
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
-  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML",
+  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "IMAGE_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML",
   "ARCHIVE_LIMIT_EXCEEDED", "UNSAFE_ARCHIVE_ENTRY", "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
 ];
 
@@ -94,6 +94,7 @@ describe("formatting", () => {
     expect(parserLabel("quickbooks/1")).toBe("QuickBooks IIF");
     expect(parserLabel("bank/1")).toBe("Bank statement");
     expect(parserLabel("documents/1")).toBe("Document");
+    expect(parserLabel("images/1")).toBe("Image (OCR)");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -137,6 +138,7 @@ describe("formatting", () => {
     expect(tableLocation({ archive_member: "sales.csv" })).toBe("sales.csv");
     expect(tableLocation({ page: 4, table: 2, last_page: 5 })).toBe("page 4, table 2, last page 5");
     expect(tableLocation({ content: "text" })).toBe("the text of the document");
+    expect(tableLocation({ file: "bill.jpg", content: "fields" })).toBe("file bill.jpg, invoice or receipt fields found in the text");
     expect(rowLocation("page=4,table=2,row=3")).toBe("Page 4, table 2, row 3");
     expect(memberLocation("a.tar!/b.zip!/c.csv")).toBe("c.csv in b.zip in a.tar");
     expect(tableLocation({})).toBeUndefined();

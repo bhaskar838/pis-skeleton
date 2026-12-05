@@ -234,15 +234,16 @@ async def get_document(document_id: uuid.UUID, t: TenantDep, s: StateDep) -> Doc
         ).one_or_none()
         if row is None:
             raise not_found()
-        # The document's tables: the documents parser's other datasets from the same file (and archive member).
+        # The document's tables: the parser's other datasets from the same file (and archive member), an image's
+        # invoice or receipt fields included (ADR-0030).
         tables = (
             await conn.execute(
                 text(
                     "SELECT t.id, t.name, t.row_count, t.source_locator FROM raw_registry.raw_dataset t "
                     "JOIN raw_registry.raw_dataset x ON x.id = :text_id "
                     "WHERE t.batch_id = x.batch_id AND t.id <> x.id "
-                    "AND starts_with(t.schema_snapshot ->> 'parser', 'documents/') "
-                    "AND t.source_locator ->> 'content' IS NULL "
+                    "AND split_part(t.schema_snapshot ->> 'parser', '/', 1) IN ('documents', 'images') "
+                    "AND coalesce(t.source_locator ->> 'content', 'fields') = 'fields' "
                     "AND t.source_locator ->> 'file' IS NOT DISTINCT FROM x.source_locator ->> 'file' "
                     "AND t.source_locator ->> 'archive_member' IS NOT DISTINCT FROM "
                     "x.source_locator ->> 'archive_member' ORDER BY t.stream"
