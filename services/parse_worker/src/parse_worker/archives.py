@@ -55,6 +55,7 @@ from parse_worker.contracts import (
     CORRUPT_FILE,
     MALWARE_DETECTED,
     NO_TABLES_FOUND,
+    UNSUPPORTED_FORMAT,
     ArchiveOutcome,
     ParseInput,
     SniffResult,
@@ -468,6 +469,11 @@ class ArchiveActivities:
     ) -> ArchiveOutcome:
         outcomes = Counter(m.outcome for m in tree.members)
         quarantined = Counter(m.reason or CORRUPT_FILE for m in tree.members if m.outcome == QUARANTINED)
+        unsupported = Counter(
+            m.format or "unknown"
+            for m in tree.members
+            if m.outcome == QUARANTINED and m.reason == UNSUPPORTED_FORMAT
+        )
         items = stored or []
         return ArchiveOutcome(
             ok,
@@ -480,6 +486,7 @@ class ArchiveActivities:
             expanded_bytes=tree.bytes,
             parsed=outcomes[PARSED],
             quarantined=dict(sorted(quarantined.items())),
+            unsupported=dict(sorted(unsupported.items())),
             links=tree.links,
             damaged=tree.damaged,
             signature=signature,

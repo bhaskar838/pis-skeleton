@@ -4,7 +4,9 @@
   encrypted and corrupt files get their own reason codes; archives go to ``ingest.archive`` (ADR-0024); a format no
   registered parser claims is quarantined with ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
-  final ``ingest.status`` event. Idempotent: a repeat (or a state already written by ``land``) only re-publishes.
+  final ``ingest.status`` event. Files in a format no parser reads yet (the upload, or members of its archive) go to
+  the concierge queue in the same transaction (P1-T8b, ``concierge``). Idempotent: a repeat (or a state already
+  written by ``land``) only re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
   Temporal was down when tusd's post-finish hook ran); the sweep workflow starts them again under the same ID.
 """
@@ -26,6 +28,7 @@ from control_api.models import Org, SyncRun, Upload
 from control_api.realtime import Publisher
 from dcs_common import context
 from dcs_contracts.workflows import IngestFileInput
+from parse_worker.concierge import record_unsupported, unsupported_files
 from parse_worker.contracts import (
     ARCHIVE,
     CORRUPT_FILE,
@@ -130,6 +133,9 @@ class PipelineActivities:
                         target_id=inp.upload_id,
                         details=details,
                     )
+                    unsupported = unsupported_files(fin)
+                    if unsupported:  # never silently dropped: the concierge queue hears of it (P1-T8b)
+                        await record_unsupported(s, upload, unsupported, ACTOR, _now())
         await publish_status(self.publisher, inp, fin.outcome, "finish", reason=fin.reason)
         return IngestOutcome(fin.outcome, fin.reason)
 

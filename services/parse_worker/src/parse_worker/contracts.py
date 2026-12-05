@@ -133,6 +133,7 @@ class ArchiveOutcome:
     expanded_bytes: int = 0
     parsed: int = 0  # members that gave datasets
     quarantined: dict[str, int] = field(default_factory=dict)
+    unsupported: dict[str, int] = field(default_factory=dict)  # sniffed format -> members no parser reads
     links: int = 0  # links and special files, never followed
     damaged: int = 0  # archives that ended in damage (members after it are missing)
     signature: str | None = None  # the malware found in a member

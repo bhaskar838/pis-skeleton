@@ -284,3 +284,45 @@ def test_the_parse_report_keeps_archive_members_and_the_member_list(monkeypatch:
         broken = data.replace(b'"bronze_uri"', bad + b', "bronze_uri"', 1)
         with pytest.raises(BronzeOutputError):
             read_report(_FakeS3(broken), "b", "k")  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------------------------- concierge (P1-T8b)
+@pytest.mark.parametrize(
+    ("outcome", "reason", "stats", "expected"),
+    [
+        ("quarantined", "UNSUPPORTED_FORMAT", {"sniff": {"format": "png"}}, {"png": 1}),
+        ("quarantined", "UNSUPPORTED_FORMAT", {}, {"unknown": 1}),
+        ("quarantined", "CORRUPT_FILE", {"sniff": {"format": "xlsx"}}, {}),
+        (
+            "ingested",
+            None,
+            {"sniff": {"format": "zip"}, "archive": {"unsupported": {"pdf": 2, "pst": 1}}},
+            {"pdf": 2, "pst": 1},
+        ),
+        # every member unsupported: the archive's counts, not the archive's own format
+        (
+            "quarantined",
+            "UNSUPPORTED_FORMAT",
+            {"sniff": {"format": "zip"}, "archive": {"unsupported": {"pdf": 3}}},
+            {"pdf": 3},
+        ),
+        # the archive itself cannot be read (no reader installed): the upload's own format
+        (
+            "quarantined",
+            "UNSUPPORTED_FORMAT",
+            {"sniff": {"format": "7z"}, "archive": {"unsupported": {}}},
+            {"7z": 1},
+        ),
+        ("ingested", None, {"archive": {"unsupported": {"pdf": 0, "x": True, "y": "2"}}}, {}),
+        ("failed", "INTERNAL_ERROR", {"sniff": {"format": "png"}}, {}),
+    ],
+)
+def test_unsupported_files_are_found_in_the_upload_or_its_archive(
+    outcome: Any, reason: str | None, stats: dict[str, Any], expected: dict[str, int]
+) -> None:
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.concierge import unsupported_files
+    from parse_worker.contracts import FinishInput
+
+    up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "r-1")
+    assert unsupported_files(FinishInput(up, outcome, reason, stats)) == expected

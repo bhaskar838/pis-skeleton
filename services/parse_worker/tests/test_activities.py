@@ -22,11 +22,11 @@ import pyarrow.parquet as pq
 import pytest
 from botocore.exceptions import ClientError
 from openpyxl import Workbook
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from temporalio.exceptions import ApplicationError
 
 from control_api.audit import Actor
-from control_api.models import AuditEvent, SyncRun, Upload
+from control_api.models import AuditEvent, ConciergeCase, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
 from control_api.testing import TUS_HOOK_SECRET
@@ -1192,6 +1192,7 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
         expanded_bytes=out.expanded_bytes,
         parsed=3,
         quarantined={"UNSAFE_ARCHIVE_ENTRY": 1, "UNSUPPORTED_FORMAT": 1},
+        unsupported={"png": 1},
         datasets=3,
         rows=6,
         parts=3,
@@ -1256,6 +1257,11 @@ async def test_an_archive_goes_through_the_build_registry_into_the_tenant_db(
         ("bundle.zip", "daily.csv.gz!/daily.csv"),
     ]
     assert {json.loads(r["schema_snapshot"])["parser"] for r in rows} == {"delimited/1"}
+
+    # The image no parser reads goes to the concierge queue although the upload was ingested (P1-T8b).
+    await pipe.finish(FinishInput(up, "ingested", None, {"sniff": asdict(sniffed), "archive": asdict(out)}))
+    (case,) = await cases_of(control, up.org_id)
+    assert (case.kind, case.payload["format"], case.payload["files"]) == ("unsupported_format", "png", 1)
 
 
 async def test_malware_inside_a_nested_archive_quarantines_the_whole_upload(
@@ -1395,3 +1401,84 @@ async def test_a_compressed_file_is_named_after_the_upload(
     assert (out.ok, out.datasets, out.members, out.depth) == (True, 1, 1, 1)
     report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
     assert [i["archive_member"] for i in report["datasets"]] == ["Sales.CSV"]
+
+
+# ------------------------------------------------------------------------------------- concierge (P1-T8b)
+async def cases_of(control: Any, org_id: str) -> list[ConciergeCase]:
+    async with control.state.db.platform_tx() as s:
+        found = await s.execute(
+            select(ConciergeCase)
+            .where(ConciergeCase.org_id == uuid.UUID(org_id))
+            .order_by(ConciergeCase.created_at, ConciergeCase.id)
+        )
+        return list(found.scalars())
+
+
+async def opened(control: Any, org_id: str) -> int:
+    async with control.state.db.platform_tx() as s:
+        count = await s.scalar(
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action == "concierge.case_opened")
+        )
+    return int(count or 0)
+
+
+async def test_unsupported_files_go_to_the_concierge_queue_grouped_by_format(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any], pipe: PipelineActivities
+) -> None:
+    async def unsupported(target: dict[str, Any], data: bytes, fmt: str, filename: str) -> LandedFile:
+        f = await landed(control, s3_client, acts, target, data, filename=filename)
+        await pipe.finish(
+            FinishInput(f.upload, "quarantined", "UNSUPPORTED_FORMAT", {"sniff": {"format": fmt}})
+        )
+        return f
+
+    first = await unsupported(org, PNG + os.urandom(16), "png", "scan-one.png")
+    await pipe.finish(  # an activity retry: the file is counted once
+        FinishInput(first.upload, "quarantined", "UNSUPPORTED_FORMAT", {"sniff": {"format": "png"}})
+    )
+    second = await unsupported(org, PNG + os.urandom(16), "png", "scan-two.png")
+    await unsupported(org, b"%PDF-1.7" + NL + os.urandom(64), "pdf", "invoice.pdf")
+
+    cases = await cases_of(control, org["id"])
+    assert [
+        (c.kind, c.status, c.payload["format"], c.payload["files"], c.payload["uploads"]) for c in cases
+    ] == [
+        ("unsupported_format", "open", "png", 2, 2),
+        ("unsupported_format", "open", "pdf", 1, 1),
+    ]
+    png = cases[0]
+    assert png.source_id == uuid.UUID(first.upload.source_id) and png.updated_at is not None
+    assert png.payload["recent"] == [
+        {"upload_id": second.upload.upload_id, "sync_run_id": second.upload.sync_run_id, "files": 1},
+        {"upload_id": first.upload.upload_id, "sync_run_id": first.upload.sync_run_id, "files": 1},
+    ]
+    assert "scan-" not in json.dumps(png.payload)  # IDs and counts, never file names
+    assert await opened(control, org["id"]) == 2
+
+    # A resolved case is never reopened: the next file of that format opens a new one.
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(ConciergeCase).where(ConciergeCase.id == png.id).values(status="resolved"))
+    await unsupported(org, PNG + os.urandom(16), "png", "scan-three.png")
+    cases = await cases_of(control, org["id"])
+    assert [(c.payload["format"], c.status, c.payload["uploads"]) for c in cases] == [
+        ("png", "resolved", 2),
+        ("pdf", "open", 1),
+        ("png", "open", 1),
+    ]
+
+    # Another organisation's files never join these cases.
+    token, other = await control.signup("Concierge Two", "IN")
+    await unsupported({"token": token, **other}, PNG + os.urandom(16), "png", "theirs.png")
+    assert [(c.payload["format"], c.payload["uploads"]) for c in await cases_of(control, other["id"])] == [
+        ("png", 1)
+    ]
+    assert len(await cases_of(control, org["id"])) == 3
+
+    # Files that were read, or failed on our side, are not concierge work.
+    ok = await landed(control, s3_client, acts, org, b"a,b" + NL + b"1,2" + NL, filename="fine.csv")
+    await pipe.finish(FinishInput(ok.upload, "ingested", None, {"sniff": {"format": "csv"}}))
+    broken = await landed(control, s3_client, acts, org, b"x,y" + NL + os.urandom(8), filename="broken.csv")
+    await pipe.finish(FinishInput(broken.upload, "failed", "INTERNAL_ERROR", {"sniff": {"format": "png"}}))
+    assert len(await cases_of(control, org["id"])) == 3

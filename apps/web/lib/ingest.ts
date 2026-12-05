@@ -55,7 +55,7 @@ export interface ReasonText {
 export const REASONS: Record<string, ReasonText> = {
   UNSUPPORTED_FORMAT: {
     title: "Format not supported yet",
-    help: "We can't read this kind of file yet. Our team can help: it is kept safely and nothing is lost.",
+    help: "We can't read this kind of file yet. Our team has been told and will follow up; the file is kept safely and nothing is lost.",
   },
   MALWARE_DETECTED: {
     title: "Virus found",
