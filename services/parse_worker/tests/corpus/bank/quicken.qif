@@ -1,0 +1,75 @@
+!Type:Cat
+NFood
+DGroceries and dining
+E
+^
+NSalary
+I
+T
+RW-2 Salary
+^
+!Option:AutoSwitch
+!Account
+NChecking
+TBank
+DEveryday account
+^
+NVisa
+TCCard
+L5000.00
+^
+!Clear:AutoSwitch
+!Account
+NChecking
+TBank
+^
+!Type:Bank
+D3/ 1'24
+T2,500.00
+U2,500.00
+CX
+PAcme Payroll
+LSalary
+^
+D3/ 5'24
+T-12.50
+N1042
+PCafé Bleu
+MCoffee & croissant
+LFood
+^
+D3/ 8'24
+T-250.00
+N1043
+PMill Lane Properties
+A22 Mill Lane
+ASpringfield IL 62701
+SRent
+EMarch
+$-200.00
+SUtilities
+EWater
+$-50.00
+^
+!Account
+NVisa
+TCCard
+^
+!Type:CCard
+D3/20'24
+T-89.99
+PBook Nook
+L[Checking]
+^
+!Type:Invst
+D3/11'24
+NBuy
+YExample Fruit Co.
+I171.13
+Q10
+O4.95
+T1,716.25
+^
+!Type:Prices
+"EXF",172.00," 3/31'24"
+^

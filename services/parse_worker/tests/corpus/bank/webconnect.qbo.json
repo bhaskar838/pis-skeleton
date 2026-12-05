@@ -1,0 +1,130 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": "STMTTRNRS"
+    },
+    "columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "CURDEF",
+      "BANKACCTFROM/BANKID",
+      "BANKACCTFROM/ACCTID",
+      "BANKACCTFROM/ACCTTYPE",
+      "BANKTRANLIST/DTSTART",
+      "BANKTRANLIST/DTEND",
+      "LEDGERBAL/BALAMT",
+      "LEDGERBAL/DTASOF"
+    ],
+    "original_columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "CURDEF",
+      "BANKACCTFROM/BANKID",
+      "BANKACCTFROM/ACCTID",
+      "BANKACCTFROM/ACCTTYPE",
+      "BANKTRANLIST/DTSTART",
+      "BANKTRANLIST/DTEND",
+      "LEDGERBAL/BALAMT",
+      "LEDGERBAL/DTASOF"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "TRNUID": "0",
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "CURDEF": "INR",
+        "BANKACCTFROM/BANKID": "HDFC0000123",
+        "BANKACCTFROM/ACCTID": "50100012345678",
+        "BANKACCTFROM/ACCTTYPE": "SAVINGS",
+        "BANKTRANLIST/DTSTART": "20240401",
+        "BANKTRANLIST/DTEND": "20240430",
+        "LEDGERBAL/BALAMT": "48820.00",
+        "LEDGERBAL/DTASOF": "20240430",
+        "__dcs_source_locator": "line=12"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": "BANKTRANLIST/STMTTRN",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "TRNTYPE",
+      "DTPOSTED",
+      "TRNAMT",
+      "FITID",
+      "NAME",
+      "MEMO"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "TRNTYPE",
+      "DTPOSTED",
+      "TRNAMT",
+      "FITID",
+      "NAME",
+      "MEMO"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "TRNTYPE": "DEBIT",
+        "DTPOSTED": "20240403",
+        "TRNAMT": "-1180.00",
+        "FITID": "UPI-409312",
+        "NAME": "राम ट्रेडर्स",
+        "MEMO": "UPI ₹1,180 चावल",
+        "__dcs_source_locator": "line=15"
+      },
+      {
+        "_parent_row": "1",
+        "TRNTYPE": "CREDIT",
+        "DTPOSTED": "20240410",
+        "TRNAMT": "25000.00",
+        "FITID": "NEFT-77120",
+        "NAME": "Asha Exports",
+        "MEMO": null,
+        "__dcs_source_locator": "line=16"
+      }
+    ]
+  },
+  {
+    "name": "sign-on",
+    "locator": {
+      "path": "SONRS"
+    },
+    "columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "INTU.BID"
+    ],
+    "original_columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "INTU.BID"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "DTSERVER": "20240402",
+        "LANGUAGE": "ENG",
+        "INTU.BID": "2430",
+        "__dcs_source_locator": "line=11"
+      }
+    ]
+  }
+]

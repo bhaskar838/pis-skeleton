@@ -1,0 +1,288 @@
+[
+  {
+    "name": "accounts",
+    "locator": {
+      "path": "!Account"
+    },
+    "columns": [
+      "name",
+      "type",
+      "description",
+      "credit limit"
+    ],
+    "original_columns": [
+      "name",
+      "type",
+      "description",
+      "credit limit"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "Checking",
+        "type": "Bank",
+        "description": "Everyday account",
+        "credit limit": null,
+        "__dcs_source_locator": "line=13"
+      },
+      {
+        "name": "Visa",
+        "type": "CCard",
+        "description": null,
+        "credit limit": "5000.00",
+        "__dcs_source_locator": "line=17"
+      },
+      {
+        "name": "Checking",
+        "type": "Bank",
+        "description": null,
+        "credit limit": null,
+        "__dcs_source_locator": "line=23"
+      },
+      {
+        "name": "Visa",
+        "type": "CCard",
+        "description": null,
+        "credit limit": null,
+        "__dcs_source_locator": "line=55"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": "!Type",
+      "parent": "accounts"
+    },
+    "columns": [
+      "_parent_row",
+      "_type",
+      "date",
+      "amount",
+      "amount (U)",
+      "cleared",
+      "payee",
+      "category",
+      "number",
+      "memo",
+      "address"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "_type",
+      "date",
+      "amount",
+      "amount (U)",
+      "cleared",
+      "payee",
+      "category",
+      "number",
+      "memo",
+      "address"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "3",
+        "_type": "Bank",
+        "date": "3/ 1'24",
+        "amount": "2,500.00",
+        "amount (U)": "2,500.00",
+        "cleared": "X",
+        "payee": "Acme Payroll",
+        "category": "Salary",
+        "number": null,
+        "memo": null,
+        "address": null,
+        "__dcs_source_locator": "line=27"
+      },
+      {
+        "_parent_row": "3",
+        "_type": "Bank",
+        "date": "3/ 5'24",
+        "amount": "-12.50",
+        "amount (U)": null,
+        "cleared": null,
+        "payee": "Café Bleu",
+        "category": "Food",
+        "number": "1042",
+        "memo": "Coffee & croissant",
+        "address": null,
+        "__dcs_source_locator": "line=34"
+      },
+      {
+        "_parent_row": "3",
+        "_type": "Bank",
+        "date": "3/ 8'24",
+        "amount": "-250.00",
+        "amount (U)": null,
+        "cleared": null,
+        "payee": "Mill Lane Properties",
+        "category": null,
+        "number": "1043",
+        "memo": null,
+        "address": "22 Mill Lane\nSpringfield IL 62701",
+        "__dcs_source_locator": "line=41"
+      },
+      {
+        "_parent_row": "4",
+        "_type": "CCard",
+        "date": "3/20'24",
+        "amount": "-89.99",
+        "amount (U)": null,
+        "cleared": null,
+        "payee": "Book Nook",
+        "category": "[Checking]",
+        "number": null,
+        "memo": null,
+        "address": null,
+        "__dcs_source_locator": "line=59"
+      }
+    ]
+  },
+  {
+    "name": "transaction splits",
+    "locator": {
+      "path": "!Type/S",
+      "parent": "transactions"
+    },
+    "columns": [
+      "_parent_row",
+      "category",
+      "memo",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "category",
+      "memo",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "3",
+        "category": "Rent",
+        "memo": "March",
+        "amount": "-200.00",
+        "__dcs_source_locator": "line=47"
+      },
+      {
+        "_parent_row": "3",
+        "category": "Utilities",
+        "memo": "Water",
+        "amount": "-50.00",
+        "__dcs_source_locator": "line=50"
+      }
+    ]
+  },
+  {
+    "name": "categories",
+    "locator": {
+      "path": "!Type:Cat"
+    },
+    "columns": [
+      "name",
+      "description",
+      "expense category",
+      "income category",
+      "tax related",
+      "tax schedule"
+    ],
+    "original_columns": [
+      "name",
+      "description",
+      "expense category",
+      "income category",
+      "tax related",
+      "tax schedule"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "name": "Food",
+        "description": "Groceries and dining",
+        "expense category": "E",
+        "income category": null,
+        "tax related": null,
+        "tax schedule": null,
+        "__dcs_source_locator": "line=2"
+      },
+      {
+        "name": "Salary",
+        "description": null,
+        "expense category": null,
+        "income category": "I",
+        "tax related": "T",
+        "tax schedule": "W-2 Salary",
+        "__dcs_source_locator": "line=6"
+      }
+    ]
+  },
+  {
+    "name": "investment transactions",
+    "locator": {
+      "path": "!Type:Invst",
+      "parent": "accounts"
+    },
+    "columns": [
+      "_parent_row",
+      "date",
+      "action",
+      "security",
+      "price",
+      "quantity",
+      "commission",
+      "amount"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "date",
+      "action",
+      "security",
+      "price",
+      "quantity",
+      "commission",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "4",
+        "date": "3/11'24",
+        "action": "Buy",
+        "security": "Example Fruit Co.",
+        "price": "171.13",
+        "quantity": "10",
+        "commission": "4.95",
+        "amount": "1,716.25",
+        "__dcs_source_locator": "line=65"
+      }
+    ]
+  },
+  {
+    "name": "prices",
+    "locator": {
+      "path": "!Type:Prices"
+    },
+    "columns": [
+      "symbol",
+      "price",
+      "date"
+    ],
+    "original_columns": [
+      "symbol",
+      "price",
+      "date"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "symbol": "EXF",
+        "price": "172.00",
+        "date": " 3/31'24",
+        "__dcs_source_locator": "line=74"
+      }
+    ]
+  }
+]

@@ -1,0 +1,281 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": "Stmt"
+    },
+    "columns": [
+      "Id",
+      "ElctrncSeqNb",
+      "CreDtTm",
+      "FrToDt/FrDtTm",
+      "FrToDt/ToDtTm",
+      "Acct/Id/IBAN",
+      "Acct/Ccy",
+      "Acct/Ownr/Nm",
+      "Acct/Svcr/FinInstnId/BIC",
+      "TxsSummry/TtlNtries/NbOfNtries"
+    ],
+    "original_columns": [
+      "Id",
+      "ElctrncSeqNb",
+      "CreDtTm",
+      "FrToDt/FrDtTm",
+      "FrToDt/ToDtTm",
+      "Acct/Id/IBAN",
+      "Acct/Ccy",
+      "Acct/Ownr/Nm",
+      "Acct/Svcr/FinInstnId/BIC",
+      "TxsSummry/TtlNtries/NbOfNtries"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Id": "STMT-2024-03",
+        "ElctrncSeqNb": "31",
+        "CreDtTm": "2024-04-01T06:00:00+02:00",
+        "FrToDt/FrDtTm": "2024-03-01T00:00:00+01:00",
+        "FrToDt/ToDtTm": "2024-03-31T23:59:59+02:00",
+        "Acct/Id/IBAN": "DE89370400440532013000",
+        "Acct/Ccy": "EUR",
+        "Acct/Ownr/Nm": "Müller & Söhne GmbH",
+        "Acct/Svcr/FinInstnId/BIC": "COBADEFFXXX",
+        "TxsSummry/TtlNtries/NbOfNtries": "3",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]"
+      }
+    ]
+  },
+  {
+    "name": "balances",
+    "locator": {
+      "path": "Stmt/Bal",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "Tp/CdOrPrtry/Cd",
+      "Amt/@Ccy",
+      "Amt",
+      "CdtDbtInd",
+      "Dt/Dt"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "Tp/CdOrPrtry/Cd",
+      "Amt/@Ccy",
+      "Amt",
+      "CdtDbtInd",
+      "Dt/Dt"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "Tp/CdOrPrtry/Cd": "OPBD",
+        "Amt/@Ccy": "EUR",
+        "Amt": "10000.00",
+        "CdtDbtInd": "CRDT",
+        "Dt/Dt": "2024-03-01",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Bal[1]"
+      },
+      {
+        "_parent_row": "1",
+        "Tp/CdOrPrtry/Cd": "CLBD",
+        "Amt/@Ccy": "EUR",
+        "Amt": "11237.50",
+        "CdtDbtInd": "CRDT",
+        "Dt/Dt": "2024-03-31",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Bal[2]"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": "Stmt/Ntry",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "NtryRef",
+      "Amt/@Ccy",
+      "Amt",
+      "CdtDbtInd",
+      "Sts",
+      "BookgDt/Dt",
+      "ValDt/Dt",
+      "AcctSvcrRef",
+      "BkTxCd/Domn/Cd",
+      "BkTxCd/Domn/Fmly/Cd",
+      "BkTxCd/Domn/Fmly/SubFmlyCd",
+      "AddtlNtryInf",
+      "NtryDtls/Btch/NbOfTxs",
+      "RvslInd"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "NtryRef",
+      "Amt/@Ccy",
+      "Amt",
+      "CdtDbtInd",
+      "Sts",
+      "BookgDt/Dt",
+      "ValDt/Dt",
+      "AcctSvcrRef",
+      "BkTxCd/Domn/Cd",
+      "BkTxCd/Domn/Fmly/Cd",
+      "BkTxCd/Domn/Fmly/SubFmlyCd",
+      "AddtlNtryInf",
+      "NtryDtls/Btch/NbOfTxs",
+      "RvslInd"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "NtryRef": "1",
+        "Amt/@Ccy": "EUR",
+        "Amt": "12.50",
+        "CdtDbtInd": "DBIT",
+        "Sts": "BOOK",
+        "BookgDt/Dt": "2024-03-05",
+        "ValDt/Dt": "2024-03-05",
+        "AcctSvcrRef": "BK0001",
+        "BkTxCd/Domn/Cd": "PMNT",
+        "BkTxCd/Domn/Fmly/Cd": "CCRD",
+        "BkTxCd/Domn/Fmly/SubFmlyCd": "POSD",
+        "AddtlNtryInf": null,
+        "NtryDtls/Btch/NbOfTxs": null,
+        "RvslInd": null,
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[1]"
+      },
+      {
+        "_parent_row": "1",
+        "NtryRef": "2",
+        "Amt/@Ccy": "EUR",
+        "Amt": "1750.00",
+        "CdtDbtInd": "CRDT",
+        "Sts": "BOOK",
+        "BookgDt/Dt": "2024-03-15",
+        "ValDt/Dt": "2024-03-15",
+        "AcctSvcrRef": "BK0002",
+        "BkTxCd/Domn/Cd": null,
+        "BkTxCd/Domn/Fmly/Cd": null,
+        "BkTxCd/Domn/Fmly/SubFmlyCd": null,
+        "AddtlNtryInf": "SAMMELGUTSCHRIFT",
+        "NtryDtls/Btch/NbOfTxs": "2",
+        "RvslInd": null,
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[2]"
+      },
+      {
+        "_parent_row": "1",
+        "NtryRef": "3",
+        "Amt/@Ccy": "EUR",
+        "Amt": "500.00",
+        "CdtDbtInd": "DBIT",
+        "Sts": "BOOK",
+        "BookgDt/Dt": "2024-03-28",
+        "ValDt/Dt": "2024-03-28",
+        "AcctSvcrRef": "BK0003",
+        "BkTxCd/Domn/Cd": null,
+        "BkTxCd/Domn/Fmly/Cd": null,
+        "BkTxCd/Domn/Fmly/SubFmlyCd": null,
+        "AddtlNtryInf": null,
+        "NtryDtls/Btch/NbOfTxs": null,
+        "RvslInd": "true",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[3]"
+      }
+    ]
+  },
+  {
+    "name": "transaction details",
+    "locator": {
+      "path": "Stmt/Ntry/NtryDtls/TxDtls",
+      "parent": "transactions"
+    },
+    "columns": [
+      "_parent_row",
+      "Refs/EndToEndId",
+      "RltdPties/Cdtr/Nm",
+      "RmtInf/Ustrd",
+      "AmtDtls/TxAmt/Amt/@Ccy",
+      "AmtDtls/TxAmt/Amt",
+      "RltdPties/Dbtr/Nm",
+      "RltdPties/DbtrAcct/Id/IBAN"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "Refs/EndToEndId",
+      "RltdPties/Cdtr/Nm",
+      "RmtInf/Ustrd",
+      "AmtDtls/TxAmt/Amt/@Ccy",
+      "AmtDtls/TxAmt/Amt",
+      "RltdPties/Dbtr/Nm",
+      "RltdPties/DbtrAcct/Id/IBAN"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "Refs/EndToEndId": "NOTPROVIDED",
+        "RltdPties/Cdtr/Nm": "Café Bleu",
+        "RmtInf/Ustrd": "Kartenzahlung\nBerlin",
+        "AmtDtls/TxAmt/Amt/@Ccy": null,
+        "AmtDtls/TxAmt/Amt": null,
+        "RltdPties/Dbtr/Nm": null,
+        "RltdPties/DbtrAcct/Id/IBAN": null,
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[1]/NtryDtls[1]/TxDtls[1]"
+      },
+      {
+        "_parent_row": "2",
+        "Refs/EndToEndId": "INV-2024-017",
+        "RltdPties/Cdtr/Nm": null,
+        "RmtInf/Ustrd": "Rechnung 2024-017",
+        "AmtDtls/TxAmt/Amt/@Ccy": "EUR",
+        "AmtDtls/TxAmt/Amt": "1500.00",
+        "RltdPties/Dbtr/Nm": "ACME GmbH",
+        "RltdPties/DbtrAcct/Id/IBAN": "DE02120300000000202051",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[2]/NtryDtls[1]/TxDtls[1]"
+      },
+      {
+        "_parent_row": "2",
+        "Refs/EndToEndId": "INV-2024-018",
+        "RltdPties/Cdtr/Nm": null,
+        "RmtInf/Ustrd": "Rechnung 2024-018",
+        "AmtDtls/TxAmt/Amt/@Ccy": "EUR",
+        "AmtDtls/TxAmt/Amt": "250.00",
+        "RltdPties/Dbtr/Nm": "Jörg Weiß",
+        "RltdPties/DbtrAcct/Id/IBAN": null,
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/Stmt[1]/Ntry[2]/NtryDtls[1]/TxDtls[2]"
+      }
+    ]
+  },
+  {
+    "name": "group header",
+    "locator": {
+      "path": "GrpHdr"
+    },
+    "columns": [
+      "MsgId",
+      "CreDtTm",
+      "MsgPgntn/PgNb",
+      "MsgPgntn/LastPgInd"
+    ],
+    "original_columns": [
+      "MsgId",
+      "CreDtTm",
+      "MsgPgntn/PgNb",
+      "MsgPgntn/LastPgInd"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "MsgId": "CAMT053-20240331-0001",
+        "CreDtTm": "2024-04-01T06:00:00+02:00",
+        "MsgPgntn/PgNb": "1",
+        "MsgPgntn/LastPgInd": "true",
+        "__dcs_source_locator": "path=/Document/BkToCstmrStmt[1]/GrpHdr[1]"
+      }
+    ]
+  }
+]

@@ -1,0 +1,230 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": "STMTTRNRS"
+    },
+    "columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "CURDEF",
+      "BANKACCTFROM/BANKID",
+      "BANKACCTFROM/ACCTID",
+      "BANKACCTFROM/ACCTTYPE",
+      "BANKTRANLIST/DTSTART",
+      "BANKTRANLIST/DTEND",
+      "LEDGERBAL/BALAMT",
+      "LEDGERBAL/DTASOF",
+      "AVAILBAL/BALAMT",
+      "AVAILBAL/DTASOF",
+      "CCACCTFROM/ACCTID"
+    ],
+    "original_columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "CURDEF",
+      "BANKACCTFROM/BANKID",
+      "BANKACCTFROM/ACCTID",
+      "BANKACCTFROM/ACCTTYPE",
+      "BANKTRANLIST/DTSTART",
+      "BANKTRANLIST/DTEND",
+      "LEDGERBAL/BALAMT",
+      "LEDGERBAL/DTASOF",
+      "AVAILBAL/BALAMT",
+      "AVAILBAL/DTASOF",
+      "CCACCTFROM/ACCTID"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "TRNUID": "1001",
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "CURDEF": "USD",
+        "BANKACCTFROM/BANKID": "121000248",
+        "BANKACCTFROM/ACCTID": "000123456789",
+        "BANKACCTFROM/ACCTTYPE": "CHECKING",
+        "BANKTRANLIST/DTSTART": "20240301",
+        "BANKTRANLIST/DTEND": "20240331",
+        "LEDGERBAL/BALAMT": "2237.50",
+        "LEDGERBAL/DTASOF": "20240331",
+        "AVAILBAL/BALAMT": "2187.50",
+        "AVAILBAL/DTASOF": "20240331",
+        "CCACCTFROM/ACCTID": null,
+        "__dcs_source_locator": "line=28"
+      },
+      {
+        "TRNUID": "1002",
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "CURDEF": "USD",
+        "BANKACCTFROM/BANKID": null,
+        "BANKACCTFROM/ACCTID": null,
+        "BANKACCTFROM/ACCTTYPE": null,
+        "BANKTRANLIST/DTSTART": "20240301",
+        "BANKTRANLIST/DTEND": "20240331",
+        "LEDGERBAL/BALAMT": "-89.99",
+        "LEDGERBAL/DTASOF": "20240331",
+        "AVAILBAL/BALAMT": null,
+        "AVAILBAL/DTASOF": null,
+        "CCACCTFROM/ACCTID": "4111111111111111",
+        "__dcs_source_locator": "line=89"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": "BANKTRANLIST/STMTTRN",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "TRNTYPE",
+      "DTPOSTED",
+      "TRNAMT",
+      "FITID",
+      "NAME",
+      "CHECKNUM",
+      "PAYEE/NAME",
+      "PAYEE/ADDR1",
+      "PAYEE/CITY",
+      "PAYEE/STATE",
+      "PAYEE/POSTALCODE",
+      "MEMO",
+      "DTUSER",
+      "SIC"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "TRNTYPE",
+      "DTPOSTED",
+      "TRNAMT",
+      "FITID",
+      "NAME",
+      "CHECKNUM",
+      "PAYEE/NAME",
+      "PAYEE/ADDR1",
+      "PAYEE/CITY",
+      "PAYEE/STATE",
+      "PAYEE/POSTALCODE",
+      "MEMO",
+      "DTUSER",
+      "SIC"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "TRNTYPE": "POS",
+        "DTPOSTED": "20240305",
+        "TRNAMT": "-12.50",
+        "FITID": "202403050001",
+        "NAME": "Café Bleu",
+        "CHECKNUM": null,
+        "PAYEE/NAME": null,
+        "PAYEE/ADDR1": null,
+        "PAYEE/CITY": null,
+        "PAYEE/STATE": null,
+        "PAYEE/POSTALCODE": null,
+        "MEMO": null,
+        "DTUSER": null,
+        "SIC": null,
+        "__dcs_source_locator": "line=44"
+      },
+      {
+        "_parent_row": "1",
+        "TRNTYPE": "CHECK",
+        "DTPOSTED": "20240308",
+        "TRNAMT": "-250.00",
+        "FITID": "202403080002",
+        "NAME": null,
+        "CHECKNUM": "1043",
+        "PAYEE/NAME": "Mill Lane Properties",
+        "PAYEE/ADDR1": "22 Mill Lane",
+        "PAYEE/CITY": "Springfield",
+        "PAYEE/STATE": "IL",
+        "PAYEE/POSTALCODE": "62701",
+        "MEMO": "March rent",
+        "DTUSER": null,
+        "SIC": null,
+        "__dcs_source_locator": "line=52"
+      },
+      {
+        "_parent_row": "1",
+        "TRNTYPE": "CREDIT",
+        "DTPOSTED": "20240315",
+        "TRNAMT": "1500.00",
+        "FITID": "202403150003",
+        "NAME": "ACME PAYROLL",
+        "CHECKNUM": null,
+        "PAYEE/NAME": null,
+        "PAYEE/ADDR1": null,
+        "PAYEE/CITY": null,
+        "PAYEE/STATE": null,
+        "PAYEE/POSTALCODE": null,
+        "MEMO": "Salary <March>",
+        "DTUSER": "20240314",
+        "SIC": null,
+        "__dcs_source_locator": "line=67"
+      },
+      {
+        "_parent_row": "2",
+        "TRNTYPE": "DEBIT",
+        "DTPOSTED": "20240320",
+        "TRNAMT": "-89.99",
+        "FITID": "CC20240320A",
+        "NAME": "Book Nook",
+        "CHECKNUM": null,
+        "PAYEE/NAME": null,
+        "PAYEE/ADDR1": null,
+        "PAYEE/CITY": null,
+        "PAYEE/STATE": null,
+        "PAYEE/POSTALCODE": null,
+        "MEMO": null,
+        "DTUSER": null,
+        "SIC": "5942",
+        "__dcs_source_locator": "line=103"
+      }
+    ]
+  },
+  {
+    "name": "sign-on",
+    "locator": {
+      "path": "SONRS"
+    },
+    "columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "FI/ORG",
+      "FI/FID",
+      "INTU.BID"
+    ],
+    "original_columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "FI/ORG",
+      "FI/FID",
+      "INTU.BID"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "DTSERVER": "20240402120000.000[-5:EST]",
+        "LANGUAGE": "ENG",
+        "FI/ORG": "Harbour Savings & Loan",
+        "FI/FID": "10898",
+        "INTU.BID": "10898",
+        "__dcs_source_locator": "line=13"
+      }
+    ]
+  }
+]

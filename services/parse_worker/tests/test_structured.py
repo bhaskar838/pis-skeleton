@@ -487,7 +487,7 @@ def test_xml_large_flat_file_streams(tmp_path: Path) -> None:
         # formats with their own parser: structured stays the fallback, below the specific parser
         (b"<ENVELOPE><HEADER><TALLYREQUEST>Import</TALLYREQUEST></HEADER></ENVELOPE>", ".xml", 0.3, "tally"),
         (b'{"tallymessage": []}', ".json", 0.3, "tally"),
-        (b'<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"/>', ".xml", 0.3, "structured"),
+        (b'<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"/>', ".xml", 0.3, "bank"),
     ],
 )
 def test_registry_routes_structured_files(data: bytes, ext: str, score: float, chosen: str) -> None:

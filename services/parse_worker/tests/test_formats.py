@@ -197,6 +197,7 @@ def test_default_registry_lists_the_parsers_of_this_build() -> None:
         "dbf",
         "tally",
         "quickbooks",
+        "bank",
     ]
 
 

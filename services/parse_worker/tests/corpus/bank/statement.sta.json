@@ -1,0 +1,163 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": ":20:"
+    },
+    "columns": [
+      "basic header",
+      "application header",
+      "user header",
+      "transaction reference",
+      "account",
+      "statement number",
+      "opening balance mark",
+      "opening balance date",
+      "opening balance currency",
+      "opening balance amount",
+      "closing balance mark",
+      "closing balance date",
+      "closing balance currency",
+      "closing balance amount",
+      "closing available balance mark",
+      "closing available balance date",
+      "closing available balance currency",
+      "closing available balance amount",
+      "forward available balance mark",
+      "forward available balance date",
+      "forward available balance currency",
+      "forward available balance amount",
+      "information",
+      "trailer"
+    ],
+    "original_columns": [
+      "basic header",
+      "application header",
+      "user header",
+      "transaction reference",
+      "account",
+      "statement number",
+      "opening balance mark",
+      "opening balance date",
+      "opening balance currency",
+      "opening balance amount",
+      "closing balance mark",
+      "closing balance date",
+      "closing balance currency",
+      "closing balance amount",
+      "closing available balance mark",
+      "closing available balance date",
+      "closing available balance currency",
+      "closing available balance amount",
+      "forward available balance mark",
+      "forward available balance date",
+      "forward available balance currency",
+      "forward available balance amount",
+      "information",
+      "trailer"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "basic header": "F01NORDDEFFAXXX0000000000",
+        "application header": "O9401200240402NORDDEFFAXXX00000000002404021200N",
+        "user header": "{108:STMT2403}",
+        "transaction reference": "STMT240331",
+        "account": "DE89370400440532013000",
+        "statement number": "00031/001",
+        "opening balance mark": "C",
+        "opening balance date": "240301",
+        "opening balance currency": "EUR",
+        "opening balance amount": "10000,00",
+        "closing balance mark": "C",
+        "closing balance date": "240331",
+        "closing balance currency": "EUR",
+        "closing balance amount": "11237,50",
+        "closing available balance mark": "C",
+        "closing available balance date": "240331",
+        "closing available balance currency": "EUR",
+        "closing available balance amount": "11187,50",
+        "forward available balance mark": "C\nC",
+        "forward available balance date": "240401\n240402",
+        "forward available balance currency": "EUR\nEUR",
+        "forward available balance amount": "11187,50\n11187,50",
+        "information": "Kontoauszug Maerz",
+        "trailer": "{CHK:A1B2C3D4E5F6}",
+        "__dcs_source_locator": "line=1"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": ":20:/:61:",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "value date",
+      "entry date",
+      "mark",
+      "amount",
+      "transaction type",
+      "reference",
+      "bank reference",
+      "supplementary details",
+      "information"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value date",
+      "entry date",
+      "mark",
+      "amount",
+      "transaction type",
+      "reference",
+      "bank reference",
+      "supplementary details",
+      "information"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value date": "240305",
+        "entry date": "0305",
+        "mark": "D",
+        "amount": "12,50",
+        "transaction type": "NMSC",
+        "reference": "NONREF",
+        "bank reference": "BK0001",
+        "supplementary details": "Kartenzahlung",
+        "information": "005?00Kartenzahlung?20Cafe Bleu?21Berlin?30COBADEFFXXX",
+        "__dcs_source_locator": "line=6"
+      },
+      {
+        "_parent_row": "1",
+        "value date": "240308",
+        "entry date": null,
+        "mark": "D",
+        "amount": "250,00",
+        "transaction type": "NTRF",
+        "reference": "1043",
+        "bank reference": "BK0002",
+        "supplementary details": null,
+        "information": "116?00Dauerauftrag?20Miete Maerz?32Mill Lane Properties",
+        "__dcs_source_locator": "line=9"
+      },
+      {
+        "_parent_row": "1",
+        "value date": "240315",
+        "entry date": null,
+        "mark": "C",
+        "amount": "1500,00",
+        "transaction type": "NTRF",
+        "reference": "NONREF",
+        "bank reference": null,
+        "supplementary details": null,
+        "information": "051?00Gehalt?20Gehalt Maerz?32ACME GmbH",
+        "__dcs_source_locator": "line=11"
+      }
+    ]
+  }
+]

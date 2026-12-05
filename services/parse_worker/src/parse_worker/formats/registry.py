@@ -58,6 +58,7 @@ class Registry:
 def default_registry() -> Registry:
     """Every parser of this build, specific ones first. Each format task (P1-T4a onwards) adds its parser here."""
     from parse_worker.formats.access import AccessParser
+    from parse_worker.formats.bank import BankParser
     from parse_worker.formats.columnar import ColumnarParser
     from parse_worker.formats.dbf import DbfParser
     from parse_worker.formats.delimited import DelimitedParser
@@ -80,5 +81,6 @@ def default_registry() -> Registry:
             DbfParser(),
             TallyParser(),
             IifParser(),
+            BankParser(),
         ]
     )

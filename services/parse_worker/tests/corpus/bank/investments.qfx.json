@@ -1,0 +1,301 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": "STMTTRNRS"
+    },
+    "columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTASOF",
+      "CURDEF",
+      "INVACCTFROM/BROKERID",
+      "INVACCTFROM/ACCTID",
+      "INVTRANLIST/DTSTART",
+      "INVTRANLIST/DTEND",
+      "INVBAL/AVAILCASH",
+      "INVBAL/MARGINBALANCE",
+      "INVBAL/SHORTBALANCE"
+    ],
+    "original_columns": [
+      "TRNUID",
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTASOF",
+      "CURDEF",
+      "INVACCTFROM/BROKERID",
+      "INVACCTFROM/ACCTID",
+      "INVTRANLIST/DTSTART",
+      "INVTRANLIST/DTEND",
+      "INVBAL/AVAILCASH",
+      "INVBAL/MARGINBALANCE",
+      "INVBAL/SHORTBALANCE"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "TRNUID": "2001",
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "DTASOF": "20240331",
+        "CURDEF": "USD",
+        "INVACCTFROM/BROKERID": "northgate.example",
+        "INVACCTFROM/ACCTID": "INV-55501",
+        "INVTRANLIST/DTSTART": "20240301",
+        "INVTRANLIST/DTEND": "20240331",
+        "INVBAL/AVAILCASH": "283.75",
+        "INVBAL/MARGINBALANCE": "0.00",
+        "INVBAL/SHORTBALANCE": "0.00",
+        "__dcs_source_locator": "line=14"
+      }
+    ]
+  },
+  {
+    "name": "balances",
+    "locator": {
+      "path": "BALLIST/BAL",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "NAME",
+      "DESC",
+      "BALTYPE",
+      "VALUE"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "NAME",
+      "DESC",
+      "BALTYPE",
+      "VALUE"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "NAME": "Dividends YTD",
+        "DESC": "Dividends this year",
+        "BALTYPE": "DOLLAR",
+        "VALUE": "12.40",
+        "__dcs_source_locator": "line=60"
+      }
+    ]
+  },
+  {
+    "name": "investment transactions",
+    "locator": {
+      "path": "INVTRANLIST",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "_type",
+      "INVBUY/INVTRAN/FITID",
+      "INVBUY/INVTRAN/DTTRADE",
+      "INVBUY/INVTRAN/MEMO",
+      "INVBUY/SECID/UNIQUEID",
+      "INVBUY/SECID/UNIQUEIDTYPE",
+      "INVBUY/UNITS",
+      "INVBUY/UNITPRICE",
+      "INVBUY/COMMISSION",
+      "INVBUY/TOTAL",
+      "INVBUY/SUBACCTSEC",
+      "INVBUY/SUBACCTFUND",
+      "BUYTYPE",
+      "STMTTRN/TRNTYPE",
+      "STMTTRN/DTPOSTED",
+      "STMTTRN/TRNAMT",
+      "STMTTRN/FITID",
+      "STMTTRN/NAME",
+      "SUBACCTFUND"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "_type",
+      "INVBUY/INVTRAN/FITID",
+      "INVBUY/INVTRAN/DTTRADE",
+      "INVBUY/INVTRAN/MEMO",
+      "INVBUY/SECID/UNIQUEID",
+      "INVBUY/SECID/UNIQUEIDTYPE",
+      "INVBUY/UNITS",
+      "INVBUY/UNITPRICE",
+      "INVBUY/COMMISSION",
+      "INVBUY/TOTAL",
+      "INVBUY/SUBACCTSEC",
+      "INVBUY/SUBACCTFUND",
+      "BUYTYPE",
+      "STMTTRN/TRNTYPE",
+      "STMTTRN/DTPOSTED",
+      "STMTTRN/TRNAMT",
+      "STMTTRN/FITID",
+      "STMTTRN/NAME",
+      "SUBACCTFUND"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "_type": "BUYSTOCK",
+        "INVBUY/INVTRAN/FITID": "T-1",
+        "INVBUY/INVTRAN/DTTRADE": "20240311",
+        "INVBUY/INVTRAN/MEMO": "Buy",
+        "INVBUY/SECID/UNIQUEID": "037833100",
+        "INVBUY/SECID/UNIQUEIDTYPE": "CUSIP",
+        "INVBUY/UNITS": "10",
+        "INVBUY/UNITPRICE": "171.13",
+        "INVBUY/COMMISSION": "4.95",
+        "INVBUY/TOTAL": "-1716.25",
+        "INVBUY/SUBACCTSEC": "CASH",
+        "INVBUY/SUBACCTFUND": "CASH",
+        "BUYTYPE": "BUY",
+        "STMTTRN/TRNTYPE": null,
+        "STMTTRN/DTPOSTED": null,
+        "STMTTRN/TRNAMT": null,
+        "STMTTRN/FITID": null,
+        "STMTTRN/NAME": null,
+        "SUBACCTFUND": null,
+        "__dcs_source_locator": "line=24"
+      },
+      {
+        "_parent_row": "1",
+        "_type": "INVBANKTRAN",
+        "INVBUY/INVTRAN/FITID": null,
+        "INVBUY/INVTRAN/DTTRADE": null,
+        "INVBUY/INVTRAN/MEMO": null,
+        "INVBUY/SECID/UNIQUEID": null,
+        "INVBUY/SECID/UNIQUEIDTYPE": null,
+        "INVBUY/UNITS": null,
+        "INVBUY/UNITPRICE": null,
+        "INVBUY/COMMISSION": null,
+        "INVBUY/TOTAL": null,
+        "INVBUY/SUBACCTSEC": null,
+        "INVBUY/SUBACCTFUND": null,
+        "BUYTYPE": null,
+        "STMTTRN/TRNTYPE": "CREDIT",
+        "STMTTRN/DTPOSTED": "20240302",
+        "STMTTRN/TRNAMT": "2000.00",
+        "STMTTRN/FITID": "T-2",
+        "STMTTRN/NAME": "Deposit",
+        "SUBACCTFUND": "CASH",
+        "__dcs_source_locator": "line=37"
+      }
+    ]
+  },
+  {
+    "name": "positions",
+    "locator": {
+      "path": "INVPOSLIST",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "_type",
+      "INVPOS/SECID/UNIQUEID",
+      "INVPOS/SECID/UNIQUEIDTYPE",
+      "INVPOS/HELDINACCT",
+      "INVPOS/POSTYPE",
+      "INVPOS/UNITS",
+      "INVPOS/UNITPRICE",
+      "INVPOS/MKTVAL",
+      "INVPOS/DTPRICEASOF"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "_type",
+      "INVPOS/SECID/UNIQUEID",
+      "INVPOS/SECID/UNIQUEIDTYPE",
+      "INVPOS/HELDINACCT",
+      "INVPOS/POSTYPE",
+      "INVPOS/UNITS",
+      "INVPOS/UNITPRICE",
+      "INVPOS/MKTVAL",
+      "INVPOS/DTPRICEASOF"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "_type": "POSSTOCK",
+        "INVPOS/SECID/UNIQUEID": "037833100",
+        "INVPOS/SECID/UNIQUEIDTYPE": "CUSIP",
+        "INVPOS/HELDINACCT": "CASH",
+        "INVPOS/POSTYPE": "LONG",
+        "INVPOS/UNITS": "10",
+        "INVPOS/UNITPRICE": "172.00",
+        "INVPOS/MKTVAL": "1720.00",
+        "INVPOS/DTPRICEASOF": "20240331",
+        "__dcs_source_locator": "line=49"
+      }
+    ]
+  },
+  {
+    "name": "securities",
+    "locator": {
+      "path": "SECLIST"
+    },
+    "columns": [
+      "_type",
+      "SECINFO/SECID/UNIQUEID",
+      "SECINFO/SECID/UNIQUEIDTYPE",
+      "SECINFO/SECNAME",
+      "SECINFO/TICKER"
+    ],
+    "original_columns": [
+      "_type",
+      "SECINFO/SECID/UNIQUEID",
+      "SECINFO/SECID/UNIQUEIDTYPE",
+      "SECINFO/SECNAME",
+      "SECINFO/TICKER"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_type": "STOCKINFO",
+        "SECINFO/SECID/UNIQUEID": "037833100",
+        "SECINFO/SECID/UNIQUEIDTYPE": "CUSIP",
+        "SECINFO/SECNAME": "Example Fruit Co.",
+        "SECINFO/TICKER": "EXF",
+        "__dcs_source_locator": "line=68"
+      }
+    ]
+  },
+  {
+    "name": "sign-on",
+    "locator": {
+      "path": "SONRS"
+    },
+    "columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "FI/ORG",
+      "FI/FID",
+      "INTU.BID"
+    ],
+    "original_columns": [
+      "STATUS/CODE",
+      "STATUS/SEVERITY",
+      "DTSERVER",
+      "LANGUAGE",
+      "FI/ORG",
+      "FI/FID",
+      "INTU.BID"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "STATUS/CODE": "0",
+        "STATUS/SEVERITY": "INFO",
+        "DTSERVER": "20240401093000.000",
+        "LANGUAGE": "ENG",
+        "FI/ORG": "Northgate Brokerage",
+        "FI/FID": "7001",
+        "INTU.BID": "7001",
+        "__dcs_source_locator": "line=5"
+      }
+    ]
+  }
+]

@@ -288,6 +288,7 @@ const PARSERS: Record<string, string> = {
   dbf: "dBase / FoxPro",
   tally: "Tally",
   quickbooks: "QuickBooks IIF",
+  bank: "Bank statement",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

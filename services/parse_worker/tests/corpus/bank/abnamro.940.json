@@ -1,0 +1,132 @@
+[
+  {
+    "name": "statements",
+    "locator": {
+      "path": ":20:"
+    },
+    "columns": [
+      "preamble",
+      "transaction reference",
+      "account",
+      "statement number",
+      "opening balance mark",
+      "opening balance date",
+      "opening balance currency",
+      "opening balance amount",
+      "closing balance mark",
+      "closing balance date",
+      "closing balance currency",
+      "closing balance amount"
+    ],
+    "original_columns": [
+      "preamble",
+      "transaction reference",
+      "account",
+      "statement number",
+      "opening balance mark",
+      "opening balance date",
+      "opening balance currency",
+      "opening balance amount",
+      "closing balance mark",
+      "closing balance date",
+      "closing balance currency",
+      "closing balance amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "preamble": "ABNANL2A\n940\nABNANL2A",
+        "transaction reference": "ABN AMRO BANK NV",
+        "account": "417164300",
+        "statement number": "13501/1",
+        "opening balance mark": "C",
+        "opening balance date": "240401",
+        "opening balance currency": "EUR",
+        "opening balance amount": "1234,56",
+        "closing balance mark": "C",
+        "closing balance date": "240402",
+        "closing balance currency": "EUR",
+        "closing balance amount": "1253,61",
+        "__dcs_source_locator": "line=4"
+      },
+      {
+        "preamble": null,
+        "transaction reference": "ABN AMRO BANK NV",
+        "account": "417164300",
+        "statement number": "13601/1",
+        "opening balance mark": "C",
+        "opening balance date": "240402",
+        "opening balance currency": "EUR",
+        "opening balance amount": "1253,61",
+        "closing balance mark": "C",
+        "closing balance date": "240403",
+        "closing balance currency": "EUR",
+        "closing balance amount": "0,",
+        "__dcs_source_locator": "line=15"
+      }
+    ]
+  },
+  {
+    "name": "transactions",
+    "locator": {
+      "path": ":20:/:61:",
+      "parent": "statements"
+    },
+    "columns": [
+      "_parent_row",
+      "value date",
+      "entry date",
+      "mark",
+      "amount",
+      "transaction type",
+      "reference",
+      "information"
+    ],
+    "original_columns": [
+      "_parent_row",
+      "value date",
+      "entry date",
+      "mark",
+      "amount",
+      "transaction type",
+      "reference",
+      "information"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "_parent_row": "1",
+        "value date": "240401",
+        "entry date": "0401",
+        "mark": "C",
+        "amount": "25,00",
+        "transaction type": "N196",
+        "reference": "NONREF",
+        "information": "/TRTP/SEPA OVERBOEKING/IBAN/NL44RABO0123456789/BIC/RABONL2U\n/NAME/J. JANSEN/REMI/Factuur 2024-017/EREF/NOTPROVIDED",
+        "__dcs_source_locator": "line=8"
+      },
+      {
+        "_parent_row": "1",
+        "value date": "240402",
+        "entry date": null,
+        "mark": "D",
+        "amount": "5,95",
+        "transaction type": "N426",
+        "reference": "NONREF",
+        "information": "BEA   NR:XX123   02.04.24/10.15 ALBERT HEIJN AMSTERDAM",
+        "__dcs_source_locator": "line=11"
+      },
+      {
+        "_parent_row": "2",
+        "value date": "240403",
+        "entry date": null,
+        "mark": "D",
+        "amount": "1253,61",
+        "transaction type": "N544",
+        "reference": "NONREF",
+        "information": "Overboeking spaarrekening",
+        "__dcs_source_locator": "line=19"
+      }
+    ]
+  }
+]

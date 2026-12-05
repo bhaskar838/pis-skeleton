@@ -92,6 +92,7 @@ describe("formatting", () => {
     expect(parserLabel("dbf/1")).toBe("dBase / FoxPro");
     expect(parserLabel("tally/1")).toBe("Tally");
     expect(parserLabel("quickbooks/1")).toBe("QuickBooks IIF");
+    expect(parserLabel("bank/1")).toBe("Bank statement");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });

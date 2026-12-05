@@ -129,7 +129,7 @@ configuration-sized files.
 | `tally-json` | 0.3 |
 | `camt053` | 0.3 |
 
-The dedicated Tally (P1-T6b, ADR-0026) and CAMT.053 (P1-T6c) parsers score higher. Until a dedicated parser
+The dedicated Tally (P1-T6b, ADR-0026) and CAMT.053 (P1-T6c, ADR-0027) parsers score higher. Until a dedicated parser
 exists, its files are read generically instead of being quarantined. A `tally-json` file is always read as one JSON
 document, whatever its extension.
 
