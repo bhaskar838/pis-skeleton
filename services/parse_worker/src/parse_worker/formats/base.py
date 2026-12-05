@@ -50,10 +50,12 @@ class ParseError(Exception):
 
 @dataclass(frozen=True)
 class ParseSource:
-    """The file a parser reads: a local copy of the landing object, and what sniffing found."""
+    """The file a parser reads: a local copy of the landing object, and what sniffing found. ``memo`` is a dBase or
+    FoxPro table's memo file (``.fpt``/``.dbt``, kept in its suffix) when one came with it in an archive."""
 
     path: Path
     sniff: SniffResult
+    memo: Path | None = None
 
 
 @dataclass(frozen=True)

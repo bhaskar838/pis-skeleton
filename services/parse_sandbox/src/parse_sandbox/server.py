@@ -30,6 +30,7 @@ from parse_worker.formats.bronze import BronzeDataset, InvalidDescriptionError, 
 from parse_worker.sandbox_protocol import (
     BAD_REQUEST,
     CHUNK,
+    MEMO_KINDS,
     PARSE_FAILED,
     PARSE_TIMEOUT,
     ProtocolError,
@@ -88,6 +89,17 @@ class SandboxServer:
                 return "unknown parser"
             spec["parser"] = parser
             spec["file_mb"] = self.settings.max_output_file_mb
+            memo = header.get("memo")
+            if memo is not None:
+                if (
+                    not isinstance(memo, dict)
+                    or set(memo) != {"kind", "size"}
+                    or memo["kind"] not in MEMO_KINDS
+                ):
+                    return "malformed memo"
+                if not self._valid_size(memo["size"]):
+                    return "invalid memo size"
+                spec["memo"], spec["memo_size"] = f"memo.{memo['kind']}", memo["size"]
         else:
             limits = header.get("limits")
             if not isinstance(sniff, dict) or sniff.get("format") not in ARCHIVE_FORMATS:
@@ -103,14 +115,17 @@ class SandboxServer:
             return "malformed sniff result"
         if not isinstance(sniff.get("flags"), list) or not all(isinstance(f, str) for f in sniff["flags"]):
             return "malformed sniff flags"
-        if (
-            not isinstance(size, int)
-            or isinstance(size, bool)
-            or not 0 <= size <= self.settings.max_input_mb * MIB
-        ):
+        if not self._valid_size(size):
             return "invalid size"
         spec["size"] = size
         return spec
+
+    def _valid_size(self, size: Any) -> bool:
+        return (
+            isinstance(size, int)
+            and not isinstance(size, bool)
+            and 0 <= size <= self.settings.max_input_mb * MIB
+        )
 
     async def _job(
         self, header: dict[str, Any], reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -120,12 +135,15 @@ class SandboxServer:
             await write_frame(writer, failure(BAD_REQUEST, spec))
             return
         size = spec.pop("size")
+        memo_size = spec.pop("memo_size", None)
         job = self.scratch / uuid.uuid4().hex
         job.mkdir(mode=0o700)
         self.jobs_started += 1
         try:
             await write_frame(writer, {"ready": True})
             await _receive(reader, job / "input", size)
+            if memo_size is not None:
+                await _receive(reader, job / spec["memo"], memo_size)
             spec.update(
                 registry=self.settings.registry,
                 memory_mb=self.settings.job_memory_mb,

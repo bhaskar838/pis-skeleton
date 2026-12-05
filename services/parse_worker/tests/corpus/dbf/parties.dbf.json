@@ -1,0 +1,60 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "CODE",
+      "NAME",
+      "GSTIN",
+      "ACTIVE",
+      "LIMIT",
+      "REMARKS"
+    ],
+    "original_columns": [
+      "CODE",
+      "NAME",
+      "GSTIN",
+      "ACTIVE",
+      "LIMIT",
+      "REMARKS"
+    ],
+    "source_types": [
+      "C(6)",
+      "C(30)",
+      "C(15)",
+      "L",
+      "N(10,0)",
+      "M"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "CODE": "P0001",
+        "NAME": "Arjun Traders",
+        "GSTIN": "27AAAPA1234A1Z5",
+        "ACTIVE": "true",
+        "LIMIT": "500000",
+        "REMARKS": "Credit limit raised in March.\r\nCall before dispatch.",
+        "__dcs_source_locator": "record=1"
+      },
+      {
+        "CODE": "P0002",
+        "NAME": "Café Udupi",
+        "GSTIN": null,
+        "ACTIVE": "false",
+        "LIMIT": "25000",
+        "REMARKS": "Prefers cheque; café owner",
+        "__dcs_source_locator": "record=2"
+      },
+      {
+        "CODE": "P0003",
+        "NAME": "Walk-in customer",
+        "GSTIN": null,
+        "ACTIVE": "true",
+        "LIMIT": null,
+        "REMARKS": null,
+        "__dcs_source_locator": "record=3"
+      }
+    ]
+  }
+]

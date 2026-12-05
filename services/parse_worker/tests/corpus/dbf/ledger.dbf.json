@@ -1,0 +1,64 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "VCH_NO",
+      "VCH_DATE",
+      "PARTY",
+      "DR",
+      "CR"
+    ],
+    "original_columns": [
+      "VCH_NO",
+      "VCH_DATE",
+      "PARTY",
+      "DR",
+      "CR"
+    ],
+    "source_types": [
+      "C(8)",
+      "D",
+      "C(30)",
+      "N(12,2)",
+      "N(12,2)"
+    ],
+    "warnings": [
+      "1 deleted records were left out"
+    ],
+    "rows": [
+      {
+        "VCH_NO": "JV/001",
+        "VCH_DATE": "2023-04-01",
+        "PARTY": "Opening Balance",
+        "DR": "150000.00",
+        "CR": null,
+        "__dcs_source_locator": "record=1"
+      },
+      {
+        "VCH_NO": "SL/014",
+        "VCH_DATE": "2023-04-05",
+        "PARTY": "Sharma & Sons, Indore",
+        "DR": "23600.00",
+        "CR": null,
+        "__dcs_source_locator": "record=2"
+      },
+      {
+        "VCH_NO": "RC/009",
+        "VCH_DATE": "2023-04-10",
+        "PARTY": "Sharma & Sons, Indore",
+        "DR": null,
+        "CR": "23600.00",
+        "__dcs_source_locator": "record=3"
+      },
+      {
+        "VCH_NO": "PY/003",
+        "VCH_DATE": "2023-04-30",
+        "PARTY": "Rent - April",
+        "DR": null,
+        "CR": "18000.00",
+        "__dcs_source_locator": "record=5"
+      }
+    ]
+  }
+]

@@ -451,6 +451,15 @@ wheels = [
 ]
 
 [[package]]
+name = "dbfread"
+version = "2.0.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/ae/a5891681f5012724d062a4ca63ec2ff539c73d5804ba594e7e0e72099d3f/dbfread-2.0.7.tar.gz", hash = "sha256:07c8a9af06ffad3f6f03e8fe91ad7d2733e31a26d2b72c4dd4cfbae07ee3b73d", size = 33212, upload-time = "2016-11-25T11:25:01.408Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4c/94/51349e43503e30ed7b4ecfe68a8809cdb58f722c0feb79d18b1f1e36fe74/dbfread-2.0.7-py2.py3-none-any.whl", hash = "sha256:f604def58c59694fa0160d7be5d0b8d594467278d2bb6a47d46daf7162c84cec", size = 20018, upload-time = "2016-11-25T11:27:36.001Z" },
+]
+
+[[package]]
 name = "dcs-authz"
 version = "0.0.1"
 source = { editable = "packages/py/dcs_authz" }
@@ -628,6 +637,7 @@ source = { editable = "services/parse_worker" }
 dependencies = [
     { name = "boto3" },
     { name = "charset-normalizer" },
+    { name = "dbfread" },
     { name = "dcs-common" },
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
@@ -649,6 +659,7 @@ dependencies = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "charset-normalizer", specifier = ">=3.4" },
+    { name = "dbfread", specifier = ">=2.0.7" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },

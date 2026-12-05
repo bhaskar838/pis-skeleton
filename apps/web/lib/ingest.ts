@@ -284,6 +284,8 @@ const PARSERS: Record<string, string> = {
   columnar: "Parquet / Avro / ORC / Arrow",
   statistical: "SPSS / Stata / SAS",
   sqlite: "SQLite",
+  access: "Microsoft Access",
+  dbf: "dBase / FoxPro",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

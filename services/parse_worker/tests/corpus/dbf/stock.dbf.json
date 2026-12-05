@@ -1,0 +1,54 @@
+[
+  {
+    "name": "data",
+    "locator": {},
+    "columns": [
+      "ITEM_ID",
+      "ITEM",
+      "RATE",
+      "UPDATED",
+      "WEIGHT"
+    ],
+    "original_columns": [
+      "ITEM_ID",
+      "ITEM",
+      "RATE",
+      "UPDATED",
+      "WEIGHT"
+    ],
+    "source_types": [
+      "I",
+      "C(20)",
+      "Y",
+      "T",
+      "B"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "ITEM_ID": "101",
+        "ITEM": "Basmati rice 25kg",
+        "RATE": "1850.0000",
+        "UPDATED": "2023-04-01T10:00:00",
+        "WEIGHT": "25",
+        "__dcs_source_locator": "record=1"
+      },
+      {
+        "ITEM_ID": "102",
+        "ITEM": "Toor dal 1kg",
+        "RATE": "145.0000",
+        "UPDATED": null,
+        "WEIGHT": "1",
+        "__dcs_source_locator": "record=2"
+      },
+      {
+        "ITEM_ID": "103",
+        "ITEM": "Loose sugar",
+        "RATE": "42.0000",
+        "UPDATED": "2023-04-05T00:00:00",
+        "WEIGHT": null,
+        "__dcs_source_locator": "record=3"
+      }
+    ]
+  }
+]

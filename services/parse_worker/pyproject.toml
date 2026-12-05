@@ -21,6 +21,7 @@ dependencies = [
   "fastavro[codecs]>=1.9",  # Avro container files with snappy / zstd / lz4 blocks (MIT)
   "pyreadstat>=1.3",  # SPSS, Stata and SAS files via ReadStat, value labels kept (Apache-2.0; numpy, no pandas)
   "numpy>=1.26",  # child-row numbering for nested columnar files (BSD-3-Clause); pyarrow and pyreadstat need it too
+  "dbfread>=2.0.7",
 ]
 
 [project.scripts]

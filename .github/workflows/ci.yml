@@ -39,6 +39,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true}
       - run: uv sync --frozen
+      - name: Parse sandbox system tools (mdbtools for MS Access, bsdtar for 7z and RAR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mdbtools libarchive-tools
       - name: Libraries (coverage thresholds SPEC §14.3)
         run: |
           uv run pytest packages/py/dcs_authz -q --cov=dcs_authz --cov-branch --cov-fail-under=95
@@ -54,6 +56,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true}
       - run: uv sync --frozen
+      - name: Parse sandbox system tools (mdbtools for MS Access, bsdtar for 7z and RAR)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mdbtools libarchive-tools
       - name: Services against real Postgres + S3 (testcontainers)
         run: >
           uv run pytest services -q -W ignore::DeprecationWarning

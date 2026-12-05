@@ -10,7 +10,9 @@
    own. Its datasets join the upload's batch, numbered on from the previous member's, and the parse report names the
    member each came from (``archive_member``, which the manifest puts in the source locator) and lists every member
    with its outcome. A member the router or its parser rejects is quarantined on its own; the upload is ingested if
-   any member gave a dataset.
+   any member gave a dataset. A dBase table's memo file (``SALES.FPT``/``SALES.DBT`` beside ``SALES.DBF``, P1-T6a)
+   travels to the sandbox with the table; it and the table's index files (``.cdx``, ``.mdx``, …) are its
+   ``companion`` members, not unsupported files.
 
 Member names never travel through Temporal's history (the workflow gets counts): they stay on the worker's disk
 during the activity and in the parse report afterwards. ``TMPDIR`` must hold the expanded tree
@@ -67,7 +69,7 @@ from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.inspection import READ_SIZE, file_chunks, keepalive, scan_segments, scanner_failure
 from parse_worker.parsing import ensure_isolated, s3_chunks
 from parse_worker.pipeline import route_decision
-from parse_worker.sandbox_client import SandboxClient, SandboxError, unix_socket
+from parse_worker.sandbox_client import Memo, SandboxClient, SandboxError, unix_socket
 from parse_worker.scan import MIB, Clamd, ScannerError
 from parse_worker.sniff import FileSource, extension_of, sniff
 from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
@@ -97,8 +99,13 @@ _UNWRAP = {
 }
 _INDEX = re.compile(r"^t\d+")
 
-# Member outcomes in the parse report.
+# Member outcomes in the parse report. A companion is a dBase table's memo or index file, read with (or ignored for)
+# the table beside it; WAITING is a candidate companion until the whole tree is expanded and pairing is done.
 PARSED, QUARANTINED, EXPANDED, PENDING = "parsed", "quarantined", "archive", "pending"
+COMPANION, WAITING = "companion", "waiting"
+DBF = "dbf"
+MEMO_EXTENSIONS = frozenset({"fpt", "dbt"})  # memo files: their values belong to the table
+INDEX_EXTENSIONS = frozenset({"cdx", "idx", "mdx", "ndx", "ntx"})  # index files: nothing to read
 
 
 def unwrapped_name(name: str) -> str:
@@ -149,6 +156,8 @@ class _Member:
     datasets: int = 0
     local: Path | None = None
     sniff: SniffResult | None = None
+    companion_of: int | None = None  # the table member this memo or index file belongs to
+    memo: _Member | None = None  # a dBase table's memo file member
 
     def report(self) -> dict[str, Any]:
         return {
@@ -163,7 +172,41 @@ class _Member:
             "reason": self.reason,
             "parser": self.parser,
             "datasets": self.datasets,
+            "companion_of": self.companion_of,
         }
+
+    @property
+    def folder_and_name(self) -> tuple[str, str, str]:
+        """(folder within its archive, case-folded stem, case-folded extension): what pairs a table and its memo."""
+        folder, _, name = self.path.rpartition("/")
+        stem, dot, ext = name.rpartition(".")
+        return folder, (stem if dot else name).casefold(), (ext if dot else "").casefold()
+
+
+def pair_companions(members: list[_Member]) -> None:
+    """Pair each waiting memo or index file with the dBase table of the same name in the same folder of the same
+    archive (``SALES.DBF`` + ``sales.fpt``). A memo goes to its table; an index has nothing to read. A file with no
+    table is quarantined as the unsupported format it is."""
+    tables: dict[tuple[int | None, str, str], _Member] = {}
+    for m in members:
+        if m.outcome == PENDING and m.parser == DBF:
+            folder, stem, _ = m.folder_and_name
+            tables.setdefault((m.parent, folder, stem), m)
+    for m in members:
+        if m.outcome != WAITING:
+            continue
+        folder, stem, ext = m.folder_and_name
+        table = tables.get((m.parent, folder, stem))
+        if table is None:
+            m.outcome = QUARANTINED  # reason UNSUPPORTED_FORMAT, set when it was routed
+        else:
+            m.outcome, m.reason, m.companion_of = COMPANION, None, table.n
+            if ext in MEMO_EXTENSIONS and table.memo is None:
+                table.memo = m
+                continue  # its file is read with the table
+        if m.local is not None:
+            m.local.unlink(missing_ok=True)
+            m.local = None
 
 
 @dataclass
@@ -222,7 +265,7 @@ def renumber(src: Path, dst: Path, datasets: list[BronzeDataset], start: int) ->
 
 def nothing_found(members: list[_Member]) -> tuple[str, str]:
     """Why an archive gave no dataset: the members' one shared reason, or NO_TABLES_FOUND."""
-    files = [m for m in members if m.outcome != EXPANDED]
+    files = [m for m in members if m.outcome not in (EXPANDED, COMPANION)]
     if not files:
         return NO_TABLES_FOUND, "the archive holds no files"
     detail = f"no file in the archive gave a table ({len(files)} files)"
@@ -288,6 +331,7 @@ class ArchiveActivities:
                 except _QuarantineError as stop:
                     return self._outcome(tree, False, stop.reason, stop.detail, signature=stop.signature)
                 await publish_status(self.publisher, up, "ingesting", "parse")
+                await asyncio.to_thread(pair_companions, tree.members)
                 extra = await self._put_args(up)
                 stored = await self._parse_members(up, tree, extra)
                 if not stored:
@@ -376,6 +420,15 @@ class ArchiveActivities:
             await asyncio.to_thread(local.unlink)
         elif route.parser is not None:
             member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
+        elif (
+            route.reason == UNSUPPORTED_FORMAT
+            and member.folder_and_name[2] in MEMO_EXTENSIONS | INDEX_EXTENSIONS
+        ):
+            member.outcome, member.reason, member.local = (
+                WAITING,
+                route.reason,
+                local,
+            )  # pair_companions decides
         else:
             member.reason = route.reason
             await asyncio.to_thread(local.unlink)
@@ -391,9 +444,14 @@ class ArchiveActivities:
                 continue
             out = tree.work / f"out-{member.n:06d}"
             out.mkdir()
+            memo = member.memo
             try:
                 chunks = file_chunks(local, size=self.read_size)
-                result = await self._client.parse(parser, sniffed, member.size, chunks, out)
+                companion = None
+                if memo is not None and memo.local is not None:
+                    kind = memo.folder_and_name[2]
+                    companion = Memo(kind, memo.size, file_chunks(memo.local, size=self.read_size))
+                result = await self._client.parse(parser, sniffed, member.size, chunks, out, companion)
             except SandboxError as exc:
                 raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
             if not result.ok or not result.datasets:
@@ -425,6 +483,9 @@ class ArchiveActivities:
             shutil.rmtree(out, ignore_errors=True)
             local.unlink(missing_ok=True)
             member.local = None
+            if memo is not None and memo.local is not None:
+                memo.local.unlink(missing_ok=True)
+                memo.local = None
         return stored
 
     # --------------------------------------------------------------------------------------- helpers

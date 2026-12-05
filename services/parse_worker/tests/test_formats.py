@@ -193,6 +193,8 @@ def test_default_registry_lists_the_parsers_of_this_build() -> None:
         "columnar",
         "statistical",
         "sqlite",
+        "access",
+        "dbf",
     ]
 
 

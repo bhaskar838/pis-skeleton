@@ -8,6 +8,8 @@
 * ``make_xls`` / ``make_ods``  minimal BIFF8 and OpenDocument workbooks; ``set_formula_results`` and
   ``share_formulas`` give an openpyxl .xlsx the saved results and shared formulas a spreadsheet application writes.
 * ``snapshot``   a parser's output as plain data, for golden files (``tests/corpus/<family>/<file>.json``).
+* ``make_dbf`` / ``make_fpt`` / ``make_dbt``  dBase, FoxPro and Visual FoxPro tables (``DbfField`` describes a
+  field) and their FoxPro and dBase III/IV memo files, byte by byte.
 * ``eicar()``    the EICAR anti-virus test string, assembled at run time so no source file contains it (desktop
   scanners would otherwise quarantine this file).
 """
@@ -489,3 +491,94 @@ def snapshot(tables: Iterable[ExtractedTable]) -> list[dict[str, Any]]:
         entry["rows"] = rows
         out.append(entry)
     return out
+
+
+# ------------------------------------------------------------------------------------------- dBase / FoxPro
+@dataclass(frozen=True)
+class DbfField:
+    """A field of :func:`make_dbf`: name, type letter, size, decimals and the Visual FoxPro flags byte."""
+
+    name: str
+    type: str
+    length: int
+    decimals: int = 0
+    flags: int = 0
+
+
+def make_dbf(
+    fields: Sequence[DbfField],
+    records: Sequence[Sequence[bytes]],
+    *,
+    version: int = 0x03,
+    language_driver: int = 0x03,
+    deleted: Iterable[int] = (),
+    count: int | None = None,
+    end_mark: bool = True,
+) -> bytes:
+    """A .dbf table. Each record value is the field's raw bytes, padded with blanks to the field size (too long is an
+    error); ``deleted`` holds 0-based record positions marked ``*``; ``count`` overrides the header's record count."""
+    dead = set(deleted)
+    record_len = 1 + sum(f.length for f in fields)
+    header_len = 32 + 32 * len(fields) + 1 + (263 if version in (0x30, 0x31, 0x32) else 0)
+    out = bytearray(32)
+    out[0] = version
+    out[1:4] = bytes((124, 12, 5))  # last update 2024-12-05
+    out[4:8] = struct.pack("<I", len(records) if count is None else count)
+    out[8:10] = struct.pack("<H", header_len)
+    out[10:12] = struct.pack("<H", record_len)
+    out[29] = language_driver
+    offset = 1
+    for f in fields:
+        d = bytearray(32)
+        d[0:11] = f.name.encode("latin-1")[:10].ljust(11, b"\x00")
+        d[11] = ord(f.type)
+        d[12:16] = struct.pack("<I", offset)
+        d[16] = f.length & 0xFF
+        d[17] = f.length >> 8 if f.type == "C" else f.decimals
+        d[18] = f.flags
+        out += d
+        offset += f.length
+    out += b"\x0d"
+    out += bytes(header_len - len(out))
+    for n, values in enumerate(records):
+        if len(values) != len(fields):
+            raise ValueError(f"record {n} has {len(values)} values for {len(fields)} fields")
+        out += b"*" if n in dead else b" "
+        for f, value in zip(fields, values, strict=True):
+            if len(value) > f.length:
+                raise ValueError(f"value of {f.name} is longer than {f.length} bytes")
+            out += value.ljust(f.length, b" ")
+    if end_mark:
+        out += b"\x1a"
+    return bytes(out)
+
+
+def make_fpt(memos: Sequence[tuple[int, bytes]], block: int = 64) -> tuple[bytes, list[int]]:
+    """A FoxPro memo file: ``(type, data)`` memos (1 text, 0 picture, 2 object) and the block number of each."""
+    out = bytearray(512)
+    indices: list[int] = []
+    for kind, data in memos:
+        indices.append(len(out) // block)
+        out += struct.pack(">II", kind, len(data)) + data
+        out += bytes(-len(out) % block)
+    out[0:4] = struct.pack(">I", len(out) // block)
+    out[6:8] = struct.pack(">H", block)
+    return bytes(out), indices
+
+
+def make_dbt(memos: Sequence[bytes], *, dbase4: bool = False, block: int = 512) -> tuple[bytes, list[int]]:
+    """A dBase memo file: dBase III (text ending at 0x1A 0x1A, 512-byte blocks) or dBase IV (length-prefixed)."""
+    size = block if dbase4 else 512
+    out = bytearray(size)
+    indices: list[int] = []
+    for data in memos:
+        indices.append(len(out) // size)
+        out += DB4_HEAD + struct.pack("<I", len(data) + 8) + data if dbase4 else data + b"\x1a\x1a"
+        out += bytes(-len(out) % size)
+    out[0:4] = struct.pack("<I", len(out) // size)
+    if dbase4:
+        out[20:22] = struct.pack("<H", block)
+    return bytes(out), indices
+
+
+DB4_HEAD = b"\xff\xff\x08\x00"

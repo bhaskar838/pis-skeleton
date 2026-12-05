@@ -138,7 +138,7 @@ An inner archive that is encrypted or unreadable is quarantined as a member; its
   limits.
 - **Parse report** `archive` section: version, entries, expanded bytes, depth, links, damage, and every member.
   Each member has `n`, `path`, `parent`, `depth`, `size`, `sha256`, `format`, `outcome`, `reason`, `parser` and
-  `datasets`.
+  `datasets`. ADR-0025 adds `companion_of` and the outcome `companion` (a dBase table's memo and index files).
 - **Worker disk:** the expanded tree lives on parse-worker's working disk while the activity runs (`TMPDIR`,
   compose volume `ingest-work`). That disk needs room for `wheels.archive_max_expanded_gb` plus one member's
   Bronze output.

@@ -3,9 +3,9 @@
 One connection over a Unix socket per job. Messages are **frames**: a 4-byte big-endian length, then UTF-8 JSON
 (at most 16 MiB). Raw bytes follow a frame only where it declares their exact size::
 
-    worker → sandbox   {"op": "parse", "parser": "<name>", "sniff": {...}, "size": N}
+    worker → sandbox   {"op": "parse", "parser": "<name>", "sniff": {...}, "size": N[, "memo": {"kind": K, "size": M}]}
     sandbox → worker   {"ready": true}                      or  {"ok": false, "reason": ..., "detail": ...}
-    worker → sandbox   N bytes: the file
+    worker → sandbox   N bytes: the file                    then M bytes: a dBase table's memo file, if declared
     sandbox → worker   {"ok": true, "datasets": [...]}      then every part's bytes, in order, part.bytes each
                        or {"ok": false, "reason": ..., "detail": ...}
 
@@ -22,7 +22,9 @@ The sandbox handles hostile files, so the worker treats everything it sends back
 capped, dataset descriptions are validated, part names must match the writer's patterns and every part is hashed
 again before upload (``bronze_store``). An expansion (one archive level, ADR-0024) is validated the same way
 (``formats.archive.expansion_from_dict``): member files are ``m000001``…, never names from the archive, and the
-counts must fit the limits the worker sent.
+counts must fit the limits the worker sent. A memo file (P1-T6a: ``SALES.FPT`` beside ``SALES.DBF`` in an archive)
+is written by the sandbox as ``memo.fpt`` or ``memo.dbt`` in the job directory: the kind is checked against
+``MEMO_KINDS``, the name never comes from the client.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from typing import Any
 
 MAX_FRAME = 16 * 1024 * 1024
 CHUNK = 1024 * 1024
+MEMO_KINDS = ("fpt", "dbt")  # FoxPro and dBase memo files, sent after their table
 _LEN = struct.Struct(">I")
 
 # Reason codes the sandbox adds to the parsers' own (shown to the customer, SPEC §5.12).

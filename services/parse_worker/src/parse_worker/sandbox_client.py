@@ -19,7 +19,7 @@ from typing import Any
 from parse_worker.contracts import SniffResult
 from parse_worker.formats.archive import Expansion, InvalidExpansionError, Limits, expansion_from_dict
 from parse_worker.formats.bronze import BronzeDataset, InvalidDescriptionError, dataset_from_dict
-from parse_worker.sandbox_protocol import CHUNK, ProtocolError, read_frame, write_frame
+from parse_worker.sandbox_protocol import CHUNK, MEMO_KINDS, ProtocolError, read_frame, write_frame
 
 Connect = Callable[[], Awaitable[tuple[asyncio.StreamReader, asyncio.StreamWriter]]]
 
@@ -40,6 +40,15 @@ def unix_socket(path: str) -> Connect:
 
 class SandboxError(Exception):
     """The sandbox is unreachable or broke the protocol (retryable infrastructure trouble)."""
+
+
+@dataclass(frozen=True)
+class Memo:
+    """A dBase/FoxPro table's memo file, sent after the table (``kind``: ``fpt`` or ``dbt``, P1-T6a)."""
+
+    kind: str
+    size: int
+    chunks: AsyncIterator[bytes]
 
 
 @dataclass(frozen=True)
@@ -90,17 +99,21 @@ class SandboxClient:
         size: int,
         chunks: AsyncIterator[bytes],
         out_dir: Path,
+        memo: Memo | None = None,
     ) -> SandboxResult:
+        if memo is not None and memo.kind not in MEMO_KINDS:
+            raise ValueError(f"unknown memo kind {memo.kind!r}")
         reader, writer = await self._open()
         try:
             return await asyncio.wait_for(
-                self._parse(reader, writer, parser, sniff, size, chunks, out_dir), self._timeout
+                self._parse(reader, writer, parser, sniff, size, chunks, out_dir, memo), self._timeout
             )
         except (ProtocolError, OSError, InvalidDescriptionError) as exc:
             raise SandboxError(f"parse job failed ({type(exc).__name__}: {exc})") from exc
         finally:
-            with contextlib.suppress(Exception):
-                await chunks.aclose()  # type: ignore[attr-defined]
+            for stream in (chunks, memo.chunks if memo is not None else None):
+                with contextlib.suppress(Exception):
+                    await stream.aclose()  # type: ignore[union-attr]
             await _close(writer)
 
     async def expand(
@@ -153,9 +166,14 @@ class SandboxClient:
         size: int,
         chunks: AsyncIterator[bytes],
         out_dir: Path,
+        memo: Memo | None,
     ) -> SandboxResult:
-        header = {"op": "parse", "parser": parser, "sniff": _sniff_doc(sniff), "size": size}
-        reply = await _request(reader, writer, header, size, chunks)
+        header: dict[str, Any] = {"op": "parse", "parser": parser, "sniff": _sniff_doc(sniff), "size": size}
+        then: list[tuple[int, AsyncIterator[bytes]]] = []
+        if memo is not None:
+            header["memo"] = {"kind": memo.kind, "size": memo.size}
+            then.append((memo.size, memo.chunks))
+        reply = await _request(reader, writer, header, size, chunks, then)
         if reply.get("ok") is not True:
             return _failure(reply)
         raw = reply.get("datasets")
@@ -191,21 +209,24 @@ async def _request(
     header: dict[str, Any],
     size: int,
     chunks: AsyncIterator[bytes],
+    then: list[tuple[int, AsyncIterator[bytes]]] | None = None,
 ) -> dict[str, Any]:
-    """Send the request and, once the sandbox is ready, the file; return its reply (or its refusal)."""
+    """Send the request and, once the sandbox is ready, the file (and any companion files after it, in order);
+    return its reply (or its refusal)."""
     await write_frame(writer, header)
     ready = await read_frame(reader)
     if not ready.get("ready"):
         return ready
-    sent = 0
-    async for chunk in chunks:
-        sent += len(chunk)
-        if sent > size:
-            raise ProtocolError("the file is larger than declared")
-        writer.write(chunk)
-        await writer.drain()
-    if sent != size:
-        raise ProtocolError("the file is smaller than declared")
+    for expected, stream in [(size, chunks), *(then or [])]:
+        sent = 0
+        async for chunk in stream:
+            sent += len(chunk)
+            if sent > expected:
+                raise ProtocolError("the file is larger than declared")
+            writer.write(chunk)
+            await writer.drain()
+        if sent != expected:
+            raise ProtocolError("the file is smaller than declared")
     return await read_frame(reader)
 
 

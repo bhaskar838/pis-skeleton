@@ -27,9 +27,11 @@ COPY services/parse_sandbox services/parse_sandbox
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
-# bsdtar (libarchive, BSD-2-Clause) reads 7z and RAR archives inside the parse sandbox (ADR-0024).
+# bsdtar (libarchive, BSD-2-Clause) reads 7z and RAR archives inside the parse sandbox (ADR-0024). mdbtools reads MS
+# Access databases (ADR-0025): its programs are GPL and its library LGPL; the sandbox only runs the programs
+# (mdb-tables, mdb-schema, mdb-export) as separate processes and links nothing against them.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libarchive-tools \
+ && apt-get install -y --no-install-recommends libarchive-tools mdbtools \
  && rm -rf /var/lib/apt/lists/*
 # parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
 # these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket; /var/lib/dcs/work

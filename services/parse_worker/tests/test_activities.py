@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import struct
 import uuid
 import zipfile
 from collections.abc import AsyncIterator
@@ -71,7 +72,7 @@ from parse_worker.parsing import ParseActivities
 from parse_worker.pipeline import PipelineActivities
 from parse_worker.sandbox_client import SandboxClient
 from parse_worker.scan import Clamd, segments
-from parse_worker.testing import eicar
+from parse_worker.testing import DbfField, eicar, make_dbf, make_fpt
 
 pytestmark = pytest.mark.integration
 
@@ -1401,6 +1402,60 @@ async def test_a_compressed_file_is_named_after_the_upload(
     assert (out.ok, out.datasets, out.members, out.depth) == (True, 1, 1, 1)
     report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
     assert [i["archive_member"] for i in report["datasets"]] == ["Sales.CSV"]
+
+
+async def test_a_dbase_table_and_its_memo_file_are_read_together_from_an_archive(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    inspect: InspectActivities,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """``SALES.DBF`` with its ``sales.fpt`` memo file and ``SALES.CDX`` index (P1-T6a): the memo values reach Bronze,
+    both files are the table's companions, and a memo file with no table beside it is an unsupported file."""
+    memo, (first, second) = make_fpt([(1, "Livré à Pune".encode("cp1252")), (1, b"Paid in cash")])
+    table = make_dbf(
+        [DbfField("CODE", "C", 4), DbfField("NOTE", "M", 4)],
+        [[b"A1", struct.pack("<I", first)], [b"B2", struct.pack("<I", second)]],
+        version=0xF5,
+    )
+    bundle = zip_of(
+        [
+            ("books/SALES.DBF", table),
+            ("books/sales.fpt", memo),
+            ("books/SALES.CDX", b"\x00\x04" + bytes(1022)),
+            ("PARTIES.FPT", memo),  # its table did not come with it
+        ]
+    )
+    f = await landed(control, s3_client, acts, org, bundle, filename="books.zip")
+    sniffed = await inspect.sniff(f)
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (out.ok, out.members, out.parsed, out.datasets, out.rows) == (True, 4, 1, 1, 2)
+    assert out.quarantined == {"UNSUPPORTED_FORMAT": 1} and sum(out.unsupported.values()) == 1
+    assert list(Path(real_sandbox.scratch).iterdir()) == []
+
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
+    members = [
+        (m["path"], m["outcome"], m["reason"], m["companion_of"]) for m in report["archive"]["members"]
+    ]
+    assert members == [
+        ("books/SALES.DBF", "parsed", None, None),
+        ("books/sales.fpt", "companion", None, 1),  # member 1, the table
+        ("books/SALES.CDX", "companion", None, 1),
+        ("PARTIES.FPT", "quarantined", "UNSUPPORTED_FORMAT", None),
+    ]
+    (item,) = report["datasets"]
+    assert item["archive_member"] == "books/SALES.DBF"
+    batch = f"batch={f.upload.sync_run_id}"
+    prefix = f"tenants/{f.upload.tenant_id}/bronze/{f.upload.source_id}/t001_data/{batch}/"
+    (part,) = s3_client.list_objects_v2(Bucket=BUCKET, Prefix=prefix)["Contents"]
+    body = s3_client.get_object(Bucket=BUCKET, Key=part["Key"])["Body"].read()
+    assert pq.read_table(io.BytesIO(body)).column("NOTE").to_pylist() == ["Livré à Pune", "Paid in cash"]
 
 
 # ------------------------------------------------------------------------------------- concierge (P1-T8b)

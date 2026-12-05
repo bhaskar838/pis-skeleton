@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fetches Jackcess (Apache-2.0) and its two dependencies for Gen.java; nothing is built or published. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>local.dcs.corpus</groupId>
+  <artifactId>access-corpus</artifactId>
+  <version>1</version>
+  <dependencies>
+    <dependency>
+      <groupId>com.healthmarketscience.jackcess</groupId>
+      <artifactId>jackcess</artifactId>
+      <version>4.0.5</version>
+    </dependency>
+  </dependencies>
+</project>

@@ -23,7 +23,17 @@ from typing import Any
 import pytest
 from backports import zstd
 
-from parse_worker.archives import Budget, _Member, nothing_found, unwrapped_name
+from parse_worker.archives import (
+    COMPANION,
+    DBF,
+    PENDING,
+    WAITING,
+    Budget,
+    _Member,
+    nothing_found,
+    pair_companions,
+    unwrapped_name,
+)
 from parse_worker.contracts import (
     ARCHIVE,
     ARCHIVE_LIMIT_EXCEEDED,
@@ -583,3 +593,42 @@ def test_nothing_found_reports_the_members_shared_reason() -> None:
     assert nothing_found(shared) == (UNSAFE_ARCHIVE_ENTRY, "no file in the archive gave a table (2 files)")
     mixed = [_m("quarantined", UNSUPPORTED_FORMAT), _m("quarantined", CORRUPT_FILE)]
     assert nothing_found(mixed)[0] == NO_TABLES_FOUND
+
+
+def _member(
+    n: int, path: str, outcome: str, *, parent: int | None = None, local: Path | None = None
+) -> _Member:
+    reason = UNSUPPORTED_FORMAT if outcome == WAITING else None
+    parser = DBF if outcome == PENDING else None
+    return _Member(n, path, parent, 1, 10, outcome=outcome, reason=reason, parser=parser, local=local)
+
+
+def test_memo_and_index_files_pair_with_the_table_beside_them(tmp_path: Path) -> None:
+    files = {name: tmp_path / name for name in ("memo", "index", "orphan", "elsewhere", "second", "nested")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    table = _member(1, "books/SALES.DBF", PENDING)
+    other = _member(2, "STOCK.dbf", PENDING, parent=9)  # inside an inner archive
+    members = [
+        table,
+        other,
+        memo := _member(3, "books/sales.FPT", WAITING, local=files["memo"]),
+        index := _member(4, "books/Sales.cdx", WAITING, local=files["index"]),
+        orphan := _member(5, "books/PARTIES.FPT", WAITING, local=files["orphan"]),
+        elsewhere := _member(6, "SALES.FPT", WAITING, local=files["elsewhere"]),  # another folder
+        second := _member(7, "books/SALES.DBT", WAITING, local=files["second"]),  # the table has its memo
+        nested := _member(8, "STOCK.FPT", WAITING, local=files["nested"]),  # top level, not the inner archive
+    ]
+    pair_companions(members)
+    assert table.memo is memo and memo.local == files["memo"] and files["memo"].exists()
+    assert (memo.outcome, memo.reason, memo.companion_of) == (COMPANION, None, 1)
+    assert (index.outcome, index.companion_of, index.local) == (COMPANION, 1, None)
+    assert (second.outcome, second.companion_of, second.local) == (COMPANION, 1, None)
+    for m in (orphan, elsewhere, nested):
+        assert (m.outcome, m.reason) == ("quarantined", UNSUPPORTED_FORMAT)
+        assert m.companion_of is None and m.local is None
+    assert other.memo is None
+    assert not any(files[name].exists() for name in ("index", "orphan", "elsewhere", "second", "nested"))
+    assert memo.report()["companion_of"] == 1
+    # A companion is not a file that failed to give a table.
+    assert nothing_found([memo, index]) == (NO_TABLES_FOUND, "the archive holds no files")

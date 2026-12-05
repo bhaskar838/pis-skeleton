@@ -26,8 +26,9 @@ from parse_sandbox.testing import Handler, serving
 from parse_worker.contracts import ARCHIVE_LIMIT_EXCEEDED, ENCRYPTED_FILE, UNSAFE_ARCHIVE_ENTRY, SniffResult
 from parse_worker.formats.archive import Limits
 from parse_worker.formats.base import ROW_NUMBER, SOURCE_LOCATOR
-from parse_worker.sandbox_client import SandboxClient, SandboxError
+from parse_worker.sandbox_client import Memo, SandboxClient, SandboxError
 from parse_worker.sandbox_protocol import MAX_FRAME, read_frame, write_frame
+from parse_worker.testing import DbfField, make_dbf, make_fpt
 
 TEXT = SniffResult("text", "text/plain", ".txt")
 ZIP = SniffResult("zip", "application/zip", ".zip")
@@ -170,6 +171,65 @@ async def test_expand_request_checks(tmp_path: Path) -> None:
     bad: list[Any] = [{"entries": 5}, {"entries": -1, "bytes": 1}, {"entries": True, "bytes": 1}, [], None]
     for limits in bad:
         assert server._check({**req, "limits": limits}) == "malformed limits", limits
+
+
+# ------------------------------------------------------------------------------------- dBase memo files (P1-T6a)
+DBF = SniffResult("dbf", "application/x-dbf", "dbf")
+
+
+async def test_memo_request_checks(tmp_path: Path) -> None:
+    server = make_server(tmp_path, max_input_mb=1)
+    sniff = {"format": "text", "mime": "text/plain", "extension": None, "encoding": None, "flags": []}
+    req = {"op": "parse", "parser": "lines", "sniff": sniff, "size": 5}
+    spec = server._check({**req, "memo": {"kind": "fpt", "size": 7}})
+    assert isinstance(spec, dict) and (spec["memo"], spec["memo_size"]) == ("memo.fpt", 7)
+    bad_memos: list[Any] = [
+        {"kind": "../x", "size": 1},
+        {"kind": "fpt"},
+        {"kind": "fpt", "size": 1, "name": "x"},
+        "fpt",
+        [],
+    ]
+    for memo in bad_memos:
+        assert server._check({**req, "memo": memo}) == "malformed memo", memo
+    for size in (-1, True, 2 * MIB):
+        assert server._check({**req, "memo": {"kind": "dbt", "size": size}}) == "invalid memo size"
+
+
+async def test_a_table_and_its_memo_file_go_in_together(tmp_path: Path) -> None:
+    memo, (index,) = make_fpt([(1, "Call before dispatch; बिल भेजें".encode())])
+    table = make_dbf(
+        [DbfField("NAME", "C", 10), DbfField("NOTE", "M", 10)],
+        [[b"Asha", str(index).rjust(10).encode()]],
+        version=0xF5,
+        language_driver=0x00,  # no code page declared: the memo's text decides (UTF-8)
+    )
+    server = make_server(tmp_path, registry="")  # the build's own parsers
+    out = tmp_path / "out"
+    out.mkdir()
+    async with serving(server.handle) as client:
+        with_memo = Memo("fpt", len(memo), chunks(memo))
+        result = await client.parse("dbf", DBF, len(table), chunks(table, 64), out, with_memo)
+        (ds,) = result.datasets
+        rows = pq.read_table(out / ds.dataset).to_pylist()
+        assert (rows[0]["NAME"], rows[0]["NOTE"]) == ("Asha", "Call before dispatch; बिल भेजें")
+        # Without it, the memo is missing and the table says why.
+        alone = await parse(client, "dbf", table, tmp_path / "alone", DBF)
+    assert pq.read_table(tmp_path / "alone" / alone.datasets[0].dataset).to_pylist()[0]["NOTE"] is None
+    assert "memo file" in alone.datasets[0].warnings[0]
+    assert list((tmp_path / "scratch").iterdir()) == []
+
+
+async def test_a_memo_of_the_wrong_size_breaks_the_job_not_the_sandbox(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    async with serving(server.handle) as client:
+        with pytest.raises(SandboxError, match="smaller than declared"):
+            await client.parse("lines", TEXT, 2, chunks(b"a\n"), out, Memo("dbt", 10, chunks(b"short")))
+        with pytest.raises(ValueError, match="unknown memo kind"):
+            await client.parse("lines", TEXT, 2, chunks(b"a\n"), out, Memo("exe", 1, chunks(b"x")))
+        assert (await parse(client, "lines", b"still fine\n", tmp_path / "next")).ok
 
 
 async def test_a_file_of_the_wrong_size_breaks_the_job_not_the_sandbox(tmp_path: Path) -> None:
@@ -417,4 +477,6 @@ def test_an_oversized_member_listing_is_a_limit_not_a_broken_job(
     spec = {"op": "expand", "sniff": asdict(ZIP), "limits": {"entries": 100, "bytes": MIB}}
     (tmp_path / "job.json").write_text(json.dumps({**spec, "memory_mb": 512, "cpu_s": 30, "file_mb": 2}))
     monkeypatch.setattr(job, "LISTING_LIMIT", 10_000)  # 20 names of 900 bytes each
+    # In-process, the job's rlimits would bind the test run itself on Linux (they are tested in their own process).
+    monkeypatch.setattr(job, "apply_limits", lambda *_: False)
     assert job.run(tmp_path) == {"ok": False, "reason": ARCHIVE_LIMIT_EXCEEDED, "detail": "listing"}

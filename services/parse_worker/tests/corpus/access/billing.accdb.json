@@ -1,0 +1,1057 @@
+[
+  {
+    "name": "Customers",
+    "locator": {
+      "table": "Customers"
+    },
+    "columns": [
+      "ID",
+      "Name",
+      "Notes",
+      "Active",
+      "Balance",
+      "Rate",
+      "Ratio",
+      "Since",
+      "Photo",
+      "Code",
+      "Qty",
+      "Grade",
+      "Amount",
+      "Tag"
+    ],
+    "original_columns": [
+      "ID",
+      "Name",
+      "Notes",
+      "Active",
+      "Balance",
+      "Rate",
+      "Ratio",
+      "Since",
+      "Photo",
+      "Code",
+      "Qty",
+      "Grade",
+      "Amount",
+      "Tag"
+    ],
+    "source_types": [
+      "Long Integer",
+      "Text (100)",
+      "Memo/Hyperlink (255)",
+      "Boolean",
+      "Currency",
+      "Double",
+      "Single",
+      "DateTime",
+      "OLE (255)",
+      "Replication ID",
+      "Integer",
+      "Byte",
+      "Numeric (18, 4)",
+      "Binary"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "ID": "1",
+        "Name": "Asha Traders",
+        "Notes": "First line\nsecond line",
+        "Active": "true",
+        "Balance": "1234.5600",
+        "Rate": "0.1",
+        "Ratio": "1.5",
+        "Since": "2024-01-05T00:00:00",
+        "Photo": "base64:AAEC/w==",
+        "Code": "{6F9619FF-8B86-D011-B42D-00C04FC964FF}",
+        "Qty": "7",
+        "Grade": "3",
+        "Amount": "12.3400",
+        "Tag": "base64:3q2+7w==",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "ID": "2",
+        "Name": null,
+        "Notes": null,
+        "Active": "false",
+        "Balance": "-0.0100",
+        "Rate": "1e+20",
+        "Ratio": "-2.25",
+        "Since": "1899-12-30T13:45:10",
+        "Photo": null,
+        "Code": null,
+        "Qty": "-32768",
+        "Grade": "255",
+        "Amount": "-99999999999999.9999",
+        "Tag": null,
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "ID": "3",
+        "Name": null,
+        "Notes": null,
+        "Active": "false",
+        "Balance": null,
+        "Rate": null,
+        "Ratio": null,
+        "Since": null,
+        "Photo": null,
+        "Code": null,
+        "Qty": null,
+        "Grade": null,
+        "Amount": null,
+        "Tag": null,
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "ID": "4",
+        "Name": "Ravi \"RK\" Kumar, Pune",
+        "Notes": "tab\there, back\\slash\r\nCRLF",
+        "Active": "true",
+        "Balance": "922337203685477.5807",
+        "Rate": "-0.5",
+        "Ratio": "0",
+        "Since": "2031-12-31T23:59:59",
+        "Photo": "base64:",
+        "Code": "{00000000-0000-0000-0000-000000000001}",
+        "Qty": "32767",
+        "Grade": "0",
+        "Amount": "0.0001",
+        "Tag": null,
+        "__dcs_source_locator": "row=4"
+      },
+      {
+        "ID": "5",
+        "Name": "राम ट्रेडर्स",
+        "Notes": "बही खाता",
+        "Active": "true",
+        "Balance": "100000.0000",
+        "Rate": "2.5",
+        "Ratio": "3",
+        "Since": "2023-04-01T09:30:00",
+        "Photo": null,
+        "Code": null,
+        "Qty": "1",
+        "Grade": "1",
+        "Amount": null,
+        "Tag": null,
+        "__dcs_source_locator": "row=5"
+      }
+    ]
+  },
+  {
+    "name": "Invoice Lines",
+    "locator": {
+      "table": "Invoice Lines"
+    },
+    "columns": [
+      "Invoice",
+      "Line",
+      "Item",
+      "Amount"
+    ],
+    "original_columns": [
+      "Invoice",
+      "Line",
+      "Item",
+      "Amount"
+    ],
+    "source_types": [
+      "Text (12)",
+      "Long Integer",
+      "Text (40)",
+      "Currency"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Invoice": "INV-00001",
+        "Line": "1",
+        "Item": "Item 1",
+        "Amount": "0.3700",
+        "__dcs_source_locator": "row=1"
+      },
+      {
+        "Invoice": "INV-00001",
+        "Line": "2",
+        "Item": "Item 2",
+        "Amount": "0.7400",
+        "__dcs_source_locator": "row=2"
+      },
+      {
+        "Invoice": "INV-00001",
+        "Line": "3",
+        "Item": "Item 3",
+        "Amount": "1.1100",
+        "__dcs_source_locator": "row=3"
+      },
+      {
+        "Invoice": "INV-00002",
+        "Line": "4",
+        "Item": "Item 4",
+        "Amount": "1.4800",
+        "__dcs_source_locator": "row=4"
+      },
+      {
+        "Invoice": "INV-00002",
+        "Line": "5",
+        "Item": "Item 5",
+        "Amount": "1.8500",
+        "__dcs_source_locator": "row=5"
+      },
+      {
+        "Invoice": "INV-00002",
+        "Line": "6",
+        "Item": "Item 6",
+        "Amount": "2.2200",
+        "__dcs_source_locator": "row=6"
+      },
+      {
+        "Invoice": "INV-00003",
+        "Line": "7",
+        "Item": "Item 7",
+        "Amount": "2.5900",
+        "__dcs_source_locator": "row=7"
+      },
+      {
+        "Invoice": "INV-00003",
+        "Line": "8",
+        "Item": "Item 8",
+        "Amount": "2.9600",
+        "__dcs_source_locator": "row=8"
+      },
+      {
+        "Invoice": "INV-00003",
+        "Line": "9",
+        "Item": "Item 9",
+        "Amount": "3.3300",
+        "__dcs_source_locator": "row=9"
+      },
+      {
+        "Invoice": "INV-00004",
+        "Line": "10",
+        "Item": "Item 10",
+        "Amount": "3.7000",
+        "__dcs_source_locator": "row=10"
+      },
+      {
+        "Invoice": "INV-00004",
+        "Line": "11",
+        "Item": "Item 11",
+        "Amount": "4.0700",
+        "__dcs_source_locator": "row=11"
+      },
+      {
+        "Invoice": "INV-00004",
+        "Line": "12",
+        "Item": "Item 12",
+        "Amount": "4.4400",
+        "__dcs_source_locator": "row=12"
+      },
+      {
+        "Invoice": "INV-00005",
+        "Line": "13",
+        "Item": "Item 13",
+        "Amount": "4.8100",
+        "__dcs_source_locator": "row=13"
+      },
+      {
+        "Invoice": "INV-00005",
+        "Line": "14",
+        "Item": "Item 14",
+        "Amount": "5.1800",
+        "__dcs_source_locator": "row=14"
+      },
+      {
+        "Invoice": "INV-00005",
+        "Line": "15",
+        "Item": "Item 15",
+        "Amount": "5.5500",
+        "__dcs_source_locator": "row=15"
+      },
+      {
+        "Invoice": "INV-00006",
+        "Line": "16",
+        "Item": "Item 16",
+        "Amount": "5.9200",
+        "__dcs_source_locator": "row=16"
+      },
+      {
+        "Invoice": "INV-00006",
+        "Line": "17",
+        "Item": "Item 0",
+        "Amount": "6.2900",
+        "__dcs_source_locator": "row=17"
+      },
+      {
+        "Invoice": "INV-00006",
+        "Line": "18",
+        "Item": "Item 1",
+        "Amount": "6.6600",
+        "__dcs_source_locator": "row=18"
+      },
+      {
+        "Invoice": "INV-00007",
+        "Line": "19",
+        "Item": "Item 2",
+        "Amount": "7.0300",
+        "__dcs_source_locator": "row=19"
+      },
+      {
+        "Invoice": "INV-00007",
+        "Line": "20",
+        "Item": "Item 3",
+        "Amount": "7.4000",
+        "__dcs_source_locator": "row=20"
+      },
+      {
+        "Invoice": "INV-00007",
+        "Line": "21",
+        "Item": "Item 4",
+        "Amount": "7.7700",
+        "__dcs_source_locator": "row=21"
+      },
+      {
+        "Invoice": "INV-00008",
+        "Line": "22",
+        "Item": "Item 5",
+        "Amount": "8.1400",
+        "__dcs_source_locator": "row=22"
+      },
+      {
+        "Invoice": "INV-00008",
+        "Line": "23",
+        "Item": "Item 6",
+        "Amount": "8.5100",
+        "__dcs_source_locator": "row=23"
+      },
+      {
+        "Invoice": "INV-00008",
+        "Line": "24",
+        "Item": "Item 7",
+        "Amount": "8.8800",
+        "__dcs_source_locator": "row=24"
+      },
+      {
+        "Invoice": "INV-00009",
+        "Line": "25",
+        "Item": "Item 8",
+        "Amount": "9.2500",
+        "__dcs_source_locator": "row=25"
+      },
+      {
+        "Invoice": "INV-00009",
+        "Line": "26",
+        "Item": "Item 9",
+        "Amount": "9.6200",
+        "__dcs_source_locator": "row=26"
+      },
+      {
+        "Invoice": "INV-00009",
+        "Line": "27",
+        "Item": "Item 10",
+        "Amount": "9.9900",
+        "__dcs_source_locator": "row=27"
+      },
+      {
+        "Invoice": "INV-00010",
+        "Line": "28",
+        "Item": "Item 11",
+        "Amount": "10.3600",
+        "__dcs_source_locator": "row=28"
+      },
+      {
+        "Invoice": "INV-00010",
+        "Line": "29",
+        "Item": "Item 12",
+        "Amount": "10.7300",
+        "__dcs_source_locator": "row=29"
+      },
+      {
+        "Invoice": "INV-00010",
+        "Line": "30",
+        "Item": "Item 13",
+        "Amount": "11.1000",
+        "__dcs_source_locator": "row=30"
+      },
+      {
+        "Invoice": "INV-00011",
+        "Line": "31",
+        "Item": "Item 14",
+        "Amount": "11.4700",
+        "__dcs_source_locator": "row=31"
+      },
+      {
+        "Invoice": "INV-00011",
+        "Line": "32",
+        "Item": "Item 15",
+        "Amount": "11.8400",
+        "__dcs_source_locator": "row=32"
+      },
+      {
+        "Invoice": "INV-00011",
+        "Line": "33",
+        "Item": "Item 16",
+        "Amount": "12.2100",
+        "__dcs_source_locator": "row=33"
+      },
+      {
+        "Invoice": "INV-00012",
+        "Line": "34",
+        "Item": "Item 0",
+        "Amount": "12.5800",
+        "__dcs_source_locator": "row=34"
+      },
+      {
+        "Invoice": "INV-00012",
+        "Line": "35",
+        "Item": "Item 1",
+        "Amount": "12.9500",
+        "__dcs_source_locator": "row=35"
+      },
+      {
+        "Invoice": "INV-00012",
+        "Line": "36",
+        "Item": "Item 2",
+        "Amount": "13.3200",
+        "__dcs_source_locator": "row=36"
+      },
+      {
+        "Invoice": "INV-00013",
+        "Line": "37",
+        "Item": "Item 3",
+        "Amount": "13.6900",
+        "__dcs_source_locator": "row=37"
+      },
+      {
+        "Invoice": "INV-00013",
+        "Line": "38",
+        "Item": "Item 4",
+        "Amount": "14.0600",
+        "__dcs_source_locator": "row=38"
+      },
+      {
+        "Invoice": "INV-00013",
+        "Line": "39",
+        "Item": "Item 5",
+        "Amount": "14.4300",
+        "__dcs_source_locator": "row=39"
+      },
+      {
+        "Invoice": "INV-00014",
+        "Line": "40",
+        "Item": "Item 6",
+        "Amount": "14.8000",
+        "__dcs_source_locator": "row=40"
+      },
+      {
+        "Invoice": "INV-00014",
+        "Line": "41",
+        "Item": "Item 7",
+        "Amount": "15.1700",
+        "__dcs_source_locator": "row=41"
+      },
+      {
+        "Invoice": "INV-00014",
+        "Line": "42",
+        "Item": "Item 8",
+        "Amount": "15.5400",
+        "__dcs_source_locator": "row=42"
+      },
+      {
+        "Invoice": "INV-00015",
+        "Line": "43",
+        "Item": "Item 9",
+        "Amount": "15.9100",
+        "__dcs_source_locator": "row=43"
+      },
+      {
+        "Invoice": "INV-00015",
+        "Line": "44",
+        "Item": "Item 10",
+        "Amount": "16.2800",
+        "__dcs_source_locator": "row=44"
+      },
+      {
+        "Invoice": "INV-00015",
+        "Line": "45",
+        "Item": "Item 11",
+        "Amount": "16.6500",
+        "__dcs_source_locator": "row=45"
+      },
+      {
+        "Invoice": "INV-00016",
+        "Line": "46",
+        "Item": "Item 12",
+        "Amount": "17.0200",
+        "__dcs_source_locator": "row=46"
+      },
+      {
+        "Invoice": "INV-00016",
+        "Line": "47",
+        "Item": "Item 13",
+        "Amount": "17.3900",
+        "__dcs_source_locator": "row=47"
+      },
+      {
+        "Invoice": "INV-00016",
+        "Line": "48",
+        "Item": "Item 14",
+        "Amount": "17.7600",
+        "__dcs_source_locator": "row=48"
+      },
+      {
+        "Invoice": "INV-00017",
+        "Line": "49",
+        "Item": "Item 15",
+        "Amount": "18.1300",
+        "__dcs_source_locator": "row=49"
+      },
+      {
+        "Invoice": "INV-00017",
+        "Line": "50",
+        "Item": "Item 16",
+        "Amount": "18.5000",
+        "__dcs_source_locator": "row=50"
+      },
+      {
+        "Invoice": "INV-00017",
+        "Line": "51",
+        "Item": "Item 0",
+        "Amount": "18.8700",
+        "__dcs_source_locator": "row=51"
+      },
+      {
+        "Invoice": "INV-00018",
+        "Line": "52",
+        "Item": "Item 1",
+        "Amount": "19.2400",
+        "__dcs_source_locator": "row=52"
+      },
+      {
+        "Invoice": "INV-00018",
+        "Line": "53",
+        "Item": "Item 2",
+        "Amount": "19.6100",
+        "__dcs_source_locator": "row=53"
+      },
+      {
+        "Invoice": "INV-00018",
+        "Line": "54",
+        "Item": "Item 3",
+        "Amount": "19.9800",
+        "__dcs_source_locator": "row=54"
+      },
+      {
+        "Invoice": "INV-00019",
+        "Line": "55",
+        "Item": "Item 4",
+        "Amount": "20.3500",
+        "__dcs_source_locator": "row=55"
+      },
+      {
+        "Invoice": "INV-00019",
+        "Line": "56",
+        "Item": "Item 5",
+        "Amount": "20.7200",
+        "__dcs_source_locator": "row=56"
+      },
+      {
+        "Invoice": "INV-00019",
+        "Line": "57",
+        "Item": "Item 6",
+        "Amount": "21.0900",
+        "__dcs_source_locator": "row=57"
+      },
+      {
+        "Invoice": "INV-00020",
+        "Line": "58",
+        "Item": "Item 7",
+        "Amount": "21.4600",
+        "__dcs_source_locator": "row=58"
+      },
+      {
+        "Invoice": "INV-00020",
+        "Line": "59",
+        "Item": "Item 8",
+        "Amount": "21.8300",
+        "__dcs_source_locator": "row=59"
+      },
+      {
+        "Invoice": "INV-00020",
+        "Line": "60",
+        "Item": "Item 9",
+        "Amount": "22.2000",
+        "__dcs_source_locator": "row=60"
+      },
+      {
+        "Invoice": "INV-00021",
+        "Line": "61",
+        "Item": "Item 10",
+        "Amount": "22.5700",
+        "__dcs_source_locator": "row=61"
+      },
+      {
+        "Invoice": "INV-00021",
+        "Line": "62",
+        "Item": "Item 11",
+        "Amount": "22.9400",
+        "__dcs_source_locator": "row=62"
+      },
+      {
+        "Invoice": "INV-00021",
+        "Line": "63",
+        "Item": "Item 12",
+        "Amount": "23.3100",
+        "__dcs_source_locator": "row=63"
+      },
+      {
+        "Invoice": "INV-00022",
+        "Line": "64",
+        "Item": "Item 13",
+        "Amount": "23.6800",
+        "__dcs_source_locator": "row=64"
+      },
+      {
+        "Invoice": "INV-00022",
+        "Line": "65",
+        "Item": "Item 14",
+        "Amount": "24.0500",
+        "__dcs_source_locator": "row=65"
+      },
+      {
+        "Invoice": "INV-00022",
+        "Line": "66",
+        "Item": "Item 15",
+        "Amount": "24.4200",
+        "__dcs_source_locator": "row=66"
+      },
+      {
+        "Invoice": "INV-00023",
+        "Line": "67",
+        "Item": "Item 16",
+        "Amount": "24.7900",
+        "__dcs_source_locator": "row=67"
+      },
+      {
+        "Invoice": "INV-00023",
+        "Line": "68",
+        "Item": "Item 0",
+        "Amount": "25.1600",
+        "__dcs_source_locator": "row=68"
+      },
+      {
+        "Invoice": "INV-00023",
+        "Line": "69",
+        "Item": "Item 1",
+        "Amount": "25.5300",
+        "__dcs_source_locator": "row=69"
+      },
+      {
+        "Invoice": "INV-00024",
+        "Line": "70",
+        "Item": "Item 2",
+        "Amount": "25.9000",
+        "__dcs_source_locator": "row=70"
+      },
+      {
+        "Invoice": "INV-00024",
+        "Line": "71",
+        "Item": "Item 3",
+        "Amount": "26.2700",
+        "__dcs_source_locator": "row=71"
+      },
+      {
+        "Invoice": "INV-00024",
+        "Line": "72",
+        "Item": "Item 4",
+        "Amount": "26.6400",
+        "__dcs_source_locator": "row=72"
+      },
+      {
+        "Invoice": "INV-00025",
+        "Line": "73",
+        "Item": "Item 5",
+        "Amount": "27.0100",
+        "__dcs_source_locator": "row=73"
+      },
+      {
+        "Invoice": "INV-00025",
+        "Line": "74",
+        "Item": "Item 6",
+        "Amount": "27.3800",
+        "__dcs_source_locator": "row=74"
+      },
+      {
+        "Invoice": "INV-00025",
+        "Line": "75",
+        "Item": "Item 7",
+        "Amount": "27.7500",
+        "__dcs_source_locator": "row=75"
+      },
+      {
+        "Invoice": "INV-00026",
+        "Line": "76",
+        "Item": "Item 8",
+        "Amount": "28.1200",
+        "__dcs_source_locator": "row=76"
+      },
+      {
+        "Invoice": "INV-00026",
+        "Line": "77",
+        "Item": "Item 9",
+        "Amount": "28.4900",
+        "__dcs_source_locator": "row=77"
+      },
+      {
+        "Invoice": "INV-00026",
+        "Line": "78",
+        "Item": "Item 10",
+        "Amount": "28.8600",
+        "__dcs_source_locator": "row=78"
+      },
+      {
+        "Invoice": "INV-00027",
+        "Line": "79",
+        "Item": "Item 11",
+        "Amount": "29.2300",
+        "__dcs_source_locator": "row=79"
+      },
+      {
+        "Invoice": "INV-00027",
+        "Line": "80",
+        "Item": "Item 12",
+        "Amount": "29.6000",
+        "__dcs_source_locator": "row=80"
+      },
+      {
+        "Invoice": "INV-00027",
+        "Line": "81",
+        "Item": "Item 13",
+        "Amount": "29.9700",
+        "__dcs_source_locator": "row=81"
+      },
+      {
+        "Invoice": "INV-00028",
+        "Line": "82",
+        "Item": "Item 14",
+        "Amount": "30.3400",
+        "__dcs_source_locator": "row=82"
+      },
+      {
+        "Invoice": "INV-00028",
+        "Line": "83",
+        "Item": "Item 15",
+        "Amount": "30.7100",
+        "__dcs_source_locator": "row=83"
+      },
+      {
+        "Invoice": "INV-00028",
+        "Line": "84",
+        "Item": "Item 16",
+        "Amount": "31.0800",
+        "__dcs_source_locator": "row=84"
+      },
+      {
+        "Invoice": "INV-00029",
+        "Line": "85",
+        "Item": "Item 0",
+        "Amount": "31.4500",
+        "__dcs_source_locator": "row=85"
+      },
+      {
+        "Invoice": "INV-00029",
+        "Line": "86",
+        "Item": "Item 1",
+        "Amount": "31.8200",
+        "__dcs_source_locator": "row=86"
+      },
+      {
+        "Invoice": "INV-00029",
+        "Line": "87",
+        "Item": "Item 2",
+        "Amount": "32.1900",
+        "__dcs_source_locator": "row=87"
+      },
+      {
+        "Invoice": "INV-00030",
+        "Line": "88",
+        "Item": "Item 3",
+        "Amount": "32.5600",
+        "__dcs_source_locator": "row=88"
+      },
+      {
+        "Invoice": "INV-00030",
+        "Line": "89",
+        "Item": "Item 4",
+        "Amount": "32.9300",
+        "__dcs_source_locator": "row=89"
+      },
+      {
+        "Invoice": "INV-00030",
+        "Line": "90",
+        "Item": "Item 5",
+        "Amount": "33.3000",
+        "__dcs_source_locator": "row=90"
+      },
+      {
+        "Invoice": "INV-00031",
+        "Line": "91",
+        "Item": "Item 6",
+        "Amount": "33.6700",
+        "__dcs_source_locator": "row=91"
+      },
+      {
+        "Invoice": "INV-00031",
+        "Line": "92",
+        "Item": "Item 7",
+        "Amount": "34.0400",
+        "__dcs_source_locator": "row=92"
+      },
+      {
+        "Invoice": "INV-00031",
+        "Line": "93",
+        "Item": "Item 8",
+        "Amount": "34.4100",
+        "__dcs_source_locator": "row=93"
+      },
+      {
+        "Invoice": "INV-00032",
+        "Line": "94",
+        "Item": "Item 9",
+        "Amount": "34.7800",
+        "__dcs_source_locator": "row=94"
+      },
+      {
+        "Invoice": "INV-00032",
+        "Line": "95",
+        "Item": "Item 10",
+        "Amount": "35.1500",
+        "__dcs_source_locator": "row=95"
+      },
+      {
+        "Invoice": "INV-00032",
+        "Line": "96",
+        "Item": "Item 11",
+        "Amount": "35.5200",
+        "__dcs_source_locator": "row=96"
+      },
+      {
+        "Invoice": "INV-00033",
+        "Line": "97",
+        "Item": "Item 12",
+        "Amount": "35.8900",
+        "__dcs_source_locator": "row=97"
+      },
+      {
+        "Invoice": "INV-00033",
+        "Line": "98",
+        "Item": "Item 13",
+        "Amount": "36.2600",
+        "__dcs_source_locator": "row=98"
+      },
+      {
+        "Invoice": "INV-00033",
+        "Line": "99",
+        "Item": "Item 14",
+        "Amount": "36.6300",
+        "__dcs_source_locator": "row=99"
+      },
+      {
+        "Invoice": "INV-00034",
+        "Line": "100",
+        "Item": "Item 15",
+        "Amount": "37.0000",
+        "__dcs_source_locator": "row=100"
+      },
+      {
+        "Invoice": "INV-00034",
+        "Line": "101",
+        "Item": "Item 16",
+        "Amount": "37.3700",
+        "__dcs_source_locator": "row=101"
+      },
+      {
+        "Invoice": "INV-00034",
+        "Line": "102",
+        "Item": "Item 0",
+        "Amount": "37.7400",
+        "__dcs_source_locator": "row=102"
+      },
+      {
+        "Invoice": "INV-00035",
+        "Line": "103",
+        "Item": "Item 1",
+        "Amount": "38.1100",
+        "__dcs_source_locator": "row=103"
+      },
+      {
+        "Invoice": "INV-00035",
+        "Line": "104",
+        "Item": "Item 2",
+        "Amount": "38.4800",
+        "__dcs_source_locator": "row=104"
+      },
+      {
+        "Invoice": "INV-00035",
+        "Line": "105",
+        "Item": "Item 3",
+        "Amount": "38.8500",
+        "__dcs_source_locator": "row=105"
+      },
+      {
+        "Invoice": "INV-00036",
+        "Line": "106",
+        "Item": "Item 4",
+        "Amount": "39.2200",
+        "__dcs_source_locator": "row=106"
+      },
+      {
+        "Invoice": "INV-00036",
+        "Line": "107",
+        "Item": "Item 5",
+        "Amount": "39.5900",
+        "__dcs_source_locator": "row=107"
+      },
+      {
+        "Invoice": "INV-00036",
+        "Line": "108",
+        "Item": "Item 6",
+        "Amount": "39.9600",
+        "__dcs_source_locator": "row=108"
+      },
+      {
+        "Invoice": "INV-00037",
+        "Line": "109",
+        "Item": "Item 7",
+        "Amount": "40.3300",
+        "__dcs_source_locator": "row=109"
+      },
+      {
+        "Invoice": "INV-00037",
+        "Line": "110",
+        "Item": "Item 8",
+        "Amount": "40.7000",
+        "__dcs_source_locator": "row=110"
+      },
+      {
+        "Invoice": "INV-00037",
+        "Line": "111",
+        "Item": "Item 9",
+        "Amount": "41.0700",
+        "__dcs_source_locator": "row=111"
+      },
+      {
+        "Invoice": "INV-00038",
+        "Line": "112",
+        "Item": "Item 10",
+        "Amount": "41.4400",
+        "__dcs_source_locator": "row=112"
+      },
+      {
+        "Invoice": "INV-00038",
+        "Line": "113",
+        "Item": "Item 11",
+        "Amount": "41.8100",
+        "__dcs_source_locator": "row=113"
+      },
+      {
+        "Invoice": "INV-00038",
+        "Line": "114",
+        "Item": "Item 12",
+        "Amount": "42.1800",
+        "__dcs_source_locator": "row=114"
+      },
+      {
+        "Invoice": "INV-00039",
+        "Line": "115",
+        "Item": "Item 13",
+        "Amount": "42.5500",
+        "__dcs_source_locator": "row=115"
+      },
+      {
+        "Invoice": "INV-00039",
+        "Line": "116",
+        "Item": "Item 14",
+        "Amount": "42.9200",
+        "__dcs_source_locator": "row=116"
+      },
+      {
+        "Invoice": "INV-00039",
+        "Line": "117",
+        "Item": "Item 15",
+        "Amount": "43.2900",
+        "__dcs_source_locator": "row=117"
+      },
+      {
+        "Invoice": "INV-00040",
+        "Line": "118",
+        "Item": "Item 16",
+        "Amount": "43.6600",
+        "__dcs_source_locator": "row=118"
+      },
+      {
+        "Invoice": "INV-00040",
+        "Line": "119",
+        "Item": "Item 0",
+        "Amount": "44.0300",
+        "__dcs_source_locator": "row=119"
+      },
+      {
+        "Invoice": "INV-00040",
+        "Line": "120",
+        "Item": "Item 1",
+        "Amount": "44.4000",
+        "__dcs_source_locator": "row=120"
+      }
+    ]
+  },
+  {
+    "name": "Empty",
+    "locator": {
+      "table": "Empty"
+    },
+    "columns": [
+      "A",
+      "B"
+    ],
+    "original_columns": [
+      "A",
+      "B"
+    ],
+    "source_types": [
+      "Text (255)",
+      "Long Integer"
+    ],
+    "warnings": [],
+    "rows": []
+  },
+  {
+    "name": "पार्टी खाता",
+    "locator": {
+      "table": "पार्टी खाता"
+    },
+    "columns": [
+      "नाम",
+      "शेष"
+    ],
+    "original_columns": [
+      "नाम",
+      "शेष"
+    ],
+    "source_types": [
+      "Text (255)",
+      "Currency"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "नाम": "सीता",
+        "शेष": "5.0000",
+        "__dcs_source_locator": "row=1"
+      }
+    ]
+  }
+]

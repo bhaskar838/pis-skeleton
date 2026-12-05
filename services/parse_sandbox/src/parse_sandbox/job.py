@@ -1,6 +1,7 @@
 """One sandbox job in its own process: ``python -m parse_sandbox.job <job dir>`` (P1-T3b, ADR-0013).
 
-The server writes ``<job dir>/input`` (the file) and ``job.json`` (the operation: ``parse`` with a parser, or
+The server writes ``<job dir>/input`` (the file; a dBase table's memo file beside it as ``memo.fpt``/``memo.dbt``)
+and ``job.json`` (the operation: ``parse`` with a parser, or
 ``expand`` an archive one level (ADR-0024); the sniff result and the limits), starts this process and waits for it.
 Before touching the file the process caps its address space, CPU time, file size, open files and core dumps (Linux),
 so a parser that runs away on a hostile file dies alone and the next job starts clean. The outcome goes to
@@ -20,9 +21,10 @@ from typing import Any
 from parse_worker.contracts import ARCHIVE_LIMIT_EXCEEDED, SniffResult
 from parse_worker.formats import ParseError, ParseSource, Registry, default_registry, parse_to_bronze
 from parse_worker.formats.archive import LISTING, Limits, OutputError, expand
-from parse_worker.sandbox_protocol import MAX_FRAME, PARSE_FAILED, failure
+from parse_worker.sandbox_protocol import MAX_FRAME, MEMO_KINDS, PARSE_FAILED, failure
 
 MIB = 1024 * 1024
+MEMO_FILES = frozenset(f"memo.{kind}" for kind in MEMO_KINDS)
 LISTING_LIMIT = MAX_FRAME // 2  # an expansion's description travels in one frame; JSON escaping may grow it
 
 
@@ -71,7 +73,9 @@ def run(job_dir: Path) -> dict[str, Any]:
         parser = load_registry(job.get("registry")).get(job["parser"])
         out = job_dir / "out"
         out.mkdir()
-        datasets = parse_to_bronze(parser, ParseSource(job_dir / "input", sniff), out)
+        memo = job.get("memo")  # written by the server: memo.fpt or memo.dbt, never a client's name
+        memo_path = job_dir / memo if memo in MEMO_FILES else None
+        datasets = parse_to_bronze(parser, ParseSource(job_dir / "input", sniff, memo_path), out)
     except ParseError as exc:
         return failure(exc.reason, exc.detail[:500])
     except MemoryError:
