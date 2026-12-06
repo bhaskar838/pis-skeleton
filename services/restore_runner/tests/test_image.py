@@ -184,6 +184,10 @@ def corpus(image: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("nothing.sql", "SELECT 1;\n"),
     ]:
         (folder / name).write_bytes(text.encode("utf-8"))
+    # pytest makes temp folders private (0700) and the worker reads this one as uid 10001: on a Linux host (CI, the
+    # build server) it could not even open it. Docker Desktop's file sharing hides the difference.
+    for path in [folder, *folder.rglob("*")]:
+        path.chmod(0o755 if path.is_dir() else 0o644)
     return folder
 
 
