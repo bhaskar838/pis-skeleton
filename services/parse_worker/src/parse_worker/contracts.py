@@ -18,6 +18,8 @@ SCAN_LIMIT_ERROR = "ScanLimitError"
 SANDBOX_NOT_ISOLATED = "SandboxNotIsolated"
 # Documents are parsed by workers of their own, beside the parse-docs sandbox (plan D3, ADR-0028).
 PARSE_DOCS_TASK_QUEUE = "parse-docs"
+# SQL dumps are restored by workers of their own, beside the restore sandbox (P1-T5a, ADR-0034).
+RESTORE_TASK_QUEUE = "restore"
 
 LandingOutcome = Literal["landed", "duplicate", "failed"]
 FinalOutcome = Literal["ingested", "quarantined", "failed", "duplicate", "skipped"]
@@ -125,8 +127,10 @@ class ArchiveOutcome:
     ``ok=False`` quarantines the whole upload with ``reason``: malware in any member, a crossed bomb limit, an
     archive that cannot be read, or no member that gave a dataset. ``quarantined`` counts members per reason.
 
-    ``handed > 0`` with a ``handover_key`` means members wait for another queue's workers (documents and images,
-    ADR-0031): the counts so far, and no report yet. ``ingest.archive_documents`` returns the final counts.
+    ``handed > 0`` with a ``handover_key`` means members wait for other queues' workers (documents and images,
+    ADR-0031; SQL dumps, ADR-0034): the counts so far, and no report yet. ``ingest.archive_documents`` runs on each
+    queue in ``queues`` in turn; the last returns the final counts. Runs recorded before ``queues`` have none and
+    handed members on ``parse-docs`` only.
     """
 
     ok: bool
@@ -147,17 +151,21 @@ class ArchiveOutcome:
     datasets: int = 0
     rows: int = 0
     parts: int = 0
-    handed: int = 0  # members handed to the parse-docs workers
+    handed: int = 0  # members handed to other queues' workers
     report_key: str | None = None
     handover_key: str | None = None  # the archive's state while members wait on another queue
+    queues: list[str] = field(default_factory=list)  # the queues they wait on, in the archive's order
 
 
 @dataclass(frozen=True)
 class ArchiveDocumentsInput:
-    """``ingest.archive_documents`` (ADR-0031): the archive's state key holds IDs only, like the landing key."""
+    """``ingest.archive_documents`` (ADR-0031): the archive's state key holds IDs only, like the landing key.
+    ``queue`` names whose handed members this run parses (ADR-0034); ``None`` (runs recorded before it) is
+    ``parse-docs``."""
 
     landed: LandedFile
     handover_key: str
+    queue: str | None = None
 
 
 @dataclass(frozen=True)

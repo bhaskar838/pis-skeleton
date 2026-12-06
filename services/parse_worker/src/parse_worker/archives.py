@@ -15,11 +15,12 @@
    ``companion`` members, not unsupported files. A COBOL copybook (``CUSTOMERS.CPY``, P1-T7d, ADR-0033) is the
    companion of every data file of its name in its folder (``CUSTOMERS.DAT``): each is read with it by the
    ``copybook`` parser, instead of as delimited text or not at all.
-4. **Hand over.** A member routed to another queue's workers (documents and images: ``parse-docs``) never reaches the
-   main sandbox: it is ``handed`` over (ADR-0031). Once the rest is parsed, it is written to the tenant's transient
-   ``handover/`` area with the archive's state (``handover``), and the activity returns the counts so far with
-   ``handed`` and the state's key; ``ingest.archive_documents`` finishes the batch on the parse-docs worker
-   (``archive_docs``) and writes the report. An archive with nothing to hand over is finished here.
+4. **Hand over.** A member routed to another queue's workers (documents and images: ``parse-docs``; SQL dumps:
+   ``restore``) never reaches the main sandbox: it is ``handed`` over (ADR-0031, ADR-0034). Once the rest is parsed,
+   it is written to the tenant's transient ``handover/`` area with the archive's state (``handover``), and the
+   activity returns the counts so far with ``handed``, the state's key and the ``queues`` the members wait on;
+   ``ingest.archive_documents`` runs on each of those queues' workers in turn (``archive_docs``), and the last
+   finishes the batch and writes the report. An archive with nothing to hand over is finished here.
 5. **E-mail files** (ADR-0032) are containers too: their attachments are the members. An ``.eml``, ``.msg`` or
    ``.mbox`` also has a messages table of its own (parser ``email``): the received file's comes first in the batch
    (no ``archive_member``; the report's ``root`` section says what it gave), a member's is parsed with the other
@@ -68,6 +69,7 @@ from parse_worker.contracts import (
     CORRUPT_FILE,
     MALWARE_DETECTED,
     NO_TABLES_FOUND,
+    PARSE_DOCS_TASK_QUEUE,
     UNSUPPORTED_FORMAT,
     ArchiveOutcome,
     ParseInput,
@@ -186,6 +188,7 @@ class _Member:
     memo: _Member | None = (
         None  # the member read with this one: a dBase table's memo file, a data file's copybook
     )
+    queue: str | None = None  # the queue whose workers parse a handed member
 
     def report(self) -> dict[str, Any]:
         return {
@@ -351,6 +354,7 @@ def archive_outcome(
     report_key: str | None = None,
     handed: int = 0,
     handover_key: str | None = None,
+    queues: list[str] | None = None,
 ) -> ArchiveOutcome:
     """The counts the workflow keeps, from the parse report's ``archive`` section (``_Tree.summary``)."""
     members: list[dict[str, Any]] = summary["members"]
@@ -384,6 +388,7 @@ def archive_outcome(
         handed=handed,
         report_key=report_key,
         handover_key=handover_key,
+        queues=list(queues or []),
     )
 
 
@@ -446,13 +451,16 @@ class ArchiveActivities:
                 stored = await self._parse_root(inp, tree, extra)
                 stored = await self._parse_members(up, tree, extra, stored)
                 handed = await self._hand_over(up, tree, extra)
-                if handed:  # the parse-docs workers finish the batch (ADR-0031)
+                if handed:  # the other queues' workers finish the batch (ADR-0031, ADR-0034)
                     key = state_key(up.tenant_id, up.upload_id)
                     limits = sorted(tree.scan_limits)
                     state = state_bytes(up, stored, tree.summary(), limits, handed)
                     args = transient_args(extra)
                     await asyncio.to_thread(put_once, self.s3, self.settings.s3_bucket, key, state, args)
-                    return self._outcome(tree, True, stored=stored, handed=len(handed), handover_key=key)
+                    queues = list(dict.fromkeys(h.queue for h in handed))
+                    return self._outcome(
+                        tree, True, stored=stored, handed=len(handed), handover_key=key, queues=queues
+                    )
                 if not stored:
                     reason, detail = nothing_found([m.report() for m in tree.members])
                     return self._outcome(tree, False, reason, detail)
@@ -542,9 +550,11 @@ class ArchiveActivities:
             else:
                 await asyncio.to_thread(local.unlink)
         elif route.parser is not None and route.queue is not None:
-            # Parsed by another queue's workers (documents and images: parse-docs): handed over once the whole tree
-            # is expanded and clean and the rest is parsed (ADR-0031). The main sandbox never receives it.
+            # Parsed by another queue's workers (documents and images: parse-docs; SQL dumps: restore): handed over
+            # once the whole tree is expanded and clean and the rest is parsed (ADR-0031, ADR-0034). The main
+            # sandbox never receives it.
             member.outcome, member.parser, member.sniff, member.local = HANDED, route.parser, sniffed, local
+            member.queue = route.queue
         elif route.parser is not None:
             member.outcome, member.parser, member.sniff, member.local = PENDING, route.parser, sniffed, local
         elif route.reason == UNSUPPORTED_FORMAT and (
@@ -691,7 +701,8 @@ class ArchiveActivities:
             await asyncio.to_thread(put_member, self.s3, self.settings.s3_bucket, local, key, sha256, extra)
             local.unlink(missing_ok=True)
             member.local = None
-            handed.append(Handed(member.n, key, parser, member.size, sha256, sniffed))
+            queue = member.queue or PARSE_DOCS_TASK_QUEUE
+            handed.append(Handed(member.n, key, parser, member.size, sha256, sniffed, queue))
         return handed
 
     # --------------------------------------------------------------------------------------- helpers
@@ -730,6 +741,7 @@ class ArchiveActivities:
         report_key: str | None = None,
         handed: int = 0,
         handover_key: str | None = None,
+        queues: list[str] | None = None,
     ) -> ArchiveOutcome:
         return archive_outcome(
             tree.summary(),
@@ -742,4 +754,5 @@ class ArchiveActivities:
             report_key=report_key,
             handed=handed,
             handover_key=handover_key,
+            queues=queues,
         )

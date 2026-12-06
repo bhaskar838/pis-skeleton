@@ -57,6 +57,7 @@ describe("upload labels", () => {
     expect(stepLabel("scan")).toBe("Checking for viruses");
     expect(stepLabel("archive")).toBe("Unpacking the archive");
     expect(stepLabel("documents")).toBe("Reading documents and images");
+    expect(stepLabel("restore")).toBe("Restoring database dumps");
     expect(stepLabel("later-step")).toBe("later-step");
     expect(stepLabel(null)).toBeUndefined();
   });
@@ -99,6 +100,7 @@ describe("formatting", () => {
     expect(parserLabel("email/1")).toBe("E-mail");
     expect(parserLabel("contacts/1")).toBe("Contacts / calendar");
     expect(parserLabel("copybook/1")).toBe("Fixed-width (copybook)");
+    expect(parserLabel("restore/1")).toBe("Database dump");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -134,6 +136,9 @@ describe("formatting", () => {
     expect(tableLocation({ sheet: "Jan", range: "A3:K412" })).toBe("Sheet Jan, cells A3:K412");
     expect(tableLocation({ first_line: 2, nested: { a: 1 }, none: null })).toBe("first line 2");
     expect(tableLocation({ table: "customers" })).toBe("table customers");
+    expect(tableLocation({ database: "erp", schema: "sales", table: "orders" })).toBe(
+      "database erp, schema sales, table orders",
+    ); // a restored dump's table (ADR-0034)
     expect(tableLocation({ path: "$.data[*].lines[*]", parent: "data" })).toBe("path $.data[*].lines[*], child table of data");
     expect(tableLocation({ file: "bundle.zip", archive_member: "data/sales.csv", first_line: 1 })).toBe(
       "data/sales.csv in bundle.zip, first line 1",

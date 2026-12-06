@@ -384,6 +384,64 @@ services:
       timeout: 5s
       retries: 10
 
+  # SQL dumps (P1-T5a, ADR-0034): parse jobs for .sql scripts and pg_dump archives wait on Temporal queue "restore"
+  # for this worker, which hands them to the restore sandbox beside it. One job at a time, as that sandbox runs them;
+  # a restore may take hours, hence the longer client timeout (under the workflow's four-hour parse step).
+  restore-worker:
+    <<: *python-service
+    command: ["python", "-m", "parse_worker.restore_worker"]
+    volumes:
+      - restore-sock:/run/dcs-parse
+      - restore-work:/var/lib/dcs/work
+    group_add: ["10001"]
+    environment:
+      <<: *parse-worker-env
+      DCS_SERVICE_NAME: restore-worker
+      DCS_INGEST_MAX_CONCURRENT_ACTIVITIES: "1"
+      DCS_PARSE_TIMEOUT_S: "14100"
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+      temporal: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      restore-sandbox: {condition: service_started}
+
+  # The restore sandbox: the parse-sandbox server with PostgreSQL 18 and MariaDB 11.8, under the same isolation as
+  # parse-sandbox. Each dump is restored into a throw-away server inside its job; after one job the process exits
+  # and the container restarts (DCS_SANDBOX_ONE_JOB), so nothing a dump started survives it. The scratch volume is
+  # emptied at every start.
+  restore-sandbox:
+    image: dcs-pis/restore:local
+    build:
+      context: .
+      dockerfile: infra/docker/restore.Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    pids_limit: 512
+    cpus: 2
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - restore-sock:/run/dcs-parse
+      - restore-scratch:/scratch
+    environment:
+      DCS_LOG_LEVEL: INFO
+      DCS_SANDBOX_MAX_JOBS: "1"
+      DCS_SANDBOX_ONE_JOB: "true"
+      DCS_SANDBOX_JOB_MEMORY_MB: "4096"      # address space of each server process; mem_limit caps RAM
+      DCS_SANDBOX_JOB_OPEN_FILES: "4096"     # a database server opens a file per table and index
+      DCS_SANDBOX_MAX_OUTPUT_FILE_MB: "65536"  # a restored table's data file
+      DCS_SANDBOX_JOB_TIMEOUT_S: "13800"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-parse/sandbox.sock').st_mode) else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   data-api:
     <<: *python-service
     command: ["uvicorn", "data_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -469,3 +527,6 @@ volumes:
   parse-docs-sock:     # the parse-docs sandbox's Unix socket, shared with parse-docs-worker only (ADR-0028)
   parse-docs-scratch:  # documents and their Bronze output while a job runs
   docs-work:           # parse-docs-worker's working disk: Bronze parts before upload
+  restore-sock:     # the restore sandbox's Unix socket, shared with restore-worker only (ADR-0034)
+  restore-scratch:  # dumps, the throw-away servers' data and Bronze output while a job runs; emptied at every start
+  restore-work:     # restore-worker's working disk: Bronze parts before upload

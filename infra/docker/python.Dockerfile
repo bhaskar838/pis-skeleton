@@ -1,5 +1,6 @@
 # One image for every Python service (control-api, control-worker, data-api, realtime-gw, migrations, parse-worker,
-# parse-docs-worker, parse-sandbox). The parse-docs sandbox has its own image (parse-docs.Dockerfile, ADR-0028).
+# parse-docs-worker, restore-worker, parse-sandbox). The parse-docs and restore sandboxes have their own images
+# (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034).
 # The compose `command` selects the process. Non-root, no dev dependencies.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
@@ -18,6 +19,7 @@ COPY services/realtime_gw/pyproject.toml services/realtime_gw/pyproject.toml
 COPY services/parse_worker/pyproject.toml services/parse_worker/pyproject.toml
 COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
+COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -27,6 +29,8 @@ COPY services/parse_worker services/parse_worker
 COPY services/parse_sandbox services/parse_sandbox
 # Without its `docling` extra: the routing half and pdfplumber only. Docling lives in parse-docs.Dockerfile.
 COPY services/parse_docs services/parse_docs
+# Pure Python: PostgreSQL and MariaDB are only in restore.Dockerfile (ADR-0034).
+COPY services/restore_runner services/restore_runner
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime

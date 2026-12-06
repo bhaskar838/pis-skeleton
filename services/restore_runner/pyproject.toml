@@ -1,0 +1,18 @@
+[project]
+name = "dcs-restore-runner"
+version = "0.0.1"
+description = "DCS-PIS restore sandbox: SQL dumps restored into throw-away PostgreSQL / MariaDB servers (Phase 1, ADR-0034)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "dcs-parse-worker",  # the parser framework, the Bronze writer, the SQLite parser and the restore route
+  "dcs-parse-sandbox",  # the restore image runs the same sandbox server with this package's registry
+  # No Python database drivers: the servers' own clients (psql, pg_restore, mariadb) run as separate processes.
+  # PostgreSQL (PostgreSQL License) and MariaDB (GPL-2.0) come from the restore image's apt packages.
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/restore_runner"]

@@ -21,6 +21,7 @@ members = [
     "dcs-parse-worker",
     "dcs-pis-workspace",
     "dcs-realtime-gw",
+    "dcs-restore-runner",
     "dcs-vault",
 ]
 
@@ -773,6 +774,7 @@ dependencies = [
     { name = "dcs-parse-sandbox" },
     { name = "dcs-parse-worker" },
     { name = "dcs-realtime-gw" },
+    { name = "dcs-restore-runner" },
     { name = "dcs-vault" },
 ]
 
@@ -809,6 +811,7 @@ requires-dist = [
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
+    { name = "dcs-restore-runner", editable = "services/restore_runner" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
 ]
 
@@ -852,6 +855,21 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "redis", specifier = ">=5.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
+]
+
+[[package]]
+name = "dcs-restore-runner"
+version = "0.0.1"
+source = { editable = "services/restore_runner" }
+dependencies = [
+    { name = "dcs-parse-sandbox" },
+    { name = "dcs-parse-worker" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
+    { name = "dcs-parse-worker", editable = "services/parse_worker" },
 ]
 
 [[package]]

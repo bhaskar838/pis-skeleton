@@ -1575,6 +1575,7 @@ async def test_documents_and_images_in_an_archive_are_parsed_on_the_parse_docs_q
         parts=1,
         handed=3,
         handover_key=state,
+        queues=["parse-docs"],
     )
     assert [k.split("/")[0] for k, _ in bronze_versions(s3_client, f)] == ["t001_data"]  # no report yet
     assert handover_objects(s3_client, f) == [
@@ -1680,6 +1681,88 @@ async def test_documents_and_images_in_an_archive_are_parsed_on_the_parse_docs_q
     await pipe.finish(FinishInput(up, "ingested", None, {"archive": asdict(out)}))
     assert handover_objects(s3_client, f) == []  # every version, whatever the outcome
     assert await cases_of(control, up.org_id) == []  # nothing left for the concierge
+
+
+@pytest.fixture
+def restore_sandbox(tmp_path: Path) -> SandboxServer:
+    """The restore sandbox's own registry (ADR-0034): a SQLite dump needs no database server, so it runs here."""
+    scratch = tmp_path / "restore-scratch"
+    scratch.mkdir()
+    return SandboxServer(
+        SandboxSettings(scratch=str(scratch), registry="restore_runner.registry:registry", job_timeout_s=60)
+    )
+
+
+SQLITE_DUMP = (
+    b"PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT);\n"
+    b"INSERT INTO items VALUES(1,'Tea');\nINSERT INTO items VALUES(2,'Rice');\nCOMMIT;\n"
+)
+TSQL = b"SET ANSI_NULLS ON\nGO\nCREATE TABLE [dbo].[Items]([Id] [int] NOT NULL)\nGO\n"
+
+
+async def test_documents_and_dumps_in_one_archive_are_handed_to_their_queues_in_turn(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    events: MemoryPublisher,
+    real_sandbox: SandboxServer,
+    docs_sandbox: SandboxServer,
+    restore_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """ADR-0034 with ADR-0031: the PDF waits on parse-docs, the dumps on restore. The parse-docs run stores the PDF's
+    dataset and writes the state back for the restore run, which restores the dumps and finishes the batch."""
+    entries = [
+        ("sales.csv", csv_of(b"id,name", b"1,Asha")),
+        ("scans/invoice.pdf", PDF),
+        ("db/shop.sql", SQLITE_DUMP),
+        ("db/server.sql", TSQL),
+    ]
+    f = await landed(control, s3_client, acts, org, zip_of(entries), filename="backup.zip")
+    up = f.upload
+    async with serving(real_sandbox.handle) as client:
+        first = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, SniffResult("zip", "application/zip", ".zip"))
+        )
+    state = state_key(up.tenant_id, up.upload_id)
+    assert (first.handed, first.handover_key, first.queues) == (3, state, ["parse-docs", "restore"])
+    assert real_sandbox.jobs_started == 2  # the expansion and the CSV: never a document or a dump
+
+    async with serving(docs_sandbox.handle) as client:
+        docs = docs_worker(control, s3_client, client, events)
+        between = await docs.archive_documents(ArchiveDocumentsInput(f, state, "parse-docs"))
+        stored = bronze_versions(s3_client, f)
+        again = await docs.archive_documents(ArchiveDocumentsInput(f, state, "parse-docs"))  # a retry
+    assert docs_sandbox.jobs_started == 1  # the PDF; the retry found it done in the state
+    assert again == between and bronze_versions(s3_client, f) == stored
+    assert (between.ok, between.parsed, between.datasets, between.handed) == (True, 2, 2, 3)
+    assert (between.handover_key, between.queues, between.report_key) == (state, ["restore"], None)
+    assert [k.split("/")[0] for k, _ in stored] == ["t001_data", "t002_text"]  # no report yet
+
+    async with serving(restore_sandbox.handle) as client:
+        out = await docs_worker(control, s3_client, client, events).archive_documents(
+            ArchiveDocumentsInput(f, state, "restore")
+        )
+    rkey = report_key(up.tenant_id, up.source_id, up.sync_run_id)
+    assert (out.ok, out.parsed, out.datasets, out.handed, out.report_key) == (True, 3, 4, 3, rkey)
+    assert (out.quarantined, out.unsupported, out.queues) == ({"UNSUPPORTED_FORMAT": 1}, {"sql": 1}, [])
+    assert ("restore", "ingesting", None) in statuses(events, up.upload_id)
+    names = [k.split("/")[0] for k, _ in bronze_versions(s3_client, f)]
+    assert names == ["_reports", "t001_data", "t002_text", "t003_items", "t004_sqlite_schema"]
+    report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=rkey)["Body"].read())
+    members = [
+        (m["path"], m["outcome"], m["reason"], m["parser"], m["datasets"])
+        for m in report["archive"]["members"]
+    ]
+    assert members == [
+        ("sales.csv", "parsed", None, "delimited", 1),
+        ("scans/invoice.pdf", "parsed", None, "documents", 1),
+        ("db/shop.sql", "parsed", None, "restore", 2),
+        ("db/server.sql", "quarantined", "UNSUPPORTED_FORMAT", "restore", 0),
+    ]
+    items = next(d for d in report["datasets"] if d["description"]["name"] == "items")
+    assert items["archive_member"] == "db/shop.sql" and items["description"]["row_count"] == 2
 
 
 async def test_an_emails_pdf_attachment_is_parsed_on_the_parse_docs_queue_after_its_messages(

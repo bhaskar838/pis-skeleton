@@ -1,5 +1,5 @@
-"""The handover of archive members to another queue (P1-T7f, ADR-0031): keys, put arguments, the archive's state and
-the counts made from its member list."""
+"""The handover of archive members to other queues (P1-T7f, ADR-0031; P1-T5a, ADR-0034): keys, put arguments, the
+archive's state and the counts made from its member list."""
 
 from __future__ import annotations
 
@@ -76,8 +76,9 @@ SUMMARY = {
 }
 
 
-def handed(n: int, sniff: SniffResult = PDF) -> Handed:
-    return Handed(n, member_key(UP.tenant_id, UP.upload_id, n), "documents", 10, "a" * 64, sniff)
+def handed(n: int, sniff: SniffResult = PDF, queue: str = "parse-docs") -> Handed:
+    parser = "documents" if queue == "parse-docs" else queue
+    return Handed(n, member_key(UP.tenant_id, UP.upload_id, n), parser, 10, "a" * 64, sniff, queue)
 
 
 class FakeS3:
@@ -126,6 +127,24 @@ def test_the_state_reads_back_as_it_was_written() -> None:
     assert state.members is state.summary["members"]
 
 
+def test_a_state_from_before_queues_hands_its_members_to_parse_docs() -> None:
+    doc = json.loads(state_bytes(UP, [], SUMMARY, [], [handed(2), handed(3)]))
+    for item in doc["archive"]["handover"]:
+        del item["queue"]
+    state = read(json.dumps(doc).encode())
+    assert [h.queue for h in state.handed] == ["parse-docs", "parse-docs"] and state.queues == ["parse-docs"]
+
+
+def test_a_state_written_back_after_an_earlier_queue_lists_what_is_done_and_what_waits() -> None:
+    sql = SniffResult("sql", "application/sql", ".sql")
+    after = json.loads(json.dumps(SUMMARY))
+    after["members"][1].update(outcome="parsed", datasets=1)  # parse-docs finished it
+    state = read(state_bytes(UP, [], after, [], [handed(2), handed(3, sql, "restore")]))
+    assert [h.n for h in state.handed] == [2, 3] and state.queues == ["parse-docs", "restore"]
+    waiting = [h.queue for h in state.handed if state.members[h.n - 1]["outcome"] == "handed"]
+    assert waiting == ["restore"]
+
+
 ROOT = {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
 
 
@@ -148,6 +167,13 @@ def tampered(change: Any) -> bytes:
         lambda d: d["archive"]["handover"][0].update(n=4, key=member_key(UP.tenant_id, UP.upload_id, 4)),
         lambda d: d["archive"]["handover"].pop(),
         lambda d: d["archive"]["handover"].clear(),
+        lambda d: d["archive"]["handover"].append(dict(d["archive"]["handover"][1])),  # listed twice
+        lambda d: d["archive"]["handover"].reverse(),  # out of the archive's order
+        lambda d: d["archive"]["handover"].append(
+            {**d["archive"]["handover"][1], "n": 9, "key": member_key(UP.tenant_id, UP.upload_id, 9)}
+        ),  # no such member
+        lambda d: d["archive"]["handover"][0].update(queue=""),
+        lambda d: d["archive"]["handover"][0].update(queue=None),
         lambda d: d["archive"]["handover"][0].update(sha256="nope"),
         lambda d: d["archive"]["handover"][0].update(size=-1),
         lambda d: d["archive"]["handover"][0].update(extra=1),
@@ -171,7 +197,9 @@ def test_a_state_that_does_not_fit_the_upload_is_refused(change: Any) -> None:
 
 
 def test_counts_come_from_the_member_list() -> None:
-    out = archive_outcome(SUMMARY, ["limit"], True, handed=2, handover_key="k")
+    out = archive_outcome(
+        SUMMARY, ["limit"], True, handed=2, handover_key="k", queues=["parse-docs", "restore"]
+    )
     assert out == ArchiveOutcome(
         True,
         entries=5,
@@ -185,6 +213,7 @@ def test_counts_come_from_the_member_list() -> None:
         scan_limits=["limit"],
         handed=2,
         handover_key="k",
+        queues=["parse-docs", "restore"],
     )
     done = json.loads(json.dumps(SUMMARY))
     done["members"][1].update(outcome="parsed", datasets=1)

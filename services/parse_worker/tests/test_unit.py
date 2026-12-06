@@ -364,3 +364,38 @@ def test_unsupported_files_are_found_in_the_upload_or_its_archive(
 
     up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "r-1")
     assert unsupported_files(FinishInput(up, outcome, reason, stats)) == expected
+
+
+class FlakySandbox:
+    """A sandbox client whose self-check fails ``down`` times (a restarting container), then answers."""
+
+    def __init__(self, down: int, isolated: bool = True) -> None:
+        self.down, self.isolated, self.asked = down, isolated, 0
+
+    async def selfcheck(self) -> dict[str, Any]:
+        from parse_worker.sandbox_client import SandboxError
+
+        self.asked += 1
+        if self.asked <= self.down:
+            raise SandboxError("parse sandbox unreachable (ConnectionRefusedError)")
+        return {"isolated": self.isolated}
+
+
+async def test_a_restarting_sandbox_is_waited_for_and_an_absent_one_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The restore sandbox restarts after every job (ADR-0034): between two handed members it is waited for.
+    from temporalio.exceptions import ApplicationError
+
+    from parse_worker import parsing
+
+    monkeypatch.setattr(parsing, "SANDBOX_POLL_S", 0.0)
+    restarting = FlakySandbox(down=3)
+    await parsing.ensure_isolated(restarting, True, wait_s=30)  # type: ignore[arg-type]
+    assert restarting.asked == 4
+    with pytest.raises(ApplicationError) as caught:
+        await parsing.ensure_isolated(FlakySandbox(down=1), True)  # type: ignore[arg-type]
+    assert caught.value.type == "SandboxUnavailable" and not caught.value.non_retryable
+    with pytest.raises(ApplicationError) as caught:
+        await parsing.ensure_isolated(FlakySandbox(down=1, isolated=False), True, wait_s=30)  # type: ignore[arg-type]
+    assert caught.value.type == "SandboxNotIsolated" and caught.value.non_retryable

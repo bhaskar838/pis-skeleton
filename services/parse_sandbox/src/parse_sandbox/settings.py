@@ -25,4 +25,8 @@ class SandboxSettings(BaseSettings):
     job_open_files: int = Field(
         default=256, ge=64, le=65536
     )  # LibreOffice and PyTorch need more than parsers
+    # One parse or expand job, then the process exits and the container restarts (``restart: unless-stopped``): the
+    # restore sandbox (ADR-0034), whose jobs start database servers, so nothing a job started outlives it. Later
+    # connections are closed unanswered; the worker waits for the restarted sandbox.
+    one_job: bool = False
     log_level: str = Field(default="INFO", validation_alias="DCS_LOG_LEVEL")

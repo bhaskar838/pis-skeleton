@@ -69,6 +69,10 @@ Built as decided in ADR-0028, which also adds the job settings heavy engines nee
 with no egress, exported table by table to Parquet, and destroyed. Dev/CI use a dedicated rootless Docker-in-Docker
 `restore-runner` service (never the host Docker socket); staging/prod use Kubernetes Jobs (IaC in P9).
 
+**Changed by ADR-0034 (P1-T5a, founder to confirm, P1-Q9):** no Docker-in-Docker. The database server runs inside
+a restore sandbox job (the parse sandbox server with PostgreSQL and MariaDB in its image), under the same isolation
+as `parse-sandbox`, and the container runs one job per start.
+
 ### 4. MSSQL backups restore into SQL Server Express (plan D5, P1-Q1), built in P1-T5b
 Express is free and licensed for production use, with a 10 GB per-database limit. The spec's Developer edition
 forbids production use, and restoring customer backups to extract their data is production use. Backups above

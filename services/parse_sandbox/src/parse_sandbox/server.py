@@ -5,6 +5,10 @@ fresh job directory on the scratch volume (named by the server, never by the cli
 child process under a wall-clock timeout, checks that what the job wrote matches its description and streams the
 output back: Bronze parts for ``parse``, an archive's members for ``expand`` (ADR-0024). The job directory is
 removed afterwards, whatever happened. ``selfcheck`` reports what this process can reach.
+
+In one-job mode (``DCS_SANDBOX_ONE_JOB``, the restore sandbox, ADR-0034) the first ``parse`` or ``expand`` claims
+the server: every later connection is closed unanswered, and ``finished`` is set once the job is over, when
+``python -m parse_sandbox`` exits so the container restarts clean.
 """
 
 from __future__ import annotations
@@ -54,22 +58,43 @@ class SandboxServer:
         self.parsers = set(load_registry(settings.registry).names)
         self._slots = asyncio.Semaphore(settings.max_jobs)
         self.jobs_started = 0
+        self.claimed = False  # one-job mode: the job has been taken
+        self.finished = asyncio.Event()  # one-job mode: the job is over
 
     def clean_scratch(self) -> None:
-        """Remove what jobs interrupted by a restart left behind."""
+        """Remove everything on the scratch volume: what jobs interrupted by a restart left behind, and anything a
+        job's programs put beside their job directory."""
         for entry in self.scratch.iterdir() if self.scratch.is_dir() else []:
-            if entry.is_dir():
+            if entry.is_dir() and not entry.is_symlink():
                 shutil.rmtree(entry, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    entry.unlink()
+
+    def _claim(self) -> bool:
+        """One-job mode: the first job claims the sandbox; every later one is refused."""
+        if self.claimed:
+            return False
+        self.claimed = True
+        return True
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
+            if self.claimed:
+                return  # one-job mode: this sandbox is going away; the worker asks the restarted one
             header = await asyncio.wait_for(read_frame(reader), 60)
             op = header.get("op")
             if op == "selfcheck":
                 await write_frame(writer, await asyncio.to_thread(selfcheck.facts, self.scratch))
             elif op in ("parse", "expand"):
-                async with self._slots:
-                    await self._job(header, reader, writer)
+                if self.settings.one_job and not self._claim():
+                    return  # another connection took the job while this one was sending its request
+                try:
+                    async with self._slots:
+                        await self._job(header, reader, writer)
+                finally:
+                    if self.settings.one_job:
+                        self.finished.set()
             else:
                 await write_frame(writer, failure(BAD_REQUEST, "unknown op"))
         except (ProtocolError, OSError, TimeoutError) as exc:

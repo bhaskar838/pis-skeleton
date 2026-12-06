@@ -15,11 +15,11 @@ from pathlib import Path
 import numpy as np
 import pypdfium2 as pdfium
 import pytest
+from PIL import Image
+
 from parse_docs.images import ImagesParser, clean, unrule
 from parse_docs.model import Block, Document, EngineFailedError, Grid
 from parse_docs.registry import registry
-from PIL import Image
-
 from parse_worker.contracts import PARSE_DOCS_TASK_QUEUE, SniffResult
 from parse_worker.formats.base import ParseError, ParseSource
 from parse_worker.formats.documents import IMAGE_FORMATS, ImagesRoute, parser_queue

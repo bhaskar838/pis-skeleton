@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+
 from parse_docs.model import PAGE, SLIDE, Block, Document, Grid
 from parse_docs.output import column_names, document_tables, header_count
-
 from parse_worker.formats.base import ParseError
 from parse_worker.testing import snapshot
 

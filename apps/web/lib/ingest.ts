@@ -38,6 +38,7 @@ export const STEP_LABELS: Record<string, string> = {
   sniff: "Recognising the format",
   archive: "Unpacking the archive",
   documents: "Reading documents and images",
+  restore: "Restoring database dumps",
   parse: "Reading tables",
   manifest: "Recording what was found",
   finish: "Finishing",
@@ -314,6 +315,7 @@ const PARSERS: Record<string, string> = {
   email: "E-mail",
   contacts: "Contacts / calendar",
   copybook: "Fixed-width (copybook)",
+  restore: "Database dump",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

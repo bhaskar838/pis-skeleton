@@ -1,17 +1,21 @@
-"""``ingest.archive_documents``: an archive's documents and images, on the parse-docs worker (P1-T7f, ADR-0031).
+"""``ingest.archive_documents``: an archive's handed members, on their queue's worker (P1-T7f, ADR-0031, ADR-0034).
 
-``ingest.archive`` parses what the main sandbox reads and hands the rest over (``handover``). This activity finishes
-the batch beside the parse-docs sandbox:
+``ingest.archive`` parses what the main sandbox reads and hands the rest over (``handover``): documents and images
+to the parse-docs workers, SQL dumps to the restore workers. The workflow runs this activity on each of those queues
+in turn (``inp.queue``); each run handles its own queue's members beside its own sandbox:
 
-1. Read the archive's state and check it fits the upload; check the sandbox is isolated (ADR-0013: fail closed).
-2. Stream each handed member from S3 into the sandbox, hashing on the way: what is parsed must be what clamd passed.
-   Its datasets are numbered on from those already stored and go to Bronze with the tenant's key and the compliance
-   lock; a member its parser rejects is quarantined on its own, as in the archive activity.
-3. Write the batch's parse report, every member with its final outcome, and return the archive's final counts. An
-   archive no member of which gave a dataset is quarantined with the members' shared reason.
+1. Read the archive's state and check it fits the upload.
+2. For each of this queue's members: check the sandbox is isolated (ADR-0013: fail closed; the restore sandbox
+   restarts after every job, so it is waited for), then stream the member from S3 into it, hashing on the way: what
+   is parsed must be what clamd passed. Its datasets are numbered on from those already stored and go to Bronze with
+   the tenant's key and the compliance lock; a member its parser rejects is quarantined on its own.
+3. Members still waiting on a later queue: write the state back with this queue's outcomes and datasets, and return
+   the counts so far with the queues left. Otherwise write the batch's parse report, every member with its final
+   outcome, and return the archive's final counts; an archive no member of which gave a dataset is quarantined with
+   the members' shared reason.
 
-A retry parses the handed members again; Bronze skips parts already stored with the same SHA-256. ``ingest.finish``
-deletes the handover objects afterwards.
+A retry parses this queue's members again unless the state already records them; Bronze skips parts already stored
+with the same SHA-256. ``ingest.finish`` deletes the handover objects afterwards.
 """
 
 from __future__ import annotations
@@ -43,9 +47,15 @@ from parse_worker.bronze_store import (
     report_key,
     upload_bronze,
 )
-from parse_worker.contracts import ARCHIVE, NO_TABLES_FOUND, ArchiveDocumentsInput, ArchiveOutcome
+from parse_worker.contracts import (
+    ARCHIVE,
+    NO_TABLES_FOUND,
+    PARSE_DOCS_TASK_QUEUE,
+    ArchiveDocumentsInput,
+    ArchiveOutcome,
+)
 from parse_worker.events import publish_status
-from parse_worker.handover import Handed, read_state, state_key
+from parse_worker.handover import HANDED, Handed, read_state, state_bytes, state_key, transient_args
 from parse_worker.inspection import READ_SIZE, keepalive
 from parse_worker.parsing import ensure_isolated, s3_chunks
 from parse_worker.sandbox_client import SandboxClient, SandboxError, unix_socket
@@ -55,6 +65,10 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 HANDOVER_MISMATCH = "HandoverMismatch"
+SANDBOX_RESTART_WAIT_S = 180.0  # a one-job sandbox's container restarts between two members (ADR-0034)
+STEPS = {
+    PARSE_DOCS_TASK_QUEUE: "documents"
+}  # the live status step per queue; others are named after their queue
 
 
 @dataclass
@@ -84,22 +98,40 @@ class ArchiveDocsActivities:
         context.tenant_id_var.set(up.tenant_id)
         if inp.handover_key != state_key(up.tenant_id, up.upload_id):
             raise ApplicationError("the archive state is not this upload's", non_retryable=True)
-        await publish_status(self.publisher, up, "ingesting", "documents")
+        queue = inp.queue or PARSE_DOCS_TASK_QUEUE
+        await publish_status(self.publisher, up, "ingesting", STEPS.get(queue, queue))
         bucket = self.settings.s3_bucket
         try:
             state = await asyncio.to_thread(read_state, self.s3, bucket, inp.handover_key, up)
         except BronzeOutputError as exc:
             raise ApplicationError(str(exc), type="BronzeOutputError", non_retryable=True) from exc
         async with keepalive():
-            await ensure_isolated(self._client, self.require_isolation)
             extra = await upload_put_args(self.db, self.settings, self.config, up)
             stored = list(state.stored)
             members = {m["n"]: m for m in state.members}
+            mine = [h for h in state.handed if h.queue == queue and members[h.n]["outcome"] == HANDED]
             with tempfile.TemporaryDirectory(prefix="dcs-archive-docs-") as tmp:
-                for item in state.handed:
+                for item in mine:
+                    await ensure_isolated(self._client, self.require_isolation, wait_s=SANDBOX_RESTART_WAIT_S)
                     member = members[item.n]
                     stored += await self._parse(up, item, member, Path(tmp), len(stored) + 1, extra)
             handed = len(state.handed)
+            later = [h.queue for h in state.handed if members[h.n]["outcome"] == HANDED]
+            if later:  # members wait on another queue: it finishes the batch
+                limits = state.scan_limits
+                data = state_bytes(up, stored, state.summary, limits, state.handed)
+                args = transient_args(extra)
+                await asyncio.to_thread(put_once, self.s3, bucket, inp.handover_key, data, args)
+                queues = list(dict.fromkeys(later))
+                return archive_outcome(
+                    state.summary,
+                    limits,
+                    True,
+                    stored=stored,
+                    handed=handed,
+                    handover_key=inp.handover_key,
+                    queues=queues,
+                )
             if not stored:
                 reason, detail = nothing_found(state.members)
                 return archive_outcome(state.summary, state.scan_limits, False, reason, detail, handed=handed)

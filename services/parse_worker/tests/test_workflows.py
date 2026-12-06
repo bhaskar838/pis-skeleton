@@ -30,6 +30,7 @@ from parse_worker.contracts import (
     ARCHIVE,
     INGEST_SWEEP_WORKFLOW,
     PARSE_DOCS_TASK_QUEUE,
+    RESTORE_TASK_QUEUE,
     SANDBOX_NOT_ISOLATED,
     SCAN_LIMIT_ERROR,
     ArchiveDocumentsInput,
@@ -411,7 +412,8 @@ async def test_an_archives_documents_are_parsed_on_the_parse_docs_queue(
     env: WorkflowEnvironment, ok: bool
 ) -> None:
     """ADR-0031: members the archive step handed over finish on the parse-docs workers, whose counts and report the
-    rest of the run uses; the state's key and the report's never reach the stats."""
+    rest of the run uses; the state's key and the report's never reach the stats. The outcome has no ``queues``, as
+    one recorded before ADR-0034: parse-docs only."""
     stubs = Stubs()
     stubs.sniff_result = SniffResult("zip", "application/zip", ".zip")
     stubs.route_result = RouteResult(ARCHIVE)
@@ -459,9 +461,9 @@ async def test_an_archives_documents_are_parsed_on_the_parse_docs_queue(
     async with Worker(env.client, task_queue=PARSE_DOCS_TASK_QUEUE, activities=[archive_documents]):
         result = await run_ingest(env, stubs, inp)
     landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
-    assert docs == [ArchiveDocumentsInput(landed, handover)]
+    assert docs == [ArchiveDocumentsInput(landed, handover, PARSE_DOCS_TASK_QUEUE)]
     stats = stubs.finished[0].stats
-    assert "handover_key" not in stats["archive"] and "report_key" not in stats["archive"]
+    assert not {"handover_key", "report_key", "queues"} & set(stats["archive"])
     if not ok:
         assert result == IngestOutcome("quarantined", "CORRUPT_FILE")
         assert stubs.calls[-2:] == ["archive", "finish:quarantined"]
@@ -472,6 +474,79 @@ async def test_an_archives_documents_are_parsed_on_the_parse_docs_queue(
     assert stubs.manifests == [ManifestInput(landed, "tenants/t/bronze/archive.json", wf_id)]
     assert (stats["archive"]["parsed"], stats["archive"]["handed"]) == (3, 2)
     assert stats["parse"] == {"parser": ARCHIVE, "datasets": 3, "rows": 9, "parts": 3, "detail": ""}
+
+
+async def test_an_archives_documents_and_dumps_finish_on_their_queues_in_turn(
+    env: WorkflowEnvironment,
+) -> None:
+    """ADR-0034: parse-docs first, then restore, in the archive's order; the last run's counts are the archive's."""
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("zip", "application/zip", ".zip")
+    stubs.route_result = RouteResult(ARCHIVE)
+    handover = "tenants/t/handover/u/archive.json"
+    counts = {"entries": 3, "members": 3, "depth": 1, "expanded_bytes": 500}
+    stubs.archive_result = ArchiveOutcome(
+        True,
+        **counts,
+        parsed=1,
+        datasets=1,
+        handed=2,
+        handover_key=handover,
+        queues=["parse-docs", "restore"],
+    )
+    between = ArchiveOutcome(
+        True, **counts, parsed=2, datasets=2, handed=2, handover_key=handover, queues=["restore"]
+    )
+    report = "tenants/t/bronze/archive.json"
+    finished = ArchiveOutcome(
+        True, **counts, parsed=3, datasets=4, rows=9, parts=4, handed=2, report_key=report
+    )
+    calls: list[tuple[str, ArchiveDocumentsInput]] = []
+
+    @activity.defn(name="ingest.archive_documents")
+    async def on_docs(req: ArchiveDocumentsInput) -> ArchiveOutcome:
+        calls.append(("parse-docs", req))
+        return between
+
+    @activity.defn(name="ingest.archive_documents")
+    async def on_restore(req: ArchiveDocumentsInput) -> ArchiveOutcome:
+        calls.append(("restore", req))
+        return finished
+
+    inp = upload_input()
+    async with (
+        Worker(env.client, task_queue=PARSE_DOCS_TASK_QUEUE, activities=[on_docs]),
+        Worker(env.client, task_queue=RESTORE_TASK_QUEUE, activities=[on_restore]),
+    ):
+        result = await run_ingest(env, stubs, inp)
+    landed = LandedFile(inp, "tenants/t/landing/s/u", 3)
+    assert calls == [
+        ("parse-docs", ArchiveDocumentsInput(landed, handover, PARSE_DOCS_TASK_QUEUE)),
+        ("restore", ArchiveDocumentsInput(landed, handover, RESTORE_TASK_QUEUE)),
+    ]
+    assert result == IngestOutcome("ingested", None)
+    wf_id = f"wf:ingest:{inp.tenant_id}:{inp.upload_id}"
+    assert stubs.manifests == [ManifestInput(landed, report, wf_id)]
+    stats = stubs.finished[0].stats
+    assert (stats["archive"]["parsed"], stats["archive"]["datasets"], stats["archive"]["handed"]) == (3, 4, 2)
+
+
+async def test_a_dump_is_restored_on_the_restore_queue(env: WorkflowEnvironment) -> None:
+    stubs = Stubs()
+    stubs.sniff_result = SniffResult("sql", "application/sql", ".sql")
+    stubs.route_result = RouteResult("restore", queue=RESTORE_TASK_QUEUE)
+    seen: list[ParseInput] = []
+
+    @activity.defn(name="ingest.parse")
+    async def restore_parse(req: ParseInput) -> ParseOutcome:
+        seen.append(req)
+        return ParseOutcome(True, datasets=2, rows=5, parts=2, report_key="tenants/t/bronze/report.json")
+
+    async with Worker(env.client, task_queue=RESTORE_TASK_QUEUE, activities=[restore_parse]):
+        result = await run_ingest(env, stubs, upload_input())
+    assert result == IngestOutcome("ingested", None)
+    assert [r.parser for r in seen] == ["restore"]
+    assert "index" not in stubs.calls  # dumps are tables, not documents
 
 
 @pytest.mark.parametrize(

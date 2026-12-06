@@ -290,8 +290,50 @@ def test_leftovers_are_removed_at_start(tmp_path: Path) -> None:
     server = make_server(tmp_path)
     (server.scratch / "deadbeef").mkdir()
     (server.scratch / "deadbeef" / "input").write_bytes(b"x")
+    (server.scratch / ".stash").write_bytes(b"left by a job's program beside its directory")
+    (server.scratch / "nested" / "deeper").mkdir(parents=True)
     server.clean_scratch()
     assert list(server.scratch.iterdir()) == []
+
+
+async def test_a_one_job_sandbox_takes_one_job_then_answers_no_one(tmp_path: Path) -> None:
+    # The restore sandbox (ADR-0034): after its job the process exits and the container restarts clean.
+    server = make_server(tmp_path, one_job=True)
+    async with serving(server.handle) as client:
+        await client.selfcheck()
+        await client.selfcheck()  # self-checks are not jobs
+        assert not server.finished.is_set()
+        result = await parse(client, "lines", b"alpha\nbeta\n", tmp_path / "out")
+        assert result.ok and server.claimed
+        with pytest.raises(SandboxError):  # claimed: closed unanswered, even before the job's clean-up ends
+            await client.selfcheck()
+        await asyncio.wait_for(server.finished.wait(), 30)
+        with pytest.raises(SandboxError):
+            await client.selfcheck()
+        with pytest.raises(SandboxError):
+            await parse(client, "lines", b"gamma\n", tmp_path / "again")
+    assert server.jobs_started == 1
+
+
+async def test_of_two_jobs_sent_at_once_a_one_job_sandbox_takes_the_first(tmp_path: Path) -> None:
+    server = make_server(tmp_path, one_job=True)
+    async with serving(server.handle) as client:
+        reader, writer = await client._connect()  # connected, request not sent yet: past the first check
+        await asyncio.sleep(0.1)
+        result = await parse(client, "lines", b"alpha\n", tmp_path / "out")
+        await write_frame(writer, {"op": "parse", "parser": "lines", "sniff": asdict(TEXT), "size": 1})
+        assert await reader.read() == b""  # closed unanswered
+        writer.close()
+    assert result.ok and server.jobs_started == 1
+
+
+async def test_a_refused_request_still_ends_a_one_job_sandbox(tmp_path: Path) -> None:
+    server = make_server(tmp_path, one_job=True)
+    async with serving(server.handle) as client:
+        reply = await parse(client, "no-such-parser", b"x", tmp_path / "out")
+    assert (reply.ok, reply.reason) == (False, "BAD_REQUEST")
+    await asyncio.wait_for(server.finished.wait(), 30)
+    assert server.claimed
 
 
 def test_output_that_does_not_match_its_description_is_not_sent(tmp_path: Path) -> None:

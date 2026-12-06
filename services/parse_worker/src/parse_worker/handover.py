@@ -1,8 +1,9 @@
-"""Archive members handed to another queue's workers (P1-T7f, ADR-0031).
+"""Archive members handed to other queues' workers (P1-T7f, ADR-0031; P1-T5a, ADR-0034).
 
-``ingest.archive`` runs beside the main sandbox; documents and images are parsed by the parse-docs workers, in another
-container. A member routed there is written to the tenant's transient ``handover/`` area, with the archive's state,
-and ``ingest.archive_documents`` reads both on the parse-docs worker::
+``ingest.archive`` runs beside the main sandbox; documents and images are parsed by the parse-docs workers and SQL
+dumps restored by the restore workers, each in another container. A member routed there is written to the tenant's
+transient ``handover/`` area, with the archive's state, and ``ingest.archive_documents`` reads both on each queue's
+worker in turn, rewriting the state while members still wait on a later queue::
 
     tenants/<tid>/handover/<upload id>/m000012       one member's bytes (its number, never its name)
     tenants/<tid>/handover/<upload id>/archive.json  the archive's state: members, stored datasets, handed members
@@ -13,7 +14,9 @@ upload's prefix whatever the outcome; the bucket's lifecycle rule expires tagged
 finished.
 
 The state is a parse report (``bronze_store``) whose ``archive`` section also holds ``scan_limits`` and ``handover``,
-and it is read back as strictly: a handed member's key must be this upload's, its number a handed member's.
+and it is read back as strictly: a handed member's key must be this upload's, its number one of the archive's
+members, and every member still waiting must be listed. Members an earlier queue finished stay listed (they count as
+handed) with their outcome in the member list.
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ from parse_worker.bronze_store import (
     root_datasets,
     stored_sha,
 )
-from parse_worker.contracts import ARCHIVE, SniffResult
+from parse_worker.contracts import ARCHIVE, PARSE_DOCS_TASK_QUEUE, SniffResult
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -69,7 +72,8 @@ def transient_args(extra: Mapping[str, Any]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Handed:
-    """A member waiting on another queue: everything its parser needs, and no name."""
+    """A member waiting on another queue: everything its parser needs, and no name. States written before
+    ``queue`` (ADR-0034) handed members to ``parse-docs`` only."""
 
     n: int
     key: str
@@ -77,6 +81,7 @@ class Handed:
     size: int
     sha256: str
     sniff: SniffResult
+    queue: str = PARSE_DOCS_TASK_QUEUE
 
 
 @dataclass
@@ -92,6 +97,11 @@ class ArchiveState:
     def members(self) -> list[dict[str, Any]]:
         members: list[dict[str, Any]] = self.summary["members"]
         return members
+
+    @property
+    def queues(self) -> list[str]:
+        """The queues members still wait on, in the archive's order."""
+        return list(dict.fromkeys(h.queue for h in self.handed))
 
 
 def put_member(
@@ -133,12 +143,16 @@ def read_state(s3: S3Client, bucket: str, key: str, up: IngestFileInput) -> Arch
             raise TypeError("members")
         if len({m["n"] for m in members}) != len(members):
             raise ValueError("members")
+        outcomes = {m["n"]: m["outcome"] for m in members}
         waiting = [m["n"] for m in members if m["outcome"] == HANDED]
         if not isinstance(items, list) or not items:
             raise TypeError("handover")
         handed = [_handed(item, up) for item in items]
-        if [h.n for h in handed] != waiting:  # every handed member once, in the archive's order
-            raise ValueError("handover")
+        numbers = [h.n for h in handed]
+        if numbers != sorted(set(numbers)) or any(n not in outcomes for n in numbers):
+            raise ValueError("handover")  # this archive's members, each once, in its order
+        if [n for n in numbers if outcomes[n] == HANDED] != waiting:
+            raise ValueError("handover")  # every member still waiting is listed (earlier queues' are done)
         for name in ("entries", "expanded_bytes", "depth", "links", "damaged"):
             if not isinstance(summary[name], int):
                 raise TypeError(name)
@@ -160,9 +174,15 @@ def _member_ok(m: Any) -> bool:
     )
 
 
+_HANDED_FIELDS = {f.name for f in fields(Handed)}
+
+
 def _handed(item: Any, up: IngestFileInput) -> Handed:
-    if not isinstance(item, dict) or set(item) != {f.name for f in fields(Handed)}:
+    if not isinstance(item, dict) or set(item) not in (_HANDED_FIELDS, _HANDED_FIELDS - {"queue"}):
         raise TypeError("handover item")
+    queue = item.get("queue", PARSE_DOCS_TASK_QUEUE)
+    if not isinstance(queue, str) or not queue:
+        raise TypeError("handover queue")
     n, key, parser, size, sha256, sniff = (
         item["n"],
         item["key"],
@@ -189,7 +209,7 @@ def _handed(item: Any, up: IngestFileInput) -> Handed:
         and all(isinstance(flag, str) for flag in found.flags)
     ):
         raise TypeError("handover sniff")
-    return Handed(n, key, parser, size, sha256, found)
+    return Handed(n, key, parser, size, sha256, found, queue)
 
 
 def purge(s3: S3Client, bucket: str, prefix: str) -> int:

@@ -1,4 +1,5 @@
-"""``python -m parse_sandbox``: listen on the Unix socket and run parse jobs (P1-T3b)."""
+"""``python -m parse_sandbox``: listen on the Unix socket and run parse jobs (P1-T3b); one job, then exit, in
+one-job mode (ADR-0034)."""
 
 from __future__ import annotations
 
@@ -28,7 +29,11 @@ async def serve(server: SandboxServer, path: Path) -> None:
         extra = {"isolated": facts["isolated"], "parsers": sorted(server.parsers)}
         log.log(level, "parse sandbox listening", extra=extra)
         async with listener:
-            await listener.serve_forever()
+            if server.settings.one_job:
+                await server.finished.wait()  # then exit: the container restarts with nothing a job started
+                log.info("parse sandbox ran its one job; exiting for a clean restart")
+            else:
+                await listener.serve_forever()
 
 
 def run() -> None:

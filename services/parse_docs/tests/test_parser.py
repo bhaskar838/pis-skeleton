@@ -6,12 +6,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
 from parse_docs.model import Block, Document, EngineFailedError, Grid
 from parse_docs.parser import DocumentsParser, check_pdf
 from parse_docs.plumber import grid, paragraphs
 from parse_docs.registry import registry
 from parse_docs.testing import line, make_pdf, ruled_table, snapshot_file, text
-
 from parse_worker.contracts import PARSE_DOCS_TASK_QUEUE, SniffResult
 from parse_worker.formats.base import ParseError, ParseSource
 from parse_worker.formats.documents import DOCUMENT_FORMATS, DocumentsRoute, parser_queue

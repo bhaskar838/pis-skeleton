@@ -19,10 +19,12 @@ Nothing reads a file's content before ``scan`` has passed it, and only the sandb
 verdict, the sniffed format and the parse counts are kept in the run's stats. An archive (zip, tar, 7z, RAR, a
 compressed file) goes to ``ingest.archive`` instead of ``ingest.parse``: it expands the tree in the sandbox, scans and
 routes every member like a received file and parses the members into the same one batch (ADR-0024); the run keeps
-its counts under ``archive``. Members that are documents or images are handed over, and ``ingest.archive_documents``
-finishes the batch on the ``parse-docs`` queue (ADR-0031). Documents (PDF, Word, slides, HTML) and images are parsed
-by the same ``ingest.parse`` on the ``parse-docs`` queue, served by the parse-docs workers and their own sandbox image;
-a file waits there up to a day while none runs (ADR-0028). ``registry.register_batch`` runs on the control worker
+its counts under ``archive``. Members that are documents, images or SQL dumps are handed over, and
+``ingest.archive_documents`` runs on each of their queues in turn, the last finishing the batch (ADR-0031, ADR-0034).
+Documents (PDF, Word, slides, HTML) and images are parsed by the same ``ingest.parse`` on the ``parse-docs`` queue,
+served by the parse-docs workers and their own sandbox image; SQL dumps on the ``restore`` queue, restored in the
+restore sandbox (ADR-0034). A file waits on such a queue up to a day while no worker runs (ADR-0028).
+``registry.register_batch`` runs on the control worker
 (queue ``registry``), which holds the tenant DB credentials; it commits the batch and announces
 ``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
 arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
@@ -201,22 +203,25 @@ class IngestFileWorkflow:
                     retry_policy=ARCHIVE_RETRY,
                 )
                 if unpacked.handed and unpacked.handover_key is not None:
-                    self.step = "documents"
-                    # Its documents and images, on the parse-docs workers (ADR-0031): they wait there like a
-                    # document, then finish the batch and return the archive's final counts. Runs recorded before
-                    # this step have no ``handed`` and replay without it.
-                    unpacked = await workflow.execute_activity(
-                        "ingest.archive_documents",
-                        ArchiveDocumentsInput(landed_file, unpacked.handover_key),
-                        result_type=ArchiveOutcome,
-                        task_queue=PARSE_DOCS_TASK_QUEUE,
-                        schedule_to_start_timeout=DOCS_QUEUE_WAIT,
-                        start_to_close_timeout=timedelta(hours=12),
-                        heartbeat_timeout=timedelta(minutes=2),
-                        retry_policy=PARSE_RETRY,
-                    )
+                    # Its documents and images on the parse-docs workers (ADR-0031), its SQL dumps on the restore
+                    # workers (ADR-0034), one queue after the other: each waits there like a file of its own, the
+                    # last finishes the batch and returns the archive's final counts. Runs recorded before this
+                    # step have no ``handed``; runs recorded before ``queues`` handed to parse-docs only.
+                    handover_key = unpacked.handover_key
+                    for queue in unpacked.queues or [PARSE_DOCS_TASK_QUEUE]:
+                        self.step = "documents" if queue == PARSE_DOCS_TASK_QUEUE else queue
+                        unpacked = await workflow.execute_activity(
+                            "ingest.archive_documents",
+                            ArchiveDocumentsInput(landed_file, handover_key, queue),
+                            result_type=ArchiveOutcome,
+                            task_queue=queue,
+                            schedule_to_start_timeout=DOCS_QUEUE_WAIT,
+                            start_to_close_timeout=timedelta(hours=12),
+                            heartbeat_timeout=timedelta(minutes=2),
+                            retry_policy=PARSE_RETRY,
+                        )
                 archive_stats = asdict(unpacked)
-                del archive_stats["report_key"], archive_stats["handover_key"]
+                del archive_stats["report_key"], archive_stats["handover_key"], archive_stats["queues"]
                 stats["archive"] = archive_stats
                 parsed = ParseOutcome(
                     unpacked.ok,

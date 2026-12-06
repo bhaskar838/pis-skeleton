@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,8 @@ from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
+
+SANDBOX_POLL_S = 1.0  # how often a restarting sandbox is asked again
 
 
 @dataclass
@@ -123,12 +126,18 @@ class ParseActivities:
         )
 
 
-async def ensure_isolated(client: SandboxClient, required: bool) -> None:
-    """Checked before every job: a sandbox can be redeployed between two files."""
-    try:
-        facts = await client.selfcheck()
-    except SandboxError as exc:
-        raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+async def ensure_isolated(client: SandboxClient, required: bool, *, wait_s: float = 0) -> None:
+    """Checked before every job: a sandbox can be redeployed between two files. ``wait_s``: how long to wait for
+    a sandbox that is restarting (the restore sandbox restarts after every job, ADR-0034) before giving up."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            facts = await client.selfcheck()
+            break
+        except SandboxError as exc:
+            if time.monotonic() >= deadline:
+                raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
+            await asyncio.sleep(SANDBOX_POLL_S)
     if required and facts.get("isolated") is not True:
         raise ApplicationError(
             "the parse sandbox is not isolated; refusing to send it files",
