@@ -331,6 +331,8 @@ class Upload(Base):
     force_reingest: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     sync_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sync_run.id", ondelete="SET NULL"))
     error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # E-mail channel (ADR-0036): the mail adapter's message ID; unique per source, so a redelivery finds this row.
+    inbound_message_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -362,6 +364,10 @@ class InboundAddress(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = _created()
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_refused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_refused_reason: Mapped[str | None] = mapped_column(Text)  # a reason slug, never sender or subject
+    refused_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class SftpKey(Base):

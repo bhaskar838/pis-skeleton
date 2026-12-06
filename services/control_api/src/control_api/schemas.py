@@ -300,7 +300,7 @@ class SettingOut(BaseModel):
     section: str
     label: str
     help: str
-    type: Literal["string", "int", "bool", "enum", "email", "url", "money", "secret"]
+    type: Literal["string", "int", "bool", "enum", "email", "url", "domain", "money", "secret"]
     value: Any = Field(description="Effective value; always null for secrets")
     default: Any
     source: SettingSource
@@ -504,3 +504,107 @@ class TusEvent(_TusModel):
 class TusHook(_TusModel):
     type: str = Field(alias="Type")
     event: TusEvent = Field(alias="Event")
+
+
+# ------------------------------------------------------------------------------- e-mail-in (ADR-0036)
+InboundStatus = Literal["active", "disabled"]
+MAX_ALLOWED_SENDERS = 100
+
+
+class InboundAddressOut(BaseModel):
+    id: uuid.UUID
+    source_id: uuid.UUID
+    address: str = Field(description="The full address to send files to: <local_part>@<domain>")
+    local_part: str
+    domain: str = Field(description="Panel setting wheels.email_in_domain")
+    allowed_senders: list[str] = Field(
+        description="Mailboxes or @domains accepted besides the organisation's active members"
+    )
+    status: InboundStatus
+    created_at: datetime
+    rotated_at: datetime | None
+    last_received_at: datetime | None
+    last_refused_at: datetime | None
+    last_refused_reason: str | None = Field(description="Why the last message was refused (a reason slug)")
+    refused_count: int
+
+
+class AllowedSendersIn(Strict):
+    senders: list[str] = Field(
+        max_length=MAX_ALLOWED_SENDERS,
+        description="Each a mailbox (ap@vendor.example) or @domain (@vendor.example); stored lowercase, sorted",
+    )
+
+    @field_validator("senders")
+    @classmethod
+    def _senders(cls, v: list[str]) -> list[str]:
+        from control_api.inbound import allowlist_entry
+
+        return sorted({allowlist_entry(s) for s in v})
+
+
+class InboundStatusIn(Strict):
+    status: InboundStatus
+
+
+class MailAuth(BaseModel):
+    """The receiver's verdicts (Amazon SES: PASS, FAIL, GRAY, PROCESSING_FAILED). None from the dev adapter."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    spf: str | None = Field(default=None, max_length=32)
+    dkim: str | None = Field(default=None, max_length=32)
+    dmarc: str | None = Field(default=None, max_length=32)
+    virus: str | None = Field(default=None, max_length=32)
+
+
+class MailAcceptIn(Strict):
+    message_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._@+=-]+$")
+    size: int = Field(ge=1, description="Size of the raw message in bytes")
+    mail_from: str | None = Field(default=None, max_length=320, description="Envelope sender (MAIL FROM)")
+    from_: list[str] = Field(
+        default_factory=list, alias="from", max_length=10, description="From header mailboxes"
+    )
+    subject: str | None = Field(default=None, max_length=998)
+    recipients: list[str] = Field(min_length=1, max_length=100, description="Envelope recipients (RCPT TO)")
+    auth: MailAuth | None = None
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @field_validator("from_", "recipients")
+    @classmethod
+    def _short(cls, v: list[str]) -> list[str]:
+        if any(len(a) > 320 for a in v):
+            raise ValueError("an address is longer than 320 characters")
+        return v
+
+
+class MailRecipientAccepted(BaseModel):
+    recipient: str
+    upload_id: uuid.UUID
+    staging_key: str
+    status: UploadStatus = Field(description="Write the message to staging_key only while 'uploading'")
+
+
+class MailRecipientRefused(BaseModel):
+    recipient: str
+    reason: str
+
+
+class MailAcceptOut(BaseModel):
+    accepted: list[MailRecipientAccepted]
+    refused: list[MailRecipientRefused]
+
+
+class MailReceivedItem(Strict):
+    upload_id: uuid.UUID
+    size: int = Field(ge=0)
+
+
+class MailReceivedIn(Strict):
+    message_id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._@+=-]+$")
+    uploads: list[MailReceivedItem] = Field(min_length=1, max_length=100)
+
+
+class MailReceivedOut(BaseModel):
+    started: int

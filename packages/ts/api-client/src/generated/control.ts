@@ -382,6 +382,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inbound-address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Address
+         * @description The organisation's e-mail-in address (404 until it is created).
+         */
+        get: operations["get_address_v1_inbound_address_get"];
+        put?: never;
+        /**
+         * Create Address
+         * @description Create the address (201), or return the existing one unchanged (200).
+         */
+        post: operations["create_address_v1_inbound_address_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Status
+         * @description Switch the address off (every message refused) or on again.
+         */
+        patch: operations["set_status_v1_inbound_address_patch"];
+        trace?: never;
+    };
+    "/v1/inbound-address/allowed-senders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Allowed Senders
+         * @description Replace the allowlist. The organisation's active members are always accepted and need no entry.
+         */
+        put: operations["set_allowed_senders_v1_inbound_address_allowed_senders_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inbound-address/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Address
+         * @description A new token: the old address stops working at once.
+         */
+        post: operations["rotate_address_v1_inbound_address_rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invites/{token}": {
         parameters: {
             query?: never;
@@ -738,6 +806,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AllowedSendersIn */
+        AllowedSendersIn: {
+            /**
+             * Senders
+             * @description Each a mailbox (ap@vendor.example) or @domain (@vendor.example); stored lowercase, sorted
+             */
+            senders: string[];
+        };
         /** AuditEventOut */
         AuditEventOut: {
             /** Action */
@@ -916,6 +992,67 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InboundAddressOut */
+        InboundAddressOut: {
+            /**
+             * Address
+             * @description The full address to send files to: <local_part>@<domain>
+             */
+            address: string;
+            /**
+             * Allowed Senders
+             * @description Mailboxes or @domains accepted besides the organisation's active members
+             */
+            allowed_senders: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Domain
+             * @description Panel setting wheels.email_in_domain
+             */
+            domain: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Received At */
+            last_received_at: string | null;
+            /** Last Refused At */
+            last_refused_at: string | null;
+            /**
+             * Last Refused Reason
+             * @description Why the last message was refused (a reason slug)
+             */
+            last_refused_reason: string | null;
+            /** Local Part */
+            local_part: string;
+            /** Refused Count */
+            refused_count: number;
+            /** Rotated At */
+            rotated_at: string | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "disabled";
+        };
+        /** InboundStatusIn */
+        InboundStatusIn: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "disabled";
         };
         /** InviteCreate */
         InviteCreate: {
@@ -1326,7 +1463,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "string" | "int" | "bool" | "enum" | "email" | "url" | "money" | "secret";
+            type: "string" | "int" | "bool" | "enum" | "email" | "url" | "domain" | "money" | "secret";
             /** Updated At */
             updated_at: string | null;
             /** Updated By */
@@ -3721,6 +3858,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_address_v1_inbound_address_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAddressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_address_v1_inbound_address_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAddressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_status_v1_inbound_address_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboundStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAddressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_allowed_senders_v1_inbound_address_allowed_senders_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowedSendersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAddressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_address_v1_inbound_address_rotate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboundAddressOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

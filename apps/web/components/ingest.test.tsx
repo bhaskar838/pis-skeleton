@@ -132,6 +132,13 @@ describe("upload centre", () => {
     expect(screen.getByRole("link", { name: "Older" })).toHaveAttribute("href", "/sources/upload?cursor=x");
   });
 
+  it("marks files that arrived by e-mail", () => {
+    setup({ uploads: [upload("mailed", "ingested", { channel: "email", filename: "March invoice.eml" }), upload("dropped", "ingested")] });
+    const table = screen.getByRole("table", { name: "Uploads" });
+    expect(within(table).getAllByText("Sent by e-mail")).toHaveLength(1);
+    expect(within(table).getByText("March invoice.eml")).toBeInTheDocument();
+  });
+
   it("shows an empty state, and a notice instead of the drop zone for read-only roles", () => {
     setup({ canWrite: false, canViewDatasets: false });
     expect(screen.getByText("No files yet")).toBeInTheDocument();

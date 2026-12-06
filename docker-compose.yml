@@ -204,6 +204,7 @@ services:
       DCS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${DCS_KC_CONTROL_API_CLIENT_SECRET}
       DCS_TUS_PUBLIC_URL: http://localhost:1080/v1/tus/
       DCS_TUS_HOOK_SECRET: ${DCS_TUS_HOOK_SECRET:?run make env}
+      DCS_MAIL_HOOK_SECRET: ${DCS_MAIL_HOOK_SECRET:?run make env}
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}
@@ -531,6 +532,34 @@ services:
       redis: {condition: service_healthy}
       control-api: {condition: service_healthy}
     healthcheck: *py-health
+
+  # E-mail-in (P1-T9a, ADR-0036). Dev and CI: an SMTP receiver on localhost:2525 that writes each accepted message
+  # to <bucket>/staging/mail/ and asks control-api (its own key) what to accept; production runs the same image in
+  # ses mode (Amazon SES receipt rule -> S3 -> SQS). Try it: send to your org's address from the upload centre.
+  mail-in:
+    <<: *python-service
+    command: ["python", "-m", "mail_in"]
+    environment:
+      <<: *python-env
+      DCS_SERVICE_NAME: mail-in
+      DCS_MAIL_IN_MODE: smtp
+      DCS_MAIL_IN_HOST: 0.0.0.0
+      DCS_MAIL_IN_PORT: "2525"
+      DCS_CONTROL_API_URL: http://control-api:8000
+      DCS_MAIL_HOOK_SECRET: ${DCS_MAIL_HOOK_SECRET:?run make env}
+      DCS_S3_ENDPOINT: http://s3:9000
+      DCS_S3_BUCKET: dcs-data-local
+      DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
+      DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
+      DCS_AWS_REGION: us-east-1
+    ports: ["127.0.0.1:2525:2525"]
+    depends_on:
+      control-api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 2525), timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
 
   # ------------------------------------------------------------------ apps
   web:

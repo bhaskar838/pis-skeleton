@@ -30,7 +30,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check packages services tests conftest.py
       - run: uv run ruff format --check packages services tests conftest.py
-      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner
+      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in
 
   python-unit:
     runs-on: ubuntu-24.04
@@ -62,7 +62,7 @@ jobs:
         run: >
           uv run pytest services -q -W ignore::DeprecationWarning
           --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov=parse_sandbox --cov=parse_docs
-          --cov=restore_runner --cov-branch --cov-fail-under=80
+          --cov=restore_runner --cov=mail_in --cov-branch --cov-fail-under=80
       - name: Tenant isolation suite (blocking)
         run: uv run pytest tests/isolation -q -W ignore::DeprecationWarning
 

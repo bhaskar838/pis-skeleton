@@ -77,6 +77,14 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/uploads/{upload_id}": "tenant",
     "POST /v1/uploads/{upload_id}/reingest": "tenant",
     "POST /internal/tus/hooks": "internal",
+    # e-mail-in (P1-T9a): the org's one address (no IDs in the path) and the mail adapter's endpoint
+    "GET /v1/inbound-address": "tenant",
+    "POST /v1/inbound-address": "tenant",
+    "PATCH /v1/inbound-address": "tenant",
+    "PUT /v1/inbound-address/allowed-senders": "tenant",
+    "POST /v1/inbound-address/rotate": "tenant",
+    "POST /internal/mail/accept": "internal",
+    "POST /internal/mail/received": "internal",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -109,6 +117,18 @@ BODIES: dict[str, Any] = {
     "PATCH /v1/admin/regions/{code}": {"status": "disabled"},
     "PATCH /v1/admin/countries/{code}": {"signup_enabled": True},
     "POST /v1/uploads": lambda ids: {"filename": "steal.csv", "size": 10, "source_id": ids["source_id"]},
+    "PATCH /v1/inbound-address": {"status": "disabled"},
+    "PUT /v1/inbound-address/allowed-senders": {"senders": ["intruder@evil.example"]},
+    "POST /internal/mail/accept": lambda ids: {
+        "message_id": "attack-1",
+        "size": 10,
+        "from": ["intruder@evil.example"],
+        "recipients": [ids["inbound_address"]],
+    },
+    "POST /internal/mail/received": lambda ids: {
+        "message_id": "attack-1",
+        "uploads": [{"upload_id": ids["upload_id"], "size": 10}],
+    },
     "POST /internal/tus/hooks": lambda ids: {
         "Type": "post-terminate",
         "Event": {"Upload": {"ID": ids["tus_id"], "Size": 10, "Offset": 0, "MetaData": {}}},
@@ -186,6 +206,12 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         },
     )
     tus_id = started.json()["ChangeFileInfo"]["ID"]
+    # B's e-mail-in address, with an allowlist an attacker would like to change.
+    await control.client.post("/v1/inbound-address", headers=hb)
+    inbound = await control.client.put(
+        "/v1/inbound-address/allowed-senders", json={"senders": ["@victim.example"]}, headers=hb
+    )
+    assert inbound.status_code == 200
     # A registered, profiled dataset in each tenant (B's is the target; A's is the positive control).
     registry = registry_for(control, s3_client)
     dataset_a = await seed_dataset(registry, s3_client, org_a, {"item": ["a-1", "a-2"]}, name="Mine")
@@ -212,6 +238,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "notification": notes["items"][0],
             "upload": upload.json()["upload"],
             "tus_id": tus_id,
+            "inbound": inbound.json(),
         },
     }
 
@@ -226,6 +253,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "upload_id": b["upload"]["id"],
         "source_id": b["upload"]["source_id"],
         "tus_id": b["tus_id"],
+        "inbound_address": b["inbound"]["address"],
         "dataset_id": b["dataset"].dataset_id,
         "document_id": b["document"].document_id,
         "batch_id": b["dataset"].batch_id,
@@ -324,6 +352,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     assert not any(i["email"] == "intruder@example.test" for i in team["invites"])
     upload = (await control.client.get(f"/v1/uploads/{b['upload']['id']}", headers=hb)).json()
     assert upload["status"] == "uploading" and upload["filename"] == "b.csv"
+    inbound = (await control.client.get("/v1/inbound-address", headers=hb)).json()
+    assert inbound == b["inbound"], "B's e-mail-in address changed"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

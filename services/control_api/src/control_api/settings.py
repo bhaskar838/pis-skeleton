@@ -57,6 +57,9 @@ class ControlSettings(DcsSettings):
     tus_public_url: str = "http://localhost:1080/v1/tus/"
     tus_hook_secret: SecretStr = SecretStr("")
     s3_staging_prefix: str = "staging/"
+    # --- e-mail-in (P1-T9a, ADR-0036): the mail adapter (services/mail_in) calls /internal/mail/* with this key.
+    # Its own key, not tusd's: each machine caller can be revoked alone. Empty switches the routes off.
+    mail_hook_secret: SecretStr = SecretStr("")
 
     # --- virus scanning (Phase 1, ADR-0015): always on. clamd's own limits live in infra/clamav/clamd.env; a file
     # larger than one segment is scanned as overlapping segments, so a segment (+1 MiB overlap) must stay below

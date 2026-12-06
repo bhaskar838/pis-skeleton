@@ -67,6 +67,7 @@ const SECTION: Schemas["ConfigSectionOut"] = {
       write_permission: "platform:secrets:write",
       public: false,
     }),
+    setting({ key: "wheels.email_in_domain", label: "E-mail-in domain", type: "domain", value: "in.dcs.local", default: "in.dcs.local", public: false }),
   ],
 };
 
@@ -84,6 +85,8 @@ describe("SettingsSection", () => {
     expect(screen.getByText("Used from P6")).toBeInTheDocument();
     expect(screen.getByLabelText("Concierge price INR")).toHaveValue("4999.00");
     expect(screen.getByLabelText("Support e-mail value")).toHaveAttribute("type", "email");
+    expect(screen.getByLabelText("E-mail-in domain value")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("E-mail-in domain value")).toHaveValue("in.dcs.local");
     expect(screen.getAllByRole("link", { name: "History" })[0]).toHaveAttribute("href", "/config/body.product_name");
     expect(screen.getByRole("button", { name: "Reset to default" })).toBeInTheDocument();
     expect(screen.getByText(/v2 · by staff:alice/)).toBeInTheDocument();

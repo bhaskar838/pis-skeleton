@@ -19,6 +19,7 @@ COPY services/parse_worker/pyproject.toml services/parse_worker/pyproject.toml
 COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
 COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
+COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
 # Third-party layer first (PyTorch CPU, Docling: cached unless the lockfile changes), then the models.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package dcs-parse-docs --extra docling --no-install-workspace

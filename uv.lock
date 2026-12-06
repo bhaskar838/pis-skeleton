@@ -16,6 +16,7 @@ members = [
     "dcs-contracts",
     "dcs-control-api",
     "dcs-data-api",
+    "dcs-mail-in",
     "dcs-parse-docs",
     "dcs-parse-sandbox",
     "dcs-parse-worker",
@@ -42,6 +43,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/62/dd/14c28a3918ae4d3e40d87e2edcb8737731e52c57f28f0980bb780f50dad6/accelerate-1.16.0.tar.gz", hash = "sha256:43c446b9affb145220946a63fe32e14e968fcfca645d25b5f1f3fdbc375657ae", size = 424969, upload-time = "2026-11-16T21:00:38.494Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/29/8e/d77aa769cf76472ede10e73e5c27ed22587ff12091fdd7408bc390f41af7/accelerate-1.16.0-py3-none-any.whl", hash = "sha256:180885b6d7b05a19dc2dd6f722c5ce930f615e81e9e5f79d3ca910ddb9e6859e", size = 389390, upload-time = "2026-11-16T21:00:36.979Z" },
+]
+
+[[package]]
+name = "aiosmtpd"
+version = "1.4.6"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "atpublic" },
+    { name = "attrs" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/ca/b2b7cc880403ef24be77383edaadfcf0098f5d7b9ddbf3e2c17ef0a6af0d/aiosmtpd-1.4.6.tar.gz", hash = "sha256:5a811826e1a5a06c25ebc3e6c4a704613eb9a1bcf6b78428fbe865f4f6c9a4b8", size = 152775, upload-time = "2024-05-18T11:37:50.029Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ec/39/d401756df60a8344848477d54fdf4ce0f50531f6149f3b8eaae9c06ae3dc/aiosmtpd-1.4.6-py3-none-any.whl", hash = "sha256:72c99179ba5aa9ae0abbda6994668239b64a5ce054471955fe75f581d2592475", size = 154263, upload-time = "2024-05-18T11:37:47.877Z" },
 ]
 
 [[package]]
@@ -181,6 +195,15 @@ wheels = [
 ]
 
 [[package]]
+name = "atpublic"
+version = "9.0.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/3f/23b2643edfae61210baee60eec95873a4ad4fc6a7c096a725f240a0bf4db/atpublic-9.0.0.tar.gz", hash = "sha256:61ea62d8445d2aaa83b6dffaa3d90f99fcec10e16683ee9b13792cdcdafa0966", size = 27443, upload-time = "2026-10-13T01:49:05.987Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/34/d1/875c831006b60a9b93d8d5aba734fde33402d9136785d824fa0ba8765731/atpublic-9.0.0-py3-none-any.whl", hash = "sha256:449c3c4f0c74df79749d6fe225ba55e2a2fce34b303f0329211e4d6989ed6f6e", size = 11111, upload-time = "2026-10-13T01:49:05.07Z" },
+]
+
+[[package]]
 name = "attrs"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -266,6 +289,9 @@ kms = [
 ]
 s3 = [
     { name = "mypy-boto3-s3" },
+]
+sqs = [
+    { name = "mypy-boto3-sqs" },
 ]
 
 [[package]]
@@ -654,6 +680,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-mail-in"
+version = "0.0.1"
+source = { editable = "services/mail_in" }
+dependencies = [
+    { name = "aiosmtpd" },
+    { name = "boto3" },
+    { name = "dcs-common" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiosmtpd", specifier = ">=1.4.6" },
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "httpx", specifier = ">=0.27" },
+]
+
+[[package]]
 name = "dcs-parse-docs"
 version = "0.0.1"
 source = { editable = "services/parse_docs" }
@@ -770,6 +815,7 @@ dependencies = [
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
     { name = "dcs-data-api" },
+    { name = "dcs-mail-in" },
     { name = "dcs-parse-docs" },
     { name = "dcs-parse-sandbox" },
     { name = "dcs-parse-worker" },
@@ -781,7 +827,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "asgi-lifespan" },
-    { name = "boto3-stubs", extra = ["kms", "s3"] },
+    { name = "boto3-stubs", extra = ["kms", "s3", "sqs"] },
     { name = "fakeredis" },
     { name = "hypothesis" },
     { name = "moto", extra = ["s3"] },
@@ -807,6 +853,7 @@ requires-dist = [
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
     { name = "dcs-data-api", editable = "services/data_api" },
+    { name = "dcs-mail-in", editable = "services/mail_in" },
     { name = "dcs-parse-docs", editable = "services/parse_docs" },
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
@@ -818,10 +865,10 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "asgi-lifespan", specifier = ">=2.1" },
-    { name = "boto3-stubs", extras = ["kms", "s3"], specifier = ">=1.35" },
+    { name = "boto3-stubs", extras = ["kms", "s3", "sqs"], specifier = ">=1.35" },
     { name = "fakeredis", specifier = ">=2.26" },
     { name = "hypothesis", specifier = ">=6.115" },
-    { name = "moto", extras = ["kms", "s3"], specifier = ">=5.0" },
+    { name = "moto", extras = ["kms", "s3", "sqs"], specifier = ">=5.0" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pytest", specifier = ">=8.3" },
@@ -1745,6 +1792,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/46/db/e3922d6c62365c1098da97d9a775e78c66827df5cba11619a7d2a11cdae4/mypy_boto3_s3-1.43.106.tar.gz", hash = "sha256:731195f15830699a36e29d3c8abb2918bccd3587eb2edcb233f8046967893279", size = 79447, upload-time = "2026-09-30T22:44:48.472Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b8/4a/52419b5496215ab52c6c257134c1ac0da25c1ca5d802f133424d02a43686/mypy_boto3_s3-1.43.106-py3-none-any.whl", hash = "sha256:e233d04dbcf3925522dff4346e75c37344ec3d1cbb82337e5eed2af263847668", size = 86791, upload-time = "2026-09-30T22:44:46.139Z" },
+]
+
+[[package]]
+name = "mypy-boto3-sqs"
+version = "1.43.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/42/1e/226725696a99c7dadfe8ebfba01575107fa15146029a7fb0082c650d8689/mypy_boto3_sqs-1.43.0.tar.gz", hash = "sha256:3ec8e1e651e830affcf7fe151b2e3090b8ea98d73cb069053b09ca4c7f4c8636", size = 23318, upload-time = "2026-04-29T23:06:17.614Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/5e/5d4deb1ee7aec7fcdddbca616c623f07bfc72a1cd3e80b0e2a0c39904fae/mypy_boto3_sqs-1.43.0-py3-none-any.whl", hash = "sha256:f90225486756a4041db9f056967cb3cee202264bbe57682031c1e94d83e8ca39", size = 33604, upload-time = "2026-04-29T23:06:15.339Z" },
 ]
 
 [[package]]

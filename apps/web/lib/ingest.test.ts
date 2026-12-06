@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { nearEnd, windowRange } from "./grid";
 import {
+  channelLabel,
   datasetStatus,
   formatBytes,
   formatPattern,
   isTerminal,
+  MAIL_REFUSALS,
+  mailRefusal,
   memberLocation,
   parserLabel,
   percent,
@@ -186,5 +189,26 @@ describe("grid windowing", () => {
     const range = windowRange({ scrollTop: 0, height: 320, rowHeight: 32, count: 60, overscan: 0 });
     expect(nearEnd(range, 60)).toBe(true);
     expect(nearEnd(range, 500)).toBe(false);
+  });
+});
+
+// Refusal reasons control-api records on an inbound address (control_api.inbound; unknown-recipient never is).
+const MAIL_REASONS = [
+  "address-disabled", "org-not-active", "malware", "message-too-large", "sender-not-verified", "sender-not-allowed",
+  "too-many-messages",
+];
+
+describe("e-mail-in labels", () => {
+  it("explains every refusal control-api can record, and something for a new one", () => {
+    expect(Object.keys(MAIL_REFUSALS).sort()).toEqual([...MAIL_REASONS].sort());
+    expect(mailRefusal("sender-not-allowed")).toMatch(/not a member/);
+    expect(mailRefusal("brand-new-reason")).toBe("The message was refused.");
+    expect(mailRefusal(null)).toBeUndefined();
+  });
+
+  it("labels files that arrived by e-mail only", () => {
+    expect(channelLabel("email")).toBe("Sent by e-mail");
+    expect(channelLabel("upload")).toBeUndefined();
+    expect(channelLabel(undefined)).toBeUndefined();
   });
 });

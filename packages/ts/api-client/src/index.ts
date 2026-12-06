@@ -23,6 +23,7 @@ export type CustomerRole = Membership["role"];
 export type Upload = Schemas["UploadOut"];
 export type UploadTicket = Schemas["UploadTicketOut"];
 export type UploadPage = Schemas["Page_UploadOut_"];
+export type InboundAddress = Schemas["InboundAddressOut"];
 
 /** data-api schemas (raw registry datasets, P1-T11b). */
 export type DataSchemas = DataComponents["schemas"];

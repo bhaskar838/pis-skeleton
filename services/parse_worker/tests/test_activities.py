@@ -31,7 +31,7 @@ from control_api.audit import Actor
 from control_api.models import AuditEvent, ConciergeCase, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
-from control_api.testing import TUS_HOOK_SECRET
+from control_api.testing import MAIL_HOOK_SECRET, TUS_HOOK_SECRET
 from dcs_contracts.manifest import validate_manifest
 from dcs_contracts.workflows import (
     INGEST_FILE_WORKFLOW,
@@ -218,6 +218,53 @@ async def test_land_streams_hashes_and_cleans_staging(
     # a retried activity returns the recorded result and writes nothing new
     assert await acts.land(inp) == result
     assert versions(s3_client, key) == [key]
+
+
+async def test_an_emailed_message_is_ingested_like_an_uploaded_file(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+) -> None:
+    """E-mail-in (P1-T9a, ADR-0036): the mail adapter's accept → staging → received hands ingest an ``email`` upload
+    holding the raw message; landing, sniffing and routing treat it like any received file (the archive step then
+    expands it: test_an_email_and_its_attachments_reach_one_batch)."""
+    h = control.auth(org["token"], org["id"])
+    address = (await control.client.post("/v1/inbound-address", headers=h)).json()["address"]
+    sender = (await control.client.get("/v1/me", headers=control.auth(org["token"]))).json()["user"]["email"]
+    raw = mail("Invoice 42", ("sales.csv", csv_of(b"id,name", b"1,Asha"))).as_bytes()
+    mail_key = {"X-DCS-Hook-Key": MAIL_HOOK_SECRET}
+    offer = {"message_id": "ses-0001", "size": len(raw), "from": [sender], "recipients": [address]}
+    r = await control.client.post(
+        "/internal/mail/accept", json=offer | {"subject": "Invoice 42"}, headers=mail_key
+    )
+    [accepted] = r.json()["accepted"]
+    s3_client.put_object(Bucket=BUCKET, Key=accepted["staging_key"], Body=raw)
+    done = {"message_id": "ses-0001", "uploads": [{"upload_id": accepted["upload_id"], "size": len(raw)}]}
+    r = await control.client.post("/internal/mail/received", json=done, headers=mail_key)
+    assert r.json() == {"started": 1}
+    workflow, inp, _, queue = control.state.workflows.started[-1]
+    assert (workflow, queue, inp.upload_id) == (
+        INGEST_FILE_WORKFLOW,
+        INGEST_TASK_QUEUE,
+        accepted["upload_id"],
+    )
+
+    assert await acts.begin(inp) == "ingesting"
+    result = await acts.land(inp)
+    assert result.outcome == "landed" and result.sha256 == hashlib.sha256(raw).hexdigest()
+    assert result.landing_key == landing_key(inp.tenant_id, inp.source_id, inp.upload_id)
+    assert s3_client.get_object(Bucket=BUCKET, Key=result.landing_key)["Body"].read() == raw
+    assert versions(s3_client, accepted["staging_key"]) == []
+    up = await row(control, inp.upload_id)
+    assert (up.channel, up.filename, up.status) == ("email", "Invoice 42.eml", "ingesting")
+    assert result.size is not None
+    f = LandedFile(inp, result.landing_key, result.size)
+    sniffed = await inspect.sniff(f)
+    assert sniffed.format == "eml"
+    assert await pipe.route(RouteInput(inp, sniffed)) == RouteResult(ARCHIVE)
 
 
 async def test_landing_copy_is_locked_for_the_panel_period(
@@ -411,6 +458,32 @@ async def test_sweep_expires_stale_rows_and_removes_staging(
     }
     await acts.sweep_stale_uploads()  # a second pass leaves swept rows alone
     assert (await row(control, abandoned.upload_id)).error == {"code": "upload-abandoned"}
+
+
+async def test_an_emailed_message_never_reported_is_swept_too(
+    control: Any, s3_client: Any, acts: IngestActivities, org: dict[str, Any]
+) -> None:
+    """ADR-0036: a mail adapter that stopped between ``accept`` and ``received`` and never came back leaves an
+    ``uploading`` row; the sweeper expires it like an abandoned browser transfer and removes what was written."""
+    h = control.auth(org["token"], org["id"])
+    address = (await control.client.post("/v1/inbound-address", headers=h)).json()["address"]
+    sender = (await control.client.get("/v1/me", headers=control.auth(org["token"]))).json()["user"]["email"]
+    offer = {"message_id": "ses-stopped", "size": 3, "from": [sender], "recipients": [address]}
+    r = await control.client.post(
+        "/internal/mail/accept", json=offer, headers={"X-DCS-Hook-Key": MAIL_HOOK_SECRET}
+    )
+    [accepted] = r.json()["accepted"]
+    s3_client.put_object(Bucket=BUCKET, Key=accepted["staging_key"], Body=b"abc")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(Upload)
+            .where(Upload.id == uuid.UUID(accepted["upload_id"]))
+            .values(created_at=datetime.now(UTC) - timedelta(hours=25))
+        )
+    assert (await acts.sweep_stale_uploads()).uploads_abandoned >= 1
+    gone = await row(control, accepted["upload_id"])
+    assert (gone.channel, gone.status, gone.error) == ("email", "expired", {"code": "upload-abandoned"})
+    assert versions(s3_client, accepted["staging_key"]) == []
 
 
 # ------------------------------------------------------------------------------------- pipeline (P1-T2a)

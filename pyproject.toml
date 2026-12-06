@@ -16,6 +16,7 @@ dependencies = [
   "dcs-parse-sandbox",
   "dcs-parse-docs",  # without its `docling` extra: only the parse-docs image installs Docling (ADR-0028)
   "dcs-restore-runner",  # pure Python; PostgreSQL and MariaDB are only in the restore image (ADR-0034)
+  "dcs-mail-in",
 ]
 
 [tool.uv]
@@ -35,6 +36,7 @@ members = [
   "services/parse_worker",
   "services/parse_docs",
   "services/restore_runner",
+  "services/mail_in",
 ]
 
 [tool.uv.sources]
@@ -50,6 +52,7 @@ dcs-parse-worker = { workspace = true }
 dcs-parse-sandbox = { workspace = true }
 dcs-parse-docs = { workspace = true }
 dcs-restore-runner = { workspace = true }
+dcs-mail-in = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -60,14 +63,14 @@ dev = [
   "mypy>=1.13",
   "ruff>=0.8",
   "testcontainers[postgres,redis]>=4.8",
-  "moto[kms,s3]>=5.0",
+  "moto[kms,s3,sqs]>=5.0",
   "respx>=0.21",
   "asgi-lifespan>=2.1",
   "types-PyYAML>=6.0",
   "types-jsonschema>=4.23",
   "types-openpyxl>=3.1",
   "types-defusedxml>=0.7",
-  "boto3-stubs[kms,s3]>=1.35",
+  "boto3-stubs[kms,s3,sqs]>=1.35",
   "pre-commit>=4.0",
   "fakeredis>=2.26",
 ]
@@ -95,7 +98,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

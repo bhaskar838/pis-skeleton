@@ -1,6 +1,25 @@
 {
   "components": {
     "schemas": {
+      "AllowedSendersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "senders": {
+            "description": "Each a mailbox (ap@vendor.example) or @domain (@vendor.example); stored lowercase, sorted",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Senders",
+            "type": "array"
+          }
+        },
+        "required": [
+          "senders"
+        ],
+        "title": "AllowedSendersIn",
+        "type": "object"
+      },
       "AuditEventOut": {
         "properties": {
           "action": {
@@ -555,6 +574,142 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InboundAddressOut": {
+        "properties": {
+          "address": {
+            "description": "The full address to send files to: <local_part>@<domain>",
+            "title": "Address",
+            "type": "string"
+          },
+          "allowed_senders": {
+            "description": "Mailboxes or @domains accepted besides the organisation's active members",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Senders",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "domain": {
+            "description": "Panel setting wheels.email_in_domain",
+            "title": "Domain",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Received At"
+          },
+          "last_refused_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Refused At"
+          },
+          "last_refused_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last message was refused (a reason slug)",
+            "title": "Last Refused Reason"
+          },
+          "local_part": {
+            "title": "Local Part",
+            "type": "string"
+          },
+          "refused_count": {
+            "title": "Refused Count",
+            "type": "integer"
+          },
+          "rotated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotated At"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source_id",
+          "address",
+          "local_part",
+          "domain",
+          "allowed_senders",
+          "status",
+          "created_at",
+          "rotated_at",
+          "last_received_at",
+          "last_refused_at",
+          "last_refused_reason",
+          "refused_count"
+        ],
+        "title": "InboundAddressOut",
+        "type": "object"
+      },
+      "InboundStatusIn": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "active",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "InboundStatusIn",
         "type": "object"
       },
       "InviteCreate": {
@@ -1600,6 +1755,7 @@
               "enum",
               "email",
               "url",
+              "domain",
               "money",
               "secret"
             ],
@@ -5096,6 +5252,272 @@
         "summary": "Effective feature flags for the active org",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/v1/inbound-address": {
+      "get": {
+        "description": "The organisation's e-mail-in address (404 until it is created).",
+        "operationId": "get_address_v1_inbound_address_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAddressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Address",
+        "tags": [
+          "e-mail-in"
+        ]
+      },
+      "patch": {
+        "description": "Switch the address off (every message refused) or on again.",
+        "operationId": "set_status_v1_inbound_address_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAddressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Status",
+        "tags": [
+          "e-mail-in"
+        ]
+      },
+      "post": {
+        "description": "Create the address (201), or return the existing one unchanged (200).",
+        "operationId": "create_address_v1_inbound_address_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAddressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Address",
+        "tags": [
+          "e-mail-in"
+        ]
+      }
+    },
+    "/v1/inbound-address/allowed-senders": {
+      "put": {
+        "description": "Replace the allowlist. The organisation's active members are always accepted and need no entry.",
+        "operationId": "set_allowed_senders_v1_inbound_address_allowed_senders_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowedSendersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAddressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Allowed Senders",
+        "tags": [
+          "e-mail-in"
+        ]
+      }
+    },
+    "/v1/inbound-address/rotate": {
+      "post": {
+        "description": "A new token: the old address stops working at once.",
+        "operationId": "rotate_address_v1_inbound_address_rotate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundAddressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate Address",
+        "tags": [
+          "e-mail-in"
         ]
       }
     },

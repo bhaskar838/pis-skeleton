@@ -20,6 +20,7 @@ COPY services/parse_worker/pyproject.toml services/parse_worker/pyproject.toml
 COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
 COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
+COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -31,6 +32,7 @@ COPY services/parse_sandbox services/parse_sandbox
 COPY services/parse_docs services/parse_docs
 # Pure Python: PostgreSQL and MariaDB are only in restore.Dockerfile (ADR-0034).
 COPY services/restore_runner services/restore_runner
+COPY services/mail_in services/mail_in
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime

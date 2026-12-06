@@ -36,6 +36,7 @@ from dcs_vault import LocalKeyService, Vault
 CUSTOMER_ISSUER = "http://kc.test/realms/dcs"
 STAFF_ISSUER = "http://kc.test/realms/dcs-staff"
 TUS_HOOK_SECRET = "test-hook-secret-0123456789abcdef"  # noqa: S105 - test-only value
+MAIL_HOOK_SECRET = "test-mail-secret-0123456789abcdef"  # noqa: S105 - test-only value
 
 
 class TokenFactory:
@@ -123,6 +124,7 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "web_base_url": "http://web.test",
         "tus_public_url": "http://tus.test/v1/tus/",
         "tus_hook_secret": TUS_HOOK_SECRET,
+        "mail_hook_secret": MAIL_HOOK_SECRET,
     }
     values.update(overrides)
     return ControlSettings(**values)

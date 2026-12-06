@@ -3,8 +3,9 @@
 /**
  * S-05 server actions. The browser asks for an upload ticket here (with the user's session, server-side) and then
  * sends the file straight to the tus endpoint with that single-use ticket; access tokens never reach the browser.
+ * The e-mail-in actions manage the organisation's inbound address (P1-T9a, ADR-0036).
  */
-import type { Upload, UploadTicket } from "@dcs/api-client";
+import type { InboundAddress, Upload, UploadTicket } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -17,6 +18,8 @@ export type StartResult =
   | { ok: false; error: string };
 
 export type ReingestResult = { ok: true } | { ok: false; error: string };
+
+export type InboundResult = { ok: true; address: InboundAddress } | { ok: false; error: string };
 
 const fileSchema = z.object({
   filename: z.string().trim().min(1, "The file has no name.").max(1024, "The file name is too long."),
@@ -47,4 +50,42 @@ export async function reingestUpload(uploadId: string): Promise<ReingestResult> 
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   revalidatePath("/sources/upload");
   return { ok: true };
+}
+
+const PAGE = "/sources/upload";
+const MAX_SENDERS = 100;
+
+async function inbound(path: string, method: "POST" | "PUT" | "PATCH", body?: unknown): Promise<InboundResult> {
+  const { membership } = await requireContext();
+  const result = await call<InboundAddress>(`/v1/inbound-address${path}`, { method, org: membership.org_id, body });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(PAGE);
+  return { ok: true, address: result.data };
+}
+
+/** Create the organisation's e-mail-in address (returns the existing one if it already has one). */
+export async function createInboundAddress(): Promise<InboundResult> {
+  return inbound("", "POST");
+}
+
+/** Replace the address with a new one; the old one stops accepting mail at once. */
+export async function rotateInboundAddress(): Promise<InboundResult> {
+  return inbound("/rotate", "POST");
+}
+
+const sendersSchema = z
+  .array(z.string().trim().toLowerCase().min(3).max(254))
+  .max(MAX_SENDERS, `At most ${MAX_SENDERS} addresses and domains.`);
+
+/** Mailboxes or @domains accepted besides the members (control-api checks each entry). */
+export async function setAllowedSenders(senders: string[]): Promise<InboundResult> {
+  const parsed = sendersSchema.safeParse(senders);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  return inbound("/allowed-senders", "PUT", { senders: parsed.data });
+}
+
+export async function setInboundStatus(status: "active" | "disabled"): Promise<InboundResult> {
+  const parsed = z.enum(["active", "disabled"]).safeParse(status);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  return inbound("", "PATCH", { status: parsed.data });
 }

@@ -329,3 +329,27 @@ export function parserLabel(parser: string | null | undefined): string {
   const name = parser.split("/")[0] ?? parser;
   return PARSERS[name] ?? name;
 }
+
+/** How a file reached us (`Upload.channel`); browser uploads need no label. */
+export function channelLabel(channel: string | null | undefined): string | undefined {
+  if (channel === "email") return "Sent by e-mail";
+  return undefined;
+}
+
+/**
+ * Why the e-mail-in address refused the last message (ADR-0036). The sender gets the same reason in the bounce; the
+ * texts never name the sender.
+ */
+export const MAIL_REFUSALS: Record<string, string> = {
+  "address-disabled": "The address was turned off.",
+  "org-not-active": "Your organisation was not active.",
+  malware: "The message carried a virus.",
+  "message-too-large": "The message was larger than the size limit. Upload large files here instead.",
+  "sender-not-verified": "The sender's domain could not prove the message came from it (SPF and DMARC failed).",
+  "sender-not-allowed": "The sender is not a member of your organisation or on the allowed list.",
+  "too-many-messages": "Too many messages arrived in one hour.",
+};
+
+export function mailRefusal(code: string | null | undefined): string | undefined {
+  return code ? (MAIL_REFUSALS[code] ?? "The message was refused.") : undefined;
+}

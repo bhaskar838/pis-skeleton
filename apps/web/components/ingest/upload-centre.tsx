@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload as TusUpload } from "tus-js-client";
 
 import { type LiveEvent, useLiveEvents } from "@/components/shell/live";
-import { formatBytes, isTerminal, reasonText, REASONS, statusLabel, stepLabel, uploadReason } from "@/lib/ingest";
+import { channelLabel, formatBytes, isTerminal, reasonText, REASONS, statusLabel, stepLabel, uploadReason } from "@/lib/ingest";
 
 import type { ReingestResult, StartResult } from "@/app/(app)/sources/upload/actions";
 
@@ -251,8 +251,11 @@ export function UploadCentre({ orgId, uploads, canWrite, canViewDatasets, realti
               const step = view.status === "ingesting" ? stepLabel(view.step) : undefined;
               return (
                 <TR key={upload.id}>
-                  <TD className="max-w-xs truncate font-medium" title={upload.filename}>
-                    {upload.filename}
+                  <TD className="max-w-xs" title={upload.filename}>
+                    <p className="truncate font-medium">{upload.filename}</p>
+                    {channelLabel(upload.channel) ? (
+                      <p className="text-xs text-muted-foreground">{channelLabel(upload.channel)}</p>
+                    ) : null}
                   </TD>
                   <TD className="whitespace-nowrap">{formatBytes(upload.size ?? upload.declared_size)}</TD>
                   <TD>

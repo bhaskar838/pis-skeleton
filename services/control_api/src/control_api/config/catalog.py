@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from typing import Any, Final, Literal
 
-SettingType = Literal["string", "int", "bool", "enum", "email", "url", "money", "secret"]
+SettingType = Literal["string", "int", "bool", "enum", "email", "url", "domain", "money", "secret"]
 Section = Literal[
     "chassis", "body", "electricals", "trims", "wheels", "fuel_lines", "engine_bay", "switchgear", "locks"
 ]
@@ -36,6 +36,8 @@ SECTIONS: Final[dict[Section, tuple[str, str]]] = {
 CURRENCIES: Final[frozenset[str]] = frozenset({"INR", "GBP", "EUR", "USD"})
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# A DNS name of two labels or more: letters, digits and hyphens, no label starting or ending with a hyphen.
+_DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_MONEY = Decimal("1000000000")
 
 
@@ -115,6 +117,12 @@ class SettingDef:
         if text and not _EMAIL.match(text):
             raise SettingValueError("must be an e-mail address")
         return text.lower()
+
+    def _check_domain(self, value: Any) -> str:
+        text = self._text(value, max_length=253).lower().rstrip(".")
+        if text and not _DOMAIN.match(text):
+            raise SettingValueError("must be a domain name, e.g. in.example.com")
+        return text
 
     def _check_url(self, value: Any) -> str:
         text = self._text(value, max_length=500)
@@ -467,6 +475,41 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         100,
         min=2,
         max=100_000,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.email_in_domain",
+        "wheels",
+        "E-mail-in domain",
+        "Domain of every organisation's e-mail-in address (<organisation>.<token>@<domain>). Its MX records must "
+        "point at the mail receiver (Amazon SES inbound in production). Changing it changes every address at "
+        "once: mail sent to the old domain is refused.",
+        "domain",
+        "in.dcs.local",
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.email_in_max_message_mb",
+        "wheels",
+        "Largest e-mail (MB)",
+        "Messages above this size, attachments included, are refused. Amazon SES receives at most 40 MB.",
+        "int",
+        25,
+        min=1,
+        max=40,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.email_in_messages_per_hour",
+        "wheels",
+        "E-mails per address per hour",
+        "Messages one organisation's address accepts in any hour; more are refused. Received files are locked "
+        "for wheels.raw_lock_days and cannot be deleted, so this caps what a leaked address or a compromised "
+        "sender can push in.",
+        "int",
+        100,
+        min=1,
+        max=10_000,
         used_from="P1",
     ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
