@@ -39,6 +39,7 @@ export const STEP_LABELS: Record<string, string> = {
   archive: "Unpacking the archive",
   documents: "Reading documents and images",
   restore: "Restoring database dumps",
+  "restore-mssql": "Restoring SQL Server backups",
   parse: "Reading tables",
   manifest: "Recording what was found",
   finish: "Finishing",
@@ -95,6 +96,10 @@ export const REASONS: Record<string, ReasonText> = {
   STRUCTURE_TOO_COMPLEX: {
     title: "Structure too complex",
     help: "The data is nested too deeply, or in too many different shapes, to turn into tables. Export a flatter file (CSV, for example) or split it into smaller files.",
+  },
+  DATABASE_TOO_LARGE: {
+    title: "Database too large to restore automatically",
+    help: "The backup holds a database bigger than we restore automatically (50 GB of data). Our team has been told and will follow up; the file is kept safely and nothing is lost.",
   },
   UNSAFE_XML: {
     title: "XML with entity declarations",
@@ -316,6 +321,7 @@ const PARSERS: Record<string, string> = {
   contacts: "Contacts / calendar",
   copybook: "Fixed-width (copybook)",
   restore: "Database dump",
+  mssql: "SQL Server backup",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

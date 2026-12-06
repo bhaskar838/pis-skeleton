@@ -20,6 +20,8 @@ SANDBOX_NOT_ISOLATED = "SandboxNotIsolated"
 PARSE_DOCS_TASK_QUEUE = "parse-docs"
 # SQL dumps are restored by workers of their own, beside the restore sandbox (P1-T5a, ADR-0034).
 RESTORE_TASK_QUEUE = "restore"
+# SQL Server backups (.bak, .bacpac) are restored by workers beside the SQL Server restore sandbox (P1-T5b, ADR-0035).
+RESTORE_MSSQL_TASK_QUEUE = "restore-mssql"
 
 LandingOutcome = Literal["landed", "duplicate", "failed"]
 FinalOutcome = Literal["ingested", "quarantined", "failed", "duplicate", "skipped"]
@@ -38,6 +40,9 @@ SHEET_TOO_LARGE = "SHEET_TOO_LARGE"  # a worksheet spans more cells than one par
 IMAGE_TOO_LARGE = "IMAGE_TOO_LARGE"  # an image with more pixels or frames than one parse may decode (bombs)
 STRUCTURE_TOO_COMPLEX = "STRUCTURE_TOO_COMPLEX"  # JSON/XML/YAML nested too deeply or in too many shapes
 UNSAFE_XML = "UNSAFE_XML"  # XML that declares entities or external references (never expanded)
+# A database backup bigger than SQL Server Express restores (50 GB of data files) or than the restore sandbox's
+# disk holds; the concierge queue hears of it (P1-T5b, ADR-0035).
+DATABASE_TOO_LARGE = "DATABASE_TOO_LARGE"
 ARCHIVE_LIMIT_EXCEEDED = (
     "ARCHIVE_LIMIT_EXCEEDED"  # nested too deep, too many entries, expands too far (bombs)
 )
@@ -144,6 +149,9 @@ class ArchiveOutcome:
     parsed: int = 0  # members that gave datasets
     quarantined: dict[str, int] = field(default_factory=dict)
     unsupported: dict[str, int] = field(default_factory=dict)  # sniffed format -> members no parser reads
+    too_large: dict[str, int] = field(
+        default_factory=dict
+    )  # sniffed format -> database backups too large to restore
     links: int = 0  # links and special files, never followed
     damaged: int = 0  # archives that ended in damage (members after it are missing)
     signature: str | None = None  # the malware found in a member

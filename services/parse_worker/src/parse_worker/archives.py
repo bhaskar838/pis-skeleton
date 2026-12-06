@@ -67,6 +67,7 @@ from parse_worker.contracts import (
     ARCHIVE,
     ARCHIVE_LIMIT_EXCEEDED,
     CORRUPT_FILE,
+    DATABASE_TOO_LARGE,
     MALWARE_DETECTED,
     NO_TABLES_FOUND,
     PARSE_DOCS_TASK_QUEUE,
@@ -365,6 +366,11 @@ def archive_outcome(
         for m in members
         if m["outcome"] == QUARANTINED and m["reason"] == UNSUPPORTED_FORMAT
     )
+    too_large = Counter(
+        m["format"] or "unknown"
+        for m in members
+        if m["outcome"] == QUARANTINED and m["reason"] == DATABASE_TOO_LARGE
+    )
     items = stored or []
     return ArchiveOutcome(
         ok,
@@ -378,6 +384,7 @@ def archive_outcome(
         parsed=outcomes[PARSED],
         quarantined=dict(sorted(quarantined.items())),
         unsupported=dict(sorted(unsupported.items())),
+        too_large=dict(sorted(too_large.items())),
         links=summary["links"],
         damaged=summary["damaged"],
         signature=signature,

@@ -207,6 +207,7 @@ BIN = bytes(range(256))  # a binary tail after an ASCII magic
         (bytes([114, 2, 1, 0]) + BIN, "dta"),
         (b"PGDMP\x01\x0e\x00\x04\x08\x08\x01" + BIN, "pgdump"),
         (b"TAPE\x00\x00\x00\x00" + BIN, "mssql-bak"),
+        (b"MSSQLBAK\x02\x00\x00\x00\x03\x00\x00\x00" + BIN, "mssql-bak"),  # compressed or encrypted (2025)
         (b"!BDN\x12\x34\x56\x78SM" + BIN, "pst"),
         (b"\x89PNG\r\n\x1a\n" + BIN, "png"),
         (b"\xff\xd8\xff\xe0\x00\x10JFIF" + BIN, "jpeg"),

@@ -366,6 +366,54 @@ def test_unsupported_files_are_found_in_the_upload_or_its_archive(
     assert unsupported_files(FinishInput(up, outcome, reason, stats)) == expected
 
 
+@pytest.mark.parametrize(
+    ("outcome", "reason", "stats", "expected"),
+    [
+        (
+            "quarantined",
+            "DATABASE_TOO_LARGE",
+            {"sniff": {"format": "mssql-bak"}},
+            {"database_too_large": {"mssql-bak": 1}},
+        ),
+        # an archive with a backup too large and a file nobody reads: two kinds of case
+        (
+            "ingested",
+            None,
+            {"sniff": {"format": "zip"}, "archive": {"unsupported": {"pst": 1}, "too_large": {"bacpac": 2}}},
+            {"unsupported_format": {"pst": 1}, "database_too_large": {"bacpac": 2}},
+        ),
+        # every member too large: the archive's counts, not the archive's own format
+        (
+            "quarantined",
+            "DATABASE_TOO_LARGE",
+            {"sniff": {"format": "zip"}, "archive": {"too_large": {"mssql-bak": 1}}},
+            {"database_too_large": {"mssql-bak": 1}},
+        ),
+        # runs recorded before ``too_large``
+        ("ingested", None, {"archive": {"unsupported": {}}}, {}),
+        ("quarantined", "CORRUPT_FILE", {"sniff": {"format": "mssql-bak"}}, {}),
+    ],
+)
+def test_concierge_work_is_found_by_kind(
+    outcome: Any, reason: str | None, stats: dict[str, Any], expected: dict[str, dict[str, int]]
+) -> None:
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.concierge import concierge_files
+    from parse_worker.contracts import FinishInput
+
+    up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "r-1")
+    assert concierge_files(FinishInput(up, outcome, reason, stats)) == expected
+
+
+def test_a_restore_worker_takes_its_queue_from_the_command_line() -> None:
+    from parse_worker.restore_worker import queue_from
+
+    assert queue_from(["restore_worker"]) == "restore"
+    assert queue_from(["restore_worker", "restore-mssql"]) == "restore-mssql"
+    with pytest.raises(SystemExit):
+        queue_from(["restore_worker", "ingest"])
+
+
 class FlakySandbox:
     """A sandbox client whose self-check fails ``down`` times (a restarting container), then answers."""
 

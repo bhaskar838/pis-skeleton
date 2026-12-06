@@ -1,13 +1,16 @@
 [project]
 name = "dcs-restore-runner"
 version = "0.0.1"
-description = "DCS-PIS restore sandbox: SQL dumps restored into throw-away PostgreSQL / MariaDB servers (Phase 1, ADR-0034)"
+description = "DCS-PIS restore sandboxes: SQL dumps and SQL Server backups restored into throw-away database servers (Phase 1, ADR-0034, ADR-0035)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "dcs-parse-worker",  # the parser framework, the Bronze writer, the SQLite parser and the restore route
-  "dcs-parse-sandbox",  # the restore image runs the same sandbox server with this package's registry
-  # No Python database drivers: the servers' own clients (psql, pg_restore, mariadb) run as separate processes.
-  # PostgreSQL (PostgreSQL License) and MariaDB (GPL-2.0) come from the restore image's apt packages.
+  "dcs-parse-worker",  # the parser framework, the Bronze writer, the SQLite parser and the restore routes
+  "dcs-parse-sandbox",  # the restore images run the same sandbox server with this package's registries
+  # PostgreSQL and MariaDB dumps: no Python driver, the servers' own clients (psql, pg_restore, mariadb) run as
+  # separate processes. PostgreSQL (PostgreSQL License) and MariaDB (GPL-2.0) come from the restore image.
+  # SQL Server: pyodbc (MIT-0) over Microsoft's ODBC Driver 18, which ships in the SQL Server image (ADR-0035);
+  # imported only by restore_runner.mssql, in the SQL Server restore sandbox. The same driver as P5's connectors.
+  "pyodbc>=5.2",
 ]
 
 [build-system]

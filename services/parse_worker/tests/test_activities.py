@@ -2107,3 +2107,30 @@ async def test_unsupported_files_go_to_the_concierge_queue_grouped_by_format(
     broken = await landed(control, s3_client, acts, org, b"x,y" + NL + os.urandom(8), filename="broken.csv")
     await pipe.finish(FinishInput(broken.upload, "failed", "INTERNAL_ERROR", {"sniff": {"format": "png"}}))
     assert len(await cases_of(control, org["id"])) == 3
+
+
+async def test_database_backups_too_large_to_restore_go_to_the_concierge_queue(
+    control: Any, s3_client: Any, acts: IngestActivities, pipe: PipelineActivities
+) -> None:
+    """Plan D5: a SQL Server backup bigger than Express restores is quarantined ``DATABASE_TOO_LARGE`` and the
+    concierge queue hears of it, in cases of its own kind beside unsupported formats (P1-T5b, ADR-0035)."""
+    token, org = await control.signup("Concierge Backups", "IN")
+    target = {"token": token, **org}
+    big = await landed(control, s3_client, acts, target, b"TAPE" + os.urandom(64), filename="erp.bak")
+    await pipe.finish(
+        FinishInput(big.upload, "quarantined", "DATABASE_TOO_LARGE", {"sniff": {"format": "mssql-bak"}})
+    )
+    zipped = await landed(
+        control, s3_client, acts, target, b"PK\x03\x04" + os.urandom(64), filename="all.zip"
+    )
+    stats = {
+        "sniff": {"format": "zip"},
+        "archive": {"too_large": {"mssql-bak": 1}, "unsupported": {"pst": 1}},
+    }
+    await pipe.finish(FinishInput(zipped.upload, "ingested", None, stats))
+    cases = await cases_of(control, org["id"])
+    assert sorted((c.kind, c.payload["format"], c.payload["files"], c.payload["uploads"]) for c in cases) == [
+        ("database_too_large", "mssql-bak", 2, 2),
+        ("unsupported_format", "pst", 1, 1),
+    ]
+    assert await opened(control, org["id"]) == 2

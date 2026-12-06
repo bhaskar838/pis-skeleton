@@ -71,7 +71,8 @@ with no egress, exported table by table to Parquet, and destroyed. Dev/CI use a 
 
 **Changed by ADR-0034 (P1-T5a, founder to confirm, P1-Q9):** no Docker-in-Docker. The database server runs inside
 a restore sandbox job (the parse sandbox server with PostgreSQL and MariaDB in its image), under the same isolation
-as `parse-sandbox`, and the container runs one job per start.
+as `parse-sandbox`, and the container runs one job per start. SQL Server backups follow the same design in an image
+of their own, on SQL Server 2025 Express (ADR-0035, P1-T5b).
 
 ### 4. MSSQL backups restore into SQL Server Express (plan D5, P1-Q1), built in P1-T5b
 Express is free and licensed for production use, with a 10 GB per-database limit. The spec's Developer edition

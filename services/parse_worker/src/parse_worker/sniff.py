@@ -427,7 +427,8 @@ _PREFIXES: tuple[tuple[bytes, str], ...] = (
     (b"HEADER RECORD*******LIB", "xpt"),
     (b"<stata_dta>", "dta"),
     (b"PGDMP", "pgdump"),
-    (b"TAPE", "mssql-bak"),
+    (b"TAPE", "mssql-bak"),  # Microsoft Tape Format: a SQL Server backup
+    (b"MSSQLBAK", "mssql-bak"),  # SQL Server 2025's own container: compressed or encrypted backups (ADR-0035)
     (b"!BDN", "pst"),
     (b"\x89PNG\r\n\x1a\n", "png"),
     (b"\xff\xd8\xff", "jpeg"),

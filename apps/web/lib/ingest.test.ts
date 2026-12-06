@@ -23,7 +23,7 @@ import {
 // Reason codes the backend can store on an upload (parse_worker.contracts and the tus hooks).
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
-  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "IMAGE_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML",
+  "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "IMAGE_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML", "DATABASE_TOO_LARGE",
   "ARCHIVE_LIMIT_EXCEEDED", "UNSAFE_ARCHIVE_ENTRY", "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
 ];
 
@@ -58,6 +58,7 @@ describe("upload labels", () => {
     expect(stepLabel("archive")).toBe("Unpacking the archive");
     expect(stepLabel("documents")).toBe("Reading documents and images");
     expect(stepLabel("restore")).toBe("Restoring database dumps");
+    expect(stepLabel("restore-mssql")).toBe("Restoring SQL Server backups");
     expect(stepLabel("later-step")).toBe("later-step");
     expect(stepLabel(null)).toBeUndefined();
   });
@@ -101,6 +102,7 @@ describe("formatting", () => {
     expect(parserLabel("contacts/1")).toBe("Contacts / calendar");
     expect(parserLabel("copybook/1")).toBe("Fixed-width (copybook)");
     expect(parserLabel("restore/1")).toBe("Database dump");
+    expect(parserLabel("mssql/1")).toBe("SQL Server backup");
     expect(parserLabel("pdf/1")).toBe("pdf");
     expect(parserLabel(null)).toBe("—");
     expect(datasetStatus("profiled")).toEqual({ label: "Profiled", tone: "success" });
@@ -139,6 +141,7 @@ describe("formatting", () => {
     expect(tableLocation({ database: "erp", schema: "sales", table: "orders" })).toBe(
       "database erp, schema sales, table orders",
     ); // a restored dump's table (ADR-0034)
+    expect(tableLocation({ schema: "dbo", table: "customers" })).toBe("schema dbo, table customers"); // a SQL Server backup's
     expect(tableLocation({ path: "$.data[*].lines[*]", parent: "data" })).toBe("path $.data[*].lines[*], child table of data");
     expect(tableLocation({ file: "bundle.zip", archive_member: "data/sales.csv", first_line: 1 })).toBe(
       "data/sales.csv in bundle.zip, first line 1",

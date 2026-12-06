@@ -442,6 +442,64 @@ services:
       timeout: 5s
       retries: 10
 
+  # SQL Server backups (.bak, .bacpac) on queue restore-mssql (ADR-0035): the same worker module, beside its own
+  # one-job sandbox, one backup at a time.
+  restore-mssql-worker:
+    <<: *python-service
+    command: ["python", "-m", "parse_worker.restore_worker", "restore-mssql"]
+    volumes:
+      - restore-mssql-sock:/run/dcs-parse
+      - restore-mssql-work:/var/lib/dcs/work
+    group_add: ["10001"]
+    environment:
+      <<: *parse-worker-env
+      DCS_SERVICE_NAME: restore-mssql-worker
+      DCS_INGEST_MAX_CONCURRENT_ACTIVITIES: "1"
+      DCS_PARSE_TIMEOUT_S: "14100"
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+      temporal: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      restore-mssql-sandbox: {condition: service_started}
+
+  # The SQL Server restore sandbox: the parse-sandbox server on Microsoft's SQL Server 2025 image, run as Express
+  # (plan D5; running it accepts Microsoft's licence terms), under the same isolation as parse-sandbox. Each backup
+  # is restored into a throw-away server inside its job, its system databases on the /var/opt/mssql tmpfs; after one
+  # job the container restarts (DCS_SANDBOX_ONE_JOB). x86-64 only: Microsoft publishes no Arm image.
+  restore-mssql-sandbox:
+    image: dcs-pis/restore-mssql:local
+    build:
+      context: .
+      dockerfile: infra/docker/restore-mssql.Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 6g                            # SQL Server (2 GB cap), SqlPackage (2 GB heap), the 1 GB tmpfs
+    pids_limit: 1024                         # SQL Server runs a few hundred threads
+    cpus: 2
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/opt/mssql:size=1g,uid=10001,gid=10001,mode=0700
+    volumes:
+      - restore-mssql-sock:/run/dcs-parse
+      - restore-mssql-scratch:/scratch
+    environment:
+      DCS_LOG_LEVEL: INFO
+      DCS_SANDBOX_MAX_JOBS: "1"
+      DCS_SANDBOX_ONE_JOB: "true"
+      DCS_SANDBOX_JOB_MEMORY_MB: "32768"     # address space: SQL Server reserves far more than it uses; mem_limit caps RAM
+      DCS_SANDBOX_JOB_OPEN_FILES: "4096"
+      DCS_SANDBOX_MAX_OUTPUT_FILE_MB: "65536"  # a restored database's file (Express: 50 GB of data)
+      DCS_SANDBOX_JOB_TIMEOUT_S: "13800"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-parse/sandbox.sock').st_mode) else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   data-api:
     <<: *python-service
     command: ["uvicorn", "data_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -530,3 +588,6 @@ volumes:
   restore-sock:     # the restore sandbox's Unix socket, shared with restore-worker only (ADR-0034)
   restore-scratch:  # dumps, the throw-away servers' data and Bronze output while a job runs; emptied at every start
   restore-work:     # restore-worker's working disk: Bronze parts before upload
+  restore-mssql-sock:     # the SQL Server restore sandbox's Unix socket, shared with restore-mssql-worker only
+  restore-mssql-scratch:  # backups, the restored databases' files and Bronze output while a job runs; emptied at start
+  restore-mssql-work:     # restore-mssql-worker's working disk: Bronze parts before upload

@@ -4,8 +4,9 @@
   encrypted and corrupt files get their own reason codes; archives go to ``ingest.archive`` (ADR-0024); a format no
   registered parser claims is quarantined with ``UNSUPPORTED_FORMAT``.
 * ``ingest.finish``  writes the terminal state of the upload and its sync run, audits it once and publishes the
-  final ``ingest.status`` event. Files in a format no parser reads yet (the upload, or members of its archive) go to
-  the concierge queue in the same transaction (P1-T8b, ``concierge``). It then deletes the upload's handover
+  final ``ingest.status`` event. Files in a format no parser reads yet, and database backups too large to restore
+  (the upload, or members of its archive), go to the concierge queue in the same transaction (P1-T8b, P1-T5b,
+  ``concierge``). It then deletes the upload's handover
   objects, if an archive left any (ADR-0031). Idempotent: a repeat (or a state already written by ``land``) only
   re-publishes.
 * ``ingest.stuck_uploads``  finds uploads that were received but whose workflow never started (for example
@@ -31,7 +32,7 @@ from control_api.models import Org, SyncRun, Upload
 from control_api.realtime import Publisher
 from dcs_common import context
 from dcs_contracts.workflows import IngestFileInput
-from parse_worker.concierge import record_unsupported, unsupported_files
+from parse_worker.concierge import concierge_files, record_cases
 from parse_worker.contracts import (
     ARCHIVE,
     CORRUPT_FILE,
@@ -146,9 +147,9 @@ class PipelineActivities:
                         target_id=inp.upload_id,
                         details=details,
                     )
-                    unsupported = unsupported_files(fin)
-                    if unsupported:  # never silently dropped: the concierge queue hears of it (P1-T8b)
-                        await record_unsupported(s, upload, unsupported, ACTOR, _now())
+                    # never silently dropped: the concierge queue hears of it (P1-T8b, P1-T5b)
+                    for kind, formats in concierge_files(fin).items():
+                        await record_cases(s, upload, kind, formats, ACTOR, _now())
         if self.s3 is not None and self.bucket:  # whatever the outcome: no working copy outlives its run
             prefix = handover_prefix(inp.tenant_id, inp.upload_id)
             try:

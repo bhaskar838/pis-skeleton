@@ -67,7 +67,7 @@ def default_registry() -> Registry:
     from parse_worker.formats.documents import DocumentsRoute, ImagesRoute
     from parse_worker.formats.email import EmailParser
     from parse_worker.formats.quickbooks import IifParser
-    from parse_worker.formats.restore import RestoreRoute
+    from parse_worker.formats.restore import MssqlRoute, RestoreRoute
     from parse_worker.formats.spreadsheet import SpreadsheetParser
     from parse_worker.formats.sqlite import SqliteParser
     from parse_worker.formats.statistical import StatisticalParser
@@ -93,5 +93,6 @@ def default_registry() -> Registry:
             DocumentsRoute(),  # parsed in the parse-docs sandbox (ADR-0028)
             ImagesRoute(),  # OCR, in the parse-docs sandbox too (ADR-0030)
             RestoreRoute(),  # SQL dumps, restored in the restore sandbox (ADR-0034)
+            MssqlRoute(),  # SQL Server backups, restored in the SQL Server restore sandbox (ADR-0035)
         ]
     )

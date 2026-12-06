@@ -396,6 +396,7 @@ async def test_an_archive_is_unpacked_into_one_batch_and_ingested(env: WorkflowE
         "parsed": 2,
         "quarantined": {"UNSUPPORTED_FORMAT": 1},
         "unsupported": {"png": 1},
+        "too_large": {},
         "links": 0,
         "damaged": 0,
         "signature": None,
