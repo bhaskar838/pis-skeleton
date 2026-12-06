@@ -304,7 +304,7 @@ async def test_profile_audit_notifications_flags_security(control: Any) -> None:
         json={
             "name": "Profile Co Ltd",
             "business_profile": {
-                "industry": "fitness",
+                "industry": "wellness.gym",
                 "currency": "INR",
                 "timezone": "Asia/Kolkata",
                 "customer_type": "B2C",

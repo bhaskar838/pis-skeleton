@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:contract:business_profile:v1",
+  "title": "Business Profile v1",
+  "description": "What the owner tells DCS about the business in O-01 (SPEC §7.3, §9.2). An input of the Assessment Engine: tool manifests name the industry codes they are core for (relevance.core_for_industries) and the goals they serve. Codes are stable; labels may be reworded without a new version. Every field is optional, so a profile can be saved half done.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "industry": { "$ref": "#/$defs/industry" },
+    "business_model": { "$ref": "#/$defs/business_model" },
+    "customer_type": {
+      "description": "Who the business sells to.",
+      "oneOf": [
+        { "const": "B2B", "title": "Businesses (B2B)" },
+        { "const": "B2C", "title": "Consumers (B2C)" },
+        { "const": "both", "title": "Both" }
+      ]
+    },
+    "size_band": {
+      "description": "People working in the business, owners included.",
+      "oneOf": [
+        { "const": "1-10", "title": "1 to 10 people" },
+        { "const": "11-50", "title": "11 to 50 people" },
+        { "const": "51-200", "title": "51 to 200 people" },
+        { "const": "201-1000", "title": "201 to 1,000 people" },
+        { "const": "1000+", "title": "More than 1,000 people" }
+      ]
+    },
+    "locations": {
+      "description": "Shops, branches, clinics, warehouses or offices.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "channels": {
+      "description": "Where the business sells.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/channel" },
+      "uniqueItems": true,
+      "maxItems": 10
+    },
+    "currency": {
+      "description": "ISO 4217 code of the currency the books are kept in.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "fiscal_year_start": {
+      "description": "First day of the financial year, MM-DD (04-01 in India).",
+      "type": "string",
+      "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "timezone": {
+      "description": "IANA time zone name, such as Asia/Kolkata.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "goals": {
+      "description": "What the owner wants DCS to help with first, at most five.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/goal" },
+      "uniqueItems": true,
+      "maxItems": 5
+    }
+  },
+  "$defs": {
+    "industry": {
+      "description": "What the business does. Codes are <group>.<industry>; x-group is the heading the picker shows them under and x-naics the nearest NAICS 2022 code.",
+      "oneOf": [
+        { "const": "retail.kirana", "title": "Kirana and general store", "x-group": "Retail", "x-naics": "445131" },
+        { "const": "retail.supermarket", "title": "Supermarket and grocery chain", "x-group": "Retail", "x-naics": "445110" },
+        { "const": "retail.apparel", "title": "Clothing and footwear store", "x-group": "Retail", "x-naics": "458110" },
+        { "const": "retail.jewellery", "title": "Jewellery store", "x-group": "Retail", "x-naics": "458310" },
+        { "const": "retail.electronics", "title": "Electronics and mobile store", "x-group": "Retail", "x-naics": "449210" },
+        { "const": "retail.pharmacy", "title": "Pharmacy and chemist", "x-group": "Retail", "x-naics": "456110" },
+        { "const": "retail.hardware", "title": "Hardware, paint and building materials", "x-group": "Retail", "x-naics": "444140" },
+        { "const": "retail.furniture", "title": "Furniture and home goods", "x-group": "Retail", "x-naics": "449110" },
+        { "const": "retail.optical", "title": "Optical store", "x-group": "Retail", "x-naics": "456130" },
+        { "const": "retail.d2c", "title": "Online brand (D2C)", "x-group": "Retail", "x-naics": "455219" },
+        { "const": "retail.marketplace_seller", "title": "Marketplace seller", "x-group": "Retail", "x-naics": "455219" },
+        { "const": "trade.fmcg_distribution", "title": "FMCG distributor or stockist", "x-group": "Wholesale and distribution", "x-naics": "424410" },
+        { "const": "trade.pharma_distribution", "title": "Pharmaceutical distributor", "x-group": "Wholesale and distribution", "x-naics": "424210" },
+        { "const": "trade.textile_wholesale", "title": "Textile and garment wholesale", "x-group": "Wholesale and distribution", "x-naics": "424310" },
+        { "const": "trade.electrical_wholesale", "title": "Electrical and hardware wholesale", "x-group": "Wholesale and distribution", "x-naics": "423610" },
+        { "const": "trade.agri_inputs", "title": "Seeds, fertiliser and agri inputs", "x-group": "Wholesale and distribution", "x-naics": "424910" },
+        { "const": "trade.auto_parts", "title": "Auto parts dealer", "x-group": "Wholesale and distribution", "x-naics": "423120" },
+        { "const": "trade.import_export", "title": "Import and export house", "x-group": "Wholesale and distribution", "x-naics": "425120" },
+        { "const": "food.restaurant", "title": "Restaurant or café", "x-group": "Food and hospitality", "x-naics": "722511" },
+        { "const": "food.cloud_kitchen", "title": "Cloud kitchen", "x-group": "Food and hospitality", "x-naics": "722513" },
+        { "const": "food.sweets_bakery", "title": "Sweet shop and bakery", "x-group": "Food and hospitality", "x-naics": "311811" },
+        { "const": "food.catering", "title": "Catering and events", "x-group": "Food and hospitality", "x-naics": "722320" },
+        { "const": "hospitality.hotel", "title": "Hotel, resort or homestay", "x-group": "Food and hospitality", "x-naics": "721110" },
+        { "const": "health.clinic", "title": "Clinic or medical practice", "x-group": "Health and wellness", "x-naics": "621111" },
+        { "const": "health.dental", "title": "Dental clinic", "x-group": "Health and wellness", "x-naics": "621210" },
+        { "const": "health.diagnostics", "title": "Diagnostic lab", "x-group": "Health and wellness", "x-naics": "621511" },
+        { "const": "health.hospital", "title": "Hospital or nursing home", "x-group": "Health and wellness", "x-naics": "622110" },
+        { "const": "wellness.gym", "title": "Gym and fitness studio", "x-group": "Health and wellness", "x-naics": "713940" },
+        { "const": "wellness.salon", "title": "Salon and spa", "x-group": "Health and wellness", "x-naics": "812112" },
+        { "const": "education.school", "title": "School", "x-group": "Education", "x-naics": "611110" },
+        { "const": "education.coaching", "title": "Coaching and tuition centre", "x-group": "Education", "x-naics": "611691" },
+        { "const": "education.skills", "title": "Skills and vocational training", "x-group": "Education", "x-naics": "611519" },
+        { "const": "education.online", "title": "Online courses", "x-group": "Education", "x-naics": "611710" },
+        { "const": "manufacturing.food_processing", "title": "Food processing", "x-group": "Manufacturing", "x-naics": "311999" },
+        { "const": "manufacturing.textiles", "title": "Textiles and garments", "x-group": "Manufacturing", "x-naics": "315250" },
+        { "const": "manufacturing.auto_components", "title": "Auto components", "x-group": "Manufacturing", "x-naics": "336390" },
+        { "const": "manufacturing.engineering", "title": "Engineering and machined parts", "x-group": "Manufacturing", "x-naics": "332710" },
+        { "const": "manufacturing.plastics", "title": "Plastics and packaging", "x-group": "Manufacturing", "x-naics": "326199" },
+        { "const": "manufacturing.chemicals", "title": "Chemicals and pharmaceuticals", "x-group": "Manufacturing", "x-naics": "325412" },
+        { "const": "manufacturing.handicrafts", "title": "Handicrafts and handloom", "x-group": "Manufacturing", "x-naics": "339999" },
+        { "const": "manufacturing.furniture", "title": "Furniture and wood products", "x-group": "Manufacturing", "x-naics": "337122" },
+        { "const": "manufacturing.other", "title": "Other manufacturing", "x-group": "Manufacturing", "x-naics": "339999" },
+        { "const": "services.it", "title": "IT and software services", "x-group": "Professional services", "x-naics": "541511" },
+        { "const": "services.accounting", "title": "Accounting, CA and tax practice", "x-group": "Professional services", "x-naics": "541211" },
+        { "const": "services.legal", "title": "Legal practice", "x-group": "Professional services", "x-naics": "541110" },
+        { "const": "services.marketing", "title": "Marketing and advertising agency", "x-group": "Professional services", "x-naics": "541810" },
+        { "const": "services.consulting", "title": "Consulting", "x-group": "Professional services", "x-naics": "541611" },
+        { "const": "services.staffing", "title": "Staffing and HR services", "x-group": "Professional services", "x-naics": "561311" },
+        { "const": "services.facility", "title": "Cleaning, security and facility services", "x-group": "Professional services", "x-naics": "561720" },
+        { "const": "logistics.transport", "title": "Transport and trucking", "x-group": "Logistics and mobility", "x-naics": "484110" },
+        { "const": "logistics.courier", "title": "Courier and last-mile delivery", "x-group": "Logistics and mobility", "x-naics": "492110" },
+        { "const": "logistics.warehousing", "title": "Warehousing", "x-group": "Logistics and mobility", "x-naics": "493110" },
+        { "const": "mobility.auto_dealer", "title": "Vehicle dealer", "x-group": "Logistics and mobility", "x-naics": "441110" },
+        { "const": "mobility.auto_service", "title": "Vehicle service and repair", "x-group": "Logistics and mobility", "x-naics": "811111" },
+        { "const": "property.real_estate", "title": "Real estate agency", "x-group": "Property and construction", "x-naics": "531210" },
+        { "const": "property.construction", "title": "Construction and contracting", "x-group": "Property and construction", "x-naics": "236220" },
+        { "const": "property.interiors", "title": "Interior design and fit-out", "x-group": "Property and construction", "x-naics": "541410" },
+        { "const": "agri.farming", "title": "Farming and plantations", "x-group": "Agriculture", "x-naics": "111998" },
+        { "const": "agri.dairy", "title": "Dairy and poultry", "x-group": "Agriculture", "x-naics": "112120" },
+        { "const": "finance.nbfc", "title": "NBFC and microfinance", "x-group": "Finance and insurance", "x-naics": "522291" },
+        { "const": "finance.insurance_agency", "title": "Insurance agency", "x-group": "Finance and insurance", "x-naics": "524210" },
+        { "const": "nonprofit.ngo", "title": "NGO or trust", "x-group": "Non-profit", "x-naics": "813319" },
+        { "const": "other", "title": "Something else", "x-group": "Other", "x-naics": "999990" }
+      ]
+    },
+    "business_model": {
+      "description": "How the business mainly earns.",
+      "oneOf": [
+        { "const": "product_sales", "title": "Selling products" },
+        { "const": "services", "title": "Selling services or projects" },
+        { "const": "subscription", "title": "Subscriptions or memberships" },
+        { "const": "appointments", "title": "Appointments and sessions" },
+        { "const": "distribution", "title": "Distribution and resale" },
+        { "const": "manufacturing", "title": "Making goods to order or for stock" },
+        { "const": "marketplace", "title": "Commission or marketplace fees" },
+        { "const": "rental", "title": "Rentals and leasing" },
+        { "const": "lending", "title": "Lending and interest" },
+        { "const": "mixed", "title": "A mix of these" }
+      ]
+    },
+    "channel": {
+      "oneOf": [
+        { "const": "storefront", "title": "Own shop or outlet" },
+        { "const": "website", "title": "Own website or app" },
+        { "const": "marketplaces", "title": "Online marketplaces" },
+        { "const": "social", "title": "Social media and WhatsApp" },
+        { "const": "field_sales", "title": "Field sales team" },
+        { "const": "distributors", "title": "Distributors and dealers" },
+        { "const": "tenders", "title": "Tenders and contracts" },
+        { "const": "phone", "title": "Phone orders" },
+        { "const": "exports", "title": "Exports" }
+      ]
+    },
+    "goal": {
+      "oneOf": [
+        { "const": "cash_flow", "title": "Know my cash position and collect faster" },
+        { "const": "profitability", "title": "See which products, services or branches make money" },
+        { "const": "sales_growth", "title": "Grow sales" },
+        { "const": "customer_retention", "title": "Keep customers coming back" },
+        { "const": "inventory", "title": "Stock the right amount" },
+        { "const": "cost_control", "title": "Control costs" },
+        { "const": "compliance", "title": "Stay on top of GST and compliance" },
+        { "const": "staff_productivity", "title": "Track staff performance" },
+        { "const": "marketing_roi", "title": "Know which marketing works" },
+        { "const": "forecasting", "title": "Plan ahead with forecasts" },
+        { "const": "reporting", "title": "One place for all my reports" },
+        { "const": "fundraising", "title": "Prepare for a loan or investors" }
+      ]
+    }
+  }
+}

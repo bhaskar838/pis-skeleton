@@ -369,6 +369,7 @@ export function channelLabel(channel: string | null | undefined): string | undef
 export const MAIL_REFUSALS: Record<string, string> = {
   "address-disabled": "The address was turned off.",
   "org-not-active": "Your organisation was not active.",
+  "consent-required": "No owner had accepted the data processing agreement yet.",
   malware: "The message carried a virus.",
   "message-too-large": "The message was larger than the size limit. Upload large files here instead.",
   "sender-not-verified": "The sender's domain could not prove the message came from it (SPF and DMARC failed).",

@@ -403,6 +403,9 @@ async def test_open_refusals_reach_the_client() -> None:
     control.refuse_open = ControlRefusedError(409, "key-revoked")
     with pytest.raises(asyncssh.SFTPPermissionDenied, match="no longer send"):
         await folder.open(b"/x", WRITE, attrs)
+    control.refuse_open = ControlRefusedError(409, "consent-required")  # ADR-0038
+    with pytest.raises(asyncssh.SFTPPermissionDenied, match="data processing agreement"):
+        await folder.open(b"/x", WRITE, attrs)
     control.refuse_open = ControlRefusedError(409, "something-new")
     with pytest.raises(asyncssh.SFTPFailure, match="refused"):
         await folder.open(b"/x", WRITE, attrs)

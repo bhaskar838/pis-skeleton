@@ -75,11 +75,13 @@ REMOVED = "cancelled"
 _REFUSALS: dict[str, Callable[[str], asyncssh.SFTPError]] = {
     "key-revoked": asyncssh.SFTPPermissionDenied,
     "org-not-active": asyncssh.SFTPPermissionDenied,
+    "consent-required": asyncssh.SFTPPermissionDenied,
     "not-found": asyncssh.SFTPPermissionDenied,
 }
 _MESSAGES = {
     "key-revoked": "This key can no longer send files.",
     "org-not-active": "Your organisation is not ready to receive files.",
+    "consent-required": "An owner of your organisation must accept the data processing agreement first.",
     "not-found": "This key can no longer send files.",
     "too-many-uploads": "Too many files are being sent at once. Wait for one to finish.",
     "too-many-files": "Too many files were sent in the last hour. Try again later.",

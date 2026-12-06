@@ -8,7 +8,9 @@ from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from dcs_contracts.business_profile import profile_errors
 
 CustomerRole = Literal["owner", "admin", "data_manager", "analyst", "viewer", "billing"]
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[A-Za-z]{2,}$")
@@ -73,17 +75,19 @@ class OrgCreate(Strict):
 
 
 class BusinessProfile(Strict):
-    """Business profile (edited in G-01 now, collected in O-01 from Phase 1)."""
+    """Business profile (O-01 and G-01). The codes are Business Profile v1's (``contracts/business_profile.v1.json``,
+    ADR-0038); the options with their labels are at ``GET /v1/business-profile/options``."""
 
-    industry: str | None = Field(default=None, max_length=100)
-    business_model: str | None = Field(default=None, max_length=100)
+    industry: str | None = Field(default=None, max_length=100, description="An industry code")
+    business_model: str | None = Field(default=None, max_length=100, description="A business model code")
     customer_type: Literal["B2B", "B2C", "both"] | None = None
     size_band: Literal["1-10", "11-50", "51-200", "201-1000", "1000+"] | None = None
     locations: int | None = Field(default=None, ge=0, le=100_000)
+    channels: list[str] = Field(default_factory=list, max_length=10, description="Sales channel codes")
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     fiscal_year_start: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
     timezone: str | None = None
-    goals: list[str] = Field(default_factory=list, max_length=20)
+    goals: list[str] = Field(default_factory=list, max_length=5, description="Goal codes, at most five")
 
     @field_validator("timezone")
     @classmethod
@@ -91,6 +95,31 @@ class BusinessProfile(Strict):
         if v is not None and v not in available_timezones():
             raise ValueError("unknown IANA timezone")
         return v
+
+    @model_validator(mode="after")
+    def _contract(self) -> BusinessProfile:
+        errors = profile_errors(self.model_dump(exclude_none=True))
+        if errors:
+            raise ValueError("not a Business Profile v1: " + "; ".join(errors))
+        return self
+
+
+class ProfileOption(BaseModel):
+    code: str
+    label: str
+    group: str | None = Field(default=None, description="The heading an industry is listed under")
+
+
+class BusinessProfileOptionsOut(BaseModel):
+    """The vocabularies of Business Profile v1, in the contract's order."""
+
+    industries: list[ProfileOption]
+    business_models: list[ProfileOption]
+    customer_types: list[ProfileOption]
+    size_bands: list[ProfileOption]
+    channels: list[ProfileOption]
+    goals: list[ProfileOption]
+    max_goals: int
 
 
 class OrgOut(BaseModel):
@@ -693,3 +722,45 @@ class SftpCancelIn(Strict):
     key_id: uuid.UUID
     upload_id: uuid.UUID
     reason: SftpCancelReason
+
+
+# ------------------------------------------------------------------------------------- consent (O-04)
+ConsentPurpose = Literal["data_processing", "llm_processing", "retention"]
+LlmMode = Literal["masked", "off", "self_hosted_only"]
+
+
+class ConsentRecordOut(BaseModel):
+    id: uuid.UUID
+    purpose: ConsentPurpose
+    version: str = Field(description="The DPA version in force when the record was made")
+    details: dict[str, Any]
+    granted_by: uuid.UUID
+    granted_by_email: str | None = Field(description="Who granted it, if still a known user")
+    granted_at: datetime
+
+
+class DpaOut(BaseModel):
+    version: str = Field(description="Panel setting body.dpa_version")
+    url: str | None = Field(description="Panel setting body.dpa_url")
+
+
+class ConsentOut(BaseModel):
+    dpa: DpaOut = Field(description="The data processing agreement in force")
+    records: list[ConsentRecordOut] = Field(description="The organisation's active records, one per purpose")
+    accepted: bool = Field(description="An active data_processing record exists: files may be sent")
+    accepted_version: str | None = Field(description="The DPA version the organisation accepted")
+    needs_review: bool = Field(description="No DPA accepted yet, or a newer version waits for an owner")
+    llm_mode: LlmMode = Field(description="The active llm_processing mode (masked when none was chosen)")
+    retention_landing_days: int | None = Field(
+        description="Originals kept this many days after a successful parse; null = until deleted"
+    )
+    raw_lock_days: int = Field(
+        description="Panel setting wheels.raw_lock_days: the floor no choice goes below"
+    )
+
+
+class ConsentIn(Strict):
+    dpa_version: str = Field(min_length=1, max_length=40, description="The version shown to the owner")
+    accept_dpa: Literal[True] = Field(description="The owner accepts the DPA on behalf of the organisation")
+    llm_mode: LlmMode = "masked"
+    retention_landing_days: Literal[90, 365] | None = None

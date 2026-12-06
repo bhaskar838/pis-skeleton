@@ -365,6 +365,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/business-profile/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Business Profile v1 vocabularies for the O-01 pickers */
+        get: operations["profile_options_v1_business_profile_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organisation's consent (O-04) */
+        get: operations["get_consent_v1_consent_get"];
+        /** Accept the DPA, choose the LLM mode and retention */
+        put: operations["put_consent_v1_consent_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/flags": {
         parameters: {
             query?: never;
@@ -904,20 +939,35 @@ export interface components {
         };
         /**
          * BusinessProfile
-         * @description Business profile (edited in G-01 now, collected in O-01 from Phase 1).
+         * @description Business profile (O-01 and G-01). The codes are Business Profile v1's (``contracts/business_profile.v1.json``,
+         *     ADR-0038); the options with their labels are at ``GET /v1/business-profile/options``.
          */
         BusinessProfile: {
-            /** Business Model */
+            /**
+             * Business Model
+             * @description A business model code
+             */
             business_model?: string | null;
+            /**
+             * Channels
+             * @description Sales channel codes
+             */
+            channels?: string[];
             /** Currency */
             currency?: string | null;
             /** Customer Type */
             customer_type?: ("B2B" | "B2C" | "both") | null;
             /** Fiscal Year Start */
             fiscal_year_start?: string | null;
-            /** Goals */
+            /**
+             * Goals
+             * @description Goal codes, at most five
+             */
             goals?: string[];
-            /** Industry */
+            /**
+             * Industry
+             * @description An industry code
+             */
             industry?: string | null;
             /** Locations */
             locations?: number | null;
@@ -925,6 +975,26 @@ export interface components {
             size_band?: ("1-10" | "11-50" | "51-200" | "201-1000" | "1000+") | null;
             /** Timezone */
             timezone?: string | null;
+        };
+        /**
+         * BusinessProfileOptionsOut
+         * @description The vocabularies of Business Profile v1, in the contract's order.
+         */
+        BusinessProfileOptionsOut: {
+            /** Business Models */
+            business_models: components["schemas"]["ProfileOption"][];
+            /** Channels */
+            channels: components["schemas"]["ProfileOption"][];
+            /** Customer Types */
+            customer_types: components["schemas"]["ProfileOption"][];
+            /** Goals */
+            goals: components["schemas"]["ProfileOption"][];
+            /** Industries */
+            industries: components["schemas"]["ProfileOption"][];
+            /** Max Goals */
+            max_goals: number;
+            /** Size Bands */
+            size_bands: components["schemas"]["ProfileOption"][];
         };
         /** ConfigOut */
         ConfigOut: {
@@ -943,6 +1013,106 @@ export interface components {
             name: string;
             /** Settings */
             settings: components["schemas"]["SettingOut"][];
+        };
+        /** ConsentIn */
+        ConsentIn: {
+            /**
+             * Accept Dpa
+             * @description The owner accepts the DPA on behalf of the organisation
+             * @constant
+             */
+            accept_dpa: true;
+            /**
+             * Dpa Version
+             * @description The version shown to the owner
+             */
+            dpa_version: string;
+            /**
+             * Llm Mode
+             * @default masked
+             * @enum {string}
+             */
+            llm_mode: "masked" | "off" | "self_hosted_only";
+            /** Retention Landing Days */
+            retention_landing_days?: (90 | 365) | null;
+        };
+        /** ConsentOut */
+        ConsentOut: {
+            /**
+             * Accepted
+             * @description An active data_processing record exists: files may be sent
+             */
+            accepted: boolean;
+            /**
+             * Accepted Version
+             * @description The DPA version the organisation accepted
+             */
+            accepted_version: string | null;
+            /** @description The data processing agreement in force */
+            dpa: components["schemas"]["DpaOut"];
+            /**
+             * Llm Mode
+             * @description The active llm_processing mode (masked when none was chosen)
+             * @enum {string}
+             */
+            llm_mode: "masked" | "off" | "self_hosted_only";
+            /**
+             * Needs Review
+             * @description No DPA accepted yet, or a newer version waits for an owner
+             */
+            needs_review: boolean;
+            /**
+             * Raw Lock Days
+             * @description Panel setting wheels.raw_lock_days: the floor no choice goes below
+             */
+            raw_lock_days: number;
+            /**
+             * Records
+             * @description The organisation's active records, one per purpose
+             */
+            records: components["schemas"]["ConsentRecordOut"][];
+            /**
+             * Retention Landing Days
+             * @description Originals kept this many days after a successful parse; null = until deleted
+             */
+            retention_landing_days: number | null;
+        };
+        /** ConsentRecordOut */
+        ConsentRecordOut: {
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /**
+             * Granted By
+             * Format: uuid
+             */
+            granted_by: string;
+            /**
+             * Granted By Email
+             * @description Who granted it, if still a known user
+             */
+            granted_by_email: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "data_processing" | "llm_processing" | "retention";
+            /**
+             * Version
+             * @description The DPA version in force when the record was made
+             */
+            version: string;
         };
         /** CountryOut */
         CountryOut: {
@@ -1002,6 +1172,19 @@ export interface components {
             pending_days?: number | null;
             /** Reason */
             reason: string;
+        };
+        /** DpaOut */
+        DpaOut: {
+            /**
+             * Url
+             * @description Panel setting body.dpa_url
+             */
+            url: string | null;
+            /**
+             * Version
+             * @description Panel setting body.dpa_version
+             */
+            version: string;
         };
         /** FlagRow */
         FlagRow: {
@@ -1390,6 +1573,18 @@ export interface components {
             type: string;
         } & {
             [key: string]: unknown;
+        };
+        /** ProfileOption */
+        ProfileOption: {
+            /** Code */
+            code: string;
+            /**
+             * Group
+             * @description The heading an industry is listed under
+             */
+            group?: string | null;
+            /** Label */
+            label: string;
         };
         /** PublicBrandOut */
         PublicBrandOut: {
@@ -3847,6 +4042,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_AuditEventOut_"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    profile_options_v1_business_profile_options_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessProfileOptionsOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_consent_v1_consent_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    put_consent_v1_consent_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentOut"];
                 };
             };
             /** @description Bad request */

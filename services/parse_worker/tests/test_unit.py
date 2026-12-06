@@ -187,11 +187,13 @@ def test_the_file_manifest_satisfies_the_contract() -> None:
         "f" * 64,
         "s3://dcs-data/tenants/t_k3x9a0b2c4/landing/src-1/u-1",
         datetime(2026, 12, 3, tzinfo=UTC),
+        "0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a99",
     )
     doc = validate_manifest(
         file_manifest(up, _report("spreadsheet/2", "spreadsheet/2"), received, "wf:ingest:t:u")
     )
     assert doc["extracted_at"] == "2026-12-03T00:00:00Z"
+    assert doc.get("consent_record_id") == "0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a99"
     assert doc.get("connector") == {"id": "spreadsheet", "version": "2"}
     assert [s["stream"] for s in doc["streams"]] == ["t001_jan", "t002_jan"]
     locator = {"sheet": "Jan", "range": "A1:B3", "table": 2, "file": "सदस्य.xlsx"}

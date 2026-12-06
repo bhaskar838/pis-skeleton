@@ -1,12 +1,14 @@
+import type { Consent, Membership, Org } from "@dcs/api-client";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice, PageHeader } from "@dcs/ui";
 import { Activity, BellRing, Lightbulb, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ProvisioningSteps } from "@/components/shell/live";
+import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { t } from "@/lib/i18n";
-import { regionLabel } from "@/lib/org";
+import { can, regionLabel } from "@/lib/org";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -16,6 +18,7 @@ export default async function HomePage() {
   const status = membership.org_status;
   const attention: { text: string; href: string }[] = [];
   if (membership.mfa_required && !me.session_mfa) attention.push({ text: "Confirm two-factor authentication", href: "/auth/mfa" });
+  attention.push(...(await setupTasks(membership)));
 
   return (
     <>
@@ -73,6 +76,30 @@ export default async function HomePage() {
       </div>
     </>
   );
+}
+
+/** "Finish setting up" (ADR-0038): the data processing agreement, then the business profile. */
+async function setupTasks(membership: Membership): Promise<{ text: string; href: string }[]> {
+  const [consent, org] = await Promise.all([
+    call<Consent>("/v1/consent", { org: membership.org_id }),
+    call<Org>(`/v1/orgs/${membership.org_id}`, { org: membership.org_id }),
+  ]);
+  const tasks: { text: string; href: string }[] = [];
+  const owner = can(membership, "governance:write");
+  if (consent.ok && !consent.data.accepted) {
+    tasks.push({
+      text: owner
+        ? "Accept the data processing agreement: no files can be sent until you do"
+        : "An owner must accept the data processing agreement before files can be sent",
+      href: "/onboarding/consent",
+    });
+  } else if (consent.ok && consent.data.needs_review && owner) {
+    tasks.push({ text: `Review version ${consent.data.dpa.version} of the data processing agreement`, href: "/onboarding/consent" });
+  }
+  if (org.ok && Object.keys(org.data.business_profile ?? {}).length === 0 && can(membership, "org:write")) {
+    tasks.push({ text: "Tell us about your business so we can recommend the right tools", href: "/onboarding/profile" });
+  }
+  return tasks;
 }
 
 function Panel({ icon, title, empty }: { icon: React.ReactNode; title: string; empty: string }) {

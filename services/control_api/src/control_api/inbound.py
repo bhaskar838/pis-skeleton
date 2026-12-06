@@ -10,11 +10,11 @@ The mail adapter (``services/mail_in``: SMTP in dev and CI, Amazon SES + SQS in 
 It reports a message and its envelope, and control-api answers:
 
 1. ``accept`` (``POST /internal/mail/accept``): per recipient, refuse or create an upload in ``uploading`` state with
-   a staging key. Refusals, in order: not one of our addresses, address disabled, organisation not active, the
-   receiver's virus verdict, larger than ``wheels.email_in_max_message_mb``, not exactly one ``From`` address, the
-   sender not verified (production: DMARC pass, or SPF pass for the ``From`` domain itself), the sender neither an
-   active member of the organisation nor on the address's allowlist, more than
-   ``wheels.email_in_messages_per_hour`` messages in the last hour. The same message for the same address always
+   a staging key. Refusals, in order: not one of our addresses, address disabled, organisation not active, no owner
+   has accepted the DPA (ADR-0038), the receiver's virus verdict, larger than ``wheels.email_in_max_message_mb``, not
+   exactly one ``From`` address, the sender not verified (production: DMARC pass, or SPF pass for the ``From``
+   domain itself), the sender neither an active member of the organisation nor on the address's allowlist, more
+   than ``wheels.email_in_messages_per_hour`` messages in the last hour. The same message for the same address always
    finds the same upload, so redelivery (SQS delivers at least once) never makes a second one.
 2. The adapter writes the raw message to each staging key.
 3. ``received`` (``POST /internal/mail/received``): the upload becomes ``uploaded``, a ``sync_run`` is queued and
@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.audit import Actor
+from control_api.consent import has_consent
 from control_api.deps import OrgContext
 from control_api.files import clean_filename, new_tus_id
 from control_api.models import AppUser, InboundAddress, Membership, Org, Source, SyncRun, Upload
@@ -73,6 +74,7 @@ MIB = 1024 * 1024
 UNKNOWN_RECIPIENT = "unknown-recipient"
 ADDRESS_DISABLED = "address-disabled"
 ORG_NOT_ACTIVE = "org-not-active"
+CONSENT_REQUIRED = "consent-required"  # no owner has accepted the DPA (ADR-0038)
 MALWARE = "malware"
 TOO_LARGE = "message-too-large"
 SENDER_NOT_VERIFIED = "sender-not-verified"
@@ -343,6 +345,8 @@ async def _refusal(
         return ADDRESS_DISABLED
     if org_status != "active":
         return ORG_NOT_ACTIVE
+    if not await has_consent(session, address.org_id):
+        return CONSENT_REQUIRED
     if body.auth is not None and body.auth.virus == "FAIL":
         return MALWARE
     if body.size > limits.max_bytes:

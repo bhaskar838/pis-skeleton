@@ -118,7 +118,7 @@
       },
       "BusinessProfile": {
         "additionalProperties": false,
-        "description": "Business profile (edited in G-01 now, collected in O-01 from Phase 1).",
+        "description": "Business profile (O-01 and G-01). The codes are Business Profile v1's (``contracts/business_profile.v1.json``,\nADR-0038); the options with their labels are at ``GET /v1/business-profile/options``.",
         "properties": {
           "business_model": {
             "anyOf": [
@@ -130,7 +130,17 @@
                 "type": "null"
               }
             ],
+            "description": "A business model code",
             "title": "Business Model"
+          },
+          "channels": {
+            "description": "Sales channel codes",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Channels",
+            "type": "array"
           },
           "currency": {
             "anyOf": [
@@ -173,10 +183,11 @@
             "title": "Fiscal Year Start"
           },
           "goals": {
+            "description": "Goal codes, at most five",
             "items": {
               "type": "string"
             },
-            "maxItems": 20,
+            "maxItems": 5,
             "title": "Goals",
             "type": "array"
           },
@@ -190,6 +201,7 @@
                 "type": "null"
               }
             ],
+            "description": "An industry code",
             "title": "Industry"
           },
           "locations": {
@@ -236,6 +248,68 @@
           }
         },
         "title": "BusinessProfile",
+        "type": "object"
+      },
+      "BusinessProfileOptionsOut": {
+        "description": "The vocabularies of Business Profile v1, in the contract's order.",
+        "properties": {
+          "business_models": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Business Models",
+            "type": "array"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "customer_types": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Customer Types",
+            "type": "array"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "industries": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Industries",
+            "type": "array"
+          },
+          "max_goals": {
+            "title": "Max Goals",
+            "type": "integer"
+          },
+          "size_bands": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOption"
+            },
+            "title": "Size Bands",
+            "type": "array"
+          }
+        },
+        "required": [
+          "industries",
+          "business_models",
+          "customer_types",
+          "size_bands",
+          "channels",
+          "goals",
+          "max_goals"
+        ],
+        "title": "BusinessProfileOptionsOut",
         "type": "object"
       },
       "ConfigOut": {
@@ -291,6 +365,193 @@
           "settings"
         ],
         "title": "ConfigSectionOut",
+        "type": "object"
+      },
+      "ConsentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "accept_dpa": {
+            "const": true,
+            "description": "The owner accepts the DPA on behalf of the organisation",
+            "title": "Accept Dpa",
+            "type": "boolean"
+          },
+          "dpa_version": {
+            "description": "The version shown to the owner",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Dpa Version",
+            "type": "string"
+          },
+          "llm_mode": {
+            "default": "masked",
+            "enum": [
+              "masked",
+              "off",
+              "self_hosted_only"
+            ],
+            "title": "Llm Mode",
+            "type": "string"
+          },
+          "retention_landing_days": {
+            "anyOf": [
+              {
+                "enum": [
+                  90,
+                  365
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Landing Days"
+          }
+        },
+        "required": [
+          "dpa_version",
+          "accept_dpa"
+        ],
+        "title": "ConsentIn",
+        "type": "object"
+      },
+      "ConsentOut": {
+        "properties": {
+          "accepted": {
+            "description": "An active data_processing record exists: files may be sent",
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "accepted_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DPA version the organisation accepted",
+            "title": "Accepted Version"
+          },
+          "dpa": {
+            "$ref": "#/components/schemas/DpaOut",
+            "description": "The data processing agreement in force"
+          },
+          "llm_mode": {
+            "description": "The active llm_processing mode (masked when none was chosen)",
+            "enum": [
+              "masked",
+              "off",
+              "self_hosted_only"
+            ],
+            "title": "Llm Mode",
+            "type": "string"
+          },
+          "needs_review": {
+            "description": "No DPA accepted yet, or a newer version waits for an owner",
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "raw_lock_days": {
+            "description": "Panel setting wheels.raw_lock_days: the floor no choice goes below",
+            "title": "Raw Lock Days",
+            "type": "integer"
+          },
+          "records": {
+            "description": "The organisation's active records, one per purpose",
+            "items": {
+              "$ref": "#/components/schemas/ConsentRecordOut"
+            },
+            "title": "Records",
+            "type": "array"
+          },
+          "retention_landing_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Originals kept this many days after a successful parse; null = until deleted",
+            "title": "Retention Landing Days"
+          }
+        },
+        "required": [
+          "dpa",
+          "records",
+          "accepted",
+          "accepted_version",
+          "needs_review",
+          "llm_mode",
+          "retention_landing_days",
+          "raw_lock_days"
+        ],
+        "title": "ConsentOut",
+        "type": "object"
+      },
+      "ConsentRecordOut": {
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "granted_at": {
+            "format": "date-time",
+            "title": "Granted At",
+            "type": "string"
+          },
+          "granted_by": {
+            "format": "uuid",
+            "title": "Granted By",
+            "type": "string"
+          },
+          "granted_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who granted it, if still a known user",
+            "title": "Granted By Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "data_processing",
+              "llm_processing",
+              "retention"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "version": {
+            "description": "The DPA version in force when the record was made",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "version",
+          "details",
+          "granted_by",
+          "granted_by_email",
+          "granted_at"
+        ],
+        "title": "ConsentRecordOut",
         "type": "object"
       },
       "CountryOut": {
@@ -462,6 +723,33 @@
           "reason"
         ],
         "title": "DeprovisionRequest",
+        "type": "object"
+      },
+      "DpaOut": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Panel setting body.dpa_url",
+            "title": "Url"
+          },
+          "version": {
+            "description": "Panel setting body.dpa_version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "url"
+        ],
+        "title": "DpaOut",
         "type": "object"
       },
       "FlagRow": {
@@ -1409,6 +1697,36 @@
           "status"
         ],
         "title": "Problem",
+        "type": "object"
+      },
+      "ProfileOption": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The heading an industry is listed under",
+            "title": "Group"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "ProfileOption",
         "type": "object"
       },
       "PublicBrandOut": {
@@ -5271,6 +5589,329 @@
         "summary": "Audit log of the active org (incl. staff access)",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/v1/business-profile/options": {
+      "get": {
+        "operationId": "profile_options_v1_business_profile_options_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessProfileOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Business Profile v1 vocabularies for the O-01 pickers",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/v1/consent": {
+      "get": {
+        "operationId": "get_consent_v1_consent_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The organisation's consent (O-04)",
+        "tags": [
+          "onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "put_consent_v1_consent_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Accept the DPA, choose the LLM mode and retention",
+        "tags": [
+          "onboarding"
         ]
       }
     },

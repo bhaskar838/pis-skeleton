@@ -6,6 +6,7 @@ contract; code validates against these files, not against its own copy of the ru
 | Contract | File | Since | Python |
 |---|---|---|---|
 | Ingestion Manifest v1 (§17.1) | `ingestion_manifest.v1.json` | P1-T10, ADR-0017 | `dcs_contracts.manifest` |
+| Business Profile v1 (§7.3) | `business_profile.v1.json` | P1-T12b1, ADR-0038 | `dcs_contracts.business_profile` |
 
 ## Rules
 
@@ -14,8 +15,8 @@ contract; code validates against these files, not against its own copy of the ru
 - Schemas are strict (`additionalProperties: false`): a field that is not in the schema is an error, so a typo never
   passes silently. Adding an optional field is therefore a new version too.
 - `dcs_contracts` ships a byte-identical copy of each file in `packages/py/dcs_contracts/src/dcs_contracts/schemas/`
-  (installed packages cannot read this directory). `make codegen` refreshes the copy; a unit test fails when the two
-  differ.
+  (installed packages cannot read this directory). `make codegen` refreshes the copy; a unit test per contract fails when
+  the two differ.
 
 ## Validating a file by hand
 

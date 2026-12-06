@@ -92,6 +92,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /internal/sftp/open": "internal",
     "POST /internal/sftp/received": "internal",
     "POST /internal/sftp/cancel": "internal",
+    # onboarding (P1-T12b1, ADR-0038)
+    "GET /v1/business-profile/options": "tenant",
+    "GET /v1/consent": "tenant",
+    "PUT /v1/consent": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -137,6 +141,7 @@ BODIES: dict[str, Any] = {
         "uploads": [{"upload_id": ids["upload_id"], "size": 10}],
     },
     "POST /v1/sftp/keys": lambda ids: {"name": "intruder", "public_key": ids["sftp_public_key"]},
+    "PUT /v1/consent": {"dpa_version": "2026-12-01", "accept_dpa": True, "llm_mode": "off"},
     "POST /internal/sftp/login": lambda ids: {
         "username": ids["slug"],
         "fingerprint": ids["sftp_fingerprint"],
@@ -249,6 +254,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         "/v1/sftp/keys", json={"name": "B server", "public_key": ssh_public_key()}, headers=hb
     )
     assert sftp_key.status_code == 201, sftp_key.text
+    # B's consent (accepted at sign-up, LLM mode masked): A must not change it.
+    consent_b = (await control.client.get("/v1/consent", headers=hb)).json()
+    assert consent_b["accepted"] is True and consent_b["llm_mode"] == "masked"
     # A registered, profiled dataset in each tenant (B's is the target; A's is the positive control).
     registry = registry_for(control, s3_client)
     dataset_a = await seed_dataset(registry, s3_client, org_a, {"item": ["a-1", "a-2"]}, name="Mine")
@@ -277,6 +285,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "tus_id": tus_id,
             "inbound": inbound.json(),
             "sftp_key": sftp_key.json(),
+            "consent": consent_b,
         },
     }
 
@@ -398,6 +407,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     assert inbound == b["inbound"], "B's e-mail-in address changed"
     sftp = (await control.client.get("/v1/sftp", headers=hb)).json()
     assert sftp["keys"] == [b["sftp_key"]], "B's SFTP keys changed"
+    consent = (await control.client.get("/v1/consent", headers=hb)).json()
+    assert consent["records"] == b["consent"]["records"], "B's consent changed"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

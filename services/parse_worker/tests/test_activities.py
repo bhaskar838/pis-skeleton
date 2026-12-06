@@ -28,7 +28,7 @@ from sqlalchemy import func, select, update
 from temporalio.exceptions import ApplicationError
 
 from control_api.audit import Actor
-from control_api.models import AuditEvent, ConciergeCase, SyncRun, Upload
+from control_api.models import AuditEvent, ConciergeCase, ConsentRecord, SyncRun, Upload
 from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
 from control_api.testing import MAIL_HOOK_SECRET, TUS_HOOK_SECRET
@@ -911,8 +911,16 @@ async def test_the_manifest_describes_the_batch_and_is_locked(
     )
     assert doc["channel"] == "FILE" and doc.get("connector") == {"id": "lines", "version": "1"}
     assert doc["producer"] == {"service": "parse-worker", "version": producer_version(), "workflow_id": wf}
-    assert doc.get("consent_record_id") is None
     run = await run_of(control, up.sync_run_id)
+    async with control.state.db.platform_tx() as s:  # the owner accepted the DPA at sign-up (ADR-0038)
+        accepted = (
+            await s.execute(
+                select(ConsentRecord.id).where(
+                    ConsentRecord.org_id == uuid.UUID(up.org_id), ConsentRecord.purpose == "data_processing"
+                )
+            )
+        ).scalar_one()
+    assert doc.get("consent_record_id") == str(accepted)
     assert datetime.fromisoformat(doc["extracted_at"]) == run.started_at
     (stream,) = doc["streams"]
     upload = await row(control, up.upload_id)

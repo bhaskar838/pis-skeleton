@@ -8,7 +8,8 @@ Object Lock retention. Its bytes are canonical, so a retry finds it already stor
 For files: ``channel`` is ``FILE``; ``connector`` is the parser and its version; each ``stream`` is one extracted
 table, named by its dataset ID, with ``source_locator`` = the parser's locator plus the file name. An archive's
 connector is ``archive/1`` and each locator adds ``archive_member``, the member's path (ADR-0024).
-``consent_record_id`` stays null until consent records exist (O-04, P1-T12b).
+``consent_record_id`` is the organisation's ``data_processing`` consent in force when the run started (O-04,
+ADR-0038): a fixed instant, so a retry rebuilds the same bytes. Null only for runs older than any consent.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api.config import ConfigRegistry
+from control_api.consent import record_at
 from control_api.db import Database
 from control_api.models import SyncRun, Upload
 from control_api.realtime import Publisher
@@ -65,6 +67,7 @@ class ReceivedFile:
     sha256: str
     landing_uri: str
     started_at: datetime
+    consent_record_id: str | None = None
 
 
 def connector_of(report: ParseReport) -> dict[str, str]:
@@ -128,7 +131,7 @@ def file_manifest(
         "connector": {"id": connector["id"], "version": connector["version"]},
         "extracted_at": received.started_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
         "streams": streams,
-        "consent_record_id": None,
+        "consent_record_id": received.consent_record_id,
         "producer": {"service": PRODUCER, "version": producer_version(), "workflow_id": workflow_id},
     }
 
@@ -163,13 +166,16 @@ class ManifestActivities:
                 )
             ).one_or_none()
             kms_key = await tenant_kms_key(s, self.settings, up.org_id)
-        if row is None or row.sha256 is None:
-            raise ApplicationError("landed upload not found", non_retryable=True)
+            if row is None or row.sha256 is None:
+                raise ApplicationError("landed upload not found", non_retryable=True)
+            started_at = row.started_at or row.created_at
+            consent = await record_at(s, uuid.UUID(up.org_id), uuid.UUID(up.source_id), started_at)
         received = ReceivedFile(
             row.filename,
             row.sha256,
             f"s3://{bucket}/{inp.landed.landing_key}",
-            row.started_at or row.created_at,
+            started_at,
+            None if consent is None else str(consent),
         )
         try:
             report = await asyncio.to_thread(read_report, self.s3, bucket, inp.report_key)

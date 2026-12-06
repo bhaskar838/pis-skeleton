@@ -1,0 +1,25 @@
+/** The two onboarding steps (O-01 → O-04, ADR-0038), shown above each page. */
+const STEPS = [
+  { href: "/onboarding/profile", label: "Your business" },
+  { href: "/onboarding/consent", label: "Data processing" },
+];
+
+export function OnboardingSteps({ current }: { current: 0 | 1 }) {
+  return (
+    <ol className="mb-6 flex flex-wrap gap-4 text-sm" aria-label="Setting up">
+      {STEPS.map((s, i) => (
+        <li key={s.href} className="flex items-center gap-2" aria-current={i === current ? "step" : undefined}>
+          <span
+            className={
+              "flex h-6 w-6 items-center justify-center rounded-full text-xs " +
+              (i === current ? "bg-primary text-primary-foreground" : i < current ? "bg-muted text-foreground" : "border text-muted-foreground")
+            }
+          >
+            {i + 1}
+          </span>
+          <span className={i === current ? "font-medium" : "text-muted-foreground"}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

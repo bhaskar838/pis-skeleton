@@ -47,7 +47,8 @@ async def audit_actions(cluster: Any, org_id: str) -> list[str]:
 
 async def test_signup_provisions_tenant_in_under_30s(control: Any, cluster: Any) -> None:
     started = time.monotonic()
-    token, org = await control.signup("Northwind Fitness", "IN")
+    # Without the consent step: the audit trail below is exactly what provisioning writes.
+    token, org = await control.signup("Northwind Fitness", "IN", consent=False)
     elapsed = time.monotonic() - started
     assert elapsed < 30, f"provisioning took {elapsed:.1f}s"
     tenant_id = org["tenant_id"]

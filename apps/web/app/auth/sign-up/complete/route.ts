@@ -30,7 +30,8 @@ export async function GET(request: Request) {
     url.searchParams.set("error", problemMessage(result.problem));
     return NextResponse.redirect(url);
   }
-  const response = NextResponse.redirect(new URL("/", origin));
+  // A new organisation goes through onboarding (O-01 → O-04, ADR-0038) while it is provisioned.
+  const response = NextResponse.redirect(new URL("/onboarding/profile", origin));
   response.cookies.delete(PENDING_ORG_COOKIE);
   response.cookies.set(ORG_COOKIE, result.data.id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 31536000 });
   return response;

@@ -251,6 +251,30 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         optional=True,
         public=True,
     ),
+    SettingDef(
+        "body.dpa_version",
+        "body",
+        "Data processing agreement version",
+        "The DPA owners accept in O-04 (ADR-0038). Change it when the DPA text changes: every organisation's owners "
+        "are then asked to review and accept the new version. Files keep flowing under the version each "
+        "organisation accepted.",
+        "string",
+        "2026-12-01",
+        max_length=40,
+        public=True,
+        used_from="P1",
+    ),
+    SettingDef(
+        "body.dpa_url",
+        "body",
+        "Data processing agreement URL",
+        "Where owners read the DPA before accepting it (O-04). Leave empty until the DPA is published.",
+        "url",
+        "",
+        optional=True,
+        public=True,
+        used_from="P1",
+    ),
     # ---- Electricals: e-mail delivery
     SettingDef(
         "electricals.mail_from",

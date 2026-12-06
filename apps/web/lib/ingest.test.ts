@@ -196,7 +196,7 @@ describe("grid windowing", () => {
 
 // Refusal reasons control-api records on an inbound address (control_api.inbound; unknown-recipient never is).
 const MAIL_REASONS = [
-  "address-disabled", "org-not-active", "malware", "message-too-large", "sender-not-verified", "sender-not-allowed",
+  "address-disabled", "org-not-active", "consent-required", "malware", "message-too-large", "sender-not-verified", "sender-not-allowed",
   "too-many-messages",
 ];
 

@@ -107,9 +107,10 @@ class ControlHarness:
         return headers
 
     async def signup(
-        self, name: str = "Northwind Fitness", country: str = "IN"
+        self, name: str = "Northwind Fitness", country: str = "IN", *, consent: bool = True
     ) -> tuple[str, dict[str, Any]]:
-        """Create a verified owner with MFA, create an org, and run provisioning inline."""
+        """Create a verified owner with MFA, create an org, and run provisioning inline. The owner then accepts the
+        data processing agreement (O-04, ADR-0038) unless ``consent`` is false: without it no file is taken."""
         from control_api.testing import unique_email
 
         email = unique_email("owner")
@@ -118,7 +119,22 @@ class ControlHarness:
             "/v1/orgs", json={"name": name, "country": country}, headers=self.auth(token)
         )
         assert resp.status_code == 201, resp.text
-        return token, resp.json()
+        org = resp.json()
+        if consent:
+            await self.accept_dpa(token, org["id"])
+        return token, org
+
+    async def accept_dpa(self, token: str, org_id: str) -> dict[str, Any]:
+        headers = self.auth(token, org_id)
+        current = (await self.client.get("/v1/consent", headers=headers)).json()
+        resp = await self.client.put(
+            "/v1/consent",
+            json={"dpa_version": current["dpa"]["version"], "accept_dpa": True},
+            headers=headers,
+        )
+        assert resp.status_code == 200, resp.text
+        accepted: dict[str, Any] = resp.json()
+        return accepted
 
     async def user(self, *, mfa: bool = False) -> tuple[str, str]:
         from control_api.testing import unique_email

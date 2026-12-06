@@ -90,9 +90,24 @@ def test_business_profile_validation() -> None:
         {"fiscal_year_start": "13-01"},
         {"unknown": 1},
         {"locations": -1},
+        {"industry": "Fitness"},
+        {"business_model": "freemium"},
+        {"channels": ["telepathy"]},
+        {"goals": ["world_peace"]},
+        {"goals": ["cash_flow", "inventory", "compliance", "forecasting", "reporting", "sales_growth"]},
     ):
         with pytest.raises(ValidationError):
             BusinessProfile(**bad)  # type: ignore[arg-type]
+    full = BusinessProfile(
+        industry="trade.fmcg_distribution",
+        business_model="distribution",
+        channels=["distributors", "field_sales"],
+        goals=["cash_flow", "inventory"],
+        locations=3,
+    )
+    assert full.model_dump(exclude_none=True)["channels"] == ["distributors", "field_sales"]
+    with pytest.raises(ValidationError, match="/industry: oneOf"):
+        BusinessProfile(industry="Fitness")
 
 
 def test_invite_email_normalised() -> None:

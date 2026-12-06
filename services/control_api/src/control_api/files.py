@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.audit import Actor
+from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import Org, Source, SyncRun, Upload
 from control_api.schemas import TusHook, UploadTicketIn
@@ -186,6 +187,7 @@ async def issue_ticket(state: AppState, ctx: OrgContext, body: UploadTicketIn) -
     stale_after = timedelta(hours=await state.config.get_int("wheels.abandoned_upload_hours"))
     ticket, digest = new_ticket()
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await require_consent(session, ctx.org_id)
         await _lock_org_uploads(session, ctx.org_id)
         if await count_active_uploads(session, ctx.org_id, stale_after) >= limit:
             raise ProblemError(
@@ -274,6 +276,7 @@ async def force_reingest(state: AppState, ctx: OrgContext, upload_id: uuid.UUID)
             raise ProblemError(
                 409, slug="not-a-duplicate", detail="Only a file recorded as a duplicate can be forced."
             )
+        await require_consent(session, ctx.org_id)
         wf_id = workflow_id("ingest", ctx.tenant_id, f"{upload.id}.force")
         run = SyncRun(
             org_id=ctx.org_id,

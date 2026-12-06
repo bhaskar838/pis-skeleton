@@ -9,6 +9,7 @@ import { signOut } from "@/auth";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { problemMessage } from "@/lib/problem";
+import { ONBOARDING_NEXT, profileFromForm } from "@/lib/profile";
 import { getAccessToken, ORG_COOKIE } from "@/lib/session";
 
 export interface ActionState {
@@ -36,27 +37,10 @@ export async function signOutAction(): Promise<void> {
   await signOut({ redirectTo: `${issuer}/protocol/openid-connect/logout?post_logout_redirect_uri=${back}${hint}&client_id=${process.env.AUTH_KEYCLOAK_ID ?? ""}` });
 }
 
-// ------------------------------------------------------------------------------------------- G-01
-const profileSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(200),
-  industry: z.string().trim().max(100).optional(),
-  business_model: z.string().trim().max(100).optional(),
-  customer_type: z.enum(["B2B", "B2C", "both"]).optional(),
-  size_band: z.enum(["1-10", "11-50", "51-200", "201-1000", "1000+"]).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/, "Use a 3-letter currency code").optional(),
-  timezone: z.string().max(64).optional(),
-  fiscal_year_start: z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Use MM-DD").optional(),
-});
-
-function blankToUndefined(form: FormData): Record<string, string | undefined> {
-  const out: Record<string, string | undefined> = {};
-  for (const [k, v] of form.entries()) out[k] = typeof v === "string" && v.trim() !== "" ? v : undefined;
-  return out;
-}
-
+// ------------------------------------------------------------------------------------- G-01 and O-01
 export async function updateOrgProfile(_: ActionState | null, form: FormData): Promise<ActionState> {
   const { membership } = await requireContext();
-  const parsed = profileSchema.safeParse(blankToUndefined(form));
+  const parsed = profileFromForm(form);
   if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join("; ") };
   const { name, ...profile } = parsed.data;
   const result = await call(`/v1/orgs/${membership.org_id}/profile`, {
@@ -66,7 +50,37 @@ export async function updateOrgProfile(_: ActionState | null, form: FormData): P
   });
   if (!result.ok) return { error: problemMessage(result.problem) };
   revalidatePath("/settings/org");
+  revalidatePath("/");
+  const next = form.get("next");
+  if (typeof next === "string" && ONBOARDING_NEXT.has(next)) redirect(next);
   return { ok: true, message: "Organisation profile saved." };
+}
+
+// ------------------------------------------------------------------------------------------- O-04
+const consentSchema = z.object({
+  dpa_version: z.string().trim().min(1).max(40),
+  accept_dpa: z.literal("on", { errorMap: () => ({ message: "Tick the box to accept the agreement." }) }),
+  llm_mode: z.enum(["masked", "off", "self_hosted_only"]),
+  retention: z.enum(["keep", "90", "365"]),
+});
+
+/** Accept the DPA shown and record the AI and retention choices (owners only; control-api enforces it). */
+export async function saveConsent(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const { membership } = await requireContext();
+  const parsed = consentSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const { dpa_version, llm_mode, retention } = parsed.data;
+  const result = await call("/v1/consent", {
+    method: "PUT",
+    org: membership.org_id,
+    body: { dpa_version, accept_dpa: true, llm_mode, retention_landing_days: retention === "keep" ? null : Number(retention) },
+  });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath("/onboarding/consent");
+  revalidatePath("/sources/upload");
+  revalidatePath("/");
+  if (form.get("next") === "/sources/upload") redirect("/sources/upload");
+  return { ok: true, message: "Saved. Thank you." };
 }
 
 // ------------------------------------------------------------------------------------------- G-02

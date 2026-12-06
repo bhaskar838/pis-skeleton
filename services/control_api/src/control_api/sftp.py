@@ -5,8 +5,9 @@ managers registered in S-05. The gateway (``services/sftp_gateway``) keeps no ru
 
 1. ``login``: is this key an active key of the organisation with this slug (and is the organisation active)? No side
    effects, since anyone may offer any public key.
-2. ``open``: a file is being sent. Within the panel limits (``wheels.max_upload_mb``, ``wheels.max_concurrent_uploads``
-   open transfers, ``wheels.sftp_files_per_hour``) an ``sftp`` upload in ``uploading`` state gets a staging key.
+2. ``open``: a file is being sent. Once an owner has accepted the DPA (ADR-0038) and within the panel limits
+   (``wheels.max_upload_mb``, ``wheels.max_concurrent_uploads`` open transfers, ``wheels.sftp_files_per_hour``) an
+   ``sftp`` upload in ``uploading`` state gets a staging key.
 3. ``received``: the file is in staging. The upload becomes ``uploaded``, a ``sync_run`` is queued and
    ``IngestFileWorkflow`` starts after commit, as after a browser upload. A key revoked meanwhile fails it instead.
 4. ``cancel``: the file will not come (the connection dropped, it was too large, the client removed it).
@@ -33,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.audit import Actor
+from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.files import _lock_org_uploads, clean_filename, new_tus_id
 from control_api.models import Org, SftpKey, Source, SyncRun, Upload
@@ -294,6 +296,7 @@ async def open_upload(state: AppState, body: SftpOpenIn) -> SftpOpenOut:
             )
         if source_status != "active":
             raise ProblemError(409, slug="source-not-active", detail="The SFTP drop is switched off.")
+        await require_consent(session, key.org_id)
         await _lock_org_uploads(session, key.org_id)
         transfers = await _count(
             session,

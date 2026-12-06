@@ -62,7 +62,7 @@ export async function createOrganisation(_: ActionState | null, form: FormData):
   });
   if (!result.ok) return { error: problemMessage(result.problem) };
   (await cookies()).set(ORG_COOKIE, result.data.id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 31536000 });
-  redirect("/");
+  redirect("/onboarding/profile"); // onboarding while the organisation is provisioned (ADR-0038)
 }
 
 /** A-05: accept an invitation as the signed-in user. */
