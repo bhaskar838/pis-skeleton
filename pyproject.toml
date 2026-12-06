@@ -17,6 +17,7 @@ dependencies = [
   "dcs-parse-docs",  # without its `docling` extra: only the parse-docs image installs Docling (ADR-0028)
   "dcs-restore-runner",  # pure Python; PostgreSQL and MariaDB are only in the restore image (ADR-0034)
   "dcs-mail-in",
+  "dcs-sftp-gateway",
 ]
 
 [tool.uv]
@@ -37,6 +38,7 @@ members = [
   "services/parse_docs",
   "services/restore_runner",
   "services/mail_in",
+  "services/sftp_gateway",
 ]
 
 [tool.uv.sources]
@@ -53,6 +55,7 @@ dcs-parse-sandbox = { workspace = true }
 dcs-parse-docs = { workspace = true }
 dcs-restore-runner = { workspace = true }
 dcs-mail-in = { workspace = true }
+dcs-sftp-gateway = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -98,7 +101,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]

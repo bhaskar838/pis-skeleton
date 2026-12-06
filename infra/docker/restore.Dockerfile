@@ -21,6 +21,7 @@ COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
 COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
 COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
+COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package dcs-restore-runner --no-install-workspace
 COPY packages/py packages/py

@@ -127,6 +127,31 @@ export const REASONS: Record<string, ReasonText> = {
     help: "The transfer ended before the whole file arrived. Upload it again.",
   },
   "transfer-location": { title: "Upload refused", help: "The transfer did not arrive where expected. Upload the file again." },
+  // SFTP drop (ADR-0037): why the gateway did not finish a file.
+  "transfer-interrupted": {
+    title: "Transfer interrupted",
+    help: "The SFTP connection closed before the file was complete. Send the file again.",
+  },
+  "upload-too-large": {
+    title: "File too large",
+    help: "The file grew past the largest size we accept. Split it into smaller files, or ask us about a larger limit.",
+  },
+  "transfer-out-of-order": {
+    title: "Transfer out of order",
+    help: "The SFTP program wrote the file out of order or left gaps in it. Send it again; if this keeps happening, lower the number of parallel transfers in its settings.",
+  },
+  "transfer-failed": {
+    title: "Transfer failed",
+    help: "The file could not be stored because of an error on our side. Send it again later.",
+  },
+  "transfer-not-renamed": {
+    title: "Transfer not finished",
+    help: "The file was sent under a temporary name (.filepart or .partial) and never renamed, so the transfer did not finish. Send it again.",
+  },
+  "key-revoked": {
+    title: "Key removed during the transfer",
+    help: "The SFTP key that was sending this file was removed before the file was complete. Send it again with a key that is still registered.",
+  },
 };
 
 export function reasonText(code: string | null | undefined): ReasonText | undefined {
@@ -333,6 +358,7 @@ export function parserLabel(parser: string | null | undefined): string {
 /** How a file reached us (`Upload.channel`); browser uploads need no label. */
 export function channelLabel(channel: string | null | undefined): string | undefined {
   if (channel === "email") return "Sent by e-mail";
+  if (channel === "sftp") return "Sent by SFTP";
   return undefined;
 }
 

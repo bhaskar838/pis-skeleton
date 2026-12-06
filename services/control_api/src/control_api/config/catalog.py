@@ -512,6 +512,52 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=10_000,
         used_from="P1",
     ),
+    SettingDef(
+        "wheels.sftp_host",
+        "wheels",
+        "SFTP host name",
+        "The host name customers connect to for the SFTP drop (shown in the upload centre). It must resolve to the "
+        "SFTP gateway; changing it here does not move the gateway.",
+        "string",
+        "localhost",
+        max_length=253,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.sftp_port",
+        "wheels",
+        "SFTP port",
+        "The port customers connect to for the SFTP drop (shown in the upload centre).",
+        "int",
+        2222,
+        min=1,
+        max=65535,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.sftp_host_key",
+        "wheels",
+        "SFTP host key fingerprint",
+        "The SFTP gateway's host key fingerprint (SHA256:...), as it logs it when it starts. Shown to customers so "
+        "they can check it the first time they connect. Leave empty to show nothing.",
+        "string",
+        "",
+        max_length=100,
+        optional=True,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.sftp_files_per_hour",
+        "wheels",
+        "SFTP files per organisation per hour",
+        "Files one organisation's SFTP drop accepts in any hour; more are refused. Received files are locked for "
+        "wheels.raw_lock_days and cannot be deleted, so this caps what a stolen key can push in.",
+        "int",
+        1000,
+        min=1,
+        max=100_000,
+        used_from="P1",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
     SettingDef(
         "fuel_lines.mapping_model",

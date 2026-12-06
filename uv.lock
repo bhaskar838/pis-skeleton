@@ -23,6 +23,7 @@ members = [
     "dcs-pis-workspace",
     "dcs-realtime-gw",
     "dcs-restore-runner",
+    "dcs-sftp-gateway",
     "dcs-vault",
 ]
 
@@ -192,6 +193,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/84/f5/5a3796088f0c3f7d22aaf7c48536f40b27e44b7c9603d4d7abfeca2ed97e/asyncpg-0.32.0-cp312-cp312-win32.whl", hash = "sha256:fbe1f8c788fb5df18ea8a5432dfa2473fd8f7f088025fb83d089a7c7b37e37b0", size = 551810, upload-time = "2026-10-06T20:31:03.248Z" },
     { url = "https://files.pythonhosted.org/packages/af/42/f4d333a3f67b0e7cf58ea855f9d5d9104ce38c21f2a2f22bf7dce524428c/asyncpg-0.32.0-cp312-cp312-win_amd64.whl", hash = "sha256:cd7157a86817730c3239bc687abf8186a471525d695e225c187b9a523a808a98", size = 626763, upload-time = "2026-10-06T20:31:04.927Z" },
     { url = "https://files.pythonhosted.org/packages/a8/82/9d82e16e1d0b4e2a639a2db649d4b444b8a479cd52553a9c36ba0d6320a8/asyncpg-0.32.0-cp312-cp312-win_arm64.whl", hash = "sha256:9509e21fc526f1fc27cf80ad9f9b8dde3f3e21935d46be66d649635321d3407c", size = 577288, upload-time = "2026-10-06T20:31:06.776Z" },
+]
+
+[[package]]
+name = "asyncssh"
+version = "2.24.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/53/e6/34d6b8007ed5a39d234ca39494ef54facaa63ac9f4a613fe2add9e6c83d0/asyncssh-2.24.2.tar.gz", hash = "sha256:d55e313d66717a697d940f55adf5eeef7d740b4b7d177fe004212ee98e337bef", size = 608185, upload-time = "2026-11-27T23:17:52.773Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1f/1c/473a5767de1dcab80e5fd92e4247efd783b8a87e8e8094175ec97f9b129a/asyncssh-2.24.2-py3-none-any.whl", hash = "sha256:2e580c8a03a39f1d0e02b29b9cfd0a26ef8f0fd1c262dc5305ecd0e9a80d7db8", size = 395915, upload-time = "2026-11-27T23:17:51.295Z" },
 ]
 
 [[package]]
@@ -821,6 +835,7 @@ dependencies = [
     { name = "dcs-parse-worker" },
     { name = "dcs-realtime-gw" },
     { name = "dcs-restore-runner" },
+    { name = "dcs-sftp-gateway" },
     { name = "dcs-vault" },
 ]
 
@@ -859,6 +874,7 @@ requires-dist = [
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
+    { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
 ]
 
@@ -919,6 +935,25 @@ requires-dist = [
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "pyodbc", specifier = ">=5.2" },
+]
+
+[[package]]
+name = "dcs-sftp-gateway"
+version = "0.0.1"
+source = { editable = "services/sftp_gateway" }
+dependencies = [
+    { name = "asyncssh" },
+    { name = "boto3" },
+    { name = "dcs-common" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncssh", specifier = ">=2.24.2" },
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "httpx", specifier = ">=0.27" },
 ]
 
 [[package]]

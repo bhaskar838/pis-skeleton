@@ -741,6 +741,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sftp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Access
+         * @description Where to connect, the user name, and the organisation's active keys.
+         */
+        get: operations["get_access_v1_sftp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sftp/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Key
+         * @description Register a public key (OpenSSH format). The first key creates the organisation's SFTP source.
+         */
+        post: operations["add_key_v1_sftp_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sftp/keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Key
+         * @description Revoke a key: it cannot log in or send another file.
+         */
+        delete: operations["revoke_key_v1_sftp_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/uploads": {
         parameters: {
             query?: never;
@@ -1487,6 +1547,77 @@ export interface components {
         SettingUpdate: {
             /** Value */
             value: unknown;
+        };
+        /** SftpAccessOut */
+        SftpAccessOut: {
+            /**
+             * Host
+             * @description Panel setting wheels.sftp_host
+             */
+            host: string;
+            /**
+             * Host Key
+             * @description The server's host key fingerprint (wheels.sftp_host_key), if set
+             */
+            host_key: string | null;
+            /**
+             * Keys
+             * @description Active keys, oldest first
+             */
+            keys: components["schemas"]["SftpKeyOut"][];
+            /**
+             * Port
+             * @description Panel setting wheels.sftp_port
+             */
+            port: number;
+            /**
+             * Username
+             * @description The organisation's slug
+             */
+            username: string;
+        };
+        /** SftpKeyIn */
+        SftpKeyIn: {
+            /**
+             * Name
+             * @description A label, such as the machine the key is on
+             */
+            name: string;
+            /**
+             * Public Key
+             * @description One OpenSSH public key line (.pub)
+             */
+            public_key: string;
+        };
+        /** SftpKeyOut */
+        SftpKeyOut: {
+            /**
+             * Algorithm
+             * @description ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa
+             */
+            algorithm: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Fingerprint
+             * @description SHA256:<base64>, as `ssh-keygen -l` prints it
+             */
+            fingerprint: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Used At
+             * @description When the key last sent a file
+             */
+            last_used_at: string | null;
+            /** Name */
+            name: string;
         };
         /** StaffMeOut */
         StaffMeOut: {
@@ -5486,6 +5617,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_access_v1_sftp_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SftpAccessOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_key_v1_sftp_keys_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SftpKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SftpKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_key_v1_sftp_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

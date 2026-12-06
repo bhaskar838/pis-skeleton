@@ -608,3 +608,88 @@ class MailReceivedIn(Strict):
 
 class MailReceivedOut(BaseModel):
     started: int
+
+
+# ------------------------------------------------------------------------------------ SFTP drop (ADR-0037)
+SFTP_FINGERPRINT = r"^SHA256:[A-Za-z0-9+/]{43}$"
+# Why the gateway did not finish an upload; "cancelled": the client removed it.
+SftpCancelReason = Literal[
+    "cancelled",
+    "transfer-interrupted",
+    "upload-too-large",
+    "transfer-out-of-order",
+    "transfer-failed",
+    "transfer-not-renamed",
+]
+
+
+class SftpKeyOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    algorithm: str = Field(description="ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa")
+    fingerprint: str = Field(description="SHA256:<base64>, as `ssh-keygen -l` prints it")
+    created_at: datetime
+    last_used_at: datetime | None = Field(description="When the key last sent a file")
+
+
+class SftpAccessOut(BaseModel):
+    host: str = Field(description="Panel setting wheels.sftp_host")
+    port: int = Field(description="Panel setting wheels.sftp_port")
+    username: str = Field(description="The organisation's slug")
+    host_key: str | None = Field(
+        description="The server's host key fingerprint (wheels.sftp_host_key), if set"
+    )
+    keys: list[SftpKeyOut] = Field(description="Active keys, oldest first")
+
+
+class SftpKeyIn(Strict):
+    name: str = Field(min_length=1, max_length=80, description="A label, such as the machine the key is on")
+    public_key: str = Field(min_length=16, max_length=16384, description="One OpenSSH public key line (.pub)")
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        name = " ".join(v.split())
+        if not name or any(ord(c) < 32 or ord(c) == 127 for c in name):
+            raise ValueError("must be a short label without control characters")
+        return name
+
+
+class SftpLoginIn(Strict):
+    username: str = Field(min_length=1, max_length=100)
+    fingerprint: str = Field(pattern=SFTP_FINGERPRINT)
+
+
+class SftpLoginOut(BaseModel):
+    allowed: bool
+    key_id: uuid.UUID | None
+
+
+class SftpOpenIn(Strict):
+    key_id: uuid.UUID
+    filename: str = Field(min_length=1, max_length=1024, description="The last segment of the path written")
+
+
+class SftpOpenOut(BaseModel):
+    upload_id: uuid.UUID
+    staging_key: str
+    max_bytes: int = Field(description="Panel setting wheels.max_upload_mb, in bytes")
+
+
+class SftpReceivedIn(Strict):
+    key_id: uuid.UUID
+    upload_id: uuid.UUID
+    size: int = Field(ge=0)
+    filename: str | None = Field(
+        default=None, min_length=1, max_length=1024, description="The final name, after a rename"
+    )
+
+
+class SftpReceivedOut(BaseModel):
+    started: bool
+
+
+class SftpCancelIn(Strict):
+    key_id: uuid.UUID
+    upload_id: uuid.UUID
+    reason: SftpCancelReason

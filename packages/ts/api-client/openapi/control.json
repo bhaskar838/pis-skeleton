@@ -1840,6 +1840,130 @@
         "title": "SettingUpdate",
         "type": "object"
       },
+      "SftpAccessOut": {
+        "properties": {
+          "host": {
+            "description": "Panel setting wheels.sftp_host",
+            "title": "Host",
+            "type": "string"
+          },
+          "host_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server's host key fingerprint (wheels.sftp_host_key), if set",
+            "title": "Host Key"
+          },
+          "keys": {
+            "description": "Active keys, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/SftpKeyOut"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
+          "port": {
+            "description": "Panel setting wheels.sftp_port",
+            "title": "Port",
+            "type": "integer"
+          },
+          "username": {
+            "description": "The organisation's slug",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "username",
+          "host_key",
+          "keys"
+        ],
+        "title": "SftpAccessOut",
+        "type": "object"
+      },
+      "SftpKeyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "A label, such as the machine the key is on",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "One OpenSSH public key line (.pub)",
+            "maxLength": 16384,
+            "minLength": 16,
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "public_key"
+        ],
+        "title": "SftpKeyIn",
+        "type": "object"
+      },
+      "SftpKeyOut": {
+        "properties": {
+          "algorithm": {
+            "description": "ssh-ed25519, ecdsa-sha2-nistp256/384/521 or ssh-rsa",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "SHA256:<base64>, as `ssh-keygen -l` prints it",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the key last sent a file",
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "algorithm",
+          "fingerprint",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "SftpKeyOut",
+        "type": "object"
+      },
       "StaffMeOut": {
         "properties": {
           "email": {
@@ -7464,6 +7588,169 @@
         "summary": "Security settings overview (G-03)",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/v1/sftp": {
+      "get": {
+        "description": "Where to connect, the user name, and the organisation's active keys.",
+        "operationId": "get_access_v1_sftp_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SftpAccessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Access",
+        "tags": [
+          "sftp"
+        ]
+      }
+    },
+    "/v1/sftp/keys": {
+      "post": {
+        "description": "Register a public key (OpenSSH format). The first key creates the organisation's SFTP source.",
+        "operationId": "add_key_v1_sftp_keys_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SftpKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SftpKeyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Key",
+        "tags": [
+          "sftp"
+        ]
+      }
+    },
+    "/v1/sftp/keys/{key_id}": {
+      "delete": {
+        "description": "Revoke a key: it cannot log in or send another file.",
+        "operationId": "revoke_key_v1_sftp_keys__key_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Key Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Key",
+        "tags": [
+          "sftp"
         ]
       }
     },

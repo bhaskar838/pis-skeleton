@@ -85,6 +85,13 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/inbound-address/rotate": "tenant",
     "POST /internal/mail/accept": "internal",
     "POST /internal/mail/received": "internal",
+    "GET /v1/sftp": "tenant",
+    "POST /v1/sftp/keys": "tenant",
+    "DELETE /v1/sftp/keys/{key_id}": "tenant",
+    "POST /internal/sftp/login": "internal",
+    "POST /internal/sftp/open": "internal",
+    "POST /internal/sftp/received": "internal",
+    "POST /internal/sftp/cancel": "internal",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -129,11 +136,36 @@ BODIES: dict[str, Any] = {
         "message_id": "attack-1",
         "uploads": [{"upload_id": ids["upload_id"], "size": 10}],
     },
+    "POST /v1/sftp/keys": lambda ids: {"name": "intruder", "public_key": ids["sftp_public_key"]},
+    "POST /internal/sftp/login": lambda ids: {
+        "username": ids["slug"],
+        "fingerprint": ids["sftp_fingerprint"],
+    },
+    "POST /internal/sftp/open": lambda ids: {"key_id": ids["key_id"], "filename": "steal.csv"},
+    "POST /internal/sftp/received": lambda ids: {
+        "key_id": ids["key_id"],
+        "upload_id": ids["upload_id"],
+        "size": 10,
+    },
+    "POST /internal/sftp/cancel": lambda ids: {
+        "key_id": ids["key_id"],
+        "upload_id": ids["upload_id"],
+        "reason": "cancelled",
+    },
     "POST /internal/tus/hooks": lambda ids: {
         "Type": "post-terminate",
         "Event": {"Upload": {"ID": ids["tus_id"], "Size": 10, "Offset": 0, "MetaData": {}}},
     },
 }
+
+
+def ssh_public_key() -> str:
+    """A fresh OpenSSH Ed25519 public key line."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    public = ed25519.Ed25519PrivateKey.generate().public_key()
+    return public.public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
 
 
 def routes_from_app(app: Any) -> set[str]:
@@ -212,6 +244,11 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         "/v1/inbound-address/allowed-senders", json={"senders": ["@victim.example"]}, headers=hb
     )
     assert inbound.status_code == 200
+    # B's SFTP key: A must not see, revoke or log in with it.
+    sftp_key = await control.client.post(
+        "/v1/sftp/keys", json={"name": "B server", "public_key": ssh_public_key()}, headers=hb
+    )
+    assert sftp_key.status_code == 201, sftp_key.text
     # A registered, profiled dataset in each tenant (B's is the target; A's is the positive control).
     registry = registry_for(control, s3_client)
     dataset_a = await seed_dataset(registry, s3_client, org_a, {"item": ["a-1", "a-2"]}, name="Mine")
@@ -239,6 +276,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "upload": upload.json()["upload"],
             "tus_id": tus_id,
             "inbound": inbound.json(),
+            "sftp_key": sftp_key.json(),
         },
     }
 
@@ -254,6 +292,10 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "source_id": b["upload"]["source_id"],
         "tus_id": b["tus_id"],
         "inbound_address": b["inbound"]["address"],
+        "key_id": b["sftp_key"]["id"],
+        "sftp_fingerprint": b["sftp_key"]["fingerprint"],
+        "sftp_public_key": ssh_public_key(),
+        "slug": b["org"]["slug"],
         "dataset_id": b["dataset"].dataset_id,
         "document_id": b["document"].document_id,
         "batch_id": b["dataset"].batch_id,
@@ -354,6 +396,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     assert upload["status"] == "uploading" and upload["filename"] == "b.csv"
     inbound = (await control.client.get("/v1/inbound-address", headers=hb)).json()
     assert inbound == b["inbound"], "B's e-mail-in address changed"
+    sftp = (await control.client.get("/v1/sftp", headers=hb)).json()
+    assert sftp["keys"] == [b["sftp_key"]], "B's SFTP keys changed"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

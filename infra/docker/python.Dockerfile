@@ -21,6 +21,7 @@ COPY services/parse_sandbox/pyproject.toml services/parse_sandbox/pyproject.toml
 COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
 COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
 COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
+COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -33,6 +34,7 @@ COPY services/parse_docs services/parse_docs
 # Pure Python: PostgreSQL and MariaDB are only in restore.Dockerfile (ADR-0034).
 COPY services/restore_runner services/restore_runner
 COPY services/mail_in services/mail_in
+COPY services/sftp_gateway services/sftp_gateway
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
@@ -45,12 +47,13 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
 # these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket; /var/lib/dcs/work
-# is its working disk (expanded archives, ADR-0024).
+# is its working disk (expanded archives, ADR-0024). /var/lib/dcs/sftp holds the SFTP gateway's host key (ADR-0037).
 RUN groupadd --system dcs && useradd --system --gid dcs --home /app dcs \
  && groupadd --gid 10001 parsebox \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin parsebox \
- && mkdir -p /var/lib/dcs/keys /var/lib/dcs/work /scratch /run/dcs-parse \
- && chown dcs:dcs /var/lib/dcs/keys /var/lib/dcs/work && chmod 0700 /var/lib/dcs/work \
+ && mkdir -p /var/lib/dcs/keys /var/lib/dcs/work /var/lib/dcs/sftp /scratch /run/dcs-parse \
+ && chown dcs:dcs /var/lib/dcs/keys /var/lib/dcs/work /var/lib/dcs/sftp \
+ && chmod 0700 /var/lib/dcs/work /var/lib/dcs/sftp \
  && chown 10001:10001 /scratch /run/dcs-parse && chmod 0700 /scratch && chmod 0770 /run/dcs-parse
 WORKDIR /app
 COPY --from=build --chown=dcs:dcs /app/.venv /app/.venv

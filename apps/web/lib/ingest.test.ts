@@ -23,11 +23,13 @@ import {
   uploadReason,
 } from "./ingest";
 
-// Reason codes the backend can store on an upload (parse_worker.contracts and the tus hooks).
+// Reason codes the backend can store on an upload (parse_worker.contracts, the tus hooks and the SFTP gateway's
+// SftpCancelReason plus key-revoked).
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
   "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "IMAGE_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML", "DATABASE_TOO_LARGE",
   "ARCHIVE_LIMIT_EXCEEDED", "UNSAFE_ARCHIVE_ENTRY", "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
+  "transfer-interrupted", "upload-too-large", "transfer-out-of-order", "transfer-failed", "transfer-not-renamed", "key-revoked",
 ];
 
 describe("upload labels", () => {
@@ -206,8 +208,9 @@ describe("e-mail-in labels", () => {
     expect(mailRefusal(null)).toBeUndefined();
   });
 
-  it("labels files that arrived by e-mail only", () => {
+  it("labels files that arrived by e-mail or SFTP, not browser uploads", () => {
     expect(channelLabel("email")).toBe("Sent by e-mail");
+    expect(channelLabel("sftp")).toBe("Sent by SFTP");
     expect(channelLabel("upload")).toBeUndefined();
     expect(channelLabel(undefined)).toBeUndefined();
   });

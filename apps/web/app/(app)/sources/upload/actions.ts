@@ -3,9 +3,10 @@
 /**
  * S-05 server actions. The browser asks for an upload ticket here (with the user's session, server-side) and then
  * sends the file straight to the tus endpoint with that single-use ticket; access tokens never reach the browser.
- * The e-mail-in actions manage the organisation's inbound address (P1-T9a, ADR-0036).
+ * The e-mail-in actions manage the organisation's inbound address (P1-T9a, ADR-0036); the SFTP actions its SFTP
+ * drop keys (P1-T9b, ADR-0037).
  */
-import type { InboundAddress, Upload, UploadTicket } from "@dcs/api-client";
+import type { InboundAddress, SftpAccess, SftpKey, Upload, UploadTicket } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -88,4 +89,48 @@ export async function setInboundStatus(status: "active" | "disabled"): Promise<I
   const parsed = z.enum(["active", "disabled"]).safeParse(status);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
   return inbound("", "PATCH", { status: parsed.data });
+}
+
+export type SftpResult = { ok: true; access: SftpAccess } | { ok: false; error: string };
+
+/** The connection details and the keys as they are after a change. */
+async function sftpAccess(org: string): Promise<SftpResult> {
+  const result = await call<SftpAccess>("/v1/sftp", { org });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(PAGE);
+  return { ok: true, access: result.data };
+}
+
+const sftpKeySchema = z.object({
+  name: z.string().trim().min(1, "Give the key a name.").max(80, "The name is too long (80 characters at most)."),
+  publicKey: z
+    .string()
+    .trim()
+    .min(16, "Paste the whole public key line.")
+    .max(16384, "That is too long for a public key.")
+    .refine((v) => !/PRIVATE KEY/.test(v), "That is a private key. Paste the public key (the .pub file) instead."),
+});
+
+/** Register a public key for the organisation's SFTP login (control-api checks the key type and size). */
+export async function addSftpKey(input: { name: string; publicKey: string }): Promise<SftpResult> {
+  const { membership } = await requireContext();
+  const parsed = sftpKeySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<SftpKey>("/v1/sftp/keys", {
+    method: "POST",
+    org: membership.org_id,
+    body: { name: parsed.data.name, public_key: parsed.data.publicKey },
+  });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return sftpAccess(membership.org_id);
+}
+
+/** Remove a key: it can no longer log in, and a file it is still sending is not accepted. */
+export async function revokeSftpKey(keyId: string): Promise<SftpResult> {
+  const { membership } = await requireContext();
+  const id = z.string().uuid().safeParse(keyId);
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const result = await call<null>(`/v1/sftp/keys/${id.data}`, { method: "DELETE", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return sftpAccess(membership.org_id);
 }

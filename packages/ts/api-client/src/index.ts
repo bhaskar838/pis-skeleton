@@ -24,6 +24,8 @@ export type Upload = Schemas["UploadOut"];
 export type UploadTicket = Schemas["UploadTicketOut"];
 export type UploadPage = Schemas["Page_UploadOut_"];
 export type InboundAddress = Schemas["InboundAddressOut"];
+export type SftpAccess = Schemas["SftpAccessOut"];
+export type SftpKey = Schemas["SftpKeyOut"];
 
 /** data-api schemas (raw registry datasets, P1-T11b). */
 export type DataSchemas = DataComponents["schemas"];
