@@ -1,0 +1,69 @@
+"""Sources (P1-T12b2, ADR-0039): S-01 overview, S-08 source detail, S-09 run detail.
+
+- ``GET /v1/sources``: the organisation's sources with their numbers and latest run (``sources:read``).
+- ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``).
+- ``GET /v1/sources/{id}/runs``: its runs, newest first; ``GET .../runs/{run_id}``: what each step found.
+- ``POST .../runs/{run_id}/retry``: run a stored file again after a passing failure (``sources:write``).
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from control_api import sources
+from control_api.deps import OrgContext, StateDep, require
+from control_api.schemas import Page, RunDetailOut, RunOut, SourceOut, SourcePatch, SourceStatus
+from dcs_common.problem import PROBLEM_RESPONSES
+
+router = APIRouter(prefix="/v1/sources", tags=["sources"], responses=PROBLEM_RESPONSES)
+
+Reader = Annotated[OrgContext, Depends(require("sources:read"))]
+Writer = Annotated[OrgContext, Depends(require("sources:write"))]
+Channel = Literal["upload", "email", "sftp", "api", "database", "bridge", "browser", "concierge"]
+
+
+@router.get("", response_model=list[SourceOut], summary="Sources of the active organisation (S-01)")
+async def list_sources(
+    state: StateDep, ctx: Reader, channel: Channel | None = None, status: SourceStatus | None = None
+) -> list[SourceOut]:
+    return await sources.list_sources(state, ctx, channel=channel, status=status)
+
+
+@router.get("/{source_id}", response_model=SourceOut, summary="One source (S-08 overview)")
+async def get_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceOut:
+    return await sources.get_source(state, ctx, source_id)
+
+
+@router.patch("/{source_id}", response_model=SourceOut, summary="Rename, pause or resume a source")
+async def update_source(source_id: uuid.UUID, body: SourcePatch, state: StateDep, ctx: Writer) -> SourceOut:
+    return await sources.update_source(state, ctx, source_id, body)
+
+
+@router.get("/{source_id}/runs", response_model=Page[RunOut], summary="A source's runs, newest first")
+async def list_runs(
+    source_id: uuid.UUID,
+    state: StateDep,
+    ctx: Reader,
+    cursor: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> Page[RunOut]:
+    rows = await sources.list_runs(state, ctx, source_id, before=cursor, limit=limit)
+    return Page(items=rows[:limit], next_cursor=str(rows[limit - 1].id) if len(rows) > limit else None)
+
+
+@router.get("/{source_id}/runs/{run_id}", response_model=RunDetailOut, summary="One run (S-09)")
+async def get_run(source_id: uuid.UUID, run_id: uuid.UUID, state: StateDep, ctx: Reader) -> RunDetailOut:
+    return await sources.get_run(state, ctx, source_id, run_id)
+
+
+@router.post(
+    "/{source_id}/runs/{run_id}/retry",
+    status_code=202,
+    response_model=RunDetailOut,
+    summary="Run a stored file again after a passing failure",
+)
+async def retry_run(source_id: uuid.UUID, run_id: uuid.UUID, state: StateDep, ctx: Writer) -> RunDetailOut:
+    return await sources.retry_run(state, ctx, source_id, run_id)

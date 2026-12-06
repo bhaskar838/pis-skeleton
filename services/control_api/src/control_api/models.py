@@ -295,6 +295,8 @@ class SyncRun(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
+    # The received file this run ingested (ADR-0039); null for runs not about one file (scheduled syncs, P4).
+    upload_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("upload.id", ondelete="SET NULL"))
     workflow_id: Mapped[str | None] = mapped_column(Text)
     trigger: Mapped[str] = mapped_column(Text, nullable=False)  # upload|email|sftp|schedule|manual|concierge
     # queued | running | succeeded | partial | failed | quarantined | cancelled

@@ -129,7 +129,9 @@ class PipelineActivities:
                     run = await s.get(SyncRun, uuid.UUID(inp.sync_run_id), with_for_update=True)
                     if run is not None:
                         run.status, run.finished_at = run_status, _now()
-                        run.stats = {**(run.stats or {}), **fin.stats, "outcome": fin.outcome}
+                        # The reason on the run itself: a retry moves the file on to a new run (ADR-0039).
+                        reason = {"reason": fin.reason} if fin.reason else {}
+                        run.stats = {**(run.stats or {}), **fin.stats, "outcome": fin.outcome, **reason}
                         run.error = {"code": fin.reason} if fin.outcome == "failed" and fin.reason else None
                     details: dict[str, Any] = {"reason": fin.reason, "sync_run_id": inp.sync_run_id}
                     # The malware name, from the upload's own scan or a member of its archive.

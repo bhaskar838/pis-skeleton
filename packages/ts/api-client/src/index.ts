@@ -32,6 +32,11 @@ export type ProfileOption = Schemas["ProfileOption"];
 export type Consent = Schemas["ConsentOut"];
 export type ConsentRecord = Schemas["ConsentRecordOut"];
 export type LlmMode = Consent["llm_mode"];
+export type Source = Schemas["SourceOut"];
+export type SourceRun = Schemas["RunOut"];
+export type SourceRunDetail = Schemas["RunDetailOut"];
+export type SourceRunPage = Schemas["Page_RunOut_"];
+export type SourcePatch = Schemas["SourcePatch"];
 
 /** data-api schemas (raw registry datasets, P1-T11b). */
 export type DataSchemas = DataComponents["schemas"];

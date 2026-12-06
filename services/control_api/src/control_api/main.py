@@ -19,6 +19,7 @@ from control_api.routers import (
     panel,
     public,
     sftp,
+    sources,
     team,
     uploads,
 )
@@ -79,6 +80,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         sftp.router,
         sftp.internal_router,
         onboarding.router,
+        sources.router,
     ):
         app.include_router(router)
     return app

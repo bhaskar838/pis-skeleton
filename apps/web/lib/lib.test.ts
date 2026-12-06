@@ -5,7 +5,7 @@ import messages from "@/messages/en.json";
 
 import { ABSOLUTE_SECONDS, refreshAccessToken, sessionDecision } from "./auth-policy";
 import { t } from "./i18n";
-import { isActive, NAV, PAGE_PERMISSIONS, visibleNav } from "./nav";
+import { isActive, itemActive, NAV, PAGE_PERMISSIONS, visibleNav } from "./nav";
 import { assignableRoles, can, pickMembership, regionLabel } from "./org";
 import { outcomeOf, problemMessage, toProblem } from "./problem";
 
@@ -30,7 +30,7 @@ function ids(items: ReturnType<typeof visibleNav>): string[] {
 describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
-      "home", "sources", "studio", "studio-datasets", "studio-documents", "toolkit", "insights", "billing", "settings",
+      "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "toolkit", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
   });
@@ -67,7 +67,9 @@ describe("visibleNav", () => {
 
   it("sources and studio open their Phase 1 pages", () => {
     const byId = Object.fromEntries(NAV.map((i) => [i.id, i]));
-    expect([byId.sources?.href, byId.sources?.soon]).toEqual(["/sources/upload", undefined]);
+    expect([byId.sources?.href, byId.sources?.soon]).toEqual(["/sources", undefined]);
+    expect(byId.sources?.children?.map((c) => c.href)).toEqual(["/sources", "/sources/upload"]);
+    expect(PAGE_PERMISSIONS["/sources"]).toBe("sources:read");
     expect([byId.studio?.href, byId.studio?.soon]).toEqual(["/studio/datasets", undefined]);
     expect(PAGE_PERMISSIONS["/sources/upload"]).toBe("sources:read");
     expect(PAGE_PERMISSIONS["/studio/datasets"]).toBe("studio:read");
@@ -87,6 +89,14 @@ describe("visibleNav", () => {
     expect(isActive("/settings/org", "/settings/org")).toBe(true);
     expect(isActive("/settings", "/settings/team")).toBe(true);
     expect(isActive("/settings", "/settingsx")).toBe(false);
+  });
+
+  it("itemActive leaves a sibling's pages to the sibling", () => {
+    const all = { href: "/sources", exclude: ["/sources/upload"] };
+    expect(itemActive(all, "/sources")).toBe(true);
+    expect(itemActive(all, "/sources/0193c0de-0000-7000-8000-000000000001/runs/x")).toBe(true);
+    expect(itemActive(all, "/sources/upload")).toBe(false);
+    expect(itemActive({ href: "/sources/upload" }, "/sources/upload")).toBe(true);
   });
 });
 

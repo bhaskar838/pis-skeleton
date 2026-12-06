@@ -553,6 +553,7 @@ async def test_a_quarantined_run_end_to_end_with_live_status(
     run = await run_of(control, inp.sync_run_id)
     assert run.status == "quarantined" and run.finished_at is not None
     assert run.stats["outcome"] == "quarantined" and run.stats["sniff"] == {"format": "media"}
+    assert run.stats["reason"] == "UNSUPPORTED_FORMAT"
     assert await last_action(control, inp.upload_id) == "file.quarantined"
     assert statuses(events, inp.upload_id) == [
         ("begin", "ingesting", None),

@@ -113,6 +113,14 @@ export const REASONS: Record<string, ReasonText> = {
     title: "Unsafe path in the archive",
     help: "Files in the archive have paths that point outside it (\"../\"), which we never extract, for security. Create the archive again from the folder itself.",
   },
+  PARSE_FAILED: {
+    title: "Reading stopped",
+    help: "The reader stopped before it finished this file, sometimes because many files were being read at once. Run it again; if it stops again, our team will look at it.",
+  },
+  PARSE_TIMEOUT: {
+    title: "Reading took too long",
+    help: "The file took longer to read than one attempt may. Run it again later; if it stops again, split the file or ask us about it.",
+  },
   INTERNAL_ERROR: {
     title: "Something went wrong on our side",
     help: "Processing stopped because of an error on our side. We have been told; try again later.",
@@ -347,6 +355,7 @@ const PARSERS: Record<string, string> = {
   copybook: "Fixed-width (copybook)",
   restore: "Database dump",
   mssql: "SQL Server backup",
+  archive: "Archive",
 };
 
 export function parserLabel(parser: string | null | undefined): string {

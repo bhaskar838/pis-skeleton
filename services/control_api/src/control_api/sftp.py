@@ -389,7 +389,11 @@ async def received(state: AppState, body: SftpReceivedIn) -> SftpReceivedOut:
                 )
             else:
                 run = SyncRun(
-                    org_id=upload.org_id, source_id=upload.source_id, trigger="sftp", status="queued"
+                    org_id=upload.org_id,
+                    source_id=upload.source_id,
+                    upload_id=upload.id,
+                    trigger="sftp",
+                    status="queued",
                 )
                 session.add(run)
                 await session.flush()

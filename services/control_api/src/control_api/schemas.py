@@ -764,3 +764,91 @@ class ConsentIn(Strict):
     accept_dpa: Literal[True] = Field(description="The owner accepts the DPA on behalf of the organisation")
     llm_mode: LlmMode = "masked"
     retention_landing_days: Literal[90, 365] | None = None
+
+
+# ---------------------------------------------------------------------------- sources (P1-T12b2, ADR-0039)
+SourceStatus = Literal["active", "paused", "error"]
+RunStatus = Literal["queued", "running", "succeeded", "partial", "failed", "quarantined", "cancelled"]
+
+
+class RunOut(BaseModel):
+    """One run of a source: for files, one ingest of one received file (S-08 sync history)."""
+
+    id: uuid.UUID
+    source_id: uuid.UUID
+    status: RunStatus
+    trigger: str = Field(
+        description="upload | email | sftp | manual (a retry or a forced duplicate) | concierge"
+    )
+    outcome: str | None = Field(description="Once finished: ingested | duplicate | quarantined | failed")
+    reason: str | None = Field(description="Why it stopped: a reason code, explained in the upload centre")
+    upload_id: uuid.UUID | None
+    filename: str | None
+    rows: int | None
+    datasets: int | None
+    retry_of: uuid.UUID | None
+    retryable: bool = Field(description="POST .../retry would start it again")
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class RunDetailOut(RunOut):
+    """S-09: what each step found. Counts and verdicts only: never the file's content."""
+
+    source_name: str
+    channel: str
+    size: int | None
+    sha256: str | None
+    duplicate_of: uuid.UUID | None
+    attempt: int = Field(description="1 for the first run of a file, 2 for its first retry ...")
+    scan_verdict: Literal["clean", "infected"] | None
+    scan_engine: str | None
+    malware: str | None = Field(description="The virus scanner's name for what it found")
+    format: str | None
+    mime: str | None
+    flags: list[str] = Field(description="encrypted | macros | corrupt, as the format check saw the file")
+    parser: str | None
+    parts: int | None
+    detail: str | None = Field(description="The parser's explanation, free of the file's data")
+    archive: dict[str, Any] | None = Field(description="An archive's counts: entries, members, parsed ...")
+    batch_id: uuid.UUID | None = Field(
+        description="The datasets' batch in data-api (GET /v1/datasets?batch_id=)"
+    )
+
+
+class SourceOut(BaseModel):
+    """S-01 row and S-08 overview. Numbers come from the source's runs."""
+
+    id: uuid.UUID
+    name: str
+    channel: str
+    status: SourceStatus
+    created_at: datetime
+    files: int = Field(description="Files received (not counting unused tickets or abandoned transfers)")
+    runs: int
+    rows: int = Field(description="Rows read by the succeeded runs")
+    problems: int = Field(description="Failed or quarantined runs in the last 7 days")
+    last_success_at: datetime | None
+    last_run: RunOut | None
+
+
+class SourcePatch(Strict):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    status: Literal["active", "paused"] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("name is empty")
+        return v
+
+    @model_validator(mode="after")
+    def _something(self) -> SourcePatch:
+        if self.name is None and self.status is None:
+            raise ValueError("send a name, a status or both")
+        return self

@@ -14,11 +14,23 @@ export interface NavItem {
   icon?: IconName;
   soon?: boolean;
   children?: NavItem[];
+  /** Pages under `href` that belong to a sibling item ("/sources" is not active on "/sources/upload"). */
+  exclude?: string[];
 }
 
 export const NAV: NavItem[] = [
   { id: "home", href: "/", label: "nav.home", icon: "home", permission: "org:read" },
-  { id: "sources", href: "/sources/upload", label: "nav.sources", icon: "sources", permission: "sources:read" },
+  {
+    id: "sources",
+    href: "/sources",
+    label: "nav.sources",
+    icon: "sources",
+    permission: "sources:read",
+    children: [
+      { id: "sources-all", href: "/sources", label: "nav.sources.all", permission: "sources:read", exclude: ["/sources/upload"] },
+      { id: "sources-upload", href: "/sources/upload", label: "nav.sources.upload", permission: "sources:read" },
+    ],
+  },
   {
     id: "studio",
     href: "/studio/datasets",
@@ -81,6 +93,11 @@ export function isActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** A child item is active on its pages, except those that belong to a sibling (`exclude`). */
+export function itemActive(item: Pick<NavItem, "href" | "exclude">, pathname: string): boolean {
+  return isActive(item.href, pathname) && !(item.exclude ?? []).some((path) => isActive(path, pathname));
+}
+
 /** Permission required by each built page; used by pages and by tests that keep nav and pages consistent. */
 export const PAGE_PERMISSIONS: Record<string, string> = {
   "/": "org:read",
@@ -90,6 +107,7 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/settings/audit": "audit:read",
   "/settings/notifications": "notifications:read",
   "/notifications": "notifications:read",
+  "/sources": "sources:read",
   "/sources/upload": "sources:read",
   "/studio/datasets": "studio:read",
   "/studio/documents": "studio:read",

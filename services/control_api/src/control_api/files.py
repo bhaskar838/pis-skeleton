@@ -155,6 +155,10 @@ async def _upload_source(
         )
     ).scalar_one_or_none()
     if source is not None:
+        if source.status != "active":  # paused in S-08 (ADR-0039)
+            raise ProblemError(
+                409, slug="source-paused", detail="Browser uploads are paused for this organisation."
+            )
         return source, False
     source = Source(
         org_id=ctx.org_id,
@@ -281,6 +285,7 @@ async def force_reingest(state: AppState, ctx: OrgContext, upload_id: uuid.UUID)
         run = SyncRun(
             org_id=ctx.org_id,
             source_id=upload.source_id,
+            upload_id=upload.id,
             trigger="manual",
             status="queued",
             workflow_id=wf_id,
@@ -417,7 +422,13 @@ async def post_finish(state: AppState, hook: TusHook) -> dict[str, Any]:
                     details={"reason": f"transfer-{problem}"},
                 )
                 return {}
-            run = SyncRun(org_id=upload.org_id, source_id=upload.source_id, trigger="upload", status="queued")
+            run = SyncRun(
+                org_id=upload.org_id,
+                source_id=upload.source_id,
+                upload_id=upload.id,
+                trigger="upload",
+                status="queued",
+            )
             session.add(run)
             await session.flush()
             run.workflow_id = workflow_id("ingest", tenant_id, str(upload.id))

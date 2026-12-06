@@ -1,0 +1,381 @@
+"""Sources and their runs (P1-T12b2, ADR-0039): S-01 overview, S-08 source detail, S-09 run detail.
+
+A source is where files come from: the browser upload source, the e-mail-in address and the SFTP drop (one of each
+per organisation in Phase 1; staff attach concierge files to a source of their own). Each received file is one
+``sync_run``; its stats (``scan``, ``sniff``, ``parse``, ``archive``, ``register``) are written by ``ingest.finish``.
+
+- **Overview numbers** come from the runs: ``rows`` adds up ``stats.parse.rows`` of the succeeded runs, ``problems``
+  counts the failed and quarantined runs of the last :data:`PROBLEM_WINDOW`, ``last_success_at`` is the newest
+  succeeded run. File sources have no schedule, so no freshness target either (P4 brings both).
+- **Pause / resume** (``sources:write``): a paused source accepts no new files on its channel: browser upload
+  tickets are refused (409 ``source-paused``), the e-mail address is switched off (its switch in S-05 and this one
+  are the same) and SFTP ``open`` is refused (``source-not-active``). Files already received finish. Renaming keeps
+  names unique per organisation (409 ``source-name-taken``).
+- **Retry** (``sources:write``): a run that failed for a reason that may not happen again (:data:`RETRYABLE`) and whose
+  file is already stored in the landing zone can run again. A new ``sync_run`` (trigger ``manual``, ``retry_of`` and
+  ``attempt`` in its stats) re-reads the stored original; nothing is sent again and the original stays locked. Only
+  the file's latest run can be retried, at most ``wheels.max_run_retries`` times per file, and only with an accepted
+  DPA (ADR-0038).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+
+from sqlalchemy import BigInteger, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from control_api import audit
+from control_api.consent import require_consent
+from control_api.deps import OrgContext
+from control_api.models import InboundAddress, Source, SyncRun, Upload
+from control_api.schemas import RunDetailOut, RunOut, SourceOut, SourcePatch
+from control_api.state import AppState
+from dcs_common.ids import workflow_id
+from dcs_common.problem import ProblemError, not_found
+from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+
+# Failure reasons a second attempt may not meet: the pipeline itself (a worker lost, a service down past its
+# retries), or the sandbox stopping (out of memory or time while other files were parsed). Everything else is a
+# property of the file and would fail the same way.
+RETRYABLE: Final = frozenset({"INTERNAL_ERROR", "PARSE_FAILED", "PARSE_TIMEOUT"})
+PROBLEM_WINDOW: Final = timedelta(days=7)
+# An archive's counts shown in S-09 (ArchiveOutcome; names stay in the parse report).
+ARCHIVE_COUNTS: Final = (
+    "entries",
+    "members",
+    "archives",
+    "depth",
+    "parsed",
+    "quarantined",
+    "unsupported",
+    "handed",
+)
+# Upload states of a file that reached DCS (not a ticket nobody used, an abandoned transfer or a cancelled one).
+RECEIVED: Final = ("uploaded", "ingesting", "ingested", "duplicate", "quarantined", "failed")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _reason(run: SyncRun, upload: Upload | None) -> str | None:
+    """Why a run stopped: its own record, or (runs finished before ``stats.reason`` existed) its file's."""
+    if run.error and run.error.get("code"):
+        return str(run.error["code"])
+    if run.stats.get("reason"):
+        return str(run.stats["reason"])
+    stopped = run.status in ("failed", "quarantined")
+    if stopped and upload is not None and upload.sync_run_id == run.id and (upload.error or {}).get("code"):
+        return str((upload.error or {})["code"])
+    return None
+
+
+def _retryable(run: SyncRun, upload: Upload | None, reason: str | None) -> bool:
+    return (
+        run.status in ("failed", "quarantined")
+        and reason in RETRYABLE
+        and upload is not None
+        and upload.sync_run_id == run.id
+        and upload.status in ("failed", "quarantined")
+        and bool(upload.landing_key and upload.sha256)
+    )
+
+
+def _run_out(run: SyncRun, upload: Upload | None) -> RunOut:
+    parse: dict[str, Any] = run.stats.get("parse") or {}
+    reason = _reason(run, upload)
+    return RunOut(
+        id=run.id,
+        source_id=run.source_id,
+        status=run.status,  # type: ignore[arg-type]
+        trigger=run.trigger,
+        outcome=run.stats.get("outcome"),
+        reason=reason,
+        upload_id=upload.id if upload is not None else None,
+        filename=upload.filename if upload is not None else None,
+        rows=parse.get("rows"),
+        datasets=parse.get("datasets"),
+        retry_of=run.stats.get("retry_of"),
+        retryable=_retryable(run, upload, reason),
+        created_at=run.created_at,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+    )
+
+
+async def _source(
+    session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, *, lock: bool = False
+) -> Source:
+    q = select(Source).where(Source.id == source_id, Source.org_id == ctx.org_id, Source.status != "deleted")
+    source = (await session.execute(q.with_for_update() if lock else q)).scalar_one_or_none()
+    if source is None:
+        raise not_found()
+    return source
+
+
+async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Source]) -> list[SourceOut]:
+    if not sources:
+        return []
+    ids = [s.id for s in sources]
+    since = _now() - PROBLEM_WINDOW
+    rows_expr = SyncRun.stats["parse"]["rows"].astext.cast(BigInteger)
+    totals = {
+        r.source_id: r
+        for r in (
+            await session.execute(
+                select(
+                    SyncRun.source_id,
+                    func.count().label("runs"),
+                    func.count()
+                    .filter(SyncRun.status.in_(("failed", "quarantined")), SyncRun.created_at >= since)
+                    .label("problems"),
+                    func.coalesce(func.sum(rows_expr).filter(SyncRun.status == "succeeded"), 0).label("rows"),
+                    func.max(SyncRun.finished_at)
+                    .filter(SyncRun.status == "succeeded")
+                    .label("last_success_at"),
+                )
+                .where(SyncRun.org_id == org_id, SyncRun.source_id.in_(ids))
+                .group_by(SyncRun.source_id)
+            )
+        ).all()
+    }
+    files = dict(
+        (
+            await session.execute(
+                select(Upload.source_id, func.count())
+                .where(Upload.org_id == org_id, Upload.source_id.in_(ids), Upload.status.in_(RECEIVED))
+                .group_by(Upload.source_id)
+            )
+        )
+        .tuples()
+        .all()
+    )
+    latest = (
+        await session.execute(
+            select(SyncRun, Upload)
+            .outerjoin(Upload, Upload.id == SyncRun.upload_id)
+            .where(SyncRun.org_id == org_id, SyncRun.source_id.in_(ids))
+            .order_by(SyncRun.source_id, SyncRun.created_at.desc(), SyncRun.id.desc())
+            .distinct(SyncRun.source_id)
+        )
+    ).all()
+    last = {run.source_id: _run_out(run, upload) for run, upload in latest}
+    out: list[SourceOut] = []
+    for s in sources:
+        t = totals.get(s.id)
+        out.append(
+            SourceOut(
+                id=s.id,
+                name=s.name,
+                channel=s.channel,
+                status=s.status,  # type: ignore[arg-type]
+                created_at=s.created_at,
+                files=files.get(s.id, 0),
+                runs=t.runs if t else 0,
+                rows=int(t.rows) if t else 0,
+                problems=t.problems if t else 0,
+                last_success_at=t.last_success_at if t else None,
+                last_run=last.get(s.id),
+            )
+        )
+    return out
+
+
+async def list_sources(
+    state: AppState, ctx: OrgContext, *, channel: str | None = None, status: str | None = None
+) -> list[SourceOut]:
+    q = select(Source).where(Source.org_id == ctx.org_id, Source.status != "deleted")
+    if channel is not None:
+        q = q.where(Source.channel == channel)
+    if status is not None:
+        q = q.where(Source.status == status)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        sources = list((await session.scalars(q.order_by(Source.created_at, Source.id))).all())
+        return await _summaries(session, ctx.org_id, sources)
+
+
+async def get_source(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceOut:
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id)
+        return (await _summaries(session, ctx.org_id, [source]))[0]
+
+
+async def update_source(
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch
+) -> SourceOut:
+    try:
+        async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+            source = await _source(session, ctx, source_id, lock=True)
+            if source.status not in ("active", "paused"):
+                raise ProblemError(
+                    409, slug="source-not-editable", detail="This source cannot be changed now."
+                )
+            changes: dict[str, Any] = {}
+            if body.name is not None and body.name != source.name:
+                changes["renamed"] = True  # never the names themselves: they may name a customer
+                source.name = body.name
+            if body.status is not None and body.status != source.status:
+                changes["status"] = body.status
+                source.status = body.status
+                if source.channel == "email":  # one switch: the address's (S-05) is the source's
+                    await session.execute(
+                        update(InboundAddress)
+                        .where(InboundAddress.source_id == source.id, InboundAddress.org_id == ctx.org_id)
+                        .values(status="active" if body.status == "active" else "disabled")
+                    )
+            if changes:
+                source.updated_at = _now()
+                await session.flush()
+                await audit.emit(
+                    session,
+                    actor=ctx.actor,
+                    action="source.updated",
+                    org_id=ctx.org_id,
+                    target_type="source",
+                    target_id=str(source.id),
+                    details=changes,
+                )
+            return (await _summaries(session, ctx.org_id, [source]))[0]
+    except IntegrityError as exc:
+        if "source_org_name_uq" in str(exc.orig):
+            raise ProblemError(
+                409, slug="source-name-taken", detail="Another source already has this name."
+            ) from None
+        raise
+
+
+async def list_runs(
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, *, before: uuid.UUID | None, limit: int
+) -> list[RunOut]:
+    """The source's runs, newest first (UUIDv7: ID order is creation order); ``limit + 1`` at most."""
+    q = (
+        select(SyncRun, Upload)
+        .outerjoin(Upload, Upload.id == SyncRun.upload_id)
+        .where(SyncRun.org_id == ctx.org_id, SyncRun.source_id == source_id)
+    )
+    if before is not None:
+        q = q.where(SyncRun.id < before)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await _source(session, ctx, source_id)
+        rows = (await session.execute(q.order_by(SyncRun.id.desc()).limit(limit + 1))).all()
+    return [_run_out(run, upload) for run, upload in rows]
+
+
+async def _run(
+    session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, run_id: uuid.UUID, *, lock: bool = False
+) -> tuple[SyncRun, Upload | None]:
+    q = (
+        select(SyncRun, Upload)
+        .outerjoin(Upload, Upload.id == SyncRun.upload_id)
+        .where(SyncRun.id == run_id, SyncRun.org_id == ctx.org_id, SyncRun.source_id == source_id)
+    )
+    row = (await session.execute(q.with_for_update(of=[SyncRun]) if lock else q)).one_or_none()
+    if row is None:
+        raise not_found()
+    return row[0], row[1]
+
+
+def _detail(run: SyncRun, upload: Upload | None, source: Source) -> RunDetailOut:
+    stats = run.stats or {}
+    scan = stats.get("scan") or {}
+    sniff = stats.get("sniff") or {}
+    archive = stats.get("archive") or {}
+    register = stats.get("register") or {}
+    return RunDetailOut(
+        **_run_out(run, upload).model_dump(),
+        source_name=source.name,
+        channel=source.channel,
+        size=upload.size if upload is not None else None,
+        sha256=upload.sha256 if upload is not None else None,
+        duplicate_of=stats.get("duplicate_of"),
+        attempt=int(stats.get("attempt") or 1),
+        scan_verdict=scan.get("verdict"),
+        scan_engine=scan.get("engine"),
+        malware=scan.get("signature") or archive.get("signature"),
+        format=sniff.get("format"),
+        mime=sniff.get("mime"),
+        flags=list(sniff.get("flags") or []),
+        parser=(stats.get("parse") or {}).get("parser"),
+        parts=(stats.get("parse") or {}).get("parts"),
+        detail=(stats.get("parse") or {}).get("detail") or None,
+        archive={k: v for k, v in archive.items() if k in ARCHIVE_COUNTS} or None,
+        batch_id=register.get("batch_id"),
+    )
+
+
+async def get_run(state: AppState, ctx: OrgContext, source_id: uuid.UUID, run_id: uuid.UUID) -> RunDetailOut:
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id)
+        run, upload = await _run(session, ctx, source_id, run_id)
+        return _detail(run, upload, source)
+
+
+async def retry_run(
+    state: AppState, ctx: OrgContext, source_id: uuid.UUID, run_id: uuid.UUID
+) -> RunDetailOut:
+    max_retries = await state.config.get_int("wheels.max_run_retries")
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _source(session, ctx, source_id)
+        run, upload = await _run(session, ctx, source_id, run_id, lock=True)
+        if upload is not None:  # the file row too, so two retries of one run cannot both start
+            await session.refresh(upload, with_for_update=True)
+        if not _retryable(run, upload, _reason(run, upload)):
+            raise ProblemError(
+                409,
+                slug="run-not-retryable",
+                detail="Only the latest run of a stored file that stopped for a passing reason can run again.",
+            )
+        assert upload is not None  # noqa: S101 - _retryable checked it
+        reason = _reason(run, upload)
+        attempt = int(run.stats.get("attempt") or 1) + 1
+        if attempt > max_retries + 1:
+            raise ProblemError(
+                409,
+                slug="retry-limit",
+                detail=f"This file has run {attempt - 1} times; DCS staff will look at it.",
+            )
+        if source.status != "active":
+            raise ProblemError(409, slug="source-paused", detail="Resume the source first.")
+        await require_consent(session, ctx.org_id)
+        run.stats = {**run.stats, "reason": reason}  # kept on the run: the file's own error is cleared below
+        new = SyncRun(
+            org_id=ctx.org_id,
+            source_id=source_id,
+            upload_id=upload.id,
+            trigger="manual",
+            status="queued",
+            stats={"retry_of": str(run.id), "attempt": attempt},
+        )
+        session.add(new)
+        await session.flush()
+        new.workflow_id = workflow_id("ingest", ctx.tenant_id, f"{upload.id}.retry{attempt - 1}")
+        upload.status = "uploaded"
+        upload.error = None
+        upload.sync_run_id = new.id
+        upload.updated_at = _now()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="file.retry_requested",
+            org_id=ctx.org_id,
+            target_type="upload",
+            target_id=str(upload.id),
+            details={"retry_of": str(run.id), "sync_run_id": str(new.id), "attempt": attempt},
+        )
+        await session.flush()
+        detail = _detail(new, upload, source)
+        arg = IngestFileInput(
+            upload_id=str(upload.id),
+            org_id=str(ctx.org_id),
+            tenant_id=ctx.tenant_id,
+            source_id=str(source_id),
+            sync_run_id=str(new.id),
+        )
+        wf_id = new.workflow_id
+    # Started after commit, so the workflow sees the rows; the sweep restarts it if this start is lost.
+    await state.workflows.start(INGEST_FILE_WORKFLOW, arg, workflow_id=wf_id, task_queue=INGEST_TASK_QUEUE)
+    return detail

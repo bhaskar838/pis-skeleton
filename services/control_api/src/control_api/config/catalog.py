@@ -379,6 +379,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P1",
     ),
     SettingDef(
+        "wheels.max_run_retries",
+        "wheels",
+        "Retries per file",
+        "How many times a customer may run a stored file again after it failed for a passing reason (an error on "
+        "our side, the parser stopping). After that the file waits for DCS staff.",
+        "int",
+        3,
+        min=0,
+        max=10,
+        used_from="P1",
+    ),
+    SettingDef(
         "wheels.upload_ticket_minutes",
         "wheels",
         "Upload ticket lifetime (minutes)",

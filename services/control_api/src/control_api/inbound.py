@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
@@ -246,12 +246,23 @@ async def _change(
     action: str,
     details: dict[str, object],
     change: Callable[[InboundAddress], None],
+    source_status: str | None = None,
 ) -> InboundAddressOut:
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         row = await _org_address(session, ctx.org_id, lock=True)
         if row is None:
             raise not_found()
         change(row)
+        if source_status is not None:  # the address's switch is its source's pause (S-08, ADR-0039)
+            await session.execute(
+                update(Source)
+                .where(
+                    Source.id == row.source_id,
+                    Source.org_id == ctx.org_id,
+                    Source.status.in_(("active", "paused")),
+                )
+                .values(status=source_status, updated_at=_now())
+            )
         await session.flush()
         await audit.emit(
             session,
@@ -289,7 +300,8 @@ async def set_status(state: AppState, ctx: OrgContext, status: str) -> InboundAd
     def change(row: InboundAddress) -> None:
         row.status = status
 
-    return await _change(state, ctx, "inbound.status_changed", {"status": status}, change)
+    source_status = "active" if status == "active" else "paused"
+    return await _change(state, ctx, "inbound.status_changed", {"status": status}, change, source_status)
 
 
 # --------------------------------------------------------------------------------- the adapter protocol
@@ -505,7 +517,11 @@ async def received(state: AppState, body: MailReceivedIn) -> MailReceivedOut:
                     )
                     continue
                 run = SyncRun(
-                    org_id=upload.org_id, source_id=upload.source_id, trigger="email", status="queued"
+                    org_id=upload.org_id,
+                    source_id=upload.source_id,
+                    upload_id=upload.id,
+                    trigger="email",
+                    status="queued",
                 )
                 session.add(run)
                 await session.flush()

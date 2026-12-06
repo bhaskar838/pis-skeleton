@@ -299,6 +299,11 @@ export function UploadCentre({ orgId, uploads, canWrite, canViewDatasets, realti
                         <Link href="/studio/datasets">View datasets</Link>
                       </Button>
                     ) : null}
+                    {upload.sync_run_id && isTerminal(view.status) ? (
+                      <Button asChild size="sm" variant="ghost">
+                        <Link href={`/sources/${upload.source_id}/runs/${upload.sync_run_id}`}>Details</Link>
+                      </Button>
+                    ) : null}
                   </TD>
                 </TR>
               );

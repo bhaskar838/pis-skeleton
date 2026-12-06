@@ -96,6 +96,13 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/business-profile/options": "tenant",
     "GET /v1/consent": "tenant",
     "PUT /v1/consent": "tenant",
+    # sources and runs (P1-T12b2, ADR-0039)
+    "GET /v1/sources": "tenant",
+    "GET /v1/sources/{source_id}": "tenant",
+    "PATCH /v1/sources/{source_id}": "tenant",
+    "GET /v1/sources/{source_id}/runs": "tenant",
+    "GET /v1/sources/{source_id}/runs/{run_id}": "tenant",
+    "POST /v1/sources/{source_id}/runs/{run_id}/retry": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -142,6 +149,7 @@ BODIES: dict[str, Any] = {
     },
     "POST /v1/sftp/keys": lambda ids: {"name": "intruder", "public_key": ids["sftp_public_key"]},
     "PUT /v1/consent": {"dpa_version": "2026-12-01", "accept_dpa": True, "llm_mode": "off"},
+    "PATCH /v1/sources/{source_id}": {"name": "pwned", "status": "paused"},
     "POST /internal/sftp/login": lambda ids: {
         "username": ids["slug"],
         "fingerprint": ids["sftp_fingerprint"],
@@ -257,6 +265,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     # B's consent (accepted at sign-up, LLM mode masked): A must not change it.
     consent_b = (await control.client.get("/v1/consent", headers=hb)).json()
     assert consent_b["accepted"] is True and consent_b["llm_mode"] == "masked"
+    # B's failed run of a stored file: A must not see it, retry it, rename or pause its source.
+    run_b = await failed_run(control, org_b["id"], upload.json()["upload"]["source_id"])
+    sources_b = (await control.client.get("/v1/sources", headers=hb)).json()
     # A registered, profiled dataset in each tenant (B's is the target; A's is the positive control).
     registry = registry_for(control, s3_client)
     dataset_a = await seed_dataset(registry, s3_client, org_a, {"item": ["a-1", "a-2"]}, name="Mine")
@@ -286,8 +297,47 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "inbound": inbound.json(),
             "sftp_key": sftp_key.json(),
             "consent": consent_b,
+            "run": run_b,
+            "sources": sources_b,
         },
     }
+
+
+async def failed_run(control: Any, org_id: str, source_id: str) -> str:
+    """A received file whose ingest failed on our side after it was stored: a run B could retry."""
+    from datetime import UTC, datetime
+
+    from control_api.models import SyncRun, Upload
+
+    async with control.state.db.platform_tx() as s:
+        upload = Upload(
+            org_id=uuid.UUID(org_id),
+            source_id=uuid.UUID(source_id),
+            channel="upload",
+            filename="b-failed.csv",
+            ticket_hash=uuid.uuid4().bytes * 2,
+            ticket_expires_at=datetime.now(UTC),
+            status="failed",
+            landing_key=f"tenants/b/landing/{uuid.uuid4()}",
+            sha256="cd" * 32,
+            size=10,
+            error={"code": "INTERNAL_ERROR"},
+        )
+        s.add(upload)
+        await s.flush()
+        run = SyncRun(
+            org_id=uuid.UUID(org_id),
+            source_id=uuid.UUID(source_id),
+            upload_id=upload.id,
+            trigger="upload",
+            status="failed",
+            stats={"outcome": "failed", "reason": "INTERNAL_ERROR"},
+            error={"code": "INTERNAL_ERROR"},
+        )
+        s.add(run)
+        await s.flush()
+        upload.sync_run_id = run.id
+        return str(run.id)
 
 
 def b_ids(t: dict[str, Any]) -> dict[str, str]:
@@ -299,6 +349,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "notification_id": b["notification"]["id"],
         "upload_id": b["upload"]["id"],
         "source_id": b["upload"]["source_id"],
+        "run_id": b["run"],
         "tus_id": b["tus_id"],
         "inbound_address": b["inbound"]["address"],
         "key_id": b["sftp_key"]["id"],
@@ -409,6 +460,11 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     assert sftp["keys"] == [b["sftp_key"]], "B's SFTP keys changed"
     consent = (await control.client.get("/v1/consent", headers=hb)).json()
     assert consent["records"] == b["consent"]["records"], "B's consent changed"
+    assert (await control.client.get("/v1/sources", headers=hb)).json() == b["sources"], "B's sources changed"
+    run = (
+        await control.client.get(f"/v1/sources/{b['upload']['source_id']}/runs/{b['run']}", headers=hb)
+    ).json()
+    assert run["status"] == "failed" and run["retryable"] is True, "B's run was retried"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:
