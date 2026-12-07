@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
+    "demo": "playwright test --config demo.config.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

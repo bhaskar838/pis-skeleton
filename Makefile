@@ -73,7 +73,7 @@ test-isolation: ## Generated cross-tenant access tests (blocking)
 test-web: ## Frontend unit tests
 	$(PNPM) -r --if-present test
 
-test-e2e: ## Playwright against a fresh compose stack (`make reset dev` first: the staff journey is a first login)
+test-e2e: ## Playwright against a fresh compose stack (`make reset dev-heavy` first: the staff journey is a first login, PDFs need parse-docs)
 	set -a; . ./.env; set +a; E2E_STAFF_PASSWORD="$$DCS_KC_STAFF_PASSWORD" $(PNPM) --filter @dcs/e2e e2e
 
 test-perf: ## P1-T15 timings and resumable 2 GiB upload against the compose stack (run beside it; writes tests/perf/results/)

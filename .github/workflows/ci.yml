@@ -159,7 +159,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: pnpm}
       - run: python3 scripts/gen_env.py
-      - run: mkdir -p apps/keycloak-theme/dist_keycloak && docker compose up -d --build --wait
+      # The parse-docs image is about 4.6 GB: make room by removing toolchains this job never uses.
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # --profile heavy: the Phase 1 journey uploads a ZIP with a PDF, read by the parse-docs sandbox and its worker.
+      - run: mkdir -p apps/keycloak-theme/dist_keycloak && docker compose --profile heavy up -d --build --wait
       - run: pnpm install --frozen-lockfile && pnpm --filter @dcs/e2e exec playwright install --with-deps chromium
       - name: Playwright journeys (staff first login uses the generated .env password)
         run: set -a && . ./.env && set +a && E2E_STAFF_PASSWORD="$DCS_KC_STAFF_PASSWORD" pnpm --filter @dcs/e2e e2e

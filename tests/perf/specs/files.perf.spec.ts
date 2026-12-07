@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { enrolTotp, registerOnKeycloak, uniqueEmail, verifyEmail } from "../../e2e/specs/helpers";
+import { acceptDpa, chooseFile, signUpCustomer } from "../../e2e/specs/helpers";
 import { ordersCsv, sha256, ticketsCsv } from "./data";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,25 +34,8 @@ const timings: Record<string, number | string> = { started_at: new Date().toISOS
 test.describe.configure({ mode: "serial" });
 
 test("a new customer signs up, enrols MFA and accepts the DPA", async ({ page }) => {
-  const email = uniqueEmail("perf");
-  await page.goto("/auth/sign-up");
-  await page.getByLabel("Company name").fill("Perf Traders");
-  await page.getByLabel("Country").selectOption("IN");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForURL(/keycloak\.localhost/);
-  await registerOnKeycloak(page, email);
-  await verifyEmail(page, email);
-  await page.waitForURL(/\/auth\/mfa|keycloak\.localhost|:3000\/$/);
-  if (page.url().includes("/auth/mfa")) await page.getByRole("button", { name: /two-factor/i }).click();
-  await page.waitForURL(/keycloak\.localhost/);
-  await enrolTotp(page);
-  await page.waitForURL(/:3000\/$/);
-  await expect(page.getByText("active", { exact: true })).toBeVisible({ timeout: 60_000 }); // provisioned
-
-  await page.goto("/onboarding/consent");
-  await page.getByRole("checkbox", { name: /I accept the data processing agreement/ }).check();
-  await page.getByRole("button", { name: /Accept and continue|Save/ }).click();
-  await expect(page).not.toHaveURL(/\/onboarding\/consent$/, { timeout: 30_000 });
+  await signUpCustomer(page, "Perf Traders", "perf");
+  await acceptDpa(page);
   await page.context().storageState({ path: STATE });
 });
 
@@ -63,7 +46,7 @@ test.describe("with the customer signed in", () => {
     const file = await ordersCsv(ROWS);
     await page.goto("/sources/upload");
     const started = Date.now();
-    await choose(page, file);
+    await chooseFile(page, file);
     const row = uploadRow(page, file);
     await expect(row.getByText("Ready", { exact: true })).toBeVisible({ timeout: PREVIEW_WITHIN_MS });
     const ingested = Date.now();
@@ -87,7 +70,7 @@ test.describe("with the customer signed in", () => {
     const file = await ordersCsv(ROWS);
     await page.goto("/sources/upload");
     const started = Date.now();
-    await choose(page, file);
+    await chooseFile(page, file);
     await expect(page.getByRole("row").filter({ hasText: basename(file) })).toHaveCount(2);
     await expect(uploadRow(page, file).getByText("Already received", { exact: true })).toBeVisible({ timeout: 120_000 });
     timings.duplicate_chosen_to_recognised_s = seconds(Date.now() - started);
@@ -112,7 +95,7 @@ test.describe("with the customer signed in", () => {
 
     await page.goto("/sources/upload");
     const started = Date.now();
-    await choose(page, file);
+    await chooseFile(page, file);
     const row = uploadRow(page, file);
     const progress = row.getByRole("progressbar", { name: "Upload progress" });
     await expect.poll(async () => Number(await progress.getAttribute("value")), { timeout: 15 * 60_000 }).toBeGreaterThanOrEqual(30);
@@ -154,17 +137,6 @@ test.afterAll(() => {
 function cutConnections(port: string): void {
   expect(port, "the upload server's port, from the PATCH seen").toMatch(/^\d+$/);
   execFileSync("sudo", ["-n", "ss", "-K", "-t", "state", "established", `( dport = :${port} )`], { stdio: "ignore" });
-}
-
-/** Choose a file in the upload centre once React has hydrated its input (a change before that is lost). */
-async function choose(page: Page, file: string): Promise<void> {
-  const input = page.getByLabel("Choose files to upload");
-  await input.evaluate((el) => new Promise<void>((done) => {
-    const ready = () => Object.keys(el).some((key) => key.startsWith("__reactProps"));
-    const wait = () => (ready() ? done() : setTimeout(wait, 50));
-    wait();
-  }));
-  await input.setInputFiles(file);
 }
 
 /** The rows of the datasets list for a table of 1,000,000 rows (grouped as in English or in India). */

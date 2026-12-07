@@ -79,3 +79,41 @@ export async function expectNav(page: Page, visible: string[], hidden: string[])
   for (const label of visible) await expect(nav.getByText(label, { exact: true })).toBeVisible();
   for (const label of hidden) await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
 }
+
+/** A new customer: sign-up, e-mail check and MFA enrolment, until the organisation is provisioned (home says active). */
+export async function signUpCustomer(page: Page, company: string, emailPrefix: string): Promise<string> {
+  const email = uniqueEmail(emailPrefix);
+  await page.goto("/auth/sign-up");
+  await page.getByLabel("Company name").fill(company);
+  await page.getByLabel("Country").selectOption("IN");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.waitForURL(/keycloak\.localhost/);
+  await registerOnKeycloak(page, email);
+  await verifyEmail(page, email);
+  await page.waitForURL(/\/auth\/mfa|keycloak\.localhost|:3000\/$/);
+  if (page.url().includes("/auth/mfa")) await page.getByRole("button", { name: /two-factor/i }).click();
+  await page.waitForURL(/keycloak\.localhost/);
+  await enrolTotp(page);
+  await page.waitForURL(/:3000\/$/);
+  await expect(page.getByText("active", { exact: true })).toBeVisible({ timeout: 60_000 });
+  return email;
+}
+
+/** Accept the data processing agreement (no file is taken before it). */
+export async function acceptDpa(page: Page): Promise<void> {
+  await page.goto("/onboarding/consent");
+  await page.getByRole("checkbox", { name: /I accept the data processing agreement/ }).check();
+  await page.getByRole("button", { name: /Accept and continue|Save/ }).click();
+  await expect(page).not.toHaveURL(/\/onboarding\/consent$/, { timeout: 30_000 });
+}
+
+/** Choose files in the upload centre once React has hydrated its input (a change before that is lost). */
+export async function chooseFile(page: Page, file: string | string[]): Promise<void> {
+  const input = page.getByLabel("Choose files to upload");
+  await input.evaluate((el) => new Promise<void>((done) => {
+    const ready = () => Object.keys(el).some((key) => key.startsWith("__reactProps"));
+    const wait = () => (ready() ? done() : setTimeout(wait, 50));
+    wait();
+  }));
+  await input.setInputFiles(file);
+}
