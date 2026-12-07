@@ -28,7 +28,7 @@ Decisions: ADR-0013 to ADR-0040. Environment: the dev stack (`make dev-heavy`) o
 | E-mail-in with attachment; SFTP drop | `mail_in` and `sftp_gateway` integration suites | ✅ |
 | Same file twice → deduplicated by checksum (force re-ingest possible) | `parse_worker` landing tests; `tests/perf` duplicate: "Already received" in 5–6 s, no second dataset | ✅ |
 | Isolation: every new route classified and attacked with tenant B's IDs | `tests/isolation` | ✅ 163 |
-| E2E: ZIP with xlsx + csv + pdf → all datasets in D-01, correct locators in D-02 | `tests/e2e/specs/phase1.spec.ts` | ✅ (build server; CI after push, see known issues) |
+| E2E: ZIP with xlsx + csv + pdf → all datasets in D-01, correct locators in D-02 | `tests/e2e/specs/phase1.spec.ts` | ✅ (build server; CI run 47912163349) |
 
 ## Test summary
 
@@ -47,8 +47,10 @@ e2e (build server's stack with `--profile heavy`): Phase 1 journey 4 ✓ (55 s) 
 (P1-T15) · the Phase 0 / 0.5 journeys last ran green in CI on 0046da3 (they need a fresh stack: first staff login)
 static: ruff clean; `mypy --strict` clean (205 files); `tsc --noEmit` and eslint clean in web and admin;
 gitleaks full history clean with `.gitleaksignore`
-CI on GitHub: last run (0046da3) green except `security` (the two gitleaks false positives, fixed here). The next
-push runs everything, including the e2e job with the heavy profile for the first time
+CI on GitHub: run 47912163349 on 672d725 (all of Phase 1 plus a docs commit) green in all 8 jobs: security,
+python-quality, python-unit, python-integration, web, keycloak-theme, images, and e2e-smoke (every journey, Phase 0
+to 1, on a fresh stack with the heavy profile, its first run on GitHub). The run for c39a486 (47900846241) never
+started: GitHub Actions outage
 
 ## Demo script result
 
@@ -84,13 +86,16 @@ settings; data-api datasets, rows, profile and document search.
 |---|---|
 | Two parser families without a corpus fixture (P1-T13b) | `.bak`: SQL Server's images are x86-only, the build server is ARM and Docker is off on the PC; the restore path itself is tested in CI (x86) with backups made in the image. `.pst`: no open-source writer; a real sample (redistributable) is needed. Both families are built and tested; only the corpus file is missing |
 | 5 corpus files checked up to their hand-over | 3 invoice scans, a Word proposal and a MySQL dump go to the parse-docs or restore queue; the harness checks the route, not their tables (the 3 PDFs do have their parse-docs output in the snapshot). Their parsers are covered by the parse-docs and restore suites' own fixtures, and the demo reads `invoice_scan_001.jpg` end to end. Follow-up: snapshot their parse output too |
-| CI e2e job now starts the heavy profile | The Phase 1 journey needs parse-docs (image about 4.6 GB). The job frees disk space first; it has not run on GitHub yet (it runs on the push after GO). Locally verified on the build server |
+| CI e2e job now starts the heavy profile | The Phase 1 journey needs parse-docs (image about 4.6 GB). The job frees disk space first; first GitHub run green (47912163349) |
 | CI `security` job red since the Milestone C push (0046da3) | gitleaks flagged a stub "private key" in the SFTP card's test and the base32 alphabet of e-mail-in tokens. Both checked and pinned in `.gitleaksignore` (fingerprints per commit); the full-history scan is clean with it |
 | Open questions still "proposed" | P1-Q3 (big files scanned in segments), P1-Q4 (who hears of malware), P1-Q5 (lock period, default 30 days), P1-Q6 (`.numbers`), P1-Q7 (e-mail bodies), P1-Q8 (copybook per source), P1-Q9 (restore sandbox instead of DinD, ADR-0034), P1-Q10 (T-SQL scripts), P1-Q11 (CSV datasets all named `data`). Each runs on its documented interim answer |
 | Library bugs worked around, not reported upstream | ReadStat (crash on a damaged SPSS dictionary), calamine (an XLS sheet announcing more cells than XLS allows), Arrow IPC (allocates a damaged message length before checking it): each guarded in our code (P1-T14). Reporting upstream waits for the founder's OK |
 | Dev stack: Object-Locked test data | 78 object versions (8.5 GB) from the perf, E2E and demo customers on the build server's stack stay locked until 2027-01-06 (30-day compliance lock); `make reset` cannot remove them before then |
 | Build server: dev stack ports bound to 0.0.0.0 | Docker's `"ip": "127.0.0.1"` default is not applied to the published ports; Oracle's network rules block them from outside (probe from the PC got no answer). A DOCKER-USER drop rule is offered as defence in depth |
 
-## Go / No-Go: ☐ GO ☐ NO-GO   — awaiting the founder
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-08 ("close phase 1", given in the build chat after green CI: run 47912163349 on 672d725; recorded by the builder)
 
 Builder's assessment: all six acceptance criteria are met with test evidence, and every test §13 asks for exists and passes on the build server. Open before GO: the two corpus fixtures (`.bak`, `.pst`) that need your decision or a sample, nine proposed questions running on interim answers, and a CI run on GitHub after the push (the e2e job builds the parse-docs image for the first time). The E2E and demo found three real defects (CSP blocked uploads, P1-T15; stale live pages and the table location order, P1-T16), all fixed with tests.
+
+At GO: the CI run is green (above). The `.bak` and `.pst` fixtures and the nine proposed questions carry over as open
+items (`docs/OPEN_QUESTIONS.md`).
