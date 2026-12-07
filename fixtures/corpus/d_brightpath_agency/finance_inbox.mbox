@@ -1,0 +1,56 @@
+From no-reply@dext.example Sat Nov  1 06:00:00 2025
+From: Dext <no-reply@dext.example>
+To: finance@brightpath.example
+Subject: Your October receipts
+Date: Sat, 01 Nov 2025 06:00:00 +0000
+Message-ID: <receipts-2025-10@dext.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==dext-receipts-2025-10=="
+
+--==dext-receipts-2025-10==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Your receipts for October are attached.
+
+--==dext-receipts-2025-10==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="receipts_2025-10.csv"
+MIME-Version: 1.0
+
+RGF0ZSxTdXBwbGllcixOZXQsVkFULEdyb3NzDQoyMC8xMC8yMDI1LFRmTCwxOS45OCwzLjk5LDIz
+Ljk3DQowNC8xMC8yMDI1LEFkb2JlLDguODAsMS43NiwxMC41Ng0KMTYvMTAvMjAyNSxQcmV0LDI5
+LjQzLDUuODgsMzUuMzENCjE3LzEwLzIwMjUsQWRvYmUsNzEuNzYsMTQuMzUsODYuMTENCjA3LzEw
+LzIwMjUsUHJldCw1Mi41MywxMC41MSw2My4wNA0KMjcvMTAvMjAyNSxUZkwsMjMuOTYsNC43OSwy
+OC43NQ0KMjYvMTAvMjAyNSxUZkwsMjIuNjUsNC41MywyNy4xOA0KMjQvMTAvMjAyNSxBZG9iZSwx
+My4xNCwyLjYzLDE1Ljc3DQo=
+
+--==dext-receipts-2025-10==--
+
+From ap@hall.example Mon Nov  3 09:12:00 2025
+From: Accounts <ap@hall.example>
+To: finance@brightpath.example
+Subject: Re: Invoice BP-0031
+Date: Mon, 03 Nov 2025 09:12:00 +0000
+Message-ID: <bp-0031-reply@northgate.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Hi,
+>From now on please send invoices to ap@ rather than to me.
+Thanks
+
+From noreply@hubspot.example Tue Nov  4 15:40:00 2025
+From: HubSpot <noreply@hubspot.example>
+To: finance@brightpath.example
+Subject: Deal closed: Website rebuild
+Date: Tue, 04 Nov 2025 15:40:00 +0000
+Message-ID: <deal-closed-77@hubspot.example>
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+<p>Deal <b>Website rebuild</b> moved to <i>Closed won</i>.</p>
+

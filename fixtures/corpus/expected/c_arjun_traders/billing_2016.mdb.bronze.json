@@ -1,0 +1,226 @@
+{
+ "sniff": {
+  "format": "mdb",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "access",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Parties",
+   "locator": {
+    "table": "Parties"
+   },
+   "columns": [
+    "PartyID",
+    "PartyName",
+    "Town",
+    "Phone",
+    "OpeningBalance",
+    "DrCr",
+    "Notes"
+   ],
+   "original_columns": [
+    "PartyID",
+    "PartyName",
+    "Town",
+    "Phone",
+    "OpeningBalance",
+    "DrCr",
+    "Notes"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:d922b541d0b0bf4a247d4b41e45ea0f1a54ceb85fa6a4eadfe116aa2c66a9e1d",
+   "head": [
+    [
+     "1",
+     "शर्मा ट्रेडर्स",
+     "Indore",
+     "0731-2471342",
+     "533756.1800",
+     "Dr",
+     "उधार सीमा 2 लाख\r\nपुराना हिसाब 2015 में साफ"
+    ],
+    [
+     "2",
+     "गुप्ता एंड संस",
+     "Dewas",
+     "0731-2493683",
+     "1915612.7000",
+     "Dr",
+     null
+    ],
+    [
+     "3",
+     "जैन किराना स्टोर",
+     "Ujjain",
+     "0731-2453419",
+     "1711065.0900",
+     "Dr",
+     null
+    ],
+    [
+     "4",
+     "अग्रवाल एंटरप्राइजेज",
+     "Mhow",
+     "0731-2481839",
+     "381629.9400",
+     "Cr",
+     "उधार सीमा 2 लाख\r\nपुराना हिसाब 2015 में साफ"
+    ],
+    [
+     "5",
+     "पटेल ब्रदर्स",
+     "Indore",
+     "0731-2450516",
+     "985654.6400",
+     "Dr",
+     null
+    ]
+   ],
+   "rows_sha256": "8c5c8517045b9b49084a2c0bf6719de7d898139fdfc6bed1f478877351440857"
+  },
+  {
+   "name": "Bills",
+   "locator": {
+    "table": "Bills"
+   },
+   "columns": [
+    "BillNo",
+    "BillDate",
+    "PartyID",
+    "Amount",
+    "DrCr",
+    "Narration"
+   ],
+   "original_columns": [
+    "BillNo",
+    "BillDate",
+    "PartyID",
+    "Amount",
+    "DrCr",
+    "Narration"
+   ],
+   "row_count": 60,
+   "warnings": [],
+   "schema_hash": "sha256:9d47bd2ddf613c89a2591deff041744cd9b60bff09439022496251bc8913daec",
+   "head": [
+    [
+     "1",
+     "2016-04-11T00:00:00",
+     "2",
+     "1596990.3750",
+     "Dr",
+     "Sale on credit"
+    ],
+    [
+     "2",
+     "2016-04-16T00:00:00",
+     "10",
+     "165767.7700",
+     "Cr",
+     "Purchase, cash paid"
+    ],
+    [
+     "3",
+     "2016-04-21T00:00:00",
+     "9",
+     "1235403.1500",
+     "Dr",
+     "Sale on credit"
+    ],
+    [
+     "4",
+     "2016-05-04T00:00:00",
+     "1",
+     "153736.6750",
+     "Dr",
+     "Sale on credit"
+    ],
+    [
+     "5",
+     "2016-05-07T00:00:00",
+     "8",
+     "2451767.0500",
+     "Dr",
+     "Sale on credit"
+    ]
+   ],
+   "rows_sha256": "20ababa63f7f365c0d602fd0ef1a066a214f535048c32149e4d4c103e8a4b38e"
+  },
+  {
+   "name": "BillItems",
+   "locator": {
+    "table": "BillItems"
+   },
+   "columns": [
+    "ItemID",
+    "BillNo",
+    "Item",
+    "Qty",
+    "Unit",
+    "Rate"
+   ],
+   "original_columns": [
+    "ItemID",
+    "BillNo",
+    "Item",
+    "Qty",
+    "Unit",
+    "Rate"
+   ],
+   "row_count": 126,
+   "warnings": [],
+   "schema_hash": "sha256:0b43cb691fc93503a48c49c3fc8331fee86a42b05af3d8a81d3ef2b5d36dbe79",
+   "head": [
+    [
+     "1",
+     "1",
+     "Wheat Lokwan",
+     "73.5",
+     "BAG",
+     "3115.2900"
+    ],
+    [
+     "2",
+     "1",
+     "Wheat Lokwan",
+     "153.5",
+     "KG",
+     "8912.1600"
+    ],
+    [
+     "3",
+     "2",
+     "Wheat Lokwan",
+     "29",
+     "BAG",
+     "5716.1300"
+    ],
+    [
+     "4",
+     "3",
+     "Toor Dal",
+     "97",
+     "QTL",
+     "5620.0600"
+    ],
+    [
+     "5",
+     "3",
+     "Wheat Lokwan",
+     "136.5",
+     "BAG",
+     "1273.6200"
+    ]
+   ],
+   "rows_sha256": "2102cc5a0f50626e5acb3936c3b2452cad4f73c7c3763660eaa743b97f60f30a"
+  }
+ ]
+}

@@ -1,0 +1,198 @@
+{
+ "sniff": {
+  "format": "dta",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "statistical",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "label": "Panel spend survey, three waves"
+   },
+   "columns": [
+    "panel_id",
+    "wave",
+    "region",
+    "spend_gbp",
+    "interviewed"
+   ],
+   "original_columns": [
+    "panel_id",
+    "wave",
+    "region",
+    "spend_gbp",
+    "interviewed"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:b941af2029ee4d29257cf80500cc0b7e7c770eb212bb30c7bd1124a39babc71a",
+   "head": [
+    [
+     "1001",
+     "1",
+     "3",
+     "21.08",
+     "2025-03-18"
+    ],
+    [
+     "1001",
+     "2",
+     "5",
+     "587.48",
+     "2025-06-15"
+    ],
+    [
+     "1001",
+     "3",
+     "2",
+     "677.29",
+     "2025-09-06"
+    ],
+    [
+     "1002",
+     "1",
+     "1",
+     "781.34",
+     "2025-03-02"
+    ],
+    [
+     "1002",
+     "2",
+     "5",
+     "796.75",
+     "2025-06-16"
+    ]
+   ],
+   "rows_sha256": "16116df8424d2371f2b86b5a7d15b91f8486e5e0628a27ca0a2b1de7b5e347f7"
+  },
+  {
+   "name": "variables",
+   "locator": {
+    "metadata": "variables"
+   },
+   "columns": [
+    "name",
+    "label",
+    "type",
+    "format",
+    "measure",
+    "value_labels",
+    "missing_values"
+   ],
+   "original_columns": [
+    "name",
+    "label",
+    "type",
+    "format",
+    "measure",
+    "value_labels",
+    "missing_values"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:aa5162411269953829c7d6c91d5c31a69aada322159b8968caac9d49592a1fba",
+   "head": [
+    [
+     "panel_id",
+     null,
+     "double",
+     "%10.0g",
+     null,
+     null,
+     null
+    ],
+    [
+     "wave",
+     null,
+     "double",
+     "%10.0g",
+     null,
+     null,
+     null
+    ],
+    [
+     "region",
+     null,
+     "double",
+     "%10.0g",
+     null,
+     "region0",
+     null
+    ],
+    [
+     "spend_gbp",
+     "Monthly spend on agencies (GBP)",
+     "double",
+     "%10.0g",
+     null,
+     null,
+     null
+    ],
+    [
+     "interviewed",
+     "Interview date",
+     "double",
+     "%td",
+     null,
+     null,
+     null
+    ]
+   ],
+   "rows_sha256": "1d67b539b13702202d1ab57393f7b2c1d69b904136d0327b310ae9f220b860fd"
+  },
+  {
+   "name": "value labels",
+   "locator": {
+    "metadata": "value labels"
+   },
+   "columns": [
+    "variable",
+    "value",
+    "label"
+   ],
+   "original_columns": [
+    "variable",
+    "value",
+    "label"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:4322cb513016ec71cefd0ea8ed10cca92bf8b87f8923472120300d2000c1fe9d",
+   "head": [
+    [
+     "region",
+     "1",
+     "London"
+    ],
+    [
+     "region",
+     "2",
+     "South East"
+    ],
+    [
+     "region",
+     "3",
+     "North West"
+    ],
+    [
+     "region",
+     "4",
+     "Scotland"
+    ],
+    [
+     "region",
+     "5",
+     "Wales"
+    ]
+   ],
+   "rows_sha256": "d2292a021481b02b16750e93fb0cf674b096810f4ff86dd1cde22ad1405d1449"
+  }
+ ]
+}

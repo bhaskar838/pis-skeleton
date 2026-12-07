@@ -1,0 +1,219 @@
+{
+ "sniff": {
+  "format": "mt940",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "bank",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "statements",
+   "locator": {
+    "path": ":20:"
+   },
+   "columns": [
+    "basic header",
+    "application header",
+    "transaction reference",
+    "account",
+    "statement number",
+    "opening balance mark",
+    "opening balance date",
+    "opening balance currency",
+    "opening balance amount",
+    "closing balance mark",
+    "closing balance date",
+    "closing balance currency",
+    "closing balance amount",
+    "closing available balance mark",
+    "closing available balance date",
+    "closing available balance currency",
+    "closing available balance amount"
+   ],
+   "original_columns": [
+    "basic header",
+    "application header",
+    "transaction reference",
+    "account",
+    "statement number",
+    "opening balance mark",
+    "opening balance date",
+    "opening balance currency",
+    "opening balance amount",
+    "closing balance mark",
+    "closing balance date",
+    "closing balance currency",
+    "closing balance amount",
+    "closing available balance mark",
+    "closing available balance date",
+    "closing available balance currency",
+    "closing available balance amount"
+   ],
+   "row_count": 3,
+   "warnings": [],
+   "schema_hash": "sha256:bbe2787687ed8cc47da5eea465ef9b49da69761d2a3011029a31c3d80b981029",
+   "head": [
+    [
+     "F01HDFCINBBAXXX0000000000",
+     "O94012002401031HDFCINBBAXXX00000000002412011200N",
+     "HDFC102024STMT",
+     "50200012345678",
+     "00010/001",
+     "C",
+     "241001",
+     "INR",
+     "452310,00",
+     "C",
+     "241031",
+     "INR",
+     "1229547,00",
+     "C",
+     "241031",
+     "INR",
+     "1229547,00"
+    ],
+    [
+     "F01HDFCINBBAXXX0000000000",
+     "O94012002401130HDFCINBBAXXX00000000002412011200N",
+     "HDFC112024STMT",
+     "50200012345678",
+     "00011/001",
+     "C",
+     "241101",
+     "INR",
+     "1229547,00",
+     "C",
+     "241130",
+     "INR",
+     "2054276,50",
+     "C",
+     "241130",
+     "INR",
+     "2054276,50"
+    ],
+    [
+     "F01HDFCINBBAXXX0000000000",
+     "O94012002401231HDFCINBBAXXX00000000002412011200N",
+     "HDFC122024STMT",
+     "50200012345678",
+     "00012/001",
+     "C",
+     "241201",
+     "INR",
+     "2054276,50",
+     "C",
+     "241231",
+     "INR",
+     "747711,00",
+     "C",
+     "241231",
+     "INR",
+     "747711,00"
+    ]
+   ],
+   "rows_sha256": "247d54ea8deb466fa983fd166b92c928fca41c4e4b58ef51568ee7258f42b209"
+  },
+  {
+   "name": "transactions",
+   "locator": {
+    "path": ":20:/:61:",
+    "parent": "statements"
+   },
+   "columns": [
+    "_parent_row",
+    "value date",
+    "entry date",
+    "mark",
+    "amount",
+    "transaction type",
+    "reference",
+    "bank reference",
+    "supplementary details",
+    "information"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "value date",
+    "entry date",
+    "mark",
+    "amount",
+    "transaction type",
+    "reference",
+    "bank reference",
+    "supplementary details",
+    "information"
+   ],
+   "row_count": 36,
+   "warnings": [],
+   "schema_hash": "sha256:55bc0807d66c09e6e24015652afc28f42475408bea5247ddb097b0186f9c9e7f",
+   "head": [
+    [
+     "1",
+     "241024",
+     "1024",
+     "C",
+     "381906,00",
+     "NMSC",
+     "UPI9816473409",
+     "99367759",
+     "UPI CR",
+     "UPI CR-AGARWAL ENTERPRISES-UPI9816473409"
+    ],
+    [
+     "1",
+     "241031",
+     "1031",
+     "C",
+     "166668,00",
+     "NCHK",
+     "CHQ2517066336",
+     "75390773",
+     "CHQ CR",
+     "CHQ CR-SHARMA TRADERS INDORE-CHQ2517066336"
+    ],
+    [
+     "1",
+     "241026",
+     "1026",
+     "D",
+     "136002,50",
+     "NMSC",
+     "UPI9858655748",
+     "65773988",
+     "UPI DR",
+     "UPI DR-JAIN KIRANA STORE-UPI9858655748"
+    ],
+    [
+     "1",
+     "241004",
+     "1004",
+     "C",
+     "80754,50",
+     "NTRF",
+     "NEFT7588936744",
+     "90102915",
+     "NEFT CR",
+     "NEFT CR-AGARWAL ENTERPRISES-NEFT7588936744"
+    ],
+    [
+     "1",
+     "241007",
+     "1007",
+     "D",
+     "79927,00",
+     "NTRF",
+     "NEFT8556614590",
+     "92768348",
+     "NEFT DR",
+     "NEFT DR-SHARMA TRADERS INDORE-NEFT8556614590"
+    ]
+   ],
+   "rows_sha256": "84f9656bcfadc90d1e5a8c650e760eb820c11901f2bf138b6803d44c16f7791c"
+  }
+ ]
+}

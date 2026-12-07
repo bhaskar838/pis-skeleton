@@ -1,0 +1,275 @@
+{
+ "sniff": {
+  "format": "camt053",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "bank",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "statements",
+   "locator": {
+    "path": "Stmt"
+   },
+   "columns": [
+    "Id",
+    "CreDtTm",
+    "Acct/Id/IBAN",
+    "Acct/Ccy",
+    "Acct/Ownr/Nm"
+   ],
+   "original_columns": [
+    "Id",
+    "CreDtTm",
+    "Acct/Id/IBAN",
+    "Acct/Ccy",
+    "Acct/Ownr/Nm"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:3eaa37d824742d7e5b6de2f2087bb9964c9e33284c416aa28b933a4147fe20f7",
+   "head": [
+    [
+     "202511-EUR",
+     "2025-12-01T08:00:00Z",
+     "BE68539007547034",
+     "EUR",
+     "Brightpath Agency Ltd"
+    ]
+   ],
+   "rows_sha256": "ba9167e8a720e74fb6f77efb823e27cfceabb5a61d7a61622b66e97430db705e"
+  },
+  {
+   "name": "balances",
+   "locator": {
+    "path": "Stmt/Bal",
+    "parent": "statements"
+   },
+   "columns": [
+    "_parent_row",
+    "Tp/CdOrPrtry/Cd",
+    "Amt/@Ccy",
+    "Amt",
+    "CdtDbtInd",
+    "Dt/Dt"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "Tp/CdOrPrtry/Cd",
+    "Amt/@Ccy",
+    "Amt",
+    "CdtDbtInd",
+    "Dt/Dt"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:595d563850b407523330e35b8ab811bfb84f987d9d15ea6e06a54e814bacc3dd",
+   "head": [
+    [
+     "1",
+     "OPBD",
+     "EUR",
+     "4210.00",
+     "CRDT",
+     "2025-11-01"
+    ]
+   ],
+   "rows_sha256": "ffc9e6cb33ca2968e76892a0be2060fdf80a5c4019669800dfac2a255c7cdc56"
+  },
+  {
+   "name": "transactions",
+   "locator": {
+    "path": "Stmt/Ntry",
+    "parent": "statements"
+   },
+   "columns": [
+    "_parent_row",
+    "NtryRef",
+    "Amt/@Ccy",
+    "Amt",
+    "CdtDbtInd",
+    "Sts",
+    "BookgDt/Dt",
+    "ValDt/Dt",
+    "AcctSvcrRef",
+    "BkTxCd/Domn/Cd",
+    "BkTxCd/Domn/Fmly/Cd",
+    "BkTxCd/Domn/Fmly/SubFmlyCd"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "NtryRef",
+    "Amt/@Ccy",
+    "Amt",
+    "CdtDbtInd",
+    "Sts",
+    "BookgDt/Dt",
+    "ValDt/Dt",
+    "AcctSvcrRef",
+    "BkTxCd/Domn/Cd",
+    "BkTxCd/Domn/Fmly/Cd",
+    "BkTxCd/Domn/Fmly/SubFmlyCd"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:1b1306b3d9457349a412c6e19f72a69174eb58e3c7f260d7706de103ba20af5e",
+   "head": [
+    [
+     "1",
+     "1",
+     "EUR",
+     "7851.76",
+     "DBIT",
+     "BOOK",
+     "2025-11-21",
+     "2025-11-21",
+     "TRANSFER-869081223",
+     "PMNT",
+     "RCDT",
+     "ESCT"
+    ],
+    [
+     "1",
+     "2",
+     "EUR",
+     "3567.03",
+     "CRDT",
+     "BOOK",
+     "2025-11-13",
+     "2025-11-13",
+     "TRANSFER-424169196",
+     "PMNT",
+     "RCDT",
+     "ESCT"
+    ],
+    [
+     "1",
+     "3",
+     "EUR",
+     "5465.45",
+     "DBIT",
+     "BOOK",
+     "2025-11-17",
+     "2025-11-17",
+     "TRANSFER-126275496",
+     "PMNT",
+     "RCDT",
+     "ESCT"
+    ],
+    [
+     "1",
+     "4",
+     "EUR",
+     "533.49",
+     "DBIT",
+     "BOOK",
+     "2025-11-27",
+     "2025-11-27",
+     "TRANSFER-747371506",
+     "PMNT",
+     "RCDT",
+     "ESCT"
+    ],
+    [
+     "1",
+     "5",
+     "EUR",
+     "4498.01",
+     "DBIT",
+     "BOOK",
+     "2025-11-02",
+     "2025-11-02",
+     "TRANSFER-572967520",
+     "PMNT",
+     "RCDT",
+     "ESCT"
+    ]
+   ],
+   "rows_sha256": "32e49631dfa1e7f638e2413ef4f6a59a6653d97de0ee9eed51a7940f08daf341"
+  },
+  {
+   "name": "transaction details",
+   "locator": {
+    "path": "Stmt/Ntry/NtryDtls/TxDtls",
+    "parent": "transactions"
+   },
+   "columns": [
+    "_parent_row",
+    "RltdPties/Cdtr/Nm",
+    "RmtInf/Ustrd",
+    "RltdPties/Dbtr/Nm"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "RltdPties/Cdtr/Nm",
+    "RmtInf/Ustrd",
+    "RltdPties/Dbtr/Nm"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:4d3b2dbc2f26b519a093645a7d949e4511cdfbba3042cab67f44da56843867e0",
+   "head": [
+    [
+     "1",
+     "Hetzner Online",
+     "Subscription",
+     null
+    ],
+    [
+     "2",
+     null,
+     "Invoice BP-0034",
+     "Webb and Sons"
+    ],
+    [
+     "3",
+     "Hetzner Online",
+     "Subscription",
+     null
+    ],
+    [
+     "4",
+     "Hetzner Online",
+     "Subscription",
+     null
+    ],
+    [
+     "5",
+     "Notion Labs",
+     "Subscription",
+     null
+    ]
+   ],
+   "rows_sha256": "bb7a06942e45a3e50584ccc8bc844e419af59e754c6461a0467a4f9112ebff6a"
+  },
+  {
+   "name": "group header",
+   "locator": {
+    "path": "GrpHdr"
+   },
+   "columns": [
+    "MsgId",
+    "CreDtTm"
+   ],
+   "original_columns": [
+    "MsgId",
+    "CreDtTm"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:4bd9bde9ee207071134019afb6556975ff259049e12fbcad44d092f18ebd538d",
+   "head": [
+    [
+     "WISE-STMT-202511",
+     "2025-12-01T08:00:00Z"
+    ]
+   ],
+   "rows_sha256": "579d2ce7f3b4e27e71b44619100fe225b3d88695343c544afa390c6690da96fb"
+  }
+ ]
+}

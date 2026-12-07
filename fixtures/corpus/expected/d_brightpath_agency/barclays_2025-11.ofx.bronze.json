@@ -1,0 +1,172 @@
+{
+ "sniff": {
+  "format": "ofx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "bank",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "statements",
+   "locator": {
+    "path": "STMTTRNRS"
+   },
+   "columns": [
+    "TRNUID",
+    "STATUS/CODE",
+    "STATUS/SEVERITY",
+    "CURDEF",
+    "BANKACCTFROM/BANKID",
+    "BANKACCTFROM/ACCTID",
+    "BANKACCTFROM/ACCTTYPE",
+    "BANKTRANLIST/DTSTART",
+    "BANKTRANLIST/DTEND",
+    "LEDGERBAL/BALAMT",
+    "LEDGERBAL/DTASOF"
+   ],
+   "original_columns": [
+    "TRNUID",
+    "STATUS/CODE",
+    "STATUS/SEVERITY",
+    "CURDEF",
+    "BANKACCTFROM/BANKID",
+    "BANKACCTFROM/ACCTID",
+    "BANKACCTFROM/ACCTTYPE",
+    "BANKTRANLIST/DTSTART",
+    "BANKTRANLIST/DTEND",
+    "LEDGERBAL/BALAMT",
+    "LEDGERBAL/DTASOF"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:ee2d4251e7c55b53aab0adc0fc1c84718b060ae8f315caf3adbe8d327f61421e",
+   "head": [
+    [
+     "1",
+     "0",
+     "INFO",
+     "GBP",
+     "203040",
+     "41234567",
+     "CHECKING",
+     "20251101",
+     "20251130",
+     "46149.49",
+     "20251130"
+    ]
+   ],
+   "rows_sha256": "af5cb5100a9939c4aee5fcbc5f7a5bc72a448ec14cf25f783b61da399d2131e7"
+  },
+  {
+   "name": "transactions",
+   "locator": {
+    "path": "BANKTRANLIST/STMTTRN",
+    "parent": "statements"
+   },
+   "columns": [
+    "_parent_row",
+    "TRNTYPE",
+    "DTPOSTED",
+    "TRNAMT",
+    "FITID",
+    "NAME",
+    "MEMO"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "TRNTYPE",
+    "DTPOSTED",
+    "TRNAMT",
+    "FITID",
+    "NAME",
+    "MEMO"
+   ],
+   "row_count": 25,
+   "warnings": [],
+   "schema_hash": "sha256:11dd56806160a27f34ee7401cf0bf2aff9322d07969d528b2f2886a282861ae7",
+   "head": [
+    [
+     "1",
+     "DEBIT",
+     "20251123",
+     "-2106.21",
+     "BARC1596172730",
+     "M&S SIMPLY FOOD",
+     "BP M&S SIMPLY FOOD"
+    ],
+    [
+     "1",
+     "DEBIT",
+     "20251129",
+     "-185.25",
+     "BARC1677139107",
+     "PRET A MANGER",
+     "DD PRET A MANGER"
+    ],
+    [
+     "1",
+     "DEBIT",
+     "20251107",
+     "-1736.94",
+     "BARC1885364162",
+     "WEWORK £ DEPOSIT",
+     "DD WEWORK £ DEPOSIT"
+    ],
+    [
+     "1",
+     "DEBIT",
+     "20251109",
+     "-1649.12",
+     "BARC8955680319",
+     "HMRC VAT",
+     "POS HMRC VAT"
+    ],
+    [
+     "1",
+     "DEBIT",
+     "20251115",
+     "-2391.01",
+     "BARC2148610326",
+     "M&S SIMPLY FOOD",
+     "BP M&S SIMPLY FOOD"
+    ]
+   ],
+   "rows_sha256": "4f4064a1b7ef233032b4a6050fc063b06d73e4270962c8e7784b60c9cec1a6ba"
+  },
+  {
+   "name": "sign-on",
+   "locator": {
+    "path": "SONRS"
+   },
+   "columns": [
+    "STATUS/CODE",
+    "STATUS/SEVERITY",
+    "DTSERVER",
+    "LANGUAGE"
+   ],
+   "original_columns": [
+    "STATUS/CODE",
+    "STATUS/SEVERITY",
+    "DTSERVER",
+    "LANGUAGE"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:c1b1167e5644fdd222575580b0688887e14dbeadc54a47dad998ec0a0b6eb14b",
+   "head": [
+    [
+     "0",
+     "INFO",
+     "20251201090000",
+     "ENG"
+    ]
+   ],
+   "rows_sha256": "a5a6b361b4a1dc073bb2ab3ff0a6657e3d5a2e9efedd258437d4a3d6a93470a5"
+  }
+ ]
+}

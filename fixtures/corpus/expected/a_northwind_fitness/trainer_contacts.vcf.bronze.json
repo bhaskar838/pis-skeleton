@@ -1,0 +1,90 @@
+{
+ "sniff": {
+  "format": "vcard",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "contacts",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "contacts",
+   "locator": {
+    "path": "VCARD"
+   },
+   "columns": [
+    "version",
+    "n",
+    "fn",
+    "tel",
+    "note",
+    "org",
+    "email"
+   ],
+   "original_columns": [
+    "version",
+    "n",
+    "fn",
+    "tel",
+    "note",
+    "org",
+    "email"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:68f0936dd910b5a079eeeb95a3fcf9adacbacf383534ded343702aadbf849af2",
+   "head": [
+    [
+     "2.1",
+     "Tata;Nikita;;;",
+     "Nikita Tata",
+     "[CELL] 06276829157",
+     "Batch: 7 pm\r\nPrefers Zumba",
+     null,
+     null
+    ],
+    [
+     "3.0",
+     "Dhar;Devansh;;;",
+     "Devansh Dhar",
+     "[TYPE=CELL] +91 66606 85331\n[TYPE=WORK] +91 80 41622923",
+     "Certified ISSA trainer since 2018; teaches at Indiranagar, covers Koramangala on Sundays, call before 9 pm",
+     "Northwind Fitness",
+     "[TYPE=INTERNET] charanseshadri@example.net"
+    ],
+    [
+     "3.0",
+     "Srivastava;Ranbir;;;",
+     "Ranbir Srivastava",
+     "[TYPE=CELL] 917771629133\n[TYPE=WORK] +91 80 47173429",
+     "Certified ACE trainer since 2022; teaches at Indiranagar, covers Indiranagar on Sundays, call before 9 pm",
+     "Northwind Fitness",
+     "[TYPE=INTERNET] krishakadakia@example.com"
+    ],
+    [
+     "2.1",
+     "Deep;Gaurangi;;;",
+     "Gaurangi Deep",
+     "[CELL] +91-8263541447",
+     "Batch: 6 am\r\nPrefers Zumba",
+     null,
+     null
+    ],
+    [
+     "3.0",
+     "Sathe;Omkaar;;;",
+     "Omkaar Sathe",
+     "[TYPE=CELL] +91 71809 98415\n[TYPE=WORK] +91 80 45186503",
+     "Certified ISSA trainer since 2018; teaches at Indiranagar, covers HSR Layout on Sundays, call before 9 pm",
+     "Northwind Fitness",
+     "[TYPE=INTERNET] meerasarma@example.org"
+    ]
+   ],
+   "rows_sha256": "c8ea7194df6ff9634ab73be967c506ff0b088ffdb1619afcd0c8ac2c0627db74"
+  }
+ ]
+}

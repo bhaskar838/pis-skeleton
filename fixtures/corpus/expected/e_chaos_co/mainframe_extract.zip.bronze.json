@@ -1,0 +1,171 @@
+{
+ "sniff": {
+  "format": "zip",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "archive",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "archive",
+ "archive": {
+  "entries": 2,
+  "expanded_bytes": 3336,
+  "depth": 1,
+  "links": 0,
+  "damaged": 0
+ },
+ "members": [
+  {
+   "path": "CUSTMAST.CPY",
+   "depth": 1,
+   "size": 1146,
+   "format": "copybook",
+   "outcome": "companion",
+   "reason": null,
+   "parser": null,
+   "companion_of": 2
+  },
+  {
+   "path": "CUSTMAST.DAT",
+   "depth": 1,
+   "size": 2190,
+   "format": "binary",
+   "outcome": "parsed",
+   "parser": "copybook",
+   "tables": [
+    {
+     "name": "CUSTOMER-RECORD",
+     "locator": {
+      "layout": "CUSTOMER-RECORD",
+      "record_length": 86,
+      "records": "fixed",
+      "code_page": "cp037"
+     },
+     "columns": [
+      "CUST-ID",
+      "CUST-NAME",
+      "CUST-TYPE",
+      "OPENED-DATE",
+      "CREDIT-LIMIT",
+      "BALANCE",
+      "MONTHLY-SALES (1)",
+      "MONTHLY-SALES (2)",
+      "MONTHLY-SALES (3)",
+      "BRANCH-CODE"
+     ],
+     "original_columns": [
+      "CUST-ID",
+      "CUST-NAME",
+      "CUST-TYPE",
+      "OPENED-DATE",
+      "CREDIT-LIMIT",
+      "BALANCE",
+      "MONTHLY-SALES (1)",
+      "MONTHLY-SALES (2)",
+      "MONTHLY-SALES (3)",
+      "BRANCH-CODE"
+     ],
+     "row_count": 25,
+     "warnings": [
+      "1 value(s) of CREDIT-LIMIT do not fit its PICTURE; they are kept as hex",
+      "the file ends with 40 byte(s) that are not a whole record; they are counted in quarantined rows"
+     ],
+     "schema_hash": "sha256:2dd275b8532796265fe00ade3124978dfa03ccac3e7c04529f0df33f5ff1ee41",
+     "head": [
+      [
+       "10000000",
+       "ONKAR GOYAL",
+       "R",
+       "20090415",
+       "139900.00",
+       "365657.93",
+       "26096.81",
+       "13278.89",
+       "19170.32",
+       "377"
+      ],
+      [
+       "10000037",
+       "ARYA SARRAF",
+       "W",
+       "20071003",
+       "443600.00",
+       "-67225.11",
+       "30458.63",
+       "36150.58",
+       "74501.87",
+       "101"
+      ],
+      [
+       "10000074",
+       "YATAN SOM",
+       "W",
+       "20160808",
+       "102600.00",
+       "272651.22",
+       "40926.87",
+       "25763.18",
+       "-3640.92",
+       "377"
+      ],
+      [
+       "10000111",
+       "JEREMIAH ZACHARIAH",
+       "R",
+       "20141215",
+       "181300.00",
+       "-29688.51",
+       "58542.79",
+       "45575.49",
+       "12317.72",
+       "377"
+      ],
+      [
+       "10000148",
+       "MR FRANK WATSON",
+       "W",
+       "20150103",
+       "61000.00",
+       "11606.26",
+       "79501.93",
+       "42574.98",
+       "42267.18",
+       "204"
+      ]
+     ],
+     "rows_sha256": "dc9e1d3ce4e09786b463f48d867165330c745648fb7665f7700de558f8ed63e6"
+    },
+    {
+     "name": "quarantined rows",
+     "locator": {
+      "layout": "CUSTOMER-RECORD"
+     },
+     "columns": [
+      "reason",
+      "bytes",
+      "hex"
+     ],
+     "original_columns": [
+      "reason",
+      "bytes",
+      "hex"
+     ],
+     "row_count": 1,
+     "warnings": [],
+     "schema_hash": "sha256:d0e0ae9afa09c635d76dfa131eb72957577c8ef7ddd535099f0c6412b34a9f86",
+     "head": [
+      [
+       "incomplete_record",
+       "40",
+       "x'F1F0F0F0F0F0F0F0D6D5D2C1D940C7D6E8C1D340404040404040404040404040404040404040D9F2'"
+      ]
+     ],
+     "rows_sha256": "863258f130a47ed400e17a5b98bf7e575a393ff6813dba6eecc8441f341d5ed9"
+    }
+   ]
+  }
+ ]
+}

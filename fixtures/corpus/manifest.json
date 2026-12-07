@@ -22,7 +22,8 @@
      "Revenue target (INR)"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-01.csv",
@@ -46,7 +47,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-02.csv",
@@ -70,7 +72,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-03.csv",
@@ -94,7 +97,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-04.csv",
@@ -118,7 +122,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-05.csv",
@@ -142,7 +147,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-06.csv",
@@ -166,7 +172,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-07.csv",
@@ -190,7 +197,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-08.csv",
@@ -214,7 +222,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-09.csv",
@@ -238,7 +247,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-10.csv",
@@ -262,7 +272,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-11.csv",
@@ -286,7 +297,8 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/checkins_2025-12.csv",
@@ -310,7 +322,28 @@
      "Entry"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "a_northwind_fitness/class_calendar.ics",
+   "tenant": "a_northwind_fitness",
+   "about": "The class timetable as a Google Calendar export: weekly repeating events",
+   "edge_cases": [
+    "icalendar",
+    "recurring-events",
+    "time-zone",
+    "escaped-commas",
+    "folded-lines"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "contacts",
+    "tables": 4
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/class_schedule.xlsx",
@@ -337,7 +370,44 @@
      "Sunday"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "a_northwind_fitness/front_desk_app.sqlite",
+   "tenant": "a_northwind_fitness",
+   "about": "The front-desk app's local SQLite database, copied off the reception PC",
+   "edge_cases": [
+    "sqlite",
+    "view",
+    "blob-column",
+    "mixed-types-in-a-column",
+    "phone-formats"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "sqlite",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "id",
+     "name",
+     "phone",
+     "plan",
+     "joined",
+     "balance_paise",
+     "photo"
+    ],
+    [
+     "id",
+     "member_id",
+     "at",
+     "branch"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/member_measurements.json",
@@ -362,7 +432,8 @@
      "notes"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/members.xlsx",
@@ -412,7 +483,8 @@
      "Contact / Email"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/meta_leads.csv",
@@ -445,7 +517,8 @@
      "lead_status"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/razorpay_payments.csv",
@@ -482,7 +555,28 @@
      "created_at"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "a_northwind_fitness/trainer_contacts.vcf",
+   "tenant": "a_northwind_fitness",
+   "about": "The manager's phone contacts for the trainers, exported as one .vcf",
+   "edge_cases": [
+    "vcard-2.1",
+    "vcard-3.0",
+    "quoted-printable",
+    "folded-lines",
+    "several-phones"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "contacts",
+    "tables": 1
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/trainers.csv",
@@ -506,7 +600,8 @@
      "Certified Since"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/us_franchise_members.csv",
@@ -530,7 +625,8 @@
      "Monthly Fee (USD)"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "a_northwind_fitness/whatsapp_group_export.txt",
@@ -547,7 +643,36 @@
     "tables": 1
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "b_kesari_naturals/abandoned_carts.feather",
+   "tenant": "b_kesari_naturals",
+   "about": "Abandoned carts from the recovery app's data export (Feather / Arrow IPC)",
+   "edge_cases": [
+    "feather",
+    "time-zone-timestamps",
+    "decimal-column",
+    "dictionary-encoded"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "columnar",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "cart_id",
+     "created_at",
+     "value",
+     "items",
+     "channel",
+     "recovered"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/amazon_us_payments.csv",
@@ -581,7 +706,8 @@
      "total"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/coupon_codes.csv",
@@ -609,7 +735,8 @@
      "Active"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/customers.jsonl",
@@ -637,7 +764,28 @@
      "accepts_marketing"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "b_kesari_naturals/ga4_events.parquet",
+   "tenant": "b_kesari_naturals",
+   "about": "Google Analytics 4 events from the BigQuery export, saved as Parquet",
+   "edge_cases": [
+    "parquet",
+    "nested-struct",
+    "list-of-structs",
+    "nulls",
+    "epoch-microseconds"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "columnar",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/gst_sales_register.xlsx",
@@ -667,7 +815,8 @@
      "Invoice Total"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/influencer_payments.xlsx",
@@ -693,7 +842,8 @@
      "Status"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/inventory_google_sheet.xlsx",
@@ -719,7 +869,8 @@
      "Notes"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/meta_ads_spend.csv",
@@ -747,7 +898,8 @@
      "Cost per purchase (INR)"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/products.json",
@@ -763,7 +915,8 @@
     "tables": 3
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/razorpay_settlements.csv",
@@ -797,7 +950,8 @@
      "description"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/returns.csv",
@@ -823,7 +977,8 @@
      "Requested On"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-07.csv",
@@ -860,7 +1015,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-08.csv",
@@ -897,7 +1053,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-09.csv",
@@ -934,7 +1091,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-10.csv",
@@ -971,7 +1129,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-11.csv",
@@ -1008,7 +1167,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shiprocket_orders_2025-12.csv",
@@ -1045,7 +1205,8 @@
      "Courier"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/shopify_orders_export.csv",
@@ -1090,7 +1251,8 @@
      "Payment Method"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/supplier_invoice.eml",
@@ -1105,7 +1267,27 @@
     "outcome": "archive"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "b_kesari_naturals/woocommerce_legacy.sql",
+   "tenant": "b_kesari_naturals",
+   "about": "A mysqldump of the WooCommerce store Kesari ran before Shopify (2021-2023)",
+   "edge_cases": [
+    "sql-dump",
+    "mysql",
+    "escaped-quotes",
+    "legacy-system"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "restore",
+    "queue": "restore"
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "b_kesari_naturals/zoho_books_invoices.csv",
@@ -1136,7 +1318,8 @@
      "Invoice Status"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/bank_statement_2024-04.pdf",
@@ -1153,7 +1336,8 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/bank_statement_2024-05.pdf",
@@ -1170,7 +1354,8 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/bank_statement_2024-06.pdf",
@@ -1187,7 +1372,55 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "c_arjun_traders/billing_2016.mdb",
+   "tenant": "c_arjun_traders",
+   "about": "The MS Access billing program Arjun Traders used before Tally (2016-2019)",
+   "edge_cases": [
+    "ms-access",
+    "jet4",
+    "hindi-party-names",
+    "cr-dr-signs",
+    "memo-fields",
+    "lakh-amounts"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "access",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "PartyID",
+     "PartyName",
+     "Town",
+     "Phone",
+     "OpeningBalance",
+     "DrCr",
+     "Notes"
+    ],
+    [
+     "BillNo",
+     "BillDate",
+     "PartyID",
+     "Amount",
+     "DrCr",
+     "Narration"
+    ],
+    [
+     "ItemID",
+     "BillNo",
+     "Item",
+     "Qty",
+     "Unit",
+     "Rate"
+    ]
+   ],
+   "reproducible": false,
+   "built_by": "scripts/corpus/messy/build.sh"
   },
   {
    "path": "c_arjun_traders/foxpro_backup.zip",
@@ -1202,7 +1435,8 @@
     "outcome": "archive"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/gstr2b_purchases.json",
@@ -1218,7 +1452,27 @@
     "tables": 3
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "c_arjun_traders/hdfc_mt940_2024-q3.sta",
+   "tenant": "c_arjun_traders",
+   "about": "Three monthly MT940 statements from HDFC's corporate banking, in one download",
+   "edge_cases": [
+    "mt940",
+    "several-statements",
+    "comma-decimals",
+    "neft-rtgs-upi-narrations"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "bank",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/invoice_scan_001.jpg",
@@ -1235,7 +1489,8 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": false
+   "reproducible": false,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/invoice_scan_002.jpg",
@@ -1252,7 +1507,8 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": false
+   "reproducible": false,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/invoice_scan_003.jpg",
@@ -1269,7 +1525,8 @@
     "queue": "parse-docs"
    },
    "headers": null,
-   "reproducible": false
+   "reproducible": false,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/ledger_lakh_grouping.csv",
@@ -1298,7 +1555,8 @@
      "Balance"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/outstanding_receivables.xlsx",
@@ -1325,7 +1583,8 @@
      "Overdue Days"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/price_list_hindi.csv",
@@ -1350,7 +1609,8 @@
      "टिप्पणी"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/stock.dbf",
@@ -1375,7 +1635,8 @@
      "GODOWN"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/tally_daybook_fy2022-23.xml",
@@ -1394,7 +1655,8 @@
     "tables": 2
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/tally_daybook_fy2023-24.xml",
@@ -1413,7 +1675,8 @@
     "tables": 2
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/tally_daybook_fy2024-25.xml",
@@ -1432,7 +1695,8 @@
     "tables": 2
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "c_arjun_traders/tally_masters.xml",
@@ -1449,7 +1713,56 @@
     "tables": 1
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/barclays_2025-11.ofx",
+   "tenant": "d_brightpath_agency",
+   "about": "Barclays business account download for November (OFX 1.02, Windows-1252)",
+   "edge_cases": [
+    "ofx-sgml",
+    "cp1252",
+    "unclosed-tags",
+    "pound-sign"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "bank",
+    "tables": 3
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/client_survey_2025.sav",
+   "tenant": "d_brightpath_agency",
+   "about": "The yearly client survey exported to SPSS from the survey tool, with value labels",
+   "edge_cases": [
+    "spss",
+    "value-labels",
+    "missing-values",
+    "free-text"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "statistical",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "respondent",
+     "client",
+     "sector",
+     "nps",
+     "satisfaction",
+     "would_recommend",
+     "comment"
+    ]
+   ],
+   "reproducible": false,
+   "built_by": "scripts/corpus/messy/statistical.py"
   },
   {
    "path": "d_brightpath_agency/clients.csv",
@@ -1476,7 +1789,8 @@
      "Country"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/expenses_2025.xlsx",
@@ -1504,7 +1818,25 @@
      "Receipt"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/finance_inbox.mbox",
+   "tenant": "d_brightpath_agency",
+   "about": "The finance mailbox exported from Thunderbird: three messages, one with receipts attached",
+   "edge_cases": [
+    "mbox",
+    "attachment",
+    "from-quoting",
+    "html-only-message"
+   ],
+   "expect": {
+    "outcome": "archive"
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/google_ads_campaigns.csv",
@@ -1534,7 +1866,8 @@
      "Conversions"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/hubspot_deals.csv",
@@ -1562,7 +1895,8 @@
      "Pipeline"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/invoices_2025.csv",
@@ -1593,7 +1927,8 @@
      "Status"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/jira_issues.csv",
@@ -1628,7 +1963,8 @@
      "Description"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/linkedin_ads.csv",
@@ -1656,7 +1992,53 @@
      "Currency"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/market_research_panel.dta",
+   "tenant": "d_brightpath_agency",
+   "about": "A research partner's panel data in Stata format",
+   "edge_cases": [
+    "stata",
+    "value-labels",
+    "dates-as-numbers"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "statistical",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "panel_id",
+     "wave",
+     "region",
+     "spend_gbp",
+     "interviewed"
+    ]
+   ],
+   "reproducible": false,
+   "built_by": "scripts/corpus/messy/statistical.py"
+  },
+  {
+   "path": "d_brightpath_agency/ms_money_2009.qif",
+   "tenant": "d_brightpath_agency",
+   "about": "Account history exported from Microsoft Money in 2009 (UK dates)",
+   "edge_cases": [
+    "qif",
+    "split-transactions",
+    "uk-dates",
+    "thousands-separators"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "bank",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/payroll_summary.csv",
@@ -1684,7 +2066,8 @@
      "Net Pay"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/pipeline_forecast.json",
@@ -1700,7 +2083,26 @@
     "tables": 2
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/proposal_northgate.docx",
+   "tenant": "d_brightpath_agency",
+   "about": "A client proposal in Word with a pricing table",
+   "edge_cases": [
+    "docx",
+    "word-table",
+    "heading-styles"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "documents",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/quickbooks_export.iif",
@@ -1717,7 +2119,8 @@
     "tables": 4
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/timesheets_2025-q4.xlsx",
@@ -1758,7 +2161,8 @@
      "Rate (GBP)"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "d_brightpath_agency/vat_return_q3.csv",
@@ -1780,7 +2184,26 @@
      "Amount (GBP)"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "d_brightpath_agency/wise_eur_2025-11.xml",
+   "tenant": "d_brightpath_agency",
+   "about": "The euro account's November statement from Wise as ISO 20022 camt.053",
+   "edge_cases": [
+    "camt053",
+    "iso-20022",
+    "euro"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "bank",
+    "tables": 5
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/billion_laughs.xml",
@@ -1795,7 +2218,8 @@
     "reason": "UNSAFE_XML"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/csv_formula_injection.csv",
@@ -1816,7 +2240,8 @@
      "Comment"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/deeply_nested.json",
@@ -1830,7 +2255,8 @@
     "reason": "STRUCTURE_TOO_COMPLEX"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/double_encoded_utf8.csv",
@@ -1852,7 +2278,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/drift_week1.csv",
@@ -1875,7 +2302,8 @@
      "amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/drift_week2.csv",
@@ -1899,7 +2327,8 @@
      "channel"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/drift_week3.csv",
@@ -1923,7 +2352,8 @@
      "channel"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/drift_week4.csv",
@@ -1947,7 +2377,8 @@
      "amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/drift_week5.csv",
@@ -1970,7 +2401,24 @@
      "amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "e_chaos_co/ebcdic_without_copybook.dat",
+   "tenant": "e_chaos_co",
+   "about": "The same EBCDIC extract sent without its copybook: there are no columns to find",
+   "edge_cases": [
+    "ebcdic",
+    "missing-copybook"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSUPPORTED_FORMAT"
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/emoji_rtl_zero_width.csv",
@@ -1997,7 +2445,8 @@
      "🎉 Party"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/empty.csv",
@@ -2011,7 +2460,8 @@
     "reason": "EMPTY_FILE"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/excel_serial_dates.csv",
@@ -2032,7 +2482,8 @@
      "Due"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/far_from_a1.xlsx",
@@ -2052,7 +2503,8 @@
      "Qty"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/hidden_rows_and_sheets.xlsx",
@@ -2082,7 +2534,8 @@
      "Value"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/latin1_names.csv",
@@ -2103,7 +2556,8 @@
      "Montant"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/lookalike_columns.csv",
@@ -2133,7 +2587,8 @@
      "Amount_1"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/macro_workbook.xlsm",
@@ -2153,7 +2608,28 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "e_chaos_co/mainframe_extract.zip",
+   "tenant": "e_chaos_co",
+   "about": "A mainframe customer master in EBCDIC with its COBOL copybook, zipped together",
+   "edge_cases": [
+    "ebcdic",
+    "copybook",
+    "comp-3",
+    "signed-zoned",
+    "occurs",
+    "bad-packed-value",
+    "partial-last-record"
+   ],
+   "expect": {
+    "outcome": "archive"
+   },
+   "headers": null,
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/mixed_encodings.csv",
@@ -2174,7 +2650,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/mixed_line_endings.csv",
@@ -2194,7 +2671,8 @@
      "name"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/not_really.xlsx",
@@ -2214,7 +2692,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/null_bytes.csv",
@@ -2228,7 +2707,8 @@
     "reason": "UNSUPPORTED_FORMAT"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/numbers_with_units.csv",
@@ -2253,7 +2733,8 @@
      "Score"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/only_header.csv",
@@ -2274,7 +2755,31 @@
      "amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "e_chaos_co/parquet_named.csv",
+   "tenant": "e_chaos_co",
+   "about": "A Parquet file saved with a .csv name: the bytes decide",
+   "edge_cases": [
+    "wrong-extension",
+    "parquet"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "columnar",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "amount",
+     "note"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/prompt_injection_cells.csv",
@@ -2297,7 +2802,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/ragged_quotes.csv",
@@ -2319,7 +2825,8 @@
      "comment"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/random_bytes.dat",
@@ -2333,7 +2840,8 @@
     "reason": "UNSUPPORTED_FORMAT"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/repeated_header_rows.csv",
@@ -2355,7 +2863,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/too_many_columns.csv",
@@ -2369,7 +2878,8 @@
     "reason": "TOO_MANY_COLUMNS"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/truncated.xlsx",
@@ -2384,7 +2894,8 @@
     "reason": "CORRUPT_FILE"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/two_tables_one_sheet.xlsx",
@@ -2414,7 +2925,8 @@
      "Ops"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/utf16be_no_bom.txt",
@@ -2437,7 +2949,8 @@
      "Amount"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/utf8_bom_semicolon.csv",
@@ -2462,7 +2975,8 @@
      "Währung"
     ]
    ],
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/whitespace_only.csv",
@@ -2476,7 +2990,8 @@
     "reason": "NO_TABLES_FOUND"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/windows_program.csv",
@@ -2491,7 +3006,8 @@
     "reason": "UNSUPPORTED_FORMAT"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/xxe_attack.xml",
@@ -2506,7 +3022,8 @@
     "reason": "UNSAFE_XML"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/zip_bomb_ratio.zip",
@@ -2521,7 +3038,8 @@
     "reason": "ARCHIVE_LIMIT_EXCEEDED"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/zip_nested_7_deep.zip",
@@ -2536,7 +3054,8 @@
     "reason": "ARCHIVE_LIMIT_EXCEEDED"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/zip_password.zip",
@@ -2550,7 +3069,8 @@
     "reason": "ENCRYPTED_FILE"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   },
   {
    "path": "e_chaos_co/zip_traversal.zip",
@@ -2564,7 +3084,8 @@
     "outcome": "archive"
    },
    "headers": null,
-   "reproducible": true
+   "reproducible": true,
+   "built_by": null
   }
  ]
 }

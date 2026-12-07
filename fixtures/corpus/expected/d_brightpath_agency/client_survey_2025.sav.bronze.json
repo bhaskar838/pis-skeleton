@@ -1,0 +1,212 @@
+{
+ "sniff": {
+  "format": "sav",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "statistical",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "label": "Brightpath client survey 2025"
+   },
+   "columns": [
+    "respondent",
+    "client",
+    "sector",
+    "nps",
+    "satisfaction",
+    "would_recommend",
+    "comment"
+   ],
+   "original_columns": [
+    "respondent",
+    "client",
+    "sector",
+    "nps",
+    "satisfaction",
+    "would_recommend",
+    "comment"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:b90a890c48d0c6e35e478752512e232e496c57bfe8321bcda359dca7657f8bdc",
+   "head": [
+    [
+     "1",
+     "St Brides Charity",
+     "2",
+     null,
+     "4",
+     "9",
+     "Slow to reply in August"
+    ],
+    [
+     "2",
+     "Penrose Retail",
+     "2",
+     "0",
+     "4",
+     "1",
+     "Great team"
+    ],
+    [
+     "3",
+     "Kestrel Foods",
+     "1",
+     null,
+     "5",
+     "1",
+     "Great team"
+    ],
+    [
+     "4",
+     "Calder Analytics",
+     "1",
+     "3",
+     "5",
+     "1",
+     "Too expensive"
+    ],
+    [
+     "5",
+     "Northgate Housing",
+     "3",
+     "5",
+     "2",
+     "2",
+     "Slow to reply in August"
+    ]
+   ],
+   "rows_sha256": "233ac40cf9cb798b6cecc15d8bf9968c5d75c2a95cc3402f47e514b1c746f3ce"
+  },
+  {
+   "name": "variables",
+   "locator": {
+    "metadata": "variables"
+   },
+   "columns": [
+    "name",
+    "label",
+    "type",
+    "format",
+    "measure",
+    "value_labels",
+    "missing_values"
+   ],
+   "original_columns": [
+    "name",
+    "label",
+    "type",
+    "format",
+    "measure",
+    "value_labels",
+    "missing_values"
+   ],
+   "row_count": 7,
+   "warnings": [],
+   "schema_hash": "sha256:aa5162411269953829c7d6c91d5c31a69aada322159b8968caac9d49592a1fba",
+   "head": [
+    [
+     "respondent",
+     "Respondent number",
+     "double",
+     "F8.2",
+     null,
+     null,
+     null
+    ],
+    [
+     "client",
+     "Client organisation",
+     "string",
+     "A20",
+     null,
+     null,
+     null
+    ],
+    [
+     "sector",
+     "Sector",
+     "double",
+     "F8.2",
+     null,
+     "labels0",
+     null
+    ],
+    [
+     "nps",
+     "How likely are you to recommend us (0-10)?",
+     "double",
+     "F8.2",
+     null,
+     null,
+     null
+    ],
+    [
+     "satisfaction",
+     "Overall satisfaction",
+     "double",
+     "F8.2",
+     null,
+     "labels1",
+     null
+    ]
+   ],
+   "rows_sha256": "7ca81c63c4c35ca75197adbf9942c243427ee2ec32f698dfd0f175304c3d24b9"
+  },
+  {
+   "name": "value labels",
+   "locator": {
+    "metadata": "value labels"
+   },
+   "columns": [
+    "variable",
+    "value",
+    "label"
+   ],
+   "original_columns": [
+    "variable",
+    "value",
+    "label"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:4322cb513016ec71cefd0ea8ed10cca92bf8b87f8923472120300d2000c1fe9d",
+   "head": [
+    [
+     "sector",
+     "1",
+     "Retail"
+    ],
+    [
+     "sector",
+     "2",
+     "Financial services"
+    ],
+    [
+     "sector",
+     "3",
+     "Public sector"
+    ],
+    [
+     "sector",
+     "4",
+     "Charity"
+    ],
+    [
+     "satisfaction",
+     "1",
+     "Very poor"
+    ]
+   ],
+   "rows_sha256": "3fb40e74bb3c4b8faa4a666aec236a8f264a05e487a8e777a0f3f9dc9127be5d"
+  }
+ ]
+}

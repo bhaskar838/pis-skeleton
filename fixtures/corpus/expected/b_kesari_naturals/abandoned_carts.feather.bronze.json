@@ -1,0 +1,81 @@
+{
+ "sniff": {
+  "format": "arrow",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "columnar",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {},
+   "columns": [
+    "cart_id",
+    "created_at",
+    "value",
+    "items",
+    "channel",
+    "recovered"
+   ],
+   "original_columns": [
+    "cart_id",
+    "created_at",
+    "value",
+    "items",
+    "channel",
+    "recovered"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:0a724fc44521c3dc8236c40b915468d686138d890e9c1a3c579f194507ff6664",
+   "head": [
+    [
+     "c_50197664",
+     "2025-12-16T16:14:25.817+05:30",
+     "299.00",
+     "3",
+     "web",
+     "false"
+    ],
+    [
+     "c_01432150",
+     "2025-11-02T18:22:34.567+05:30",
+     "598.00",
+     "2",
+     "web",
+     "true"
+    ],
+    [
+     "c_48187724",
+     "2025-11-08T23:49:05.557+05:30",
+     "349.00",
+     "2",
+     "whatsapp",
+     "false"
+    ],
+    [
+     "c_63139468",
+     "2025-11-15T06:48:38.064+05:30",
+     "349.00",
+     "4",
+     "web",
+     "false"
+    ],
+    [
+     "c_16013134",
+     "2025-11-11T12:48:00.792+05:30",
+     "898.00",
+     "3",
+     "app",
+     "false"
+    ]
+   ],
+   "rows_sha256": "79321eef00be28903e9f994a43bfa5043750e969873abe9789cc8a0ee1bea927"
+  }
+ ]
+}

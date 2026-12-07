@@ -1,0 +1,192 @@
+{
+ "sniff": {
+  "format": "sqlite",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "sqlite",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "members",
+   "locator": {
+    "table": "members"
+   },
+   "columns": [
+    "id",
+    "name",
+    "phone",
+    "plan",
+    "joined",
+    "balance_paise",
+    "photo"
+   ],
+   "original_columns": [
+    "id",
+    "name",
+    "phone",
+    "plan",
+    "joined",
+    "balance_paise",
+    "photo"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:7354b04f5f11d73a8fb877679f88d92283a5d5a2fb43dbeca7793dc9eb76085c",
+   "head": [
+    [
+     "1",
+     "Tejas Rao",
+     "(+91) 965 793 2526",
+     "Monthly",
+     "2023-06-28",
+     "33997",
+     "base64:/9j/4G/LWlqpkl7YHd1CDA=="
+    ],
+    [
+     "2",
+     "Peter Narayanan",
+     "+91 68204 69082",
+     "Couple",
+     "2024-04-28",
+     "-1107",
+     "base64:/9j/4Nr6XaU50wtKq+u7vg=="
+    ],
+    [
+     "3",
+     "Qasim Sami",
+     "86615-97654",
+     "Annual",
+     "2023-01-12",
+     "122012",
+     "base64:/9j/4GnAZfw/Blx4YWldCQ=="
+    ],
+    [
+     "4",
+     "Rachana De",
+     "(+91) 610 189 7574",
+     "Monthly",
+     "2025-04-08",
+     "124076",
+     "base64:/9j/4MLG/gC53/5h/U3Jxg=="
+    ],
+    [
+     "5",
+     "Upma Sangha",
+     "07539432114",
+     "Couple",
+     "2024-07-22",
+     "142561",
+     null
+    ]
+   ],
+   "rows_sha256": "a21afe5f058a3ad9a5b64b9afdbe82d90a6c5293f77969051a3a4851d69253b9"
+  },
+  {
+   "name": "visits",
+   "locator": {
+    "table": "visits"
+   },
+   "columns": [
+    "id",
+    "member_id",
+    "at",
+    "branch"
+   ],
+   "original_columns": [
+    "id",
+    "member_id",
+    "at",
+    "branch"
+   ],
+   "row_count": 150,
+   "warnings": [],
+   "schema_hash": "sha256:553afd22ce15cd6b94446e2c1d47c714b1241c60837943226a8ca9e0dd7d8f6c",
+   "head": [
+    [
+     "1",
+     "9",
+     "2025-12-18 09:45",
+     "HSR Layout"
+    ],
+    [
+     "2",
+     "15",
+     "2025-12-23 09:40",
+     "Indiranagar"
+    ],
+    [
+     "3",
+     "13",
+     "2025-12-27 16:14",
+     "HSR Layout"
+    ],
+    [
+     "4",
+     "6",
+     "2025-12-13 08:58",
+     "Koramangala"
+    ],
+    [
+     "5",
+     "7",
+     "2025-12-01 18:00",
+     "HSR Layout"
+    ]
+   ],
+   "rows_sha256": "b9aa35a9da0e9016748a6ecd0ceec81489fcf7357fa07504c5cf39f4fb11f7f3"
+  },
+  {
+   "name": "sqlite_schema",
+   "locator": {
+    "table": "sqlite_schema"
+   },
+   "columns": [
+    "type",
+    "name",
+    "tbl_name",
+    "sql"
+   ],
+   "original_columns": [
+    "type",
+    "name",
+    "tbl_name",
+    "sql"
+   ],
+   "row_count": 4,
+   "warnings": [],
+   "schema_hash": "sha256:9785abbcd3b15f9957a8714f058010591f5728ab354692fd2517f18743953e9f",
+   "head": [
+    [
+     "table",
+     "members",
+     "members",
+     "CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, plan TEXT, joined TEXT, balance_paise INTEGER, photo BLOB)"
+    ],
+    [
+     "table",
+     "visits",
+     "visits",
+     "CREATE TABLE visits (id INTEGER PRIMARY KEY, member_id INTEGER REFERENCES members(id), at TEXT, branch TEXT)"
+    ],
+    [
+     "index",
+     "visits_member",
+     "visits",
+     "CREATE INDEX visits_member ON visits(member_id)"
+    ],
+    [
+     "view",
+     "members_in_credit",
+     "members_in_credit",
+     "CREATE VIEW members_in_credit AS SELECT id, name, balance_paise FROM members WHERE balance_paise > 0"
+    ]
+   ],
+   "rows_sha256": "f8a1239a0e31805d329b9314d1050195afdd5e8440d796f24f067ff3409be6ed"
+  }
+ ]
+}

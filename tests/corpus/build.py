@@ -18,17 +18,23 @@ import io
 import json
 import random
 import re
+import sqlite3
 import struct
 import sys
+import tempfile
 import zipfile
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+import pyarrow as pa
+import pyarrow.feather as feather
+import pyarrow.parquet as pq
 from faker import Faker
 from openpyxl import Workbook
 from openpyxl.styles import Font
@@ -50,7 +56,10 @@ class Entry:
         str, Any
     ]  # outcome: tables | quarantined | handed | archive (+ parser, reason, queue, tables)
     headers: list[list[str]] | None = None  # the true header of each table, in order (None: no ground truth)
-    reproducible: bool = True  # False: drawn with the machine's fonts (compared by name only)
+    reproducible: bool = (
+        True  # False: not rebuilt byte for byte (drawn with the machine's fonts, or built_by)
+    )
+    built_by: str | None = None  # a file another tool writes: the script that does (run by hand)
 
 
 def tables(parser: str, count: int) -> dict[str, Any]:
@@ -2505,7 +2514,817 @@ def chaos_co(out: Path) -> list[Entry]:
 
 
 # --------------------------------------------------------------------------------------------------- main
-TENANTS = (northwind_fitness, kesari_naturals, arjun_traders, brightpath_agency, chaos_co)
+# ---------------------------------------------------------- P1-T13b: the parser families the exports above leave out
+# Each business gets a second function with a seed of its own, so adding files never changes the ones above.
+def fold(line: str, width: int = 75) -> str:
+    """RFC 5545 / vCard line folding: continuation lines start with a space."""
+    parts = [line[:width]] + [" " + line[i : i + width - 1] for i in range(width, len(line), width - 1)]
+    return CRLF.join(parts)
+
+
+def quoted_printable(text: str) -> str:
+    """vCard 2.1's QUOTED-PRINTABLE, as Android exports it (line breaks as =0D=0A)."""
+    raw = text.replace(LF, CRLF).encode("utf-8")
+    return "".join(chr(b) if 33 <= b <= 126 and b != 61 else f"={b:02X}" for b in raw)
+
+
+def sqlite_bytes(build: Callable[[sqlite3.Connection], None]) -> bytes:
+    with tempfile.TemporaryDirectory(prefix="dcs-corpus-sqlite-") as tmp:
+        path = Path(tmp) / "db.sqlite"
+        con = sqlite3.connect(path)
+        try:
+            build(con)
+            con.commit()
+        finally:
+            con.close()
+        return path.read_bytes()
+
+
+def arrow_bytes(write: Callable[[Any], None]) -> bytes:
+    sink = pa.BufferOutputStream()
+    write(sink)
+    return bytes(sink.getvalue().to_pybytes())
+
+
+def northwind_fitness_apps(out: Path) -> list[Entry]:
+    t = Tenant(out, "a_northwind_fitness", "en_IN", 121)
+    rng, fake = t.rng, t.fake
+    branches = ["Koramangala", "Indiranagar", "HSR Layout"]
+
+    def front_desk(con: sqlite3.Connection) -> None:
+        con.executescript(
+            "CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, plan TEXT, joined TEXT,"
+            " balance_paise INTEGER, photo BLOB);"
+            "CREATE TABLE visits (id INTEGER PRIMARY KEY, member_id INTEGER REFERENCES members(id), at TEXT,"
+            " branch TEXT);"
+            "CREATE INDEX visits_member ON visits(member_id);"
+            "CREATE VIEW members_in_credit AS SELECT id, name, balance_paise FROM members WHERE balance_paise > 0;"
+        )
+        for n in range(1, 41):
+            joined: Any = t.day(date(2023, 1, 1), date(2025, 12, 1)).isoformat()
+            if n % 7 == 0:
+                joined = 45000 + n  # the old app stored some dates as Excel serials: SQLite keeps the integer
+            photo = (
+                bytes([0xFF, 0xD8, 0xFF, 0xE0]) + bytes(rng.randrange(256) for _ in range(12))
+                if n % 5
+                else None
+            )
+            con.execute(
+                "INSERT INTO members VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    n,
+                    fake.name(),
+                    phone_style(rng, indian_mobile(rng)),
+                    rng.choice(["Monthly", "Annual", "Couple"]),
+                    joined,
+                    rng.randrange(-50_000, 200_000),
+                    photo,
+                ),
+            )
+        for _ in range(150):
+            con.execute(
+                "INSERT INTO visits (member_id, at, branch) VALUES (?, ?, ?)",
+                (
+                    rng.randrange(1, 41),
+                    f"2025-12-{rng.randrange(1, 29):02d} {rng.randrange(5, 22):02d}:{rng.randrange(60):02d}",
+                    rng.choice(branches),
+                ),
+            )
+
+    t.write(
+        "front_desk_app.sqlite",
+        sqlite_bytes(front_desk),
+        "The front-desk app's local SQLite database, copied off the reception PC",
+        ["sqlite", "view", "blob-column", "mixed-types-in-a-column", "phone-formats"],
+        tables("sqlite", 3),
+        [
+            ["id", "name", "phone", "plan", "joined", "balance_paise", "photo"],
+            ["id", "member_id", "at", "branch"],
+        ],
+    )
+
+    cards: list[str] = []
+    for i in range(10):
+        name = fake.name()
+        first, *rest = name.split()
+        last = rest[-1] if rest else ""
+        phone = phone_style(rng, indian_mobile(rng))
+        if i % 3 == 0:  # an Android phone's vCard 2.1
+            note = f"Batch: {rng.choice(['6 am', '7 pm'])}\nPrefers {rng.choice(['Zumba', 'Spin', 'Yoga'])}"
+            cards += ["BEGIN:VCARD", "VERSION:2.1", f"N:{last};{first};;;", f"FN:{name}", f"TEL;CELL:{phone}"]
+            cards += [f"NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:{quoted_printable(note)}", "END:VCARD"]
+        else:
+            note = (
+                f"Certified {rng.choice(['ACE', 'NASM', 'ISSA'])} trainer since {rng.randrange(2012, 2024)}; "
+                f"teaches at {rng.choice(branches)}, covers {rng.choice(branches)} on Sundays\\, call before 9 pm"
+            )
+            cards += [
+                "BEGIN:VCARD",
+                "VERSION:3.0",
+                f"N:{last};{first};;;",
+                f"FN:{name}",
+                "ORG:Northwind Fitness",
+            ]
+            cards += [f"TEL;TYPE=CELL:{phone}", f"TEL;TYPE=WORK:+91 80 4{rng.randrange(1000000, 9999999)}"]
+            cards += [f"EMAIL;TYPE=INTERNET:{fake.email()}", fold(f"NOTE:{note}"), "END:VCARD"]
+    t.write(
+        "trainer_contacts.vcf",
+        (CRLF.join(cards) + CRLF).encode(),
+        "The manager's phone contacts for the trainers, exported as one .vcf",
+        ["vcard-2.1", "vcard-3.0", "quoted-printable", "folded-lines", "several-phones"],
+        tables("contacts", 1),
+        None,
+    )
+
+    events = [
+        "BEGIN:VCALENDAR",
+        "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+        "VERSION:2.0",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:Northwind classes",
+        "X-WR-TIMEZONE:Asia/Kolkata",
+        "BEGIN:VTIMEZONE",
+        "TZID:Asia/Kolkata",
+        "X-LIC-LOCATION:Asia/Kolkata",
+        "BEGIN:STANDARD",
+        "TZOFFSETFROM:+0530",
+        "TZOFFSETTO:+0530",
+        "TZNAME:IST",
+        "DTSTART:19700101T000000",
+        "END:STANDARD",
+        "END:VTIMEZONE",
+    ]
+    for n, (cls, hour, days) in enumerate(
+        [
+            ("Yoga", 6, "MO,WE,FR"),
+            ("HIIT", 7, "TU,TH"),
+            ("Zumba", 18, "MO,WE"),
+            ("Spin", 19, "SA"),
+            ("Pilates", 8, "SU"),
+        ]
+    ):
+        branch = branches[n % 3]
+        events += [
+            "BEGIN:VEVENT",
+            f"DTSTART;TZID=Asia/Kolkata:20251201T{hour:02d}0000",
+            f"DTEND;TZID=Asia/Kolkata:20251201T{hour + 1:02d}0000",
+            f"RRULE:FREQ=WEEKLY;BYDAY={days};UNTIL=20260331T183000Z",
+            "DTSTAMP:20260101T000000Z",
+            f"UID:{n:02d}{rng.randrange(10**12, 10**13)}@google.com",
+            "CREATED:20251120T101500Z",
+            fold(
+                f"DESCRIPTION:{cls} with {fake.first_name()}. Bring a towel and water\\, mats are provided."
+                "\\nLate entry is not allowed after ten minutes."
+            ),
+            f"LOCATION:Northwind Fitness {branch}\\, Bengaluru",
+            f"SUMMARY:{cls}",
+            "TRANSP:OPAQUE",
+            "END:VEVENT",
+        ]
+    events.append("END:VCALENDAR")
+    t.write(
+        "class_calendar.ics",
+        (CRLF.join(events) + CRLF).encode(),
+        "The class timetable as a Google Calendar export: weekly repeating events",
+        ["icalendar", "recurring-events", "time-zone", "escaped-commas", "folded-lines"],
+        tables("contacts", 4),
+        None,
+    )
+    return t.entries
+
+
+def kesari_naturals_systems(out: Path) -> list[Entry]:
+    t = Tenant(out, "b_kesari_naturals", "en_IN", 222)
+    rng, fake = t.rng, t.fake
+    skus = [("KN-KUM-30", 1299), ("KN-ALO-100", 349), ("KN-ONI-200", 449), ("KN-UBT-150", 299)]
+
+    def sql_text(value: Any) -> str:
+        if value is None:
+            return "NULL"
+        if isinstance(value, (int, float)):
+            return str(value)
+        return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+    orders, items = [], []
+    for n in range(1201, 1236):
+        sku, price = rng.choice(skus)
+        qty = rng.choice([1, 1, 2])
+        status = rng.choices(["wc-completed", "wc-refunded", "wc-cancelled", "wc-processing"], [8, 1, 1, 1])[
+            0
+        ]
+        clock = f"{rng.randrange(24):02d}:{rng.randrange(60):02d}:00"
+        when = f"{t.day(date(2021, 4, 1), date(2023, 3, 31)).isoformat()} {clock}"
+        name = rng.choice([fake.name(), "D'Souza " + fake.first_name(), fake.name()])
+        orders.append(
+            [n, status, "INR", f"{price * qty:.8f}", rng.randrange(1, 400), fake.email(), name, when]
+        )
+        items.append([n * 10, n, f"{sku} x {qty}", "line_item", qty])
+    dump = [
+        "-- MySQL dump 10.13  Distrib 8.0.36, for Linux (x86_64)",
+        "--",
+        "-- Host: localhost    Database: kesari_wp",
+        "-- ------------------------------------------------------",
+        "-- Server version\t8.0.36",
+        "",
+        "/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;",
+        "/*!50503 SET NAMES utf8mb4 */;",
+        "/*!40103 SET @OLD_TIME_ZONE=@@TIME_ZONE */;",
+        "/*!40103 SET TIME_ZONE='+00:00' */;",
+        "",
+        "--",
+        "-- Table structure for table `wp_wc_orders`",
+        "--",
+        "",
+        "DROP TABLE IF EXISTS `wp_wc_orders`;",
+        "CREATE TABLE `wp_wc_orders` (",
+        "  `id` bigint unsigned NOT NULL,",
+        "  `status` varchar(20) DEFAULT NULL,",
+        "  `currency` varchar(10) DEFAULT NULL,",
+        "  `total_amount` decimal(26,8) DEFAULT NULL,",
+        "  `customer_id` bigint unsigned DEFAULT NULL,",
+        "  `billing_email` varchar(320) DEFAULT NULL,",
+        "  `billing_name` varchar(200) DEFAULT NULL,",
+        "  `date_created_gmt` datetime DEFAULT NULL,",
+        "  PRIMARY KEY (`id`)",
+        ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;",
+        "",
+        "LOCK TABLES `wp_wc_orders` WRITE;",
+        "/*!40000 ALTER TABLE `wp_wc_orders` DISABLE KEYS */;",
+        "INSERT INTO `wp_wc_orders` VALUES "
+        + ",".join("(" + ",".join(sql_text(v) for v in o) + ")" for o in orders)
+        + ";",
+        "/*!40000 ALTER TABLE `wp_wc_orders` ENABLE KEYS */;",
+        "UNLOCK TABLES;",
+        "",
+        "DROP TABLE IF EXISTS `wp_woocommerce_order_items`;",
+        "CREATE TABLE `wp_woocommerce_order_items` (",
+        "  `order_item_id` bigint unsigned NOT NULL AUTO_INCREMENT,",
+        "  `order_id` bigint unsigned NOT NULL,",
+        "  `order_item_name` text NOT NULL,",
+        "  `order_item_type` varchar(200) NOT NULL DEFAULT '',",
+        "  `qty` int NOT NULL,",
+        "  PRIMARY KEY (`order_item_id`),",
+        "  KEY `order_id` (`order_id`)",
+        ") ENGINE=InnoDB AUTO_INCREMENT=12400 DEFAULT CHARSET=utf8mb4;",
+        "",
+        "LOCK TABLES `wp_woocommerce_order_items` WRITE;",
+        "INSERT INTO `wp_woocommerce_order_items` VALUES "
+        + ",".join("(" + ",".join(sql_text(v) for v in i) + ")" for i in items)
+        + ";",
+        "UNLOCK TABLES;",
+        "/*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;",
+        "",
+        "-- Dump completed on 2023-04-02  2:10:11",
+        "",
+    ]
+    t.write(
+        "woocommerce_legacy.sql",
+        LF.join(dump).encode(),
+        "A mysqldump of the WooCommerce store Kesari ran before Shopify (2021-2023)",
+        ["sql-dump", "mysql", "escaped-quotes", "legacy-system"],
+        handed("restore", "restore"),
+    )
+
+    n_events = 60
+    events = pa.table(
+        {
+            "event_date": [f"2025{rng.randrange(10, 13)}{rng.randrange(1, 29):02d}" for _ in range(n_events)],
+            "event_timestamp": [1_759_276_800_000_000 + rng.randrange(10**13) for _ in range(n_events)],
+            "event_name": [
+                rng.choice(["page_view", "add_to_cart", "begin_checkout", "purchase"])
+                for _ in range(n_events)
+            ],
+            "user_pseudo_id": [f"{rng.randrange(10**9)}.{rng.randrange(10**9)}" for _ in range(n_events)],
+            "geo": [
+                {"country": "India", "city": rng.choice(["Mumbai", "Pune", "Delhi", "(not set)"])}
+                for _ in range(n_events)
+            ],
+            "items": [
+                [
+                    {"item_id": s, "price": float(p), "quantity": rng.choice([1, 2])}
+                    for s, p in rng.sample(skus, rng.randrange(0, 3))
+                ]
+                for _ in range(n_events)
+            ],
+            "purchase_revenue": [
+                float(rng.choice(skus)[1]) if rng.random() < 0.2 else None for _ in range(n_events)
+            ],
+        }
+    )
+    t.write(
+        "ga4_events.parquet",
+        arrow_bytes(lambda sink: pq.write_table(events, sink, compression="snappy")),
+        "Google Analytics 4 events from the BigQuery export, saved as Parquet",
+        ["parquet", "nested-struct", "list-of-structs", "nulls", "epoch-microseconds"],
+        tables("columnar", 2),
+        None,
+    )
+
+    carts = pa.table(
+        {
+            "cart_id": pa.array([f"c_{rng.randrange(10**8):08d}" for _ in range(30)]),
+            "created_at": pa.array(
+                [1_761_955_200_000 + rng.randrange(5 * 10**9) for _ in range(30)],
+                pa.timestamp("ms", tz="Asia/Kolkata"),
+            ),
+            "value": pa.array(
+                [Decimal(f"{rng.choice(skus)[1] * rng.choice([1, 2])}.00") for _ in range(30)],
+                pa.decimal128(10, 2),
+            ),
+            "items": pa.array([rng.randrange(1, 5) for _ in range(30)], pa.int16()),
+            "channel": pa.array(
+                [rng.choice(["web", "app", "whatsapp"]) for _ in range(30)]
+            ).dictionary_encode(),
+            "recovered": pa.array([rng.random() < 0.3 for _ in range(30)]),
+        }
+    )
+    t.write(
+        "abandoned_carts.feather",
+        arrow_bytes(lambda sink: feather.write_feather(carts, sink, compression="uncompressed")),
+        "Abandoned carts from the recovery app's data export (Feather / Arrow IPC)",
+        ["feather", "time-zone-timestamps", "decimal-column", "dictionary-encoded"],
+        tables("columnar", 1),
+        [["cart_id", "created_at", "value", "items", "channel", "recovered"]],
+    )
+    return t.entries
+
+
+def arjun_traders_bank(out: Path) -> list[Entry]:
+    t = Tenant(out, "c_arjun_traders", "en_IN", 323)
+    rng = t.rng
+    payees = [
+        "SHARMA TRADERS INDORE",
+        "GUPTA AND SONS",
+        "JAIN KIRANA STORE",
+        "AGARWAL ENTERPRISES",
+        "PATEL BROTHERS",
+    ]
+    messages, balance = [], 452310.0
+
+    def amount(value: float) -> str:
+        return f"{value:.2f}".replace(".", ",")
+
+    for month, last in ((10, 31), (11, 30), (12, 31)):
+        opening = balance
+        lines = [
+            f":20:HDFC{month:02d}2024STMT",
+            ":25:50200012345678",
+            f":28C:{month:05d}/001",
+            f":60F:C24{month:02d}01INR{amount(opening)}",
+        ]
+        for _ in range(12):
+            day = rng.randrange(1, last + 1)
+            value = t.money(1500, 400000, 0.5)
+            credit = rng.random() < 0.5
+            balance += value if credit else -value
+            code, via = rng.choice([("NTRF", "NEFT"), ("NTRF", "RTGS"), ("NMSC", "UPI"), ("NCHK", "CHQ")])
+            ref = f"{via}{rng.randrange(10**9, 10**10)}"
+            lines += [
+                f":61:24{month:02d}{day:02d}{month:02d}{day:02d}{'C' if credit else 'D'}{amount(value)}"
+                f"{code}{ref[:16]}//{rng.randrange(10**7, 10**8)}",
+                f"{via} {'CR' if credit else 'DR'}",
+                f":86:{via} {'CR' if credit else 'DR'}-{rng.choice(payees)}-{ref}",
+            ]
+        lines += [
+            f":62F:{'C' if balance >= 0 else 'D'}24{month:02d}{last}INR{amount(abs(balance))}",
+            f":64:{'C' if balance >= 0 else 'D'}24{month:02d}{last}INR{amount(abs(balance))}",
+        ]
+        head = f"{{1:F01HDFCINBBAXXX0000000000}}{{2:O9401200240{month:02d}{last}HDFCINBBAXXX00000000002412011200N}}{{4:"
+        messages.append(head + CRLF + CRLF.join(lines) + CRLF + "-}")
+    t.write(
+        "hdfc_mt940_2024-q3.sta",
+        (CRLF.join(messages) + CRLF).encode("ascii"),
+        "Three monthly MT940 statements from HDFC's corporate banking, in one download",
+        ["mt940", "several-statements", "comma-decimals", "neft-rtgs-upi-narrations"],
+        tables("bank", 2),
+        None,
+    )
+    return t.entries
+
+
+DOCX_TYPES = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" '
+    'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+)
+DOCX_RELS = (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+    'officeDocument" Target="word/document.xml"/></Relationships>'
+)
+
+
+def docx_bytes(paragraphs: list[tuple[str, str]], table: list[list[str]]) -> bytes:
+    """A Word document as WordprocessingML: (style, text) paragraphs, then a table whose first row is its header."""
+
+    def para(style: str, text: str) -> str:
+        props = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        return f'<w:p>{props}<w:r><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+
+    def row(cells: list[str], header: bool) -> str:
+        props = "<w:trPr><w:tblHeader/></w:trPr>" if header else ""
+        return f"<w:tr>{props}" + "".join(f"<w:tc>{para('', c)}</w:tc>" for c in cells) + "</w:tr>"
+
+    body = "".join(para(s, x) for s, x in paragraphs)
+    body += '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr>'
+    body += "".join(row(r, i == 0) for i, r in enumerate(table)) + "</w:tbl>"
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{body}</w:body></w:document>"
+    )
+    return zip_bytes(
+        [
+            ("[Content_Types].xml", DOCX_TYPES.encode()),
+            ("_rels/.rels", DOCX_RELS.encode()),
+            ("word/document.xml", document.encode()),
+        ]
+    )
+
+
+def mbox_bytes(messages: list[EmailMessage], senders: list[tuple[str, str]]) -> bytes:
+    """An mbox file: each message after a "From " line, body lines starting with "From " quoted as ">From "."""
+    out = []
+    for message, (sender, stamp) in zip(messages, senders, strict=True):
+        raw = message.as_bytes(policy=message.policy.clone(linesep=LF))
+        quoted = re.sub(rb"(?m)^(>*From )", rb">\1", raw)
+        out.append(f"From {sender} {stamp}\n".encode() + quoted.rstrip(b"\n") + b"\n\n")
+    return b"".join(out)
+
+
+def brightpath_agency_finance(out: Path) -> list[Entry]:
+    t = Tenant(out, "d_brightpath_agency", "en_GB", 424)
+    rng, fake = t.rng, t.fake
+    clients = [fake.company() for _ in range(6)]
+
+    ofx = [
+        "OFXHEADER:100",
+        "DATA:OFXSGML",
+        "VERSION:102",
+        "SECURITY:NONE",
+        "ENCODING:USASCII",
+        "CHARSET:1252",
+        "COMPRESSION:NONE",
+        "OLDFILEUID:NONE",
+        "NEWFILEUID:NONE",
+        "",
+        "<OFX>",
+        "<SIGNONMSGSRSV1>",
+        "<SONRS>",
+        "<STATUS>",
+        "<CODE>0",
+        "<SEVERITY>INFO",
+        "</STATUS>",
+        "<DTSERVER>20251201090000",
+        "<LANGUAGE>ENG",
+        "</SONRS>",
+        "</SIGNONMSGSRSV1>",
+        "<BANKMSGSRSV1>",
+        "<STMTTRNRS>",
+        "<TRNUID>1",
+        "<STATUS>",
+        "<CODE>0",
+        "<SEVERITY>INFO",
+        "</STATUS>",
+        "<STMTRS>",
+        "<CURDEF>GBP",
+        "<BANKACCTFROM>",
+        "<BANKID>203040",
+        "<ACCTID>41234567",
+        "<ACCTTYPE>CHECKING",
+        "</BANKACCTFROM>",
+        "<BANKTRANLIST>",
+        "<DTSTART>20251101",
+        "<DTEND>20251130",
+    ]
+    balance = 18250.40
+    for _ in range(25):
+        credit = rng.random() < 0.3
+        value = t.money(2000, 30000, 0.01) if credit else -t.money(4, 2400, 0.01)
+        balance += value
+        name = (
+            rng.choice(clients)
+            if credit
+            else rng.choice(
+                [
+                    "TFL TRAVEL CH",
+                    "PRET A MANGER",
+                    "AMAZON WEB SERVICES",
+                    "HMRC VAT",
+                    "WEWORK £ DEPOSIT",
+                    "M&S SIMPLY FOOD",
+                ]
+            )
+        )
+        ofx += [
+            "<STMTTRN>",
+            f"<TRNTYPE>{'CREDIT' if credit else 'DEBIT'}",
+            f"<DTPOSTED>202511{rng.randrange(1, 31):02d}",
+            f"<TRNAMT>{value:.2f}",
+            f"<FITID>BARC{rng.randrange(10**9, 10**10)}",
+            f"<NAME>{escape(name[:32])}",
+            f"<MEMO>{'BGC' if credit else rng.choice(['DD', 'POS', 'BP'])} {escape(name)}",
+            "</STMTTRN>",
+        ]
+    ofx += [
+        "</BANKTRANLIST>",
+        "<LEDGERBAL>",
+        f"<BALAMT>{balance:.2f}",
+        "<DTASOF>20251130",
+        "</LEDGERBAL>",
+        "</STMTRS>",
+        "</STMTTRNRS>",
+        "</BANKMSGSRSV1>",
+        "</OFX>",
+        "",
+    ]
+    t.write(
+        "barclays_2025-11.ofx",
+        CRLF.join(ofx).encode("cp1252"),
+        "Barclays business account download for November (OFX 1.02, Windows-1252)",
+        ["ofx-sgml", "cp1252", "unclosed-tags", "pound-sign"],
+        tables("bank", 3),
+        None,
+    )
+
+    entries = []
+    for n in range(1, 13):
+        credit = rng.random() < 0.4
+        value = t.money(150, 12000, 0.01)
+        party = (
+            rng.choice(clients)
+            if credit
+            else rng.choice(["Figma Ireland Ltd", "Notion Labs", "Hetzner Online"])
+        )
+        booked = date(2025, 11, rng.randrange(1, 29)).isoformat()
+        role = "Dbtr" if credit else "Cdtr"
+        entries += [
+            f'      <Ntry><NtryRef>{n}</NtryRef><Amt Ccy="EUR">{value:.2f}</Amt>',
+            f"        <CdtDbtInd>{'CRDT' if credit else 'DBIT'}</CdtDbtInd><Sts>BOOK</Sts>",
+            f"        <BookgDt><Dt>{booked}</Dt></BookgDt><ValDt><Dt>{booked}</Dt></ValDt>",
+            f"        <AcctSvcrRef>TRANSFER-{rng.randrange(10**8, 10**9)}</AcctSvcrRef>",
+            "        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>",
+            f"        <NtryDtls><TxDtls><RltdPties><{role}><Nm>{escape(party)}</Nm></{role}></RltdPties>",
+            f"        <RmtInf><Ustrd>{'Invoice BP-' + str(rng.randrange(1, 60)).zfill(4) if credit else 'Subscription'}"
+            "</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>",
+        ]
+    camt = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">',
+        "  <BkToCstmrStmt>",
+        "    <GrpHdr><MsgId>WISE-STMT-202511</MsgId><CreDtTm>2025-12-01T08:00:00Z</CreDtTm></GrpHdr>",
+        "    <Stmt>",
+        "      <Id>202511-EUR</Id><CreDtTm>2025-12-01T08:00:00Z</CreDtTm>",
+        "      <Acct><Id><IBAN>BE68539007547034</IBAN></Id><Ccy>EUR</Ccy>"
+        "<Ownr><Nm>Brightpath Agency Ltd</Nm></Ownr></Acct>",
+        '      <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">4210.00</Amt>'
+        "<CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2025-11-01</Dt></Dt></Bal>",
+        *entries,
+        "    </Stmt>",
+        "  </BkToCstmrStmt>",
+        "</Document>",
+        "",
+    ]
+    t.write(
+        "wise_eur_2025-11.xml",
+        LF.join(camt).encode(),
+        "The euro account's November statement from Wise as ISO 20022 camt.053",
+        ["camt053", "iso-20022", "euro"],
+        tables("bank", 5),
+        None,
+    )
+
+    qif = ["!Type:Bank"]
+    for _ in range(18):
+        day = date(
+            2009, rng.randrange(1, 13), rng.randrange(13, 29)
+        )  # days past 12: the order is not a guess
+        value = t.money(-900, 2500, 0.01)
+        qif += [
+            f"D{day.strftime('%d/%m/%Y')}",
+            f"T{value:,.2f}",
+            f"P{rng.choice([*clients, 'BT Business', 'Staples'])}",
+        ]
+        if value < -300:
+            qif += ["SOffice:Rent", f"${value * 0.8:.2f}", "SOffice:Utilities", f"${value * 0.2:.2f}"]
+        else:
+            qif += [f"L{rng.choice(['Sales', 'Office:Supplies', 'Travel'])}"]
+        qif.append("^")
+    t.write(
+        "ms_money_2009.qif",
+        (CRLF.join(qif) + CRLF).encode("cp1252"),
+        "Account history exported from Microsoft Money in 2009 (UK dates)",
+        ["qif", "split-transactions", "uk-dates", "thousands-separators"],
+        tables("bank", 2),
+        None,
+    )
+
+    pricing = [["Workstream", "Days", "Day rate (GBP)", "Total (GBP)"]]
+    for stream in ("Discovery", "Brand strategy", "Website build", "Launch campaign"):
+        days = rng.choice([3, 5, 10, 15])
+        rate = rng.choice([650, 750, 900])
+        pricing.append([stream, str(days), f"{rate:,}", f"{days * rate:,}"])
+    t.write(
+        "proposal_northgate.docx",
+        docx_bytes(
+            [
+                ("Title", f"Proposal for {clients[0]}"),
+                ("Heading1", "Scope"),
+                ("", "Brightpath will refresh the brand and rebuild the website over twelve weeks."),
+                ("Heading1", "Pricing"),
+            ],
+            pricing,
+        ),
+        "A client proposal in Word with a pricing table",
+        ["docx", "word-table", "heading-styles"],
+        handed("documents", "parse-docs"),
+    )
+
+    one = EmailMessage()
+    one["From"], one["To"] = f"Accounts <ap@{domain(clients[0])}.example>", "finance@brightpath.example"
+    one["Subject"], one["Date"] = "Re: Invoice BP-0031", "Mon, 03 Nov 2025 09:12:00 +0000"
+    one["Message-ID"] = "<bp-0031-reply@northgate.example>"
+    one.set_content("Hi,\nFrom now on please send invoices to ap@ rather than to me.\nThanks\n")
+    two = EmailMessage()
+    two["From"], two["To"] = "Dext <no-reply@dext.example>", "finance@brightpath.example"
+    two["Subject"], two["Date"] = "Your October receipts", "Sat, 01 Nov 2025 06:00:00 +0000"
+    two["Message-ID"] = "<receipts-2025-10@dext.example>"
+    two.set_content("Your receipts for October are attached.\n")
+    receipts = [["Date", "Supplier", "Net", "VAT", "Gross"]] + [
+        [
+            f"{rng.randrange(1, 31):02d}/10/2025",
+            rng.choice(["Pret", "TfL", "Adobe"]),
+            f"{(g := t.money(3, 90, 0.01)) / 1.2:.2f}",
+            f"{g - g / 1.2:.2f}",
+            f"{g:.2f}",
+        ]
+        for _ in range(8)
+    ]
+    two.add_attachment(csv_bytes(receipts), maintype="text", subtype="csv", filename="receipts_2025-10.csv")
+    two.set_boundary("==dext-receipts-2025-10==")
+    three = EmailMessage()
+    three["From"], three["To"] = "HubSpot <noreply@hubspot.example>", "finance@brightpath.example"
+    three["Subject"], three["Date"] = "Deal closed: Website rebuild", "Tue, 04 Nov 2025 15:40:00 +0000"
+    three["Message-ID"] = "<deal-closed-77@hubspot.example>"
+    three.set_content("<p>Deal <b>Website rebuild</b> moved to <i>Closed won</i>.</p>", subtype="html")
+    t.write(
+        "finance_inbox.mbox",
+        mbox_bytes(
+            [two, one, three],
+            [
+                ("no-reply@dext.example", "Sat Nov  1 06:00:00 2025"),
+                (f"ap@{domain(clients[0])}.example", "Mon Nov  3 09:12:00 2025"),
+                ("noreply@hubspot.example", "Tue Nov  4 15:40:00 2025"),
+            ],
+        ),
+        "The finance mailbox exported from Thunderbird: three messages, one with receipts attached",
+        ["mbox", "attachment", "from-quoting", "html-only-message"],
+        ARCHIVE,
+    )
+    return t.entries
+
+
+def packed(value: float, digits: int, scale: int) -> bytes:
+    """COBOL COMP-3: one digit per nibble, the sign in the last (C positive, D negative)."""
+    text = str(round(abs(value) * 10**scale)).rjust(digits, "0")
+    nibbles = text + ("C" if value >= 0 else "D")
+    return bytes.fromhex(nibbles if len(nibbles) % 2 == 0 else "0" + nibbles)
+
+
+def zoned(value: float, digits: int, scale: int) -> bytes:
+    """COBOL signed DISPLAY in EBCDIC: the last digit's zone carries the sign (C positive, D negative)."""
+    text = str(round(abs(value) * 10**scale)).rjust(digits, "0")
+    return text[:-1].encode("cp037") + bytes([(0xC0 if value >= 0 else 0xD0) | int(text[-1])])
+
+
+COPYBOOK = [
+    ("*", "CUSTOMER MASTER - BRANCH EXTRACT, RECFM=FB LRECL=86"),
+    (" ", "01  CUSTOMER-RECORD."),
+    (" ", "    05  CUST-ID               PIC 9(8)."),
+    (" ", "    05  CUST-NAME             PIC X(30)."),
+    (" ", "    05  CUST-TYPE             PIC X."),
+    (" ", "        88  CUST-RETAIL       VALUE 'R'."),
+    (" ", "        88  CUST-WHOLESALE    VALUE 'W'."),
+    (" ", "    05  OPENED-DATE           PIC 9(8)."),
+    (" ", "    05  CREDIT-LIMIT          PIC S9(7)V99 COMP-3."),
+    (" ", "    05  BALANCE               PIC S9(9)V99."),
+    (" ", "    05  MONTHLY-SALES         PIC S9(7)V99 COMP-3"),
+    (" ", "                              OCCURS 3 TIMES."),
+    (" ", "    05  BRANCH-CODE           PIC 9(4) COMP."),
+    (" ", "    05  FILLER                PIC X(6)."),
+]
+
+
+def chaos_co_mainframe(out: Path) -> list[Entry]:
+    t = Tenant(out, "e_chaos_co", ["en_IN", "en_GB"], 525)
+    rng, fake = t.rng, t.fake
+    copybook = CRLF.join(
+        f"{(n + 1) * 100:06d}{flag}{code:<65}{'CUSTMAST'}" for n, (flag, code) in enumerate(COPYBOOK)
+    ).encode("ascii")
+    records = []
+    for n in range(25):
+        name = fake.name().upper()[:30]
+        record = f"{10_000_000 + n * 37:08d}".encode("cp037") + name.ljust(30).encode("cp037", "replace")
+        record += rng.choice("RW").encode("cp037")
+        record += t.day(date(1988, 1, 1), date(2019, 12, 31)).strftime("%Y%m%d").encode("cp037")
+        record += packed(t.money(0, 500000, 100), 9, 2) + zoned(t.money(-90000, 400000, 0.01), 11, 2)
+        record += b"".join(packed(t.money(-5000, 90000, 0.01), 9, 2) for _ in range(3))
+        record += struct.pack(">H", rng.choice([101, 204, 377])) + b"\x40" * 6
+        if n == 17:
+            record = (
+                record[:47] + b"\x12\x3f\xff\xff\x0f" + record[52:]
+            )  # a CREDIT-LIMIT that is not packed decimal
+        records.append(record)
+    data = b"".join(records) + records[0][:40]  # the transfer stopped 40 bytes into one more record
+    t.write(
+        "mainframe_extract.zip",
+        zip_bytes([("CUSTMAST.CPY", copybook), ("CUSTMAST.DAT", data)]),
+        "A mainframe customer master in EBCDIC with its COBOL copybook, zipped together",
+        ["ebcdic", "copybook", "comp-3", "signed-zoned", "occurs", "bad-packed-value", "partial-last-record"],
+        ARCHIVE,
+    )
+    t.write(
+        "ebcdic_without_copybook.dat",
+        data,
+        "The same EBCDIC extract sent without its copybook: there are no columns to find",
+        ["ebcdic", "missing-copybook"],
+        quarantined("UNSUPPORTED_FORMAT"),
+    )
+    named = pa.table({"id": [1, 2, 3], "amount": [10.5, None, 7.25], "note": ["ok", "", None]})
+    t.write(
+        "parquet_named.csv",
+        arrow_bytes(lambda sink: pq.write_table(named, sink, compression="snappy")),
+        "A Parquet file saved with a .csv name: the bytes decide",
+        ["wrong-extension", "parquet"],
+        tables("columnar", 1),
+        [["id", "amount", "note"]],
+    )
+    return t.entries
+
+
+STATISTICAL = "scripts/corpus/messy/statistical.py"
+ACCESS = "scripts/corpus/messy/build.sh"
+
+
+def external_files() -> list[Entry]:
+    """Files other tools write (P1-T13b): Jackcess for Access, ReadStat for SPSS and Stata. Listed here, rebuilt by
+    their scripts by hand, never deleted by ``main``."""
+    survey = ["respondent", "client", "sector", "nps", "satisfaction", "would_recommend", "comment"]
+    return [
+        Entry(
+            "c_arjun_traders/billing_2016.mdb",
+            "c_arjun_traders",
+            "The MS Access billing program Arjun Traders used before Tally (2016-2019)",
+            ["ms-access", "jet4", "hindi-party-names", "cr-dr-signs", "memo-fields", "lakh-amounts"],
+            tables("access", 3),
+            [
+                ["PartyID", "PartyName", "Town", "Phone", "OpeningBalance", "DrCr", "Notes"],
+                ["BillNo", "BillDate", "PartyID", "Amount", "DrCr", "Narration"],
+                ["ItemID", "BillNo", "Item", "Qty", "Unit", "Rate"],
+            ],
+            reproducible=False,
+            built_by=ACCESS,
+        ),
+        Entry(
+            "d_brightpath_agency/client_survey_2025.sav",
+            "d_brightpath_agency",
+            "The yearly client survey exported to SPSS from the survey tool, with value labels",
+            ["spss", "value-labels", "missing-values", "free-text"],
+            tables("statistical", 3),
+            [survey],
+            reproducible=False,
+            built_by=STATISTICAL,
+        ),
+        Entry(
+            "d_brightpath_agency/market_research_panel.dta",
+            "d_brightpath_agency",
+            "A research partner's panel data in Stata format",
+            ["stata", "value-labels", "dates-as-numbers"],
+            tables("statistical", 3),
+            [["panel_id", "wave", "region", "spend_gbp", "interviewed"]],
+            reproducible=False,
+            built_by=STATISTICAL,
+        ),
+    ]
+
+
+TENANTS = (
+    northwind_fitness,
+    kesari_naturals,
+    arjun_traders,
+    brightpath_agency,
+    chaos_co,
+    northwind_fitness_apps,
+    kesari_naturals_systems,
+    arjun_traders_bank,
+    brightpath_agency_finance,
+    chaos_co_mainframe,
+)
 
 
 def build(out: Path) -> list[Entry]:
@@ -2513,7 +3332,7 @@ def build(out: Path) -> list[Entry]:
     entries: list[Entry] = []
     for make in TENANTS:
         entries += make(out)
-    return entries
+    return entries + external_files()
 
 
 def manifest_json(entries: list[Entry]) -> str:
@@ -2522,10 +3341,11 @@ def manifest_json(entries: list[Entry]) -> str:
 
 
 def main() -> int:
+    keep = {CORPUS / e.path for e in external_files()}
     for child in CORPUS.iterdir() if CORPUS.exists() else ():
         if child.is_dir() and child.name[:2] in {"a_", "b_", "c_", "d_", "e_"}:
             for f in child.iterdir():
-                if f.is_file():
+                if f.is_file() and f not in keep:
                     f.unlink()  # expected/ snapshots stay: the tests rewrite them on DCS_UPDATE_GOLDEN
     CORPUS.mkdir(parents=True, exist_ok=True)
     entries = build(CORPUS)

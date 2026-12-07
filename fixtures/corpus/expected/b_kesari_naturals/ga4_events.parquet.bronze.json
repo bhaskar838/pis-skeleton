@@ -1,0 +1,143 @@
+{
+ "sniff": {
+  "format": "parquet",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "columnar",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {},
+   "columns": [
+    "event_date",
+    "event_timestamp",
+    "event_name",
+    "user_pseudo_id",
+    "geo.country",
+    "geo.city",
+    "purchase_revenue"
+   ],
+   "original_columns": [
+    "event_date",
+    "event_timestamp",
+    "event_name",
+    "user_pseudo_id",
+    "geo.country",
+    "geo.city",
+    "purchase_revenue"
+   ],
+   "row_count": 60,
+   "warnings": [],
+   "schema_hash": "sha256:13e4e5977f5e8519cf97cde456037c68c9e327c4b72db84b14c1a37cb5366150",
+   "head": [
+    [
+     "20251211",
+     "1766445270873586",
+     "page_view",
+     "68644518.503646982",
+     "India",
+     "Mumbai",
+     null
+    ],
+    [
+     "20251227",
+     "1766850030944643",
+     "add_to_cart",
+     "439095298.261798910",
+     "India",
+     "Pune",
+     null
+    ],
+    [
+     "20251220",
+     "1763353546032014",
+     "page_view",
+     "865033200.981527578",
+     "India",
+     "Delhi",
+     "299"
+    ],
+    [
+     "20251106",
+     "1768772013702165",
+     "page_view",
+     "696414323.988081425",
+     "India",
+     "Mumbai",
+     null
+    ],
+    [
+     "20251011",
+     "1769094951723851",
+     "add_to_cart",
+     "303330588.498211448",
+     "India",
+     "Delhi",
+     null
+    ]
+   ],
+   "rows_sha256": "a0213fe8c92d3f13ef61680cc3c6cee0bce0e6871be99f451c173d9c9fb0a9e8"
+  },
+  {
+   "name": "items",
+   "locator": {
+    "path": "$.items[*]",
+    "parent": "data"
+   },
+   "columns": [
+    "_parent_row",
+    "item_id",
+    "price",
+    "quantity"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "item_id",
+    "price",
+    "quantity"
+   ],
+   "row_count": 63,
+   "warnings": [],
+   "schema_hash": "sha256:86b492bdd8c44deada179ca5ff0d97d0429423ae03ba1332c02a26015e19afd9",
+   "head": [
+    [
+     "2",
+     "KN-UBT-150",
+     "299",
+     "1"
+    ],
+    [
+     "2",
+     "KN-KUM-30",
+     "1299",
+     "1"
+    ],
+    [
+     "5",
+     "KN-ALO-100",
+     "349",
+     "1"
+    ],
+    [
+     "6",
+     "KN-KUM-30",
+     "1299",
+     "1"
+    ],
+    [
+     "7",
+     "KN-ALO-100",
+     "349",
+     "2"
+    ]
+   ],
+   "rows_sha256": "0cff306688755f4e38227e982e26325b4e162a29daf5cef3803ec8e16b8610b3"
+  }
+ ]
+}

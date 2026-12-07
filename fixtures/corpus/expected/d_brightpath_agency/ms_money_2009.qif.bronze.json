@@ -1,0 +1,124 @@
+{
+ "sniff": {
+  "format": "qif",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "bank",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "transactions",
+   "locator": {
+    "path": "!Type"
+   },
+   "columns": [
+    "_type",
+    "date",
+    "amount",
+    "payee",
+    "category"
+   ],
+   "original_columns": [
+    "_type",
+    "date",
+    "amount",
+    "payee",
+    "category"
+   ],
+   "row_count": 18,
+   "warnings": [],
+   "schema_hash": "sha256:9345fe5010454ffbc4cf64adda799d0d9c389d9f23139ab1ada1c913fc9947b9",
+   "head": [
+    [
+     "Bank",
+     "19/03/2009",
+     "2,331.88",
+     "Graham, Rees and Gregory",
+     "Office:Supplies"
+    ],
+    [
+     "Bank",
+     "16/08/2009",
+     "-536.09",
+     "Baker Ltd",
+     null
+    ],
+    [
+     "Bank",
+     "19/09/2009",
+     "1,973.02",
+     "Benson-Ryan",
+     "Travel"
+    ],
+    [
+     "Bank",
+     "19/06/2009",
+     "1,233.96",
+     "Field, Harvey and Davis",
+     "Travel"
+    ],
+    [
+     "Bank",
+     "18/03/2009",
+     "2,161.77",
+     "Staples",
+     "Travel"
+    ]
+   ],
+   "rows_sha256": "05bd08360bdd231c3d83729292f9feaed7aceffbd6b3c13890df1cff863d3b26"
+  },
+  {
+   "name": "transaction splits",
+   "locator": {
+    "path": "!Type/S",
+    "parent": "transactions"
+   },
+   "columns": [
+    "_parent_row",
+    "category",
+    "amount"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "category",
+    "amount"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:f28ebd1d3c87bce54e01bcef410d07efefd78ff1276d75314b01903959eb400a",
+   "head": [
+    [
+     "2",
+     "Office:Rent",
+     "-428.87"
+    ],
+    [
+     "2",
+     "Office:Utilities",
+     "-107.22"
+    ],
+    [
+     "8",
+     "Office:Rent",
+     "-523.73"
+    ],
+    [
+     "8",
+     "Office:Utilities",
+     "-130.93"
+    ],
+    [
+     "10",
+     "Office:Rent",
+     "-642.15"
+    ]
+   ],
+   "rows_sha256": "8039a0efbf80d9733223150546214a5ec4bb5a6bcf4ed888b448b3f9ae5a0ee8"
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>WISE-STMT-202511</MsgId><CreDtTm>2025-12-01T08:00:00Z</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>202511-EUR</Id><CreDtTm>2025-12-01T08:00:00Z</CreDtTm>
+      <Acct><Id><IBAN>BE68539007547034</IBAN></Id><Ccy>EUR</Ccy><Ownr><Nm>Brightpath Agency Ltd</Nm></Ownr></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">4210.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2025-11-01</Dt></Dt></Bal>
+      <Ntry><NtryRef>1</NtryRef><Amt Ccy="EUR">7851.76</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-21</Dt></BookgDt><ValDt><Dt>2025-11-21</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-869081223</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Hetzner Online</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>2</NtryRef><Amt Ccy="EUR">3567.03</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-13</Dt></BookgDt><ValDt><Dt>2025-11-13</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-424169196</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Webb and Sons</Nm></Dbtr></RltdPties>
+        <RmtInf><Ustrd>Invoice BP-0034</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>3</NtryRef><Amt Ccy="EUR">5465.45</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-17</Dt></BookgDt><ValDt><Dt>2025-11-17</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-126275496</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Hetzner Online</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>4</NtryRef><Amt Ccy="EUR">533.49</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-27</Dt></BookgDt><ValDt><Dt>2025-11-27</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-747371506</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Hetzner Online</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>5</NtryRef><Amt Ccy="EUR">4498.01</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-02</Dt></BookgDt><ValDt><Dt>2025-11-02</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-572967520</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Notion Labs</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>6</NtryRef><Amt Ccy="EUR">6804.48</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-20</Dt></BookgDt><ValDt><Dt>2025-11-20</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-149933833</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Benson-Ryan</Nm></Dbtr></RltdPties>
+        <RmtInf><Ustrd>Invoice BP-0008</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>7</NtryRef><Amt Ccy="EUR">10251.95</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-14</Dt></BookgDt><ValDt><Dt>2025-11-14</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-987988767</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Figma Ireland Ltd</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>8</NtryRef><Amt Ccy="EUR">6045.30</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-18</Dt></BookgDt><ValDt><Dt>2025-11-18</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-685028439</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Notion Labs</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>9</NtryRef><Amt Ccy="EUR">7454.57</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-13</Dt></BookgDt><ValDt><Dt>2025-11-13</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-363802209</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Notion Labs</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>10</NtryRef><Amt Ccy="EUR">10723.70</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-25</Dt></BookgDt><ValDt><Dt>2025-11-25</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-117788006</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Field, Harvey and Davis</Nm></Dbtr></RltdPties>
+        <RmtInf><Ustrd>Invoice BP-0050</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>11</NtryRef><Amt Ccy="EUR">6796.42</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-02</Dt></BookgDt><ValDt><Dt>2025-11-02</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-990534751</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Figma Ireland Ltd</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+      <Ntry><NtryRef>12</NtryRef><Amt Ccy="EUR">1198.19</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2025-11-06</Dt></BookgDt><ValDt><Dt>2025-11-06</Dt></ValDt>
+        <AcctSvcrRef>TRANSFER-570394989</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>Figma Ireland Ltd</Nm></Cdtr></RltdPties>
+        <RmtInf><Ustrd>Subscription</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

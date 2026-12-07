@@ -1,0 +1,94 @@
+BEGIN:VCARD
+VERSION:2.1
+N:Tata;Nikita;;;
+FN:Nikita Tata
+TEL;CELL:06276829157
+NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Batch:=207=20pm=0D=0APrefers=20Zumba
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Dhar;Devansh;;;
+FN:Devansh Dhar
+ORG:Northwind Fitness
+TEL;TYPE=CELL:+91 66606 85331
+TEL;TYPE=WORK:+91 80 41622923
+EMAIL;TYPE=INTERNET:charanseshadri@example.net
+NOTE:Certified ISSA trainer since 2018; teaches at Indiranagar, covers Kora
+ mangala on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Srivastava;Ranbir;;;
+FN:Ranbir Srivastava
+ORG:Northwind Fitness
+TEL;TYPE=CELL:917771629133
+TEL;TYPE=WORK:+91 80 47173429
+EMAIL;TYPE=INTERNET:krishakadakia@example.com
+NOTE:Certified ACE trainer since 2022; teaches at Indiranagar, covers Indir
+ anagar on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Deep;Gaurangi;;;
+FN:Gaurangi Deep
+TEL;CELL:+91-8263541447
+NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Batch:=206=20am=0D=0APrefers=20Zumba
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Sathe;Omkaar;;;
+FN:Omkaar Sathe
+ORG:Northwind Fitness
+TEL;TYPE=CELL:+91 71809 98415
+TEL;TYPE=WORK:+91 80 45186503
+EMAIL;TYPE=INTERNET:meerasarma@example.org
+NOTE:Certified ISSA trainer since 2018; teaches at Indiranagar, covers HSR 
+ Layout on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Pingle;Kavya;;;
+FN:Kavya Pingle
+ORG:Northwind Fitness
+TEL;TYPE=CELL:8900580146
+TEL;TYPE=WORK:+91 80 42289579
+EMAIL;TYPE=INTERNET:ekantikaramakrishnan@example.com
+NOTE:Certified ACE trainer since 2019; teaches at HSR Layout, covers HSR La
+ yout on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Badami;Ayushman;;;
+FN:Ayushman Badami
+TEL;CELL:07823203227
+NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Batch:=206=20am=0D=0APrefers=20Zumba
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Amble;Neha;;;
+FN:Neha Amble
+ORG:Northwind Fitness
+TEL;TYPE=CELL:(+91) 601 930 9731
+TEL;TYPE=WORK:+91 80 49716767
+EMAIL;TYPE=INTERNET:manbir04@example.org
+NOTE:Certified NASM trainer since 2020; teaches at HSR Layout, covers Koram
+ angala on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:Wali;Hamsini;;;
+FN:Hamsini Wali
+ORG:Northwind Fitness
+TEL;TYPE=CELL:08554522672
+TEL;TYPE=WORK:+91 80 45104378
+EMAIL;TYPE=INTERNET:omajawable@example.org
+NOTE:Certified ISSA trainer since 2021; teaches at HSR Layout, covers Indir
+ anagar on Sundays\, call before 9 pm
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N:Sarraf;Charvi;;;
+FN:Charvi Sarraf
+TEL;CELL:+91 87244 95859
+NOTE;ENCODING=QUOTED-PRINTABLE;CHARSET=UTF-8:Batch:=206=20am=0D=0APrefers=20Yoga
+END:VCARD

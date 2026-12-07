@@ -1,0 +1,188 @@
+{
+ "sniff": {
+  "format": "mbox",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "archive",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "archive",
+ "root": {
+  "outcome": "tables",
+  "tables": [
+   {
+    "name": "messages",
+    "locator": {
+     "content": "messages"
+    },
+    "columns": [
+     "message_id",
+     "date",
+     "from",
+     "sender",
+     "reply_to",
+     "to",
+     "cc",
+     "bcc",
+     "subject",
+     "in_reply_to",
+     "references",
+     "attachments",
+     "attachment_names"
+    ],
+    "original_columns": [
+     "message_id",
+     "date",
+     "from",
+     "sender",
+     "reply_to",
+     "to",
+     "cc",
+     "bcc",
+     "subject",
+     "in_reply_to",
+     "references",
+     "attachments",
+     "attachment_names"
+    ],
+    "row_count": 3,
+    "warnings": [],
+    "schema_hash": "sha256:c8fc7691f8f49472fd53d5490e70b0f03961df3200ef8eeb348c23d191a5f1fe",
+    "head": [
+     [
+      "<receipts-2025-10@dext.example>",
+      "Sat, 01 Nov 2025 06:00:00 +0000",
+      "Dext <no-reply@dext.example>",
+      null,
+      null,
+      "finance@brightpath.example",
+      null,
+      null,
+      "Your October receipts",
+      null,
+      null,
+      "1",
+      "receipts_2025-10.csv"
+     ],
+     [
+      "<bp-0031-reply@northgate.example>",
+      "Mon, 03 Nov 2025 09:12:00 +0000",
+      "Accounts <ap@hall.example>",
+      null,
+      null,
+      "finance@brightpath.example",
+      null,
+      null,
+      "Re: Invoice BP-0031",
+      null,
+      null,
+      "0",
+      null
+     ],
+     [
+      "<deal-closed-77@hubspot.example>",
+      "Tue, 04 Nov 2025 15:40:00 +0000",
+      "HubSpot <noreply@hubspot.example>",
+      null,
+      null,
+      "finance@brightpath.example",
+      null,
+      null,
+      "Deal closed: Website rebuild",
+      null,
+      null,
+      "0",
+      null
+     ]
+    ],
+    "rows_sha256": "811f43c22571da84075d6f51073bac921a85832dd533aea9cf2794a66cbc34b9"
+   }
+  ]
+ },
+ "archive": {
+  "entries": 1,
+  "expanded_bytes": 302,
+  "depth": 1,
+  "links": 0,
+  "damaged": 0
+ },
+ "members": [
+  {
+   "path": "message 1/receipts_2025-10.csv",
+   "depth": 1,
+   "size": 302,
+   "format": "text",
+   "outcome": "parsed",
+   "parser": "delimited",
+   "tables": [
+    {
+     "name": "data",
+     "locator": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "quote": "\"",
+      "header_line": 1
+     },
+     "columns": [
+      "Date",
+      "Supplier",
+      "Net",
+      "VAT",
+      "Gross"
+     ],
+     "original_columns": [
+      "Date",
+      "Supplier",
+      "Net",
+      "VAT",
+      "Gross"
+     ],
+     "row_count": 8,
+     "warnings": [],
+     "schema_hash": "sha256:b180275c3ef5afbfa8470ed2e08d4a8cced4880e4a8c5a78e3e1bfd21c6153f6",
+     "head": [
+      [
+       "20/10/2025",
+       "TfL",
+       "19.98",
+       "3.99",
+       "23.97"
+      ],
+      [
+       "04/10/2025",
+       "Adobe",
+       "8.80",
+       "1.76",
+       "10.56"
+      ],
+      [
+       "16/10/2025",
+       "Pret",
+       "29.43",
+       "5.88",
+       "35.31"
+      ],
+      [
+       "17/10/2025",
+       "Adobe",
+       "71.76",
+       "14.35",
+       "86.11"
+      ],
+      [
+       "07/10/2025",
+       "Pret",
+       "52.53",
+       "10.51",
+       "63.04"
+      ]
+     ],
+     "rows_sha256": "45737ff45bf85af7a2ddec1e3831bf7586a824871d4bd4a48c5ab9c029435da8"
+    }
+   ]
+  }
+ ]
+}

@@ -13,6 +13,7 @@ import importlib.util
 import io
 import json
 import os
+import sqlite3
 import sys
 import zipfile
 from pathlib import Path
@@ -85,8 +86,19 @@ def check_expectation(expect: dict[str, Any], seen: dict[str, Any]) -> None:
         assert (seen["route"]["parser"], seen["route"]["queue"]) == (expect["parser"], expect["queue"])
 
 
+def tools_missing(parser: str | None) -> str | None:
+    """Why a parser's external programs cannot run here (CI and the build server install them), or None."""
+    if parser == "access":
+        from parse_worker.formats.access import tools_available
+
+        return None if tools_available() else "mdbtools is not installed here"
+    return None
+
+
 @pytest.mark.parametrize("entry", FILES, ids=[e["path"] for e in FILES])
 def test_the_pipeline_matches_the_snapshot_and_the_manifest(entry: dict[str, Any]) -> None:
+    if missing := tools_missing(entry["expect"].get("parser")):
+        pytest.skip(missing)
     seen = harness.observe(CORPUS / entry["path"])
     golden = golden_path(entry)
     if UPDATE:
@@ -116,14 +128,34 @@ def is_zip(data: bytes) -> bool:
     return data[:4] == b"PK\x03\x04" and zipfile.is_zipfile(io.BytesIO(data))
 
 
+SQLITE = b"SQLite format 3\x00"
+
+
+def sqlite_contents(path: Path) -> list[str]:
+    """A SQLite database by its SQL dump: the file's header records the library version that wrote it."""
+    con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        return list(con.iterdump())
+    finally:
+        con.close()
+
+
 def test_the_generator_rebuilds_the_corpus(tmp_path: Path) -> None:
     entries = build.build(tmp_path)
     assert build.manifest_json(entries) == (CORPUS / "manifest.json").read_text(encoding="utf-8")
     for e in entries:
-        if not e.reproducible:  # drawn with the machine's fonts
+        if not e.reproducible:  # drawn with the machine's fonts, or written by another tool (built_by)
             continue
         made, kept = (tmp_path / e.path).read_bytes(), (CORPUS / e.path).read_bytes()
         if made != kept and is_zip(kept):
             assert zip_contents(made) == zip_contents(kept), e.path
+        elif made != kept and kept.startswith(SQLITE):
+            assert sqlite_contents(tmp_path / e.path) == sqlite_contents(CORPUS / e.path), e.path
         else:
             assert made == kept, e.path
+
+
+def test_files_other_tools_write_name_their_script() -> None:
+    for e in FILES:
+        if e["built_by"] is not None:
+            assert not e["reproducible"] and (ROOT / e["built_by"]).is_file(), e["path"]

@@ -1,0 +1,13 @@
+{
+ "sniff": {
+  "format": "docx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "documents",
+  "queue": "parse-docs",
+  "reason": null
+ },
+ "outcome": "handed"
+}

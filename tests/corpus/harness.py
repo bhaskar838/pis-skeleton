@@ -4,8 +4,9 @@
   (``parse_to_bronze``) and every table is summarised: name, locator, columns, header cells as found, row count,
   warnings, the first rows and a hash of all of them. A ``ParseError`` is a quarantine with its reason; any other
   exception is ``PARSE_FAILED``, as in ``parse_sandbox.job``.
-* A document goes to the ``parse-docs`` queue and is read the way its sandbox would (``parse_docs.testing``); an
-  image is only routed (its text depends on Tesseract and the fonts of the machine that drew it).
+* A PDF goes to the ``parse-docs`` queue and is read the way its sandbox would (``parse_docs.testing``, the PDF
+  reader that runs without Docling). Other documents and images are only routed: Docling lives in the parse-docs
+  image, and a picture's text depends on Tesseract and the fonts of the machine that drew it.
 * An archive or e-mail file is expanded level by level under the panel's default budget, its members sniffed and
   routed, companions paired (a FoxPro table and its memo) and each routed member parsed: the same steps as
   ``ArchiveActivities`` without the malware scanner, the database and S3 (``services/parse_worker/tests`` covers
@@ -293,7 +294,7 @@ def observe(path: Path) -> dict[str, Any]:
         return {**seen, **observe_archive(path, sniffed)}
     if route.queue is not None:
         handed: dict[str, Any] = {**seen, "outcome": "handed"}
-        if route.parser == "documents":
+        if route.parser == "documents" and sniffed.format == "pdf":
             from parse_docs.testing import snapshot_file
 
             handed["parse_docs"] = snapshot_file(path)

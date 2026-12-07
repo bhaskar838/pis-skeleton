@@ -1,0 +1,50 @@
+{
+ "sniff": {
+  "format": "parquet",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "columnar",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {},
+   "columns": [
+    "id",
+    "amount",
+    "note"
+   ],
+   "original_columns": [
+    "id",
+    "amount",
+    "note"
+   ],
+   "row_count": 3,
+   "warnings": [],
+   "schema_hash": "sha256:8a48c309b6881795b77ca953c56d22c36e1b11e0056f72c44b3bc0c5b6524dbb",
+   "head": [
+    [
+     "1",
+     "10.5",
+     "ok"
+    ],
+    [
+     "2",
+     null,
+     ""
+    ],
+    [
+     "3",
+     "7.25",
+     null
+    ]
+   ],
+   "rows_sha256": "457964f5763c16ceddba5866b16a40e3b666bbfde15bd726e344caabf69fd1e9"
+  }
+ ]
+}

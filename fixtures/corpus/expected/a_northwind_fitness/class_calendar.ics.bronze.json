@@ -1,0 +1,217 @@
+{
+ "sniff": {
+  "format": "icalendar",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "contacts",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "calendars",
+   "locator": {
+    "path": "VCALENDAR"
+   },
+   "columns": [
+    "prodid",
+    "version",
+    "calscale",
+    "method",
+    "x-wr-calname",
+    "x-wr-timezone"
+   ],
+   "original_columns": [
+    "prodid",
+    "version",
+    "calscale",
+    "method",
+    "x-wr-calname",
+    "x-wr-timezone"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:928352d128418e37f72e27b4e760908b2b2bb359affa5afd0d201a3e7e1601a8",
+   "head": [
+    [
+     "-//Google Inc//Google Calendar 70.9054//EN",
+     "2.0",
+     "GREGORIAN",
+     "PUBLISH",
+     "Northwind classes",
+     "Asia/Kolkata"
+    ]
+   ],
+   "rows_sha256": "dc6a96931886390bf484bc4808d2bb56a3af0f6753bb7308219f84434cd7525a"
+  },
+  {
+   "name": "time zones",
+   "locator": {
+    "path": "VCALENDAR/VTIMEZONE",
+    "parent": "calendars"
+   },
+   "columns": [
+    "_parent_row",
+    "tzid",
+    "x-lic-location"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "tzid",
+    "x-lic-location"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:139a4130c684b523b8062a69f5ec5d76f4c3323903afe6edb3c0eedafde86799",
+   "head": [
+    [
+     "1",
+     "Asia/Kolkata",
+     "Asia/Kolkata"
+    ]
+   ],
+   "rows_sha256": "c3afd21fb0506bb61ea67125f66b82f3d267c82eb4fed3ca753886420701de7e"
+  },
+  {
+   "name": "standard time",
+   "locator": {
+    "path": "VCALENDAR/VTIMEZONE/STANDARD",
+    "parent": "time zones"
+   },
+   "columns": [
+    "_parent_row",
+    "tzoffsetfrom",
+    "tzoffsetto",
+    "tzname",
+    "dtstart"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "tzoffsetfrom",
+    "tzoffsetto",
+    "tzname",
+    "dtstart"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:6dabc0bc59bc10aa93f551c8695b39c976fec40b5dae87c09acb227d32a9e53c",
+   "head": [
+    [
+     "1",
+     "+0530",
+     "+0530",
+     "IST",
+     "19700101T000000"
+    ]
+   ],
+   "rows_sha256": "26f035ea612bb2f4ac092135b7517db8ac700d5242357fb2fe0f09c373ad898d"
+  },
+  {
+   "name": "events",
+   "locator": {
+    "path": "VCALENDAR/VEVENT",
+    "parent": "calendars"
+   },
+   "columns": [
+    "_parent_row",
+    "dtstart",
+    "dtend",
+    "rrule",
+    "dtstamp",
+    "uid",
+    "created",
+    "description",
+    "location",
+    "summary",
+    "transp"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "dtstart",
+    "dtend",
+    "rrule",
+    "dtstamp",
+    "uid",
+    "created",
+    "description",
+    "location",
+    "summary",
+    "transp"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:bb6bfdc85bbcd621156a3d84b336bdd0cdf6aa5300521b3f7487c156f74e1a76",
+   "head": [
+    [
+     "1",
+     "[TZID=Asia/Kolkata] 20251201T060000",
+     "[TZID=Asia/Kolkata] 20251201T070000",
+     "FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20260331T183000Z",
+     "20260101T000000Z",
+     "008751085304803@google.com",
+     "20251120T101500Z",
+     "Yoga with Mahika. Bring a towel and water, mats are provided.\nLate entry is not allowed after ten minutes.",
+     "Northwind Fitness Koramangala, Bengaluru",
+     "Yoga",
+     "OPAQUE"
+    ],
+    [
+     "1",
+     "[TZID=Asia/Kolkata] 20251201T070000",
+     "[TZID=Asia/Kolkata] 20251201T080000",
+     "FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20260331T183000Z",
+     "20260101T000000Z",
+     "012825075187167@google.com",
+     "20251120T101500Z",
+     "HIIT with Rajeshri. Bring a towel and water, mats are provided.\nLate entry is not allowed after ten minutes.",
+     "Northwind Fitness Indiranagar, Bengaluru",
+     "HIIT",
+     "OPAQUE"
+    ],
+    [
+     "1",
+     "[TZID=Asia/Kolkata] 20251201T180000",
+     "[TZID=Asia/Kolkata] 20251201T190000",
+     "FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20260331T183000Z",
+     "20260101T000000Z",
+     "028168358500256@google.com",
+     "20251120T101500Z",
+     "Zumba with Om. Bring a towel and water, mats are provided.\nLate entry is not allowed after ten minutes.",
+     "Northwind Fitness HSR Layout, Bengaluru",
+     "Zumba",
+     "OPAQUE"
+    ],
+    [
+     "1",
+     "[TZID=Asia/Kolkata] 20251201T190000",
+     "[TZID=Asia/Kolkata] 20251201T200000",
+     "FREQ=WEEKLY;BYDAY=SA;UNTIL=20260331T183000Z",
+     "20260101T000000Z",
+     "035491073283789@google.com",
+     "20251120T101500Z",
+     "Spin with Manan. Bring a towel and water, mats are provided.\nLate entry is not allowed after ten minutes.",
+     "Northwind Fitness Koramangala, Bengaluru",
+     "Spin",
+     "OPAQUE"
+    ],
+    [
+     "1",
+     "[TZID=Asia/Kolkata] 20251201T080000",
+     "[TZID=Asia/Kolkata] 20251201T090000",
+     "FREQ=WEEKLY;BYDAY=SU;UNTIL=20260331T183000Z",
+     "20260101T000000Z",
+     "049787933919047@google.com",
+     "20251120T101500Z",
+     "Pilates with Radhika. Bring a towel and water, mats are provided.\nLate entry is not allowed after ten minutes.",
+     "Northwind Fitness Indiranagar, Bengaluru",
+     "Pilates",
+     "OPAQUE"
+    ]
+   ],
+   "rows_sha256": "29f8bdb0133ccc41df1bd7b42d056c2dfba74966461bb2f1506663f73c13cfe3"
+  }
+ ]
+}
