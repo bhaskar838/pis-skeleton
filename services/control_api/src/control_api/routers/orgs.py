@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from control_api import audit, idempotency
 from control_api.audit import Actor
@@ -46,6 +47,10 @@ def org_out(o: Org) -> OrgOut:
 def slugify(name: str) -> str:
     base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "org"
     return f"{base}-{secrets.token_hex(2)}"
+
+
+# Slugs are unique across organisations, and businesses share names: a taken suffix is drawn again.
+SLUG_ATTEMPTS = 8
 
 
 @router.post(
@@ -101,19 +106,26 @@ async def create_org(
     tenant_id = new_tenant_id()
     actor = Actor("user", str(user.id), client_ip(request), request.headers.get("user-agent"))
     async with state.db.org_tx(org_id, user.id) as session:
-        org = Org(
-            id=org_id,
-            tenant_id=tenant_id,
-            name=body.name,
-            slug=slugify(body.name),
-            country=body.country,
-            region=region,
-            status="provisioning",
-            created_by=user.id,
-            business_profile={},
-        )
-        session.add(org)
-        await session.flush()
+        for attempt in range(1, SLUG_ATTEMPTS + 1):
+            org = Org(
+                id=org_id,
+                tenant_id=tenant_id,
+                name=body.name,
+                slug=slugify(body.name),
+                country=body.country,
+                region=region,
+                status="provisioning",
+                created_by=user.id,
+                business_profile={},
+            )
+            try:
+                async with session.begin_nested():  # other organisations' slugs are not visible here (RLS)
+                    session.add(org)
+                    await session.flush()
+                break
+            except IntegrityError as exc:
+                if "org_slug_key" not in str(exc.orig) or attempt == SLUG_ATTEMPTS:
+                    raise
         session.add(Membership(org_id=org_id, user_id=user.id, role="owner", status="active"))
         session.add(
             TenantDb(

@@ -119,6 +119,21 @@ async def test_signup_provisions_tenant_in_under_30s(control: Any, cluster: Any)
     assert [n["type"] for n in notes.json()["items"]] == ["tenant.provisioned"]
 
 
+async def test_a_taken_slug_suffix_is_drawn_again(control: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Businesses share names and slugs are unique: a second "Same Name Stores" whose random suffix is taken gets
+    another one instead of a server error."""
+    from control_api.routers import orgs
+
+    suffix = uuid.uuid4().hex[:4]
+    drawn = iter([f"same-name-stores-{suffix}", f"same-name-stores-{suffix}", f"same-name-stores-{suffix}x"])
+    monkeypatch.setattr(orgs, "slugify", lambda name: next(drawn))
+    _, first = await control.signup("Same Name Stores", consent=False)
+    _, second = await control.signup("Same Name Stores", consent=False)
+    assert first["slug"] == f"same-name-stores-{suffix}"
+    assert second["slug"] == f"same-name-stores-{suffix}x" and second["id"] != first["id"]
+    assert second["status"] in ("provisioning", "active")
+
+
 async def test_tenant_role_grants(control: Any, cluster: Any) -> None:
     _, org = await control.signup("Grant Check Ltd", "GB")
     tenant_id = org["tenant_id"]
