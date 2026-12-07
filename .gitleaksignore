@@ -1,0 +1,7 @@
+# gitleaks findings checked by hand and found not to be secrets (CI scans the whole history, so each is pinned to
+# the commit that added it). Add a line only after reading the match; never for a real credential (rotate it instead).
+#
+# A stub "private key" (the base64 of the text "openssh-key") that the SFTP card's test pastes to check it is refused.
+01e15832dc0588f7fe7c4f9b548b6d37045a8ff8:apps/web/components/sftp-access.test.tsx:private-key:54
+# The base32 alphabet that e-mail-in address tokens are drawn from.
+062685c51905c08d209b818dd29c75f0c858bb83:services/control_api/src/control_api/inbound.py:generic-api-key:67
