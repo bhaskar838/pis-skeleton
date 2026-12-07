@@ -1,0 +1,144 @@
+# Phase 2 Plan — Floor 2a: Profiling, CBM, LLM Mapping, Transform
+
+Spec references: §0, §2 (LLMs propose, deterministic code executes), §6.1–6.5, §6.11, §8.6, §9 (D-03, D-04, D-07,
+D-09, M-07, M-08, M-11), §10.2, §11.1 (`llm_call`), §11.2 (`mapping`, `stg_*`, `core`, `core_quarantine`, `drp`,
+`engine_api_v1`), §13 Phase 2, §14.3, §14.5, §17.2, §17.3, §17.8.
+Founder rules in force: ADR-0011 (operator-owned values are panel settings), MFA always on, ADR-0012 regions, F2 (Amazon
+Bedrock, one open-weight model in every region, model and effort in the panel, no self-hosted model), ADR-0038 (the tenant's
+`llm_processing` choice is read before every call).
+
+**Objective:** raw datasets become rows in the canonical `core` schema through templates or LLM-proposed,
+human-reviewed, compiled mappings; a basic Data Readiness Profile (DRP) is produced.
+
+**Out of scope:** entity resolution, data quality beyond the dry-run's checks, graph, events and schema drift (P7,
+§6.6–6.10); API connectors (P4: this phase only defines the template format they will use); FX rate feeds (question 3).
+
+**Status: approved by the founder (BHASKAR2411) on 2026-12-08: "phase 2 go".** The model (GLM 5) and the $70
+benchmark cap were decided the same day (questions 1 and 2). Questions 3 to 5 run on the proposals below as interim
+answers, recorded as P2-Q1 to P2-Q3 in `docs/OPEN_QUESTIONS.md`, until the founder answers.
+
+## 1. Architecture decisions (approve or change)
+
+| # | Decision | Why | Alternative |
+|---|---|---|---|
+| D1 | **The CBM is code.** `dcs_cbm` gets Pydantic models for every §6.3 v1 entity (11 domains, about 70 tables): each field with its type, description, synonyms (English, Hinglish, regional: `party_name`, `bill_no`, `narration`, `vch_type`), PII class and a "tools commonly need it" flag (for the DRP). One generator (`make codegen`) writes the tenant migration for `core` and `core_quarantine`, the field dictionary (`contracts/cbm_field_dictionary.v1.json`), the `engine_api_v1` views (explicit column lists, no PII columns) and TS types (`packages/ts/cbm`). CI fails when a generated file differs from the models. | §6.3: one definition, four outputs that cannot drift apart. | Hand-written SQL and types |
+| D2 | **Transform DSL in `dcs_dsl`**: a Lark (MIT) grammar for exactly §6.4's functions plus `filter`, `unpivot`, `ref(entity)`, `regex_match`; an AST; a type checker against CBM field types; a compiler to DuckDB SQL (Bronze → silver) and Postgres SQL (silver → core). Values are always bound parameters and identifiers come from the dataset's own column list, quoted; nothing is evaluated. Amount and date parsing (Indian grouping `1,00,000.50`, `1.000,50`, `(500)`, `Cr`/`Dr`, `%d-%b-%y`, Excel serials) are SQL macros with the same results in both engines, checked against one shared table of cases. | §6.4: the DSL is the only thing an LLM may write; compiling to SQL keeps execution deterministic and fast. | A Python interpreter of the AST (slower, and closer to "executing" model output) |
+| D3 | **Model Gateway is a library, `dcs_model_gateway`, used only by the mapping worker.** Adapters: Bedrock (default, F2: one open-weight model, through the Converse API of boto3's `bedrock-runtime`), OpenAI-compatible (covers Groq and vLLM, and a later self-hosted copy of the same open model) and `fake` (dev and CI: deterministic, recorded responses). The answer is checked against the JSON schema, with one repair retry; a refusal or a second invalid answer becomes a review item. Prompt registry: versioned files in the package (`prompts/<task>@vN.yaml`); each call records its prompt version. Every call is metered into the Control DB's `llm_call` (§11.1), cost from a price table in the panel. Response cache keyed by (prompt version, model, masked-input hash), per tenant only. Before every call the tenant's `llm_processing` mode is read (ADR-0038): `off`, and `self_hosted_only` (no self-hosted model, F2), mean templates and rules only. | One place for providers, masking, metering and the kill switch. A separate service would add a network hop and a second deployment for one caller. | A `model-gateway` service |
+| D4 | **An import-linter rule keeps the LLM out of execution**: `dcs_dsl`, `dcs_transform` (compiler execution, loaders, replay) and data-api may not import `dcs_model_gateway`, `anthropic`, `openai` or Bedrock's runtime client. Checked in CI. | Acceptance criterion 2, enforced by the build. | Code review only |
+| D5 | **Embeddings run locally**: fastembed (Apache-2.0, ONNX on CPU) with `BAAI/bge-small-en-v1.5` (MIT, 384 dimensions) in the mapping worker image. It embeds metadata only: the field dictionary, column signatures (name, type, semantic type, stats) and Mapping Memory entries, stored in pgvector (already in the Postgres image). | No data or cost per call leaves the platform; same vectors in CI as in production; works when `llm_processing` is `off`. | Bedrock Titan Embeddings (network, cost, per-region availability) |
+| D6 | **Masking before any prompt** (§6.4, §8.6): at most 20 sample values per column; columns profiled as PII get format-preserving tokens (keyed HMAC per tenant: `name_7f3a`, `+91XXXXXX1234`); `SENSITIVE_PII` columns (PAN, Aadhaar-like, bank accounts) send no values at all. A scanner test runs every logged prompt through the PII detectors and the corpus's known values and fails on any raw value. | Privacy floor; testable. | Values unmasked for "low-risk" columns |
+| D7 | **Deterministic core IDs**: `id` is a UUIDv5 over (tenant, entity, source, stream, source primary key), not the SPEC's time-based UUIDv7, so a replay gives byte-identical rows (the determinism test). Entity resolution (P7) picks a survivor among these IDs. `ingested_at` and `batch_id` are left out of the determinism hash. | §13 P2 asks for byte-identical replays; v7 IDs change on every run. Recorded in an ADR. | v7 plus a separate stable key |
+| D8 | **Mapping flow**: tenant schema `mapping` (`mapping_spec`: version per dataset, status `DRAFT`, `AUTO_ACCEPTED`, `ACCEPTED`, `REJECTED` or `SUPERSEDED`, the spec validated against `contracts/mapping_spec.v1.json`, compiled SQL, confidence, decided by; `tps_version`). `MappingWorkflow` on a new queue `mapping` (mapping worker) starts after profiling: template → classification → field proposals → validation (type check, dry-run on 1,000 rows, basic assertions) → decision (τ_auto from the panel, default 0.90; dry-run must pass) → review item, or acceptance → `TransformWorkflow` on queue `transform` (transform worker, no gateway) compiles and loads. | §6.4 step by step; the two queues make the D4 boundary a process boundary too. | One worker |
+| D9 | **Loading**: DuckDB reads the dataset's Bronze Parquet with credentials scoped to the tenant (as data-api does), runs the compiled DuckDB SQL and writes `stg_<source>.<dataset>` with Postgres COPY; compiled Postgres SQL upserts `core` by `(source_id, stream, source_pk)` (`hash_id(...)` when the source has no key). Unmapped columns stay in `attributes`; rows that fail a cast go to `core_quarantine.<entity>` with a reason. Sensitive identifiers are encrypted per field with the tenant key (`dcs_vault`); employee names and IDs are pseudonymised (keyed HMAC, reversible map in `core.pii_vault`, restricted) (§8.6). Incremental by batch: only new or changed rows (source key + row hash). | §6.1, §6.3, §8.6. | Python row-by-row loading |
+| D10 | **Contracts**: Mapping Spec v1 (§17.2), DRP v1 (§17.3) and the CBM field dictionary v1 become versioned JSON Schemas in `contracts/`, each with an ADR. The TPS (§17.8) is internal: a JSON Schema in `dcs_cbm`, stored in `mapping.tps_version`. | §0.1: contracts are law; the DRP is what Floor 3 reads. | — |
+| D11 | **Workbench UI**: React Flow (`@xyflow/react`, MIT) for column-to-field links; CodeMirror 6 (MIT) for the DSL with completions from `POST /v1/dsl/validate`; the live dry-run runs in data-api on a cached 1,000-row sample (target under 3 s). | §9 D-03; both libraries are standard and permissively licensed. | Monaco (heavier) |
+| D12 | **Money without FX for now**: `amount_minor` and `currency` always; `amount_base_minor` only when the currency is the organisation's base currency. Other currencies leave it empty, and the DRP says so, until a rate source is chosen (question 3). | §6.3 needs `core.fx_rate`, and nothing feeds it yet. | Pick a free rate API now |
+| D13 | **Templates**: a connector mapping template format (YAML in `dcs_cbm/templates/`: match rule on parser plus column set, then a Mapping Spec with placeholders) and three file templates (Tally day book, generic invoice register, generic customer list). A matched template needs no LLM call. | §6.4 step 1 and R7 (cost): templates first. | — |
+
+New ADRs (numbers from 0041): CBM as code and its generator; the Transform DSL and its compiler; the Model Gateway
+(adapters, masking, metering, cache, `llm_processing`); local embeddings; deterministic core IDs (changes §6.3's v7);
+mapping and transform workflows; Mapping Spec v1; DRP v1; CBM field dictionary v1; templates.
+New contracts: `contracts/mapping_spec.v1.json`, `contracts/drp.v1.json`, `contracts/cbm_field_dictionary.v1.json`.
+
+## 2. Control-panel settings this phase adds (ADR-0011)
+
+Fuel lines: auto-accept threshold τ_auto (0.90), dry-run sample rows (1,000), date-parse pass rate (98 %), sample values
+per column sent to the model (20), model and effort per task (classification, field mapping; extends
+`fuel_lines.mapping_model` and `mapping_effort`). **One model for every region** (the founder, 2026-12-08: the same
+processing level everywhere): the panel accepts a model only if it has a local route in every active region (on-demand
+in the region, or a geographic profile whose destinations all lie in the region's area; never `global.`), and the
+gateway picks that route per tenant region (see question 1). Also: provider routing and a platform-wide LLM switch, price table per model
+(for metering), monthly LLM budget per tenant (above it, proposals go to review instead), cross-tenant Mapping Memory
+on or off (metadata only, §6.4; the tenant opt-out is G-05, later), response cache lifetime. Electricals: provider keys
+as sealed secrets, Bedrock region per AWS region (deployment-owned). The embedding model is deployment-owned (it is
+baked into the image).
+
+## 3. Tasks (each ≤ 1 day)
+
+As in Phase 1, milestone A is a thin vertical slice (members.xlsx → person and membership rows in core, visible in
+D-07, with the fake model); B to D widen it. One commit per task, after the full gate; a report at each milestone end.
+
+| ID | Task | Main files | Status |
+|---|---|---|---|
+| **A — vertical slice** |||||
+| P2-T2a | `dcs_cbm` entity framework and generator; first entities: party, person, identifier, address, location, membership; core + core_quarantine migration (tenant schema 0004), field dictionary, TS types, `engine_api_v1` views; codegen check in CI | `packages/py/dcs_cbm/`, `packages/ts/cbm/`, `contracts/` | ⬜ |
+| P2-T5a | `dcs_dsl`: grammar, AST, type checker, DuckDB and Postgres compilers for the core functions (col, lit, cast, trim, title, lower, upper, coalesce, concat, parse_date, parse_amount, to_minor, phone_e164, email_norm, hash_id) | `packages/py/dcs_dsl/` | ⬜ |
+| P2-T9a | Tenant schema `mapping` (`mapping_spec`, `tps_version`); Mapping Spec v1 JSON Schema + validator; import-linter contract (D4) | `dcs_cbm/migrations/`, `contracts/`, `dcs_contracts` | ⬜ |
+| P2-T9b | Transform worker (queue `transform`): compile an accepted spec, Bronze → `stg_*` (DuckDB, COPY) → core upsert, quarantine, `attributes`; incremental by row hash | `services/transform_worker/` | ⬜ |
+| P2-T3a | Model Gateway: fake and Bedrock adapters, structured output with one repair retry, prompt registry, `llm_call` metering (Control DB migration), `llm_processing` check, panel settings | `packages/py/dcs_model_gateway/`, `control_api/config/catalog.py` | ⬜ |
+| P2-T6a | `MappingWorkflow` (queue `mapping`): rule classification, field proposals through the gateway → Mapping Spec draft, auto-accept when τ_auto and the dry-run pass | `services/mapping_worker/` | ⬜ |
+| P2-T13a | data-api `GET /v1/core/{entity}`, `/{entity}/{id}`; page D-07 (entity browse, record detail with `source_refs`) | `services/data_api/`, `apps/web/app/(app)/studio/model/` | ⬜ |
+| **B — mapping quality** |||||
+| P2-T1a | Full profiling (§6.2): column stats (HLL distinct, top-20, histogram), type inference with format strings (dates, Excel serials, epoch, currency amounts with lakh/crore grouping, percentages) | `control_api/registry.py`, profiler | ⬜ |
+| P2-T1b | Semantic detectors (email, phone E.164, GSTIN with checksum, PAN, IFSC, PIN, URL, UUID, invoice-no and SKU-like, status/enum) and PII class; candidate keys (≤ 3 columns), inclusion dependencies across a tenant's datasets, temporal columns and history span | profiler | ⬜ |
+| P2-T3b | Masking (D6) + prompt scanner; OpenAI-compatible adapter; response cache; budget cap | `dcs_model_gateway/` | ⬜ |
+| P2-T4 | Classification: rules (dictionary + synonyms) → embeddings (fastembed + pgvector) → LLM tie-break; confidence calibrated on the corpus | `mapping_worker/classify.py` | ⬜ |
+| P2-T6b | Proposer: child mappings (`also_creates`), row filters (subtotal rows), unpivot of wide monthly columns | `mapping_worker/propose.py` | ⬜ |
+| P2-T7 | Dry-run engine: 1,000-row sample, before/after diff, assertions (dates parse ≥ 98 %, totals reconcile, keys unique) | `dcs_transform/dry_run.py` | ⬜ |
+| P2-T8 | Decisions: τ_auto policy, review items (`raw_registry.review_item`), human decisions written to Mapping Memory (pgvector, metadata only) | `mapping_worker/`, data-api `/v1/reviews` | ⬜ |
+| P2-T2b | The remaining CBM v1 entities (all 11 domains of §6.3) | `dcs_cbm/entities/` | ⬜ |
+| **C — pipeline** |||||
+| P2-T5b | DSL complete: every §6.4 function, `filter`, `unpivot`, `lookup`, `ref`; property tests (generated typed ASTs compile and give the same result in both engines; invalid ones rejected with position and message); ≥ 95 % branch coverage | `dcs_dsl/` | ⬜ |
+| P2-T10 | Template format + matcher; templates: Tally day book (→ invoice, payment), generic invoice register, generic customer list | `dcs_cbm/templates/` | ⬜ |
+| P2-T11 | TPS v1 (schema, semver + content hash, a new version per change), `ReplayWorkflow` from Bronze, restore an older version; determinism test (byte-identical core) | `dcs_transform/replay.py` | ⬜ |
+| P2-T12 | DRP v1 generator (presence, rows, parties, history span and gaps, completeness of commonly needed fields, sources, basic business signals) + `contracts/drp.v1.json`; `drp.snapshot`; `GET /v1/drp` | `dcs_transform/drp.py`, `contracts/` | ⬜ |
+| **D — pages, benchmark, gate** |||||
+| P2-T13b | D-03 Mapping Workbench: columns, React Flow links, CBM fields, confidence chips, DSL editor with completions, live dry-run, accept / edit / reject, version history; data-api `/v1/mappings`, `/v1/dsl/validate` | `apps/web/app/(app)/studio/mapping/` | ⬜ |
+| P2-T13c | D-04 review queue (bulk actions), D-09 readiness (basic) | `apps/web/app/(app)/studio/` | ⬜ |
+| P2-T13d | Admin: M-07 CBM and templates (versions, field dictionary, Mapping Memory stats), M-08 concierge queue (mapping escalations and the P1 unsupported-format cases), M-11 Model Gateway (providers, routing, prompt versions, cost and errors by tenant and task) | `apps/admin/` | ⬜ |
+| P2-T14 | Mapping accuracy benchmark: ground-truth labels (entity, field per column) for the corpus + "trap" datasets with look-alike columns; targets: classification top-1 ≥ 90 %, field F1 ≥ 0.85 before review, 0 wrong auto-accepts on traps; one real-model run (budget, question 2) and recorded responses for CI | `tests/mapping_benchmark/`, `fixtures/corpus/` | ⬜ |
+| P2-T15 | Privacy and prompt-injection suites: no raw PII in any logged prompt; cells with instructions change nothing beyond the schema; the DSL never executes code | `tests/security/` | ⬜ |
+| P2-T16 | E2E (customer xlsx → auto-mapped → one field to review → owner accepts in D-03 → rows in D-07), demo script, ADRs, PROGRESS, gate report (median LLM cost and latency per dataset) | `tests/e2e/`, `docs/` | ⬜ |
+
+## 4. Tests required (from §13 Phase 2)
+- Unit: DSL grammar and type checker (property tests: generated valid ASTs compile; invalid ones rejected with precise
+  errors); amount and date parsers (Indian grouping, `Cr`/`Dr`, parenthesised negatives)
+- Mapping accuracy benchmark on the corpus with labelled ground truth: classification top-1 ≥ 90 %; field mapping
+  F1 ≥ 0.85 before review; 0 incorrect auto-accepts on the trap datasets
+- Privacy: no raw PII value in any prompt payload (scanner over every logged prompt)
+- Prompt injection: instructions in cells change nothing beyond the schema; the DSL never executes code
+- Determinism: same TPS version + same Bronze → byte-identical core rows (hash compare)
+- Replay: change a mapping → replay → core updated; the old version can be restored
+- Isolation: every new data-api route classified and attacked with tenant B's IDs
+- E2E: upload a customer xlsx → auto-mapped → one field needs review → owner accepts in the Workbench → rows in D-07
+
+## 5. Acceptance criteria
+- [ ] Every corpus dataset reaches `ACCEPTED` (auto or after scripted review) and loads into core without errors
+- [ ] No LLM is involved in executing transforms (import-linter rule: the compile and execute path has no Model Gateway
+      dependency)
+- [ ] The Workbench supports accept, edit and reject, DSL autocomplete, and a live dry-run in under 3 s for 1,000 rows
+- [ ] DRP v1 is generated and validates against its schema
+- [ ] LLM cost per dataset is logged; median cost and latency are reported in the gate report
+- [ ] Every operator-owned value introduced is a panel setting or listed as deployment-owned (ADR-0011)
+
+**Demo:** continue "Northwind Fitness": members.xlsx → party + person + membership; Tally day book → invoice + payment
+through the template; review of the ambiguous "Amt" column; the core rows and the DRP.
+
+## 6. Risks and questions for the founder
+1. **Model (F2, decided by the founder 2026-12-08): GLM 5 (`zai.glm-5`) on Bedrock, the same in every region; it
+   runs on AWS credits and needs no form or Marketplace subscription.**
+   - Why not Claude: Haiku 5.5 has no India-only route; Sonnet 5 (the only model local in all four regions) was refused
+     on a test call ("not available for this account"; the account is billed by AWS India), and every Claude model
+     needs Anthropic's use-case form. The founder chose not to depend on that.
+   - Candidates, all on-demand inside Mumbai, London and N. Virginia (data stays in the region), billed as plain
+     Amazon Bedrock usage (no Marketplace, no use-case form), each answered a test call in all three regions:
+     **GLM 5** (`zai.glm-5`, default until the benchmark), Kimi K2.5, DeepSeek V3.2, MiniMax M2.5. Cost per 1,000 new
+     tables (Mumbai, 2 calls of ~6k in / 1k out): GLM 5 $22, Kimi K2.5 $16, DeepSeek V3.2 $13, MiniMax M2.5 $7.
+   - The benchmark (P2-T14) may switch to a cheaper candidate only if it meets the same targets; the panel holds one
+     model for all regions.
+   - **Singapore is left out for now** (planned, not active): none of the candidates is local there. Activating a
+     region will be refused while the mapping model has no local route in it (or the founder revisits the choice).
+   - Effect on D3: the Bedrock adapter uses the Converse API (boto3 `bedrock-runtime`), not the Anthropic SDK. These
+     models have no guaranteed JSON mode, so the gateway's validation and one repair retry carry the load; a second
+     invalid answer goes to review. Dev and CI keep the fake provider.
+2. **Benchmark spend:** one comparison run of the four candidates ($8.77), then prompt tuning on a 30-table subset
+   (about 20 runs, at most $13.24 on GLM 5) and 3 full runs (at most $9.93): $31.94: **cap $70 for the phase
+   (set by the founder 2026-12-08)**, leaving room for extra prompt iterations, enforced by the per-tenant LLM budget setting on the benchmark tenant.
+3. **FX rates:** `amount_base_minor` needs a rate source (RBI reference rates, ECB, or a paid feed). Until decided,
+   only base-currency amounts are converted (D12).
+4. **CBM field lists:** §6.3 gives key fields only. I will write full v1 field lists (in the ADR and visible in M-07);
+   after Phase 3 the engine team depends on them, so later changes must be additive (§6.3 governance). Review wanted
+   before milestone B ends.
+5. **D7 changes the SPEC** (UUIDv5 instead of v7 for core IDs) to make replays byte-identical. Approve?
+6. **Size:** the SPEC estimates this phase among the largest. I will build milestone by milestone (A → D) with a report
+   at each end, as in Phase 1.
