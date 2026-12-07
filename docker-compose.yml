@@ -597,7 +597,7 @@ services:
     build:
       context: .
       dockerfile: infra/docker/node.Dockerfile
-      args: {APP: web}
+      args: {APP: web, TUS_PUBLIC_URL: "http://localhost:1080/v1/tus/"}  # = control-api's DCS_TUS_PUBLIC_URL
     image: dcs-pis/web:local
     restart: unless-stopped
     environment:

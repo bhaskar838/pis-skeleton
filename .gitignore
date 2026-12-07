@@ -30,6 +30,7 @@ coverage/
 *.tsbuildinfo
 playwright-report/
 test-results/
+tests/perf/results/
 apps/keycloak-theme/dist_keycloak/
 apps/keycloak-theme/dist/
 

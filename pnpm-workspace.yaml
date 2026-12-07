@@ -3,3 +3,4 @@ packages:
   - "apps/admin"
   - "packages/ts/*"
   - "tests/e2e"
+  - "tests/perf"
