@@ -469,3 +469,60 @@ async def test_data_managers_work_with_sources_and_others_do_not(control: Any, o
         await control.client.get(f"/v1/sources/{src['id']}/runs/{run_id}", headers=stranger)
     ).status_code == 404
     assert (await control.client.get("/v1/sources", headers=stranger)).json() == []
+
+
+async def test_files_paused_by_a_parser_switch_can_run_again(control: Any, org: dict[str, Any]) -> None:
+    """ADR-0040: PARSER_DISABLED keeps the stored file; once the family is back on, the customer runs it again."""
+    upload_id, run_id = await receive(control, org, "ledger.pdf")
+    await finish(control, upload_id, run_id, "quarantined", "PARSER_DISABLED")
+    [src] = (await control.client.get("/v1/sources", headers=org["headers"])).json()
+    run = (await control.client.get(f"/v1/sources/{src['id']}/runs/{run_id}", headers=org["headers"])).json()
+    assert run["reason"] == "PARSER_DISABLED" and run["retryable"] is True
+    r = await control.client.post(f"/v1/sources/{src['id']}/runs/{run_id}/retry", headers=org["headers"])
+    assert r.status_code == 202, r.text
+
+
+# ------------------------------------------------------------------------------------- M-03 (staff)
+async def test_staff_see_sources_and_runs_without_names(control: Any, org: dict[str, Any]) -> None:
+    """ADR-0040: the tenant detail shows the tenant's numbers and codes, never source or file names."""
+    ok_upload, ok_run = await receive(control, org, "Ramesh salary register.xlsx", size=2048)
+    await finish(control, ok_upload, ok_run, "ingested", stats=PARSED)
+    bad_upload, bad_run = await receive(control, org, "Priya personal.csv")
+    await finish(control, bad_upload, bad_run, "quarantined", "PARSER_DISABLED")
+    [src] = (await control.client.get("/v1/sources", headers=org["headers"])).json()
+    await control.client.patch(
+        f"/v1/sources/{src['id']}", json={"name": "Anita's shop files"}, headers=org["headers"]
+    )
+
+    hs = control.auth(control.tokens.staff("staff-m03", ["staff_support"]))
+    r = await control.client.get(f"/v1/admin/tenants/{org['id']}", headers=hs)
+    assert r.status_code == 200, r.text
+    for name in ("Ramesh", "Priya", "Anita", ".xlsx", ".csv"):
+        assert name not in r.text
+    body = r.json()
+    [staff_src] = body["sources"]
+    assert staff_src["id"] == src["id"] and staff_src["channel"] == "upload" and "name" not in staff_src
+    assert (staff_src["files"], staff_src["runs"], staff_src["rows"], staff_src["problems"]) == (2, 2, 120, 1)
+    assert staff_src["last_run_status"] == "quarantined" and staff_src["last_success_at"] is not None
+    newest, oldest = body["recent_runs"]
+    assert (newest["id"], newest["reason"], newest["outcome"]) == (bad_run, "PARSER_DISABLED", "quarantined")
+    assert (oldest["id"], oldest["status"], oldest["size"]) == (ok_run, "succeeded", 2048)
+    assert (oldest["format"], oldest["parser"], oldest["rows"], oldest["datasets"]) == (
+        "xlsx",
+        "spreadsheet",
+        120,
+        2,
+    )
+    assert oldest["channel"] == "upload" and oldest["attempt"] == 1 and oldest["trigger"] == "upload"
+    assert not {"filename", "upload_id", "name", "detail"} & set(newest)
+
+    _, other = await control.signup("Empty Traders", "IN")
+    empty = (await control.client.get(f"/v1/admin/tenants/{other['id']}", headers=hs)).json()
+    assert empty["sources"] == [] and empty["recent_runs"] == []
+    async with control.state.db.platform_tx() as s:
+        viewed = await s.scalar(
+            select(AuditEvent.id).where(
+                AuditEvent.org_id == uuid.UUID(org["id"]), AuditEvent.action == "staff.tenant.viewed"
+            )
+        )
+    assert viewed is not None  # the existing audited view covers the new tables

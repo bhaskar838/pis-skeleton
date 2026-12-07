@@ -3,12 +3,13 @@ routing and the parse-docs registry. Docling itself is exercised in the image (`
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from parse_docs.model import Block, Document, EngineFailedError, Grid
-from parse_docs.parser import DocumentsParser, check_pdf
+from parse_docs.parser import DEFAULT_OCR_LANGUAGES, DocumentsParser, check_pdf
 from parse_docs.plumber import grid, paragraphs
 from parse_docs.registry import registry
 from parse_docs.testing import line, make_pdf, ruled_table, snapshot_file, text
@@ -122,7 +123,7 @@ def test_the_fallback_counts_pages_without_a_text_layer(tmp_path: Path) -> None:
 
 # ------------------------------------------------------------------------------------------- engines
 def fixed_engine(doc: Document | Exception) -> object:
-    def engine(path: Path, fmt: str) -> Document:
+    def engine(path: Path, fmt: str, languages: Sequence[str]) -> Document:
         if isinstance(doc, Exception):
             raise doc
         return doc
@@ -137,6 +138,22 @@ def test_an_engine_result_becomes_the_datasets(tmp_path: Path) -> None:
     parser = DocumentsParser(engine=fixed_engine(doc))  # type: ignore[arg-type]
     got = snapshot(parser.parse(ParseSource(write(tmp_path, b"PK"), DOCX)))
     assert [t["name"] for t in got] == ["table 1", "text"]
+
+
+def test_the_engine_reads_in_the_jobs_ocr_languages(tmp_path: Path) -> None:
+    """ADR-0040: the panel's languages come with the job; a job that names none gets the image's own."""
+    seen: list[tuple[str, ...]] = []
+    doc = Document("fake", None, blocks=[Block(None, "text", None, "नमस्ते")])
+
+    def engine(path: Path, fmt: str, languages: Sequence[str]) -> Document:
+        seen.append(tuple(languages))
+        return doc
+
+    parser = DocumentsParser(engine=engine)
+    path = write(tmp_path, b"PK")
+    list(parser.parse(ParseSource(path, DOCX, ocr_languages=("hin",))))
+    list(parser.parse(ParseSource(path, DOCX)))
+    assert seen == [("hin",), DEFAULT_OCR_LANGUAGES] and DEFAULT_OCR_LANGUAGES == ("eng", "hin")
 
 
 def test_when_the_engine_fails_on_a_pdf_the_fallback_reads_it(tmp_path: Path) -> None:

@@ -34,6 +34,7 @@ from dcs_contracts.workflows import IngestFileInput
 from parse_worker.bronze_store import BronzeOutputError, parse_report, put_once, report_key, upload_bronze
 from parse_worker.contracts import NO_TABLES_FOUND, SANDBOX_NOT_ISOLATED, ParseInput, ParseOutcome
 from parse_worker.events import publish_status
+from parse_worker.formats.documents import DocumentsRoute, ImagesRoute
 from parse_worker.inspection import READ_SIZE, keepalive
 from parse_worker.sandbox_client import SandboxClient, SandboxError, SandboxResult, unix_socket
 from parse_worker.storage import put_args, raw_lock_args, tenant_kms_key
@@ -42,6 +43,13 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 SANDBOX_POLL_S = 1.0  # how often a restarting sandbox is asked again
+# The parsers that read text in pictures, so a job of theirs carries the panel's OCR languages (ADR-0040).
+OCR_PARSERS = frozenset({DocumentsRoute.name, ImagesRoute.name})
+
+
+async def ocr_languages(config: ConfigRegistry, parser: str) -> list[str]:
+    """``wheels.ocr_languages`` for a documents or images job; nothing for other parsers."""
+    return await config.get_list("wheels.ocr_languages") if parser in OCR_PARSERS else []
 
 
 @dataclass
@@ -87,8 +95,9 @@ class ParseActivities:
     async def _run(self, inp: ParseInput, out: Path) -> SandboxResult:
         f = inp.landed
         try:
+            ocr = await ocr_languages(self.config, inp.parser)
             chunks = s3_chunks(self.s3, self.settings.s3_bucket, f.landing_key, self.read_size)
-            return await self._client.parse(inp.parser, inp.sniff, f.size, chunks, out)
+            return await self._client.parse(inp.parser, inp.sniff, f.size, chunks, out, ocr=ocr)
         except SandboxError as exc:
             raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
 

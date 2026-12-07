@@ -3,7 +3,8 @@
 One connection over a Unix socket per job. Messages are **frames**: a 4-byte big-endian length, then UTF-8 JSON
 (at most 16 MiB). Raw bytes follow a frame only where it declares their exact size::
 
-    worker → sandbox   {"op": "parse", "parser": "<name>", "sniff": {...}, "size": N[, "memo": {"kind": K, "size": M}]}
+    worker → sandbox   {"op": "parse", "parser": "<name>", "sniff": {...}, "size": N[, "memo": {"kind": K, "size": M}]
+                        [, "ocr": ["eng", ...]]}
     sandbox → worker   {"ready": true}                      or  {"ok": false, "reason": ..., "detail": ...}
     worker → sandbox   N bytes: the file                    then M bytes: a dBase table's memo file, if declared
     sandbox → worker   {"ok": true, "datasets": [...]}      then every part's bytes, in order, part.bytes each
@@ -25,7 +26,8 @@ again before upload (``bronze_store``). An expansion (one archive level, ADR-002
 counts must fit the limits the worker sent. A memo file (P1-T6a: ``SALES.FPT`` beside ``SALES.DBF`` in an archive;
 P1-T7d: the copybook ``CUSTOMERS.CPY`` beside ``CUSTOMERS.DAT``) is written by the sandbox as ``memo.fpt``,
 ``memo.dbt`` or ``memo.cpy`` in the job directory: the kind is checked against ``MEMO_KINDS``, the name never comes
-from the client.
+from the client. ``ocr`` lists the Tesseract languages of a documents or images job (ADR-0040); the server only
+checks that each is shaped like a language code.
 """
 
 from __future__ import annotations

@@ -73,7 +73,7 @@ class ProbeParser(_TestParser):
 
 
 class EnvironmentParser(_TestParser):
-    """Reports the job process's environment names, temporary directory, home and open-file limit."""
+    """Reports the job process's environment names, temporary directory, home, open-file limit and OCR languages."""
 
     name = "environment"
 
@@ -90,6 +90,7 @@ class EnvironmentParser(_TestParser):
             "home_is_tmp": Path(os.environ.get("HOME", "")).resolve() == tmp,
             "passed": os.environ.get("DCS_TEST_PASSED"),
             "open_files": open_files,
+            "ocr": list(source.ocr_languages),
         }
         meta = TableMeta.from_headers("environment", {"probe": 1}, ["fact", "value"])
         rows = [([k, json.dumps(v)], row_locator(fact=k)) for k, v in sorted(found.items())]
@@ -164,7 +165,8 @@ def registry() -> Registry:
 
 class StandInDocuments(_TestParser):
     """Stands in for the parse-docs image's documents parser, whose Docling is not in the workspace: a ``text`` table
-    of one block naming the file's size. A file holding ``%%DAMAGED`` is corrupt."""
+    of one block naming the file's size and the OCR languages the job was given (ADR-0040). A file holding
+    ``%%DAMAGED`` is corrupt."""
 
     name = "documents"
     formats = frozenset({"pdf"})
@@ -174,7 +176,8 @@ class StandInDocuments(_TestParser):
         if b"%%DAMAGED" in data:
             raise ParseError("CORRUPT_FILE", "the stand-in cannot read it")
         meta = TableMeta.from_headers("text", {"content": "text"}, ["page", "kind", "level", "text"])
-        rows = [(["1", "text", None, f"{len(data)} bytes"], row_locator(page=1, block=1))]
+        ocr = "+".join(source.ocr_languages) or "default"
+        rows = [(["1", "text", None, f"{len(data)} bytes, OCR {ocr}"], row_locator(page=1, block=1))]
         yield ExtractedTable(meta, record_batches(meta.columns, rows))
 
 

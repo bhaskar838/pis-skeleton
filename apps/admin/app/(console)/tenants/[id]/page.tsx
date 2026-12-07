@@ -1,16 +1,18 @@
 import type { Schemas, TenantDetail } from "@dcs/api-client";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Notice, PageHeader, Table, TBody, TD, TH, THead, TR } from "@dcs/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, formatNumber, Notice, PageHeader, Table, TBody, TD, TH, THead, TR } from "@dcs/ui";
 import type { Metadata } from "next";
 
 import { retryProvisioning } from "@/app/actions";
 import { ApiState } from "@/components/api-state";
 import { call } from "@/lib/api";
+import { channelLabel, formatSize, statusTone, utc } from "@/lib/runs";
 
 import { DeprovisionForm } from "./deprovision-form";
 
 export const metadata: Metadata = { title: "Tenant" };
 
-// M-03 (basic): profile, provisioning state, key status (never key material), recent audit, deprovision.
+// M-03 (basic): profile, provisioning state, key status (never key material), sources and recent runs (numbers and
+// codes only: no source or file names, ADR-0040), recent audit, deprovision.
 // Viewing this page is itself audited into the tenant's chain (visible to the customer in G-04).
 export default async function TenantPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -90,6 +92,80 @@ export default async function TenantPage({ params }: { params: Promise<{ id: str
           </Button>
         </form>
       ) : null}
+
+      <h2 className="mb-2 mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Sources</h2>
+      {t.sources.length === 0 ? (
+        <EmptyState title="No sources" />
+      ) : (
+        <Table aria-label="Sources">
+          <THead>
+            <TR>
+              <TH>Channel</TH>
+              <TH>Status</TH>
+              <TH className="text-right">Files</TH>
+              <TH className="text-right">Runs</TH>
+              <TH className="text-right">Rows</TH>
+              <TH className="text-right">Problems (7 days)</TH>
+              <TH>Last success (UTC)</TH>
+              <TH>Latest run</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {t.sources.map((s) => (
+              <TR key={s.id}>
+                <TD>{channelLabel(s.channel)}</TD>
+                <TD>
+                  <Badge tone={statusTone(s.status)}>{s.status}</Badge>
+                </TD>
+                <TD className="text-right tabular-nums">{formatNumber(s.files)}</TD>
+                <TD className="text-right tabular-nums">{formatNumber(s.runs)}</TD>
+                <TD className="text-right tabular-nums">{formatNumber(s.rows)}</TD>
+                <TD className={s.problems > 0 ? "text-right tabular-nums text-destructive" : "text-right tabular-nums"}>{formatNumber(s.problems)}</TD>
+                <TD className="font-mono text-xs">{utc(s.last_success_at)}</TD>
+                <TD>{s.last_run_status ? <Badge tone={statusTone(s.last_run_status)}>{s.last_run_status}</Badge> : "—"}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      )}
+
+      <h2 className="mb-2 mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Recent runs</h2>
+      {t.recent_runs.length === 0 ? (
+        <EmptyState title="No runs yet" />
+      ) : (
+        <Table aria-label="Recent runs">
+          <THead>
+            <TR>
+              <TH>When (UTC)</TH>
+              <TH>Channel</TH>
+              <TH>Status</TH>
+              <TH>Reason</TH>
+              <TH>Format</TH>
+              <TH>Parser</TH>
+              <TH className="text-right">Size</TH>
+              <TH className="text-right">Rows</TH>
+              <TH>Trigger</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {t.recent_runs.map((r) => (
+              <TR key={r.id}>
+                <TD className="font-mono text-xs">{utc(r.created_at)}</TD>
+                <TD>{channelLabel(r.channel)}</TD>
+                <TD>
+                  <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                </TD>
+                <TD className="font-mono text-xs">{r.reason ?? "—"}</TD>
+                <TD className="font-mono text-xs">{r.format ?? "—"}</TD>
+                <TD className="font-mono text-xs">{r.parser ?? "—"}</TD>
+                <TD className="text-right tabular-nums">{formatSize(r.size)}</TD>
+                <TD className="text-right tabular-nums">{r.rows === null ? "—" : formatNumber(r.rows)}</TD>
+                <TD className="text-xs">{r.attempt > 1 ? `${r.trigger} · attempt ${r.attempt}` : r.trigger}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      )}
 
       <h2 className="mb-2 mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Recent audit events</h2>
       {t.recent_audit.length === 0 ? (

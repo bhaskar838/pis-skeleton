@@ -71,6 +71,7 @@ from parse_worker.contracts import (
     MALWARE_DETECTED,
     NO_TABLES_FOUND,
     PARSE_DOCS_TASK_QUEUE,
+    PARSER_DISABLED,
     UNSUPPORTED_FORMAT,
     ArchiveOutcome,
     ParseInput,
@@ -93,7 +94,7 @@ from parse_worker.handover import (
 )
 from parse_worker.inspection import READ_SIZE, file_chunks, keepalive, scan_segments, scanner_failure
 from parse_worker.parsing import ensure_isolated, s3_chunks
-from parse_worker.pipeline import route_decision
+from parse_worker.pipeline import parsers_off, route_decision
 from parse_worker.sandbox_client import Memo, SandboxClient, SandboxError, unix_socket
 from parse_worker.scan import MIB, Clamd, ScannerError
 from parse_worker.sniff import FileSource, extension_of, sniff
@@ -223,7 +224,7 @@ def _data_file(m: _Member) -> bool:
     return m.outcome == PENDING or (m.outcome == QUARANTINED and m.reason == UNSUPPORTED_FORMAT)
 
 
-def pair_companions(members: list[_Member]) -> None:
+def pair_companions(members: list[_Member], off: frozenset[str] = frozenset()) -> None:
     """Pair each waiting companion with the file of the same name in the same folder of the same archive.
 
     * A dBase table takes its memo and index files (``SALES.DBF`` + ``sales.fpt``, ADR-0025): a memo goes to its
@@ -232,7 +233,8 @@ def pair_companions(members: list[_Member]) -> None:
       parsed by the ``copybook`` parser, with the copybook as its memo file.
 
     A companion with no file is quarantined as the unsupported format it is, and so is a data file kept for a
-    copybook that did not come."""
+    copybook that did not come. With the ``copybook`` family in ``off`` (ADR-0040), a copybook and its data files
+    are all quarantined as ``PARSER_DISABLED``."""
     tables: dict[tuple[int | None, str, str], _Member] = {}
     data: dict[tuple[int | None, str, str], list[_Member]] = {}
     for m in members:
@@ -248,6 +250,13 @@ def pair_companions(members: list[_Member]) -> None:
         key = (m.parent, folder, stem)
         if m.format == COPYBOOK:
             files = data.pop(key, [])  # a second copybook of the same name finds them taken
+            if files and COPYBOOK in off:  # switched off (ADR-0040): neither it nor its files are read
+                for f in (m, *files):
+                    f.outcome, f.reason, f.parser = QUARANTINED, PARSER_DISABLED, None
+                    if f.local is not None:
+                        f.local.unlink(missing_ok=True)
+                        f.local = None
+                continue
             if files:
                 m.outcome, m.reason, m.companion_of = COMPANION, None, files[0].n
                 for f in files:
@@ -285,6 +294,7 @@ class _Tree:
     levels: int = 0
     scan_limits: set[str] = field(default_factory=set)
     root: dict[str, Any] | None = None  # an e-mail file's own messages table (ADR-0032)
+    off: frozenset[str] = frozenset()  # parser families switched off in the panel (ADR-0040)
 
     def summary(self) -> dict[str, Any]:
         summary = {
@@ -446,14 +456,14 @@ class ArchiveActivities:
             except ScannerError as exc:
                 raise scanner_failure(exc) from exc
             with tempfile.TemporaryDirectory(prefix="dcs-archive-") as tmp:
-                tree = _Tree(budget, Path(tmp), engine)
+                tree = _Tree(budget, Path(tmp), engine, off=await parsers_off(self.config))
                 chunks = s3_chunks(self.s3, self.settings.s3_bucket, f.landing_key, self.read_size)
                 try:
                     await self._expand(tree, inp.sniff, f.size, chunks, None, filename)
                 except _QuarantineError as stop:
                     return self._outcome(tree, False, stop.reason, stop.detail, signature=stop.signature)
                 await publish_status(self.publisher, up, "ingesting", "parse")
-                await asyncio.to_thread(pair_companions, tree.members)
+                await asyncio.to_thread(pair_companions, tree.members, tree.off)
                 extra = await upload_put_args(self.db, self.settings, self.config, up)
                 stored = await self._parse_root(inp, tree, extra)
                 stored = await self._parse_members(up, tree, extra, stored)
@@ -546,7 +556,7 @@ class ArchiveActivities:
             )
         sniffed = await asyncio.to_thread(sniff, FileSource(local), extension_of(name))
         member.format = sniffed.format
-        route = route_decision(sniffed, self.registry)
+        route = route_decision(sniffed, self.registry, tree.off)
         if route.parser == ARCHIVE:
             member.outcome = EXPANDED
             chunks = file_chunks(local, size=self.read_size)

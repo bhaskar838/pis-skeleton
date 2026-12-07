@@ -51,6 +51,7 @@ from parse_worker.contracts import (
     ARCHIVE_LIMIT_EXCEEDED,
     MALWARE_DETECTED,
     NO_TABLES_FOUND,
+    PARSER_DISABLED,
     SANDBOX_NOT_ISOLATED,
     UNSAFE_ARCHIVE_ENTRY,
     ArchiveDocumentsInput,
@@ -494,7 +495,9 @@ def events() -> MemoryPublisher:
 
 @pytest.fixture
 def pipe(control: Any, s3_client: Any, events: MemoryPublisher) -> PipelineActivities:
-    return PipelineActivities(control.state.db, events, s3=s3_client, bucket=BUCKET)
+    return PipelineActivities(
+        control.state.db, events, s3=s3_client, bucket=BUCKET, config=control.state.config
+    )
 
 
 def statuses(events: MemoryPublisher, upload_id: str) -> list[tuple[str, str, str | None]]:
@@ -1589,6 +1592,57 @@ async def test_an_archive_with_no_table_is_quarantined_with_the_members_reason(
     assert bronze_versions(s3_client, f) == []
 
 
+async def test_switched_off_parser_families_quarantine_files_and_archive_members(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    pipe: PipelineActivities,
+    inspect: InspectActivities,
+    panel: Any,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """ADR-0040: a received file and archive members alike are quarantined as PARSER_DISABLED when their family is
+    switched off in the panel; members of other families are still read, and switching back on acts at once."""
+    await panel.set("wheels.parsers_off", ["delimited", "email"])
+    sheet = await landed(control, s3_client, acts, org, csv_of(b"id,name", b"1,Asha"), filename="sales.csv")
+    sheet_sniff = await inspect.sniff(sheet)
+    assert await pipe.route(RouteInput(sheet.upload, sheet_sniff)) == RouteResult(None, PARSER_DISABLED)
+
+    vcard = b"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ravi Kumar\r\nTEL:+91 80 1234 5678\r\nEND:VCARD\r\n"
+    bundle = zip_of(
+        [
+            ("stock.csv", csv_of(b"item,qty", b"tea,4")),
+            ("ravi.vcf", vcard),
+            ("note.eml", mail("Hello").as_bytes()),
+        ]
+    )
+    f = await landed(control, s3_client, acts, org, bundle, filename="bundle.zip")
+    sniffed = await inspect.sniff(f)
+    assert await pipe.route(RouteInput(f.upload, sniffed)) == RouteResult(ARCHIVE)
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (out.ok, out.parsed, out.quarantined) == (True, 1, {PARSER_DISABLED: 2})
+    up = f.upload
+    report = json.loads(
+        s3_client.get_object(Bucket=BUCKET, Key=report_key(up.tenant_id, up.source_id, up.sync_run_id))[
+            "Body"
+        ].read()
+    )
+    members = [(m["path"], m["outcome"], m["reason"]) for m in report["archive"]["members"]]
+    assert members == [
+        ("stock.csv", "quarantined", PARSER_DISABLED),
+        ("ravi.vcf", "parsed", None),
+        ("note.eml", "quarantined", PARSER_DISABLED),
+    ]
+
+    await panel.set("wheels.parsers_off", [])
+    assert await pipe.route(RouteInput(sheet.upload, sheet_sniff)) == RouteResult("delimited")
+
+
 @pytest.fixture
 def docs_sandbox(tmp_path: Path) -> SandboxServer:
     """Stands in for the parse-docs sandbox: its ``documents`` and ``images`` parsers need no Docling."""
@@ -1852,12 +1906,15 @@ async def test_an_emails_pdf_attachment_is_parsed_on_the_parse_docs_queue_after_
     s3_client: Any,
     acts: IngestActivities,
     org: dict[str, Any],
+    panel: Any,
     real_sandbox: SandboxServer,
     docs_sandbox: SandboxServer,
     clamd_endpoint: tuple[str, int],
 ) -> None:
     """ADR-0032 with ADR-0031: the e-mail's messages table is stored before the handover, its root section travels
-    in the archive's state and the parse-docs worker's report keeps it."""
+    in the archive's state and the parse-docs worker's report keeps it. The PDF is read in the panel's OCR
+    languages (ADR-0040)."""
+    await panel.set("wheels.ocr_languages", ["hin"])
     message = mail("Bill", ("bill.pdf", PDF))
     f = await landed(control, s3_client, acts, org, message.as_bytes(), filename="bill.eml")
     up = f.upload
@@ -1876,10 +1933,43 @@ async def test_an_emails_pdf_attachment_is_parsed_on_the_parse_docs_queue_after_
     report = json.loads(s3_client.get_object(Bucket=BUCKET, Key=out.report_key or "")["Body"].read())
     assert report["archive"]["root"] == {"format": "eml", "parser": "email", "datasets": 1, "reason": None}
     assert [i.get("archive_member") for i in report["datasets"]] == [None, "bill.pdf"]
+    [text_key] = [k for k, _ in bronze_versions(s3_client, f) if k.startswith("t002_text/")]
+    body = s3_client.get_object(
+        Bucket=BUCKET, Key=f"tenants/{up.tenant_id}/bronze/{up.source_id}/{text_key}"
+    )["Body"].read()
+    assert pq.read_table(io.BytesIO(body)).column("text").to_pylist() == [f"{len(PDF)} bytes, OCR hin"]
     writer = ManifestActivities(control.settings, control.state.db, s3_client, control.state.config)
     manifest = await writer.manifest(ManifestInput(f, out.report_key or "", "wf:test"))
     doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=manifest.manifest_key)["Body"].read())
     assert [s["stream"] for s in doc["streams"]] == ["t001_messages", "t002_text"]
+
+
+async def test_a_received_document_is_read_in_the_panels_ocr_languages(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    docs_sandbox: SandboxServer,
+) -> None:
+    """ADR-0040: the parse-docs worker sends ``wheels.ocr_languages`` (default: English and Hindi) with the job."""
+    f = await landed(control, s3_client, acts, org, PDF, filename="scan.pdf")
+    up = f.upload
+    async with serving(docs_sandbox.handle) as client:
+        parse = ParseActivities(
+            control.settings,
+            control.state.db,
+            s3_client,
+            control.state.config,
+            client=client,
+            require_isolation=False,
+        )
+        out = await parse.parse(ParseInput(f, "documents", SniffResult("pdf", "application/pdf", ".pdf")))
+    assert (out.ok, out.datasets) == (True, 1)
+    [text_key] = [k for k, _ in bronze_versions(s3_client, f) if k.startswith("t001_text/")]
+    body = s3_client.get_object(
+        Bucket=BUCKET, Key=f"tenants/{up.tenant_id}/bronze/{up.source_id}/{text_key}"
+    )["Body"].read()
+    assert pq.read_table(io.BytesIO(body)).column("text").to_pylist() == [f"{len(PDF)} bytes, OCR eng+hin"]
 
 
 async def test_an_archive_of_unreadable_documents_is_quarantined_after_the_handover(

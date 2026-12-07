@@ -16,7 +16,7 @@ from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from typing import Any, Final, Literal
 
-SettingType = Literal["string", "int", "bool", "enum", "email", "url", "domain", "money", "secret"]
+SettingType = Literal["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "secret"]
 Section = Literal[
     "chassis", "body", "electricals", "trims", "wheels", "fuel_lines", "engine_bay", "switchgear", "locks"
 ]
@@ -34,6 +34,14 @@ SECTIONS: Final[dict[Section, tuple[str, str]]] = {
 }
 
 CURRENCIES: Final[frozenset[str]] = frozenset({"INR", "GBP", "EUR", "USD"})
+# The parse worker's parser families (its registry's parser names) and the archive step; a parse-worker test keeps
+# this list equal to the registry (ADR-0040).
+PARSER_FAMILIES: Final[tuple[str, ...]] = (
+    "delimited", "spreadsheet", "structured", "columnar", "statistical", "sqlite", "access", "dbf", "tally",
+    "quickbooks", "bank", "contacts", "email", "copybook", "documents", "images", "restore", "mssql", "archive",
+)  # fmt: skip
+# Tesseract languages installed in the parse-docs image (infra/docker/parse-docs.Dockerfile).
+OCR_LANGUAGES: Final[tuple[str, ...]] = ("eng", "hin")
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # A DNS name of two labels or more: letters, digits and hyphens, no label starting or ending with a hyphen.
@@ -111,6 +119,19 @@ class SettingDef:
         if value not in self.choices:
             raise SettingValueError(f"must be one of: {', '.join(self.choices)}")
         return str(value)
+
+    def _check_set(self, value: Any) -> list[str]:
+        """Some of the choices (ADR-0040): kept in the order the choices are declared, each once. ``min`` is the
+        fewest that may be picked."""
+        if not isinstance(value, list | tuple) or not all(isinstance(v, str) for v in value):
+            raise SettingValueError("must be a list of choices")
+        unknown = sorted(set(value) - set(self.choices))
+        if unknown:
+            raise SettingValueError(f"unknown choice {unknown[0]!r}; choose from: {', '.join(self.choices)}")
+        picked = [c for c in self.choices if c in value]
+        if self.min is not None and len(picked) < self.min:
+            raise SettingValueError(f"pick at least {self.min}")
+        return picked
 
     def _check_email(self, value: Any) -> str:
         text = self._text(value, max_length=254)
@@ -592,6 +613,30 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         1000,
         min=1,
         max=100_000,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.parsers_off",
+        "wheels",
+        "Parser families switched off",
+        "Ticked families read no files: what one of them would read is quarantined with the reason PARSER_DISABLED "
+        "(no fallback to a more general parser), received files and files inside archives alike. Customers can run "
+        "those files again once the family is back on. Virus scanning is never switched off.",
+        "set",
+        (),
+        choices=PARSER_FAMILIES,
+        used_from="P1",
+    ),
+    SettingDef(
+        "wheels.ocr_languages",
+        "wheels",
+        "OCR languages",
+        "Languages Tesseract reads in scanned PDF pages and images. Only languages installed in the parse-docs "
+        "image are offered; adding one is an image change.",
+        "set",
+        OCR_LANGUAGES,
+        choices=OCR_LANGUAGES,
+        min=1,
         used_from="P1",
     ),
     # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)

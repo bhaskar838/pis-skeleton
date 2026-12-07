@@ -32,16 +32,17 @@ from control_api import audit
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import InboundAddress, Source, SyncRun, Upload
-from control_api.schemas import RunDetailOut, RunOut, SourceOut, SourcePatch
+from control_api.schemas import RunDetailOut, RunOut, SourceOut, SourcePatch, StaffRunOut, StaffSourceOut
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
 from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
 
 # Failure reasons a second attempt may not meet: the pipeline itself (a worker lost, a service down past its
-# retries), or the sandbox stopping (out of memory or time while other files were parsed). Everything else is a
-# property of the file and would fail the same way.
-RETRYABLE: Final = frozenset({"INTERNAL_ERROR", "PARSE_FAILED", "PARSE_TIMEOUT"})
+# retries), the sandbox stopping (out of memory or time while other files were parsed), or a parser family DCS had
+# switched off (wheels.parsers_off, ADR-0040). Everything else is a property of the file and would fail the same way.
+RETRYABLE: Final = frozenset({"INTERNAL_ERROR", "PARSE_FAILED", "PARSE_TIMEOUT", "PARSER_DISABLED"})
+STAFF_RECENT_RUNS: Final = 20
 PROBLEM_WINDOW: Final = timedelta(days=7)
 # An archive's counts shown in S-09 (ArchiveOutcome; names stay in the parse report).
 ARCHIVE_COUNTS: Final = (
@@ -183,6 +184,72 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
             )
         )
     return out
+
+
+async def staff_overview(
+    session: AsyncSession, org_id: uuid.UUID
+) -> tuple[list[StaffSourceOut], list[StaffRunOut]]:
+    """M-03's sources and newest runs (ADR-0040): the same numbers the tenant sees, without the names the tenant
+    wrote (source and file names may name people). The caller audits the view."""
+    sources = list(
+        (
+            await session.scalars(
+                select(Source)
+                .where(Source.org_id == org_id, Source.status != "deleted")
+                .order_by(Source.created_at, Source.id)
+            )
+        ).all()
+    )
+    staff_sources = [
+        StaffSourceOut(
+            id=s.id,
+            channel=s.channel,
+            status=s.status,
+            created_at=s.created_at,
+            files=s.files,
+            runs=s.runs,
+            rows=s.rows,
+            problems=s.problems,
+            last_success_at=s.last_success_at,
+            last_run_status=s.last_run.status if s.last_run else None,
+            last_run_at=s.last_run.created_at if s.last_run else None,
+        )
+        for s in await _summaries(session, org_id, sources)
+    ]
+    rows = (
+        await session.execute(
+            select(SyncRun, Upload, Source.channel)
+            .join(Source, Source.id == SyncRun.source_id)
+            .outerjoin(Upload, Upload.id == SyncRun.upload_id)
+            .where(SyncRun.org_id == org_id)
+            .order_by(SyncRun.created_at.desc(), SyncRun.id.desc())
+            .limit(STAFF_RECENT_RUNS)
+        )
+    ).all()
+    runs: list[StaffRunOut] = []
+    for run, upload, channel in rows:
+        stats = run.stats or {}
+        parse: dict[str, Any] = stats.get("parse") or {}
+        runs.append(
+            StaffRunOut(
+                id=run.id,
+                source_id=run.source_id,
+                channel=channel,
+                status=run.status,
+                trigger=run.trigger,
+                outcome=stats.get("outcome"),
+                reason=_reason(run, upload),
+                attempt=int(stats.get("attempt") or 1),
+                size=upload.size if upload is not None else None,
+                format=(stats.get("sniff") or {}).get("format"),
+                parser=parse.get("parser"),
+                rows=parse.get("rows"),
+                datasets=parse.get("datasets"),
+                created_at=run.created_at,
+                finished_at=run.finished_at,
+            )
+        )
+    return staff_sources, runs
 
 
 async def list_sources(

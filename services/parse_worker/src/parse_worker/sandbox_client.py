@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -101,13 +101,16 @@ class SandboxClient:
         chunks: AsyncIterator[bytes],
         out_dir: Path,
         memo: Memo | None = None,
+        ocr: Sequence[str] = (),
     ) -> SandboxResult:
+        """``ocr``: the Tesseract languages for a documents or images job (panel ``wheels.ocr_languages``, ADR-0040);
+        empty leaves the sandbox's own default."""
         if memo is not None and memo.kind not in MEMO_KINDS:
             raise ValueError(f"unknown memo kind {memo.kind!r}")
         reader, writer = await self._open()
         try:
             return await asyncio.wait_for(
-                self._parse(reader, writer, parser, sniff, size, chunks, out_dir, memo), self._timeout
+                self._parse(reader, writer, parser, sniff, size, chunks, out_dir, memo, ocr), self._timeout
             )
         except (ProtocolError, OSError, InvalidDescriptionError) as exc:
             raise SandboxError(f"parse job failed ({type(exc).__name__}: {exc})") from exc
@@ -168,8 +171,11 @@ class SandboxClient:
         chunks: AsyncIterator[bytes],
         out_dir: Path,
         memo: Memo | None,
+        ocr: Sequence[str],
     ) -> SandboxResult:
         header: dict[str, Any] = {"op": "parse", "parser": parser, "sniff": _sniff_doc(sniff), "size": size}
+        if ocr:
+            header["ocr"] = list(ocr)
         then: list[tuple[int, AsyncIterator[bytes]]] = []
         if memo is not None:
             header["memo"] = {"kind": memo.kind, "size": memo.size}

@@ -52,11 +52,13 @@ class ParseError(Exception):
 class ParseSource:
     """The file a parser reads: a local copy of the landing object, and what sniffing found. ``memo`` is a file that
     came with it in an archive (its kind kept in the suffix): a dBase or FoxPro table's memo file (``.fpt``/``.dbt``)
-    or a fixed-width file's copybook (``.cpy``)."""
+    or a fixed-width file's copybook (``.cpy``). ``ocr_languages`` are the Tesseract languages for text in pictures
+    (panel ``wheels.ocr_languages``, ADR-0040); empty means the reader's default."""
 
     path: Path
     sniff: SniffResult
     memo: Path | None = None
+    ocr_languages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

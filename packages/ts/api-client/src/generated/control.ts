@@ -1985,7 +1985,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "string" | "int" | "bool" | "enum" | "email" | "url" | "domain" | "money" | "secret";
+            type: "string" | "int" | "bool" | "enum" | "set" | "email" | "url" | "domain" | "money" | "secret";
             /** Updated At */
             updated_at: string | null;
             /** Updated By */
@@ -2148,6 +2148,88 @@ export interface components {
             /** Subject */
             subject: string;
         };
+        /**
+         * StaffRunOut
+         * @description One of a tenant's recent runs in M-03: what happened, never the file's name or content.
+         */
+        StaffRunOut: {
+            /** Attempt */
+            attempt: number;
+            /** Channel */
+            channel: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Datasets */
+            datasets: number | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Format */
+            format: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Outcome */
+            outcome: string | null;
+            /** Parser */
+            parser: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Rows */
+            rows: number | null;
+            /** Size */
+            size: number | null;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger: string;
+        };
+        /**
+         * StaffSourceOut
+         * @description A tenant's source as staff see it in M-03 (ADR-0040): numbers only, never the name the tenant gave it.
+         */
+        StaffSourceOut: {
+            /** Channel */
+            channel: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Files */
+            files: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Last Run Status */
+            last_run_status: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /**
+             * Problems
+             * @description Failed or quarantined runs in the last 7 days
+             */
+            problems: number;
+            /** Rows */
+            rows: number;
+            /** Runs */
+            runs: number;
+            /** Status */
+            status: string;
+        };
         /** TeamOut */
         TeamOut: {
             /** Invites */
@@ -2172,6 +2254,13 @@ export interface components {
             owners: string[];
             /** Recent Audit */
             recent_audit: components["schemas"]["AuditEventOut"][];
+            /**
+             * Recent Runs
+             * @description The 20 newest runs across the tenant's sources
+             */
+            recent_runs: components["schemas"]["StaffRunOut"][];
+            /** Sources */
+            sources: components["schemas"]["StaffSourceOut"][];
         };
         /** TenantRow */
         TenantRow: {

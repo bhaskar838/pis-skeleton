@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | P0 Foundations | ✅ passed | 2026-11-06 | 2026-11-11 | v0.0.0 | GO signed by the founder; evidence in `docs/phases/PHASE_0_GATE.md` |
 | P0.5 Control Panel (founder-inserted, ADR-0011/0012) | ✅ passed | 2026-11-11 | 2026-12-03 | v0.0.5 | GO signed by the founder; evidence in `docs/phases/PHASE_0_5_GATE.md` |
-| P1 Floor 1a: Files & Raw Zone | 🟦 in progress | 2026-12-03 | | | Plan approved 2026-12-03: `docs/phases/PHASE_1_PLAN.md`. Milestone A (vertical slice: upload → datasets with locators and profiles) done 2026-12-04. Milestone B (all format families, P1-T4c to P1-T5b) done 2026-12-06. Milestone C (other entry points and the remaining P1 pages): P1-T9a e-mail-in done 2026-12-06; P1-T9b SFTP drop done 2026-12-06; P1-T12b1 onboarding (business profile contract, consent) done 2026-12-06; P1-T12b2 sources, runs, pause and retry done 2026-12-06 |
+| P1 Floor 1a: Files & Raw Zone | 🟦 in progress | 2026-12-03 | | | Plan approved 2026-12-03: `docs/phases/PHASE_1_PLAN.md`. Milestone A (vertical slice: upload → datasets with locators and profiles) done 2026-12-04. Milestone B (all format families, P1-T4c to P1-T5b) done 2026-12-06. Milestone C (other entry points and the remaining P1 pages): P1-T9a e-mail-in done 2026-12-06; P1-T9b SFTP drop done 2026-12-06; P1-T12b1 onboarding (business profile contract, consent) done 2026-12-06; P1-T12b2 sources, runs, pause and retry done 2026-12-06; P1-T12c parser switches, OCR languages and M-03 sources done 2026-12-07 |
 | P2 Floor 2a: Profiling, CBM, LLM Mapping, Transform | ⬜ not started | | | | |
 | P3 Floor 3: Engine Bay & Marketplace | ⬜ not started | | | | |
 | P4 Floor 1b: API Connectors, OAuth, Catalog | ⬜ not started | | | | |

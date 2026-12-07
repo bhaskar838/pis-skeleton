@@ -32,6 +32,9 @@ export function formToValue(type: Setting["type"], form: FormData): Parsed {
     }
     case "bool":
       return { ok: true, value: raw === "on" || raw === "true" };
+    case "set":
+      // One checkbox per choice, all named "value": the ticked ones (ADR-0040).
+      return { ok: true, value: form.getAll("value").map(String) };
     case "money": {
       const out: Record<string, string> = {};
       for (const c of CURRENCIES) {
@@ -56,6 +59,7 @@ export function sourceLabel(s: Setting): { text: string; tone: "primary" | "neut
 export function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "On" : "Off";
+  if (Array.isArray(value)) return value.length ? value.map(String).join(", ") : "None";
   if (typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
     return entries.length ? entries.map(([k, v]) => `${k} ${String(v)}`).join(" · ") : "—";

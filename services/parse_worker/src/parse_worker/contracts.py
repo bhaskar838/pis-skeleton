@@ -47,6 +47,7 @@ ARCHIVE_LIMIT_EXCEEDED = (
     "ARCHIVE_LIMIT_EXCEEDED"  # nested too deep, too many entries, expands too far (bombs)
 )
 UNSAFE_ARCHIVE_ENTRY = "UNSAFE_ARCHIVE_ENTRY"  # an archive member whose path climbs out of the archive (../)
+PARSER_DISABLED = "PARSER_DISABLED"  # its parser family is switched off (wheels.parsers_off)
 # The sandbox adds PARSE_FAILED / PARSE_TIMEOUT (sandbox_protocol); parsers add their own (e.g. CORRUPT_FILE).
 
 # The route for archive formats: not a table parser, the ``ingest.archive`` step (ADR-0024).

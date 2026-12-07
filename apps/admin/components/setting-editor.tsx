@@ -36,6 +36,20 @@ function ValueInput({ id, setting, disabled }: { id: string; setting: Setting; d
           Enabled
         </label>
       );
+    case "set": {
+      // A checkbox per choice; an empty selection is a valid value unless the setting needs some (min).
+      const picked = new Set(Array.isArray(setting.value) ? setting.value.map(String) : []);
+      return (
+        <fieldset id={id} className="flex flex-wrap gap-x-4 gap-y-1" disabled={disabled} aria-label={label}>
+          {setting.choices.map((c) => (
+            <label key={c} className="flex items-center gap-1.5 text-sm">
+              <input type="checkbox" name="value" value={c} defaultChecked={picked.has(c)} />
+              <span className="font-mono text-xs">{c}</span>
+            </label>
+          ))}
+        </fieldset>
+      );
+    }
     case "enum":
       return (
         <Select id={id} name="value" defaultValue={String(setting.value ?? "")} disabled={disabled} aria-label={label} className="w-48">

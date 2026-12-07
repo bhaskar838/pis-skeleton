@@ -1,5 +1,5 @@
 # ADR-0039: Sources and runs: overview, run detail, pause and retry
-- Status: Accepted (P1-T12b2)
+- Status: Accepted (P1-T12b2); §4 extended by ADR-0040 (`PARSER_DISABLED` is retryable)
 - Date: 2026-12-06
 - Spec references: §5.11 (freshness SLO shown in S-01), §5.12 (the Floor 1 output contract), §9.2 S-01, S-08, S-09,
   §11 `source` and `sync_run`; ADR-0014 (browser uploads), ADR-0017 (the manifest), ADR-0036 (e-mail-in),

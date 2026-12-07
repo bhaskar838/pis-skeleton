@@ -173,6 +173,37 @@ async def test_request_checks(tmp_path: Path) -> None:
     assert server._check({**req, "sniff": {**sniff, "x": 1}, "size": 1}) == "malformed sniff result"
 
 
+async def test_ocr_language_checks(tmp_path: Path) -> None:
+    """ADR-0040: Tesseract language codes, by shape only (the image decides which are installed), each once."""
+    server = make_server(tmp_path)
+    sniff = {"format": "text", "mime": "text/plain", "extension": None, "encoding": None, "flags": []}
+    req = {"op": "parse", "parser": "lines", "sniff": sniff, "size": 5}
+    spec = server._check({**req, "ocr": ["hin", "eng", "hin", "chi_sim"]})
+    assert isinstance(spec, dict) and spec["ocr"] == ["hin", "eng", "chi_sim"]
+    assert "ocr" not in server._check(req)  # type: ignore[operator]
+    bad: list[Any] = [[], "eng", ["ENG"], ["../x"], ["en"], ["eng", 1], ["eng;rm"], ["eng"] * 9, {"eng": 1}]
+    for ocr in bad:
+        assert server._check({**req, "ocr": ocr}) == "malformed ocr languages", ocr
+
+
+async def test_ocr_languages_reach_the_parser(tmp_path: Path) -> None:
+    server = make_server(tmp_path)
+
+    async def facts(**kw: Any) -> dict[str, Any]:
+        out = tmp_path / f"out{server.jobs_started}"
+        out.mkdir()
+        result = await client.parse("environment", TEXT, 2, chunks(b"x\n"), out, **kw)
+        assert result.ok, result.detail
+        rows = pq.read_table(out / result.datasets[0].dataset).to_pylist()
+        return {r["fact"]: json.loads(r["value"]) for r in rows}
+
+    async with serving(server.handle) as client:
+        assert (await facts(ocr=["hin", "eng"]))["ocr"] == ["hin", "eng"]
+        assert (await facts())["ocr"] == []  # none sent: the parser's own default
+        bad = await client.parse("environment", TEXT, 2, chunks(b"x\n"), tmp_path, ocr=["../etc"])
+    assert (bad.ok, bad.reason, bad.detail) == (False, "BAD_REQUEST", "malformed ocr languages")
+
+
 async def test_expand_request_checks(tmp_path: Path) -> None:
     server = make_server(tmp_path, max_input_mb=100)
     sniff: dict[str, Any] = {

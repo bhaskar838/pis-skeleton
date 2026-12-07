@@ -121,6 +121,85 @@ async def test_route_picks_the_registered_parser_unless_the_file_is_unreadable()
     assert await route("ods") == RouteResult(parser=None, reason="UNSUPPORTED_FORMAT")
 
 
+class PanelStub:
+    """The two panel values the ingest worker reads as lists (ADR-0040)."""
+
+    def __init__(self, off: list[str] | None = None, ocr: list[str] | None = None) -> None:
+        self.values = {"wheels.parsers_off": off or [], "wheels.ocr_languages": ocr or ["eng", "hin"]}
+        self.reads: list[str] = []
+
+    async def get_list(self, key: str) -> list[str]:
+        self.reads.append(key)
+        return list(self.values[key])
+
+
+def test_switched_off_families_quarantine_with_no_fallback() -> None:
+    from parse_worker.contracts import RouteResult, SniffResult
+    from parse_worker.formats import default_registry
+    from parse_worker.pipeline import route_decision
+
+    registry = default_registry()
+
+    def route(fmt: str, *off: str, flags: tuple[str, ...] = ()) -> RouteResult:
+        return route_decision(SniffResult(fmt, "x", None, None, list(flags)), registry, frozenset(off))
+
+    disabled = RouteResult(parser=None, reason="PARSER_DISABLED")
+    assert route("text") == RouteResult("delimited")
+    assert route("text", "delimited") == disabled  # not handed to a more general parser
+    assert route("text", "spreadsheet") == RouteResult("delimited")  # other families stay on
+    assert route("pdf", "documents") == disabled
+    assert route("heic", "images") == disabled
+    # containers: e-mail files and archives are switched separately
+    assert route("eml", "email") == disabled and route("pst", "email") == disabled
+    assert route("eml", "archive") == RouteResult("archive")
+    assert route("zip", "archive") == disabled and route("zip", "email") == RouteResult("archive")
+    # what the file is wins over the switch: an empty or encrypted file says so
+    assert route("empty", "delimited") == RouteResult(parser=None, reason="EMPTY_FILE")
+    assert route("xlsx", "spreadsheet", flags=("encrypted",)) == RouteResult(None, "ENCRYPTED_FILE")
+    assert route("media", "delimited") == RouteResult(parser=None, reason="UNSUPPORTED_FORMAT")
+
+
+def test_the_panel_offers_every_parser_family() -> None:
+    """``wheels.parsers_off`` choices are the registry's parsers plus the archive step: nothing to switch is missing
+    and nothing listed is unknown."""
+    from control_api.config.catalog import PARSER_FAMILIES, SETTINGS_BY_KEY
+    from parse_worker.contracts import ARCHIVE
+    from parse_worker.formats import default_registry
+    from parse_worker.formats.email import MAIL_PARSER
+
+    assert set(PARSER_FAMILIES) == set(default_registry().names) | {ARCHIVE}
+    assert MAIL_PARSER in PARSER_FAMILIES
+    assert SETTINGS_BY_KEY["wheels.parsers_off"].choices == PARSER_FAMILIES
+
+
+async def test_route_reads_the_switches_from_the_panel() -> None:
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.contracts import RouteInput, RouteResult, SniffResult
+    from parse_worker.pipeline import PipelineActivities, parsers_off
+
+    panel = PanelStub(off=["spreadsheet"])
+    db: Any = None
+    pipe = PipelineActivities(db, config=panel)  # type: ignore[arg-type]
+    inp = IngestFileInput("up", "org", "t_abcdefghij", "src", "run")
+    xlsx = await pipe.route(RouteInput(inp, SniffResult("xlsx", "x", ".xlsx")))
+    assert xlsx == RouteResult(parser=None, reason="PARSER_DISABLED")
+    assert await pipe.route(RouteInput(inp, SniffResult("text", "text/plain", ".csv"))) == RouteResult(
+        "delimited"
+    )
+    assert panel.reads == ["wheels.parsers_off", "wheels.parsers_off"]  # read per file: a switch acts at once
+    assert await parsers_off(None) == frozenset()
+
+
+async def test_ocr_languages_go_to_the_ocr_parsers_only() -> None:
+    from parse_worker.parsing import ocr_languages
+
+    panel = PanelStub(ocr=["hin"])
+    assert await ocr_languages(panel, "documents") == ["hin"]  # type: ignore[arg-type]
+    assert await ocr_languages(panel, "images") == ["hin"]  # type: ignore[arg-type]
+    assert await ocr_languages(panel, "spreadsheet") == []  # type: ignore[arg-type]
+    assert panel.reads == ["wheels.ocr_languages", "wheels.ocr_languages"]
+
+
 async def test_schedules_survive_a_worker_restart() -> None:
 
     import pytest

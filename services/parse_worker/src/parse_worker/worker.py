@@ -55,7 +55,7 @@ def build_activities(settings: ControlSettings) -> list[Any]:
     config = ConfigRegistry(db, settings, lambda: None)
     ingest = IngestActivities(settings, db, s3, config, publisher)
     inspect = InspectActivities(settings, db, s3, publisher)
-    pipeline = PipelineActivities(db, publisher, s3=s3, bucket=settings.s3_bucket)
+    pipeline = PipelineActivities(db, publisher, s3=s3, bucket=settings.s3_bucket, config=config)
     parse = ParseActivities(settings, db, s3, config, publisher)
     archive = ArchiveActivities(settings, db, s3, config, publisher)
     manifest = ManifestActivities(settings, db, s3, config, publisher)

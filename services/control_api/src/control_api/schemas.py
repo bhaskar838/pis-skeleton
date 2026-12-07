@@ -254,6 +254,42 @@ class TenantRow(BaseModel):
     created_at: datetime
 
 
+class StaffSourceOut(BaseModel):
+    """A tenant's source as staff see it in M-03 (ADR-0040): numbers only, never the name the tenant gave it."""
+
+    id: uuid.UUID
+    channel: str
+    status: str
+    created_at: datetime
+    files: int
+    runs: int
+    rows: int
+    problems: int = Field(description="Failed or quarantined runs in the last 7 days")
+    last_success_at: datetime | None
+    last_run_status: str | None
+    last_run_at: datetime | None
+
+
+class StaffRunOut(BaseModel):
+    """One of a tenant's recent runs in M-03: what happened, never the file's name or content."""
+
+    id: uuid.UUID
+    source_id: uuid.UUID
+    channel: str
+    status: str
+    trigger: str
+    outcome: str | None
+    reason: str | None
+    attempt: int
+    size: int | None
+    format: str | None
+    parser: str | None
+    rows: int | None
+    datasets: int | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
 class TenantDetail(BaseModel):
     org: OrgOut
     db: dict[str, Any] | None
@@ -261,6 +297,8 @@ class TenantDetail(BaseModel):
     member_count: int
     owners: list[str]
     recent_audit: list[AuditEventOut]
+    sources: list[StaffSourceOut]
+    recent_runs: list[StaffRunOut] = Field(description="The 20 newest runs across the tenant's sources")
 
 
 class StaffMeOut(BaseModel):
@@ -329,7 +367,7 @@ class SettingOut(BaseModel):
     section: str
     label: str
     help: str
-    type: Literal["string", "int", "bool", "enum", "email", "url", "domain", "money", "secret"]
+    type: Literal["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "secret"]
     value: Any = Field(description="Effective value; always null for secrets")
     default: Any
     source: SettingSource

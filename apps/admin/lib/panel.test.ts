@@ -46,6 +46,14 @@ describe("formToValue", () => {
     });
     expect(formToValue("secret", form({ value: "x" })).ok).toBe(false);
   });
+
+  it("takes the ticked choices of a set, none included", () => {
+    const ticked = new FormData();
+    ticked.append("value", "email");
+    ticked.append("value", "archive");
+    expect(formToValue("set", ticked)).toEqual({ ok: true, value: ["email", "archive"] });
+    expect(formToValue("set", form({}))).toEqual({ ok: true, value: [] });
+  });
 });
 
 describe("labels and guards", () => {
@@ -61,6 +69,8 @@ describe("labels and guards", () => {
     expect(displayValue({ INR: "4999.00" })).toBe("INR 4999.00");
     expect(displayValue({})).toBe("—");
     expect(displayValue(3)).toBe("3");
+    expect(displayValue(["eng", "hin"])).toBe("eng, hin");
+    expect(displayValue([])).toBe("None"); // a set with nothing picked is a value, not a gap
   });
 
   it("checks write permission and revalidation paths", () => {

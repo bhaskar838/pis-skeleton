@@ -19,6 +19,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -47,6 +48,9 @@ from parse_worker.sniff import MIME
 log = logging.getLogger(__name__)
 MIB = 1024 * 1024
 _SNIFF_KEYS = {"format", "mime", "extension", "encoding", "flags"}
+# Tesseract language codes (``eng``, ``chi_sim``): the shape only; the parse-docs image decides which exist.
+_OCR_CODE = re.compile(r"^[a-z]{3}(_[a-z]{3,4})?$")
+_OCR_MAX = 8
 # The job process gets nothing from this environment but what Python needs to start.
 _ENV_KEEP = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL", "TZ")
 
@@ -125,6 +129,15 @@ class SandboxServer:
                 if not self._valid_size(memo["size"]):
                     return "invalid memo size"
                 spec["memo"], spec["memo_size"] = f"memo.{memo['kind']}", memo["size"]
+            ocr = header.get("ocr")
+            if ocr is not None:
+                if (
+                    not isinstance(ocr, list)
+                    or not 1 <= len(ocr) <= _OCR_MAX
+                    or not all(isinstance(code, str) and _OCR_CODE.match(code) for code in ocr)
+                ):
+                    return "malformed ocr languages"
+                spec["ocr"] = list(dict.fromkeys(ocr))
         else:
             limits = header.get("limits")
             if not isinstance(sniff, dict) or sniff.get("format") not in CONTAINER_FORMATS:

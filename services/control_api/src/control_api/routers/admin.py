@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from control_api import audit
+from control_api import audit, sources
 from control_api.deps import StaffContext, StaffDep, StateDep, staff_require
 from control_api.models import (
     AppUser,
@@ -174,6 +174,7 @@ async def tenant_detail(org_id: uuid.UUID, state: StateDep, ctx: TenantsRead) ->
                 select(AuditEvent).where(AuditEvent.org_id == org_id).order_by(AuditEvent.id.desc()).limit(20)
             )
         ).all()
+        staff_sources, recent_runs = await sources.staff_overview(s, org_id)
         await audit.emit(
             s,
             actor=ctx.actor,
@@ -199,6 +200,8 @@ async def tenant_detail(org_id: uuid.UUID, state: StateDep, ctx: TenantsRead) ->
         member_count=members,
         owners=list(owners),
         recent_audit=[audit_out(e) for e in recent],
+        sources=staff_sources,
+        recent_runs=recent_runs,
     )
 
 

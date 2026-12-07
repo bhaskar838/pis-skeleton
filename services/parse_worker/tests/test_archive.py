@@ -41,6 +41,7 @@ from parse_worker.contracts import (
     CORRUPT_FILE,
     ENCRYPTED_FILE,
     NO_TABLES_FOUND,
+    PARSER_DISABLED,
     UNSAFE_ARCHIVE_ENTRY,
     UNSUPPORTED_FORMAT,
 )
@@ -657,3 +658,33 @@ def test_a_copybook_pairs_with_every_data_file_of_its_name(tmp_path: Path) -> No
     for m in (lone, spare, blob, again):
         assert (m.outcome, m.reason, m.local) == (QUARANTINED, UNSUPPORTED_FORMAT, None)
     assert not any(files[n].exists() for n in ("lone", "spare", "blob", "again"))
+
+
+def test_a_switched_off_copybook_family_reads_neither_it_nor_its_data_files(tmp_path: Path) -> None:
+    """ADR-0040: with ``copybook`` off, a copybook and the data files it would read are quarantined as
+    PARSER_DISABLED (not left to the delimited parser) and their files removed; other members are untouched."""
+    files = {n: tmp_path / n for n in ("cpy", "dat", "txt", "notes")}
+    for f in files.values():
+        f.write_bytes(b"x")
+    copybook = _Member(
+        1, "CUSTOMERS.CPY", None, 1, 10, outcome=WAITING, reason=UNSUPPORTED_FORMAT, format=COPYBOOK
+    )
+    dat = _Member(
+        2, "CUSTOMERS.DAT", None, 1, 10, outcome=QUARANTINED, reason=UNSUPPORTED_FORMAT, format="binary"
+    )
+    txt = _Member(3, "customers.txt", None, 1, 10, outcome=PENDING, parser="delimited", format="text")
+    notes = _Member(4, "NOTES.TXT", None, 1, 10, outcome=PENDING, parser="delimited", format="text")
+    for m, name in ((copybook, "cpy"), (dat, "dat"), (txt, "txt"), (notes, "notes")):
+        m.local = files[name]
+    pair_companions([copybook, dat, txt, notes], frozenset({COPYBOOK}))
+    for m in (copybook, dat, txt):
+        assert (m.outcome, m.reason, m.parser, m.local, m.memo) == (
+            QUARANTINED,
+            PARSER_DISABLED,
+            None,
+            None,
+            None,
+        )
+    assert not any(files[n].exists() for n in ("cpy", "dat", "txt"))
+    assert (notes.outcome, notes.parser, notes.local) == (PENDING, "delimited", files["notes"])
+    assert files["notes"].exists()

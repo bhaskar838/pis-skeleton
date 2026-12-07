@@ -75,7 +75,9 @@ def run(job_dir: Path) -> dict[str, Any]:
         out.mkdir()
         memo = job.get("memo")  # written by the server: memo.fpt, memo.dbt or memo.cpy, never a client's name
         memo_path = job_dir / memo if memo in MEMO_FILES else None
-        datasets = parse_to_bronze(parser, ParseSource(job_dir / "input", sniff, memo_path), out)
+        ocr = tuple(job.get("ocr") or ())  # checked by the server: Tesseract language codes (ADR-0040)
+        source = ParseSource(job_dir / "input", sniff, memo_path, ocr_languages=ocr)
+        datasets = parse_to_bronze(parser, source, out)
     except ParseError as exc:
         return failure(exc.reason, exc.detail[:500])
     except MemoryError:

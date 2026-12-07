@@ -57,7 +57,7 @@ from parse_worker.contracts import (
 from parse_worker.events import publish_status
 from parse_worker.handover import HANDED, Handed, read_state, state_bytes, state_key, transient_args
 from parse_worker.inspection import READ_SIZE, keepalive
-from parse_worker.parsing import ensure_isolated, s3_chunks
+from parse_worker.parsing import ensure_isolated, ocr_languages, s3_chunks
 from parse_worker.sandbox_client import SandboxClient, SandboxError, unix_socket
 from parse_worker.storage import upload_put_args
 
@@ -163,8 +163,9 @@ class ArchiveDocsActivities:
                 size += len(chunk)
                 yield chunk
 
+        ocr = await ocr_languages(self.config, item.parser)
         try:
-            result = await self._client.parse(item.parser, item.sniff, item.size, chunks(), out)
+            result = await self._client.parse(item.parser, item.sniff, item.size, chunks(), out, ocr=ocr)
         except SandboxError as exc:
             raise ApplicationError(str(exc), type="SandboxUnavailable") from exc
         try:

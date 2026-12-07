@@ -1,7 +1,8 @@
 """Docling as the document engine (P1-T7a, ADR-0028). Imported only where Docling is installed (the parse-docs image).
 
 - **PDF:** Docling's standard pipeline: page layout model (Heron), TableFormer (accurate mode) for table structure,
-  Tesseract (``eng`` + ``hin``) for text in bitmaps, which covers scanned pages. The models are baked into the image
+  Tesseract for text in bitmaps, which covers scanned pages, in the job's languages (panel ``wheels.ocr_languages``,
+  ADR-0040; ``eng`` + ``hin`` are installed). The models are baked into the image
   (``DCS_DOCLING_MODELS``); Hugging Face is never asked (``HF_HUB_OFFLINE``), and the sandbox has no network anyway.
 - **Word, RTF, OpenDocument, PowerPoint, HTML:** Docling's own readers. Legacy ``.doc``, ``.rtf`` and ``.ppt`` go
   through LibreOffice first (Docling runs it headless with a throw-away profile and a time limit).
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -23,11 +25,10 @@ from parse_docs.output import MAX_HEADER_ROWS
 
 ENGINE = "docling"
 MODELS = "/opt/docling-models"
-OCR_LANGUAGES = ["eng", "hin"]
 SLIDE_FORMATS = frozenset({"pptx", "ppt"})
 
 
-def _converter(fmt: str) -> tuple[Any, Any]:
+def _converter(fmt: str, languages: Sequence[str]) -> tuple[Any, Any]:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
     from docling.datamodel.base_models import InputFormat
@@ -44,7 +45,7 @@ def _converter(fmt: str) -> tuple[Any, Any]:
     pdf = PdfPipelineOptions(
         artifacts_path=os.environ.get("DCS_DOCLING_MODELS", MODELS),
         do_ocr=True,
-        ocr_options=TesseractCliOcrOptions(lang=OCR_LANGUAGES),
+        ocr_options=TesseractCliOcrOptions(lang=list(languages)),
         do_table_structure=True,
         table_structure_options=TableStructureOptions(mode=TableFormerMode.ACCURATE),
         accelerator_options=AcceleratorOptions(num_threads=threads, device=AcceleratorDevice.CPU),
@@ -146,12 +147,12 @@ def _box(document: Any, prov: Any) -> Box | None:
     return (float(box.l), float(box.t), float(box.r), float(box.b))
 
 
-def read(path: Path, fmt: str) -> Document:
+def read(path: Path, fmt: str, languages: Sequence[str]) -> Document:
     from docling.datamodel.base_models import ConversionStatus
     from docling_core.types.doc import SectionHeaderItem, TableItem, TextItem
 
     try:
-        converter, _ = _converter(fmt)
+        converter, _ = _converter(fmt, languages)
     except ValueError as exc:
         raise EngineFailedError("format not supported by the engine") from exc
     named = _named(path, fmt)

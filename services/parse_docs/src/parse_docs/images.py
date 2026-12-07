@@ -26,7 +26,7 @@ import math
 import re
 import tempfile
 import warnings
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -37,7 +37,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from parse_docs.fields import fields_table, find_fields
 from parse_docs.model import Document, EngineFailedError
 from parse_docs.output import document_tables
-from parse_docs.parser import Engine, default_engine
+from parse_docs.parser import DEFAULT_OCR_LANGUAGES, Engine, default_engine
 from parse_worker.contracts import CORRUPT_FILE, IMAGE_TOO_LARGE, NO_TABLES_FOUND
 from parse_worker.formats.base import ExtractedTable, ParseError, ParseSource
 from parse_worker.formats.documents import ImagesRoute
@@ -233,7 +233,7 @@ class ImagesParser(ImagesRoute):
     max_side: int = MAX_SIDE
 
     def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
-        doc = self.read(source.path, source.sniff.format)
+        doc = self.read(source.path, source.sniff.format, source.ocr_languages)
         clean_document(doc)
         if not doc.tables and not doc.blocks:
             detail = "no text was found in the image"
@@ -243,7 +243,7 @@ class ImagesParser(ImagesRoute):
         candidates, notes = find_fields(doc)
         yield from document_tables(doc, [fields_table(candidates, notes)] if candidates else [])
 
-    def read(self, path: Path, fmt: str) -> Document:
+    def read(self, path: Path, fmt: str, languages: Sequence[str] = ()) -> Document:
         engine = self.engine if self.engine is not None or not self.use_default_engine else default_engine()
         if engine is None:
             raise ParseError(CORRUPT_FILE, "no OCR engine in this sandbox")
@@ -253,7 +253,7 @@ class ImagesParser(ImagesRoute):
                 path, fmt, pdf, max_pixels=self.max_pixels, max_pages=self.max_pages, max_side=self.max_side
             )
             try:
-                doc = engine(pdf, "pdf")
+                doc = engine(pdf, "pdf", tuple(languages) or DEFAULT_OCR_LANGUAGES)
             except EngineFailedError as exc:
                 raise ParseError(CORRUPT_FILE, f"the image cannot be read ({exc})") from None
         doc.warnings[:0] = notes

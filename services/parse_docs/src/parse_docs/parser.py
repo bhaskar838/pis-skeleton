@@ -15,7 +15,7 @@ HTML → their tables as datasets and their running text as ``text``.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +26,9 @@ from parse_worker.contracts import CORRUPT_FILE, ENCRYPTED_FILE
 from parse_worker.formats.base import ExtractedTable, ParseError, ParseSource
 from parse_worker.formats.documents import DocumentsRoute
 
-Engine = Callable[[Path, str], Document]
+Engine = Callable[[Path, str, Sequence[str]], Document]  # file, sniffed format, OCR languages
+# The Tesseract languages installed in the parse-docs image: used when a job names none (ADR-0040).
+DEFAULT_OCR_LANGUAGES: tuple[str, ...] = ("eng", "hin")
 
 
 def check_pdf(path: Path) -> None:
@@ -68,13 +70,13 @@ class DocumentsParser(DocumentsRoute):
         fmt, path = source.sniff.format, source.path
         if fmt == "pdf":
             check_pdf(path)
-        yield from document_tables(self.read(path, fmt))
+        yield from document_tables(self.read(path, fmt, source.ocr_languages))
 
-    def read(self, path: Path, fmt: str) -> Document:
+    def read(self, path: Path, fmt: str, languages: Sequence[str] = ()) -> Document:
         engine = self._engine()
         if engine is not None:
             try:
-                return engine(path, fmt)
+                return engine(path, fmt, tuple(languages) or DEFAULT_OCR_LANGUAGES)
             except EngineFailedError as exc:
                 if fmt != "pdf":
                     raise ParseError(CORRUPT_FILE, f"the document cannot be read ({exc})") from None

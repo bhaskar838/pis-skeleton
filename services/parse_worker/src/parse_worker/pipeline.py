@@ -27,6 +27,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api import audit
+from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.models import Org, SyncRun, Upload
 from control_api.realtime import Publisher
@@ -38,6 +39,7 @@ from parse_worker.contracts import (
     CORRUPT_FILE,
     EMPTY_FILE,
     ENCRYPTED_FILE,
+    PARSER_DISABLED,
     UNSUPPORTED_FORMAT,
     FinishInput,
     IngestOutcome,
@@ -47,8 +49,9 @@ from parse_worker.contracts import (
     StuckUpload,
 )
 from parse_worker.events import publish_status
-from parse_worker.formats.archive import CONTAINER_FORMATS
+from parse_worker.formats.archive import CONTAINER_FORMATS, MAIL_FORMATS
 from parse_worker.formats.documents import parser_queue
+from parse_worker.formats.email import MAIL_PARSER
 from parse_worker.formats.registry import Registry, default_registry
 from parse_worker.handover import handover_prefix, purge
 from parse_worker.landing import ACTOR
@@ -70,8 +73,12 @@ TERMINAL: dict[str, tuple[str, str, str]] = {
 }
 
 
-def route_decision(sniffed: SniffResult, registry: Registry) -> RouteResult:
-    """Where a sniffed file goes; the same rules for received files and archive members (ADR-0024)."""
+def route_decision(
+    sniffed: SniffResult, registry: Registry, off: frozenset[str] = frozenset()
+) -> RouteResult:
+    """Where a sniffed file goes; the same rules for received files and archive members (ADR-0024). ``off`` holds
+    the parser families switched off in the panel (``wheels.parsers_off``, ADR-0040): what one of them would read is
+    quarantined, never passed to a more general parser."""
     if sniffed.format == "empty":
         return RouteResult(parser=None, reason=EMPTY_FILE)
     if ENCRYPTED in sniffed.flags:
@@ -79,11 +86,21 @@ def route_decision(sniffed: SniffResult, registry: Registry) -> RouteResult:
     if CORRUPT in sniffed.flags:
         return RouteResult(parser=None, reason=CORRUPT_FILE)
     if sniffed.format in CONTAINER_FORMATS:  # archives and e-mail files (ADR-0024, ADR-0032)
+        family = MAIL_PARSER if sniffed.format in MAIL_FORMATS else ARCHIVE
+        if family in off:
+            return RouteResult(parser=None, reason=PARSER_DISABLED)
         return RouteResult(parser=ARCHIVE)
     parser = registry.choose(sniffed)
     if parser is None:
         return RouteResult(parser=None, reason=UNSUPPORTED_FORMAT)
+    if parser.name in off:
+        return RouteResult(parser=None, reason=PARSER_DISABLED)
     return RouteResult(parser=parser.name, queue=parser_queue(parser))
+
+
+async def parsers_off(config: ConfigRegistry | None) -> frozenset[str]:
+    """The parser families switched off in the panel (ADR-0040)."""
+    return frozenset(await config.get_list("wheels.parsers_off")) if config is not None else frozenset()
 
 
 def _now() -> datetime:
@@ -99,13 +116,16 @@ class PipelineActivities:
     s3: S3Client | None = None
     bucket: str | None = None
 
+    # The panel's parser switches (wheels.parsers_off); without one (tests) every family is on.
+    config: ConfigRegistry | None = None
+
     def all(self) -> list[Any]:
         return [self.route, self.finish, self.stuck_uploads]
 
     @activity.defn(name="ingest.route")
     async def route(self, req: RouteInput) -> RouteResult:
         context.tenant_id_var.set(req.upload.tenant_id)
-        return route_decision(req.sniff, self.registry)
+        return route_decision(req.sniff, self.registry, await parsers_off(self.config))
 
     @activity.defn(name="ingest.finish")
     async def finish(self, fin: FinishInput) -> IngestOutcome:

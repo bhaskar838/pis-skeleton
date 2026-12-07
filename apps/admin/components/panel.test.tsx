@@ -110,6 +110,27 @@ describe("SettingsSection", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
+  it("edits a set as a checkbox per choice", () => {
+    const parsers = setting({
+      key: "wheels.parsers_off",
+      label: "Parser families switched off",
+      type: "set",
+      value: ["email"],
+      default: [],
+      choices: ["delimited", "email", "archive"],
+      public: false,
+    });
+    const { unmount } = render(<SettingsSection section={{ ...SECTION, settings: [parsers] }} path="/wheels" permissions={ALL} />);
+    const group = screen.getByRole("group", { name: "Parser families switched off value" });
+    expect(group).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: "email" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "delimited" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "archive" })).toHaveAttribute("value", "archive");
+    unmount();
+    render(<SettingsSection section={{ ...SECTION, settings: [parsers] }} path="/wheels" permissions={new Set()} />);
+    expect(screen.getByRole("group", { name: "Parser families switched off value" })).toBeDisabled();
+  });
+
   it("shows an empty state when a part has no settings yet", () => {
     render(<SettingsSection section={{ ...SECTION, settings: [] }} path="/wheels" permissions={ALL} />);
     expect(screen.getByText("Nothing to adjust here yet")).toBeInTheDocument();

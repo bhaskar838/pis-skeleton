@@ -9,6 +9,7 @@ import struct
 import sys
 import tempfile
 import zlib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from PIL import Image
 
 from parse_docs.images import ImagesParser, clean, unrule
 from parse_docs.model import Block, Document, EngineFailedError, Grid
+from parse_docs.parser import DEFAULT_OCR_LANGUAGES
 from parse_docs.registry import registry
 from parse_worker.contracts import PARSE_DOCS_TASK_QUEUE, SniffResult
 from parse_worker.formats.base import ParseError, ParseSource
@@ -45,9 +47,11 @@ class Renderer:
     doc: Document = field(default_factory=lambda: Document("test", "page", list(SOME_TEXT.blocks)))
     sizes: list[tuple[float, float]] = field(default_factory=list)
     pages: list[Image.Image] = field(default_factory=list)
+    languages: list[tuple[str, ...]] = field(default_factory=list)
 
-    def __call__(self, path: Path, fmt: str) -> Document:
+    def __call__(self, path: Path, fmt: str, languages: Sequence[str]) -> Document:
         assert fmt == "pdf"
+        self.languages.append(tuple(languages))
         pdf = pdfium.PdfDocument(path)
         for page in pdf:
             width, height = page.get_size()
@@ -107,6 +111,16 @@ def test_pages_are_written_for_ocr_one_image_pixel_per_ocr_pixel(tmp_path: Path)
     large = Renderer()
     parse(write(tmp_path, Image.new("RGB", (9000, 6000), "white"), "JPEG"), "jpeg", large)
     assert large.sizes == [(1500.0, 1000.0)]  # scaled to 4,500 pixels long
+
+
+def test_pages_are_read_in_the_jobs_ocr_languages(tmp_path: Path) -> None:
+    """ADR-0040: the panel's languages come with the job; a job that names none gets the image's own."""
+    engine = Renderer()
+    parser = ImagesParser(engine=engine, use_default_engine=False)  # type: ignore[arg-type]
+    path = write(tmp_path, Image.new("L", (600, 400), 255), "PNG")
+    list(parser.parse(ParseSource(path, SNIFF["png"], ocr_languages=("hin",))))
+    list(parser.parse(ParseSource(path, SNIFF["png"])))
+    assert engine.languages == [("hin",), DEFAULT_OCR_LANGUAGES]
 
 
 def test_exif_orientation_turns_the_page_upright(tmp_path: Path) -> None:
@@ -222,7 +236,7 @@ def test_no_engine_a_failing_engine_and_an_image_without_text(tmp_path: Path) ->
         list(ImagesParser(use_default_engine=False).parse(ParseSource(path, SNIFF["png"])))
     assert (caught.value.reason, caught.value.detail) == ("CORRUPT_FILE", "no OCR engine in this sandbox")
 
-    def failing(_path: Path, _fmt: str) -> Document:
+    def failing(_path: Path, _fmt: str, _languages: Sequence[str]) -> Document:
         raise EngineFailedError("engine error RuntimeError")
 
     with pytest.raises(ParseError) as caught:

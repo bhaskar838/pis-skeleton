@@ -53,7 +53,8 @@ def test_the_reason_comes_from_the_run_then_its_file() -> None:
 
 
 def test_only_passing_failures_of_the_latest_stored_run_retry() -> None:
-    assert {"INTERNAL_ERROR", "PARSE_FAILED", "PARSE_TIMEOUT"} == RETRYABLE
+    # A second attempt may pass: our own errors, the sandbox stopping, a parser family switched off (ADR-0040).
+    assert {"INTERNAL_ERROR", "PARSE_FAILED", "PARSE_TIMEOUT", "PARSER_DISABLED"} == RETRYABLE
     r = run(error={"code": "INTERNAL_ERROR"})
     assert _retryable(r, upload(r), "INTERNAL_ERROR")
     assert not _retryable(r, upload(r), "CORRUPT_FILE")

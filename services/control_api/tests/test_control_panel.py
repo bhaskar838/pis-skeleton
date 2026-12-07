@@ -144,6 +144,30 @@ async def test_panel_values_take_effect_without_restart(control: Any, clean_pane
     assert "expires in 2 days" in mail.text
 
 
+async def test_set_settings_store_choices_in_catalog_order(control: Any, clean_panel: None) -> None:
+    """ADR-0040: a ``set`` setting takes some of its choices; the panel sends them in any order."""
+    h = staff(control, "staff_admin")
+    config = control.state.config
+    assert await config.get_list("wheels.parsers_off") == []
+    assert await config.get_list("wheels.ocr_languages") == ["eng", "hin"]
+
+    r = await control.client.put(
+        "/v1/admin/config/wheels.parsers_off", json={"value": ["archive", "email"]}, headers=h
+    )
+    assert r.status_code == 200, r.text
+    assert (r.json()["type"], r.json()["value"]) == ("set", ["email", "archive"])
+    assert r.json()["choices"][-1] == "archive"
+    assert await config.get_list("wheels.parsers_off") == ["email", "archive"]
+
+    for bad, message in ((["pst"], "unknown choice"), ("email", "list of choices")):
+        nope = await control.client.put("/v1/admin/config/wheels.parsers_off", json={"value": bad}, headers=h)
+        assert nope.status_code == 422 and message in nope.json()["detail"]
+    empty = await control.client.put("/v1/admin/config/wheels.ocr_languages", json={"value": []}, headers=h)
+    assert empty.status_code == 422 and "pick at least 1" in empty.json()["detail"]
+    with pytest.raises(TypeError):
+        await config.get_list("body.product_name")
+
+
 async def test_other_processes_see_changes_within_the_cache_ttl(control: Any, clean_panel: None) -> None:
     now = [0.0]
     other = ConfigRegistry(control.state.db, control.settings, lambda: None, ttl_s=3.0, clock=lambda: now[0])

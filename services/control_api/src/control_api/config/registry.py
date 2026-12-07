@@ -177,6 +177,13 @@ class ConfigRegistry:
             raise TypeError(f"{key} is not a bool")
         return v
 
+    async def get_list(self, key: str) -> list[str]:
+        """A ``set`` setting: the picked choices, in the catalog's order."""
+        v = await self.value(key)
+        if not isinstance(v, list | tuple) or not all(isinstance(item, str) for item in v):
+            raise TypeError(f"{key} is not a list of choices")
+        return list(v)
+
     async def public_values(self) -> dict[str, Any]:
         return {d.key: await self.value(d.key) for d in CATALOG if d.public}
 

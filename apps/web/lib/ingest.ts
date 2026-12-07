@@ -121,6 +121,10 @@ export const REASONS: Record<string, ReasonText> = {
     title: "Reading took too long",
     help: "The file took longer to read than one attempt may. Run it again later; if it stops again, split the file or ask us about it.",
   },
+  PARSER_DISABLED: {
+    title: "Paused on our side",
+    help: "We have paused reading this kind of file for now. The file is kept safely: run it again once reading is back, nothing needs to be sent again.",
+  },
   INTERNAL_ERROR: {
     title: "Something went wrong on our side",
     help: "Processing stopped because of an error on our side. We have been told; try again later.",

@@ -28,6 +28,7 @@ import {
 const BACKEND_REASONS = [
   "UNSUPPORTED_FORMAT", "MALWARE_DETECTED", "ENCRYPTED_FILE", "CORRUPT_FILE", "EMPTY_FILE", "INTERNAL_ERROR",
   "NO_TABLES_FOUND", "UNKNOWN_ENCODING", "TOO_MANY_COLUMNS", "SHEET_TOO_LARGE", "IMAGE_TOO_LARGE", "STRUCTURE_TOO_COMPLEX", "UNSAFE_XML", "DATABASE_TOO_LARGE",
+  "PARSER_DISABLED",
   "ARCHIVE_LIMIT_EXCEEDED", "UNSAFE_ARCHIVE_ENTRY", "size-mismatch", "staging-missing", "transfer-size", "transfer-location",
   "transfer-interrupted", "upload-too-large", "transfer-out-of-order", "transfer-failed", "transfer-not-renamed", "key-revoked",
 ];

@@ -72,7 +72,11 @@ def test_catalog_is_well_formed() -> None:
         assert d.key.startswith(f"{d.section}.")
         assert d.env_attr is None or d.env_attr in fields, d.key
         if not d.is_secret:
-            assert validate(d.key, d.default) == d.default, d.key  # defaults satisfy their own rules
+            # defaults satisfy their own rules (a set's default is a tuple; it is stored as a list)
+            default = list(d.default) if d.type == "set" else d.default
+            assert validate(d.key, d.default) == default, d.key
+        if d.type in ("enum", "set"):
+            assert d.choices and len(set(d.choices)) == len(d.choices), d.key
         assert d.write_permission == ("platform:secrets:write" if d.is_secret else "platform:config:write")
 
 
@@ -101,6 +105,11 @@ def test_env_defaults_satisfy_the_catalog() -> None:
             {"INR": "4999.00", "GBP": "49.50", "EUR": "59.00"},
         ),
         ("electricals.smtp_password", "s3cret!", "s3cret!"),
+        ("wheels.parsers_off", [], []),
+        # kept in the catalog's order, each once, whatever order the panel sent
+        ("wheels.parsers_off", ["archive", "email", "email"], ["email", "archive"]),
+        ("wheels.ocr_languages", ("hin",), ["hin"]),
+        ("wheels.ocr_languages", ["hin", "eng"], ["eng", "hin"]),
     ],
 )
 def test_valid_values_are_normalised(key: str, value: Any, expected: Any) -> None:
@@ -134,6 +143,11 @@ def test_valid_values_are_normalised(key: str, value: Any, expected: Any) -> Non
         ("trims.concierge_onboarding_price", ["INR"], "map of currency"),
         ("trims.concierge_onboarding_price", {"INR": "NaN"}, "between 0"),
         ("electricals.smtp_password", "", "1-4096"),
+        ("wheels.parsers_off", "email", "list of choices"),
+        ("wheels.parsers_off", ["email", 3], "list of choices"),
+        ("wheels.parsers_off", ["pst"], "unknown choice 'pst'"),
+        ("wheels.ocr_languages", [], "pick at least 1"),
+        ("wheels.ocr_languages", ["fra"], "unknown choice"),
     ],
 )
 def test_invalid_values_are_rejected(key: str, value: Any, message: str) -> None:
