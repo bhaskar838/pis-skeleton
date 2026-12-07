@@ -27,5 +27,5 @@
 - zod 4 upgrade (HIGH advisory GHSA-mrhx-c7xc-m3w5 on zod 3) → next dependency pass.
 
 ## Open questions
-See `docs/OPEN_QUESTIONS.md`. All resolved (F2: Claude Sonnet 5 on Bedrock in every region since 2026-12-08, editable in the panel). Deferred by
+See `docs/OPEN_QUESTIONS.md`. All resolved (F2: GLM 5 on Bedrock, the same model in every region, since 2026-12-08; editable in the panel). Deferred by
 the founder: Q7's retention period (after app completion), F6's final product name.
