@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Date",
+    "Time",
+    "Member ID",
+    "Branch",
+    "Entry"
+   ],
+   "original_columns": [
+    "Date",
+    "Time",
+    "Member ID",
+    "Branch",
+    "Entry"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:99480feddcb09a7fb38f5ee4701822ebf81270389c95f75a6b8ab368ce456701",
+   "head": [
+    [
+     "02/09/2025",
+     "10:38",
+     "NWF-0088",
+     "Indiranagar",
+     "Front desk"
+    ],
+    [
+     "02/09/2025",
+     "19:34",
+     "NWF-0088",
+     "Indiranagar",
+     "Card"
+    ],
+    [
+     "03/09/2025",
+     "12:09",
+     "NWF-0094",
+     "Indiranagar",
+     "Front desk"
+    ],
+    [
+     "03/09/2025",
+     "15:22",
+     "NWF-0070",
+     "Indiranagar",
+     "App"
+    ],
+    [
+     "03/09/2025",
+     "15:40",
+     "NWF-0025",
+     "Indiranagar",
+     "App"
+    ]
+   ],
+   "rows_sha256": "90d2fcba5c3451ce53097fef062b08735b783ae4944dcd7b5a56b609d1cba18e"
+  }
+ ]
+}

@@ -1,0 +1,168 @@
+{
+ "sniff": {
+  "format": "tally-xml",
+  "encoding": "utf-16-le",
+  "flags": []
+ },
+ "route": {
+  "parser": "tally",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "vouchers",
+   "locator": {
+    "path": "voucher",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "original_columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:77ce27e2cb5fd5e1d5540ff7773ac4a1b2fec3479ce524b997a4b983921a1111",
+   "head": [
+    [
+     "Receipt",
+     "Create",
+     "Accounting Voucher View",
+     "20240412",
+     "arjun-20240412-00001",
+     "Receipt Toor Dal",
+     "Receipt",
+     "1",
+     "छेत्री ब्रदर्स"
+    ],
+    [
+     "Purchase",
+     "Create",
+     "Accounting Voucher View",
+     "20240419",
+     "arjun-20240419-00002",
+     "Purchase Basmati Rice",
+     "Purchase",
+     "2",
+     "Gupta & Sons"
+    ],
+    [
+     "Receipt",
+     "Create",
+     "Accounting Voucher View",
+     "20250328",
+     "arjun-20250328-00003",
+     "Receipt Sugar M-30",
+     "Receipt",
+     "3",
+     "छेत्री ब्रदर्स"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20240517",
+     "arjun-20240517-00004",
+     "Sales Basmati Rice",
+     "Sales",
+     "4",
+     "वर्मा ब्रदर्स"
+    ],
+    [
+     "Purchase",
+     "Create",
+     "Accounting Voucher View",
+     "20240725",
+     "arjun-20240725-00005",
+     "Purchase Sugar M-30",
+     "Purchase",
+     "5",
+     "अगरवाल किराना स्टोर"
+    ]
+   ],
+   "rows_sha256": "63410aff0851cfc54b19447b48bbf1d291d3318e9a63665eb3ec6b8b8d8decae"
+  },
+  {
+   "name": "vouchers / ledger entries",
+   "locator": {
+    "path": "voucher/ledgerentries",
+    "parent": "vouchers",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "row_count": 60,
+   "warnings": [],
+   "schema_hash": "sha256:bf4f3d085ca40e5a0579a801eec1306ea9dc22d058aa160586ed5c6a49be9093",
+   "head": [
+    [
+     "1",
+     "allledgerentries",
+     "छेत्री ब्रदर्स",
+     "No",
+     "918653.00"
+    ],
+    [
+     "1",
+     "allledgerentries",
+     "HDFC Bank",
+     "Yes",
+     "-918653.00"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "Gupta & Sons",
+     "No",
+     "835913.50"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "Purchase Account",
+     "Yes",
+     "-835913.50"
+    ],
+    [
+     "3",
+     "allledgerentries",
+     "छेत्री ब्रदर्स",
+     "No",
+     "710551.50"
+    ]
+   ],
+   "rows_sha256": "70d457b5c8daf26d5422bfb896865036d9e94ae1c6ceaf2c4a4fb42e2dd559e7"
+  }
+ ]
+}

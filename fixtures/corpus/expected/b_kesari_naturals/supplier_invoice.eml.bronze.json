@@ -1,0 +1,137 @@
+{
+ "sniff": {
+  "format": "eml",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "archive",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "archive",
+ "root": {
+  "outcome": "tables",
+  "tables": [
+   {
+    "name": "messages",
+    "locator": {
+     "content": "messages"
+    },
+    "columns": [
+     "message_id",
+     "date",
+     "from",
+     "sender",
+     "reply_to",
+     "to",
+     "cc",
+     "bcc",
+     "subject",
+     "in_reply_to",
+     "references",
+     "attachments",
+     "attachment_names"
+    ],
+    "original_columns": [
+     "message_id",
+     "date",
+     "from",
+     "sender",
+     "reply_to",
+     "to",
+     "cc",
+     "bcc",
+     "subject",
+     "in_reply_to",
+     "references",
+     "attachments",
+     "attachment_names"
+    ],
+    "row_count": 1,
+    "warnings": [],
+    "schema_hash": "sha256:c8fc7691f8f49472fd53d5490e70b0f03961df3200ef8eeb348c23d191a5f1fe",
+    "head": [
+     [
+      "<kn-2291@herbal-supplies.example>",
+      "Mon, 15 Dec 2025 11:20:00 +0530",
+      "Accounts <accounts@herbal-supplies.example>",
+      null,
+      null,
+      "purchase@kesari-naturals.example",
+      null,
+      null,
+      "Invoice KN-2291 for December supplies",
+      null,
+      null,
+      "1",
+      "invoice_KN-2291.csv"
+     ]
+    ],
+    "rows_sha256": "c1085765503e63290f7bd9624458581af3153ab3c4841686fc371c9921b9f5ef"
+   }
+  ]
+ },
+ "archive": {
+  "entries": 1,
+  "expanded_bytes": 144,
+  "depth": 1,
+  "links": 0,
+  "damaged": 0
+ },
+ "members": [
+  {
+   "path": "invoice_KN-2291.csv",
+   "depth": 1,
+   "size": 144,
+   "format": "text",
+   "outcome": "parsed",
+   "parser": "delimited",
+   "tables": [
+    {
+     "name": "data",
+     "locator": {
+      "encoding": "utf-8",
+      "delimiter": ",",
+      "quote": "\"",
+      "header_line": 1
+     },
+     "columns": [
+      "Item",
+      "HSN",
+      "Qty",
+      "Rate",
+      "Amount"
+     ],
+     "original_columns": [
+      "Item",
+      "HSN",
+      "Qty",
+      "Rate",
+      "Amount"
+     ],
+     "row_count": 2,
+     "warnings": [],
+     "schema_hash": "sha256:39c55fb25cab493b9151050f51aff59e59843064c739f42994e19801f589fb89",
+     "head": [
+      [
+       "Saffron (grade A)",
+       "09102010",
+       "2 kg",
+       "1,85,000.00",
+       "3,70,000.00"
+      ],
+      [
+       "Kumkumadi base oil",
+       "15159099",
+       "40 L",
+       "1,250.00",
+       "50,000.00"
+      ]
+     ],
+     "rows_sha256": "7da814f7f55c6ab674dc894a425b7a1934655feeb2f52b074aa534cbfd685879"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "sniff": {
+  "format": "json",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "quarantined",
+ "reason": "STRUCTURE_TOO_COMPLEX",
+ "detail": "nested deeper than 64 levels"
+}

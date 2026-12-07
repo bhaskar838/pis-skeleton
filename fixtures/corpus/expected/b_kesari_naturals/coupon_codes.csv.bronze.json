@@ -1,0 +1,100 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Code",
+    "Type",
+    "Value",
+    "Min Order",
+    "Uses",
+    "Valid From",
+    "Valid To",
+    "Active"
+   ],
+   "original_columns": [
+    "Code",
+    "Type",
+    "Value",
+    "Min Order",
+    "Uses",
+    "Valid From",
+    "Valid To",
+    "Active"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:3367884bce3e301721a0a83573494ade42c2396d208e3075b967dd8f50a487f2",
+   "head": [
+    [
+     "DIWALI20",
+     "percentage",
+     "20%",
+     "999",
+     "767",
+     "01-10-2025",
+     "31-12-2025",
+     "Y"
+    ],
+    [
+     "FIRST100",
+     "flat",
+     "₹100",
+     "499",
+     "520",
+     "01-10-2025",
+     "31-12-2025",
+     "Y"
+    ],
+    [
+     "SAFFRON5",
+     "percentage",
+     "5%",
+     "",
+     "525",
+     "01-10-2025",
+     "31-12-2025",
+     "N"
+    ],
+    [
+     "FREESHIP",
+     "shipping",
+     "0",
+     "0",
+     "256",
+     "01-10-2025",
+     "31-12-2025",
+     "yes"
+    ],
+    [
+     "VIP",
+     "percentage",
+     "15 %",
+     "1,999",
+     "151",
+     "01-10-2025",
+     "31-12-2025",
+     "TRUE"
+    ]
+   ],
+   "rows_sha256": "1c2ff33ea78270165ecbd2c3406a7e5054dbd95d766908ec4821ca4b1c703469"
+  }
+ ]
+}

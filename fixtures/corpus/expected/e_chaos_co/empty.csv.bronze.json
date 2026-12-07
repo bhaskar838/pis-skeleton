@@ -1,0 +1,14 @@
+{
+ "sniff": {
+  "format": "empty",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": null,
+  "queue": null,
+  "reason": "EMPTY_FILE"
+ },
+ "outcome": "quarantined",
+ "reason": "EMPTY_FILE"
+}

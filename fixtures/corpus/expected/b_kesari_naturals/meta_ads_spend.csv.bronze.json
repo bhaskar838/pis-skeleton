@@ -1,0 +1,107 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Campaign name",
+    "Ad set name",
+    "Reporting starts",
+    "Reporting ends",
+    "Amount spent (INR)",
+    "Impressions",
+    "Link clicks",
+    "Purchases",
+    "Cost per purchase (INR)"
+   ],
+   "original_columns": [
+    "Campaign name",
+    "Ad set name",
+    "Reporting starts",
+    "Reporting ends",
+    "Amount spent (INR)",
+    "Impressions",
+    "Link clicks",
+    "Purchases",
+    "Cost per purchase (INR)"
+   ],
+   "row_count": 9,
+   "warnings": [],
+   "schema_hash": "sha256:10b900402749ff83d754b248a6b168e5cc6a9ab07242f7a6ec605b7a7066d926",
+   "head": [
+    [
+     "Diwali Gifting",
+     "Women 25-44 Metro",
+     "2025-10-01",
+     "2025-12-31",
+     "42277.64",
+     "4766370",
+     "27955",
+     "78",
+     "542.02"
+    ],
+    [
+     "Diwali Gifting",
+     "Lookalike 1%",
+     "2025-10-01",
+     "2025-12-31",
+     "46432.51",
+     "4985562",
+     "15857",
+     "274",
+     "169.46"
+    ],
+    [
+     "Diwali Gifting",
+     "Interest: Ayurveda",
+     "2025-10-01",
+     "2025-12-31",
+     "20451.70",
+     "7231120",
+     "32103",
+     "51",
+     "401.01"
+    ],
+    [
+     "Hair Oil Retargeting",
+     "Women 25-44 Metro",
+     "2025-10-01",
+     "2025-12-31",
+     "54998.10",
+     "3018289",
+     "35602",
+     "110",
+     "499.98"
+    ],
+    [
+     "Hair Oil Retargeting",
+     "Lookalike 1%",
+     "2025-10-01",
+     "2025-12-31",
+     "69124.82",
+     "9160350",
+     "18209",
+     "235",
+     "294.15"
+    ]
+   ],
+   "rows_sha256": "2d2c0c8cb32c79c37e806fd3f43f659d5704e3dfaf215fefcd14e4da54a8a553"
+  }
+ ]
+}

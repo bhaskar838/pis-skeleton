@@ -1,0 +1,106 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Expenses",
+   "locator": {
+    "sheet": "Expenses",
+    "range": "A1:I31",
+    "header_rows": 1
+   },
+   "columns": [
+    "Date",
+    "Employee",
+    "Category",
+    "Merchant",
+    "Amount",
+    "Currency",
+    "FX rate to GBP",
+    "Amount (GBP)",
+    "Receipt"
+   ],
+   "original_columns": [
+    "Date",
+    "Employee",
+    "Category",
+    "Merchant",
+    "Amount",
+    "Currency",
+    "FX rate to GBP",
+    "Amount (GBP)",
+    "Receipt"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:7e9d757351c0bdef30aeac75e7d00af6c521f3fa067cc5dfafa71ac93087f76b",
+   "head": [
+    [
+     "2025-04-18",
+     "Amelia Chapman-Robinson",
+     "Meals",
+     "Bowen, Barber and Arnold",
+     "298.91",
+     "GBP",
+     "1",
+     "298.91",
+     "Yes"
+    ],
+    [
+     "2025-10-30",
+     "Amelia Chapman-Robinson",
+     "Travel",
+     "Lawrence-Jones",
+     "821.72",
+     "GBP",
+     "1",
+     "821.72",
+     "No"
+    ],
+    [
+     "2025-08-20",
+     "Amelia Chapman-Robinson",
+     "Hotel",
+     "Shah, Baker and Elliott",
+     "622.7",
+     "GBP",
+     "1",
+     "622.7",
+     "Yes"
+    ],
+    [
+     "2025-05-21",
+     "Kate Smith",
+     "Hotel",
+     "Scott Group",
+     "94.1",
+     "GBP",
+     "1",
+     "94.1",
+     "No"
+    ],
+    [
+     "2025-08-11",
+     "Amelia Chapman-Robinson",
+     "Travel",
+     "Clarke Ltd",
+     "174.15",
+     "EUR",
+     "0.85",
+     "148.03",
+     "No"
+    ]
+   ],
+   "rows_sha256": "b1898bea33d9c877b5d8abd7838099f7b177ba5e3b8430e1bd08da2b360f45ee"
+  }
+ ]
+}

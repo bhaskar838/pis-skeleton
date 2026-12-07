@@ -1,0 +1,6 @@
+Code,Type,Value,Min Order,Uses,Valid From,Valid To,Active
+DIWALI20,percentage,20%,999,767,01-10-2025,31-12-2025,Y
+FIRST100,flat,₹100,499,520,01-10-2025,31-12-2025,Y
+SAFFRON5,percentage,5%,,525,01-10-2025,31-12-2025,N
+FREESHIP,shipping,0,0,256,01-10-2025,31-12-2025,yes
+VIP,percentage,15 %,"1,999",151,01-10-2025,31-12-2025,TRUE

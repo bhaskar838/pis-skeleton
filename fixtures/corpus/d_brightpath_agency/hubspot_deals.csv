@@ -1,0 +1,31 @@
+Deal Name,Deal Stage,Amount,Create Date,Close Date,Deal owner,Associated Company,Pipeline
+Humphreys-White - Website,qualifiedtobuy,36372.00,2024-08-30 09:00,2025-08-11,Kate Smith,Begum Inc,Sales Pipeline
+Arnold-Brown - Audit,contractsent,174667.00,2024-06-22 09:00,2025-06-19,Amelia Chapman-Robinson,"Green, Anderson and Ross",Sales Pipeline
+"Marsden, Taylor and Cooper - Website",contractsent,211982.00,2025-04-05 09:00,2026-05-19,Amelia Chapman-Robinson,"King, Jones and Kent",Sales Pipeline
+"Marsden, Taylor and Cooper - Website",contractsent,236360.00,2024-04-05 09:00,2024-12-31,Kate Smith,Begum Inc,Sales Pipeline
+Scott-Carter - Retainer,qualifiedtobuy,93506.00,2024-05-24 09:00,2025-01-03,Elliot Potter-Adams,"King, Jones and Kent",Sales Pipeline
+Begum Inc - Website,closedlost,236610.00,2024-01-16 09:00,2024-09-30,Kate Smith,Arnold-Brown,Sales Pipeline
+"King, Jones and Kent - Audit",appointmentscheduled,49641.00,2024-06-12 09:00,2024-12-21,Amelia Chapman-Robinson,Atkins Ltd,Sales Pipeline
+"Marsh, Burke and Doyle - Audit",qualifiedtobuy,236335.00,2024-03-15 09:00,2024-12-29,Elliot Potter-Adams,Humphreys-White,Sales Pipeline
+"King, Jones and Kent - Retainer",contractsent,104740.00,2024-07-07 09:00,2025-02-05,Amelia Chapman-Robinson,"Wright, Tucker and Dixon",Sales Pipeline
+Arnold-Brown - Retainer,closedlost,124910.00,2024-04-08 09:00,2025-05-09,Elliot Potter-Adams,"Marsh, Burke and Doyle",Sales Pipeline
+Begum Inc - Audit,closedwon,94473.00,2024-06-24 09:00,2025-07-23,Elliot Potter-Adams,Humphreys-White,Sales Pipeline
+Scott-Carter - Retainer,qualifiedtobuy,111998.00,2024-01-29 09:00,2024-09-30,Elliot Potter-Adams,"Akhtar, Dale and Lowe",Sales Pipeline
+"Marsh, Burke and Doyle - Retainer",appointmentscheduled,136327.00,2024-09-10 09:00,2025-03-10,Kate Smith,"Marsden, Taylor and Cooper",Sales Pipeline
+"Akhtar, Dale and Lowe - Audit",closedlost,26448.00,2024-06-30 09:00,2025-04-16,Elliot Potter-Adams,Knowles Ltd,Sales Pipeline
+"Wright, Tucker and Dixon - Website",closedlost,243443.00,2024-12-21 09:00,2025-08-02,Amelia Chapman-Robinson,Knowles Ltd,Sales Pipeline
+Begum Inc - Retainer,closedwon,103743.00,2025-03-06 09:00,2026-01-15,Kate Smith,"Akhtar, Dale and Lowe",Sales Pipeline
+"Wright, Tucker and Dixon - Retainer",contractsent,31593.00,2025-05-02 09:00,2026-06-18,Elliot Potter-Adams,"Marsden, Taylor and Cooper",Sales Pipeline
+Knowles Ltd - Audit,qualifiedtobuy,38457.00,2025-03-19 09:00,2026-02-24,Kate Smith,Scott-Carter,Sales Pipeline
+Arnold-Brown - Website,appointmentscheduled,114141.00,2025-03-31 09:00,2025-11-29,Amelia Chapman-Robinson,"Akhtar, Dale and Lowe",Sales Pipeline
+"Marsden, Taylor and Cooper - Website",closedwon,211310.00,2025-01-23 09:00,2025-09-27,Elliot Potter-Adams,Scott-Carter,Sales Pipeline
+Scott-Carter - Retainer,closedwon,118578.00,2025-05-19 09:00,2025-12-13,Elliot Potter-Adams,"Marsden, Taylor and Cooper",Sales Pipeline
+"Marsh, Burke and Doyle - Audit",qualifiedtobuy,213149.00,2024-10-14 09:00,2025-11-25,Amelia Chapman-Robinson,Begum Inc,Sales Pipeline
+Atkins Ltd - Audit,qualifiedtobuy,170713.00,2024-02-10 09:00,2024-08-22,Elliot Potter-Adams,"Akhtar, Dale and Lowe",Sales Pipeline
+Humphreys-White - Website,appointmentscheduled,155286.00,2024-04-22 09:00,2025-02-13,Kate Smith,Scott-Carter,Sales Pipeline
+"Marsden, Taylor and Cooper - Audit",contractsent,155864.00,2024-07-22 09:00,2025-01-24,Kate Smith,Scott-Carter,Sales Pipeline
+Humphreys-White - Audit,qualifiedtobuy,127340.00,2024-05-18 09:00,2025-04-30,Kate Smith,Atkins Ltd,Sales Pipeline
+Knowles Ltd - Retainer,appointmentscheduled,55785.00,2024-10-23 09:00,2025-04-30,Kate Smith,"Marsden, Taylor and Cooper",Sales Pipeline
+"Green, Anderson and Ross - Website",contractsent,17159.00,2025-01-26 09:00,2026-01-20,Elliot Potter-Adams,Begum Inc,Sales Pipeline
+"Wright, Tucker and Dixon - Website",appointmentscheduled,217957.00,2024-06-26 09:00,2025-02-10,Amelia Chapman-Robinson,"King, Jones and Kent",Sales Pipeline
+"King, Jones and Kent - Retainer",appointmentscheduled,186642.00,2025-06-03 09:00,2026-04-21,Amelia Chapman-Robinson,"Wright, Tucker and Dixon",Sales Pipeline

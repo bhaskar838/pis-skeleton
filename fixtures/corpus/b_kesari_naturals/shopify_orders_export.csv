@@ -1,0 +1,66 @@
+Name,Email,Financial Status,Paid at,Fulfillment Status,Currency,Subtotal,Shipping,Taxes,Total,Discount Code,Discount Amount,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem sku,Billing Name,Shipping City,Shipping Zip,Shipping Country,Refunded Amount,Payment Method
+#1001,yatinchaudhuri@example.net,paid,2025-10-08 06:10:00 +0530,fulfilled,AED,15.36,2.64,2.76,18.12,,0.00,2025-10-08 06:10:00 +0530,1,Aloe Vera Gel 100g,15.36,KN-ALO-100,Urmi Chand,Ahmedabad,883190,AE,0.00,Cash on Delivery (COD)
+#1002,jason04@example.net,paid,2025-12-04 12:08:00 +0530,fulfilled,INR,748.00,0.00,134.64,882.64,,0.00,2025-12-04 12:08:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Joshua Babu,Patiala,919139,IN,0.00,Cash on Delivery (COD)
+#1002,,,,,,,,,,,,2025-12-04 12:08:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1003,jacksonreddy@example.com,partially_refunded,2025-11-17 01:10:00 +0530,fulfilled,INR,2897.00,0.00,521.46,3418.46,,0.00,2025-11-17 01:10:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,Vedika Mannan,Durg,366253,IN,965.67,Cash on Delivery (COD)
+#1003,,,,,,,,,,,,2025-11-17 01:10:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,,,,,,
+#1003,,,,,,,,,,,,2025-11-17 01:10:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,,,,,,
+#1004,mitalinagy@example.com,paid,2025-12-28 16:17:00 +0530,fulfilled,INR,6897.00,0.00,1241.46,8138.46,,0.00,2025-12-28 16:17:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Thomas Koshy,Ahmedabad,143192,IN,0.00,Cash on Delivery (COD)
+#1004,,,,,,,,,,,,2025-12-28 16:17:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,,,,,,
+#1004,,,,,,,,,,,,2025-12-28 16:17:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,,,,,,
+#1005,barkhaprashad@example.com,paid,2025-10-05 14:20:00 +0530,fulfilled,INR,2499.00,0.00,449.82,2948.82,,0.00,2025-10-05 14:20:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Chakrika Guha,New Delhi,850080,IN,0.00,Razorpay
+#1006,dubepatrick@example.org,paid,2025-10-29 21:16:00 +0530,fulfilled,INR,1299.00,0.00,233.82,1532.82,,0.00,2025-10-29 21:16:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Ekapad Bhargava,Ulhasnagar,253231,IN,0.00,Razorpay
+#1007,soodmeera@example.net,paid,2025-10-15 01:02:00 +0530,fulfilled,INR,1899.00,0.00,341.82,2240.82,DIWALI20,0.00,2025-10-15 01:02:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,Ekanta Jaggi,Guntakal,021964,IN,0.00,Cash on Delivery (COD)
+#1008,dhayre@example.com,partially_paid,2025-11-27 16:50:00 +0530,fulfilled,INR,2499.00,0.00,449.82,2948.82,,0.00,2025-11-27 16:50:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Abhiram Loke,Guntakal,358021,IN,0.00,Razorpay
+#1009,triveniramakrishnan@example.net,paid,2025-12-24 22:19:00 +0530,fulfilled,INR,449.00,60.00,80.82,529.82,,0.00,2025-12-24 22:19:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Rachit Verma,Darbhanga,064673,IN,0.00,Cash on Delivery (COD)
+#1010,nbajwa@example.com,paid,2025-10-23 15:45:00 +0530,fulfilled,INR,449.00,60.00,80.82,529.82,,0.00,2025-10-23 15:45:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Daksha Patil,Jamnagar,671531,IN,0.00,Cash on Delivery (COD)
+#1011,sarinsamuel@example.com,refunded,2025-11-22 03:04:00 +0530,fulfilled,INR,2798.00,0.00,503.64,3301.64,,0.00,2025-11-22 03:04:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Raksha Ranganathan,Imphal,538553,IN,2798.00,Razorpay
+#1011,,,,,,,,,,,,2025-11-22 03:04:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1012,jtrivedi@example.net,paid,2025-12-13 19:03:00 +0530,fulfilled,INR,1299.00,0.00,233.82,1532.82,,0.00,2025-12-13 19:03:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Megha Mani,Aurangabad,793982,IN,0.00,Cash on Delivery (COD)
+#1013,netra06@example.com,pending,,fulfilled,INR,1299.00,0.00,233.82,1532.82,,0.00,2025-12-01 12:55:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Wakeeta Dara,Belgaum,522793,IN,0.00,Razorpay
+#1014,vaidyadevansh@example.com,paid,2025-12-18 17:19:00 +0530,fulfilled,INR,1748.00,0.00,314.64,2062.64,DIWALI20,0.00,2025-12-18 17:19:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Timothy Kurian,Loni,831561,IN,0.00,Razorpay
+#1014,,,,,,,,,,,,2025-12-18 17:19:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,,,,,,
+#1015,tejasprabhakar@example.com,paid,2025-11-07 11:47:00 +0530,fulfilled,AED,57.16,2.64,10.29,67.44,,0.00,2025-11-07 11:47:00 +0530,1,Kumkumadi Face Oil 30ml,57.16,KN-KUM-30,Vidhi Arora,Allahabad,872174,AE,0.00,Razorpay
+#1016,maanavsheth@example.net,paid,2025-10-24 19:59:00 +0530,fulfilled,INR,2499.00,0.00,449.82,2948.82,,0.00,2025-10-24 19:59:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Peter Mitter,Karaikudi,264987,IN,0.00,Cash on Delivery (COD)
+#1017,chanaarin@example.com,partially_paid,2025-11-21 12:12:00 +0530,fulfilled,INR,748.00,0.00,134.64,882.64,,0.00,2025-11-21 12:12:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Edhitha Chaudhuri,Faridabad,753052,IN,0.00,Razorpay
+#1017,,,,,,,,,,,,2025-11-21 12:12:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1018,amara82@example.org,refunded,2025-12-18 12:26:00 +0530,fulfilled,INR,648.00,0.00,116.64,764.64,,0.00,2025-12-18 12:26:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,Shivansh Nori,Junagadh,770332,IN,648.00,Cash on Delivery (COD)
+#1018,,,,,,,,,,,,2025-12-18 12:26:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,,,,,,
+#1019,vsetty@example.org,paid,2025-12-31 06:35:00 +0530,fulfilled,INR,2047.00,0.00,368.46,2415.46,,0.00,2025-12-31 06:35:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Panini Chandran,Bhiwandi,300219,IN,0.00,Cash on Delivery (COD)
+#1019,,,,,,,,,,,,2025-12-31 06:35:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1019,,,,,,,,,,,,2025-12-31 06:35:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,,,,,,
+#1020,hemang62@example.com,paid,2025-10-23 07:38:00 +0530,fulfilled,INR,2499.00,0.00,449.82,2948.82,,0.00,2025-10-23 07:38:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Dakshesh Kumer,Vijayawada,427276,IN,0.00,Cash on Delivery (COD)
+#1021,aarnav86@example.org,partially_paid,2025-11-26 21:08:00 +0530,fulfilled,INR,1299.00,0.00,233.82,1532.82,,0.00,2025-11-26 21:08:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Vivaan Mahajan,Ambattur,447396,IN,0.00,Cash on Delivery (COD)
+#1022,bassirohan@example.org,paid,2025-12-15 10:16:00 +0530,fulfilled,INR,349.00,60.00,62.82,411.82,,0.00,2025-12-15 10:16:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,Isha Pandey,Visakhapatnam,129674,IN,0.00,Cash on Delivery (COD)
+#1023,arjun57@example.com,paid,2025-12-08 13:21:00 +0530,fulfilled,INR,2499.00,0.00,449.82,2948.82,DIWALI20,0.00,2025-12-08 13:21:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Udant Pradhan,Karimnagar,058415,IN,0.00,Razorpay
+#1024,daksheshrajagopal@example.net,paid,2025-10-19 11:36:00 +0530,fulfilled,INR,4998.00,0.00,899.64,5897.64,,0.00,2025-10-19 11:36:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Oliver Bains,Uluberia,685297,IN,0.00,Cash on Delivery (COD)
+#1024,,,,,,,,,,,,2025-10-19 11:36:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,,,,,,
+#1025,kaullopa@example.net,paid,2025-10-03 00:13:00 +0530,fulfilled,INR,1047.00,0.00,188.46,1235.46,,0.00,2025-10-03 00:13:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,Viraj Jain,Motihari,943688,IN,0.00,Cash on Delivery (COD)
+#1025,,,,,,,,,,,,2025-10-03 00:13:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1025,,,,,,,,,,,,2025-10-03 00:13:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1026,suhanidatta@example.com,paid,2025-12-25 07:22:00 +0530,fulfilled,INR,4998.00,0.00,899.64,5897.64,,0.00,2025-12-25 07:22:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Saksham Soni,Bhagalpur,121695,IN,0.00,Razorpay
+#1026,,,,,,,,,,,,2025-12-25 07:22:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,,,,,,
+#1027,harrisongulati@example.com,partially_refunded,2025-11-17 11:36:00 +0530,fulfilled,AED,57.16,2.64,10.29,67.44,,0.00,2025-11-17 11:36:00 +0530,1,Kumkumadi Face Oil 30ml,57.16,KN-KUM-30,Vedhika Ganesan,Madanapalle,132412,AE,19.05,Cash on Delivery (COD)
+#1028,triptipau@example.org,paid,2025-10-19 08:17:00 +0530,fulfilled,INR,299.00,60.00,53.82,352.82,,0.00,2025-10-19 08:17:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,Ekbal Modi,Mumbai,908203,IN,0.00,Razorpay
+#1029,jacobbobal@example.org,partially_refunded,2025-12-23 00:25:00 +0530,fulfilled,INR,299.00,60.00,53.82,352.82,,0.00,2025-12-23 00:25:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,Omisha Sood,Pudukkottai,864344,IN,99.67,Razorpay
+#1030,orinder99@example.com,paid,2025-10-08 11:24:00 +0530,fulfilled,INR,3247.00,0.00,584.46,3831.46,,0.00,2025-10-08 11:24:00 +0530,1,Festive Gift Box,2499.00,KN-GIF-01,Vedant Mani,Kanpur,684447,IN,0.00,Razorpay
+#1030,,,,,,,,,,,,2025-10-08 11:24:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,,,,,,
+#1030,,,,,,,,,,,,2025-10-08 11:24:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,,,,,,
+#1031,chawlaanamika@example.net,paid,2025-12-12 09:41:00 +0530,fulfilled,INR,1648.00,0.00,296.64,1944.64,,0.00,2025-12-12 09:41:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,Chandani Anand,Nagaon,030972,IN,0.00,Cash on Delivery (COD)
+#1031,,,,,,,,,,,,2025-12-12 09:41:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,,,,,,
+#1032,ide@example.com,paid,2025-11-11 17:44:00 +0530,fulfilled,INR,2248.00,0.00,404.64,2652.64,,0.00,2025-11-11 17:44:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,Joshua Saran,Panvel,920772,IN,0.00,Razorpay
+#1032,,,,,,,,,,,,2025-11-11 17:44:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,,,,,,
+#1033,riyabrahmbhatt@example.net,partially_refunded,2025-12-28 16:05:00 +0530,fulfilled,INR,3547.00,0.00,638.46,4185.46,DIWALI20,0.00,2025-12-28 16:05:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,Bishakha Pandit,Rewa,870312,IN,1182.33,Cash on Delivery (COD)
+#1033,,,,,,,,,,,,2025-12-28 16:05:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,,,,,,
+#1033,,,,,,,,,,,,2025-12-28 16:05:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,,,,,,
+#1034,bshankar@example.net,paid,2025-10-26 03:10:00 +0530,fulfilled,INR,299.00,60.00,53.82,352.82,DIWALI20,0.00,2025-10-26 03:10:00 +0530,1,Ubtan Face Wash 150ml,299.00,KN-UBT-150,Vinaya Khosla,Thanjavur,968544,IN,0.00,Razorpay
+#1035,ekapad63@example.org,paid,2025-11-12 10:30:00 +0530,fulfilled,INR,798.00,0.00,143.64,941.64,,0.00,2025-11-12 10:30:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,Deepa Sawhney,Jammu,319532,IN,0.00,Razorpay
+#1035,,,,,,,,,,,,2025-11-12 10:30:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,,,,,,
+#1036,parthmanne@example.com,paid,2025-10-01 16:40:00 +0530,fulfilled,INR,1899.00,0.00,341.82,2240.82,,0.00,2025-10-01 16:40:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,Maanav Keer,Naihati,235377,IN,0.00,Cash on Delivery (COD)
+#1037,jwable@example.org,pending,,fulfilled,INR,449.00,60.00,80.82,529.82,,0.00,2025-11-13 22:38:00 +0530,1,Red Onion Hair Oil 200ml,449.00,KN-ONI-200,William Sankar,Sultan Pur Majra,807367,IN,0.00,Razorpay
+#1038,arin11@example.com,paid,2025-11-11 20:13:00 +0530,fulfilled,INR,3547.00,0.00,638.46,4185.46,DIWALI20,0.00,2025-11-11 20:13:00 +0530,1,Kashmiri Saffron 1g x 10,1899.00,KN-SAF-10,Harshil Dara,Hubli–Dharwad,532937,IN,0.00,Razorpay
+#1038,,,,,,,,,,,,2025-11-11 20:13:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,,,,,,
+#1038,,,,,,,,,,,,2025-11-11 20:13:00 +0530,1,Kumkumadi Face Oil 30ml,1299.00,KN-KUM-30,,,,,,
+#1039,parmarindira@example.org,partially_refunded,2025-10-09 02:25:00 +0530,fulfilled,AED,103.31,2.64,18.60,121.91,,0.00,2025-10-09 02:25:00 +0530,1,Red Onion Hair Oil 200ml,19.76,KN-ONI-200,Qarin Ramanathan,Bharatpur,216259,AE,34.44,Razorpay
+#1039,,,,,,,,,,,,2025-10-09 02:25:00 +0530,1,Kashmiri Saffron 1g x 10,83.56,KN-SAF-10,,,,,,
+#1040,qprashad@example.com,paid,2025-10-25 09:04:00 +0530,fulfilled,INR,349.00,60.00,62.82,411.82,DIWALI20,0.00,2025-10-25 09:04:00 +0530,1,Aloe Vera Gel 100g,349.00,KN-ALO-100,Niharika Madan,Faridabad,692500,IN,0.00,Cash on Delivery (COD)

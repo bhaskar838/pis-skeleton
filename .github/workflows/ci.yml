@@ -48,6 +48,8 @@ jobs:
           uv run pytest packages/py/dcs_common -q --cov=dcs_common --cov-branch --cov-fail-under=90
           uv run pytest packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
       - run: uv run pytest services -q -m "not integration"
+      - name: Messy Data Corpus (SPEC §14.5)
+        run: uv run pytest tests/corpus -q
 
   python-integration:
     runs-on: ubuntu-24.04

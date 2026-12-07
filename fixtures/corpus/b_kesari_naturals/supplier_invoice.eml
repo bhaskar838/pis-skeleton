@@ -1,0 +1,28 @@
+From: Accounts <accounts@herbal-supplies.example>
+To: purchase@kesari-naturals.example
+Subject: Invoice KN-2291 for December supplies
+Date: Mon, 15 Dec 2025 11:20:00 +0530
+Message-ID: <kn-2291@herbal-supplies.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="==kesari-kn-2291=="
+
+--==kesari-kn-2291==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Dear team,
+Please find the invoice attached.
+Regards,
+Accounts
+
+--==kesari-kn-2291==
+Content-Type: text/csv
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="invoice_KN-2291.csv"
+MIME-Version: 1.0
+
+SXRlbSxIU04sUXR5LFJhdGUsQW1vdW50DQpTYWZmcm9uIChncmFkZSBBKSwwOTEwMjAxMCwyIGtn
+LCIxLDg1LDAwMC4wMCIsIjMsNzAsMDAwLjAwIg0KS3Vta3VtYWRpIGJhc2Ugb2lsLDE1MTU5MDk5
+LDQwIEwsIjEsMjUwLjAwIiwiNTAsMDAwLjAwIg0K
+
+--==kesari-kn-2291==--

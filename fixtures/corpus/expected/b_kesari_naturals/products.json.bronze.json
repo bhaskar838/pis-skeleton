@@ -1,0 +1,165 @@
+{
+ "sniff": {
+  "format": "json",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "products",
+   "locator": {
+    "path": "$.products[*]"
+   },
+   "columns": [
+    "id",
+    "title",
+    "vendor"
+   ],
+   "original_columns": [
+    "id",
+    "title",
+    "vendor"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:6e249d04049ea68af1e5b28a9f33ea2e8c05195f3ad2e05dc411477408382157",
+   "head": [
+    [
+     "7100000",
+     "Kumkumadi Face Oil 30ml",
+     "Kesari Naturals"
+    ],
+    [
+     "7100001",
+     "Aloe Vera Gel 100g",
+     "Kesari Naturals"
+    ],
+    [
+     "7100002",
+     "Red Onion Hair Oil 200ml",
+     "Kesari Naturals"
+    ],
+    [
+     "7100003",
+     "Ubtan Face Wash 150ml",
+     "Kesari Naturals"
+    ],
+    [
+     "7100004",
+     "Kashmiri Saffron 1g x 10",
+     "Kesari Naturals"
+    ]
+   ],
+   "rows_sha256": "0e103addd2d6b4ebe352300ee7a3aa31cb67081b70e6ecbb55b9149478ae3719"
+  },
+  {
+   "name": "products.tags",
+   "locator": {
+    "path": "$.products[*].tags[*]",
+    "parent": "products"
+   },
+   "columns": [
+    "_parent_row",
+    "value"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "value"
+   ],
+   "row_count": 9,
+   "warnings": [],
+   "schema_hash": "sha256:51c3dd1781d2610a5839e0ff6cb7d09f764c65c33b328233b68db4245909117f",
+   "head": [
+    [
+     "1",
+     "ayurvedic"
+    ],
+    [
+     "2",
+     "ayurvedic"
+    ],
+    [
+     "2",
+     "vegan"
+    ],
+    [
+     "3",
+     "ayurvedic"
+    ],
+    [
+     "4",
+     "ayurvedic"
+    ]
+   ],
+   "rows_sha256": "a57c8e36ba1ddce8198aa2f3ca9ba0dfada2d6e02fb3c5323360a1dee3bc48ee"
+  },
+  {
+   "name": "products.variants",
+   "locator": {
+    "path": "$.products[*].variants[*]",
+    "parent": "products"
+   },
+   "columns": [
+    "_parent_row",
+    "sku",
+    "price",
+    "inventory_quantity",
+    "weight_grams"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "sku",
+    "price",
+    "inventory_quantity",
+    "weight_grams"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:7285f53dd60efed84c00d9e738c8f7568f1e6a1b217349c7ed07bd71bc3aa8d6",
+   "head": [
+    [
+     "1",
+     "KN-KUM-30",
+     "1299.00",
+     "385",
+     "100"
+    ],
+    [
+     "2",
+     "KN-ALO-100",
+     "349.00",
+     "34",
+     "100"
+    ],
+    [
+     "3",
+     "KN-ONI-200",
+     "449.00",
+     "271",
+     "150"
+    ],
+    [
+     "4",
+     "KN-UBT-150",
+     "299.00",
+     "72",
+     "150"
+    ],
+    [
+     "5",
+     "KN-SAF-10",
+     "1899.00",
+     "431",
+     "100"
+    ]
+   ],
+   "rows_sha256": "cf8cbd815bb298f6c28d8b4a025ffe5c376eb412d4fd89fe3c3078eb1c042b5e"
+  }
+ ]
+}

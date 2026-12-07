@@ -1,0 +1,60 @@
+{
+  "currency": "GBP",
+  "generated": "2026-01-02",
+  "months": [
+    {
+      "month": "2026-01",
+      "committed": 68889.0,
+      "weighted_pipeline": 50303.0,
+      "by_stage": {
+        "contractsent": 12491.0,
+        "qualifiedtobuy": 3364.0
+      }
+    },
+    {
+      "month": "2026-02",
+      "committed": 78269.0,
+      "weighted_pipeline": 27996.0,
+      "by_stage": {
+        "contractsent": 4640.0,
+        "qualifiedtobuy": 15622.0
+      }
+    },
+    {
+      "month": "2026-03",
+      "committed": 46705.0,
+      "weighted_pipeline": 56904.0,
+      "by_stage": {
+        "contractsent": 15973.0,
+        "qualifiedtobuy": 27411.0
+      }
+    },
+    {
+      "month": "2026-04",
+      "committed": 53387.0,
+      "weighted_pipeline": 44370.0,
+      "by_stage": {
+        "contractsent": 18979.0,
+        "qualifiedtobuy": 1160.0
+      }
+    },
+    {
+      "month": "2026-05",
+      "committed": 53875.0,
+      "weighted_pipeline": 31485.0,
+      "by_stage": {
+        "contractsent": 13339.0,
+        "qualifiedtobuy": 8950.0
+      }
+    },
+    {
+      "month": "2026-06",
+      "committed": 69816.0,
+      "weighted_pipeline": 39303.0,
+      "by_stage": {
+        "contractsent": 19950.0,
+        "qualifiedtobuy": 19016.0
+      }
+    }
+  ]
+}

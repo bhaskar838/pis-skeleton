@@ -1,0 +1,163 @@
+{
+ "sniff": {
+  "format": "zip",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "archive",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "archive",
+ "archive": {
+  "entries": 3,
+  "expanded_bytes": 3351,
+  "depth": 1,
+  "links": 0,
+  "damaged": 0
+ },
+ "members": [
+  {
+   "path": "DATA/PARTIES.DBF",
+   "depth": 1,
+   "size": 797,
+   "format": "dbf",
+   "outcome": "parsed",
+   "parser": "dbf",
+   "tables": [
+    {
+     "name": "data",
+     "locator": {},
+     "columns": [
+      "CODE",
+      "NAME",
+      "CITY",
+      "BALANCE",
+      "NOTES"
+     ],
+     "original_columns": [
+      "CODE",
+      "NAME",
+      "CITY",
+      "BALANCE",
+      "NOTES"
+     ],
+     "row_count": 5,
+     "warnings": [],
+     "schema_hash": "sha256:5107ccc56bf86b2bd9628b9d3ed698d1ddb898704c2cac06e987a351d10eadd5",
+     "head": [
+      [
+       "P0000",
+       "Sharma Traders",
+       "Ujjain",
+       "92491.31",
+       "Pays by cheque only. Call before delivery."
+      ],
+      [
+       "P0001",
+       "Gupta & Sons",
+       "Ujjain",
+       "59811.78",
+       "Old dues cleared in 2019."
+      ],
+      [
+       "P0002",
+       "Jain Kirana Store",
+       "Ujjain",
+       "186471.53",
+       ""
+      ],
+      [
+       "P0003",
+       "Agarwal Enterprises",
+       "Dewas",
+       "233557.37",
+       "Credit limit 2 lakh; owner: Ramesh ji"
+      ],
+      [
+       "P0004",
+       "Patel Brothers",
+       "Ujjain",
+       "63984.05",
+       "Closed shop"
+      ]
+     ],
+     "rows_sha256": "eb2b1e3d14af18732ae31221877d9e17928a6db57062f57adcdb38a9d752f630"
+    }
+   ]
+  },
+  {
+   "path": "DATA/PARTIES.FPT",
+   "depth": 1,
+   "size": 832,
+   "format": "binary",
+   "outcome": "companion",
+   "reason": null,
+   "parser": null,
+   "companion_of": 1
+  },
+  {
+   "path": "DATA/LEDGER.DBF",
+   "depth": 1,
+   "size": 1722,
+   "format": "dbf",
+   "outcome": "parsed",
+   "parser": "dbf",
+   "tables": [
+    {
+     "name": "data",
+     "locator": {},
+     "columns": [
+      "DATE",
+      "PARTY",
+      "DEBIT",
+      "CREDIT"
+     ],
+     "original_columns": [
+      "DATE",
+      "PARTY",
+      "DEBIT",
+      "CREDIT"
+     ],
+     "row_count": 40,
+     "warnings": [],
+     "schema_hash": "sha256:efc96f7cec8d3c811527d4faf158d875224ee92e30cd4ec64cc6d8ff402cb041",
+     "head": [
+      [
+       "2019-03-03",
+       "P0002",
+       "599.74",
+       null
+      ],
+      [
+       "2018-06-15",
+       "P0003",
+       null,
+       "63596.09"
+      ],
+      [
+       "2018-04-20",
+       "P0004",
+       "63900.02",
+       null
+      ],
+      [
+       "2018-08-01",
+       "P0003",
+       null,
+       "30843.16"
+      ],
+      [
+       "2018-06-19",
+       "P0001",
+       "33935.12",
+       null
+      ]
+     ],
+     "rows_sha256": "13bfe29edbd0b3e77c245a16f9d7bbd1fedb1db5b77f03bbd7b6a46b8a495aac"
+    }
+   ]
+  }
+ ]
+}

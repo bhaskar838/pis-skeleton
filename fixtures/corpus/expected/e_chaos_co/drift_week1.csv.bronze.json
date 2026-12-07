@@ -1,0 +1,72 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "order_id",
+    "date",
+    "customer",
+    "amount"
+   ],
+   "original_columns": [
+    "order_id",
+    "date",
+    "customer",
+    "amount"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:1e442fb0c88e7cdd675b7e704ce48739ed9f7fff294592e31d35f408fd54037f",
+   "head": [
+    [
+     "W1-000",
+     "2025-11-05",
+     "Wishi Trivedi",
+     "1234.00"
+    ],
+    [
+     "W1-001",
+     "2025-11-06",
+     "Nidhi Wason",
+     "6469.00"
+    ],
+    [
+     "W1-002",
+     "2025-11-07",
+     "Stephanie White",
+     "8124.00"
+    ],
+    [
+     "W1-003",
+     "2025-11-08",
+     "Ms Julia Ford",
+     "8298.00"
+    ],
+    [
+     "W1-004",
+     "2025-11-09",
+     "Fitan Ramakrishnan",
+     "5361.00"
+    ]
+   ],
+   "rows_sha256": "53d30979caae417b87ed6d95f182ddc988414b7eb174c2589d125590c2f3d44d"
+  }
+ ]
+}

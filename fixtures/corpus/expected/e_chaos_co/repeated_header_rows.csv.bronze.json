@@ -1,0 +1,67 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Page",
+    "1",
+    "column_3"
+   ],
+   "original_columns": [
+    "Page",
+    "1",
+    null
+   ],
+   "row_count": 26,
+   "warnings": [
+    "2 short rows padded with empty cells"
+   ],
+   "schema_hash": "sha256:17d884948b79ceb954ab9b46de30395ea7e687045ee72f199bd7cbad5389ccf1",
+   "head": [
+    [
+     "Date",
+     "Description",
+     "Amount"
+    ],
+    [
+     "2025-12-01",
+     "engage one-to-one deliverables",
+     "444.00"
+    ],
+    [
+     "2025-12-02",
+     "drive rich partnerships",
+     "284.00"
+    ],
+    [
+     "2025-12-03",
+     "grow strategic functionalities",
+     "104.00"
+    ],
+    [
+     "2025-12-04",
+     "innovate integrated supply-chains",
+     "135.00"
+    ]
+   ],
+   "rows_sha256": "1382862090ef0955d97e4ee70f32a1c3d3b24419bff1c5b4288c99020772f77d"
+  }
+ ]
+}

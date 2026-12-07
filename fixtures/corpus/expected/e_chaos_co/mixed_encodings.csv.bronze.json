@@ -1,0 +1,65 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "iso8859_2",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Name",
+    "City",
+    "Amount"
+   ],
+   "original_columns": [
+    "Name",
+    "City",
+    "Amount"
+   ],
+   "row_count": 15,
+   "warnings": [],
+   "schema_hash": "sha256:d7c67339ffdf913e8edbffe644ef0c1ea4b5066be54342066de374bdca380a1e",
+   "head": [
+    [
+     "Chandani Mand",
+     "SĂŁo Paulo",
+     "346.66"
+    ],
+    [
+     "Pamela Watts",
+     "Zürich",
+     "377.65"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "ZĂźrich",
+     "929.66"
+    ],
+    [
+     "Dr Robert Rowley",
+     "Kraków",
+     "395.20"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "MĂĄlaga",
+     "709.29"
+    ]
+   ],
+   "rows_sha256": "ff42503c1150e4b265dc9569b95d239978f08b6c9ed017b7d0acc3a9483c18de"
+  }
+ ]
+}

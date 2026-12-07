@@ -1,0 +1,99 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Week",
+   "locator": {
+    "sheet": "Week",
+    "range": "A1:H17",
+    "header_rows": 1
+   },
+   "columns": [
+    "Time",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday"
+   ],
+   "original_columns": [
+    "Time",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday"
+   ],
+   "row_count": 16,
+   "warnings": [],
+   "schema_hash": "sha256:babe57263837f0b190da252c7b90d874004b6fd9829e61ae2d4e63cb99b4e3fb",
+   "head": [
+    [
+     "06:00",
+     null,
+     "Zumba",
+     "Zumba",
+     null,
+     "Yoga",
+     null,
+     "Zumba"
+    ],
+    [
+     "07:00",
+     "Spin",
+     "HIIT",
+     "HIIT",
+     "Spin",
+     null,
+     "Yoga",
+     "HIIT"
+    ],
+    [
+     "08:00",
+     "Spin",
+     "Yoga",
+     "Yoga",
+     "Zumba",
+     "Zumba",
+     "Yoga",
+     "Yoga"
+    ],
+    [
+     "09:00",
+     null,
+     "Spin",
+     null,
+     null,
+     "Zumba",
+     "Yoga",
+     null
+    ],
+    [
+     "10:00",
+     "Spin",
+     "Yoga",
+     "Yoga",
+     "Spin",
+     "HIIT",
+     "Zumba",
+     null
+    ]
+   ],
+   "rows_sha256": "92a3980d920c3ecfeec70540857f8758f34edb796fcaac763b41d35215b66796"
+  }
+ ]
+}

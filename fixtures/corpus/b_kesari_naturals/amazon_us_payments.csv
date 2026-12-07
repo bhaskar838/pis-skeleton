@@ -1,0 +1,43 @@
+"Includes Amazon Marketplace, Fulfillment by Amazon (FBA), and Amazon Webstore transactions"
+"All amounts in USD, unless specified"
+Definitions:
+"Sales tax collected: Includes sales tax collected from buyers for product sales, shipping, and gift wrap."
+Selling fees: Includes variable closing fees and referral fees.
+"Other: Includes non-order transaction amounts. For more details, see the 'Type' and 'Description' columns."
+
+date/time,settlement id,type,order id,sku,description,quantity,marketplace,product sales,selling fees,fba fees,other,total
+"Nov 20, 2025 4:12:01 AM PST",00006513687,Order,530-6689970-9152791,KN-GIF-01,Festive Gift Box,1,amazon.com,47.98,-7.20,-3.22,0.00,37.56
+"Dec 18, 2025 4:12:01 AM PST",01725024981,Order,121-7108016-0458024,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Dec 09, 2025 4:12:01 AM PST",48021652453,Refund,982-3110076-7712197,KN-SAF-10,Kashmiri Saffron 1g x 10,1,amazon.com,-36.46,-5.47,0.00,0.00,27.77
+"Nov 25, 2025 4:12:01 AM PST",39027107968,Order,173-8736449-6140278,KN-ONI-200,Red Onion Hair Oil 200ml,1,amazon.com,8.62,-1.29,-3.22,0.00,4.11
+"Nov 02, 2025 4:12:01 AM PST",64757911929,Order,405-2117237-4777695,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Oct 26, 2025 4:12:01 AM PST",40634044029,Order,124-4176510-8571917,KN-GIF-01,Festive Gift Box,1,amazon.com,47.98,-7.20,-3.22,0.00,37.56
+"Dec 21, 2025 4:12:01 AM PST",49113119646,Order,240-7291592-2121356,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Oct 29, 2025 4:12:01 AM PST",32462034440,Order,885-9676512-4715134,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,6.70,-1.00,-3.22,0.00,2.48
+"Oct 03, 2025 4:12:01 AM PST",69094576009,Order,200-2949643-6312999,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Oct 22, 2025 4:12:01 AM PST",12965399060,Order,155-6504359-3980693,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Oct 08, 2025 4:12:01 AM PST",04325976807,Service Fee,024-9943186-1021076,KN-SAF-10,Kashmiri Saffron 1g x 10,1,amazon.com,0.00,-5.47,0.00,-39.99,27.77
+"Oct 05, 2025 4:12:01 AM PST",82652820320,Order,104-8821333-8468326,KN-SAF-10,Kashmiri Saffron 1g x 10,1,amazon.com,36.46,-5.47,-3.22,0.00,27.77
+"Oct 16, 2025 4:12:01 AM PST",32668842069,Order,914-2402263-1097804,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Nov 02, 2025 4:12:01 AM PST",44262468138,Order,229-5474685-8463428,KN-SAF-10,Kashmiri Saffron 1g x 10,1,amazon.com,36.46,-5.47,-3.22,0.00,27.77
+"Dec 29, 2025 4:12:01 AM PST",14599270592,Service Fee,318-0580772-0531495,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,0.00,-0.86,0.00,-39.99,1.66
+"Oct 22, 2025 4:12:01 AM PST",42842029545,Order,357-5544115-8746561,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Oct 11, 2025 4:12:01 AM PST",06492489974,Order,696-9589666-5489592,KN-ONI-200,Red Onion Hair Oil 200ml,1,amazon.com,8.62,-1.29,-3.22,0.00,4.11
+"Oct 27, 2025 4:12:01 AM PST",60348002824,Order,958-4953071-2279364,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Oct 08, 2025 4:12:01 AM PST",42484667950,Order,376-4882648-3837181,KN-GIF-01,Festive Gift Box,1,amazon.com,47.98,-7.20,-3.22,0.00,37.56
+"Nov 08, 2025 4:12:01 AM PST",84059257758,Order,955-2391424-8305476,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Nov 05, 2025 4:12:01 AM PST",88617712510,Order,164-9625181-9462944,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,6.70,-1.00,-3.22,0.00,2.48
+"Dec 17, 2025 4:12:01 AM PST",06436018506,Refund,660-1819235-2494125,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,-24.94,-3.74,0.00,0.00,17.98
+"Nov 01, 2025 4:12:01 AM PST",21614617942,Order,842-2427346-4927633,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Oct 09, 2025 4:12:01 AM PST",62965831048,Refund,929-4061233-7757344,KN-GIF-01,Festive Gift Box,1,amazon.com,-47.98,-7.20,0.00,0.00,37.56
+"Oct 03, 2025 4:12:01 AM PST",71109515955,Order,870-9972604-3499217,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,6.70,-1.00,-3.22,0.00,2.48
+"Oct 12, 2025 4:12:01 AM PST",99009085512,Service Fee,376-4267548-6935282,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,0.00,-1.00,0.00,-39.99,2.48
+"Dec 12, 2025 4:12:01 AM PST",56726614461,Order,430-3345123-4648109,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Oct 29, 2025 4:12:01 AM PST",45397300733,Order,909-7491403-1792195,KN-UBT-150,Ubtan Face Wash 150ml,1,amazon.com,5.74,-0.86,-3.22,0.00,1.66
+"Nov 06, 2025 4:12:01 AM PST",17649466256,Order,459-9847964-7446187,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,6.70,-1.00,-3.22,0.00,2.48
+"Dec 20, 2025 4:12:01 AM PST",36476016975,Service Fee,496-3877982-3065054,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,0.00,-3.74,0.00,-39.99,17.98
+"Dec 02, 2025 4:12:01 AM PST",69675886580,Order,197-5765326-7576167,KN-GIF-01,Festive Gift Box,1,amazon.com,47.98,-7.20,-3.22,0.00,37.56
+"Dec 26, 2025 4:12:01 AM PST",69601901166,Order,434-7539431-7090143,KN-KUM-30,Kumkumadi Face Oil 30ml,1,amazon.com,24.94,-3.74,-3.22,0.00,17.98
+"Oct 10, 2025 4:12:01 AM PST",52730926746,Order,802-1860826-8177819,KN-GIF-01,Festive Gift Box,1,amazon.com,47.98,-7.20,-3.22,0.00,37.56
+"Dec 28, 2025 4:12:01 AM PST",10019673812,Order,722-6840414-2032916,KN-ONI-200,Red Onion Hair Oil 200ml,1,amazon.com,8.62,-1.29,-3.22,0.00,4.11
+"Nov 13, 2025 4:12:01 AM PST",04594329080,Order,438-1363848-8424486,KN-ALO-100,Aloe Vera Gel 100g,1,amazon.com,6.70,-1.00,-3.22,0.00,2.48

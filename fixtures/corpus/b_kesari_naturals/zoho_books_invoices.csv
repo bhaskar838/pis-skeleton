@@ -1,0 +1,46 @@
+Invoice Date,Invoice Number,Customer Name,Item Name,Quantity,Item Price,Item Tax %,Item Total,Currency Code,Exchange Rate,Invoice Status
+2025-10-01,INV-003001,Raja Ltd,Festive Gift Box,181,2499.00,18,533736.42,INR,1.00,Sent
+2025-10-03,INV-003002,Tripathi-Mukhopadhyay,Red Onion Hair Oil 200ml,51,449.00,18,27020.82,INR,1.00,Paid
+2025-10-05,INV-003003,"Lata, Samra and Pingle",Ubtan Face Wash 150ml,145,299.00,18,51158.90,INR,1.00,Partially Paid
+2025-10-07,INV-003004,"Munshi, Solanki and Saha",Kashmiri Saffron 1g x 10,33,1899.00,18,73947.06,INR,1.00,Partially Paid
+2025-10-09,INV-003005,Tailor-Trivedi,Festive Gift Box,187,2499.00,18,551429.34,INR,1.00,Sent
+2025-10-11,INV-003006,"Kamdar, Palan and Behl",Kashmiri Saffron 1g x 10,104,22.85,18,2803.72,USD,83.12,Sent
+2025-10-13,INV-003007,Zachariah-Mahal,Aloe Vera Gel 100g,136,349.00,18,56007.52,INR,1.00,Sent
+2025-10-15,INV-003008,"Mistry, Gour and Balay",Kumkumadi Face Oil 30ml,181,15.63,18,3337.83,USD,83.12,Partially Paid
+2025-10-17,INV-003009,"Chana, Ramanathan and Seth",Festive Gift Box,73,2499.00,18,215263.86,INR,1.00,Partially Paid
+2025-10-19,INV-003010,Murthy-Madan,Aloe Vera Gel 100g,64,349.00,18,26356.48,INR,1.00,Partially Paid
+2025-10-21,INV-003011,Subramanian Group,Kumkumadi Face Oil 30ml,99,12.32,18,1439.75,GBP,105.40,Overdue
+2025-10-23,INV-003012,"Rattan, Sen and Kala",Aloe Vera Gel 100g,136,349.00,18,56007.52,INR,1.00,Paid
+2025-10-25,INV-003013,Kurian Group,Festive Gift Box,127,2499.00,18,374500.14,INR,1.00,Overdue
+2025-10-27,INV-003014,Bhatt Ltd,Kashmiri Saffron 1g x 10,192,1899.00,18,430237.44,INR,1.00,Overdue
+2025-10-29,INV-003015,"Sule, Cheema and Sem",Festive Gift Box,77,23.71,18,2154.26,GBP,105.40,Paid
+2025-10-31,INV-003016,"Madan, Dutt and Venkataraman",Ubtan Face Wash 150ml,130,299.00,18,45866.60,INR,1.00,Paid
+2025-11-02,INV-003017,Prabhakar-Sandhu,Red Onion Hair Oil 200ml,179,449.00,18,94837.78,INR,1.00,Partially Paid
+2025-11-04,INV-003018,Mukhopadhyay PLC,Kashmiri Saffron 1g x 10,18,1899.00,18,40334.76,INR,1.00,Sent
+2025-11-06,INV-003019,Dar-Sidhu,Red Onion Hair Oil 200ml,44,5.40,18,280.46,USD,83.12,Partially Paid
+2025-11-08,INV-003020,"Khalsa, Parsa and Sahni",Festive Gift Box,88,2499.00,18,259496.16,INR,1.00,Overdue
+2025-11-10,INV-003021,"Dhar, Bora and Pathak",Aloe Vera Gel 100g,46,349.00,18,18943.72,INR,1.00,Paid
+2025-11-12,INV-003022,Kurian-Chahal,Kumkumadi Face Oil 30ml,172,1299.00,18,263645.04,INR,1.00,Overdue
+2025-11-14,INV-003023,"Uppal, Datta and Kala",Aloe Vera Gel 100g,87,349.00,18,35828.34,INR,1.00,Sent
+2025-11-16,INV-003024,"Padmanabhan, Sanghvi and Sood",Aloe Vera Gel 100g,50,3.31,18,195.36,GBP,105.40,Paid
+2025-11-18,INV-003025,Raval PLC,Ubtan Face Wash 150ml,153,3.60,18,649.44,USD,83.12,Paid
+2025-11-20,INV-003026,Srivastava Ltd,Red Onion Hair Oil 200ml,89,449.00,18,47153.98,INR,1.00,Sent
+2025-11-22,INV-003027,"Sampath, Gill and Hari",Ubtan Face Wash 150ml,174,299.00,18,61390.68,INR,1.00,Overdue
+2025-11-24,INV-003028,Jayaraman PLC,Kumkumadi Face Oil 30ml,39,1299.00,18,59779.98,INR,1.00,Paid
+2025-11-26,INV-003029,Contractor-Cherian,Festive Gift Box,31,30.06,18,1099.78,USD,83.12,Sent
+2025-11-28,INV-003030,Mani-Sarraf,Ubtan Face Wash 150ml,155,2.84,18,518.85,GBP,105.40,Partially Paid
+2025-11-30,INV-003031,Mody-Bobal,Kashmiri Saffron 1g x 10,163,1899.00,18,365253.66,INR,1.00,Sent
+2025-12-02,INV-003032,Om LLC,Red Onion Hair Oil 200ml,21,449.00,18,11126.22,INR,1.00,Sent
+2025-12-04,INV-003033,"Yadav, Sandal and Nayak",Kumkumadi Face Oil 30ml,199,15.63,18,3669.77,USD,83.12,Paid
+2025-12-06,INV-003034,Chaudry-Rattan,Ubtan Face Wash 150ml,109,299.00,18,38457.38,INR,1.00,Overdue
+2025-12-08,INV-003035,Ramaswamy PLC,Kashmiri Saffron 1g x 10,104,1899.00,18,233045.28,INR,1.00,Overdue
+2025-12-10,INV-003036,Andra-Narasimhan,Aloe Vera Gel 100g,161,349.00,18,66303.02,INR,1.00,Paid
+2025-12-12,INV-003037,Nori and Sons,Kumkumadi Face Oil 30ml,172,1299.00,18,263645.04,INR,1.00,Overdue
+2025-12-14,INV-003038,Rege-Tak,Festive Gift Box,71,2499.00,18,209366.22,INR,1.00,Paid
+2025-12-16,INV-003039,"Dua, Dar and Tella",Kumkumadi Face Oil 30ml,131,1299.00,18,200799.42,INR,1.00,Overdue
+2025-12-18,INV-003040,"Hegde, Munshi and Talwar",Ubtan Face Wash 150ml,34,299.00,18,11995.88,INR,1.00,Sent
+2025-12-20,INV-003041,"Andra, Peri and Naidu",Ubtan Face Wash 150ml,62,299.00,18,21874.84,INR,1.00,Partially Paid
+2025-12-22,INV-003042,Koshy Group,Kashmiri Saffron 1g x 10,104,1899.00,18,233045.28,INR,1.00,Partially Paid
+2025-12-24,INV-003043,"Tandon, Kannan and Gara",Kashmiri Saffron 1g x 10,108,1899.00,18,242008.56,INR,1.00,Paid
+2025-12-26,INV-003044,Gandhi Group,Ubtan Face Wash 150ml,136,299.00,18,47983.52,INR,1.00,Paid
+2025-12-28,INV-003045,"Vohra, Kala and Krish",Red Onion Hair Oil 200ml,135,449.00,18,71525.70,INR,1.00,Partially Paid

@@ -1,0 +1,57 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Report",
+   "locator": {
+    "sheet": "Report",
+    "range": "G15:H25",
+    "header_rows": 1
+   },
+   "columns": [
+    "Code",
+    "Qty"
+   ],
+   "original_columns": [
+    "Code",
+    "Qty"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:a2e64d13961b459d0afdc62fb317a45dcda760ebf643e35405bf532a7ce0fb72",
+   "head": [
+    [
+     "SKU-0",
+     "3"
+    ],
+    [
+     "SKU-1",
+     "76"
+    ],
+    [
+     "SKU-2",
+     "46"
+    ],
+    [
+     "SKU-3",
+     "94"
+    ],
+    [
+     "SKU-4",
+     "95"
+    ]
+   ],
+   "rows_sha256": "4f87953d8f28cc01742c0d32b4b521f7c6cfdf24d2aa1b539b30a642d9269907"
+  }
+ ]
+}

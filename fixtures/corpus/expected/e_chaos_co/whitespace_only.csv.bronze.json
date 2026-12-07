@@ -1,0 +1,15 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "quarantined",
+ "reason": "NO_TABLES_FOUND",
+ "detail": ""
+}

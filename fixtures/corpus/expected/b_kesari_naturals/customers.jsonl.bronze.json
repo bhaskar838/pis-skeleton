@@ -1,0 +1,140 @@
+{
+ "sniff": {
+  "format": "ndjson",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "path": "$"
+   },
+   "columns": [
+    "customer_id",
+    "name",
+    "email",
+    "phone",
+    "city",
+    "orders",
+    "lifetime_value",
+    "accepts_marketing"
+   ],
+   "original_columns": [
+    "customer_id",
+    "name",
+    "email",
+    "phone",
+    "city",
+    "orders",
+    "lifetime_value",
+    "accepts_marketing"
+   ],
+   "row_count": 60,
+   "warnings": [
+    "16 empty lists or objects without values"
+   ],
+   "schema_hash": "sha256:6f38fb2bbf2e0888eabbdb9a1d1b64b3237583ad551a693cd0a443939ca50945",
+   "head": [
+    [
+     "50000",
+     "Watika Choudhry",
+     "gmanne@example.org",
+     "8219992521",
+     "Patna",
+     "9",
+     "18005.05",
+     "false"
+    ],
+    [
+     "50001",
+     "Ekansh Nair",
+     "hemaniray@example.net",
+     "7822807525",
+     "Dhanbad",
+     "1",
+     "28499.9",
+     "true"
+    ],
+    [
+     "50002",
+     "Chaitanya Sachar",
+     "nkade@example.org",
+     "6112627759",
+     "Bhubaneswar",
+     "9",
+     "16419.38",
+     "true"
+    ],
+    [
+     "50003",
+     "Jack Narayanan",
+     "saninathaniel@example.net",
+     "8744813965",
+     "Sirsa",
+     "1",
+     "25584.03",
+     "false"
+    ],
+    [
+     "50004",
+     "Raagini Keer",
+     "hiraldani@example.org",
+     "8360972326",
+     "Ichalkaranji",
+     "4",
+     "26778.54",
+     "true"
+    ]
+   ],
+   "rows_sha256": "8f2d28d72b5f996729da2b43e544f4756f5ad34185788be392a0224da97eb37a"
+  },
+  {
+   "name": "tags",
+   "locator": {
+    "path": "$.tags[*]",
+    "parent": "data"
+   },
+   "columns": [
+    "_parent_row",
+    "value"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "value"
+   ],
+   "row_count": 66,
+   "warnings": [],
+   "schema_hash": "sha256:51c3dd1781d2610a5839e0ff6cb7d09f764c65c33b328233b68db4245909117f",
+   "head": [
+    [
+     "1",
+     "b2b"
+    ],
+    [
+     "1",
+     "gst"
+    ],
+    [
+     "2",
+     "b2b"
+    ],
+    [
+     "2",
+     "gst"
+    ],
+    [
+     "4",
+     "b2b"
+    ]
+   ],
+   "rows_sha256": "de8dfc986dbac7fcc2f215b3df1520e75a7e5380d1dd55c64a01bde676eb7a44"
+  }
+ ]
+}

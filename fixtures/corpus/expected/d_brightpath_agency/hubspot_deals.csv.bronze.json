@@ -1,0 +1,100 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Deal Name",
+    "Deal Stage",
+    "Amount",
+    "Create Date",
+    "Close Date",
+    "Deal owner",
+    "Associated Company",
+    "Pipeline"
+   ],
+   "original_columns": [
+    "Deal Name",
+    "Deal Stage",
+    "Amount",
+    "Create Date",
+    "Close Date",
+    "Deal owner",
+    "Associated Company",
+    "Pipeline"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:c6b9396f91a00bfeb8c4e59fd1f1de0da34e585bf250b02979b9ae98fbd3ae71",
+   "head": [
+    [
+     "Humphreys-White - Website",
+     "qualifiedtobuy",
+     "36372.00",
+     "2024-08-30 09:00",
+     "2025-08-11",
+     "Kate Smith",
+     "Begum Inc",
+     "Sales Pipeline"
+    ],
+    [
+     "Arnold-Brown - Audit",
+     "contractsent",
+     "174667.00",
+     "2024-06-22 09:00",
+     "2025-06-19",
+     "Amelia Chapman-Robinson",
+     "Green, Anderson and Ross",
+     "Sales Pipeline"
+    ],
+    [
+     "Marsden, Taylor and Cooper - Website",
+     "contractsent",
+     "211982.00",
+     "2025-04-05 09:00",
+     "2026-05-19",
+     "Amelia Chapman-Robinson",
+     "King, Jones and Kent",
+     "Sales Pipeline"
+    ],
+    [
+     "Marsden, Taylor and Cooper - Website",
+     "contractsent",
+     "236360.00",
+     "2024-04-05 09:00",
+     "2024-12-31",
+     "Kate Smith",
+     "Begum Inc",
+     "Sales Pipeline"
+    ],
+    [
+     "Scott-Carter - Retainer",
+     "qualifiedtobuy",
+     "93506.00",
+     "2024-05-24 09:00",
+     "2025-01-03",
+     "Elliot Potter-Adams",
+     "King, Jones and Kent",
+     "Sales Pipeline"
+    ]
+   ],
+   "rows_sha256": "bdb79243e858243de22975262c89e168b4e6b3074d59b6cf71a1e3e00f271ee0"
+  }
+ ]
+}

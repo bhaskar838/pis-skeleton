@@ -1,0 +1,215 @@
+{
+ "sniff": {
+  "format": "pdf",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "documents",
+  "queue": "parse-docs",
+  "reason": null
+ },
+ "outcome": "handed",
+ "parse_docs": [
+  {
+   "name": "page 1 table 1",
+   "locator": {
+    "page": 1,
+    "table": 1
+   },
+   "columns": [
+    "Date",
+    "Narration",
+    "Chq/Ref No",
+    "Withdrawal",
+    "Deposit",
+    "Balance"
+   ],
+   "original_columns": [
+    "Date",
+    "Narration",
+    "Chq/Ref No",
+    "Withdrawal",
+    "Deposit",
+    "Balance"
+   ],
+   "warnings": [
+    "no layout model in this sandbox: read without layout analysis, so only ruled tables were found"
+   ],
+   "rows": [
+    {
+     "Date": "23/05/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "878142",
+     "Withdrawal": "29,195.51",
+     "Deposit": null,
+     "Balance": "2,39,236.50",
+     "__dcs_source_locator": "page=1,table=1,row=2"
+    },
+    {
+     "Date": "02/05/24",
+     "Narration": "NEFT-SHARMA TRADERS",
+     "Chq/Ref No": "254535",
+     "Withdrawal": "34,977.80",
+     "Deposit": null,
+     "Balance": "2,04,258.70",
+     "__dcs_source_locator": "page=1,table=1,row=3"
+    },
+    {
+     "Date": "24/05/24",
+     "Narration": "NEFT-SHARMA TRADERS",
+     "Chq/Ref No": "740943",
+     "Withdrawal": "2,20,736.38",
+     "Deposit": null,
+     "Balance": "-16,477.68",
+     "__dcs_source_locator": "page=1,table=1,row=4"
+    },
+    {
+     "Date": "10/05/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "548285",
+     "Withdrawal": null,
+     "Deposit": "1,34,854.26",
+     "Balance": "1,18,376.58",
+     "__dcs_source_locator": "page=1,table=1,row=5"
+    },
+    {
+     "Date": "06/05/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "468020",
+     "Withdrawal": null,
+     "Deposit": "23,090.24",
+     "Balance": "1,41,466.82",
+     "__dcs_source_locator": "page=1,table=1,row=6"
+    },
+    {
+     "Date": "20/05/24",
+     "Narration": "NEFT-SHARMA TRADERS",
+     "Chq/Ref No": "144906",
+     "Withdrawal": "1,37,967.98",
+     "Deposit": null,
+     "Balance": "3,498.84",
+     "__dcs_source_locator": "page=1,table=1,row=7"
+    },
+    {
+     "Date": "22/05/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "630424",
+     "Withdrawal": null,
+     "Deposit": "29,246.32",
+     "Balance": "32,745.16",
+     "__dcs_source_locator": "page=1,table=1,row=8"
+    },
+    {
+     "Date": "02/05/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "826512",
+     "Withdrawal": null,
+     "Deposit": "10,225.66",
+     "Balance": "42,970.82",
+     "__dcs_source_locator": "page=1,table=1,row=9"
+    },
+    {
+     "Date": "18/05/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "748526",
+     "Withdrawal": "37,321.40",
+     "Deposit": null,
+     "Balance": "5,649.42",
+     "__dcs_source_locator": "page=1,table=1,row=10"
+    },
+    {
+     "Date": "18/05/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "582961",
+     "Withdrawal": "2,18,450.45",
+     "Deposit": null,
+     "Balance": "-2,12,801.03",
+     "__dcs_source_locator": "page=1,table=1,row=11"
+    },
+    {
+     "Date": "14/05/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "003756",
+     "Withdrawal": "1,06,820.82",
+     "Deposit": null,
+     "Balance": "-3,19,621.85",
+     "__dcs_source_locator": "page=1,table=1,row=12"
+    },
+    {
+     "Date": "20/05/24",
+     "Narration": "UPI/9876543210/GUPTA",
+     "Chq/Ref No": "883717",
+     "Withdrawal": null,
+     "Deposit": "94,511.15",
+     "Balance": "-2,25,110.70",
+     "__dcs_source_locator": "page=1,table=1,row=13"
+    },
+    {
+     "Date": "18/05/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "442677",
+     "Withdrawal": null,
+     "Deposit": "1,15,743.23",
+     "Balance": "-1,09,367.47",
+     "__dcs_source_locator": "page=1,table=1,row=14"
+    },
+    {
+     "Date": "13/05/24",
+     "Narration": "NEFT-SHARMA TRADERS",
+     "Chq/Ref No": "822830",
+     "Withdrawal": "1,24,507.95",
+     "Deposit": null,
+     "Balance": "-2,33,875.42",
+     "__dcs_source_locator": "page=1,table=1,row=15"
+    },
+    {
+     "Date": "08/05/24",
+     "Narration": "NEFT-SHARMA TRADERS",
+     "Chq/Ref No": "172117",
+     "Withdrawal": "2,27,110.61",
+     "Deposit": null,
+     "Balance": "-4,60,986.03",
+     "__dcs_source_locator": "page=1,table=1,row=16"
+    },
+    {
+     "Date": "02/05/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "596501",
+     "Withdrawal": "62,441.94",
+     "Deposit": null,
+     "Balance": "-5,23,427.97",
+     "__dcs_source_locator": "page=1,table=1,row=17"
+    }
+   ]
+  },
+  {
+   "name": "text",
+   "locator": {
+    "content": "text"
+   },
+   "columns": [
+    "page",
+    "kind",
+    "level",
+    "text"
+   ],
+   "original_columns": [
+    "page",
+    "kind",
+    "level",
+    "text"
+   ],
+   "warnings": [],
+   "rows": [
+    {
+     "page": "1",
+     "kind": "text",
+     "level": null,
+     "text": "HDFC BANK LTD Statement of account Arjun Traders A/c 50200012345678 Period: 01/05/2024 to 30/05/2024",
+     "__dcs_source_locator": "page=1,block=1"
+    }
+   ]
+  }
+ ]
+}

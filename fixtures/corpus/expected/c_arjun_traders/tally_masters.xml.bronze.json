@@ -1,0 +1,77 @@
+{
+ "sniff": {
+  "format": "tally-xml",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "tally",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "ledgers",
+   "locator": {
+    "path": "ledger",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "@name",
+    "@action",
+    "parent",
+    "openingbalance",
+    "ledstatename"
+   ],
+   "original_columns": [
+    "@name",
+    "@action",
+    "parent",
+    "openingbalance",
+    "ledstatename"
+   ],
+   "row_count": 13,
+   "warnings": [],
+   "schema_hash": "sha256:2f6c1d4c4e640a7498abc43ef5e5a594ebf9b3e46cb8511388b8e97420b72330",
+   "head": [
+    [
+     "नारायण ट्रेडर्स",
+     "Create",
+     "Sundry Debtors",
+     "-58686.21",
+     "Madhya Pradesh"
+    ],
+    [
+     "भरद्वाज एंड संस",
+     "Create",
+     "Sundry Debtors",
+     "354059.04",
+     "Rajasthan"
+    ],
+    [
+     "चौहान एंड संस",
+     "Create",
+     "Sundry Debtors",
+     "440094.69",
+     "Maharashtra"
+    ],
+    [
+     "नाथ ट्रेडर्स",
+     "Create",
+     "Sundry Creditors",
+     "286783.33",
+     "Rajasthan"
+    ],
+    [
+     "छेत्री ब्रदर्स",
+     "Create",
+     "Sundry Creditors",
+     "-314126.38",
+     "Rajasthan"
+    ]
+   ],
+   "rows_sha256": "38e9f72d4c1ed25529fa0ea737dc7b5ae8d2163b28573f931840038f3c58ddd1"
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "id",
+    "name"
+   ],
+   "original_columns": [
+    "id",
+    "name"
+   ],
+   "row_count": 4,
+   "warnings": [],
+   "schema_hash": "sha256:499fa444fe3e1a227808c1ed2913ac594e410e97b70cb638194b7d9f9056a5d0",
+   "head": [
+    [
+     "1",
+     "Asha"
+    ],
+    [
+     "2",
+     "Ravi"
+    ],
+    [
+     "3",
+     "Kiran"
+    ],
+    [
+     "4",
+     "Meena"
+    ]
+   ],
+   "rows_sha256": "e40c360def68537dfd51d9cef1436d6f60461adbc9cddbb93a79f4a4c8150e67"
+  }
+ ]
+}

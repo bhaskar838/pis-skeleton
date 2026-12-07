@@ -1,0 +1,72 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": "\t",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Branch",
+    "Month",
+    "New members target",
+    "Revenue target (INR)"
+   ],
+   "original_columns": [
+    "Branch",
+    "Month",
+    "New members target",
+    "Revenue target (INR)"
+   ],
+   "row_count": 18,
+   "warnings": [],
+   "schema_hash": "sha256:85300d46d6d7827960d21d5818001842d952f7a720e0d834ac9c8c81b7c2fb28",
+   "head": [
+    [
+     "Koramangala",
+     "2026-01",
+     "61",
+     "4,53,468"
+    ],
+    [
+     "Koramangala",
+     "2026-02",
+     "73",
+     "7,32,653"
+    ],
+    [
+     "Koramangala",
+     "2026-03",
+     "91",
+     "14,83,908"
+    ],
+    [
+     "Koramangala",
+     "2026-04",
+     "112",
+     "13,02,782"
+    ],
+    [
+     "Koramangala",
+     "2026-05",
+     "54",
+     "4,70,294"
+    ]
+   ],
+   "rows_sha256": "4c396afc7629e1b9014a128cb16f134ae33741b70bf84d78cd6d7478ee68bc84"
+  }
+ ]
+}

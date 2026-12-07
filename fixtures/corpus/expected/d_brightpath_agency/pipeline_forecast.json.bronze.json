@@ -1,0 +1,108 @@
+{
+ "sniff": {
+  "format": "json",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "document",
+   "locator": {
+    "path": "$"
+   },
+   "columns": [
+    "currency",
+    "generated"
+   ],
+   "original_columns": [
+    "currency",
+    "generated"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:3c64f2dc98773e082383d84cbf9445fdf317db32fbcfea33ae8dbc90dca63e40",
+   "head": [
+    [
+     "GBP",
+     "2026-01-02"
+    ]
+   ],
+   "rows_sha256": "a2414beef7afcc1d5216ea707c21e42ab3b1f3adfb14937ba30edfbd6fa3887f"
+  },
+  {
+   "name": "months",
+   "locator": {
+    "path": "$.months[*]",
+    "parent": "document"
+   },
+   "columns": [
+    "_parent_row",
+    "month",
+    "committed",
+    "weighted_pipeline",
+    "by_stage.contractsent",
+    "by_stage.qualifiedtobuy"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "month",
+    "committed",
+    "weighted_pipeline",
+    "by_stage.contractsent",
+    "by_stage.qualifiedtobuy"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:c95f41de165fd0024d1971c7b1392942b07a522ecfa41a21a1bc50dc4417459e",
+   "head": [
+    [
+     "1",
+     "2026-01",
+     "68889.0",
+     "50303.0",
+     "12491.0",
+     "3364.0"
+    ],
+    [
+     "1",
+     "2026-02",
+     "78269.0",
+     "27996.0",
+     "4640.0",
+     "15622.0"
+    ],
+    [
+     "1",
+     "2026-03",
+     "46705.0",
+     "56904.0",
+     "15973.0",
+     "27411.0"
+    ],
+    [
+     "1",
+     "2026-04",
+     "53387.0",
+     "44370.0",
+     "18979.0",
+     "1160.0"
+    ],
+    [
+     "1",
+     "2026-05",
+     "53875.0",
+     "31485.0",
+     "13339.0",
+     "8950.0"
+    ]
+   ],
+   "rows_sha256": "658e44d881ccd81bec13011aaebad6f082a8bdc4b309c4c51e7cc19c7c129f4c"
+  }
+ ]
+}

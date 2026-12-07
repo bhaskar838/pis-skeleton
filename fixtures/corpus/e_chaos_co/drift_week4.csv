@@ -1,0 +1,13 @@
+order_id,customer,order_date,channel,amount
+W4-000,Pamela Watts,2025-11-20,store,"₹4,889"
+W4-001,Fitan Ramakrishnan,2025-11-21,store,"₹7,338"
+W4-002,Chaman Mand,2025-11-22,phone,"₹4,877"
+W4-003,Barkha Biswas,2025-11-23,phone,"₹3,122"
+W4-004,Wishi Trivedi,2025-11-24,phone,"₹6,010"
+W4-005,Fitan Ramakrishnan,2025-11-20,store,"₹1,570"
+W4-006,Helen Miller,2025-11-21,store,"₹5,798"
+W4-007,Helen Miller,2025-11-22,phone,"₹7,528"
+W4-008,Miss Olivia Bailey,2025-11-23,web,"₹2,202"
+W4-009,Dr Dylan Bird,2025-11-24,web,"₹2,069"
+W4-010,Dr Dean Begum,2025-11-20,store,"₹7,379"
+W4-011,Jay Jackson-Walker,2025-11-21,store,"₹7,727"

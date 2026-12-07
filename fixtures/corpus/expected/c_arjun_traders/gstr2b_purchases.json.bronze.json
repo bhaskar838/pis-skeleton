@@ -1,0 +1,170 @@
+{
+ "sniff": {
+  "format": "json",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "document",
+   "locator": {
+    "path": "$"
+   },
+   "columns": [
+    "data.gstin",
+    "data.rtnprd"
+   ],
+   "original_columns": [
+    "data.gstin",
+    "data.rtnprd"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:513c40084128638cad97865909285fe8781d3ce296a24fb9e2e13336b70dea20",
+   "head": [
+    [
+     "23AAAPA1234B1Z5",
+     "032025"
+    ]
+   ],
+   "rows_sha256": "ce78f49f4d59d371856627efebb6419a9c7d121ac63061cd3f96f1495a6976bf"
+  },
+  {
+   "name": "data.docdata.b2b",
+   "locator": {
+    "path": "$.data.docdata.b2b[*]",
+    "parent": "document"
+   },
+   "columns": [
+    "_parent_row",
+    "ctin",
+    "trdnm"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "ctin",
+    "trdnm"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:4cd3e125b7db433413338b6be8ba32eba8b17bf041950853fab83eb632b23798",
+   "head": [
+    [
+     "1",
+     "23MESUL2978K1Z1",
+     "Sharma Traders"
+    ],
+    [
+     "1",
+     "23UYDDP7430Q1Z2",
+     "Gupta & Sons"
+    ],
+    [
+     "1",
+     "23ZDJZU4242A1Z3",
+     "Jain Kirana Store"
+    ],
+    [
+     "1",
+     "23ACBAL8605E1Z4",
+     "Agarwal Enterprises"
+    ],
+    [
+     "1",
+     "23QFFBN1074B1Z5",
+     "Patel Brothers"
+    ]
+   ],
+   "rows_sha256": "edef130b65850108c9697486886707e4dae0cea929d62b4eba5cb2a55bd20c6f"
+  },
+  {
+   "name": "data.docdata.b2b.inv",
+   "locator": {
+    "path": "$.data.docdata.b2b[*].inv[*]",
+    "parent": "data.docdata.b2b"
+   },
+   "columns": [
+    "_parent_row",
+    "inum",
+    "dt",
+    "val",
+    "txval",
+    "igst",
+    "cgst",
+    "sgst"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "inum",
+    "dt",
+    "val",
+    "txval",
+    "igst",
+    "cgst",
+    "sgst"
+   ],
+   "row_count": 11,
+   "warnings": [],
+   "schema_hash": "sha256:924a18bd076e8993d7c09ee2cf3af0fa430b82e355db7d927bc314c2bf2c6efa",
+   "head": [
+    [
+     "1",
+     "1000",
+     "17-03-2025",
+     "395217.0",
+     "28113.0",
+     "0",
+     "1381.0",
+     "4312.0"
+    ],
+    [
+     "1",
+     "1001",
+     "19-03-2025",
+     "106537.0",
+     "279264.0",
+     "0",
+     "6842.0",
+     "7605.0"
+    ],
+    [
+     "2",
+     "2000",
+     "14-03-2025",
+     "276227.0",
+     "84349.0",
+     "0",
+     "1306.0",
+     "2583.0"
+    ],
+    [
+     "2",
+     "2001",
+     "22-03-2025",
+     "315681.0",
+     "348693.0",
+     "0",
+     "228.0",
+     "8308.0"
+    ],
+    [
+     "2",
+     "2002",
+     "02-03-2025",
+     "85336.0",
+     "339392.0",
+     "0",
+     "519.0",
+     "8600.0"
+    ]
+   ],
+   "rows_sha256": "329b54fd265f70e9ea58895718e493f92d768101e0c8a9d8e5aa36416eb9d049"
+  }
+ ]
+}

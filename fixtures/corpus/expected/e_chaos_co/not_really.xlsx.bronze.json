@@ -1,0 +1,60 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Name",
+    "Amount"
+   ],
+   "original_columns": [
+    "Name",
+    "Amount"
+   ],
+   "row_count": 5,
+   "warnings": [
+    "the file is named .xlsx but holds delimited text; read as text"
+   ],
+   "schema_hash": "sha256:ff4c9ec9ec4910f5f3172b354fd99cb4052b585f52b43c6d88549e91710fda65",
+   "head": [
+    [
+     "Chandani Mand",
+     "1.00"
+    ],
+    [
+     "Pamela Watts",
+     "1.00"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "1.00"
+    ],
+    [
+     "Dr Robert Rowley",
+     "1.00"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "1.00"
+    ]
+   ],
+   "rows_sha256": "2cd4a1bc4ae7ff0a8b6a373def57365c04ef2520fb1a134a385d536b6a66e77a"
+  }
+ ]
+}

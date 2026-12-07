@@ -1,0 +1,92 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Payments",
+   "locator": {
+    "sheet": "Payments",
+    "range": "A1:G15",
+    "header_rows": 1
+   },
+   "columns": [
+    "Influencer",
+    "Handle",
+    "Agreed (INR)",
+    "Paid",
+    "Balance",
+    "TDS 10%",
+    "Status"
+   ],
+   "original_columns": [
+    "Influencer",
+    "Handle",
+    "Agreed (INR)",
+    "Paid",
+    "Balance",
+    "TDS 10%",
+    "Status"
+   ],
+   "row_count": 14,
+   "warnings": [],
+   "schema_hash": "sha256:601688ca0725577fa26124f0ba2054b9b9aabed1d5126e6d63304797da2179c4",
+   "head": [
+    [
+     "Hemang Badal",
+     "@parmerbalvan",
+     "50000",
+     "0",
+     "50000",
+     "5000",
+     "Pending"
+    ],
+    [
+     "Upma Ahluwalia",
+     "@merchantomya",
+     "120000",
+     "60000",
+     "60000",
+     "12000",
+     "Part paid"
+    ],
+    [
+     "Aadi Chacko",
+     "@bordearya",
+     "25000",
+     "0",
+     "25000",
+     "2500",
+     "Pending"
+    ],
+    [
+     "Gauri Khanna",
+     "@anya63",
+     "15000",
+     "0",
+     "15000",
+     "1500",
+     "Pending"
+    ],
+    [
+     "Eiravati Dube",
+     "@randhawadeepa",
+     "25000",
+     "12500",
+     "12500",
+     "2500",
+     "Part paid"
+    ]
+   ],
+   "rows_sha256": "8db6016ba8cce67442ead6dd079aa849dc9ee8dc7a94f1293ee9aa5870cff520"
+  }
+ ]
+}

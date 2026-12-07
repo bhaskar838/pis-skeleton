@@ -418,6 +418,9 @@ def test_wide_tables_use_smaller_batches(tmp_path: Path, monkeypatch: pytest.Mon
         ("text", ".txt", 0.6),
         ("text", ".dat", 0.4),
         ("text", None, 0.5),
+        ("text", ".xls", 0.3),
+        ("text", ".xlsx", 0.3),
+        ("text", ".ods", 0.3),
         ("text", ".md", 0.0),
         ("json", ".csv", 0.0),
         ("log", ".log", 0.0),
@@ -425,6 +428,15 @@ def test_wide_tables_use_smaller_batches(tmp_path: Path, monkeypatch: pytest.Mon
 )
 def test_detect_scores_text_files_by_extension(fmt: str, ext: str | None, score: float) -> None:
     assert DelimitedParser().detect(SniffResult(fmt, "text/plain", ext)) == score
+
+
+def test_text_named_as_a_spreadsheet_is_read_with_a_warning(tmp_path: Path) -> None:
+    # A portal's "Excel" download that is really CSV: the bytes say text, so it is read, and the name is flagged.
+    (table,) = parse(tmp_path, b"Name,Amount\r\nAsha,1.00\r\n", ".xls")
+    assert values(table) == [["Asha", "1.00"]]
+    assert table["warnings"] == ["the file is named .xls but holds delimited text; read as text"]
+    (csv_table,) = parse(tmp_path, b"Name,Amount\r\nAsha,1.00\r\n", ".csv")
+    assert csv_table["warnings"] == []
 
 
 def test_the_default_registry_routes_delimited_text() -> None:

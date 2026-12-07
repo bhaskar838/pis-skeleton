@@ -1,0 +1,10 @@
+Box,Description,Amount (GBP)
+1,VAT due on sales,"33,578.17"
+2,VAT due on EU acquisitions,"23,206.85"
+3,Total VAT due,"26,160.05"
+4,VAT reclaimed on purchases,"17,074.49"
+5,Net VAT to pay,"52,152.23"
+6,Total value of sales ex VAT,"37,103.95"
+7,Total value of purchases ex VAT,"42,257.02"
+8,Total value of supplies to EU,"87,457.32"
+9,Total value of acquisitions from EU,"12,337.56"

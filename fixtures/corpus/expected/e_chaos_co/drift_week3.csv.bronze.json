@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "order_id",
+    "order_date",
+    "customer",
+    "amount",
+    "channel"
+   ],
+   "original_columns": [
+    "order_id",
+    "order_date",
+    "customer",
+    "amount",
+    "channel"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:a924b27d76d7876ff6c7a594b64cdccd4e0aae9342274a67c610f7ee908e07a7",
+   "head": [
+    [
+     "W3-000",
+     "2025-11-15",
+     "Dr Robert Rowley",
+     "1523.00",
+     "store"
+    ],
+    [
+     "W3-001",
+     "2025-11-16",
+     "Helen Miller",
+     "8939.00",
+     "phone"
+    ],
+    [
+     "W3-002",
+     "2025-11-17",
+     "Dr Richard Palmer",
+     "8917.00",
+     "web"
+    ],
+    [
+     "W3-003",
+     "2025-11-18",
+     "Tanmayi Krish",
+     "5753.00",
+     "store"
+    ],
+    [
+     "W3-004",
+     "2025-11-19",
+     "Miss Olivia Bailey",
+     "6682.00",
+     "web"
+    ]
+   ],
+   "rows_sha256": "6194aed5687ad35a48d8c4257daaadf1cab34cdbd7b0131e97b7f3ddc4722137"
+  }
+ ]
+}

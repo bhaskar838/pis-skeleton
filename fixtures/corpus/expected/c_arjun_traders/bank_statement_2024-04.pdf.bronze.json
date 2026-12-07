@@ -1,0 +1,215 @@
+{
+ "sniff": {
+  "format": "pdf",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "documents",
+  "queue": "parse-docs",
+  "reason": null
+ },
+ "outcome": "handed",
+ "parse_docs": [
+  {
+   "name": "page 1 table 1",
+   "locator": {
+    "page": 1,
+    "table": 1
+   },
+   "columns": [
+    "Date",
+    "Narration",
+    "Chq/Ref No",
+    "Withdrawal",
+    "Deposit",
+    "Balance"
+   ],
+   "original_columns": [
+    "Date",
+    "Narration",
+    "Chq/Ref No",
+    "Withdrawal",
+    "Deposit",
+    "Balance"
+   ],
+   "warnings": [
+    "no layout model in this sandbox: read without layout analysis, so only ruled tables were found"
+   ],
+   "rows": [
+    {
+     "Date": "21/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "640335",
+     "Withdrawal": null,
+     "Deposit": "19,003.20",
+     "Balance": "7,49,908.02",
+     "__dcs_source_locator": "page=1,table=1,row=2"
+    },
+    {
+     "Date": "18/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "223941",
+     "Withdrawal": "1,88,113.60",
+     "Deposit": null,
+     "Balance": "5,61,794.42",
+     "__dcs_source_locator": "page=1,table=1,row=3"
+    },
+    {
+     "Date": "03/04/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "384830",
+     "Withdrawal": "1,18,899.27",
+     "Deposit": null,
+     "Balance": "4,42,895.15",
+     "__dcs_source_locator": "page=1,table=1,row=4"
+    },
+    {
+     "Date": "03/04/24",
+     "Narration": "CASH WDL",
+     "Chq/Ref No": "442517",
+     "Withdrawal": "5,888.63",
+     "Deposit": null,
+     "Balance": "4,37,006.52",
+     "__dcs_source_locator": "page=1,table=1,row=5"
+    },
+    {
+     "Date": "16/04/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "248212",
+     "Withdrawal": null,
+     "Deposit": "78,143.09",
+     "Balance": "5,15,149.61",
+     "__dcs_source_locator": "page=1,table=1,row=6"
+    },
+    {
+     "Date": "23/04/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "712605",
+     "Withdrawal": "1,55,630.73",
+     "Deposit": null,
+     "Balance": "3,59,518.88",
+     "__dcs_source_locator": "page=1,table=1,row=7"
+    },
+    {
+     "Date": "22/04/24",
+     "Narration": "RTGS-PATEL BROS",
+     "Chq/Ref No": "932160",
+     "Withdrawal": "2,18,451.26",
+     "Deposit": null,
+     "Balance": "1,41,067.62",
+     "__dcs_source_locator": "page=1,table=1,row=8"
+    },
+    {
+     "Date": "05/04/24",
+     "Narration": "UPI/9876543210/GUPTA",
+     "Chq/Ref No": "152243",
+     "Withdrawal": null,
+     "Deposit": "2,16,041.95",
+     "Balance": "3,57,109.57",
+     "__dcs_source_locator": "page=1,table=1,row=9"
+    },
+    {
+     "Date": "25/04/24",
+     "Narration": "CASH WDL",
+     "Chq/Ref No": "098048",
+     "Withdrawal": "1,49,638.02",
+     "Deposit": null,
+     "Balance": "2,07,471.55",
+     "__dcs_source_locator": "page=1,table=1,row=10"
+    },
+    {
+     "Date": "09/04/24",
+     "Narration": "CASH WDL",
+     "Chq/Ref No": "014382",
+     "Withdrawal": null,
+     "Deposit": "1,10,139.63",
+     "Balance": "3,17,611.18",
+     "__dcs_source_locator": "page=1,table=1,row=11"
+    },
+    {
+     "Date": "05/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "607829",
+     "Withdrawal": "29,814.21",
+     "Deposit": null,
+     "Balance": "2,87,796.97",
+     "__dcs_source_locator": "page=1,table=1,row=12"
+    },
+    {
+     "Date": "16/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "291176",
+     "Withdrawal": null,
+     "Deposit": "61,972.70",
+     "Balance": "3,49,769.67",
+     "__dcs_source_locator": "page=1,table=1,row=13"
+    },
+    {
+     "Date": "05/04/24",
+     "Narration": "CHQ DEP 004512",
+     "Chq/Ref No": "238758",
+     "Withdrawal": null,
+     "Deposit": "2,07,837.07",
+     "Balance": "5,57,606.74",
+     "__dcs_source_locator": "page=1,table=1,row=14"
+    },
+    {
+     "Date": "02/04/24",
+     "Narration": "UPI/9876543210/GUPTA",
+     "Chq/Ref No": "650776",
+     "Withdrawal": null,
+     "Deposit": "2,11,968.61",
+     "Balance": "7,69,575.35",
+     "__dcs_source_locator": "page=1,table=1,row=15"
+    },
+    {
+     "Date": "24/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "084661",
+     "Withdrawal": null,
+     "Deposit": "1,18,980.30",
+     "Balance": "8,88,555.65",
+     "__dcs_source_locator": "page=1,table=1,row=16"
+    },
+    {
+     "Date": "28/04/24",
+     "Narration": "IMPS-JAIN KIRANA",
+     "Chq/Ref No": "378258",
+     "Withdrawal": "1,94,032.95",
+     "Deposit": null,
+     "Balance": "6,94,522.70",
+     "__dcs_source_locator": "page=1,table=1,row=17"
+    }
+   ]
+  },
+  {
+   "name": "text",
+   "locator": {
+    "content": "text"
+   },
+   "columns": [
+    "page",
+    "kind",
+    "level",
+    "text"
+   ],
+   "original_columns": [
+    "page",
+    "kind",
+    "level",
+    "text"
+   ],
+   "warnings": [],
+   "rows": [
+    {
+     "page": "1",
+     "kind": "text",
+     "level": null,
+     "text": "HDFC BANK LTD Statement of account Arjun Traders A/c 50200012345678 Period: 01/04/2024 to 30/04/2024",
+     "__dcs_source_locator": "page=1,block=1"
+    }
+   ]
+  }
+ ]
+}

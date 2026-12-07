@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ";",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Trainer",
+    "Speciality",
+    "Branch",
+    "Phone",
+    "Certified Since"
+   ],
+   "original_columns": [
+    "Trainer",
+    "Speciality",
+    "Branch",
+    "Phone",
+    "Certified Since"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:7931c714cba080535ff16715984255782e01cb4f0874532aae521a40b1f5ee4b",
+   "head": [
+    [
+     "Isaiah Suresh",
+     "CrossFit",
+     "HSR Layout",
+     "+91 82402 94089",
+     "2019"
+    ],
+    [
+     "Mitesh Oommen",
+     "CrossFit",
+     "Koramangala",
+     "(+91) 899 389 9572",
+     "2017"
+    ],
+    [
+     "Wazir Nagi",
+     "CrossFit",
+     "Koramangala",
+     "86501-99189",
+     "2023"
+    ],
+    [
+     "Qabil Saxena",
+     "Strength",
+     "Koramangala",
+     "92308-53646",
+     "2022"
+    ],
+    [
+     "Zayan Bansal",
+     "CrossFit",
+     "Indiranagar",
+     "919397373895",
+     "2015"
+    ]
+   ],
+   "rows_sha256": "6b6092292320849de7db550440d37fc4ba577145d1e77950884d97a91100b681"
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+Return ID,Order ID,SKU,Reason,Refund Mode,Refund Amount,Requested On
+RT00000,#1018,KN-KUM-30,Allergy ho gayi,Original,1452.00,03/11/2025
+RT00001,#1039,KN-ALO-100,packaging damaged tha,Bank transfer,741.00,08/10/2025
+RT00002,#1021,KN-GIF-01,स्मेल अच्छी नहीं है,Bank transfer,1515.00,25/11/2025
+RT00003,#1017,KN-ONI-200,स्मेल अच्छी नहीं है,Original,1210.00,21/12/2025
+RT00004,#1016,KN-SAF-10,स्मेल अच्छी नहीं है,Store credit,602.00,14/11/2025
+RT00005,#1029,KN-ONI-200,Wrong item mila,Bank transfer,554.00,08/10/2025
+RT00006,#1030,KN-KUM-30,Not as described,Original,2297.00,09/12/2025
+RT00007,#1004,KN-SAF-10,packaging damaged tha,Store credit,1603.00,08/11/2025
+RT00008,#1022,KN-GIF-01,स्मेल अच्छी नहीं है,Store credit,1779.00,07/12/2025
+RT00009,#1010,KN-ONI-200,Size chota hai,Original,2434.00,22/12/2025
+RT00010,#1032,KN-SAF-10,Wrong item mila,Bank transfer,1972.00,19/12/2025
+RT00011,#1010,KN-UBT-150,स्मेल अच्छी नहीं है,Store credit,2144.00,27/11/2025
+RT00012,#1001,KN-UBT-150,स्मेल अच्छी नहीं है,Original,885.00,15/11/2025
+RT00013,#1016,KN-KUM-30,Not as described,Original,224.00,23/12/2025
+RT00014,#1038,KN-GIF-01,Wrong item mila,Store credit,1346.00,18/12/2025
+RT00015,#1033,KN-KUM-30,Size chota hai,Bank transfer,942.00,28/12/2025
+RT00016,#1035,KN-UBT-150,Allergy ho gayi,Bank transfer,705.00,13/10/2025
+RT00017,#1001,KN-KUM-30,packaging damaged tha,Original,1502.00,25/11/2025
+RT00018,#1022,KN-GIF-01,Not as described,Original,1271.00,19/12/2025
+RT00019,#1004,KN-KUM-30,Wrong item mila,Bank transfer,998.00,25/12/2025
+RT00020,#1029,KN-KUM-30,Size chota hai,Bank transfer,1983.00,21/12/2025
+RT00021,#1030,KN-ONI-200,स्मेल अच्छी नहीं है,Original,1549.00,17/11/2025
+RT00022,#1037,KN-ALO-100,Size chota hai,Store credit,1749.00,18/11/2025
+RT00023,#1034,KN-SAF-10,Allergy ho gayi,Bank transfer,1906.00,19/11/2025
+RT00024,#1025,KN-SAF-10,स्मेल अच्छी नहीं है,Original,1386.00,20/12/2025
+RT00025,#1005,KN-UBT-150,Not as described,Bank transfer,1571.00,15/12/2025
+RT00026,#1037,KN-KUM-30,Wrong item mila,Store credit,1947.00,26/12/2025
+RT00027,#1016,KN-UBT-150,Allergy ho gayi,Bank transfer,559.00,30/11/2025
+RT00028,#1030,KN-ONI-200,Size chota hai,Bank transfer,1520.00,20/12/2025
+RT00029,#1036,KN-KUM-30,Wrong item mila,Original,1823.00,16/10/2025

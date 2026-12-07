@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "order_id",
+    "date",
+    "customer",
+    "amount",
+    "channel"
+   ],
+   "original_columns": [
+    "order_id",
+    "date",
+    "customer",
+    "amount",
+    "channel"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:5bb02ee5594987c440279c5b42caef2c334408f8165f473b7d5028bbaf638338",
+   "head": [
+    [
+     "W2-000",
+     "2025-11-10",
+     "Adam Morris-Gray",
+     "4349.00",
+     "web"
+    ],
+    [
+     "W2-001",
+     "2025-11-11",
+     "Avni Bail",
+     "1630.00",
+     "store"
+    ],
+    [
+     "W2-002",
+     "2025-11-12",
+     "Maria Leach",
+     "6165.00",
+     "phone"
+    ],
+    [
+     "W2-003",
+     "2025-11-13",
+     "Tanmayi Krish",
+     "3916.00",
+     "web"
+    ],
+    [
+     "W2-004",
+     "2025-11-14",
+     "Jay Jackson-Walker",
+     "8269.00",
+     "phone"
+    ]
+   ],
+   "rows_sha256": "a39537a49ad7b4ba8d6be156ebaf7c0883e9ac58babfba08e5eab11c99a519c8"
+  }
+ ]
+}

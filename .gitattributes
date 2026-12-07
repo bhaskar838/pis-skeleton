@@ -12,3 +12,8 @@
 **/tests/corpus/tally/*.json binary
 **/tests/corpus/tally/*.*.json diff merge text eol=lf
 **/tests/corpus/**/*.md diff merge text eol=lf
+# Messy Data Corpus (SPEC §14.5): every input byte for byte; its manifest, its snapshots and its scripts are text
+fixtures/corpus/** binary
+fixtures/corpus/manifest.json diff merge text eol=lf
+fixtures/corpus/expected/** diff merge text eol=lf
+tests/corpus/*.py diff merge text eol=lf

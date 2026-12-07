@@ -1,0 +1,83 @@
+{
+ "sniff": {
+  "format": "json",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "path": "$[*]"
+   },
+   "columns": [
+    "member_id",
+    "date",
+    "weight_kg",
+    "body_fat_pct",
+    "bmi",
+    "notes"
+   ],
+   "original_columns": [
+    "member_id",
+    "date",
+    "weight_kg",
+    "body_fat_pct",
+    "bmi",
+    "notes"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:4f4b4bb647d5867c2264267fe7cbb66b9d949fd44082cf074c12421373ef87ca",
+   "head": [
+    [
+     "NWF-0079",
+     "2025-12-19",
+     "68.4",
+     "26.7",
+     "29.4",
+     "diet plan v2"
+    ],
+    [
+     "NWF-0084",
+     "2025-10-18",
+     "54.6",
+     "15.7",
+     "30.2",
+     null
+    ],
+    [
+     "NWF-0038",
+     "2025-07-17",
+     "57.3",
+     "19.9",
+     "30.9",
+     null
+    ],
+    [
+     "NWF-0058",
+     "2025-09-24",
+     "56.2",
+     "31.3",
+     "25.3",
+     "diet plan v2"
+    ],
+    [
+     "NWF-0088",
+     "2025-09-30",
+     "55.1",
+     "35.4",
+     "33.2",
+     "diet plan v2"
+    ]
+   ],
+   "rows_sha256": "a061af573ebb2997fb4c1eb05d7fa5d57103c780da9a114be3aa19f73065b957"
+  }
+ ]
+}

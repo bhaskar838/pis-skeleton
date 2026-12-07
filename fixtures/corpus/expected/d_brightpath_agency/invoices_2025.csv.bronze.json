@@ -1,0 +1,114 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Invoice No",
+    "Client",
+    "Issue Date",
+    "Due Date",
+    "Currency",
+    "Net",
+    "VAT Rate",
+    "VAT",
+    "Gross",
+    "Status"
+   ],
+   "original_columns": [
+    "Invoice No",
+    "Client",
+    "Issue Date",
+    "Due Date",
+    "Currency",
+    "Net",
+    "VAT Rate",
+    "VAT",
+    "Gross",
+    "Status"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:a6945f2f2b2a2b41a7715925bedb9e7850bf437e95b60d029cce3d0134d1ae86",
+   "head": [
+    [
+     "BP-0001",
+     "Begum Inc",
+     "30/09/2025",
+     "30/10/2025",
+     "GBP",
+     "9,064.32",
+     "20%",
+     "1,812.86",
+     "10,877.18",
+     "Paid"
+    ],
+    [
+     "BP-0002",
+     "Humphreys-White",
+     "11/01/2025",
+     "10/02/2025",
+     "GBP",
+     "19,978.69",
+     "20%",
+     "3,995.74",
+     "23,974.43",
+     "Sent"
+    ],
+    [
+     "BP-0003",
+     "Scott-Carter",
+     "04/07/2025",
+     "03/08/2025",
+     "GBP",
+     "22,354.29",
+     "20%",
+     "4,470.86",
+     "26,825.15",
+     "Paid"
+    ],
+    [
+     "BP-0004",
+     "Wright, Tucker and Dixon",
+     "25/05/2025",
+     "24/06/2025",
+     "USD",
+     "29,127.60",
+     "0% (outside scope)",
+     "0.00",
+     "29,127.60",
+     "Overdue"
+    ],
+    [
+     "BP-0005",
+     "King, Jones and Kent",
+     "05/12/2025",
+     "04/01/2026",
+     "GBP",
+     "12,655.04",
+     "20%",
+     "2,531.01",
+     "15,186.05",
+     "Sent"
+    ]
+   ],
+   "rows_sha256": "bbf25c5de0edbc2b54c6bfce856051e8759dc5d8ad42018d5d35c30a3dad978a"
+  }
+ ]
+}

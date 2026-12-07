@@ -1,4 +1,5 @@
 """Delimited text (P1-T4a, SPEC §5.7): ``.csv`` ``.tsv`` ``.psv`` ``.txt`` → one table, plus its quarantine.
+Text named like a spreadsheet (``.xls``, ``.xlsx``, …: portal exports) is read too, with a warning.
 
 Every decision comes from the start of the file (the *sample*, 1 MiB) and the first records; the file is then read
 once, streaming.
@@ -76,6 +77,9 @@ CELLS_PER_BATCH = 2_000_000  # keeps a record batch's size bounded for wide tabl
 DELIMITERS = (",", ";", "\t", "|")
 QUOTES = ('"', "'")
 EXTENSION_DELIMITER = {".csv": ",", ".tsv": "\t", ".tab": "\t", ".psv": "|"}
+# Text under a spreadsheet's name: portals and old ERPs save CSV or TSV as ".xls". The bytes say text (sniffing never
+# turns a real workbook into text), so it is read as such, with a warning naming the mismatch.
+SPREADSHEET_EXTENSIONS = frozenset({".xls", ".xlsx", ".xlsm", ".xlsb", ".ods"})
 EXTENSION_SCORE: dict[str | None, float] = {
     ".csv": 0.9,
     ".tsv": 0.9,
@@ -84,6 +88,7 @@ EXTENSION_SCORE: dict[str | None, float] = {
     ".txt": 0.6,
     ".dat": 0.4,  # fixed-width files with a copybook (P1-T7) will claim these with a higher score
     None: 0.5,
+    **dict.fromkeys(SPREADSHEET_EXTENSIONS, 0.3),
 }
 # Code pages charset-normalizer may choose from, most common first (the tie-break order). Exotic code pages it would
 # otherwise consider (mac-latin2, cp775, …) fit short Western samples as well as the right one and are never meant.
@@ -417,6 +422,10 @@ class DelimitedParser:
                 headers = [None] * width
                 body = head[layout.start :]
                 warnings.append("no header row found; columns are numbered")
+            if source.sniff.extension in SPREADSHEET_EXTENSIONS:
+                warnings.append(
+                    f"the file is named {source.sniff.extension} but holds delimited text; read as text"
+                )
             meta = TableMeta.from_headers(TABLE, locator, headers, warnings)
 
             def rows() -> Iterator[tuple[Sequence[str | None], str]]:

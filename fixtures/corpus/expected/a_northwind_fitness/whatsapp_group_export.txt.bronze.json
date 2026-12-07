@@ -1,0 +1,61 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "first_line": 1
+   },
+   "columns": [
+    "column_1",
+    "column_2"
+   ],
+   "original_columns": [
+    null,
+    null
+   ],
+   "row_count": 113,
+   "warnings": [
+    "no header row found; columns are numbered",
+    "32 short rows padded with empty cells"
+   ],
+   "schema_hash": "sha256:76e99c6767eb79661ca6982385448f2d69a620a88b0fa4e45a32ada117887e8b",
+   "head": [
+    [
+     "12/09/25",
+     " 6:01 am - Messages and calls are end-to-end encrypted. No one outside of this chat can read them."
+    ],
+    [
+     "12/09/25",
+     " 2:49 pm - Ayushman: This message was deleted"
+    ],
+    [
+     "12/09/25",
+     " 4:43 am - Nikita: Diwali timings:"
+    ],
+    [
+     "6 am to 12 pm only",
+     null
+    ],
+    [
+     "Evening closed",
+     null
+    ]
+   ],
+   "rows_sha256": "b94c801ba8d0ffadc1bf3d4d5fe3b09f5e5fc0fe9498e3f07ce4837ccd7105fc"
+  }
+ ]
+}

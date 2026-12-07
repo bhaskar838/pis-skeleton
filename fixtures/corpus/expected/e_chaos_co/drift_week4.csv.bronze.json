@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "order_id",
+    "customer",
+    "order_date",
+    "channel",
+    "amount"
+   ],
+   "original_columns": [
+    "order_id",
+    "customer",
+    "order_date",
+    "channel",
+    "amount"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:1ced63ab6dc26ac0ab49297480ae88f0febf4c88ab64ac80225db4614e3212a8",
+   "head": [
+    [
+     "W4-000",
+     "Pamela Watts",
+     "2025-11-20",
+     "store",
+     "₹4,889"
+    ],
+    [
+     "W4-001",
+     "Fitan Ramakrishnan",
+     "2025-11-21",
+     "store",
+     "₹7,338"
+    ],
+    [
+     "W4-002",
+     "Chaman Mand",
+     "2025-11-22",
+     "phone",
+     "₹4,877"
+    ],
+    [
+     "W4-003",
+     "Barkha Biswas",
+     "2025-11-23",
+     "phone",
+     "₹3,122"
+    ],
+    [
+     "W4-004",
+     "Wishi Trivedi",
+     "2025-11-24",
+     "phone",
+     "₹6,010"
+    ]
+   ],
+   "rows_sha256": "b0b48137124fd3f96c2ed2e5176c0874dde7f15b6990d99dee701754e0956ca4"
+  }
+ ]
+}

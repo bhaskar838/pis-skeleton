@@ -1,0 +1,65 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Box",
+    "Description",
+    "Amount (GBP)"
+   ],
+   "original_columns": [
+    "Box",
+    "Description",
+    "Amount (GBP)"
+   ],
+   "row_count": 9,
+   "warnings": [],
+   "schema_hash": "sha256:aab4a868550924ad39a32c08586583497d42bb658ae9c0e0c0f8c2c750b4f5e2",
+   "head": [
+    [
+     "1",
+     "VAT due on sales",
+     "33,578.17"
+    ],
+    [
+     "2",
+     "VAT due on EU acquisitions",
+     "23,206.85"
+    ],
+    [
+     "3",
+     "Total VAT due",
+     "26,160.05"
+    ],
+    [
+     "4",
+     "VAT reclaimed on purchases",
+     "17,074.49"
+    ],
+    [
+     "5",
+     "Net VAT to pay",
+     "52,152.23"
+    ]
+   ],
+   "rows_sha256": "f49a9f816b11f2c5a4acfb0afd2294b36212be921d20e45ecf47282e2315d4dd"
+  }
+ ]
+}

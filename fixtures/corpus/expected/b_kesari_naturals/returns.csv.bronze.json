@@ -1,0 +1,93 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Return ID",
+    "Order ID",
+    "SKU",
+    "Reason",
+    "Refund Mode",
+    "Refund Amount",
+    "Requested On"
+   ],
+   "original_columns": [
+    "Return ID",
+    "Order ID",
+    "SKU",
+    "Reason",
+    "Refund Mode",
+    "Refund Amount",
+    "Requested On"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:5738dc64d49b8784c26dfd86ec9ea85f3952106fc7cab1e6434ef1e38ac92599",
+   "head": [
+    [
+     "RT00000",
+     "#1018",
+     "KN-KUM-30",
+     "Allergy ho gayi",
+     "Original",
+     "1452.00",
+     "03/11/2025"
+    ],
+    [
+     "RT00001",
+     "#1039",
+     "KN-ALO-100",
+     "packaging damaged tha",
+     "Bank transfer",
+     "741.00",
+     "08/10/2025"
+    ],
+    [
+     "RT00002",
+     "#1021",
+     "KN-GIF-01",
+     "स्मेल अच्छी नहीं है",
+     "Bank transfer",
+     "1515.00",
+     "25/11/2025"
+    ],
+    [
+     "RT00003",
+     "#1017",
+     "KN-ONI-200",
+     "स्मेल अच्छी नहीं है",
+     "Original",
+     "1210.00",
+     "21/12/2025"
+    ],
+    [
+     "RT00004",
+     "#1016",
+     "KN-SAF-10",
+     "स्मेल अच्छी नहीं है",
+     "Store credit",
+     "602.00",
+     "14/11/2025"
+    ]
+   ],
+   "rows_sha256": "77d9f0f492efcac68c0b1a0d2d222b3055ce0c5a2f9e49c339e041edc8f4ff61"
+  }
+ ]
+}

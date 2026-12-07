@@ -1,0 +1,118 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Summary",
+   "locator": {
+    "sheet": "Summary",
+    "range": "A1:B5",
+    "header_rows": 1
+   },
+   "columns": [
+    "Region",
+    "Sales"
+   ],
+   "original_columns": [
+    "Region",
+    "Sales"
+   ],
+   "row_count": 4,
+   "warnings": [],
+   "schema_hash": "sha256:c209ac29ee4aa92e519f1a1999b1f573c4d57e5d5986698d2eb8dbbfcb3089e4",
+   "head": [
+    [
+     "North",
+     "8433"
+    ],
+    [
+     "South",
+     "5672"
+    ],
+    [
+     "East",
+     "1819"
+    ],
+    [
+     "West",
+     "8501"
+    ]
+   ],
+   "rows_sha256": "802a89fb2968939376bd42e51e6d3df8c01e02aba7427ac121de0fd94e017506"
+  },
+  {
+   "name": "Summary (2)",
+   "locator": {
+    "sheet": "Summary",
+    "range": "F1:G2",
+    "header_rows": 1
+   },
+   "columns": [
+    "Owner",
+    "Ops"
+   ],
+   "original_columns": [
+    "Owner",
+    "Ops"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:97f9961d8bcd1f88af834ca2bdb274ea4b3ce430a5414ffe0dee12aa636ac019",
+   "head": [
+    [
+     "Updated",
+     "2025-12-01"
+    ]
+   ],
+   "rows_sha256": "a7b57a492ad6832d9678ea06cb92d9cc57dbbb0477a7b396d226ac5a07e6a119"
+  },
+  {
+   "name": "Summary (3)",
+   "locator": {
+    "sheet": "Summary",
+    "range": "A8:C11",
+    "header_rows": 1
+   },
+   "columns": [
+    "Product",
+    "Units",
+    "Price"
+   ],
+   "original_columns": [
+    "Product",
+    "Units",
+    "Price"
+   ],
+   "row_count": 3,
+   "warnings": [],
+   "schema_hash": "sha256:b4d6f453e8ffc4ce6a28d94b617c5527a9edf33e626e328a773a2eb3c1fd7638",
+   "head": [
+    [
+     "Widget",
+     "41",
+     "85.07"
+    ],
+    [
+     "Gadget",
+     "34",
+     "42.96"
+    ],
+    [
+     "Doohickey",
+     "75",
+     "12.65"
+    ]
+   ],
+   "rows_sha256": "f0383b712a4b387c0751f02942037d47dee31f262dd7b2074627b5b277944d43"
+  }
+ ]
+}

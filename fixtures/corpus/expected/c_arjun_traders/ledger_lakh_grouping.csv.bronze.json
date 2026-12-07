@@ -1,0 +1,93 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Date",
+    "Particulars",
+    "Vch Type",
+    "Vch No.",
+    "Debit",
+    "Credit",
+    "Balance"
+   ],
+   "original_columns": [
+    "Date",
+    "Particulars",
+    "Vch Type",
+    "Vch No.",
+    "Debit",
+    "Credit",
+    "Balance"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:2ed5de18ccccac849e6a59cc3cefe12a6c9c5ca70b15cdd1daacc592d97447ec",
+   "head": [
+    [
+     "01-04-2024",
+     "Opening Balance",
+     "",
+     "",
+     "",
+     "",
+     "4,52,310.00 Dr"
+    ],
+    [
+     "03-04-2024",
+     "चौहान एंड संस",
+     "Receipt",
+     "1",
+     "5,92,983.50",
+     "",
+     "10,45,293.50 Dr"
+    ],
+    [
+     "05-04-2024",
+     "Patel Brothers",
+     "Payment",
+     "2",
+     "",
+     "2,91,126.00",
+     "7,54,167.50 Dr"
+    ],
+    [
+     "07-04-2024",
+     "Patel Brothers",
+     "Receipt",
+     "3",
+     "4,76,307.50",
+     "",
+     "12,30,475.00 Dr"
+    ],
+    [
+     "09-04-2024",
+     "वर्मा एंटरप्राइजेज",
+     "Payment",
+     "4",
+     "",
+     "8,35,696.50",
+     "3,94,778.50 Dr"
+    ]
+   ],
+   "rows_sha256": "5b1712159deb19d499032e552c64b278a94703d71591160562226d08a43498b5"
+  }
+ ]
+}

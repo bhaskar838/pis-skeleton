@@ -1,0 +1,65 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "cp1256",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Nom",
+    "Ville",
+    "Montant"
+   ],
+   "original_columns": [
+    "Nom",
+    "Ville",
+    "Montant"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:fc60e038cfc46be38e87429ad2a3144edeb22f9a3c3cd3d6e8133132debaf022",
+   "head": [
+    [
+     "Chandani Mand رٌْez",
+     "Besançon",
+     "12,50"
+    ],
+    [
+     "Pamela Watts Lefèvre",
+     "Besançon",
+     "12,50"
+    ],
+    [
+     "Judith Harrison-Harris Lefèvre",
+     "Besançon",
+     "12,50"
+    ],
+    [
+     "Dr Robert Rowley رٌْez",
+     "Besançon",
+     "12,50"
+    ],
+    [
+     "Dr Bryan Wilkinson طster",
+     "Orléans",
+     "12,50"
+    ]
+   ],
+   "rows_sha256": "bbdad1dd35ed6ed128c744067eb7ee6082c4456521a2458772fd2bb0c02727b2"
+  }
+ ]
+}

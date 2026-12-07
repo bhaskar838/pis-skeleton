@@ -1,0 +1,309 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Koramangala",
+   "locator": {
+    "sheet": "Koramangala",
+    "range": "A1:H34",
+    "header_rows": 2
+   },
+   "columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "original_columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "row_count": 32,
+   "warnings": [],
+   "schema_hash": "sha256:3846faef0d3d6f7f5697a0f91b4967dd21add15e3c5914de71075f3b8db1b8d3",
+   "head": [
+    [
+     "Reyansh Dyal",
+     "NWF-0003",
+     "06/05/1979",
+     "Annual",
+     "2025-08-05",
+     "2026-08-05",
+     "66743-19546",
+     "saxenajeevika@example.org"
+    ],
+    [
+     "Megha Raghavan",
+     "NWF-0006",
+     "1995-07-12",
+     "Half-yearly",
+     "2025-12-01",
+     "2026-06-01",
+     "919278428011",
+     "pallavibose@example.com"
+    ],
+    [
+     "Dominic Dora",
+     "NWF-0009",
+     "17/06/2000",
+     "Quarterly",
+     "2025-05-23",
+     "2025-08-21",
+     "(+91) 814 247 3618",
+     "ppatil@example.net"
+    ],
+    [
+     "Logan Gola",
+     "NWF-0012",
+     "1987-12-24",
+     "Half-yearly",
+     "2025-07-26",
+     "2026-01-24",
+     "6381321251",
+     "sanyadewan@example.org"
+    ],
+    [
+     "Mitesh Krishna",
+     "NWF-0015",
+     "02/09/1989",
+     "Half-yearly",
+     "2025-08-13",
+     "2026-02-11",
+     "916483079006",
+     "bjayaraman@example.org"
+    ]
+   ],
+   "rows_sha256": "d99e74eba7ae69254df4c94631833d9708f244e703defa2725e0ce6b47226739"
+  },
+  {
+   "name": "Indiranagar",
+   "locator": {
+    "sheet": "Indiranagar",
+    "range": "A1:H34",
+    "header_rows": 2
+   },
+   "columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "original_columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "row_count": 32,
+   "warnings": [],
+   "schema_hash": "sha256:3846faef0d3d6f7f5697a0f91b4967dd21add15e3c5914de71075f3b8db1b8d3",
+   "head": [
+    [
+     "Jagrati Sibal",
+     "NWF-0001",
+     "02/02/1986",
+     "Quarterly",
+     "2025-10-04",
+     "2026-01-02",
+     "919083934735",
+     "thakurtanish@example.net"
+    ],
+    [
+     "Eshana Khare",
+     "NWF-0004",
+     "1988-12-21",
+     "Annual",
+     "2025-04-28",
+     "2026-04-28",
+     "6660738150",
+     "nsami@example.org"
+    ],
+    [
+     "Abeer Shetty",
+     "NWF-0007",
+     "06/07/1985",
+     "Monthly",
+     "2025-10-22",
+     "2025-11-21",
+     "(+91) 919 972 2387",
+     "girindrapai@example.org"
+    ],
+    [
+     "Ojas Tara",
+     "NWF-0010",
+     "1974-04-16",
+     "Half-yearly",
+     "2025-05-06",
+     "2025-11-04",
+     "8200697905",
+     "pratyush80@example.org"
+    ],
+    [
+     "Devika Nazareth",
+     "NWF-0013",
+     "25/01/1990",
+     "Half-yearly",
+     "2025-01-13",
+     "2025-07-14",
+     "+91 75883 27885",
+     "dbir@example.net"
+    ]
+   ],
+   "rows_sha256": "eb672044964f76070005fdc02ef8d0be1eaf5db9c6a885e3b2398da15f2bc839"
+  },
+  {
+   "name": "HSR Layout",
+   "locator": {
+    "sheet": "HSR Layout",
+    "range": "A1:H34",
+    "header_rows": 2
+   },
+   "columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "original_columns": [
+    "Member / Name",
+    "Member / Member ID",
+    "Member / Date of Birth",
+    "Membership / Plan",
+    "Membership / Start",
+    "Membership / End",
+    "Contact / Phone",
+    "Contact / Email"
+   ],
+   "row_count": 32,
+   "warnings": [],
+   "schema_hash": "sha256:3846faef0d3d6f7f5697a0f91b4967dd21add15e3c5914de71075f3b8db1b8d3",
+   "head": [
+    [
+     "Bhavya Sunder",
+     "NWF-0002",
+     "13/06/1981",
+     "Annual",
+     "2025-02-06",
+     "2026-02-06",
+     "+91 72178 53753",
+     "falgunisarma@example.org"
+    ],
+    [
+     "Unni Modi",
+     "NWF-0005",
+     "1970-06-04",
+     "Half-yearly",
+     "2025-07-04",
+     "2026-01-02",
+     "8920624126",
+     "indrajitnarasimhan@example.net"
+    ],
+    [
+     "Jagvi Andra",
+     "NWF-0008",
+     "23/09/1976",
+     "Quarterly",
+     "2025-02-11",
+     "2025-05-12",
+     "(+91) 856 108 8570",
+     "mitesh06@example.org"
+    ],
+    [
+     "Azad Pal",
+     "NWF-0011",
+     "1991-02-21",
+     "Quarterly",
+     "2025-05-20",
+     "2025-08-18",
+     "7898550245",
+     "rdani@example.net"
+    ],
+    [
+     "Ubika Bhandari",
+     "NWF-0014",
+     "17/12/2002",
+     "Half-yearly",
+     "2025-06-04",
+     "2025-12-03",
+     "+91 83637 40309",
+     "aryanarang@example.org"
+    ]
+   ],
+   "rows_sha256": "082d60deacf59c62044786c50e222e5e487e617a77f08d61bf89e0036140bc60"
+  },
+  {
+   "name": "cells outside tables",
+   "locator": {
+    "workbook": "cells outside tables"
+   },
+   "columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "original_columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "row_count": 3,
+   "warnings": [],
+   "schema_hash": "sha256:5f2443073e21e59cd2dbd2e29de6137dd95884a184a501c3f76349059a344684",
+   "head": [
+    [
+     "Koramangala",
+     "A36",
+     "Total members: 32",
+     "outside_table"
+    ],
+    [
+     "Indiranagar",
+     "A36",
+     "Total members: 32",
+     "outside_table"
+    ],
+    [
+     "HSR Layout",
+     "A36",
+     "Total members: 32",
+     "outside_table"
+    ]
+   ],
+   "rows_sha256": "3b4406bacf1b1ee422a3b9218d66f9d74e9cbb26b337957e0d5d31135599dc62"
+  }
+ ]
+}

@@ -1,0 +1,144 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 3
+   },
+   "columns": [
+    "Campaign",
+    "Campaign type",
+    "Clicks",
+    "Impr.",
+    "CTR",
+    "Currency code",
+    "Avg. CPC",
+    "Cost",
+    "Conversions"
+   ],
+   "original_columns": [
+    "Campaign",
+    "Campaign type",
+    "Clicks",
+    "Impr.",
+    "CTR",
+    "Currency code",
+    "Avg. CPC",
+    "Cost",
+    "Conversions"
+   ],
+   "row_count": 6,
+   "warnings": [
+    "2 rows before the table moved to the quarantine table"
+   ],
+   "schema_hash": "sha256:5a9c2dd6d46fde7bba4baeebca2ffcd4e8565d7962e4494a899e00f100d1a9b7",
+   "head": [
+    [
+     "Brand - UK",
+     "Performance Max",
+     "4,793",
+     "897,790",
+     "0.53%",
+     "GBP",
+     "3.20",
+     "8,582.39",
+     "186.00"
+    ],
+    [
+     "Generic - Agency London",
+     "Search",
+     "4,076",
+     "195,298",
+     "2.09%",
+     "GBP",
+     "5.29",
+     "3,370.11",
+     "33.00"
+    ],
+    [
+     "Competitor",
+     "Performance Max",
+     "8,283",
+     "812,748",
+     "1.02%",
+     "GBP",
+     "5.17",
+     "21,046.46",
+     "141.00"
+    ],
+    [
+     "Performance Max - EU",
+     "Performance Max",
+     "7,715",
+     "543,852",
+     "1.42%",
+     "GBP",
+     "7.40",
+     "14,080.66",
+     "111.00"
+    ],
+    [
+     "Total: Account",
+     "",
+     "12,345",
+     "1,234,567",
+     "1.00%",
+     "GBP",
+     "3.10",
+     "38,270.11",
+     "321.00"
+    ]
+   ],
+   "rows_sha256": "752cda316281dbb6086f3418cd8cd8e58196f8ba388241fc06900b032c16a2fc"
+  },
+  {
+   "name": "quarantined rows",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "quarantine_of": "data"
+   },
+   "columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "original_columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "row_count": 2,
+   "warnings": [],
+   "schema_hash": "sha256:f58fdd472d45e8b34c5a8e77ada9c6a3740aa4bd25cf10539260f3f09e65294f",
+   "head": [
+    [
+     "preamble",
+     "1",
+     "[\"Campaign report\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"1 October 2025 - 31 December 2025\"]"
+    ]
+   ],
+   "rows_sha256": "773d7f9a6a3a8e523372090286f67c75066b25bf4ed2423dc4c614e2869170ad"
+  }
+ ]
+}

@@ -1,0 +1,67 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "'",
+    "header_line": 1
+   },
+   "columns": [
+    "id",
+    "name",
+    "comment"
+   ],
+   "original_columns": [
+    "id",
+    "name",
+    "comment"
+   ],
+   "row_count": 6,
+   "warnings": [
+    "1 short row padded with empty cells"
+   ],
+   "schema_hash": "sha256:b7aacae422e0c00681ca5c7c039d6bb0ee651d971e5830ad08be82bbdc1e2f19",
+   "head": [
+    [
+     "1",
+     "\"Asha\"",
+     "\"fine\""
+    ],
+    [
+     "2",
+     "\"Ravi",
+     "\"unbalanced"
+    ],
+    [
+     "3",
+     "Kiran",
+     "\"multi"
+    ],
+    [
+     "line\"",
+     null,
+     null
+    ],
+    [
+     "4",
+     "\"Meena\"\"s\"",
+     "ok"
+    ]
+   ],
+   "rows_sha256": "10b4297c9aa7bd32376df16db081871213937671d3bbc674c25eb021d399b023"
+  }
+ ]
+}

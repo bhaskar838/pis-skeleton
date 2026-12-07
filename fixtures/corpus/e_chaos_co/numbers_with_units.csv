@@ -1,0 +1,13 @@
+Item,Weight,Price,Change,Score
+Item 0,1.5kg,1.2e3,"(1,234.00)",★★★
+Item 1,12 kg,"₹ 1,20,000",—,high
+Item 2,1.5kg,-,"(1,234.00)",★★★
+Item 3,N/A,"₹ 1,20,000",+3.5%,high
+Item 4,500 g,-,-12%,
+Item 5,500 g,-,"(1,234.00)",
+Item 6,500 g,Rs.450/-,—,7/10
+Item 7,12 kg,-,-12%,high
+Item 8,12 kg,1.2e3,+3.5%,7/10
+Item 9,1.5kg,Rs.450/-,-12%,★★★
+Item 10,500 g,1.2e3,—,high
+Item 11,N/A,"₹ 1,20,000",+3.5%,7/10

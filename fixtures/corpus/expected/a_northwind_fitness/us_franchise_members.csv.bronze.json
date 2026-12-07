@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Member Name",
+    "Join Date",
+    "Phone",
+    "Plan",
+    "Monthly Fee (USD)"
+   ],
+   "original_columns": [
+    "Member Name",
+    "Join Date",
+    "Phone",
+    "Plan",
+    "Monthly Fee (USD)"
+   ],
+   "row_count": 25,
+   "warnings": [],
+   "schema_hash": "sha256:fdfd2c1f53780bdfb7e8cbe4ac42f9cb3d92992256a69f17f6ae7c175c412ac2",
+   "head": [
+    [
+     "Christy Bender",
+     "11/07/2025",
+     "(736) 555-6923",
+     "Family",
+     "39.00"
+    ],
+    [
+     "Kristin White",
+     "10/10/2025",
+     "(766) 555-4635",
+     "Basic",
+     "59.00"
+    ],
+    [
+     "Mr. Michael Maldonado PhD",
+     "08/30/2025",
+     "(761) 555-6814",
+     "Basic",
+     "59.00"
+    ],
+    [
+     "Joe Lewis",
+     "05/12/2025",
+     "(380) 555-0684",
+     "Basic",
+     "39.00"
+    ],
+    [
+     "Karen Burns",
+     "12/05/2025",
+     "(819) 555-2027",
+     "Plus",
+     "29.00"
+    ]
+   ],
+   "rows_sha256": "48d3665399c3accc5face434ce5134e8ffc9e829bb5d87efa41eba66326e469c"
+  }
+ ]
+}

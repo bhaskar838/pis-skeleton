@@ -1,0 +1,93 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Company",
+    "Company number",
+    "Address",
+    "Postcode",
+    "Main contact",
+    "Phone",
+    "Country"
+   ],
+   "original_columns": [
+    "Company",
+    "Company number",
+    "Address",
+    "Postcode",
+    "Main contact",
+    "Phone",
+    "Country"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:b3772db952e059e292d737eee9c28eb3302a596c0eae2efd072e070b810cb92c",
+   "head": [
+    [
+     "Begum Inc",
+     "03499018",
+     "0 Raymond Roads",
+     "N01 6UJ",
+     "Rita Burgess",
+     "+44161 4960073",
+     "Germany"
+    ],
+    [
+     "Green, Anderson and Ross",
+     "37960428",
+     "Studio 41R, Wilkinson Ports",
+     "HS5P 6WQ",
+     "Mrs Yvonne Khan",
+     "(0306) 999 0295",
+     "Germany"
+    ],
+    [
+     "Arnold-Brown",
+     "75269727",
+     "941 Wright Forges",
+     "NR40 7HN",
+     "Martin Wood",
+     "(0113) 496 0397",
+     "United Kingdom"
+    ],
+    [
+     "King, Jones and Kent",
+     "28432188",
+     "40 Simpson Square",
+     "M8D 5UX",
+     "Ms Gail Webster",
+     "(0121) 496 0668",
+     "UK"
+    ],
+    [
+     "Knowles Ltd",
+     "41289457",
+     "6 Eileen Locks",
+     "G1 8XL",
+     "Lee Schofield",
+     "02074960534",
+     "UK"
+    ]
+   ],
+   "rows_sha256": "6b31a7490dff3d8ded75e32a151ecd6452dc723eea345d085725a178e8ba73a3"
+  }
+ ]
+}

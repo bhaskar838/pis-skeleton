@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Item",
+    "Weight",
+    "Price",
+    "Change",
+    "Score"
+   ],
+   "original_columns": [
+    "Item",
+    "Weight",
+    "Price",
+    "Change",
+    "Score"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:2e34814e6d04641e18bc628b0adad89054ad8efc7559c6ba1271b5f97ee67c48",
+   "head": [
+    [
+     "Item 0",
+     "1.5kg",
+     "1.2e3",
+     "(1,234.00)",
+     "★★★"
+    ],
+    [
+     "Item 1",
+     "12 kg",
+     "₹ 1,20,000",
+     "—",
+     "high"
+    ],
+    [
+     "Item 2",
+     "1.5kg",
+     "-",
+     "(1,234.00)",
+     "★★★"
+    ],
+    [
+     "Item 3",
+     "N/A",
+     "₹ 1,20,000",
+     "+3.5%",
+     "high"
+    ],
+    [
+     "Item 4",
+     "500 g",
+     "-",
+     "-12%",
+     ""
+    ]
+   ],
+   "rows_sha256": "e419dca784224338cb782c27a70b9d5b66edd948b7788ca0d93f2abb7be3f0ae"
+  }
+ ]
+}

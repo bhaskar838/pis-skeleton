@@ -1,0 +1,100 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "cp932",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Employee",
+    "NI Number",
+    "Tax Code",
+    "Gross Pay",
+    "PAYE",
+    "Employee NI",
+    "Pension",
+    "Net Pay"
+   ],
+   "original_columns": [
+    "Employee",
+    "NI Number",
+    "Tax Code",
+    "Gross Pay",
+    "PAYE",
+    "Employee NI",
+    "Pension",
+    "Net Pay"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:cd0608953d7080f2e425f1c5d071c70090b3d4c8956c4fd1ed5357b0b001747a",
+   "head": [
+    [
+     "Elliot Potter-Adams",
+     "ZR889652U",
+     "K475",
+     "｣4,558.32",
+     "｣911.66",
+     "｣364.67",
+     "｣227.92",
+     "｣3,054.07"
+    ],
+    [
+     "Amelia Chapman-Robinson",
+     "HY772353F",
+     "1257L",
+     "｣3,102.88",
+     "｣620.58",
+     "｣248.23",
+     "｣155.14",
+     "｣2,078.93"
+    ],
+    [
+     "Kate Smith",
+     "PT463892R",
+     "1257L",
+     "｣4,948.32",
+     "｣989.66",
+     "｣395.87",
+     "｣247.42",
+     "｣3,315.37"
+    ],
+    [
+     "Mr Andrew O'Neill",
+     "BV526353P",
+     "BR",
+     "｣6,198.93",
+     "｣1,239.79",
+     "｣495.91",
+     "｣309.95",
+     "｣4,153.28"
+    ],
+    [
+     "Louise Rogers-Scott",
+     "MF999942Q",
+     "K475",
+     "｣5,604.83",
+     "｣1,120.97",
+     "｣448.39",
+     "｣280.24",
+     "｣3,755.24"
+    ]
+   ],
+   "rows_sha256": "100b98561caf128c6a34ab7dcc516327d70265c2ad76b4534b3e18c35da46893"
+  }
+ ]
+}

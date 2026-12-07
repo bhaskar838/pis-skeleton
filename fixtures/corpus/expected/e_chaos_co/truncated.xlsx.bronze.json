@@ -1,0 +1,16 @@
+{
+ "sniff": {
+  "format": "zip",
+  "encoding": null,
+  "flags": [
+   "corrupt"
+  ]
+ },
+ "route": {
+  "parser": null,
+  "queue": null,
+  "reason": "CORRUPT_FILE"
+ },
+ "outcome": "quarantined",
+ "reason": "CORRUPT_FILE"
+}

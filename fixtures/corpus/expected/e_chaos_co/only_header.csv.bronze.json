@@ -1,0 +1,39 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "id",
+    "name",
+    "amount"
+   ],
+   "original_columns": [
+    "id",
+    "name",
+    "amount"
+   ],
+   "row_count": 0,
+   "warnings": [],
+   "schema_hash": "sha256:e5be3834d847aa7809f8d21e6f419163036f5819091d23326eae5a4749c22e51",
+   "head": [],
+   "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ ]
+}

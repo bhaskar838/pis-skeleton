@@ -1,0 +1,115 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Visible",
+   "locator": {
+    "sheet": "Visible",
+    "range": "A1:B11",
+    "header_rows": 1
+   },
+   "columns": [
+    "Name",
+    "Salary"
+   ],
+   "original_columns": [
+    "Name",
+    "Salary"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:cb0162d5964217e7c9def6f599e12e0e8529ad9fba21d32f239d32ee82638039",
+   "head": [
+    [
+     "Chandani Mand",
+     "68318"
+    ],
+    [
+     "Pamela Watts",
+     "81435"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "48666"
+    ],
+    [
+     "Dr Robert Rowley",
+     "63381"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "29902"
+    ]
+   ],
+   "rows_sha256": "acc7af22d0085e6931ae74b6c62ebb8939063e4ceb536ae6aaa13b2d06b61493"
+  },
+  {
+   "name": "Hidden",
+   "locator": {
+    "sheet": "Hidden",
+    "range": "A1:B2",
+    "header_rows": 1,
+    "visibility": "hidden"
+   },
+   "columns": [
+    "Bank",
+    "Account"
+   ],
+   "original_columns": [
+    "Bank",
+    "Account"
+   ],
+   "row_count": 1,
+   "warnings": [
+    "from a hidden sheet"
+   ],
+   "schema_hash": "sha256:6cc70cc711716a027096d605d71026a236e08b362b0b30ab418dcb75df19862e",
+   "head": [
+    [
+     "HDFC",
+     "50100012345678"
+    ]
+   ],
+   "rows_sha256": "d540e51e4d29f57fe6316864dd5565655c52385585b7bdcadc147e45beb8c58c"
+  },
+  {
+   "name": "VeryHidden",
+   "locator": {
+    "sheet": "VeryHidden",
+    "range": "A1:B2",
+    "header_rows": 1,
+    "visibility": "very_hidden"
+   },
+   "columns": [
+    "Key",
+    "Value"
+   ],
+   "original_columns": [
+    "Key",
+    "Value"
+   ],
+   "row_count": 1,
+   "warnings": [
+    "from a very hidden sheet"
+   ],
+   "schema_hash": "sha256:4dbfd6d3a44b17333a2f11d0d260b9c994a59f0dcf17e83302c71cef40e71b48",
+   "head": [
+    [
+     "api_key",
+     "not-a-real-key"
+    ]
+   ],
+   "rows_sha256": "0e826caf9fff91bfda903a9caddb3071372759ab5194d77c68c6f2c2d9986fe8"
+  }
+ ]
+}

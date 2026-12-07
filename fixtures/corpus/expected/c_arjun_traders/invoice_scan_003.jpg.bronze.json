@@ -1,0 +1,13 @@
+{
+ "sniff": {
+  "format": "jpeg",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "images",
+  "queue": "parse-docs",
+  "reason": null
+ },
+ "outcome": "handed"
+}

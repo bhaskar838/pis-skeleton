@@ -1,0 +1,278 @@
+{
+ "sniff": {
+  "format": "iif",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "quickbooks",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "accounts",
+   "locator": {
+    "path": "ACCNT"
+   },
+   "columns": [
+    "NAME",
+    "ACCNTTYPE",
+    "DESC"
+   ],
+   "original_columns": [
+    "NAME",
+    "ACCNTTYPE",
+    "DESC"
+   ],
+   "row_count": 3,
+   "warnings": [],
+   "schema_hash": "sha256:446937deae037523b54e375e433185184b4b7caf453ce4c90b34edbb8cc83689",
+   "head": [
+    [
+     "Sales - Consulting",
+     "INC",
+     "Consulting income"
+    ],
+    [
+     "Barclays Current",
+     "BANK",
+     "Main account"
+    ],
+    [
+     "VAT Control",
+     "OCLIAB",
+     "HMRC VAT"
+    ]
+   ],
+   "rows_sha256": "d1e30d19bfe6e8592580ccef966e61a7e933d00e6bba53db6b485f419e072440"
+  },
+  {
+   "name": "customers",
+   "locator": {
+    "path": "CUST"
+   },
+   "columns": [
+    "NAME",
+    "BADDR1",
+    "BADDR2",
+    "EMAIL"
+   ],
+   "original_columns": [
+    "NAME",
+    "BADDR1",
+    "BADDR2",
+    "EMAIL"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:b4573966e579771ad9373323b70475b245471ab1be5743a88b9f83c853191dcc",
+   "head": [
+    [
+     "Begum Inc",
+     "Flat 84m, Gareth Knoll",
+     "W0 6EE",
+     "accounts@begum.example"
+    ],
+    [
+     "Green, Anderson and Ross",
+     "Studio 04, Pearce Haven",
+     "DH7A 9DZ",
+     "accounts@green.example"
+    ],
+    [
+     "Arnold-Brown",
+     "61 O'Neill Views",
+     "L26 4UH",
+     "accounts@arnoldbrown.example"
+    ],
+    [
+     "King, Jones and Kent",
+     "Flat 1, Barry Squares",
+     "CR89 1TW",
+     "accounts@king.example"
+    ],
+    [
+     "Knowles Ltd",
+     "977 Whittaker Way",
+     "DL87 4QD",
+     "accounts@knowles.example"
+    ]
+   ],
+   "rows_sha256": "fbc15f94118ca4daf6e54f916da0ebb953b80fbf7301d955a101d648002fd571"
+  },
+  {
+   "name": "transactions",
+   "locator": {
+    "path": "TRNS"
+   },
+   "columns": [
+    "TRNSID",
+    "TRNSTYPE",
+    "DATE",
+    "ACCNT",
+    "NAME",
+    "AMOUNT",
+    "DOCNUM",
+    "MEMO"
+   ],
+   "original_columns": [
+    "TRNSID",
+    "TRNSTYPE",
+    "DATE",
+    "ACCNT",
+    "NAME",
+    "AMOUNT",
+    "DOCNUM",
+    "MEMO"
+   ],
+   "row_count": 20,
+   "warnings": [],
+   "schema_hash": "sha256:787a3887cb471566e05a41d32ed281caf221099040f9a03b396b51da40501841",
+   "head": [
+    [
+     "1",
+     "INVOICE",
+     "15/05/2025",
+     "Accounts Receivable",
+     "Begum Inc",
+     "42653.20",
+     "BP-0001",
+     "Retainer"
+    ],
+    [
+     "2",
+     "INVOICE",
+     "22/12/2025",
+     "Accounts Receivable",
+     "Akhtar, Dale and Lowe",
+     "11207.84",
+     "BP-0002",
+     "Retainer"
+    ],
+    [
+     "3",
+     "INVOICE",
+     "19/05/2025",
+     "Accounts Receivable",
+     "Green, Anderson and Ross",
+     "35294.44",
+     "BP-0003",
+     "Retainer"
+    ],
+    [
+     "4",
+     "INVOICE",
+     "20/10/2025",
+     "Accounts Receivable",
+     "Begum Inc",
+     "11874.48",
+     "BP-0004",
+     "Retainer"
+    ],
+    [
+     "5",
+     "INVOICE",
+     "02/12/2025",
+     "Accounts Receivable",
+     "Knowles Ltd",
+     "10928.52",
+     "BP-0005",
+     "Retainer"
+    ]
+   ],
+   "rows_sha256": "91347f95725ab07527ef4a38d0f5911652cccf9c4736ff9c92d2501fc96d147d"
+  },
+  {
+   "name": "transaction splits",
+   "locator": {
+    "path": "SPL",
+    "parent": "transactions"
+   },
+   "columns": [
+    "_parent_row",
+    "SPLID",
+    "TRNSTYPE",
+    "DATE",
+    "ACCNT",
+    "NAME",
+    "AMOUNT",
+    "DOCNUM",
+    "MEMO"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "SPLID",
+    "TRNSTYPE",
+    "DATE",
+    "ACCNT",
+    "NAME",
+    "AMOUNT",
+    "DOCNUM",
+    "MEMO"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:fa150e51de58a225efd3abc4d5d00af2a722db33f024b06f027dc5247167517c",
+   "head": [
+    [
+     "1",
+     "101",
+     "INVOICE",
+     "15/05/2025",
+     "Sales - Consulting",
+     "Begum Inc",
+     "-35544.33",
+     "BP-0001",
+     null
+    ],
+    [
+     "1",
+     "102",
+     "INVOICE",
+     "15/05/2025",
+     "VAT Control",
+     null,
+     "-7108.87",
+     "BP-0001",
+     "VAT 20%"
+    ],
+    [
+     "2",
+     "201",
+     "INVOICE",
+     "22/12/2025",
+     "Sales - Consulting",
+     "Akhtar, Dale and Lowe",
+     "-9339.87",
+     "BP-0002",
+     null
+    ],
+    [
+     "2",
+     "202",
+     "INVOICE",
+     "22/12/2025",
+     "VAT Control",
+     null,
+     "-1867.97",
+     "BP-0002",
+     "VAT 20%"
+    ],
+    [
+     "3",
+     "301",
+     "INVOICE",
+     "19/05/2025",
+     "Sales - Consulting",
+     "Green, Anderson and Ross",
+     "-29412.03",
+     "BP-0003",
+     null
+    ]
+   ],
+   "rows_sha256": "5cba44ad9085edade920a900cf907608d993081338824d8cb41754e52b82a54b"
+  }
+ ]
+}

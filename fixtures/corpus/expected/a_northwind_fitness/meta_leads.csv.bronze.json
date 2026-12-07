@@ -1,0 +1,135 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": "utf-16-le",
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-16-le",
+    "delimiter": "\t",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "id",
+    "created_time",
+    "ad_id",
+    "ad_name",
+    "adset_name",
+    "campaign_name",
+    "form_name",
+    "is_organic",
+    "platform",
+    "full_name",
+    "phone_number",
+    "email",
+    "lead_status"
+   ],
+   "original_columns": [
+    "id",
+    "created_time",
+    "ad_id",
+    "ad_name",
+    "adset_name",
+    "campaign_name",
+    "form_name",
+    "is_organic",
+    "platform",
+    "full_name",
+    "phone_number",
+    "email",
+    "lead_status"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:fb06f1d6be786b50cdb2fa9378de0e5c97b4a1e9643d3a8684052d208aaefe37",
+   "head": [
+    [
+     "l:7635105068988146",
+     "2025-09-09T14:18:00+05:30",
+     "ag:16289133717",
+     "Free Trial Week",
+     "Bangalore 22-40",
+     "Lead gen Q4",
+     "Free trial form",
+     "false",
+     "ig",
+     "Jatin Dara",
+     "p:+917480133780",
+     "varsha01@example.org",
+     "CREATED"
+    ],
+    [
+     "l:3413860126021380",
+     "2025-11-17T09:22:00+05:30",
+     "ag:29994442495",
+     "Free Trial Week",
+     "Bangalore 22-40",
+     "Lead gen Q4",
+     "Free trial form",
+     "false",
+     "fb",
+     "Rajata Om",
+     "p:+917911463068",
+     "anusha70@example.com",
+     "CREATED"
+    ],
+    [
+     "l:0563583553360028",
+     "2025-09-08T03:57:00+05:30",
+     "ag:22692159074",
+     "New Year Offer",
+     "Bangalore 22-40",
+     "Lead gen Q4",
+     "Free trial form",
+     "false",
+     "ig",
+     "Champak Cherian",
+     "p:+919140536621",
+     "choudhrydamyanti@example.org",
+     "CREATED"
+    ],
+    [
+     "l:8093659091424614",
+     "2025-11-02T09:21:00+05:30",
+     "ag:26865740528",
+     "Free Trial Week",
+     "Bangalore 22-40",
+     "Lead gen Q4",
+     "Free trial form",
+     "false",
+     "fb",
+     "Chanakya Kale",
+     "p:+919733206887",
+     "ysolanki@example.com",
+     "CREATED"
+    ],
+    [
+     "l:3104704283671903",
+     "2025-10-14T01:09:00+05:30",
+     "ag:65922414200",
+     "Free Trial Week",
+     "Bangalore 22-40",
+     "Lead gen Q4",
+     "Free trial form",
+     "false",
+     "fb",
+     "Krisha Karan",
+     "p:+919813181606",
+     "qkapur@example.com",
+     "CONTACTED"
+    ]
+   ],
+   "rows_sha256": "af9d63debdb0cb2c1398d6bca9c0b2cc7cdb9a010181689b8c2901b176153739"
+  }
+ ]
+}

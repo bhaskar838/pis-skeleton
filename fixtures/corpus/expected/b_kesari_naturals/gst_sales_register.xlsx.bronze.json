@@ -1,0 +1,136 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Sales Register",
+   "locator": {
+    "sheet": "Sales Register",
+    "range": "A1:A2",
+    "header_rows": 1
+   },
+   "columns": [
+    "Kesari Naturals Private Limited"
+   ],
+   "original_columns": [
+    "Kesari Naturals Private Limited"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:34b45365fc45c9dc034ced882b6f1dcae03dd199229d3a14e2a440ba4763939f",
+   "head": [
+    [
+     "GSTIN: 27AAKCK1234F1Z9 · Sales Register · October to December 2025"
+    ]
+   ],
+   "rows_sha256": "d4deec66584f60e7c42af06be40bcc51d3f8d3241d0a1da5260049afcdd01bb5"
+  },
+  {
+   "name": "Sales Register (2)",
+   "locator": {
+    "sheet": "Sales Register",
+    "range": "A4:J43",
+    "header_rows": 1
+   },
+   "columns": [
+    "Invoice No",
+    "Invoice Date",
+    "Customer GSTIN",
+    "Place of Supply",
+    "HSN",
+    "Taxable Value",
+    "CGST",
+    "SGST",
+    "IGST",
+    "Invoice Total"
+   ],
+   "original_columns": [
+    "Invoice No",
+    "Invoice Date",
+    "Customer GSTIN",
+    "Place of Supply",
+    "HSN",
+    "Taxable Value",
+    "CGST",
+    "SGST",
+    "IGST",
+    "Invoice Total"
+   ],
+   "row_count": 39,
+   "warnings": [],
+   "schema_hash": "sha256:15cce62817ec837934e9f65a024d293dedb9ce8356fd110c4f421c2acb36d050",
+   "head": [
+    [
+     "KN/25-26/10000",
+     "2025-10-26",
+     "19NIZCP2773H1Z2",
+     "Telangana",
+     "33049990",
+     "42867",
+     "0",
+     "0",
+     "7716.059999999999",
+     "50583.06"
+    ],
+    [
+     "KN/25-26/10001",
+     "2025-10-10",
+     "16KXAJR5830N1Z8",
+     "Tamil Nadu",
+     "33079090",
+     "79968",
+     "0",
+     "0",
+     "14394.24",
+     "94362.24"
+    ],
+    [
+     "KN/25-26/10002",
+     "2025-10-24",
+     "22CMESG5444Y1Z1",
+     "Maharashtra",
+     "09102010",
+     "56970",
+     "5127.3",
+     "5127.3",
+     "0",
+     "67224.6"
+    ],
+    [
+     "KN/25-26/10003",
+     "2025-10-21",
+     "12WLACZ1611D1Z1",
+     "Telangana",
+     "33049910",
+     "12215",
+     "0",
+     "0",
+     "2198.7",
+     "14413.7"
+    ],
+    [
+     "KN/25-26/10004",
+     "2025-10-23",
+     "34FWQAD5023Q1Z1",
+     "Kerala",
+     "09102010",
+     "37980",
+     "0",
+     "0",
+     "6836.4",
+     "44816.4"
+    ]
+   ],
+   "rows_sha256": "70ac89596fec1145c235ec250e4a3d1acf6c9ae7664655801905b1b4181be274"
+  }
+ ]
+}

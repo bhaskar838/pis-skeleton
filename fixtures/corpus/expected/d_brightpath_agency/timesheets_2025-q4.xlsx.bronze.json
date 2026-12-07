@@ -1,0 +1,225 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Elliot",
+   "locator": {
+    "sheet": "Elliot",
+    "range": "A1:F14",
+    "header_rows": 1
+   },
+   "columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "original_columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "row_count": 13,
+   "warnings": [],
+   "schema_hash": "sha256:89efb9379d3f59104497573bc4be39cc85610592be4ba811b61e6807998cf7f6",
+   "head": [
+    [
+     "2025-09-29",
+     "Green, Anderson and Ross",
+     "CRM rollout",
+     "15",
+     "Yes",
+     "150"
+    ],
+    [
+     "2025-10-06",
+     "Marsh, Burke and Doyle",
+     "CRM rollout",
+     "37.5",
+     "No",
+     "150"
+    ],
+    [
+     "2025-10-13",
+     "Wright, Tucker and Dixon",
+     "SEO",
+     "37.5",
+     "Yes",
+     "120"
+    ],
+    [
+     "2025-10-20",
+     "Scott-Carter",
+     "SEO",
+     "15",
+     "No",
+     "95"
+    ],
+    [
+     "2025-10-27",
+     "Knowles Ltd",
+     "Rebrand",
+     "7.5",
+     "Yes",
+     "120"
+    ]
+   ],
+   "rows_sha256": "70e4aeb95a59f7c75335a3b244fef5ccb5b86abb8094fe35a5f0cb80941c04c4"
+  },
+  {
+   "name": "Amelia",
+   "locator": {
+    "sheet": "Amelia",
+    "range": "A1:F14",
+    "header_rows": 1
+   },
+   "columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "original_columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "row_count": 13,
+   "warnings": [],
+   "schema_hash": "sha256:89efb9379d3f59104497573bc4be39cc85610592be4ba811b61e6807998cf7f6",
+   "head": [
+    [
+     "2025-09-29",
+     "Wright, Tucker and Dixon",
+     "SEO",
+     "7.5",
+     "No",
+     "120"
+    ],
+    [
+     "2025-10-06",
+     "Scott-Carter",
+     "Rebrand",
+     "7.5",
+     "Yes",
+     "120"
+    ],
+    [
+     "2025-10-13",
+     "Green, Anderson and Ross",
+     "CRM rollout",
+     "30",
+     "No",
+     "120"
+    ],
+    [
+     "2025-10-20",
+     "Wright, Tucker and Dixon",
+     "Rebrand",
+     "30",
+     "Yes",
+     "95"
+    ],
+    [
+     "2025-10-27",
+     "Atkins Ltd",
+     "CRM rollout",
+     "22.5",
+     "No",
+     "120"
+    ]
+   ],
+   "rows_sha256": "95e5c8783e989abe32da8a00acebf19723dd085bf26dfef740a178efe792db89"
+  },
+  {
+   "name": "Kate",
+   "locator": {
+    "sheet": "Kate",
+    "range": "A1:F14",
+    "header_rows": 1
+   },
+   "columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "original_columns": [
+    "Week commencing",
+    "Client",
+    "Project",
+    "Hours",
+    "Billable",
+    "Rate (GBP)"
+   ],
+   "row_count": 13,
+   "warnings": [],
+   "schema_hash": "sha256:89efb9379d3f59104497573bc4be39cc85610592be4ba811b61e6807998cf7f6",
+   "head": [
+    [
+     "2025-09-29",
+     "Knowles Ltd",
+     "SEO",
+     "7.5",
+     "No",
+     "95"
+    ],
+    [
+     "2025-10-06",
+     "Marsh, Burke and Doyle",
+     "SEO",
+     "37.5",
+     "No",
+     "95"
+    ],
+    [
+     "2025-10-13",
+     "Humphreys-White",
+     "SEO",
+     "22.5",
+     "Yes",
+     "95"
+    ],
+    [
+     "2025-10-20",
+     "Humphreys-White",
+     "SEO",
+     "15",
+     "No",
+     "150"
+    ],
+    [
+     "2025-10-27",
+     "Wright, Tucker and Dixon",
+     "CRM rollout",
+     "37.5",
+     "Yes",
+     "120"
+    ]
+   ],
+   "rows_sha256": "86924732fe369b27669eec1eb02085ea7909c37189eddb28cf1017309b63c619"
+  }
+ ]
+}

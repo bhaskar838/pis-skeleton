@@ -1,0 +1,76 @@
+{
+ "sniff": {
+  "format": "dbf",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "dbf",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {},
+   "columns": [
+    "ITEM",
+    "UNIT",
+    "QTY",
+    "RATE",
+    "GODOWN"
+   ],
+   "original_columns": [
+    "ITEM",
+    "UNIT",
+    "QTY",
+    "RATE",
+    "GODOWN"
+   ],
+   "row_count": 9,
+   "warnings": [
+    "1 deleted records were left out"
+   ],
+   "schema_hash": "sha256:dc3f7cd91d6289683d78339129e49ee555428e6757c6420370388628df30c65b",
+   "head": [
+    [
+     "Basmati Rice 1121",
+     "BAG",
+     "8981.25",
+     "2760.80",
+     "Siyaganj"
+    ],
+    [
+     "Toor Dal Fatka",
+     "BAG",
+     "2279.25",
+     "1782.50",
+     "Siyaganj"
+    ],
+    [
+     "Sugar M-30",
+     "KG",
+     "8612.00",
+     "1991.90",
+     "Siyaganj"
+    ],
+    [
+     "Wheat Lokwan",
+     "KG",
+     "1432.00",
+     "102.35",
+     "Main Godown"
+    ],
+    [
+     "Moong Dal",
+     "BAG",
+     "7649.50",
+     "513.25",
+     "Loha Mandi"
+    ]
+   ],
+   "rows_sha256": "08e0704575ba63debe7e28d44d77156169b46c3c10e7414d16cd6ea669f40111"
+  }
+ ]
+}

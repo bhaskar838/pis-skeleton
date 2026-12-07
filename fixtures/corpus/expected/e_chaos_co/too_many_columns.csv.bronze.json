@@ -1,0 +1,15 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "quarantined",
+ "reason": "TOO_MANY_COLUMNS",
+ "detail": "16385 columns; at most 16384 are supported"
+}

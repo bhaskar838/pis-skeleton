@@ -1,0 +1,168 @@
+{
+ "sniff": {
+  "format": "tally-xml",
+  "encoding": "utf-16-le",
+  "flags": []
+ },
+ "route": {
+  "parser": "tally",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "vouchers",
+   "locator": {
+    "path": "voucher",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "original_columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:77ce27e2cb5fd5e1d5540ff7773ac4a1b2fec3479ce524b997a4b983921a1111",
+   "head": [
+    [
+     "Purchase",
+     "Create",
+     "Accounting Voucher View",
+     "20220516",
+     "arjun-20220516-00001",
+     "Purchase Basmati Rice",
+     "Purchase",
+     "1",
+     "Jain Kirana Store"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20230130",
+     "arjun-20230130-00002",
+     "Sales Wheat Lokwan",
+     "Sales",
+     "2",
+     "गोयल एंटरप्राइजेज"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20220827",
+     "arjun-20220827-00003",
+     "Sales Basmati Rice",
+     "Sales",
+     "3",
+     "गुरुंग ब्रदर्स"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20220727",
+     "arjun-20220727-00004",
+     "Sales Toor Dal",
+     "Sales",
+     "4",
+     "मित्रा एंड संस"
+    ],
+    [
+     "Payment",
+     "Create",
+     "Accounting Voucher View",
+     "20220716",
+     "arjun-20220716-00005",
+     "Payment Basmati Rice",
+     "Payment",
+     "5",
+     "सरकार एंटरप्राइजेज"
+    ]
+   ],
+   "rows_sha256": "eb81e346353d613d38885037b47c88875ad5062ef19b6bf088f9468389ab219b"
+  },
+  {
+   "name": "vouchers / ledger entries",
+   "locator": {
+    "path": "voucher/ledgerentries",
+    "parent": "vouchers",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "row_count": 60,
+   "warnings": [],
+   "schema_hash": "sha256:bf4f3d085ca40e5a0579a801eec1306ea9dc22d058aa160586ed5c6a49be9093",
+   "head": [
+    [
+     "1",
+     "allledgerentries",
+     "Jain Kirana Store",
+     "No",
+     "575333.50"
+    ],
+    [
+     "1",
+     "allledgerentries",
+     "Purchase Account",
+     "Yes",
+     "-575333.50"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "गोयल एंटरप्राइजेज",
+     "Yes",
+     "-149841.00"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "Sales Account",
+     "No",
+     "149841.00"
+    ],
+    [
+     "3",
+     "allledgerentries",
+     "गुरुंग ब्रदर्स",
+     "Yes",
+     "-298796.00"
+    ]
+   ],
+   "rows_sha256": "98177dfb9e5252fac233788606fb2ca8cfa3aff2e2b474dd54740cc25abe6861"
+  }
+ ]
+}

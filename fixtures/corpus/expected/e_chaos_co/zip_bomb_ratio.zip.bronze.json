@@ -1,0 +1,15 @@
+{
+ "sniff": {
+  "format": "zip",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "archive",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "quarantined",
+ "reason": "ARCHIVE_LIMIT_EXCEEDED",
+ "detail": "the archive expands to more than 100 times its size"
+}

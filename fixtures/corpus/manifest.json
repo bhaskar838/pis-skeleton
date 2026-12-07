@@ -1,0 +1,2570 @@
+{
+ "version": 1,
+ "files": [
+  {
+   "path": "a_northwind_fitness/branch_targets.tsv",
+   "tenant": "a_northwind_fitness",
+   "about": "Targets per branch and month",
+   "edge_cases": [
+    "tab-delimiter",
+    "lakh-grouping"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Branch",
+     "Month",
+     "New members target",
+     "Revenue target (INR)"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-01.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-02.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-03.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-04.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-05.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-06.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-07.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-08.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-09.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-10.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-11.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/checkins_2025-12.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Turnstile check-ins exported every month (DD/MM/YYYY)",
+   "edge_cases": [
+    "day-month-order",
+    "monthly-series"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Time",
+     "Member ID",
+     "Branch",
+     "Entry"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/class_schedule.xlsx",
+   "tenant": "a_northwind_fitness",
+   "about": "Weekly class timetable laid out as a grid (days across, hours down)",
+   "edge_cases": [
+    "pivot-layout",
+    "sparse-cells"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Time",
+     "Monday",
+     "Tuesday",
+     "Wednesday",
+     "Thursday",
+     "Friday",
+     "Saturday",
+     "Sunday"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/member_measurements.json",
+   "tenant": "a_northwind_fitness",
+   "about": "Body measurements from the trainers' app (JSON array)",
+   "edge_cases": [
+    "json-array",
+    "nulls"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "structured",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "member_id",
+     "date",
+     "weight_kg",
+     "body_fat_pct",
+     "bmi",
+     "notes"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/members.xlsx",
+   "tenant": "a_northwind_fitness",
+   "about": "Member register, one sheet per branch, a merged group header above the real one",
+   "edge_cases": [
+    "merged-headers",
+    "duplicate-members",
+    "phone-formats",
+    "dates-as-text-and-dates",
+    "footer-row"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 4
+   },
+   "headers": [
+    [
+     "Member / Name",
+     "Member / Member ID",
+     "Member / Date of Birth",
+     "Membership / Plan",
+     "Membership / Start",
+     "Membership / End",
+     "Contact / Phone",
+     "Contact / Email"
+    ],
+    [
+     "Member / Name",
+     "Member / Member ID",
+     "Member / Date of Birth",
+     "Membership / Plan",
+     "Membership / Start",
+     "Membership / End",
+     "Contact / Phone",
+     "Contact / Email"
+    ],
+    [
+     "Member / Name",
+     "Member / Member ID",
+     "Member / Date of Birth",
+     "Membership / Plan",
+     "Membership / Start",
+     "Membership / End",
+     "Contact / Phone",
+     "Contact / Email"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/meta_leads.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Lead-form export from Meta Ads Manager: UTF-16 with tabs, as Meta writes it",
+   "edge_cases": [
+    "utf-16",
+    "tab-delimiter",
+    "prefixed-values"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "created_time",
+     "ad_id",
+     "ad_name",
+     "adset_name",
+     "campaign_name",
+     "form_name",
+     "is_organic",
+     "platform",
+     "full_name",
+     "phone_number",
+     "email",
+     "lead_status"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/razorpay_payments.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Payments export from the Razorpay dashboard",
+   "edge_cases": [
+    "refunds",
+    "failed-payments",
+    "day-month-order",
+    "fees-and-gst"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "amount",
+     "currency",
+     "status",
+     "order_id",
+     "method",
+     "amount_refunded",
+     "refund_status",
+     "captured",
+     "description",
+     "email",
+     "contact",
+     "fee",
+     "tax",
+     "error_code",
+     "created_at"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/trainers.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "Trainers, from a booking tool that writes semicolons",
+   "edge_cases": [
+    "semicolon-delimiter",
+    "phone-formats"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Trainer",
+     "Speciality",
+     "Branch",
+     "Phone",
+     "Certified Since"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/us_franchise_members.csv",
+   "tenant": "a_northwind_fitness",
+   "about": "The Austin franchise pilot's members, from a US tool (MM/DD/YYYY)",
+   "edge_cases": [
+    "month-day-order",
+    "currency-usd"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Member Name",
+     "Join Date",
+     "Phone",
+     "Plan",
+     "Monthly Fee (USD)"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "a_northwind_fitness/whatsapp_group_export.txt",
+   "tenant": "a_northwind_fitness",
+   "about": "WhatsApp group chat export: messages, not a table",
+   "edge_cases": [
+    "not-a-table",
+    "multi-line-messages",
+    "day-month-order"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/amazon_us_payments.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Amazon.com date-range report in USD: seven lines of notes before the header",
+   "edge_cases": [
+    "preamble-lines",
+    "currency-usd",
+    "refunds",
+    "negative-amounts"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "date/time",
+     "settlement id",
+     "type",
+     "order id",
+     "sku",
+     "description",
+     "quantity",
+     "marketplace",
+     "product sales",
+     "selling fees",
+     "fba fees",
+     "other",
+     "total"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/coupon_codes.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Discount codes kept by marketing",
+   "edge_cases": [
+    "values-with-units",
+    "mixed-booleans",
+    "day-month-dashes"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Code",
+     "Type",
+     "Value",
+     "Min Order",
+     "Uses",
+     "Valid From",
+     "Valid To",
+     "Active"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/customers.jsonl",
+   "tenant": "b_kesari_naturals",
+   "about": "Customer export as JSON Lines",
+   "edge_cases": [
+    "json-lines",
+    "booleans",
+    "list-values"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "structured",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "customer_id",
+     "name",
+     "email",
+     "phone",
+     "city",
+     "orders",
+     "lifetime_value",
+     "accepts_marketing"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/gst_sales_register.xlsx",
+   "tenant": "b_kesari_naturals",
+   "about": "GST sales register with a title block and a subtotal row per month",
+   "edge_cases": [
+    "title-rows-above-header",
+    "subtotal-rows",
+    "gst-cgst-sgst-igst"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "Invoice No",
+     "Invoice Date",
+     "Customer GSTIN",
+     "Place of Supply",
+     "HSN",
+     "Taxable Value",
+     "CGST",
+     "SGST",
+     "IGST",
+     "Invoice Total"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/influencer_payments.xlsx",
+   "tenant": "b_kesari_naturals",
+   "about": "Influencer payouts with part payments and TDS",
+   "edge_cases": [
+    "partial-payments",
+    "tds"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Influencer",
+     "Handle",
+     "Agreed (INR)",
+     "Paid",
+     "Balance",
+     "TDS 10%",
+     "Status"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/inventory_google_sheet.xlsx",
+   "tenant": "b_kesari_naturals",
+   "about": "Inventory kept in Google Sheets and downloaded as .xlsx; a note above the header",
+   "edge_cases": [
+    "note-row-above-header",
+    "blank-row"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "SKU",
+     "Product",
+     "Warehouse",
+     "On hand",
+     "Reserved",
+     "Reorder level",
+     "Notes"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/meta_ads_spend.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Ads Manager export of spend and purchases",
+   "edge_cases": [
+    "blank-metrics",
+    "currency-in-header"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Campaign name",
+     "Ad set name",
+     "Reporting starts",
+     "Reporting ends",
+     "Amount spent (INR)",
+     "Impressions",
+     "Link clicks",
+     "Purchases",
+     "Cost per purchase (INR)"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/products.json",
+   "tenant": "b_kesari_naturals",
+   "about": "Product catalogue from the store's API, variants nested inside products",
+   "edge_cases": [
+    "nested-json",
+    "arrays-in-records"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "structured",
+    "tables": 3
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/razorpay_settlements.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Razorpay settlement report: payments, refunds and adjustments",
+   "edge_cases": [
+    "refunds",
+    "negative-amounts",
+    "partial-capture",
+    "fees-and-gst"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "settlement_id",
+     "settled_at",
+     "entity_id",
+     "type",
+     "debit",
+     "credit",
+     "amount",
+     "currency",
+     "fee",
+     "tax",
+     "on_hold",
+     "settled",
+     "description"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/returns.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Return requests with reasons typed by customers",
+   "edge_cases": [
+    "hinglish-text",
+    "devanagari-text"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Return ID",
+     "Order ID",
+     "SKU",
+     "Reason",
+     "Refund Mode",
+     "Refund Amount",
+     "Requested On"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-07.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-08.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-09.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-10.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-11.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shiprocket_orders_2025-12.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Monthly order export from Shiprocket",
+   "edge_cases": [
+    "cod-and-prepaid",
+    "rto-returns",
+    "monthly-series",
+    "text-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Order ID",
+     "Channel",
+     "Order Date",
+     "Customer Name",
+     "Customer Phone",
+     "Address",
+     "Pincode",
+     "State",
+     "Product Name",
+     "SKU",
+     "Quantity",
+     "Order Total",
+     "Payment Method",
+     "Status",
+     "AWB",
+     "Courier"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/shopify_orders_export.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "Shopify order export: one row per line item, order fields only on the first",
+   "edge_cases": [
+    "multi-currency",
+    "refunds",
+    "partial-payments",
+    "repeated-order-rows",
+    "blank-continuation-cells"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "Email",
+     "Financial Status",
+     "Paid at",
+     "Fulfillment Status",
+     "Currency",
+     "Subtotal",
+     "Shipping",
+     "Taxes",
+     "Total",
+     "Discount Code",
+     "Discount Amount",
+     "Created at",
+     "Lineitem quantity",
+     "Lineitem name",
+     "Lineitem price",
+     "Lineitem sku",
+     "Billing Name",
+     "Shipping City",
+     "Shipping Zip",
+     "Shipping Country",
+     "Refunded Amount",
+     "Payment Method"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/supplier_invoice.eml",
+   "tenant": "b_kesari_naturals",
+   "about": "A supplier's e-mail with the invoice attached as CSV",
+   "edge_cases": [
+    "email-container",
+    "attachment",
+    "lakh-grouping"
+   ],
+   "expect": {
+    "outcome": "archive"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "b_kesari_naturals/zoho_books_invoices.csv",
+   "tenant": "b_kesari_naturals",
+   "about": "B2B invoices exported from Zoho Books",
+   "edge_cases": [
+    "multi-currency",
+    "exchange-rates",
+    "partial-payments"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Invoice Date",
+     "Invoice Number",
+     "Customer Name",
+     "Item Name",
+     "Quantity",
+     "Item Price",
+     "Item Tax %",
+     "Item Total",
+     "Currency Code",
+     "Exchange Rate",
+     "Invoice Status"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/bank_statement_2024-04.pdf",
+   "tenant": "c_arjun_traders",
+   "about": "Monthly bank statement PDF with a ruled transactions table",
+   "edge_cases": [
+    "pdf-table",
+    "lakh-grouping",
+    "debit-credit-columns"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "documents",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/bank_statement_2024-05.pdf",
+   "tenant": "c_arjun_traders",
+   "about": "Monthly bank statement PDF with a ruled transactions table",
+   "edge_cases": [
+    "pdf-table",
+    "lakh-grouping",
+    "debit-credit-columns"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "documents",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/bank_statement_2024-06.pdf",
+   "tenant": "c_arjun_traders",
+   "about": "Monthly bank statement PDF with a ruled transactions table",
+   "edge_cases": [
+    "pdf-table",
+    "lakh-grouping",
+    "debit-credit-columns"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "documents",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/foxpro_backup.zip",
+   "tenant": "c_arjun_traders",
+   "about": "The FoxPro data folder zipped up: a table with its memo file, and the ledger",
+   "edge_cases": [
+    "archive",
+    "foxpro-memo-companion",
+    "upper-case-names"
+   ],
+   "expect": {
+    "outcome": "archive"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/gstr2b_purchases.json",
+   "tenant": "c_arjun_traders",
+   "about": "GSTR-2B downloaded from the GST portal: invoices nested inside suppliers",
+   "edge_cases": [
+    "nested-json",
+    "gst-portal"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "structured",
+    "tables": 3
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/invoice_scan_001.jpg",
+   "tenant": "c_arjun_traders",
+   "about": "A purchase invoice photographed on a phone",
+   "edge_cases": [
+    "scanned-image",
+    "ocr",
+    "gstin"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "images",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": false
+  },
+  {
+   "path": "c_arjun_traders/invoice_scan_002.jpg",
+   "tenant": "c_arjun_traders",
+   "about": "A purchase invoice photographed on a phone",
+   "edge_cases": [
+    "scanned-image",
+    "ocr",
+    "gstin"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "images",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": false
+  },
+  {
+   "path": "c_arjun_traders/invoice_scan_003.jpg",
+   "tenant": "c_arjun_traders",
+   "about": "A purchase invoice photographed on a phone",
+   "edge_cases": [
+    "scanned-image",
+    "ocr",
+    "gstin"
+   ],
+   "expect": {
+    "outcome": "handed",
+    "parser": "images",
+    "queue": "parse-docs"
+   },
+   "headers": null,
+   "reproducible": false
+  },
+  {
+   "path": "c_arjun_traders/ledger_lakh_grouping.csv",
+   "tenant": "c_arjun_traders",
+   "about": "Ledger printed to CSV from the accounting package: lakh grouping, Dr/Cr suffixes, subtotal rows",
+   "edge_cases": [
+    "lakh-grouping",
+    "cr-dr-suffix",
+    "subtotal-rows",
+    "hindi-party-names",
+    "opening-closing-rows"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Particulars",
+     "Vch Type",
+     "Vch No.",
+     "Debit",
+     "Credit",
+     "Balance"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/outstanding_receivables.xlsx",
+   "tenant": "c_arjun_traders",
+   "about": "Bills receivable grouped by town, with group headings and group totals",
+   "edge_cases": [
+    "group-heading-rows",
+    "subtotal-rows",
+    "hindi-party-names",
+    "title-row"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "Party",
+     "Bill No",
+     "Bill Date",
+     "Due Date",
+     "Amount",
+     "Overdue Days"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/price_list_hindi.csv",
+   "tenant": "c_arjun_traders",
+   "about": "Price list typed in Hindi, Hindi column names included",
+   "edge_cases": [
+    "devanagari-headers",
+    "devanagari-values",
+    "lakh-grouping"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "वस्तु",
+     "इकाई",
+     "दर (₹)",
+     "जीएसटी %",
+     "टिप्पणी"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/stock.dbf",
+   "tenant": "c_arjun_traders",
+   "about": "Stock register from the old FoxPro billing program",
+   "edge_cases": [
+    "foxpro",
+    "deleted-record",
+    "fixed-width-numbers"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "dbf",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "ITEM",
+     "UNIT",
+     "QTY",
+     "RATE",
+     "GODOWN"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/tally_daybook_fy2022-23.xml",
+   "tenant": "c_arjun_traders",
+   "about": "Tally day book for FY 2022-23, exported as Unicode (UTF-16)",
+   "edge_cases": [
+    "tally-xml",
+    "utf-16",
+    "hindi-party-names",
+    "cr-dr-signs",
+    "three-financial-years"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "tally",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/tally_daybook_fy2023-24.xml",
+   "tenant": "c_arjun_traders",
+   "about": "Tally day book for FY 2023-24, exported as Unicode (UTF-16)",
+   "edge_cases": [
+    "tally-xml",
+    "utf-16",
+    "hindi-party-names",
+    "cr-dr-signs",
+    "three-financial-years"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "tally",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/tally_daybook_fy2024-25.xml",
+   "tenant": "c_arjun_traders",
+   "about": "Tally day book for FY 2024-25, exported as Unicode (UTF-16)",
+   "edge_cases": [
+    "tally-xml",
+    "utf-16",
+    "hindi-party-names",
+    "cr-dr-signs",
+    "three-financial-years"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "tally",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "c_arjun_traders/tally_masters.xml",
+   "tenant": "c_arjun_traders",
+   "about": "Tally ledger masters exported as ASCII (Hindi names as character references)",
+   "edge_cases": [
+    "tally-xml",
+    "character-references",
+    "opening-balances"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "tally",
+    "tables": 1
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/clients.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Client list with UK addresses written several ways",
+   "edge_cases": [
+    "uk-postcodes",
+    "country-variants",
+    "phone-formats"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Company",
+     "Company number",
+     "Address",
+     "Postcode",
+     "Main contact",
+     "Phone",
+     "Country"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/expenses_2025.xlsx",
+   "tenant": "d_brightpath_agency",
+   "about": "Staff expenses in three currencies with the exchange rate used",
+   "edge_cases": [
+    "multi-currency",
+    "exchange-rates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Employee",
+     "Category",
+     "Merchant",
+     "Amount",
+     "Currency",
+     "FX rate to GBP",
+     "Amount (GBP)",
+     "Receipt"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/google_ads_campaigns.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Google Ads campaign report: a title and date range above the header, total rows below",
+   "edge_cases": [
+    "preamble-lines",
+    "total-rows",
+    "thousands-separators",
+    "percent-values"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "Campaign",
+     "Campaign type",
+     "Clicks",
+     "Impr.",
+     "CTR",
+     "Currency code",
+     "Avg. CPC",
+     "Cost",
+     "Conversions"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/hubspot_deals.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Deals exported from HubSpot: long sales cycles, internal stage names",
+   "edge_cases": [
+    "long-sales-cycles",
+    "internal-codes",
+    "iso-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Deal Name",
+     "Deal Stage",
+     "Amount",
+     "Create Date",
+     "Close Date",
+     "Deal owner",
+     "Associated Company",
+     "Pipeline"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/invoices_2025.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Sales invoices for 2025 in three currencies",
+   "edge_cases": [
+    "vat",
+    "multi-currency",
+    "thousands-separators",
+    "day-month-order"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Invoice No",
+     "Client",
+     "Issue Date",
+     "Due Date",
+     "Currency",
+     "Net",
+     "VAT Rate",
+     "VAT",
+     "Gross",
+     "Status"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/jira_issues.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Jira issue export: repeated column names, quotes and line breaks inside cells",
+   "edge_cases": [
+    "duplicate-column-names",
+    "multi-line-cells",
+    "embedded-quotes"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Summary",
+     "Issue key",
+     "Issue Type",
+     "Status",
+     "Priority",
+     "Assignee",
+     "Created",
+     "Labels",
+     "Labels",
+     "Sprint",
+     "Sprint",
+     "Watchers",
+     "Watchers",
+     "Watchers",
+     "Description"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/linkedin_ads.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "LinkedIn Campaign Manager export: UTF-16 with tabs and four report lines first",
+   "edge_cases": [
+    "utf-16",
+    "tab-delimiter",
+    "preamble-lines"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 2
+   },
+   "headers": [
+    [
+     "Campaign Name",
+     "Campaign Group",
+     "Start Date (in UTC)",
+     "Total Spent",
+     "Impressions",
+     "Clicks",
+     "Leads",
+     "Currency"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/payroll_summary.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "Payroll summary from a UK payroll package, in Windows-1252 with pound signs",
+   "edge_cases": [
+    "cp1252",
+    "currency-symbols",
+    "pii-ni-numbers"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Employee",
+     "NI Number",
+     "Tax Code",
+     "Gross Pay",
+     "PAYE",
+     "Employee NI",
+     "Pension",
+     "Net Pay"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/pipeline_forecast.json",
+   "tenant": "d_brightpath_agency",
+   "about": "Six-month revenue forecast with a nested breakdown per stage",
+   "edge_cases": [
+    "nested-json",
+    "objects-in-records"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "structured",
+    "tables": 2
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/quickbooks_export.iif",
+   "tenant": "d_brightpath_agency",
+   "about": "QuickBooks Desktop export (IIF): accounts, customers and invoices with VAT splits",
+   "edge_cases": [
+    "iif",
+    "cp1252",
+    "vat"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "quickbooks",
+    "tables": 4
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/timesheets_2025-q4.xlsx",
+   "tenant": "d_brightpath_agency",
+   "about": "Quarterly timesheets, one sheet per consultant",
+   "edge_cases": [
+    "sheet-per-person",
+    "decimal-hours"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "Week commencing",
+     "Client",
+     "Project",
+     "Hours",
+     "Billable",
+     "Rate (GBP)"
+    ],
+    [
+     "Week commencing",
+     "Client",
+     "Project",
+     "Hours",
+     "Billable",
+     "Rate (GBP)"
+    ],
+    [
+     "Week commencing",
+     "Client",
+     "Project",
+     "Hours",
+     "Billable",
+     "Rate (GBP)"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "d_brightpath_agency/vat_return_q3.csv",
+   "tenant": "d_brightpath_agency",
+   "about": "The nine boxes of a UK VAT return as a two-column list",
+   "edge_cases": [
+    "key-value-table",
+    "vat"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Box",
+     "Description",
+     "Amount (GBP)"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/billion_laughs.xml",
+   "tenant": "e_chaos_co",
+   "about": "XML entity expansion bomb (billion laughs)",
+   "edge_cases": [
+    "entity-expansion",
+    "xml-bomb"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSAFE_XML"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/csv_formula_injection.csv",
+   "tenant": "e_chaos_co",
+   "about": "Cells that a spreadsheet would run as formulas (CSV injection)",
+   "edge_cases": [
+    "formula-injection"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Item",
+     "Qty",
+     "Comment"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/deeply_nested.json",
+   "tenant": "e_chaos_co",
+   "about": "JSON nested 300 levels deep",
+   "edge_cases": [
+    "deep-nesting"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "STRUCTURE_TOO_COMPLEX"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/double_encoded_utf8.csv",
+   "tenant": "e_chaos_co",
+   "about": "UTF-8 text decoded as Latin-1 and saved as UTF-8 again (mojibake: MÃ¼nchen)",
+   "edge_cases": [
+    "mojibake",
+    "double-encoding"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "City",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/drift_week1.csv",
+   "tenant": "e_chaos_co",
+   "about": "Weekly order feed, week 1: the first week",
+   "edge_cases": [
+    "schema-drift",
+    "drift-step-1"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "order_id",
+     "date",
+     "customer",
+     "amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/drift_week2.csv",
+   "tenant": "e_chaos_co",
+   "about": "Weekly order feed, week 2: a column added at the end",
+   "edge_cases": [
+    "schema-drift",
+    "drift-step-2"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "order_id",
+     "date",
+     "customer",
+     "amount",
+     "channel"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/drift_week3.csv",
+   "tenant": "e_chaos_co",
+   "about": "Weekly order feed, week 3: date renamed to order_date",
+   "edge_cases": [
+    "schema-drift",
+    "drift-step-3"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "order_id",
+     "order_date",
+     "customer",
+     "amount",
+     "channel"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/drift_week4.csv",
+   "tenant": "e_chaos_co",
+   "about": "Weekly order feed, week 4: columns reordered, amounts as ₹1,200",
+   "edge_cases": [
+    "schema-drift",
+    "drift-step-4"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "order_id",
+     "customer",
+     "order_date",
+     "channel",
+     "amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/drift_week5.csv",
+   "tenant": "e_chaos_co",
+   "about": "Weekly order feed, week 5: channel dropped, a summary row at the end",
+   "edge_cases": [
+    "schema-drift",
+    "drift-step-5"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "order_id",
+     "customer",
+     "order_date",
+     "amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/emoji_rtl_zero_width.csv",
+   "tenant": "e_chaos_co",
+   "about": "Headers with emoji, Arabic, a no-break space and zero-width joiners",
+   "edge_cases": [
+    "emoji",
+    "right-to-left",
+    "no-break-space",
+    "zero-width-characters"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "名前 👤",
+     "الاسم",
+     "Amount (₹)",
+     "Notes‍",
+     "Ångström",
+     "🎉 Party"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/empty.csv",
+   "tenant": "e_chaos_co",
+   "about": "A file with no bytes at all",
+   "edge_cases": [
+    "empty-file"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "EMPTY_FILE"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/excel_serial_dates.csv",
+   "tenant": "e_chaos_co",
+   "about": "Dates written as Excel serial numbers, with Excel's fake 1900-01-00",
+   "edge_cases": [
+    "excel-serial-dates"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Invoice",
+     "Date",
+     "Due"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/far_from_a1.xlsx",
+   "tenant": "e_chaos_co",
+   "about": "A table that starts at G15, with nothing above or to the left",
+   "edge_cases": [
+    "offset-table"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Code",
+     "Qty"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/hidden_rows_and_sheets.xlsx",
+   "tenant": "e_chaos_co",
+   "about": "Hidden rows, a hidden sheet and a very hidden sheet",
+   "edge_cases": [
+    "hidden-rows",
+    "hidden-sheet",
+    "very-hidden-sheet"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "Name",
+     "Salary"
+    ],
+    [
+     "Bank",
+     "Account"
+    ],
+    [
+     "Key",
+     "Value"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/latin1_names.csv",
+   "tenant": "e_chaos_co",
+   "about": "Accented names in ISO-8859-1 without a byte-order mark",
+   "edge_cases": [
+    "latin-1"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Nom",
+     "Ville",
+     "Montant"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/lookalike_columns.csv",
+   "tenant": "e_chaos_co",
+   "about": "Nine columns that all look like 'Amount': spaces, case, full-width letters, a zero-width space",
+   "edge_cases": [
+    "lookalike-columns",
+    "duplicate-after-normalising",
+    "zero-width-characters",
+    "full-width-characters"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Amount",
+     "Amount ",
+     "amount",
+     "AMOUNT (INR)",
+     "Amt.",
+     "Ａｍｏｕｎｔ",
+     "Amount​",
+     "Total Amount",
+     "Amount_1"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/macro_workbook.xlsm",
+   "tenant": "e_chaos_co",
+   "about": "A macro-enabled workbook: the macros are never run, the cells are read",
+   "edge_cases": [
+    "macros"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/mixed_encodings.csv",
+   "tenant": "e_chaos_co",
+   "about": "Lines appended by two programs: some UTF-8, some Windows-1252",
+   "edge_cases": [
+    "mixed-encodings"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "City",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/mixed_line_endings.csv",
+   "tenant": "e_chaos_co",
+   "about": "Windows, Unix and old Mac line endings in one file",
+   "edge_cases": [
+    "mixed-line-endings"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "name"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/not_really.xlsx",
+   "tenant": "e_chaos_co",
+   "about": "A CSV saved with an .xlsx extension: the bytes decide, not the name",
+   "edge_cases": [
+    "wrong-extension"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/null_bytes.csv",
+   "tenant": "e_chaos_co",
+   "about": "NUL bytes inside cells: they make the file binary, which is quarantined rather than guessed at",
+   "edge_cases": [
+    "nul-bytes"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSUPPORTED_FORMAT"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/numbers_with_units.csv",
+   "tenant": "e_chaos_co",
+   "about": "Numbers with units, currency signs, accounting negatives and placeholders",
+   "edge_cases": [
+    "values-with-units",
+    "accounting-negatives",
+    "placeholders"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Item",
+     "Weight",
+     "Price",
+     "Change",
+     "Score"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/only_header.csv",
+   "tenant": "e_chaos_co",
+   "about": "A header and no rows",
+   "edge_cases": [
+    "header-only"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "name",
+     "amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/prompt_injection_cells.csv",
+   "tenant": "e_chaos_co",
+   "about": "Free-text cells that try to instruct an AI model; they must stay data",
+   "edge_cases": [
+    "prompt-injection",
+    "template-injection",
+    "markdown-links"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Customer",
+     "Note",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/ragged_quotes.csv",
+   "tenant": "e_chaos_co",
+   "about": "Unbalanced and doubled quotes, a line break inside a cell, an unterminated quote",
+   "edge_cases": [
+    "unbalanced-quotes",
+    "embedded-newline"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "id",
+     "name",
+     "comment"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/random_bytes.dat",
+   "tenant": "e_chaos_co",
+   "about": "Random bytes",
+   "edge_cases": [
+    "binary-noise"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSUPPORTED_FORMAT"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/repeated_header_rows.csv",
+   "tenant": "e_chaos_co",
+   "about": "A paged report: the header and a page number repeat every seven rows",
+   "edge_cases": [
+    "repeated-headers",
+    "page-markers"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Description",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/too_many_columns.csv",
+   "tenant": "e_chaos_co",
+   "about": "16,385 columns: one more than Excel allows",
+   "edge_cases": [
+    "too-many-columns"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "TOO_MANY_COLUMNS"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/truncated.xlsx",
+   "tenant": "e_chaos_co",
+   "about": "An .xlsx cut off halfway through the download",
+   "edge_cases": [
+    "truncated-file",
+    "corrupt-zip"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "CORRUPT_FILE"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/two_tables_one_sheet.xlsx",
+   "tenant": "e_chaos_co",
+   "about": "One sheet holding two tables one above the other, and a key-value block to the side",
+   "edge_cases": [
+    "two-tables-per-sheet",
+    "side-block"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "spreadsheet",
+    "tables": 3
+   },
+   "headers": [
+    [
+     "Region",
+     "Sales"
+    ],
+    [
+     "Product",
+     "Units",
+     "Price"
+    ],
+    [
+     "Owner",
+     "Ops"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/utf16be_no_bom.txt",
+   "tenant": "e_chaos_co",
+   "about": "UTF-16 big-endian text with tabs and no byte-order mark",
+   "edge_cases": [
+    "utf-16-be",
+    "no-bom",
+    "tab-delimiter"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "City",
+     "Amount"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/utf8_bom_semicolon.csv",
+   "tenant": "e_chaos_co",
+   "about": "German Excel export: byte-order mark, semicolons, decimal commas (1.234,56)",
+   "edge_cases": [
+    "utf-8-bom",
+    "semicolon-delimiter",
+    "decimal-comma",
+    "day-month-dots"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Kunde",
+     "Datum",
+     "Betrag",
+     "Währung"
+    ]
+   ],
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/whitespace_only.csv",
+   "tenant": "e_chaos_co",
+   "about": "Blank lines and spaces only",
+   "edge_cases": [
+    "whitespace-only"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "NO_TABLES_FOUND"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/windows_program.csv",
+   "tenant": "e_chaos_co",
+   "about": "A Windows program renamed to .csv",
+   "edge_cases": [
+    "executable",
+    "wrong-extension"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSUPPORTED_FORMAT"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/xxe_attack.xml",
+   "tenant": "e_chaos_co",
+   "about": "XML that declares an external entity pointing at a local file (XXE)",
+   "edge_cases": [
+    "xxe",
+    "external-entity"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "UNSAFE_XML"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/zip_bomb_ratio.zip",
+   "tenant": "e_chaos_co",
+   "about": "A small zip that expands 1,000-fold to 72 MB of zeros (a safe zip bomb)",
+   "edge_cases": [
+    "zip-bomb",
+    "compression-ratio"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "ARCHIVE_LIMIT_EXCEEDED"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/zip_nested_7_deep.zip",
+   "tenant": "e_chaos_co",
+   "about": "Zips inside zips, seven levels deep",
+   "edge_cases": [
+    "nesting-bomb",
+    "archive-depth"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "ARCHIVE_LIMIT_EXCEEDED"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/zip_password.zip",
+   "tenant": "e_chaos_co",
+   "about": "A password-protected zip",
+   "edge_cases": [
+    "encrypted-archive"
+   ],
+   "expect": {
+    "outcome": "quarantined",
+    "reason": "ENCRYPTED_FILE"
+   },
+   "headers": null,
+   "reproducible": true
+  },
+  {
+   "path": "e_chaos_co/zip_traversal.zip",
+   "tenant": "e_chaos_co",
+   "about": "A zip whose entry paths climb out of the folder (../, absolute paths)",
+   "edge_cases": [
+    "path-traversal",
+    "absolute-path"
+   ],
+   "expect": {
+    "outcome": "archive"
+   },
+   "headers": null,
+   "reproducible": true
+  }
+ ]
+}

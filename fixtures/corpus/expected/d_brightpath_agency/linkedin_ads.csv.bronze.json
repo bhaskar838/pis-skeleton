@@ -1,0 +1,127 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": "utf-16-le",
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-16-le",
+    "delimiter": "\t",
+    "quote": "\"",
+    "header_line": 5
+   },
+   "columns": [
+    "Campaign Name",
+    "Campaign Group",
+    "Start Date (in UTC)",
+    "Total Spent",
+    "Impressions",
+    "Clicks",
+    "Leads",
+    "Currency"
+   ],
+   "original_columns": [
+    "Campaign Name",
+    "Campaign Group",
+    "Start Date (in UTC)",
+    "Total Spent",
+    "Impressions",
+    "Clicks",
+    "Leads",
+    "Currency"
+   ],
+   "row_count": 3,
+   "warnings": [
+    "4 rows before the table moved to the quarantine table"
+   ],
+   "schema_hash": "sha256:721bd3d2eeb87b8f6fdda29592ddb88b7f8441138616ac43f8c853db9602dd4a",
+   "head": [
+    [
+     "Q4 CFO whitepaper",
+     "Brightpath Q4",
+     "01/10/2025",
+     "6023.82",
+     "19908",
+     "782",
+     "17",
+     "GBP"
+    ],
+    [
+     "Q4 Agency awards",
+     "Brightpath Q4",
+     "01/10/2025",
+     "1700.77",
+     "13349",
+     "371",
+     "18",
+     "GBP"
+    ],
+    [
+     "Q4 Webinar",
+     "Brightpath Q4",
+     "01/10/2025",
+     "492.59",
+     "12252",
+     "573",
+     "30",
+     "GBP"
+    ]
+   ],
+   "rows_sha256": "73e8f3bcb77831cee1a66916450d2700a0ce7a1b350fe2e932be68ffe46a875c"
+  },
+  {
+   "name": "quarantined rows",
+   "locator": {
+    "encoding": "utf-16-le",
+    "delimiter": "\t",
+    "quote": "\"",
+    "quarantine_of": "data"
+   },
+   "columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "original_columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "row_count": 4,
+   "warnings": [],
+   "schema_hash": "sha256:f58fdd472d45e8b34c5a8e77ada9c6a3740aa4bd25cf10539260f3f09e65294f",
+   "head": [
+    [
+     "preamble",
+     "1",
+     "[\"Campaign Performance Report (in GBP)\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Report Start: 01/10/2025, 00:00\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Report End: 31/12/2025, 23:59\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Date Generated: 02/01/2026, 09:14\"]"
+    ]
+   ],
+   "rows_sha256": "bb0e93f00583c1c971130ad15ff0a6a93f059f9747fe1798e420e717e45b3fbd"
+  }
+ ]
+}

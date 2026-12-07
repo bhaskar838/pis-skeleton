@@ -1,0 +1,13 @@
+order_id,order_date,customer,amount,channel
+W3-000,2025-11-15,Dr Robert Rowley,1523.00,store
+W3-001,2025-11-16,Helen Miller,8939.00,phone
+W3-002,2025-11-17,Dr Richard Palmer,8917.00,web
+W3-003,2025-11-18,Tanmayi Krish,5753.00,store
+W3-004,2025-11-19,Miss Olivia Bailey,6682.00,web
+W3-005,2025-11-15,Jairaj Sankar,6657.00,store
+W3-006,2025-11-16,Mrs Amber Taylor,5146.00,phone
+W3-007,2025-11-17,Dr Robert Rowley,157.00,web
+W3-008,2025-11-18,Helen Miller,2665.00,web
+W3-009,2025-11-19,Julian Smith,4429.00,phone
+W3-010,2025-11-15,Tanmayi Krish,3367.00,web
+W3-011,2025-11-16,Jairaj Sankar,6179.00,web

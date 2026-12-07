@@ -1,0 +1,121 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Invoice Date",
+    "Invoice Number",
+    "Customer Name",
+    "Item Name",
+    "Quantity",
+    "Item Price",
+    "Item Tax %",
+    "Item Total",
+    "Currency Code",
+    "Exchange Rate",
+    "Invoice Status"
+   ],
+   "original_columns": [
+    "Invoice Date",
+    "Invoice Number",
+    "Customer Name",
+    "Item Name",
+    "Quantity",
+    "Item Price",
+    "Item Tax %",
+    "Item Total",
+    "Currency Code",
+    "Exchange Rate",
+    "Invoice Status"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:307e93ee53c735d22e8685cbd9bcbf6fdbe1cf57c9b868ba9fe9a4d639da746b",
+   "head": [
+    [
+     "2025-10-01",
+     "INV-003001",
+     "Raja Ltd",
+     "Festive Gift Box",
+     "181",
+     "2499.00",
+     "18",
+     "533736.42",
+     "INR",
+     "1.00",
+     "Sent"
+    ],
+    [
+     "2025-10-03",
+     "INV-003002",
+     "Tripathi-Mukhopadhyay",
+     "Red Onion Hair Oil 200ml",
+     "51",
+     "449.00",
+     "18",
+     "27020.82",
+     "INR",
+     "1.00",
+     "Paid"
+    ],
+    [
+     "2025-10-05",
+     "INV-003003",
+     "Lata, Samra and Pingle",
+     "Ubtan Face Wash 150ml",
+     "145",
+     "299.00",
+     "18",
+     "51158.90",
+     "INR",
+     "1.00",
+     "Partially Paid"
+    ],
+    [
+     "2025-10-07",
+     "INV-003004",
+     "Munshi, Solanki and Saha",
+     "Kashmiri Saffron 1g x 10",
+     "33",
+     "1899.00",
+     "18",
+     "73947.06",
+     "INR",
+     "1.00",
+     "Partially Paid"
+    ],
+    [
+     "2025-10-09",
+     "INV-003005",
+     "Tailor-Trivedi",
+     "Festive Gift Box",
+     "187",
+     "2499.00",
+     "18",
+     "551429.34",
+     "INR",
+     "1.00",
+     "Sent"
+    ]
+   ],
+   "rows_sha256": "f3a1167afb94be00c0787b71072e470f323a3fa168b704648952d7a0e72d3b5a"
+  }
+ ]
+}

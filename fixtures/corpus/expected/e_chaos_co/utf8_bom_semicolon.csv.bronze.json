@@ -1,0 +1,72 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": "utf-8-sig",
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8-sig",
+    "delimiter": ";",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Kunde",
+    "Datum",
+    "Betrag",
+    "Währung"
+   ],
+   "original_columns": [
+    "Kunde",
+    "Datum",
+    "Betrag",
+    "Währung"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:caa19d98d2bdd385fa72b9fe98e8c25045aa4edde3320312c50f75fba9c0596f",
+   "head": [
+    [
+     "Chandani Mand",
+     "04.07.2025",
+     "88.231,36",
+     "EUR"
+    ],
+    [
+     "Pamela Watts",
+     "25.05.2025",
+     "8.934,80",
+     "EUR"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "13.05.2025",
+     "48.874,91",
+     "EUR"
+    ],
+    [
+     "Dr Robert Rowley",
+     "27.05.2025",
+     "41.384,90",
+     "EUR"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "12.03.2025",
+     "92.857,76",
+     "EUR"
+    ]
+   ],
+   "rows_sha256": "e91f81f41b16b09677420c5c89801fbc706ab0a975f1288255476dee69f53bef"
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+Order ID,Channel,Order Date,Customer Name,Customer Phone,Address,Pincode,State,Product Name,SKU,Quantity,Order Total,Payment Method,Status,AWB,Courier
+KN596524,Shopify,07 Oct 2025 12:20,Vinaya Suresh,9966785969,"35, Subramanian Zila",575610,Maharashtra,Red Onion Hair Oil 200ml,KN-ONI-200,1,449.00,COD,DELIVERED,724643542291,Xpressbees
+KN442431,Custom,24 Oct 2025 14:52,Upadhriti Basu,9884043450,"90/342, Arya Chowk",728215,Maharashtra,Aloe Vera Gel 100g,KN-ALO-100,3,1047.00,Prepaid,DELIVERED,464194089741,Delhivery
+KN208568,Custom,02 Oct 2025 15:14,Lavanya Saha,9623649933,"H.No. 66, Deol Circle",666579,Maharashtra,Aloe Vera Gel 100g,KN-ALO-100,1,349.00,COD,CANCELED,064904963842,Delhivery
+KN491633,Amazon,25 Oct 2025 08:15,Yochana Bansal,8323969475,"223, Bahl Zila",765905,West Bengal,Aloe Vera Gel 100g,KN-ALO-100,3,1047.00,COD,DELIVERED,017962658075,Blue Dart
+KN983552,Amazon,28 Oct 2025 13:55,Andrew Toor,9166432591,"97, Balasubramanian Zila",215773,Telangana,Festive Gift Box,KN-GIF-01,1,2499.00,COD,CANCELED,861576359487,Blue Dart
+KN153416,Shopify,19 Oct 2025 01:24,Aryan Ganguly,7879152878,"H.No. 833, Nayak Street",227527,Delhi,Festive Gift Box,KN-GIF-01,1,2499.00,COD,IN TRANSIT,238170085000,Ekart
+KN806193,Amazon,11 Oct 2025 12:09,Yashasvi Saha,6332936326,"22/020, Bhakta Nagar",583073,Kerala,Red Onion Hair Oil 200ml,KN-ONI-200,1,449.00,COD,DELIVERED,754352597125,Blue Dart
+KN817755,Shopify,08 Oct 2025 04:18,Urishilla Panchal,6055544008,"59/76, Varughese Chowk",195094,Tamil Nadu,Ubtan Face Wash 150ml,KN-UBT-150,1,299.00,COD,RTO DELIVERED,205326404738,Xpressbees
+KN217599,Shopify,08 Oct 2025 21:54,Upkaar Chaudhry,8057874055,"390, Khanna Road",462421,Maharashtra,Aloe Vera Gel 100g,KN-ALO-100,2,698.00,COD,RTO DELIVERED,915132235939,Xpressbees
+KN153406,Shopify,13 Oct 2025 06:00,Xavier Sarma,7422174051,"H.No. 633, Saraf Circle",262485,Delhi,Kashmiri Saffron 1g x 10,KN-SAF-10,3,5697.00,Prepaid,CANCELED,082706296894,Ekart
+KN078960,Shopify,02 Oct 2025 13:38,Vihaan Sura,8502765058,"H.No. 16, Lanka Road",608677,Kerala,Aloe Vera Gel 100g,KN-ALO-100,1,349.00,COD,RTO DELIVERED,232264915711,Ekart
+KN194278,Custom,17 Oct 2025 10:19,Agastya D’Alia,9685140417,"H.No. 276, Grover Nagar",164653,Delhi,Ubtan Face Wash 150ml,KN-UBT-150,3,897.00,Prepaid,DELIVERED,530177620603,Ekart
+KN477733,Custom,10 Oct 2025 17:31,Hritik Sachdev,6584382299,"59, Palla Chowk",288506,Telangana,Kumkumadi Face Oil 30ml,KN-KUM-30,1,1299.00,Prepaid,DELIVERED,804812556881,Xpressbees
+KN013875,Custom,11 Oct 2025 16:08,Wakeeta Bali,9686729289,"H.No. 03, Gokhale Circle",175501,Gujarat,Festive Gift Box,KN-GIF-01,2,4998.00,Prepaid,IN TRANSIT,076233403238,Delhivery
+KN438457,Shopify,22 Oct 2025 05:30,Yashica Rattan,9101427800,"61, Sani Chowk",095023,Kerala,Festive Gift Box,KN-GIF-01,3,7497.00,Prepaid,DELIVERED,468789284465,Xpressbees
+KN120756,Custom,04 Oct 2025 07:04,Mason Naidu,6251601906,"H.No. 734, Bahl Marg",869100,Maharashtra,Festive Gift Box,KN-GIF-01,1,2499.00,COD,DELIVERED,887817784220,Ekart
+KN461477,Custom,05 Oct 2025 21:30,Veer Hans,8995263369,"12/748, Gokhale Chowk",646112,Maharashtra,Kashmiri Saffron 1g x 10,KN-SAF-10,1,1899.00,COD,DELIVERED,839308990296,Ekart
+KN401376,Shopify,07 Oct 2025 01:10,Ranveer Pingle,8078915395,"H.No. 05, Dass Zila",917115,Karnataka,Kashmiri Saffron 1g x 10,KN-SAF-10,3,5697.00,Prepaid,DELIVERED,451061062925,Ekart
+KN264466,Shopify,12 Oct 2025 13:02,Saksham Mahal,9474902066,"45/629, Sahota Marg",626570,Kerala,Red Onion Hair Oil 200ml,KN-ONI-200,3,1347.00,COD,DELIVERED,438541689245,Delhivery
+KN239496,Amazon,04 Oct 2025 17:32,Patrick Bail,6152004543,"72/66, Balasubramanian",095405,Maharashtra,Ubtan Face Wash 150ml,KN-UBT-150,1,299.00,Prepaid,DELIVERED,348108651634,Delhivery
+KN672597,Custom,07 Oct 2025 10:05,Charita Sridhar,8566709855,"H.No. 67, Badal Ganj",359618,Kerala,Festive Gift Box,KN-GIF-01,1,2499.00,COD,CANCELED,482352220155,Xpressbees
+KN954107,Shopify,14 Oct 2025 00:19,Luke Krishna,9926875441,"H.No. 029, Sarkar Zila",063093,Kerala,Kumkumadi Face Oil 30ml,KN-KUM-30,3,3897.00,Prepaid,RTO DELIVERED,674705660351,Xpressbees
+KN360942,Custom,07 Oct 2025 21:44,Matthew Parmar,6806454060,"587, Swaminathan Ganj",930481,Telangana,Red Onion Hair Oil 200ml,KN-ONI-200,2,898.00,COD,DELIVERED,685164431291,Xpressbees
+KN815349,Custom,14 Oct 2025 00:06,Gauri Nagarajan,7475007545,"H.No. 83, Balakrishnan",208198,Telangana,Festive Gift Box,KN-GIF-01,2,4998.00,Prepaid,DELIVERED,503258591215,Blue Dart
+KN783164,Amazon,06 Oct 2025 22:56,Teerth Tella,7829576750,"H.No. 459, Buch Zila",480320,Delhi,Ubtan Face Wash 150ml,KN-UBT-150,1,299.00,COD,IN TRANSIT,341730887730,Ekart
+KN787430,Shopify,27 Oct 2025 05:30,Bhavika Wagle,8802483255,"H.No. 50, Gandhi Nagar",277015,Maharashtra,Festive Gift Box,KN-GIF-01,1,2499.00,Prepaid,RTO DELIVERED,298832634322,Ekart
+KN099305,Amazon,14 Oct 2025 16:50,Balhaar Tiwari,8790933592,"H.No. 421, Sandal Path",773765,Kerala,Aloe Vera Gel 100g,KN-ALO-100,1,349.00,Prepaid,DELIVERED,464132001644,Delhivery
+KN052977,Amazon,11 Oct 2025 15:45,Sai Bandi,8477944652,"07/642, Khalsa Marg",389690,Karnataka,Ubtan Face Wash 150ml,KN-UBT-150,1,299.00,Prepaid,DELIVERED,995137621937,Xpressbees
+KN812636,Custom,24 Oct 2025 20:50,Ikshita Jaggi,7757945152,"H.No. 138, Kashyap Street",022779,West Bengal,Ubtan Face Wash 150ml,KN-UBT-150,3,897.00,Prepaid,DELIVERED,464520626256,Xpressbees
+KN530071,Shopify,23 Oct 2025 10:46,Vihaan Sarkar,7104213273,"41/878, Wali Street",263210,Gujarat,Aloe Vera Gel 100g,KN-ALO-100,1,349.00,COD,DELIVERED,315927241350,Delhivery
+KN946691,Shopify,12 Oct 2025 23:36,Michael Ram,8971774913,"086, Bassi Road",959468,Kerala,Festive Gift Box,KN-GIF-01,1,2499.00,Prepaid,RTO DELIVERED,128556878341,Xpressbees
+KN627108,Custom,24 Oct 2025 18:08,Ganga Gaba,9362473779,"H.No. 922, Mitter",084215,Kerala,Kashmiri Saffron 1g x 10,KN-SAF-10,2,3798.00,COD,IN TRANSIT,151726657346,Ekart
+KN481514,Amazon,20 Oct 2025 01:31,Manan Pandya,9075092965,"01/331, Palan Nagar",828729,Maharashtra,Red Onion Hair Oil 200ml,KN-ONI-200,3,1347.00,Prepaid,RTO DELIVERED,189113213137,Xpressbees
+KN442160,Amazon,04 Oct 2025 10:34,Gavin Iyengar,6657303013,"68/85, Dugar Marg",771121,Tamil Nadu,Aloe Vera Gel 100g,KN-ALO-100,1,349.00,Prepaid,DELIVERED,639223383135,Delhivery
+KN424709,Amazon,10 Oct 2025 15:57,Triveni Vyas,8889661093,"19/98, Buch Path",177714,Maharashtra,Festive Gift Box,KN-GIF-01,2,4998.00,COD,DELIVERED,238200742328,Delhivery
+KN443921,Custom,07 Oct 2025 14:06,Jeevika Dyal,7622318127,"H.No. 96, Dugar Ganj",798905,Karnataka,Red Onion Hair Oil 200ml,KN-ONI-200,1,449.00,COD,DELIVERED,946680511101,Xpressbees
+KN976929,Shopify,04 Oct 2025 21:02,Oviya Parikh,7907894406,"06/00, Buch Chowk",658755,Maharashtra,Ubtan Face Wash 150ml,KN-UBT-150,1,299.00,Prepaid,DELIVERED,394901258440,Delhivery
+KN381177,Custom,24 Oct 2025 06:46,Vritti Chhabra,6173193013,"64, Jani Ganj",937528,Karnataka,Kumkumadi Face Oil 30ml,KN-KUM-30,1,1299.00,Prepaid,CANCELED,536066970557,Blue Dart
+KN832138,Shopify,23 Oct 2025 05:15,Lohit Oommen,9444867246,"H.No. 508, Deshpande Chowk",057540,Karnataka,Festive Gift Box,KN-GIF-01,2,4998.00,COD,DELIVERED,465369923243,Ekart
+KN928615,Shopify,26 Oct 2025 01:18,Janaki Bhargava,6551716365,"246, Wason Ganj",311679,Delhi,Red Onion Hair Oil 200ml,KN-ONI-200,1,449.00,COD,DELIVERED,432988967849,Xpressbees

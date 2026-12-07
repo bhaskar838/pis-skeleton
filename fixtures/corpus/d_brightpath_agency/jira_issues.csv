@@ -1,0 +1,126 @@
+Summary,Issue key,Issue Type,Status,Priority,Assignee,Created,Labels,Labels,Sprint,Sprint,Watchers,Watchers,Watchers,Description
+"Client asked for ""new"" logo",BP-1,Bug,Done,High,Elliot Potter-Adams,13/Nov/25 3:20 AM,client,,Sprint 41,Sprint 42,patrickhaynes,julianbrown,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-2,Task,To Do,Medium,Kate Smith,12/Nov/25 5:30 AM,client,urgent,Sprint 41,,cooperstewart,alexandrahudson,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-3,Task,Done,Medium,Kate Smith,12/Nov/25 8:15 AM,client,,Sprint 41,Sprint 42,maureenbaldwin,smithkim,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-4,Story,To Do,High,Elliot Potter-Adams,22/Nov/25 1:22 AM,client,urgent,Sprint 41,,marshallsean,qlloyd,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+Fix footer on mobile,BP-5,Bug,To Do,High,Amelia Chapman-Robinson,25/Nov/25 8:17 AM,client,,Sprint 41,Sprint 42,dalefowler,jessica26,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-6,Bug,Done,Medium,Kate Smith,20/Nov/25 10:51 AM,client,urgent,Sprint 41,Sprint 42,russellgerald,dbaker,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-7,Bug,To Do,High,Elliot Potter-Adams,27/Nov/25 1:07 AM,client,urgent,Sprint 41,,matthewmarshall,fcook,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Migrate DNS, again",BP-8,Task,Done,High,Amelia Chapman-Robinson,05/Nov/25 11:46 AM,client,urgent,Sprint 41,Sprint 42,mday,janesmith,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-9,Task,In Progress,Medium,Elliot Potter-Adams,26/Nov/25 8:18 AM,client,urgent,Sprint 41,,turnbullbeth,brianknight,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-10,Task,Done,High,Elliot Potter-Adams,27/Nov/25 7:53 AM,client,,Sprint 41,Sprint 42,karenwilkinson,sykesglen,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-11,Bug,Done,High,Elliot Potter-Adams,20/Nov/25 8:42 AM,client,urgent,Sprint 41,Sprint 42,yvonne69,mohammadrogers,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-12,Bug,Done,Medium,Elliot Potter-Adams,21/Nov/25 1:40 AM,client,urgent,Sprint 41,Sprint 42,martingail,qpatel,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+Fix footer on mobile,BP-13,Bug,Done,High,Kate Smith,26/Nov/25 1:44 AM,client,,Sprint 41,Sprint 42,alice83,oliver16,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-14,Task,In Progress,High,Elliot Potter-Adams,21/Nov/25 3:25 AM,client,urgent,Sprint 41,,denise22,vpoole,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-15,Task,To Do,Medium,Elliot Potter-Adams,08/Nov/25 3:28 AM,client,,Sprint 41,,sandersondanielle,jessica76,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+Fix footer on mobile,BP-16,Story,Done,High,Elliot Potter-Adams,15/Nov/25 8:53 AM,client,urgent,Sprint 41,,connor97,lisahudson,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-17,Story,To Do,High,Amelia Chapman-Robinson,11/Nov/25 6:51 AM,client,urgent,Sprint 41,Sprint 42,colemanleonard,bryanbrown,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+Fix footer on mobile,BP-18,Task,In Progress,Medium,Amelia Chapman-Robinson,17/Nov/25 2:35 AM,client,,Sprint 41,,oosborne,murrayjake,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-19,Bug,In Progress,High,Kate Smith,21/Nov/25 7:14 AM,client,urgent,Sprint 41,,jamie77,allenmarian,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-20,Story,Done,High,Elliot Potter-Adams,22/Nov/25 3:16 AM,client,,Sprint 41,,juliaedwards,beverley08,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Migrate DNS, again",BP-21,Bug,To Do,Medium,Elliot Potter-Adams,02/Nov/25 11:13 AM,client,urgent,Sprint 41,,wendycox,zriley,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Migrate DNS, again",BP-22,Task,Done,High,Elliot Potter-Adams,18/Nov/25 4:35 AM,client,,Sprint 41,Sprint 42,vincent10,ianberry,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Client asked for ""new"" logo",BP-23,Bug,To Do,Medium,Amelia Chapman-Robinson,24/Nov/25 7:18 AM,client,,Sprint 41,Sprint 42,ewatson,cevans,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Q4 report, ""final"" v3",BP-24,Story,Done,High,Amelia Chapman-Robinson,10/Nov/25 4:46 AM,client,,Sprint 41,Sprint 42,alexanderlord,mbrown,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"
+"Migrate DNS, again",BP-25,Bug,In Progress,High,Elliot Potter-Adams,09/Nov/25 5:08 AM,client,,Sprint 41,,phenry,terencehowarth,,"Steps:
+1. Open the site
+2. Scroll down
+Expected: ""OK""
+Actual: broken"

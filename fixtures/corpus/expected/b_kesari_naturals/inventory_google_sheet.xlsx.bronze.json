@@ -1,0 +1,122 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Inventory",
+   "locator": {
+    "sheet": "Inventory",
+    "range": "A3:G15",
+    "header_rows": 1
+   },
+   "columns": [
+    "SKU",
+    "Product",
+    "Warehouse",
+    "On hand",
+    "Reserved",
+    "Reorder level",
+    "Notes"
+   ],
+   "original_columns": [
+    "SKU",
+    "Product",
+    "Warehouse",
+    "On hand",
+    "Reserved",
+    "Reorder level",
+    "Notes"
+   ],
+   "row_count": 12,
+   "warnings": [],
+   "schema_hash": "sha256:3820bd5c9da2d4db2f05161e053ed3e5804347f0633278c24b288f47d7acc3b4",
+   "head": [
+    [
+     "KN-KUM-30",
+     "Kumkumadi Face Oil 30ml",
+     "Bhiwandi",
+     "20",
+     "34",
+     "100",
+     "QC hold"
+    ],
+    [
+     "KN-KUM-30",
+     "Kumkumadi Face Oil 30ml",
+     "Bengaluru",
+     "139",
+     "31",
+     "100",
+     null
+    ],
+    [
+     "KN-ALO-100",
+     "Aloe Vera Gel 100g",
+     "Bhiwandi",
+     "372",
+     "30",
+     "100",
+     "batch expiring Mar-26"
+    ],
+    [
+     "KN-ALO-100",
+     "Aloe Vera Gel 100g",
+     "Bengaluru",
+     "267",
+     "2",
+     "100",
+     "batch expiring Mar-26"
+    ],
+    [
+     "KN-ONI-200",
+     "Red Onion Hair Oil 200ml",
+     "Bhiwandi",
+     "402",
+     "47",
+     "100",
+     "batch expiring Mar-26"
+    ]
+   ],
+   "rows_sha256": "dbc1ec530a3fe4bf9a643b8b28f9cfd4b9c0a0684e41a2223b7840f7fc04e565"
+  },
+  {
+   "name": "cells outside tables",
+   "locator": {
+    "workbook": "cells outside tables"
+   },
+   "columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "original_columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:5f2443073e21e59cd2dbd2e29de6137dd95884a184a501c3f76349059a344684",
+   "head": [
+    [
+     "Inventory",
+     "A1",
+     "Last updated by Neha on 14/12/2025: DO NOT EDIT COLUMN F",
+     "outside_table"
+    ]
+   ],
+   "rows_sha256": "1d2728b8369949240cf0e3f581124e5e8ada2f2fa1d39f5883ec09715030432a"
+  }
+ ]
+}

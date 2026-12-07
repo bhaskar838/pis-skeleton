@@ -1,0 +1,72 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "order_id",
+    "customer",
+    "order_date",
+    "amount"
+   ],
+   "original_columns": [
+    "order_id",
+    "customer",
+    "order_date",
+    "amount"
+   ],
+   "row_count": 13,
+   "warnings": [],
+   "schema_hash": "sha256:b6cff80a36e3b11ea6966e749f5f2b2de8ed870aed4881499f347a7a27bf98f8",
+   "head": [
+    [
+     "W5-000",
+     "Wishi Trivedi",
+     "2025-11-25",
+     "₹8,803"
+    ],
+    [
+     "W5-001",
+     "Qasim Bora",
+     "2025-11-26",
+     "₹5,083"
+    ],
+    [
+     "W5-002",
+     "Jay Jackson-Walker",
+     "2025-11-27",
+     "₹6,871"
+    ],
+    [
+     "W5-003",
+     "Onkar Mutti",
+     "2025-11-28",
+     "₹7,642"
+    ],
+    [
+     "W5-004",
+     "Julian Smith",
+     "2025-11-29",
+     "₹3,283"
+    ]
+   ],
+   "rows_sha256": "2f0df0d9dca6b8e485fb9e6fda0b541d56fa5378f009982d3625d18c727d5c2a"
+  }
+ ]
+}

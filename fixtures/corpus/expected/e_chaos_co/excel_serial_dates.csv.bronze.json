@@ -1,0 +1,65 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Invoice",
+    "Date",
+    "Due"
+   ],
+   "original_columns": [
+    "Invoice",
+    "Date",
+    "Due"
+   ],
+   "row_count": 10,
+   "warnings": [],
+   "schema_hash": "sha256:70d094efcac9962a45cc27e677c733c28ca286cb1bde7d3f3c29707fb3cf762f",
+   "head": [
+    [
+     "INV0",
+     "45658",
+     "1900-01-00"
+    ],
+    [
+     "INV1",
+     "45665",
+     "1900-01-00"
+    ],
+    [
+     "INV2",
+     "45672",
+     "0"
+    ],
+    [
+     "INV3",
+     "45679",
+     "0"
+    ],
+    [
+     "INV4",
+     "45686",
+     "1900-01-00"
+    ]
+   ],
+   "rows_sha256": "54361fe148c272dfbe5d281ad054b0835d9a2a406bf684dddfd5110bee836465"
+  }
+ ]
+}

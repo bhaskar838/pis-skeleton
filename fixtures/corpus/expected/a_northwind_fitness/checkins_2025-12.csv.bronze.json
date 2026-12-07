@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Date",
+    "Time",
+    "Member ID",
+    "Branch",
+    "Entry"
+   ],
+   "original_columns": [
+    "Date",
+    "Time",
+    "Member ID",
+    "Branch",
+    "Entry"
+   ],
+   "row_count": 45,
+   "warnings": [],
+   "schema_hash": "sha256:99480feddcb09a7fb38f5ee4701822ebf81270389c95f75a6b8ab368ce456701",
+   "head": [
+    [
+     "02/12/2025",
+     "10:10",
+     "NWF-0044",
+     "HSR Layout",
+     "Front desk"
+    ],
+    [
+     "02/12/2025",
+     "17:14",
+     "NWF-0020",
+     "HSR Layout",
+     "Card"
+    ],
+    [
+     "03/12/2025",
+     "19:42",
+     "NWF-0060",
+     "Koramangala",
+     "App"
+    ],
+    [
+     "04/12/2025",
+     "09:12",
+     "NWF-0042",
+     "Koramangala",
+     "App"
+    ],
+    [
+     "04/12/2025",
+     "18:11",
+     "NWF-0011",
+     "HSR Layout",
+     "App"
+    ]
+   ],
+   "rows_sha256": "f3c9e6bbe69aa1c8a2a76d8694975a01845d2cf45da7bacefce69ffba562ca75"
+  }
+ ]
+}

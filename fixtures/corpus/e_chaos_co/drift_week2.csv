@@ -1,0 +1,13 @@
+order_id,date,customer,amount,channel
+W2-000,2025-11-10,Adam Morris-Gray,4349.00,web
+W2-001,2025-11-11,Avni Bail,1630.00,store
+W2-002,2025-11-12,Maria Leach,6165.00,phone
+W2-003,2025-11-13,Tanmayi Krish,3916.00,web
+W2-004,2025-11-14,Jay Jackson-Walker,8269.00,phone
+W2-005,2025-11-10,Dr Bryan Wilkinson,8927.00,web
+W2-006,2025-11-11,Miss Olivia Bailey,5056.00,phone
+W2-007,2025-11-12,Julian Smith,3963.00,web
+W2-008,2025-11-13,Lavanya Ahluwalia,8028.00,web
+W2-009,2025-11-14,Barkha Biswas,7892.00,phone
+W2-010,2025-11-10,Chandani Manne,4113.00,store
+W2-011,2025-11-11,Qasim Bora,7163.00,web

@@ -1,0 +1,135 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "settlement_id",
+    "settled_at",
+    "entity_id",
+    "type",
+    "debit",
+    "credit",
+    "amount",
+    "currency",
+    "fee",
+    "tax",
+    "on_hold",
+    "settled",
+    "description"
+   ],
+   "original_columns": [
+    "settlement_id",
+    "settled_at",
+    "entity_id",
+    "type",
+    "debit",
+    "credit",
+    "amount",
+    "currency",
+    "fee",
+    "tax",
+    "on_hold",
+    "settled",
+    "description"
+   ],
+   "row_count": 50,
+   "warnings": [],
+   "schema_hash": "sha256:9afc8ffb8633368520126d19b905a9e7a8b966ee9478a9ef93d07ab932843138",
+   "head": [
+    [
+     "setl_3737040496",
+     "01/10/2025 10:30:00",
+     "rfnd_3671997375",
+     "refund",
+     "750.00",
+     "0.00",
+     "-750.00",
+     "INR",
+     "0.00",
+     "0.00",
+     "0",
+     "1",
+     "partial capture"
+    ],
+    [
+     "setl_8724630184",
+     "02/10/2025 10:30:00",
+     "rfnd_7920946570",
+     "refund",
+     "6543.00",
+     "0.00",
+     "-6543.00",
+     "INR",
+     "0.00",
+     "0.00",
+     "0",
+     "1",
+     ""
+    ],
+    [
+     "setl_8730621253",
+     "03/10/2025 10:30:00",
+     "pay_7200472986",
+     "payment",
+     "0.00",
+     "4008.00",
+     "4008.00",
+     "INR",
+     "80.16",
+     "14.43",
+     "0",
+     "1",
+     ""
+    ],
+    [
+     "setl_4905482774",
+     "04/10/2025 10:30:00",
+     "pay_5732614475",
+     "payment",
+     "0.00",
+     "2245.00",
+     "2245.00",
+     "INR",
+     "44.90",
+     "8.08",
+     "0",
+     "1",
+     ""
+    ],
+    [
+     "setl_0594668668",
+     "05/10/2025 10:30:00",
+     "rfnd_8191387567",
+     "refund",
+     "3887.00",
+     "0.00",
+     "-3887.00",
+     "INR",
+     "0.00",
+     "0.00",
+     "0",
+     "1",
+     ""
+    ]
+   ],
+   "rows_sha256": "37bcd164154ac73815927c30c3d75b656474fae64c3fb99a0b84d3c33adad432"
+  }
+ ]
+}

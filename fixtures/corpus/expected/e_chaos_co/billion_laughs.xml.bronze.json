@@ -1,0 +1,15 @@
+{
+ "sniff": {
+  "format": "xml",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "structured",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "quarantined",
+ "reason": "UNSAFE_XML",
+ "detail": "the file declares entities or external references"
+}

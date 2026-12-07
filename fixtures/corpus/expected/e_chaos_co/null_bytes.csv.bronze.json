@@ -1,0 +1,14 @@
+{
+ "sniff": {
+  "format": "binary",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": null,
+  "queue": null,
+  "reason": "UNSUPPORTED_FORMAT"
+ },
+ "outcome": "quarantined",
+ "reason": "UNSUPPORTED_FORMAT"
+}

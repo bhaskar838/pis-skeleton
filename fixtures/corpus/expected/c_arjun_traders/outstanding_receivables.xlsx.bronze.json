@@ -1,0 +1,117 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Bills Receivable",
+   "locator": {
+    "sheet": "Bills Receivable",
+    "range": "A2:F20",
+    "header_rows": 1
+   },
+   "columns": [
+    "Party",
+    "Bill No",
+    "Bill Date",
+    "Due Date",
+    "Amount",
+    "Overdue Days"
+   ],
+   "original_columns": [
+    "Party",
+    "Bill No",
+    "Bill Date",
+    "Due Date",
+    "Amount",
+    "Overdue Days"
+   ],
+   "row_count": 18,
+   "warnings": [
+    "1 row above the table moved to cells outside tables"
+   ],
+   "schema_hash": "sha256:2d0a279caefcbea859f69349c1446a3b6e8cc5167b41098e6a377c4836d07a91",
+   "head": [
+    [
+     "Group: Indore",
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    [
+     "नाथ ट्रेडर्स",
+     "AT/393",
+     "2024-11-05",
+     "2024-12-05",
+     "450300",
+     "116"
+    ],
+    [
+     "गोयल एंटरप्राइजेज",
+     "AT/859",
+     "2025-01-13",
+     "2025-02-12",
+     "356427",
+     "47"
+    ],
+    [
+     "नारायण ट्रेडर्स",
+     "AT/629",
+     "2025-02-11",
+     "2025-03-13",
+     "264628.5",
+     "18"
+    ],
+    [
+     "वर्मा ब्रदर्स",
+     "AT/440",
+     "2024-12-09",
+     "2025-01-08",
+     "240434",
+     "82"
+    ]
+   ],
+   "rows_sha256": "1da77a63140d531a70dfecf09bd280580cf2bc46e7db2ccc6fe2a9979dbb9d75"
+  },
+  {
+   "name": "cells outside tables",
+   "locator": {
+    "workbook": "cells outside tables"
+   },
+   "columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "original_columns": [
+    "sheet",
+    "cell",
+    "value",
+    "reason"
+   ],
+   "row_count": 1,
+   "warnings": [],
+   "schema_hash": "sha256:5f2443073e21e59cd2dbd2e29de6137dd95884a184a501c3f76349059a344684",
+   "head": [
+    [
+     "Bills Receivable",
+     "A1",
+     "Arjun Traders · Bills Receivable as on 31-Mar-2025",
+     "preamble"
+    ]
+   ],
+   "rows_sha256": "9d020b7e6724045aa329013b38b35ab4c71d9dc4407eccc50c895f7b68502259"
+  }
+ ]
+}

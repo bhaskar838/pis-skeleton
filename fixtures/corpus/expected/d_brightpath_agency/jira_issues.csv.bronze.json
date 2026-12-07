@@ -1,0 +1,149 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Summary",
+    "Issue key",
+    "Issue Type",
+    "Status",
+    "Priority",
+    "Assignee",
+    "Created",
+    "Labels",
+    "Labels_2",
+    "Sprint",
+    "Sprint_2",
+    "Watchers",
+    "Watchers_2",
+    "Watchers_3",
+    "Description"
+   ],
+   "original_columns": [
+    "Summary",
+    "Issue key",
+    "Issue Type",
+    "Status",
+    "Priority",
+    "Assignee",
+    "Created",
+    "Labels",
+    "Labels",
+    "Sprint",
+    "Sprint",
+    "Watchers",
+    "Watchers",
+    "Watchers",
+    "Description"
+   ],
+   "row_count": 25,
+   "warnings": [],
+   "schema_hash": "sha256:8cc8c2027d585e70795c79872e1edf97811d5c1d7f8d0fb4eb5ec1211bad0ff5",
+   "head": [
+    [
+     "Client asked for \"new\" logo",
+     "BP-1",
+     "Bug",
+     "Done",
+     "High",
+     "Elliot Potter-Adams",
+     "13/Nov/25 3:20 AM",
+     "client",
+     "",
+     "Sprint 41",
+     "Sprint 42",
+     "patrickhaynes",
+     "julianbrown",
+     "",
+     "Steps:\n1. Open the site\n2. Scroll down\nExpected: \"OK\"\nActual: broken"
+    ],
+    [
+     "Client asked for \"new\" logo",
+     "BP-2",
+     "Task",
+     "To Do",
+     "Medium",
+     "Kate Smith",
+     "12/Nov/25 5:30 AM",
+     "client",
+     "urgent",
+     "Sprint 41",
+     "",
+     "cooperstewart",
+     "alexandrahudson",
+     "",
+     "Steps:\n1. Open the site\n2. Scroll down\nExpected: \"OK\"\nActual: broken"
+    ],
+    [
+     "Client asked for \"new\" logo",
+     "BP-3",
+     "Task",
+     "Done",
+     "Medium",
+     "Kate Smith",
+     "12/Nov/25 8:15 AM",
+     "client",
+     "",
+     "Sprint 41",
+     "Sprint 42",
+     "maureenbaldwin",
+     "smithkim",
+     "",
+     "Steps:\n1. Open the site\n2. Scroll down\nExpected: \"OK\"\nActual: broken"
+    ],
+    [
+     "Client asked for \"new\" logo",
+     "BP-4",
+     "Story",
+     "To Do",
+     "High",
+     "Elliot Potter-Adams",
+     "22/Nov/25 1:22 AM",
+     "client",
+     "urgent",
+     "Sprint 41",
+     "",
+     "marshallsean",
+     "qlloyd",
+     "",
+     "Steps:\n1. Open the site\n2. Scroll down\nExpected: \"OK\"\nActual: broken"
+    ],
+    [
+     "Fix footer on mobile",
+     "BP-5",
+     "Bug",
+     "To Do",
+     "High",
+     "Amelia Chapman-Robinson",
+     "25/Nov/25 8:17 AM",
+     "client",
+     "",
+     "Sprint 41",
+     "Sprint 42",
+     "dalefowler",
+     "jessica26",
+     "",
+     "Steps:\n1. Open the site\n2. Scroll down\nExpected: \"OK\"\nActual: broken"
+    ]
+   ],
+   "rows_sha256": "adfb9c2b440a127fa3742ddb87ae339fe4713f8a77135f94b4a9e3903ad097f7"
+  }
+ ]
+}

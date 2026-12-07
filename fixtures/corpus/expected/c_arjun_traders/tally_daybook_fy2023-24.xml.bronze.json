@@ -1,0 +1,168 @@
+{
+ "sniff": {
+  "format": "tally-xml",
+  "encoding": "utf-16-le",
+  "flags": []
+ },
+ "route": {
+  "parser": "tally",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "vouchers",
+   "locator": {
+    "path": "voucher",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "original_columns": [
+    "@vchtype",
+    "@action",
+    "@objview",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername"
+   ],
+   "row_count": 30,
+   "warnings": [],
+   "schema_hash": "sha256:77ce27e2cb5fd5e1d5540ff7773ac4a1b2fec3479ce524b997a4b983921a1111",
+   "head": [
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20230619",
+     "arjun-20230619-00001",
+     "Sales Sugar M-30",
+     "Sales",
+     "1",
+     "चौहान एंड संस"
+    ],
+    [
+     "Purchase",
+     "Create",
+     "Accounting Voucher View",
+     "20240229",
+     "arjun-20240229-00002",
+     "Purchase Wheat Lokwan",
+     "Purchase",
+     "2",
+     "नारायण ट्रेडर्स"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20230709",
+     "arjun-20230709-00003",
+     "Sales Sugar M-30",
+     "Sales",
+     "3",
+     "सरकार एंटरप्राइजेज"
+    ],
+    [
+     "Sales",
+     "Create",
+     "Accounting Voucher View",
+     "20231223",
+     "arjun-20231223-00004",
+     "Sales Basmati Rice",
+     "Sales",
+     "4",
+     "गोयल एंटरप्राइजेज"
+    ],
+    [
+     "Receipt",
+     "Create",
+     "Accounting Voucher View",
+     "20230622",
+     "arjun-20230622-00005",
+     "Receipt Sugar M-30",
+     "Receipt",
+     "5",
+     "भटनागर ब्रदर्स"
+    ]
+   ],
+   "rows_sha256": "274d19bf00bac15d64d1fc3581aa8d723149eb8396621fa51ed969c79399d1b8"
+  },
+  {
+   "name": "vouchers / ledger entries",
+   "locator": {
+    "path": "voucher/ledgerentries",
+    "parent": "vouchers",
+    "company": "Arjun Traders"
+   },
+   "columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "original_columns": [
+    "_parent_row",
+    "_list",
+    "ledgername",
+    "isdeemedpositive",
+    "amount"
+   ],
+   "row_count": 60,
+   "warnings": [],
+   "schema_hash": "sha256:bf4f3d085ca40e5a0579a801eec1306ea9dc22d058aa160586ed5c6a49be9093",
+   "head": [
+    [
+     "1",
+     "allledgerentries",
+     "चौहान एंड संस",
+     "Yes",
+     "-871901.50"
+    ],
+    [
+     "1",
+     "allledgerentries",
+     "Sales Account",
+     "No",
+     "871901.50"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "नारायण ट्रेडर्स",
+     "No",
+     "444638.50"
+    ],
+    [
+     "2",
+     "allledgerentries",
+     "Purchase Account",
+     "Yes",
+     "-444638.50"
+    ],
+    [
+     "3",
+     "allledgerentries",
+     "सरकार एंटरप्राइजेज",
+     "Yes",
+     "-176532.00"
+    ]
+   ],
+   "rows_sha256": "49ac96380ee56a5716cf6ff0bfac2ac39d90284bd435ccde60ac0852e9eae180"
+  }
+ ]
+}

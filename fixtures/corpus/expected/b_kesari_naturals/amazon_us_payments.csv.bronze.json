@@ -1,0 +1,188 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 8
+   },
+   "columns": [
+    "date/time",
+    "settlement id",
+    "type",
+    "order id",
+    "sku",
+    "description",
+    "quantity",
+    "marketplace",
+    "product sales",
+    "selling fees",
+    "fba fees",
+    "other",
+    "total"
+   ],
+   "original_columns": [
+    "date/time",
+    "settlement id",
+    "type",
+    "order id",
+    "sku",
+    "description",
+    "quantity",
+    "marketplace",
+    "product sales",
+    "selling fees",
+    "fba fees",
+    "other",
+    "total"
+   ],
+   "row_count": 35,
+   "warnings": [
+    "6 rows before the table moved to the quarantine table",
+    "1 blank or empty row skipped"
+   ],
+   "schema_hash": "sha256:94b06aff62a7cc1c1ee1fa798dc338cd1f2d349f65bfa0bc1b704b6e1f6e1be0",
+   "head": [
+    [
+     "Nov 20, 2025 4:12:01 AM PST",
+     "00006513687",
+     "Order",
+     "530-6689970-9152791",
+     "KN-GIF-01",
+     "Festive Gift Box",
+     "1",
+     "amazon.com",
+     "47.98",
+     "-7.20",
+     "-3.22",
+     "0.00",
+     "37.56"
+    ],
+    [
+     "Dec 18, 2025 4:12:01 AM PST",
+     "01725024981",
+     "Order",
+     "121-7108016-0458024",
+     "KN-UBT-150",
+     "Ubtan Face Wash 150ml",
+     "1",
+     "amazon.com",
+     "5.74",
+     "-0.86",
+     "-3.22",
+     "0.00",
+     "1.66"
+    ],
+    [
+     "Dec 09, 2025 4:12:01 AM PST",
+     "48021652453",
+     "Refund",
+     "982-3110076-7712197",
+     "KN-SAF-10",
+     "Kashmiri Saffron 1g x 10",
+     "1",
+     "amazon.com",
+     "-36.46",
+     "-5.47",
+     "0.00",
+     "0.00",
+     "27.77"
+    ],
+    [
+     "Nov 25, 2025 4:12:01 AM PST",
+     "39027107968",
+     "Order",
+     "173-8736449-6140278",
+     "KN-ONI-200",
+     "Red Onion Hair Oil 200ml",
+     "1",
+     "amazon.com",
+     "8.62",
+     "-1.29",
+     "-3.22",
+     "0.00",
+     "4.11"
+    ],
+    [
+     "Nov 02, 2025 4:12:01 AM PST",
+     "64757911929",
+     "Order",
+     "405-2117237-4777695",
+     "KN-UBT-150",
+     "Ubtan Face Wash 150ml",
+     "1",
+     "amazon.com",
+     "5.74",
+     "-0.86",
+     "-3.22",
+     "0.00",
+     "1.66"
+    ]
+   ],
+   "rows_sha256": "411206e231d17cf700c6cae68fea1de5197e780a908b87ae28298a1eba251120"
+  },
+  {
+   "name": "quarantined rows",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "quarantine_of": "data"
+   },
+   "columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "original_columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "row_count": 6,
+   "warnings": [],
+   "schema_hash": "sha256:f58fdd472d45e8b34c5a8e77ada9c6a3740aa4bd25cf10539260f3f09e65294f",
+   "head": [
+    [
+     "preamble",
+     "1",
+     "[\"Includes Amazon Marketplace, Fulfillment by Amazon (FBA), and Amazon Webstore transactions\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"All amounts in USD, unless specified\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Definitions:\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Sales tax collected: Includes sales tax collected from buyers for product sales, shipping, and gift wrap.\"]"
+    ],
+    [
+     "preamble",
+     "1",
+     "[\"Selling fees: Includes variable closing fees and referral fees.\"]"
+    ]
+   ],
+   "rows_sha256": "0bc82b38729ffba7358d851316b4c1b3b821b9456c15e2eec60d5a2a779ae505"
+  }
+ ]
+}

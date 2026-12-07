@@ -1,0 +1,103 @@
+{
+  "products": [
+    {
+      "id": 7100000,
+      "title": "Kumkumadi Face Oil 30ml",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic"
+      ],
+      "variants": [
+        {
+          "sku": "KN-KUM-30",
+          "price": "1299.00",
+          "inventory_quantity": 385,
+          "weight_grams": 100
+        }
+      ]
+    },
+    {
+      "id": 7100001,
+      "title": "Aloe Vera Gel 100g",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic",
+        "vegan"
+      ],
+      "variants": [
+        {
+          "sku": "KN-ALO-100",
+          "price": "349.00",
+          "inventory_quantity": 34,
+          "weight_grams": 100
+        }
+      ]
+    },
+    {
+      "id": 7100002,
+      "title": "Red Onion Hair Oil 200ml",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic"
+      ],
+      "variants": [
+        {
+          "sku": "KN-ONI-200",
+          "price": "449.00",
+          "inventory_quantity": 271,
+          "weight_grams": 150
+        }
+      ]
+    },
+    {
+      "id": 7100003,
+      "title": "Ubtan Face Wash 150ml",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic",
+        "vegan"
+      ],
+      "variants": [
+        {
+          "sku": "KN-UBT-150",
+          "price": "299.00",
+          "inventory_quantity": 72,
+          "weight_grams": 150
+        }
+      ]
+    },
+    {
+      "id": 7100004,
+      "title": "Kashmiri Saffron 1g x 10",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic"
+      ],
+      "variants": [
+        {
+          "sku": "KN-SAF-10",
+          "price": "1899.00",
+          "inventory_quantity": 431,
+          "weight_grams": 100
+        }
+      ]
+    },
+    {
+      "id": 7100005,
+      "title": "Festive Gift Box",
+      "vendor": "Kesari Naturals",
+      "tags": [
+        "ayurvedic",
+        "vegan"
+      ],
+      "variants": [
+        {
+          "sku": "KN-GIF-01",
+          "price": "2499.00",
+          "inventory_quantity": 47,
+          "weight_grams": 150
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "名前 👤",
+    "الاسم",
+    "Amount (₹)",
+    "Notes‍",
+    "Ångström",
+    "🎉 Party"
+   ],
+   "original_columns": [
+    "名前 👤",
+    "الاسم",
+    "Amount (₹)",
+    "Notes‍",
+    "Ångström",
+    "🎉 Party"
+   ],
+   "row_count": 8,
+   "warnings": [],
+   "schema_hash": "sha256:a87ae2191d91495eedb731790000dadd636c059f9ade5fdbfcf45751e4eca8aa",
+   "head": [
+    [
+     "Chandani Mand",
+     "محمد",
+     "5.00",
+     "ok​",
+     "x",
+     "🎂"
+    ],
+    [
+     "Pamela Watts",
+     "محمد",
+     "15.00",
+     "ok​",
+     "x",
+     "🎂"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "محمد",
+     "27.00",
+     "ok​",
+     "x",
+     "🎂"
+    ],
+    [
+     "Dr Robert Rowley",
+     "محمد",
+     "46.00",
+     "ok​",
+     "x",
+     "🎂"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "محمد",
+     "8.00",
+     "ok​",
+     "x",
+     "🎂"
+    ]
+   ],
+   "rows_sha256": "4fcfd3804b6686d9a0886cb717670632364a8d87ef271c3385d50c4c23fd260c"
+  }
+ ]
+}

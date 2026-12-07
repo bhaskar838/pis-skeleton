@@ -1,0 +1,61 @@
+{
+ "sniff": {
+  "format": "xlsx",
+  "encoding": null,
+  "flags": [
+   "macros"
+  ]
+ },
+ "route": {
+  "parser": "spreadsheet",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "Sheet",
+   "locator": {
+    "sheet": "Sheet",
+    "range": "A1:B21",
+    "header_rows": 1
+   },
+   "columns": [
+    "Name",
+    "Amount"
+   ],
+   "original_columns": [
+    "Name",
+    "Amount"
+   ],
+   "row_count": 20,
+   "warnings": [
+    "the workbook contains macros; they were not run"
+   ],
+   "schema_hash": "sha256:ff4c9ec9ec4910f5f3172b354fd99cb4052b585f52b43c6d88549e91710fda65",
+   "head": [
+    [
+     "Chandani Mand",
+     "65"
+    ],
+    [
+     "Pamela Watts",
+     "38"
+    ],
+    [
+     "Judith Harrison-Harris",
+     "97"
+    ],
+    [
+     "Dr Robert Rowley",
+     "79"
+    ],
+    [
+     "Dr Bryan Wilkinson",
+     "1"
+    ]
+   ],
+   "rows_sha256": "4a3d90c7103e6a4426dc9c49080829ffe0a359c7f536ae5c77db35a4fe97b8ab"
+  }
+ ]
+}

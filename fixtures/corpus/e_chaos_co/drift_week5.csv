@@ -1,0 +1,14 @@
+order_id,customer,order_date,amount
+W5-000,Wishi Trivedi,2025-11-25,"₹8,803"
+W5-001,Qasim Bora,2025-11-26,"₹5,083"
+W5-002,Jay Jackson-Walker,2025-11-27,"₹6,871"
+W5-003,Onkar Mutti,2025-11-28,"₹7,642"
+W5-004,Julian Smith,2025-11-29,"₹3,283"
+W5-005,Julian Smith,2025-11-25,₹634
+W5-006,Tanmayi Krish,2025-11-26,"₹3,758"
+W5-007,Dr Richard Palmer,2025-11-27,"₹5,736"
+W5-008,Chandani Mand,2025-11-28,"₹8,739"
+W5-009,Jay Jackson-Walker,2025-11-29,"₹5,811"
+W5-010,Lavanya Ahluwalia,2025-11-25,"₹2,495"
+W5-011,Judith Harrison-Harris,2025-11-26,"₹8,970"
+TOTAL,,,"₹99,999"
