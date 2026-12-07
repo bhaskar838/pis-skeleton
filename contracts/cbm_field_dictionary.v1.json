@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:contract:cbm_field_dictionary:v1",
+  "title": "CBM Field Dictionary v1",
+  "description": "Every entity and field of the Canonical Business Model that a Mapping Spec may target (SPEC §6.3, §6.4; ADR-0042). Generated from the models in dcs_cbm by `python -m dcs_cbm.codegen`; never edited by hand. Read by the mapping worker (classification, field proposals, the DSL type checker), the Workbench and the DRP. Within CBM v1 the dictionary only grows: entities, fields, synonyms and enum values are added, never removed or renamed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["dictionary_version", "cbm_version", "schema_revision", "common_fields", "entities"],
+  "properties": {
+    "dictionary_version": { "const": "1.0", "description": "This contract's version." },
+    "cbm_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "The CBM major line the entities belong to (changes within it are additive)."
+    },
+    "schema_revision": {
+      "type": "string",
+      "pattern": "^[0-9]{4}$",
+      "description": "The tenant migration that creates these tables (dcs_cbm migrations)."
+    },
+    "common_fields": {
+      "type": "array",
+      "description": "Columns of every core table that a Mapping Spec may also write (source timestamps, soft delete).",
+      "items": { "$ref": "#/$defs/field" }
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/entity" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 63 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+    "synonyms": {
+      "type": "array",
+      "description": "Lower-case words and phrases sources use for it: English, Hinglish and regional (party_name, bill no, grahak ka naam).",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^\\S(.*\\S)?$" }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label", "domain", "kind", "description", "synonyms", "fields"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name", "description": "Table name in core and engine_api_v1." },
+        "label": { "$ref": "#/$defs/text" },
+        "domain": {
+          "enum": ["party", "sales", "commerce", "finance", "marketing", "web", "support", "people", "operations", "communication", "generic"]
+        },
+        "kind": {
+          "enum": ["dimension", "fact"],
+          "description": "dimension: keeps history (valid_from, valid_to, is_current); fact: one row per event."
+        },
+        "description": { "$ref": "#/$defs/text" },
+        "synonyms": { "$ref": "#/$defs/synonyms" },
+        "fields": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/field" } }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "description", "synonyms", "pii", "needed", "required", "columns"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name", "description": "The target name in a Mapping Spec." },
+        "type": {
+          "enum": ["text", "enum", "bool", "integer", "decimal", "date", "timestamp", "country", "currency", "ref", "money", "secret"],
+          "description": "country: ISO 3166-1 alpha-2; currency: ISO 4217; ref: the id of another core row; money: integer minor units in the row's currency; secret: a sensitive identifier, encrypted per field."
+        },
+        "description": { "$ref": "#/$defs/text" },
+        "synonyms": { "$ref": "#/$defs/synonyms" },
+        "pii": {
+          "enum": ["none", "pii", "sensitive_pii"],
+          "description": "pii: masked before any prompt and left out of engine_api_v1; sensitive_pii: also encrypted, and no values ever reach a prompt (SPEC §8.6)."
+        },
+        "needed": { "type": "boolean", "description": "Tools commonly need it: the DRP reports how complete it is." },
+        "required": { "type": "boolean", "description": "A row without it goes to core_quarantine." },
+        "semantic": { "$ref": "#/$defs/name", "description": "The semantic type profiling detects for it (email, phone, gstin ...)." },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" },
+          "description": "The allowed values of an enum."
+        },
+        "ref": { "$ref": "#/$defs/name", "description": "The entity a ref points to." },
+        "precision": { "type": "integer", "minimum": 1, "maximum": 38 },
+        "scale": { "type": "integer", "minimum": 0, "maximum": 38 },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" },
+          "description": "The stored columns the field fills: itself, or for money <x>_minor and <x>_base_minor, for secrets <x>_enc, <x>_hmac and <x>_hint."
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["values"] }, "else": { "not": { "required": ["values"] } } },
+        { "if": { "properties": { "type": { "const": "ref" } } }, "then": { "required": ["ref"] }, "else": { "not": { "required": ["ref"] } } },
+        { "if": { "properties": { "type": { "const": "secret" } } }, "then": { "properties": { "pii": { "const": "sensitive_pii" } } } },
+        { "if": { "properties": { "pii": { "const": "sensitive_pii" } } }, "then": { "properties": { "type": { "const": "secret" } } } },
+        { "if": { "required": ["scale"] }, "then": { "required": ["precision"] } }
+      ]
+    }
+  }
+}

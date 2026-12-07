@@ -21,7 +21,9 @@ Commit format: conventional commits.
 - `packages/py/dcs_common` — settings, JSON logging with redaction, problem+json, ids, OIDC auth, audit hash chain, telemetry, tenant context
 - `packages/py/dcs_authz` — RBAC policy engine; roles × permissions live in `policies.yaml`
 - `packages/py/dcs_vault` — envelope encryption (AES-256-GCM) + KeyService (local dev / AWS KMS)
-- `packages/py/dcs_cbm` — tenant DB migrations (Phase 0: schema baseline only; CBM tables arrive in Phase 2)
+- `packages/py/dcs_cbm` — the CBM as code (`entities/`, ADR-0041) and tenant DB migrations. Core tables, quarantine
+  tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are generated: change an entity, then
+  `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to `SCHEMA_VERSIONS` in `migrate.py`
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
@@ -31,7 +33,7 @@ Commit format: conventional commits.
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`.
-- `packages/ts/{ui,api-client,config}` — design system, generated API client, shared config
+- `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 
 ## Windows notes

@@ -1,0 +1,1028 @@
+{
+  "lock_version": 1,
+  "revision": "0004",
+  "quarantine": [
+    {
+      "name": "id",
+      "sql": "bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"
+    },
+    {
+      "name": "core_id",
+      "sql": "uuid"
+    },
+    {
+      "name": "source_id",
+      "sql": "text NOT NULL"
+    },
+    {
+      "name": "stream",
+      "sql": "text NOT NULL"
+    },
+    {
+      "name": "source_pk",
+      "sql": "text"
+    },
+    {
+      "name": "dataset_id",
+      "sql": "uuid NOT NULL"
+    },
+    {
+      "name": "batch_id",
+      "sql": "uuid NOT NULL"
+    },
+    {
+      "name": "locator",
+      "sql": "text"
+    },
+    {
+      "name": "tps_version",
+      "sql": "text NOT NULL"
+    },
+    {
+      "name": "mapping_spec_id",
+      "sql": "uuid"
+    },
+    {
+      "name": "field_values",
+      "sql": "jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(field_values) = 'object')"
+    },
+    {
+      "name": "reasons",
+      "sql": "jsonb NOT NULL CHECK (CASE WHEN jsonb_typeof(reasons) = 'array' THEN jsonb_array_length(reasons) > 0 ELSE false END)"
+    },
+    {
+      "name": "quarantined_at",
+      "sql": "timestamptz NOT NULL DEFAULT now()"
+    },
+    {
+      "name": "released_at",
+      "sql": "timestamptz"
+    },
+    {
+      "name": "released_by",
+      "sql": "text"
+    }
+  ],
+  "entities": {
+    "party": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "legal_name",
+          "type": "text"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "check": "type IN ('b2b', 'b2c', 'vendor', 'both', 'other')",
+          "values": [
+            "b2b",
+            "b2c",
+            "vendor",
+            "both",
+            "other"
+          ]
+        },
+        {
+          "name": "segment",
+          "type": "text"
+        },
+        {
+          "name": "industry",
+          "type": "text"
+        },
+        {
+          "name": "lifecycle_stage",
+          "type": "text",
+          "check": "lifecycle_stage IN ('prospect', 'active', 'inactive', 'churned', 'other')",
+          "values": [
+            "prospect",
+            "active",
+            "inactive",
+            "churned",
+            "other"
+          ]
+        },
+        {
+          "name": "first_seen_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "phone_e164",
+          "type": "text"
+        },
+        {
+          "name": "website",
+          "type": "text"
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "check": "country_code ~ '^[A-Z]{2}$'"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "code",
+        "type",
+        "segment",
+        "industry",
+        "lifecycle_stage",
+        "first_seen_at",
+        "website",
+        "country_code"
+      ]
+    },
+    "person": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "party_id",
+          "type": "uuid"
+        },
+        {
+          "name": "full_name",
+          "type": "text"
+        },
+        {
+          "name": "first_name",
+          "type": "text"
+        },
+        {
+          "name": "last_name",
+          "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "phone_e164",
+          "type": "text"
+        },
+        {
+          "name": "gender",
+          "type": "text",
+          "check": "gender IN ('female', 'male', 'other', 'undisclosed')",
+          "values": [
+            "female",
+            "male",
+            "other",
+            "undisclosed"
+          ]
+        },
+        {
+          "name": "date_of_birth",
+          "type": "date"
+        },
+        {
+          "name": "job_title",
+          "type": "text"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "marketing_opt_in",
+          "type": "boolean"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "party_id",
+        "job_title",
+        "code",
+        "marketing_opt_in"
+      ]
+    },
+    "identifier": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "party_id",
+          "type": "uuid"
+        },
+        {
+          "name": "person_id",
+          "type": "uuid"
+        },
+        {
+          "name": "scheme",
+          "type": "text",
+          "check": "scheme IN ('gstin', 'pan', 'tan', 'cin', 'vat', 'aadhaar', 'bank_account', 'external', 'other')",
+          "values": [
+            "gstin",
+            "pan",
+            "tan",
+            "cin",
+            "vat",
+            "aadhaar",
+            "bank_account",
+            "external",
+            "other"
+          ]
+        },
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "secret_value_enc",
+          "type": "bytea"
+        },
+        {
+          "name": "secret_value_hmac",
+          "type": "text"
+        },
+        {
+          "name": "secret_value_hint",
+          "type": "text"
+        },
+        {
+          "name": "issuer",
+          "type": "text"
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "check": "country_code ~ '^[A-Z]{2}$'"
+        },
+        {
+          "name": "is_primary",
+          "type": "boolean"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "party_id",
+        "person_id",
+        "scheme",
+        "issuer",
+        "country_code",
+        "is_primary"
+      ]
+    },
+    "address": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "party_id",
+          "type": "uuid"
+        },
+        {
+          "name": "person_id",
+          "type": "uuid"
+        },
+        {
+          "name": "location_id",
+          "type": "uuid"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "check": "kind IN ('billing', 'shipping', 'registered', 'home', 'work', 'site', 'other')",
+          "values": [
+            "billing",
+            "shipping",
+            "registered",
+            "home",
+            "work",
+            "site",
+            "other"
+          ]
+        },
+        {
+          "name": "full_address",
+          "type": "text"
+        },
+        {
+          "name": "line1",
+          "type": "text"
+        },
+        {
+          "name": "line2",
+          "type": "text"
+        },
+        {
+          "name": "city",
+          "type": "text"
+        },
+        {
+          "name": "district",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "state_code",
+          "type": "text"
+        },
+        {
+          "name": "postal_code",
+          "type": "text"
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "check": "country_code ~ '^[A-Z]{2}$'"
+        },
+        {
+          "name": "latitude",
+          "type": "numeric(9,6)"
+        },
+        {
+          "name": "longitude",
+          "type": "numeric(9,6)"
+        },
+        {
+          "name": "is_primary",
+          "type": "boolean"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "party_id",
+        "person_id",
+        "location_id",
+        "kind",
+        "city",
+        "district",
+        "state",
+        "state_code",
+        "postal_code",
+        "country_code",
+        "is_primary"
+      ]
+    },
+    "location": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "check": "kind IN ('branch', 'store', 'warehouse', 'office', 'clinic', 'studio', 'factory', 'online', 'other')",
+          "values": [
+            "branch",
+            "store",
+            "warehouse",
+            "office",
+            "clinic",
+            "studio",
+            "factory",
+            "online",
+            "other"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "check": "status IN ('active', 'temporarily_closed', 'closed', 'planned')",
+          "values": [
+            "active",
+            "temporarily_closed",
+            "closed",
+            "planned"
+          ]
+        },
+        {
+          "name": "parent_location_id",
+          "type": "uuid"
+        },
+        {
+          "name": "city",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "postal_code",
+          "type": "text"
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "check": "country_code ~ '^[A-Z]{2}$'"
+        },
+        {
+          "name": "timezone",
+          "type": "text"
+        },
+        {
+          "name": "opened_on",
+          "type": "date"
+        },
+        {
+          "name": "closed_on",
+          "type": "date"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "name",
+        "code",
+        "kind",
+        "status",
+        "parent_location_id",
+        "city",
+        "state",
+        "postal_code",
+        "country_code",
+        "timezone",
+        "opened_on",
+        "closed_on"
+      ]
+    },
+    "membership": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "party_id",
+          "type": "uuid"
+        },
+        {
+          "name": "person_id",
+          "type": "uuid"
+        },
+        {
+          "name": "location_id",
+          "type": "uuid"
+        },
+        {
+          "name": "member_code",
+          "type": "text"
+        },
+        {
+          "name": "plan_name",
+          "type": "text"
+        },
+        {
+          "name": "plan_code",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "check": "status IN ('active', 'frozen', 'expired', 'cancelled', 'pending', 'other')",
+          "values": [
+            "active",
+            "frozen",
+            "expired",
+            "cancelled",
+            "pending",
+            "other"
+          ]
+        },
+        {
+          "name": "start_date",
+          "type": "date"
+        },
+        {
+          "name": "end_date",
+          "type": "date"
+        },
+        {
+          "name": "cancelled_on",
+          "type": "date"
+        },
+        {
+          "name": "auto_renew",
+          "type": "boolean"
+        },
+        {
+          "name": "billing_period",
+          "type": "text",
+          "check": "billing_period IN ('one_time', 'daily', 'weekly', 'monthly', 'quarterly', 'half_yearly', 'yearly', 'other')",
+          "values": [
+            "one_time",
+            "daily",
+            "weekly",
+            "monthly",
+            "quarterly",
+            "half_yearly",
+            "yearly",
+            "other"
+          ]
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "check": "currency ~ '^[A-Z]{3}$'"
+        },
+        {
+          "name": "fx_rate_to_base",
+          "type": "numeric(18,8)",
+          "check": "fx_rate_to_base > 0"
+        },
+        {
+          "name": "fee_minor",
+          "type": "bigint"
+        },
+        {
+          "name": "fee_base_minor",
+          "type": "bigint"
+        },
+        {
+          "name": "discount_minor",
+          "type": "bigint"
+        },
+        {
+          "name": "discount_base_minor",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_included",
+          "type": "bigint"
+        },
+        {
+          "name": "sessions_used",
+          "type": "bigint"
+        },
+        {
+          "name": "channel",
+          "type": "text"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "party_id",
+        "person_id",
+        "location_id",
+        "member_code",
+        "plan_name",
+        "plan_code",
+        "status",
+        "start_date",
+        "end_date",
+        "cancelled_on",
+        "auto_renew",
+        "billing_period",
+        "currency",
+        "fx_rate_to_base",
+        "fee_minor",
+        "fee_base_minor",
+        "discount_minor",
+        "discount_base_minor",
+        "sessions_included",
+        "sessions_used",
+        "channel"
+      ]
+    }
+  }
+}

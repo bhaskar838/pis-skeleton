@@ -1,5 +1,5 @@
-"""Tenant schemas 0002 (raw registry, P1-T11a) and 0003 (documents store, P1-T7e), and their rollout to existing
-tenants, against real Postgres."""
+"""Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e) and 0004 (first CBM entities,
+P2-T2a), and their rollout to existing tenants, against real Postgres."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import json
 import math
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
@@ -19,6 +20,8 @@ from control_api.infra.tenant_db import tenant_sync_dsn
 from control_api.models import AuditEvent, TenantDb
 from control_api.workflows.inputs import StepResult
 from dcs_cbm import CBM_VERSION, downgrade_tenant
+from dcs_cbm import codegen as cg
+from dcs_cbm.entities import CBM
 
 pytestmark = pytest.mark.integration
 
@@ -160,6 +163,134 @@ async def test_the_documents_store_is_derived_data_the_workers_rebuild(control: 
         await ro.close()
 
 
+PG_TYPES = {"timestamptz": "timestamp with time zone", "char(2)": "character(2)", "char(3)": "character(3)"}
+
+
+async def columns(conn: asyncpg.Connection, schema: str, table: str) -> list[tuple[str, str, bool]]:
+    """``(name, type, not null)`` of a table or view, in column order."""
+    rows = await conn.fetch(
+        "SELECT a.attname, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull FROM pg_attribute a "
+        "WHERE a.attrelid = format('%I.%I', $1::text, $2::text)::regclass AND a.attnum > 0 AND NOT a.attisdropped "
+        "ORDER BY a.attnum",
+        schema,
+        table,
+    )
+    return [(r["attname"], r["type"], r["attnotnull"]) for r in rows]
+
+
+async def test_the_cbm_tables_quarantine_and_engine_views(control: Any, cluster: Any) -> None:
+    """Tenant schema 0004 (P2-T2a, ADR-0041): what the generator's lock says is what Postgres has; checks reject bad
+    rows; sandboxed tools see the views' columns and nothing else."""
+    _, org = await control.signup("Core Model Co", "IN")
+    tenant = org["tenant_id"]
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    admin = await asyncpg.connect(cluster.admin_url.rsplit("/", 1)[0] + f"/{tenant}")
+    lock = cg.read_lock()
+    assert lock is not None
+    try:
+        assert await raw_tables(rw, "core") == set(CBM.tables)
+        assert await raw_tables(rw, "core_quarantine") == set(CBM.tables)
+        views = await ro.fetch("SELECT viewname FROM pg_views WHERE schemaname = 'engine_api_v1'")
+        assert {v["viewname"] for v in views} == set(CBM.tables)
+        for table, state in lock["entities"].items():
+            want = {
+                (c["name"], PG_TYPES.get(c["type"], c["type"]), bool(c.get("not_null")))
+                for c in state["columns"]
+            }
+            assert set(await columns(ro, "core", table)) == want, table
+            assert [c[0] for c in await columns(ro, "engine_api_v1", table)] == state["view"], table
+            quarantine = [c[0] for c in await columns(ro, "core_quarantine", table)]
+            assert quarantine == [c["name"] for c in lock["quarantine"]], table
+
+        batch = uuid.uuid4()
+        party, member = uuid.uuid4(), uuid.uuid4()
+        insert_party = (
+            "INSERT INTO core.party (id, name, code, type, country_code, valid_from, tps_version, batch_id, "
+            "source_refs) VALUES ($1, 'Asha Rao', 'C-1', 'b2c', 'IN', $2, '0.0.0', $3, $4::jsonb)"
+        )
+        refs = json.dumps([{"source_id": "src", "stream": "members", "source_pk": "M-1"}])
+        await rw.execute(insert_party, party, datetime(2026, 1, 1, tzinfo=UTC), batch, refs)
+        with pytest.raises(asyncpg.UniqueViolationError):  # one current version per golden ID
+            await rw.execute(insert_party, party, datetime(2026, 2, 1, tzinfo=UTC), batch, refs)
+        # SCD-2: close the current version, then add the next one.
+        await rw.execute(
+            "UPDATE core.party SET is_current = false, valid_to = $2 WHERE id = $1 AND is_current",
+            party,
+            datetime(2026, 2, 1, tzinfo=UTC),
+        )
+        await rw.execute(insert_party, party, datetime(2026, 2, 1, tzinfo=UTC), batch, refs)
+        assert await ro.fetchval("SELECT count(*) FROM core.party WHERE id = $1", party) == 2
+
+        for column, value in (
+            ("type", "'alien'"),
+            ("lifecycle_stage", "'gone'"),
+            ("country_code", "'in'"),
+            ("dq_score", "1.5"),
+            ("source_refs", "'{}'::jsonb"),
+            ("attributes", "'[]'::jsonb"),
+        ):
+            with pytest.raises(asyncpg.CheckViolationError):
+                await rw.execute(f"UPDATE core.party SET {column} = {value} WHERE id = $1", party)
+
+        await rw.execute(
+            "INSERT INTO core.membership (id, person_id, plan_name, status, currency, fee_minor, valid_from, "
+            "tps_version, batch_id) VALUES ($1, $2, 'Gold', 'active', 'INR', 250000, now(), '0.0.0', $3)",
+            member,
+            uuid.uuid4(),
+            batch,
+        )
+        with pytest.raises(asyncpg.CheckViolationError):
+            await rw.execute("UPDATE core.membership SET fx_rate_to_base = 0")
+        with pytest.raises(asyncpg.CheckViolationError):
+            await rw.execute("UPDATE core.membership SET currency = 'inr'")
+        await rw.execute(
+            "INSERT INTO core.identifier (id, party_id, scheme, secret_value_enc, secret_value_hmac, "
+            "secret_value_hint, valid_from, tps_version, batch_id) VALUES ($1, $2, 'pan', $3, 'h', '234F', now(), "
+            "'0.0.0', $4)",
+            uuid.uuid4(),
+            party,
+            b"\x01ciphertext",
+            batch,
+        )
+
+        quarantine = (
+            "INSERT INTO core_quarantine.membership (source_id, stream, dataset_id, batch_id, tps_version, "
+            "field_values, reasons) VALUES ('src', 'members', $1, $2, '0.0.0', $3::jsonb, $4::jsonb) RETURNING id"
+        )
+        reasons = json.dumps([{"code": "cast_failed", "field": "start_date"}])
+        assert (
+            await rw.fetchval(quarantine, uuid.uuid4(), batch, '{"start_date": "31/02/2026"}', reasons) == 1
+        )
+        with pytest.raises(asyncpg.CheckViolationError):  # a quarantined row always says why
+            await rw.execute(quarantine.removesuffix(" RETURNING id"), uuid.uuid4(), batch, "{}", "[]")
+
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute("UPDATE core.party SET segment = 'x'")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await rw.execute("INSERT INTO engine_api_v1.party (id) VALUES ($1)", uuid.uuid4())
+
+        # Sandboxed tools (engine_ro): the current, undeleted rows of the views, without personal data.
+        await admin.execute(f'SET ROLE "{tenant}_engine_ro"')
+        rows = await admin.fetch("SELECT * FROM engine_api_v1.party")
+        assert len(rows) == 1 and rows[0]["code"] == "C-1" and rows[0]["type"] == "b2c"
+        assert "name" not in rows[0] and "source_refs" not in rows[0] and "attributes" not in rows[0]
+        identifier = await admin.fetchrow("SELECT * FROM engine_api_v1.identifier")
+        assert identifier is not None and identifier["scheme"] == "pan"
+        assert not any(k.startswith("secret_value") for k in identifier.keys())  # noqa: SIM118  (a Record)
+        for schema in ("core", "core_quarantine"):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await admin.fetch(f"SELECT 1 FROM {schema}.party LIMIT 1")
+        await admin.execute("RESET ROLE")
+        await rw.execute("UPDATE core.party SET is_deleted = true WHERE id = $1 AND is_current", party)
+        await admin.execute(f'SET ROLE "{tenant}_engine_ro"')
+        assert await admin.fetchval("SELECT count(*) FROM engine_api_v1.party") == 0
+    finally:
+        await rw.close()
+        await ro.close()
+        await admin.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -210,6 +341,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
         try:
             assert await raw_tables(conn) == RAW_TABLES
             assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
+            assert await raw_tables(conn, "core") == set(CBM.tables)
         finally:
             await conn.close()
         async with control.state.db.platform_tx() as s:

@@ -7,10 +7,17 @@ from importlib import resources
 from alembic import command
 from alembic.config import Config
 
-# The tenant schema version recorded in tenant_db.cbm_version: "0.0" = Phase 0 baseline, "0.1" = raw registry,
-# "0.2" = documents store (Phase 1). Becomes "1.0" when the CBM v1 tables land in Phase 2. Bump it with every tenant
-# migration: the control worker upgrades every tenant whose recorded version differs (TenantMigrateWorkflow).
-CBM_VERSION = "0.2"
+# The tenant schema version recorded in tenant_db.cbm_version, per head revision. Add a line with every tenant
+# migration: the control worker upgrades every tenant whose recorded version differs (TenantMigrateWorkflow), and a
+# unit test fails when the newest revision has no line. "1.0" once all CBM v1 entities exist (P2-T2b).
+SCHEMA_VERSIONS: dict[str, str] = {
+    "0001": "0.0",  # Phase 0 baseline
+    "0002": "0.1",  # raw registry
+    "0003": "0.2",  # documents store
+    "0004": "0.3",  # first CBM entities: core, core_quarantine, engine_api_v1 (ADR-0041)
+}
+HEAD_REVISION = max(SCHEMA_VERSIONS)
+CBM_VERSION = SCHEMA_VERSIONS[HEAD_REVISION]
 
 TENANT_SCHEMAS: tuple[str, ...] = (
     "raw_registry",
