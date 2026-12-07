@@ -14,9 +14,16 @@ export interface LiveEvent {
   [key: string]: unknown;
 }
 
-export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, url?: string) {
+/**
+ * Calls `onEvent` for each event of the organisation. `onReady` runs each time the subscription starts (first connect and
+ * every reconnect): events published before that moment never reach this tab, so a page that shows their outcome
+ * fetches it again then.
+ */
+export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, url?: string, onReady?: () => void) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
+  const ready = useRef(onReady);
+  ready.current = onReady;
   useEffect(() => {
     if (!url || typeof WebSocket === "undefined") return;
     let ws: WebSocket | undefined;
@@ -32,7 +39,8 @@ export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, ur
         ws.onmessage = (msg) => {
           try {
             const event = JSON.parse(String(msg.data)) as LiveEvent;
-            if (event.type !== "ping" && event.type !== "ready") handler.current(event);
+            if (event.type === "ready") ready.current?.();
+            else if (event.type !== "ping") handler.current(event);
           } catch {
             /* ignore non-JSON frames (pong) */
           }
@@ -103,15 +111,21 @@ export function ProvisioningSteps({ orgId, realtimeUrl }: { orgId: string; realt
 
 /**
  * Refreshes the server-rendered page when one of `events` arrives (D-01, D-02). With `datasetId`, only events about
- * that dataset count.
+ * that dataset count. Also once when the subscription starts: an event published between rendering the page and
+ * subscribing (a profile finished a moment after the list was read) would otherwise leave the page stale.
  */
 export function LiveRefresh({ orgId, events, datasetId, realtimeUrl }: { orgId: string; events: string[]; datasetId?: string; realtimeUrl?: string }) {
   const router = useRouter();
-  useLiveEvents(orgId, (e) => {
-    if (!events.includes(e.type)) return;
-    if (datasetId && e.dataset_id !== datasetId) return;
-    router.refresh();
-  }, realtimeUrl);
+  useLiveEvents(
+    orgId,
+    (e) => {
+      if (!events.includes(e.type)) return;
+      if (datasetId && e.dataset_id !== datasetId) return;
+      router.refresh();
+    },
+    realtimeUrl,
+    () => router.refresh(),
+  );
   return null;
 }
 

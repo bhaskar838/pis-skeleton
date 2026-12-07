@@ -158,8 +158,8 @@ describe("formatting", () => {
     expect(tableLocation({ archive_member: "sales.csv" })).toBe("sales.csv");
     expect(tableLocation({ page: 4, table: 2, last_page: 5 })).toBe("page 4, table 2, last page 5");
     expect(tableLocation({ content: "text" })).toBe("the text of the document");
-    expect(tableLocation({ file: "bill.jpg", content: "fields" })).toBe("file bill.jpg, invoice or receipt fields found in the text");
-    expect(tableLocation({ content: "messages", file: "invoice.eml" })).toBe("the messages' headers");
+    expect(tableLocation({ file: "bill.jpg", content: "fields" })).toBe("bill.jpg, invoice or receipt fields found in the text");
+    expect(tableLocation({ content: "messages", file: "invoice.eml" })).toBe("invoice.eml, the messages' headers");
     expect(
       tableLocation({ archive_member: "extract/CUSTOMERS.DAT", layout: "CUSTOMER-REC", record_length: 18, records: "rdw", code_page: "cp037" }),
     ).toBe("extract/CUSTOMERS.DAT, layout CUSTOMER-REC, 18-byte layout, variable-length records (RDW), code page cp037");
@@ -170,6 +170,16 @@ describe("formatting", () => {
     );
     expect(rowLocation("page=4,table=2,row=3")).toBe("Page 4, table 2, row 3");
     expect(memberLocation("a.tar!/b.zip!/c.csv")).toBe("c.csv in b.zip in a.tar");
+    // As Postgres returns them (jsonb orders keys by length): the file first, then from the outside in.
+    expect(tableLocation({ file: "members.xlsx", range: "A1:H34", sheet: "Koramangala", header_rows: 2 })).toBe(
+      "members.xlsx, Sheet Koramangala, cells A1:H34, header rows 2",
+    );
+    expect(tableLocation({ file: "erp.sql", table: "orders", schema: "sales", database: "erp" })).toBe(
+      "erp.sql, database erp, schema sales, table orders",
+    );
+    expect(tableLocation({ file: "r.zip", page: 1, table: 2, archive_member: "q/report.pdf" })).toBe(
+      "q/report.pdf in r.zip, page 1, table 2",
+    );
     expect(tableLocation({})).toBeUndefined();
     expect(tableLocation(null)).toBeUndefined();
   });

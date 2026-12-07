@@ -200,4 +200,17 @@ describe("live refresh", () => {
     send({ type: "dataset.profiled", dataset_id: "d1" });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
+
+  it("refreshes once when the subscription starts, for events published before it", async () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ token: "jwt" }) })));
+    FakeSocket.last = undefined;
+    render(<LiveRefresh orgId="org-1" events={["dataset.profiled"]} realtimeUrl="ws://rt.test/v1/events" />);
+    await waitFor(() => expect(FakeSocket.last).toBeDefined());
+    const send = (e: Record<string, unknown>) => act(() => FakeSocket.last?.onmessage?.({ data: JSON.stringify(e) }));
+    send({ type: "ping" });
+    expect(refresh).not.toHaveBeenCalled();
+    send({ type: "ready", org_id: "org-1" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

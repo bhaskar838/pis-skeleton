@@ -307,17 +307,30 @@ const RECORD_FRAMING: Record<string, string> = {
   lines: "one record per line",
 };
 
-/** Where a whole table sits in its file (the manifest's `source_locator`); an archive member comes first. */
+// Keys shown in this order, from the outside in, before any other key (which keep the order they come in): Postgres
+// stores the locator as jsonb, which orders keys by length, so "cells A1:H34" would come before "Sheet Members".
+const LOCATION_ORDER = ["database", "schema", "sheet", "page", "table", "range"];
+
+function locationRank(key: string): number {
+  const rank = LOCATION_ORDER.indexOf(key);
+  return rank < 0 ? LOCATION_ORDER.length : rank;
+}
+
+/**
+ * Where a whole table sits in its file (the manifest's `source_locator`): the file first (an archive member with the
+ * archives around it), then the place in it from the outside in.
+ */
 export function tableLocation(locator: Record<string, unknown> | null | undefined): string | undefined {
   if (!locator) return undefined;
   const parts: string[] = [];
   const member = locator.archive_member;
-  if (typeof member === "string" && member) {
-    parts.push(memberLocation(member, typeof locator.file === "string" ? locator.file : undefined));
-  }
-  for (const [key, value] of Object.entries(locator)) {
+  const file = typeof locator.file === "string" && locator.file ? locator.file : undefined;
+  if (typeof member === "string" && member) parts.push(memberLocation(member, file));
+  else if (file) parts.push(file);
+  const entries = Object.entries(locator).sort(([a], [b]) => locationRank(a) - locationRank(b));
+  for (const [key, value] of entries) {
     if (value === null || value === undefined || typeof value === "object") continue;
-    if (parts.length > 0 && (key === "archive_member" || key === "file")) continue;
+    if (key === "archive_member" || key === "file") continue;
     if (key === "sheet") parts.push(`Sheet ${String(value)}`);
     else if (key === "range") parts.push(`cells ${String(value)}`);
     else if (key === "parent") parts.push(`child table of ${String(value)}`);
