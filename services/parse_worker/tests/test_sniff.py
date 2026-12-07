@@ -101,6 +101,16 @@ def test_a_broken_zip_is_flagged_corrupt() -> None:
     assert kind(b"PK\x03\x04" + b"\x14\x00" + bytes(40) + b"not really a zip") == ("zip", ["corrupt"])
 
 
+def test_a_damaged_mimetype_entry_is_flagged_corrupt() -> None:
+    # A deflated mimetype entry whose stream starts with a reserved block type: zlib.error, not a sniffer crash.
+    data = bytearray(
+        make_zip({"mimetype": b"application/vnd.oasis.opendocument.spreadsheet", "content.xml": b"<c/>"})
+    )
+    name_len, extra_len = struct.unpack_from("<HH", data, 26)
+    data[30 + name_len + extra_len] = 0xFF
+    assert kind(bytes(data)) == ("zip", ["corrupt"])
+
+
 def test_zip_directory_beyond_the_budget_is_an_archive_not_an_error() -> None:
     data = make_zip({f"f{i:05}.csv": b"" for i in range(3000)})
     result = sniff(BytesSource(data), None, budget=96 * 1024)

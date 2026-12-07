@@ -1507,6 +1507,30 @@ async def test_malware_inside_a_nested_archive_quarantines_the_whole_upload(
     assert details["reason"] == MALWARE_DETECTED and details["signature"] == out.signature
 
 
+async def test_malware_in_a_forwarded_emails_attachment_quarantines_the_whole_upload(
+    control: Any,
+    s3_client: Any,
+    acts: IngestActivities,
+    org: dict[str, Any],
+    inspect: InspectActivities,
+    real_sandbox: SandboxServer,
+    clamd_endpoint: tuple[str, int],
+) -> None:
+    """P1-T14: an e-mail's attachments are members like a zip's, so each is scanned before anything is parsed."""
+    forwarded = mail("tools", ("eicar.com", eicar()))
+    message = mail("Invoice 43", ("sales.csv", csv_of(b"id,name", b"1,Asha")), ("fwd.eml", forwarded))
+    f = await landed(control, s3_client, acts, org, message.as_bytes(), filename="invoice.eml")
+    sniffed = await inspect.sniff(f)
+    assert sniffed.format == "eml"
+    async with serving(real_sandbox.handle) as client:
+        out = await archiver(control, s3_client, client, clamd_endpoint).archive(
+            ParseInput(f, ARCHIVE, sniffed)
+        )
+    assert (out.ok, out.reason, out.datasets) == (False, MALWARE_DETECTED, 0)
+    assert out.signature is not None and "eicar" in out.signature.lower()
+    assert bronze_versions(s3_client, f) == []  # not even the e-mail's own messages table
+
+
 @pytest.mark.parametrize(
     ("setting", "value", "build", "detail"),
     [

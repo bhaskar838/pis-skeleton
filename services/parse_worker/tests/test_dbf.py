@@ -405,6 +405,11 @@ BASE = make_dbf([F("A", "C", 3), F("N", "I", 4)], [[b"abc", struct.pack("<i", 1)
             "the dBase field list does not end inside the header",
         ),
         (damaged(BASE, 32, b"\x0d"), "the dBase table has no fields"),
+        # Found by the damaged-file fuzzer (P1-T14): a Visual FoxPro double that is not 8 bytes reached struct.
+        (
+            make_dbf([F("A", "C", 3), F("D", "B", 10)], [[b"abc", bytes(10)]], version=0x30),
+            "a dBase field has a size its type does not allow",
+        ),
     ],
     ids=[
         "short",
@@ -415,6 +420,7 @@ BASE = make_dbf([F("A", "C", 3), F("N", "I", 4)], [[b"abc", struct.pack("<i", 1)
         "no-end",
         "cut-list",
         "no-fields",
+        "vfp-double-size",
     ],
 )
 def test_broken_headers(tmp_path: Path, data: bytes, detail: str) -> None:

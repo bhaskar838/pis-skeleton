@@ -23,6 +23,10 @@ Datasets: one per table, named after its sheet (``Sales``, ``Sales (2)``, …) w
 "header_rows"}`` and rows ``sheet=Sales!A5:F5``; then ``cells outside tables`` (sheet, cell, value, reason) and
 ``formulas`` (sheet, cell, formula), when there are any. Formula text exists for OOXML workbooks only: calamine does
 not expose it for .xls, .xlsb and .ods (ADR-0020).
+
+calamine allocates from an .xls file's own numbers before checking them: it follows a sector chain that loops until
+memory runs out, and reserves the cells a damaged sheet record announces (terabytes). ``formats.cfb`` and
+``formats.biff`` walk the file first, and such a file is ``CORRUPT_FILE``.
 """
 
 from __future__ import annotations
@@ -32,7 +36,9 @@ import json
 import tempfile
 from array import array
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import IO, Any
 
 from openpyxl.utils.cell import get_column_letter
@@ -46,7 +52,7 @@ from python_calamine import (
 )
 
 from parse_worker.contracts import CORRUPT_FILE, ENCRYPTED_FILE, SHEET_TOO_LARGE, SniffResult
-from parse_worker.formats import ooxml
+from parse_worker.formats import biff, cfb, ooxml
 from parse_worker.formats.base import (
     BATCH_ROWS,
     EXACT_INT,
@@ -59,6 +65,7 @@ from parse_worker.formats.base import (
     duration_text,
     record_batches,
     row_locator,
+    rust_panic,
 )
 from parse_worker.formats.layout import (
     HEADER_KINDS,
@@ -349,20 +356,42 @@ class _Sheet:
     merges: list[Merge]
 
 
-def _open(source: ParseSource) -> CalamineWorkbook:
+@contextmanager
+def _calamine(what: str) -> Iterator[None]:
+    """Calamine's errors as quarantine reasons. On some damaged files its Rust code panics instead (a truncated
+    ``.xls``: ``slice index starts at 1536 but ends at 1484``): corrupt too, not a parser bug of ours."""
     try:
-        return CalamineWorkbook.from_path(str(source.path))
+        yield
     except PasswordError:
         raise ParseError(ENCRYPTED_FILE, "the workbook is password protected") from None
     except CalamineError as exc:
-        raise ParseError(CORRUPT_FILE, f"unreadable workbook ({type(exc).__name__})") from None
+        raise ParseError(CORRUPT_FILE, f"unreadable {what} ({type(exc).__name__})") from None
+    except BaseException as exc:
+        if not rust_panic(exc):
+            raise
+        raise ParseError(CORRUPT_FILE, f"unreadable {what} (the reader stopped on damaged data)") from None
+
+
+def _open(source: ParseSource) -> CalamineWorkbook:
+    if source.sniff.format == "xls":
+        _check_xls(source.path)
+    with _calamine("workbook"):
+        return CalamineWorkbook.from_path(str(source.path))
+
+
+def _check_xls(path: Path) -> None:
+    """calamine allocates from an .xls file's own numbers before it checks them: a sector chain that loops
+    (``formats.cfb``), a sheet that announces or spans more cells than .xls allows (``formats.biff``)."""
+    if cfb.chain_loops(path):
+        raise ParseError(CORRUPT_FILE, "a sector chain of the workbook file loops back on itself")
+    stream = cfb.workbook_stream(path)
+    if stream is not None and (problem := biff.oversized_sheet(stream)) is not None:
+        raise ParseError(CORRUPT_FILE, problem)
 
 
 def _worksheet(book: CalamineWorkbook, name: str) -> CalamineSheet:
-    try:
+    with _calamine("worksheet"):
         return book.get_sheet_by_name(name)
-    except CalamineError as exc:
-        raise ParseError(CORRUPT_FILE, f"unreadable worksheet ({type(exc).__name__})") from None
 
 
 def _spilled(fh: IO[str], row: Callable[[list[str]], Row]) -> Iterator[Row]:
@@ -419,11 +448,14 @@ class SpreadsheetParser:
                     if MACROS in source.sniff.flags
                     else []
                 )
-                for info in book.sheets_metadata:
+                with _calamine("workbook"):
+                    sheets = list(book.sheets_metadata)
+                for info in sheets:
                     if info.typ != SheetTypeEnum.WorkSheet:
                         continue  # chart and dialog sheets hold no cells; macro sheets are code
                     state = visibility(info.visible)
-                    sheet = self._read(_worksheet(book, info.name), state, extras.get(info.name), spill)
+                    with _calamine("worksheet"):  # the rows come from calamine as _read goes
+                        sheet = self._read(_worksheet(book, info.name), state, extras.get(info.name), spill)
                     if sheet is not None:
                         yield from self._tables(sheet, spill, base, add_loose)
                     spill.seek(0)

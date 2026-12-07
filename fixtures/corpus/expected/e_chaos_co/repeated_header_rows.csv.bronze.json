@@ -17,29 +17,26 @@
     "encoding": "utf-8",
     "delimiter": ",",
     "quote": "\"",
-    "header_line": 1
+    "header_line": 2
    },
    "columns": [
-    "Page",
-    "1",
-    "column_3"
+    "Date",
+    "Description",
+    "Amount"
    ],
    "original_columns": [
-    "Page",
-    "1",
-    null
+    "Date",
+    "Description",
+    "Amount"
    ],
-   "row_count": 26,
+   "row_count": 21,
    "warnings": [
-    "2 short rows padded with empty cells"
+    "1 row before the table moved to the quarantine table",
+    "2 repeated header rows moved to the quarantine table",
+    "2 rows repeating the lines before the table moved to the quarantine table"
    ],
-   "schema_hash": "sha256:17d884948b79ceb954ab9b46de30395ea7e687045ee72f199bd7cbad5389ccf1",
+   "schema_hash": "sha256:4001898001701b32e855b89a8e8a8caa322c5a2cc87e8200d2de9b367189feb2",
    "head": [
-    [
-     "Date",
-     "Description",
-     "Amount"
-    ],
     [
      "2025-12-01",
      "engage one-to-one deliverables",
@@ -59,9 +56,64 @@
      "2025-12-04",
      "innovate integrated supply-chains",
      "135.00"
+    ],
+    [
+     "2025-12-05",
+     "embrace impactful ROI",
+     "567.00"
     ]
    ],
-   "rows_sha256": "1382862090ef0955d97e4ee70f32a1c3d3b24419bff1c5b4288c99020772f77d"
+   "rows_sha256": "564ca9e1b3fa720283874a019fdde7b9ffa9781d1ba75de7c25099cc72991709"
+  },
+  {
+   "name": "quarantined rows",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "quarantine_of": "data"
+   },
+   "columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "original_columns": [
+    "reason",
+    "field_count",
+    "fields"
+   ],
+   "row_count": 5,
+   "warnings": [],
+   "schema_hash": "sha256:f58fdd472d45e8b34c5a8e77ada9c6a3740aa4bd25cf10539260f3f09e65294f",
+   "head": [
+    [
+     "preamble",
+     "2",
+     "[\"Page\", \"1\"]"
+    ],
+    [
+     "preamble",
+     "2",
+     "[\"Page\", \"2\"]"
+    ],
+    [
+     "repeated_header",
+     "3",
+     "[\"Date\", \"Description\", \"Amount\"]"
+    ],
+    [
+     "preamble",
+     "2",
+     "[\"Page\", \"3\"]"
+    ],
+    [
+     "repeated_header",
+     "3",
+     "[\"Date\", \"Description\", \"Amount\"]"
+    ]
+   ],
+   "rows_sha256": "0474f976a6b1ef164cd42afe863c796c61c2baa5abf430e80c04b3c80ee67cb9"
   }
  ]
 }

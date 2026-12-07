@@ -197,6 +197,18 @@ def test_damage_found_while_reading_rows_is_reported(tmp_path: Path) -> None:
     assert err.reason == CORRUPT_FILE and "SECRET" not in err.detail
 
 
+def test_a_damaged_schema_that_is_not_utf8_is_a_corrupt_file(tmp_path: Path) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): SQLite's message quotes the schema ("near ...: syntax error"), and
+    # Python's sqlite3 raises UnicodeDecodeError instead of DatabaseError when the quote is not UTF-8.
+    path = database(tmp_path, "CREATE TABLE members (id INTEGER, note TEXT);")
+    data = path.read_bytes()
+    # Same length: "(id INTEGER)x \xc1te TEXT)"; x passes for a table option, so SQLite stops at the next token.
+    assert data.count(b"INTEGER, note") == 1
+    path.write_bytes(data.replace(b"INTEGER, note", b"INTEGER)x \xc1te"))
+    err = fails(path)
+    assert err.reason == CORRUPT_FILE and err.detail.endswith("(UnicodeDecodeError)"), err.detail
+
+
 def test_registry_routes_sqlite() -> None:
     parser = default_registry().choose(SniffResult("sqlite", "application/vnd.sqlite3"))
     assert parser is not None and parser.name == "sqlite"

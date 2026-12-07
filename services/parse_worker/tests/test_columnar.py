@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import fastavro
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -33,6 +34,7 @@ from parse_worker.formats import (
     SOURCE_LOCATOR,
     ParseError,
     ParseSource,
+    arrow_file,
     columnar,
     default_registry,
     parse_to_bronze,
@@ -328,6 +330,63 @@ def test_arrow_ipc_with_repeated_names_and_feather_v1(tmp_path: Path) -> None:
     pq.write_table(pa.Table.from_batches([batch]), tmp_path / "dup.parquet")
     data, child = parse_file(tmp_path / "dup.parquet", "parquet")
     assert [data["rows"][0]["a"], data["rows"][0]["a_2"], child["rows"][0]["value"]] == ["1", "x", "7"]
+
+
+@pytest.mark.parametrize(
+    ("offsets", "data"),
+    [
+        ([0, 2, 5], b"ok\xb2xy"),  # 0xB2 starts no UTF-8 character
+        ([0, 4, 2], b"okxyz"),  # the second string ends before it starts: a negative length
+    ],
+    ids=["not-utf-8", "negative-length"],
+)
+def test_damaged_strings_are_a_corrupt_file_not_bronze(
+    tmp_path: Path, offsets: list[int], data: bytes
+) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): readers check a file's structure, not its strings, and text
+    # columns pass through to Bronze unchanged (where Parquet refused "a string of 18446744073709551436 bytes").
+    strings = pa.Array.from_buffers(
+        pa.string(), 2, [None, pa.py_buffer(np.array(offsets, dtype=np.int32).tobytes()), pa.py_buffer(data)]
+    )
+    path = tmp_path / "damaged.arrow"
+    batch = pa.RecordBatch.from_arrays([pa.array([1, 2]), strings], names=["id", "name"])
+    with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_file(sink, batch.schema) as writer:
+        writer.write_batch(batch)
+    error = fails(path, "arrow")
+    assert (error.reason, error.detail) == (CORRUPT_FILE, "the Arrow file cannot be read (ArrowInvalid)")
+
+
+def test_a_damaged_length_is_a_corrupt_file_before_pyarrow_allocates_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): one byte changed and pyarrow allocated 96 GB for a batch's body.
+    data = bytearray(
+        (Path(__file__).parents[3] / "fixtures/corpus/b_kesari_naturals/abandoned_carts.feather").read_bytes()
+    )
+    data[698] = 0x04
+    path = tmp_path / "carts.feather"
+    path.write_bytes(bytes(data))
+
+    def unreachable(*_: object, **__: object) -> None:
+        raise AssertionError("pyarrow was given the file")
+
+    monkeypatch.setattr(pa.ipc, "open_file", unreachable)
+    error = fails(path, "arrow")
+    assert (error.reason, error.detail) == (CORRUPT_FILE, arrow_file.BODY_LENGTH_DIFFERS)
+
+
+def test_a_column_name_that_is_not_utf8_is_a_corrupt_file(tmp_path: Path) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): pyarrow decodes a name only when it is first asked for.
+    path = tmp_path / "names.arrow"
+    batch = pa.RecordBatch.from_arrays([pa.array([1])], names=["QQQQ"])
+    with pa.OSFile(str(path), "wb") as sink, pa.ipc.new_file(sink, batch.schema) as writer:
+        writer.write_batch(batch)
+    path.write_bytes(path.read_bytes().replace(b"QQQQ", b"\xe3QQQ"))  # the schema is in the header and footer
+    error = fails(path, "arrow")
+    assert (error.reason, error.detail) == (
+        CORRUPT_FILE,
+        "the Arrow file has a column name that is not UTF-8",
+    )
 
 
 def test_orc_timestamps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

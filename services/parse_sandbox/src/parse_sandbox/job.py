@@ -21,6 +21,7 @@ from typing import Any
 from parse_worker.contracts import ARCHIVE_LIMIT_EXCEEDED, SniffResult
 from parse_worker.formats import ParseError, ParseSource, Registry, default_registry, parse_to_bronze
 from parse_worker.formats.archive import LISTING, Limits, OutputError, expand
+from parse_worker.formats.base import rust_panic
 from parse_worker.sandbox_protocol import MAX_FRAME, MEMO_KINDS, PARSE_FAILED, failure
 
 MIB = 1024 * 1024
@@ -85,6 +86,10 @@ def run(job_dir: Path) -> dict[str, Any]:
     except OutputError as exc:
         return failure(PARSE_FAILED, f"output could not be written ({exc})")
     except Exception as exc:  # noqa: BLE001 - any parser bug quarantines the file instead of crashing the sandbox
+        return failure(PARSE_FAILED, type(exc).__name__)
+    except BaseException as exc:  # a panic in a Rust extension is a bug too; Ctrl-C and exit are not
+        if not rust_panic(exc):
+            raise
         return failure(PARSE_FAILED, type(exc).__name__)
     return {"ok": True, "datasets": [asdict(ds) for ds in datasets]}
 

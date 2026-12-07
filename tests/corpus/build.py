@@ -2489,7 +2489,7 @@ def chaos_co(out: Path) -> list[Entry]:
         csv_bytes(paged),
         "A paged report: the header and a page number repeat every seven rows",
         ["repeated-headers", "page-markers"],
-        tables("delimited", 1),
+        tables("delimited", 2),  # the data and its quarantine table (page lines, repeated headers)
         [["Date", "Description", "Amount"]],
     )
 

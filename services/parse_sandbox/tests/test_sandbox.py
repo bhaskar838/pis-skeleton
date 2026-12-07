@@ -107,6 +107,7 @@ async def test_jobs_get_only_the_named_environment_and_a_temporary_directory_of_
     [
         ("fail", "CORRUPT_FILE", "broken at record 3"),
         ("buggy", "PARSE_FAILED", "ValueError"),  # the message quoted the file: it never leaves the sandbox
+        ("panic", "PARSE_FAILED", "PanicException"),  # a panic in a Rust extension, not an exit code
         ("crash", "PARSE_FAILED", "the parser process ended with code 7"),
     ],
 )

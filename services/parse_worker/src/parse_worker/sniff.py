@@ -21,6 +21,7 @@ import json
 import re
 import struct
 import zipfile
+import zlib
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -302,7 +303,15 @@ def _zip(head: bytes, f: RangeFile) -> Found:
                 mimetype = zf.read("mimetype")[:200].decode("ascii", "replace").strip()
     except BudgetExceededError:
         return "zip", []  # a directory this large is an archive, never an office document
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, ValueError, OSError, EOFError):
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        zlib.error,  # a damaged deflate stream in the mimetype member
+        NotImplementedError,
+        ValueError,
+        OSError,
+        EOFError,
+    ):
         return "zip", [CORRUPT]
     flags = [ENCRYPTED] if encrypted else []
     lower = {n.lower() for n in names}

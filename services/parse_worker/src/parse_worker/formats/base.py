@@ -48,6 +48,13 @@ class ParseError(Exception):
         self.detail = detail
 
 
+def rust_panic(exc: BaseException) -> bool:
+    """Whether ``exc`` is a panic in a Rust extension (calamine): pyo3 raises ``pyo3_runtime.PanicException``, which
+    derives from ``BaseException`` so that ``except Exception`` does not swallow it, and cannot be imported."""
+    kind = type(exc)
+    return kind.__module__ == "pyo3_runtime" and kind.__name__ == "PanicException"
+
+
 @dataclass(frozen=True)
 class ParseSource:
     """The file a parser reads: a local copy of the landing object, and what sniffing found. ``memo`` is a file that

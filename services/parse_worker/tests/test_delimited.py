@@ -155,6 +155,13 @@ def test_oddness_flags_misread_text() -> None:
         ("a,b\n'x,y',1\n'z,w',2\n", ".csv", Dialect(",", "'")),
         (NL.join(PREAMBLE_AND_RAGGED), ".csv", Dialect(",", '"')),
         ("", ".tsv", Dialect("\t", '"')),  # nothing to go on
+        # Read with ', the quoted line break makes two records, one of them full width: the share of lines that
+        # are in full records is what counts (P1-T14; the corpus's ragged_quotes.csv).
+        (
+            'id,name,comment\n1,"Asha","fine"\n2,"Ravi,"unbalanced\n3,Kiran,"multi\nline"\n4,x,"\n',
+            None,
+            Dialect(",", '"'),
+        ),
     ],
 )
 def test_dialect_sniffing(text: str, ext: str | None, expected: Dialect) -> None:
@@ -313,6 +320,63 @@ def test_preamble_and_ragged_rows_go_to_the_quarantine_table(tmp_path: Path) -> 
         ["too_many_fields", "3", '["Ravi", "20", "extra"]'],
     ]
     assert lines(quarantined) == ["line=1", "line=2", "line=6"]
+
+
+PAGED = [
+    "Page,1",
+    "Date,Description,Amount",
+    "2025-12-01,tea,10.00",
+    "2025-12-02,milk,4.50",
+    "Page,2",
+    "Date,Description,Amount",
+    "2025-12-03,bread,3.00",
+    "Page,3",
+]
+
+
+def test_a_paged_reports_page_lines_and_repeated_headers_go_to_the_quarantine_table(tmp_path: Path) -> None:
+    # P1-T14 (corpus file repeated_header_rows.csv): "Page,1" fills two of three cells and was taken for the header.
+    table, quarantined = parse(tmp_path, NL.join(PAGED).encode())
+    assert table["original_columns"] == ["Date", "Description", "Amount"]
+    assert values(table) == [
+        ["2025-12-01", "tea", "10.00"],
+        ["2025-12-02", "milk", "4.50"],
+        ["2025-12-03", "bread", "3.00"],
+    ]
+    assert table["warnings"] == [
+        "1 row before the table moved to the quarantine table",
+        "1 repeated header row moved to the quarantine table",
+        "2 rows repeating the lines before the table moved to the quarantine table",
+    ]
+    assert values(quarantined) == [
+        ["preamble", "2", '["Page", "1"]'],
+        ["preamble", "2", '["Page", "2"]'],
+        ["repeated_header", "3", '["Date", "Description", "Amount"]'],
+        ["preamble", "2", '["Page", "3"]'],
+    ]
+    assert lines(quarantined) == ["line=1", "line=5", "line=6", "line=8"]
+
+
+@pytest.mark.parametrize(
+    ("rows", "header"),
+    [
+        (["id,name", "1,Asha,x", "2,Ravi,y", "3,Meena,z"], ["id", "name", None]),
+        (["name,city", "Asha,Pune,blue", "Ravi,Delhi,green", "Meena,Goa,red"], ["name", "city", None]),
+    ],
+)
+def test_a_short_header_stays_unless_a_clear_header_follows(
+    tmp_path: Path, rows: list[str], header: list[str]
+) -> None:
+    """The record under each short header is not clearly a header itself (numbers above numbers, text above text)."""
+    (table,) = parse(tmp_path, NL.join(rows).encode())
+    assert table["original_columns"] == header and len(table["rows"]) == 3
+
+
+def test_a_row_like_the_header_is_kept_when_it_differs(tmp_path: Path) -> None:
+    (table,) = parse(
+        tmp_path, NL.join(["Date,Description,Amount", "2025-12-01,tea,1", "Date,Desc,Amount"]).encode()
+    )
+    assert values(table)[-1] == ["Date", "Desc", "Amount"]  # not the header: only exact repeats are moved
 
 
 def test_rows_past_the_first_records_stream_through_the_same_rules(tmp_path: Path) -> None:

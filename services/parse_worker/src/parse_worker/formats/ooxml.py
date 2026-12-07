@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import posixpath
 import zipfile
+import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,6 +34,20 @@ SCAN_CHUNK = 1 << 20
 # A formula element (``<f>``, ``<f t="shared" …>``, ``<x:f>``) or an error cell. A false hit (the text ":f " in an
 # inline string) only costs a full parse; substring tests are an order of magnitude faster than a regex here.
 _MARKERS = (b"<f>", b"<f ", b"<f/", b":f>", b":f ", b":f/", b't="e"')
+# What zipfile and its decompressors raise on a damaged member: a broken deflate stream (zlib.error), a member cut
+# short (EOFError), an unknown compression method (NotImplementedError), an encrypted member (RuntimeError).
+_READ_ERRORS = (
+    zipfile.BadZipFile,
+    zipfile.LargeZipFile,
+    zlib.error,
+    EOFError,
+    NotImplementedError,
+    RuntimeError,
+    ParseError,
+    DefusedXmlException,
+    OSError,
+    ValueError,
+)
 
 
 @dataclass
@@ -167,6 +182,6 @@ def read_workbook(path: Path, formula: Callable[[str, str, str], None]) -> dict[
                         out[sheet] = read_sheet(fh, sheet, formula)
                 except KeyError:
                     continue  # a relationship to a part that is not there: calamine decides whether that matters
-    except (zipfile.BadZipFile, ParseError, DefusedXmlException, OSError, ValueError):
+    except _READ_ERRORS:
         return {}  # calamine read the values; a part this reader cannot follow costs only the extras
     return out

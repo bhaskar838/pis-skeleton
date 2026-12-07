@@ -152,7 +152,9 @@ def read_header(fh: BinaryIO, size: int) -> Header:
         length, decimals = d.length, d.decimal_count
         if kind == "C":  # FoxPro and Clipper keep the high byte of a long character field's size here
             length, decimals = length | decimals << 8, 0
-        if kind in _FIXED and length != _FIXED[kind] and not (kind == "B" and length == 8):
+        # "B" is a double in Visual FoxPro (8 bytes) and a memo block number elsewhere (any size)
+        double = kind == "B" and h.dbversion in VISUAL_FOXPRO
+        if (kind in _FIXED and length != _FIXED[kind]) or (double and length != 8):
             raise ParseError(CORRUPT_FILE, "a dBase field has a size its type does not allow")
         names.append(d.name.split(b"\0", 1)[0])
         fields.append(Field("", kind, offset, length, decimals, d.reserved1 & 0xFF))

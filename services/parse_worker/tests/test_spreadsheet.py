@@ -20,6 +20,7 @@ from parse_worker.contracts import CORRUPT_FILE, ENCRYPTED_FILE, SHEET_TOO_LARGE
 from parse_worker.formats import (
     ParseError,
     ParseSource,
+    biff,
     default_registry,
     ooxml,
     parse_to_bronze,
@@ -511,6 +512,34 @@ def test_ooxml_extras_survive_odd_workbooks(tmp_path: Path) -> None:
     assert collect(rezip(path, {"xl/worksheets/sheet1.xml": dtd}))[0] == {}  # DTDs are refused, not expanded
 
 
+def break_deflate(path: Path, member: str) -> Path:
+    """Rewrite the workbook deflated, with ``member``'s compressed stream starting with a reserved block type."""
+    with zipfile.ZipFile(path) as zf:
+        items = {i.filename: zf.read(i) for i in zf.infolist()}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in items.items():
+            zf.writestr(name, data)
+    data = bytearray(out.getvalue())
+    with zipfile.ZipFile(io.BytesIO(bytes(data))) as zf:
+        info = zf.getinfo(member)
+    name_len, extra_len = (
+        int.from_bytes(data[info.header_offset + 26 : info.header_offset + 28], "little"),
+        int.from_bytes(data[info.header_offset + 28 : info.header_offset + 30], "little"),
+    )
+    data[info.header_offset + 30 + name_len + extra_len] = 0xFF  # BFINAL=1, BTYPE=11: "invalid block type"
+    path.write_bytes(bytes(data))
+    return path
+
+
+def test_ooxml_extras_survive_a_damaged_deflate_stream(tmp_path: Path) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): zlib.error escaped the reader and failed the whole parse.
+    path = break_deflate(formula_book(tmp_path), "xl/worksheets/sheet1.xml")
+    with zipfile.ZipFile(path) as zf, pytest.raises(Exception, match="invalid block type"):
+        zf.read("xl/worksheets/sheet1.xml")
+    assert collect(path) == ({}, [])
+
+
 def test_ooxml_reader_details(tmp_path: Path) -> None:
     path = formula_book(tmp_path)
     with zipfile.ZipFile(path) as zf:
@@ -582,6 +611,71 @@ def test_xls_workbooks(tmp_path: Path) -> None:
     assert values(got[LOOSE]) == [
         ["Données", "A5", "Source : export", "outside_table"]
     ]  # a merged range once
+
+
+def test_a_truncated_xls_is_corrupt_even_when_calamine_panics(tmp_path: Path) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): calamine's Rust code panics on some cuts ("slice index starts at
+    # 1536 but ends at 1484", a failed assertion), and pyo3's PanicException is no Exception.
+    data = make_xls([Sheet("Members", [["Members"], ["id", "name"], [1, "Asha"]], merges=[(0, 0, 0, 1)])])
+    path = tmp_path / "cut.xls"
+    reasons = set()
+    for cut in range(0, len(data), 16):
+        path.write_bytes(data[:cut])
+        try:
+            parse(path, "xls")
+        except ParseError as exc:
+            reasons.add((exc.reason, "stopped on damaged data" in exc.detail))
+    assert reasons == {(CORRUPT_FILE, False), (CORRUPT_FILE, True)}
+
+
+def test_an_xls_whose_sector_chain_loops_is_corrupt_before_calamine_reads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): 24 zeroed bytes make the directory's chain loop; calamine followed it
+    # until a 1 GiB allocation failed and the process aborted (signal 6).
+    data = bytearray(make_xls([Sheet("Members", [["Members"], ["id", "name"], [1, "Asha"]])]))
+    data[508:532] = bytes(24)  # the header's last DIFAT entries and the first FAT entries
+    path = tmp_path / "loop.xls"
+    path.write_bytes(bytes(data))
+
+    class Unreachable:
+        @staticmethod
+        def from_path(_: str) -> None:
+            raise AssertionError("calamine was given the file")  # it would grow memory without end
+
+    monkeypatch.setattr(spreadsheet, "CalamineWorkbook", Unreachable)
+    with pytest.raises(ParseError) as caught:
+        parse(path, "xls")
+    assert (caught.value.reason, caught.value.detail) == (
+        CORRUPT_FILE,
+        "a sector chain of the workbook file loops back on itself",
+    )
+
+
+def test_an_xls_sheet_announcing_more_cells_than_xls_allows_is_corrupt_before_calamine_reads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): 34 bytes repeated put a run of cell bytes where a DIMENSIONS record's
+    # rows were read; calamine reserved some 235 TB for the sheet and the process aborted (signal 6).
+    rows: list[list[object]] = [
+        ["Members"],
+        ["id", "name", "joined"],
+        [1, "Asha", 45383.0],
+        [2, "Ravi", "2024-04-02"],
+    ]
+    original = make_xls([Sheet("Members", rows, merges=[(0, 0, 0, 2)])])
+    path = tmp_path / "members.xls"
+    path.write_bytes(original[:2128] + original[2094:2128] + original[2128:])
+
+    class Unreachable:
+        @staticmethod
+        def from_path(_: str) -> None:
+            raise AssertionError("calamine was given the file")  # it would abort the process
+
+    monkeypatch.setattr(spreadsheet, "CalamineWorkbook", Unreachable)
+    with pytest.raises(ParseError) as caught:
+        parse(path, "xls")
+    assert (caught.value.reason, caught.value.detail) == (CORRUPT_FILE, biff.ANNOUNCED_TOO_MANY)
 
 
 def test_ods_workbooks(tmp_path: Path) -> None:

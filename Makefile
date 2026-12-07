@@ -60,6 +60,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 	$(PYTEST) packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 	$(PYTEST) tests/corpus -q
+	$(PYTEST) tests/security -q
 
 test-integration: ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \

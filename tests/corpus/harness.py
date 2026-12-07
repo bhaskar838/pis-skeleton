@@ -55,7 +55,7 @@ from parse_worker.contracts import (
     SniffResult,
 )
 from parse_worker.formats.archive import Limits, expand
-from parse_worker.formats.base import ROW_NUMBER, SOURCE_LOCATOR, ParseError, ParseSource
+from parse_worker.formats.base import ROW_NUMBER, SOURCE_LOCATOR, ParseError, ParseSource, rust_panic
 from parse_worker.formats.bronze import BronzeDataset, parse_to_bronze
 from parse_worker.formats.copybook import COPYBOOK, DATA_FORMATS
 from parse_worker.formats.email import MAIL_PARSER, MESSAGE_FORMATS
@@ -123,6 +123,10 @@ def parse(
         except ParseError as exc:
             return {"outcome": "quarantined", "reason": exc.reason, "detail": exc.detail[:500]}
         except Exception as exc:
+            return {"outcome": "quarantined", "reason": PARSE_FAILED, "detail": type(exc).__name__}
+        except BaseException as exc:  # parse_sandbox.job: a Rust panic is a parser bug too
+            if not rust_panic(exc):
+                raise
             return {"outcome": "quarantined", "reason": PARSE_FAILED, "detail": type(exc).__name__}
         if not datasets:
             return {"outcome": "quarantined", "reason": NO_TABLES_FOUND, "detail": ""}

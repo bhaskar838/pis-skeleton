@@ -185,6 +185,13 @@ def test_broken_json_says_so_without_quoting_it(tmp_path: Path) -> None:
         assert "s3cr3t" not in str(error) and "trailing" not in str(error)
 
 
+@pytest.mark.parametrize("data", [b'[{"a": "x\xed\xa0\x80y"}]', b'{"a": {"b": "\xed\xb0\x80"}}'])
+def test_an_encoded_surrogate_is_a_corrupt_file_not_a_crash(tmp_path: Path, data: bytes) -> None:
+    # Found by the damaged-file fuzzer (P1-T14): yajl passes the bytes, Python's UTF-8 decoder refuses them.
+    error = fails(tmp_path, data, "x.json")
+    assert (error.reason, error.detail) == (CORRUPT_FILE, "the JSON text is not valid UTF-8")
+
+
 def test_limits(tmp_path: Path) -> None:
     assert fails(tmp_path, b"[" * 70 + b"]" * 70, "deep.json").reason == STRUCTURE_TOO_COMPLEX
     shallow = StructuredParser(max_depth=3)

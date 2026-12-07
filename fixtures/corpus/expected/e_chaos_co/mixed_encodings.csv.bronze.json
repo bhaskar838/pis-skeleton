@@ -14,7 +14,7 @@
   {
    "name": "data",
    "locator": {
-    "encoding": "iso8859_2",
+    "encoding": "utf-8-or-cp1252",
     "delimiter": ",",
     "quote": "\"",
     "header_line": 1
@@ -30,12 +30,14 @@
     "Amount"
    ],
    "row_count": 15,
-   "warnings": [],
+   "warnings": [
+    "the file mixes encodings: 7 bytes that are not UTF-8 were read as cp1252"
+   ],
    "schema_hash": "sha256:d7c67339ffdf913e8edbffe644ef0c1ea4b5066be54342066de374bdca380a1e",
    "head": [
     [
      "Chandani Mand",
-     "SĂŁo Paulo",
+     "São Paulo",
      "346.66"
     ],
     [
@@ -45,7 +47,7 @@
     ],
     [
      "Judith Harrison-Harris",
-     "ZĂźrich",
+     "Zürich",
      "929.66"
     ],
     [
@@ -55,11 +57,11 @@
     ],
     [
      "Dr Bryan Wilkinson",
-     "MĂĄlaga",
+     "Málaga",
      "709.29"
     ]
    ],
-   "rows_sha256": "ff42503c1150e4b265dc9569b95d239978f08b6c9ed017b7d0acc3a9483c18de"
+   "rows_sha256": "a4f66797054838c9c655b5e555d4512933f301877e19bebc35725ae8bf0b38f2"
   }
  ]
 }

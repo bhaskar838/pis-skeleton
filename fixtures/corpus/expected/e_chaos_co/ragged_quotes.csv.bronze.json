@@ -16,7 +16,7 @@
    "locator": {
     "encoding": "utf-8",
     "delimiter": ",",
-    "quote": "'",
+    "quote": "\"",
     "header_line": 1
    },
    "columns": [
@@ -29,7 +29,7 @@
     "name",
     "comment"
    ],
-   "row_count": 6,
+   "row_count": 5,
    "warnings": [
     "1 short row padded with empty cells"
    ],
@@ -37,31 +37,31 @@
    "head": [
     [
      "1",
-     "\"Asha\"",
-     "\"fine\""
+     "Asha",
+     "fine"
     ],
     [
      "2",
-     "\"Ravi",
-     "\"unbalanced"
+     "Ravi,unbalanced",
+     null
     ],
     [
      "3",
      "Kiran",
-     "\"multi"
-    ],
-    [
-     "line\"",
-     null,
-     null
+     "multi\r\nline"
     ],
     [
      "4",
-     "\"Meena\"\"s\"",
+     "Meena\"s",
      "ok"
+    ],
+    [
+     "5",
+     "x",
+     "\r\n"
     ]
    ],
-   "rows_sha256": "10b4297c9aa7bd32376df16db081871213937671d3bbc674c25eb021d399b023"
+   "rows_sha256": "78dc7aba8cbabd3395b5f77d77f1689d1605ee3e1891e5d332aee9a9a42b342a"
   }
  ]
 }

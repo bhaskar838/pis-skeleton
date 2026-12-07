@@ -53,6 +53,9 @@ MAX_COLUMNS = 16_384
 CELLS_PER_BATCH = 2_000_000
 MAX_BATCH_ROWS = 65_536
 _ROWID_ALIASES = ("rowid", "_rowid_", "oid")
+# SQLite's error messages quote the schema ("malformed database schema (t) - near ..."): when a damaged schema holds
+# bytes that are not UTF-8, Python's sqlite3 fails to decode the message and raises UnicodeDecodeError instead.
+DATABASE_ERRORS = (sqlite3.DatabaseError, UnicodeDecodeError)
 _HIDDEN, _VIRTUAL_GENERATED = 1, 2
 
 _ALLOWED = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION}
@@ -182,7 +185,7 @@ def _batches(
             n += len(rows)
             arrays.append(pa.array(locators, type=pa.string()))
             yield pa.RecordBatch.from_arrays(arrays, schema=schema)
-    except sqlite3.DatabaseError as exc:
+    except DATABASE_ERRORS as exc:
         detail = f"a table of the SQLite file is damaged after row {n:,} ({type(exc).__name__})"
         raise ParseError(CORRUPT_FILE, detail) from None
     finally:
@@ -221,14 +224,14 @@ class SqliteParser:
     def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
         try:
             conn, decoder = connect(source.path)
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, UnicodeDecodeError) as exc:
             raise ParseError(
                 CORRUPT_FILE, f"the SQLite file cannot be opened ({type(exc).__name__})"
             ) from None
         try:
             try:
                 tables, schema = _tables(conn)
-            except sqlite3.DatabaseError as exc:
+            except DATABASE_ERRORS as exc:
                 raise ParseError(
                     CORRUPT_FILE, f"the SQLite schema cannot be read ({type(exc).__name__})"
                 ) from None
@@ -255,7 +258,7 @@ class SqliteParser:
     ) -> ExtractedTable | None:
         try:
             _columns(conn, table)
-        except sqlite3.DatabaseError:
+        except DATABASE_ERRORS:
             skipped.append(table.name)
             return None
         if len(table.columns) > self.max_columns:
@@ -266,7 +269,7 @@ class SqliteParser:
             sql, columns, by_rowid = _select(table, generated=generated)
             try:
                 cursor = conn.execute(sql)
-            except sqlite3.DatabaseError:
+            except DATABASE_ERRORS:
                 continue
             if not generated:
                 warnings.append("computed columns whose expressions SQLite does not trust were left out")

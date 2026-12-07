@@ -109,6 +109,36 @@ def test_the_pipeline_matches_the_snapshot_and_the_manifest(entry: dict[str, Any
     check_expectation(entry["expect"], seen)
 
 
+HEADER_TARGET = 0.95  # SPEC §13, Phase 1 tests: header detection accuracy ≥ 95 % on the corpus (P1-T14)
+
+
+def found_headers(seen: dict[str, Any]) -> list[list[str]]:
+    """The header cells of every table a snapshot holds: the file's, an e-mail's own, members', a PDF's."""
+    found = [t["original_columns"] for t in seen.get("tables", [])]
+    found += [t["original_columns"] for t in seen.get("root", {}).get("tables", [])]
+    for member in seen.get("members", []):
+        found += [t["original_columns"] for t in member.get("tables", [])]
+    if isinstance(seen.get("parse_docs"), list):
+        found += [t["original_columns"] for t in seen["parse_docs"]]
+    return found
+
+
+def test_header_detection_meets_the_spec_target() -> None:
+    """Each table's true header (the manifest's ground truth) must be found as a table's header cells. Reads the
+    snapshots, which the pipeline test above holds to the code."""
+    total, misses = 0, []
+    for e in FILES:
+        if not e["headers"]:
+            continue
+        found = found_headers(json.loads(golden_path(e).read_text(encoding="utf-8")))
+        for truth in e["headers"]:
+            total += 1
+            if truth not in found:
+                misses.append(f"{e['path']}: {truth[:6]}")
+    assert total >= 90  # P1-T13's corpus: 93 tables with a known header
+    assert (total - len(misses)) / total >= HEADER_TARGET, misses
+
+
 # ------------------------------------------------------------------------------------------------ generator
 def zip_contents(data: bytes) -> list[tuple[str, tuple[int, ...], Any]]:
     """A zip container by what it holds (names, times, contents; inner zips likewise), not by compressed bytes,

@@ -759,6 +759,8 @@ def _read_json(source: ParseSource, walker: Walker) -> None:
         except ijson.JSONError:
             # ijson's messages quote the file; only the fact that it failed is reported.
             raise ParseError(CORRUPT_FILE, "not valid JSON (or cut off)") from None
+        except UnicodeDecodeError:  # yajl passes an encoded surrogate (ED A0 80) that Python will not decode
+            raise ParseError(CORRUPT_FILE, "the JSON text is not valid UTF-8") from None
 
 
 def _json_events(stream: IO[bytes], walker: Walker) -> None:

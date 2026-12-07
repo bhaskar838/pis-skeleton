@@ -21,7 +21,9 @@ positions from 0, as in JSON).
 
 **Reading.** Each table is one pass over the file that reads only the top-level columns it needs: Parquet row
 groups and ORC stripes by column, Arrow IPC batches with field projection. Avro has no columns: its records are
-decoded once (fastavro) into a temporary Arrow IPC file in the job directory, which the passes then read.
+decoded once (fastavro) into a temporary Arrow IPC file in the job directory, which the passes then read. An Arrow
+IPC file's lengths are checked first (:mod:`parse_worker.formats.arrow_file`): pyarrow allocates a damaged one as
+declared.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from parse_worker.contracts import (
     UNSUPPORTED_FORMAT,
     SniffResult,
 )
+from parse_worker.formats import arrow_file
 from parse_worker.formats.base import (
     BATCH_ROWS,
     ExtractedTable,
@@ -379,6 +382,8 @@ class _IpcSource:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        if (problem := arrow_file.damaged_lengths(path)) is not None:
+            raise ParseError(CORRUPT_FILE, problem)  # before pyarrow allocates what a damaged length asks for
         with pa.OSFile(str(path), "rb") as fh:
             self.schema = pa.ipc.open_file(fh).schema
 
@@ -675,6 +680,10 @@ def _batches(source: _Source, plan: _Plan, meta: TableMeta, rows: int) -> Iterat
     tops = [plan.top] if plan.top is not None else sorted({leaf.steps[0] for leaf in plan.leaves}) or [0]
     offsets = [0] * (len(plan.levels) + 1)  # rows seen so far at each level = the next row's number - 1
     for batch in source.batches(tops, rows):
+        # The readers check structure, not content: a damaged file can hand over strings that are not UTF-8 or
+        # offsets past the data (found by the damaged-file fuzzer, P1-T14). Text columns pass through to Bronze
+        # as they are, so every batch is checked in full before anything reads its values.
+        batch.validate(full=True)
         element = _Element(record={top: batch.column(i) for i, top in enumerate(tops)})
         numbers = np.arange(offsets[0] + 1, offsets[0] + batch.num_rows + 1, dtype=np.int64)
         offsets[0] += batch.num_rows
@@ -792,7 +801,12 @@ class ColumnarParser:
             planner = _Planner(
                 max_depth=self.max_depth, max_tables=self.max_tables, max_columns=self.max_columns
             )
-            plans = planner.plan(reader.schema)
+            try:
+                plans = planner.plan(reader.schema)
+            except UnicodeDecodeError:  # pyarrow decodes a field's name when it is first asked for
+                raise ParseError(
+                    CORRUPT_FILE, f"the {NAMES[fmt]} file has a column name that is not UTF-8"
+                ) from None
             taken: set[str] = set()
             for plan in plans:
                 plan.title = unique_name(plan.name, taken)

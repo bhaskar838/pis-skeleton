@@ -13,9 +13,11 @@ import sys
 import tempfile
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any
+
+from python_calamine import CalamineWorkbook
 
 from parse_sandbox import selfcheck
 from parse_worker.contracts import SniffResult
@@ -30,6 +32,7 @@ from parse_worker.formats import (
 )
 from parse_worker.sandbox_client import SandboxClient
 from parse_worker.sandbox_protocol import CHUNK
+from parse_worker.testing import Sheet, make_xls
 
 
 class _TestParser:
@@ -137,6 +140,24 @@ class BuggyParser(_TestParser):
         raise ValueError("could not convert 'Asha Verma, 9876543210' to a number")
 
 
+class PanicParser(_TestParser):
+    """Reads cut-off copies of a legacy workbook with calamine until its Rust code panics: pyo3's
+    ``PanicException`` is a ``BaseException``, which ``except Exception`` does not catch."""
+
+    name = "panic"
+
+    def parse(self, source: ParseSource) -> Iterator[ExtractedTable]:
+        data = make_xls([Sheet("Members", [["Members"], ["id", "name"], [1, "Asha"]], merges=[(0, 0, 0, 1)])])
+        cut_off = source.path.parent / "cut.xls"
+        for cut in range(0, len(data), 16):
+            cut_off.write_bytes(data[:cut])
+            with suppress(Exception):  # most cuts are plain errors
+                book = CalamineWorkbook.from_path(str(cut_off))
+                for info in book.sheets_metadata:
+                    list(book.get_sheet_by_name(info.name).iter_rows())
+        raise AssertionError("calamine no longer panics on a cut-off workbook: find another panic")
+
+
 class HogParser(_TestParser):
     name = "hog"
 
@@ -158,6 +179,7 @@ def registry() -> Registry:
             CrashParser(),
             SlowParser(),
             BuggyParser(),
+            PanicParser(),
             HogParser(),
         ]
     )
