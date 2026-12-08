@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/v1/core": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The business model's entities and their live row counts */
+        get: operations["list_entities_v1_core_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/core/{entity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An entity's live records, filtered, by cursor */
+        get: operations["list_records_v1_core__entity__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/core/{entity}/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One record: its values, the source records it came from, kept source fields, lineage and versions */
+        get: operations["get_record_v1_core__entity___record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/datasets": {
         parameters: {
             query?: never;
@@ -214,6 +265,177 @@ export interface components {
             stats: {
                 [key: string]: unknown;
             };
+        };
+        /** CoreColumn */
+        CoreColumn: {
+            /** Derived */
+            derived: boolean;
+            /** Description */
+            description: string;
+            /** Field */
+            field: string;
+            /**
+             * Filters
+             * @default []
+             */
+            filters: string[];
+            /** Name */
+            name: string;
+            /**
+             * Pii
+             * @enum {string}
+             */
+            pii: "none" | "pii" | "sensitive_pii";
+            /** Ref */
+            ref?: string | null;
+            /** Type */
+            type: string;
+            /**
+             * Values
+             * @default []
+             */
+            values: string[];
+        };
+        /** CoreEntity */
+        CoreEntity: {
+            /** Columns */
+            columns: components["schemas"]["CoreColumn"][];
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dimension" | "fact";
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Rows */
+            rows: number;
+        };
+        /** CoreEntityInfo */
+        CoreEntityInfo: {
+            /** Columns */
+            columns: components["schemas"]["CoreColumn"][];
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "dimension" | "fact";
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+        };
+        /** CoreEntityList */
+        CoreEntityList: {
+            /** Common Filters */
+            common_filters: string[];
+            /** Items */
+            items: components["schemas"]["CoreEntity"][];
+        };
+        /** CoreRecord */
+        CoreRecord: {
+            /** Attributes */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Dq Score */
+            dq_score: string | null;
+            entity: components["schemas"]["CoreEntityInfo"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Ingested At
+             * Format: date-time
+             */
+            ingested_at: string;
+            /** Is Deleted */
+            is_deleted: boolean;
+            /** Source Refs */
+            source_refs: components["schemas"]["SourceRef"][];
+            /** Src Created At */
+            src_created_at: string | null;
+            /** Src Updated At */
+            src_updated_at: string | null;
+            /** Tps Version */
+            tps_version: string;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+            /** Versions */
+            versions: components["schemas"]["CoreVersion"][];
+        };
+        /** CoreRecordPage */
+        CoreRecordPage: {
+            entity: components["schemas"]["CoreEntityInfo"];
+            /** Items */
+            items: components["schemas"]["CoreRecordSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** CoreRecordSummary */
+        CoreRecordSummary: {
+            /** Dq Score */
+            dq_score: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Ingested At
+             * Format: date-time
+             */
+            ingested_at: string;
+            /** Is Deleted */
+            is_deleted: boolean;
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** CoreVersion */
+        CoreVersion: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * Ingested At
+             * Format: date-time
+             */
+            ingested_at: string;
+            /** Is Current */
+            is_current: boolean;
+            /** Is Deleted */
+            is_deleted: boolean;
+            /** Tps Version */
+            tps_version: string;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to: string | null;
         };
         /** DatasetDetail */
         DatasetDetail: {
@@ -521,6 +743,17 @@ export interface components {
             /** Next Offset */
             next_offset: number | null;
         };
+        /** SourceRef */
+        SourceRef: {
+            /** Dataset Id */
+            dataset_id: string | null;
+            /** Source Id */
+            source_id: string;
+            /** Source Pk */
+            source_pk: string | null;
+            /** Stream */
+            stream: string;
+        };
         /** TenantInfo */
         TenantInfo: {
             /** Cbm Version */
@@ -543,6 +776,263 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_entities_v1_core_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreEntityList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_records_v1_core__entity__get: {
+        parameters: {
+            query?: {
+                /** @description field:operator:value, repeatable (field:null and field:not_null take no value). The operators per column are listed by GET /v1/core. */
+                filter?: string[] | null;
+                include_deleted?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreRecordPage"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_record_v1_core__entity___record_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                entity: string;
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreRecord"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_datasets_v1_datasets_get: {
         parameters: {
             query?: {

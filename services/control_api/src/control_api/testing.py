@@ -467,3 +467,66 @@ async def seed_document(
         None if document is None else str(document),
         fields_id,
     )
+
+
+# ----------------------------------------------------------------------------------------------- core (P2-T13a)
+async def seed_core(
+    registry: Any,
+    org: dict[str, Any],
+    table: str,
+    values: dict[str, Any],
+    *,
+    dataset: SeededDataset | None = None,
+    record_id: uuid.UUID | None = None,
+    source_pk: str = "1",
+    attributes: dict[str, Any] | None = None,
+    deleted: bool = False,
+) -> str:
+    """Write a version of one core record as the loader does (ADR-0046), as ``<tenant>_rw``. ``values`` maps column
+    names to values of the column's type. A current version of ``record_id`` is closed first (SCD-2), so seeding the
+    same record twice gives it a history. The record comes from ``dataset``'s batch and stream when one is given."""
+    import json
+    from datetime import UTC, datetime
+
+    from dcs_cbm.model import qi
+    from dcs_common.tenant import TenantContext
+
+    record = record_id or uuid.uuid4()
+    now = datetime.now(UTC)
+    source, stream = (dataset.source_id, dataset.stream) if dataset else ("seeded", "t001_seeded")
+    batch = uuid.UUID(dataset.batch_id) if dataset else uuid.uuid4()
+    refs = json.dumps([{"source_id": source, "stream": stream, "source_pk": source_pk}])
+    names = list(values)
+    columns = ", ".join(
+        [
+            *(qi(n) for n in names),
+            "id",
+            "attributes",
+            "source_refs",
+            "valid_from",
+            "is_deleted",
+            "tps_version",
+            "batch_id",
+        ]
+    )
+    marks = ", ".join(f"${i}" for i in range(1, len(names) + 1))
+    n = len(names)
+    tail = f"${n + 1}, ${n + 2}::jsonb, ${n + 3}::jsonb, ${n + 4}, ${n + 5}, 'tps-test', ${n + 6}"
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn, conn.transaction():
+        await conn.execute(
+            f"UPDATE core.{qi(table)} SET valid_to = $2, is_current = false WHERE id = $1 AND is_current",
+            record,
+            now,
+        )
+        await conn.execute(
+            f"INSERT INTO core.{qi(table)} ({columns}) VALUES ({marks}{', ' if names else ''}{tail})",
+            *values.values(),
+            record,
+            json.dumps(attributes or {}),
+            refs,
+            now,
+            deleted,
+            batch,
+        )
+    return str(record)

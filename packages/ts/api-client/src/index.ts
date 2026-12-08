@@ -58,6 +58,16 @@ export type DocumentChunkPage = DataSchemas["ChunkPage"];
 export type DocumentSearchHit = DataSchemas["SearchHit"];
 export type DocumentSearchResult = DataSchemas["SearchResult"];
 export type ColumnProfile = DataSchemas["ColumnProfileOut"];
+/** The business model in core (Model explorer, P2-T13a). */
+export type CoreColumn = DataSchemas["CoreColumn"];
+export type CoreEntityInfo = DataSchemas["CoreEntityInfo"];
+export type CoreEntity = DataSchemas["CoreEntity"];
+export type CoreEntityList = DataSchemas["CoreEntityList"];
+export type CoreRecordSummary = DataSchemas["CoreRecordSummary"];
+export type CoreRecordPage = DataSchemas["CoreRecordPage"];
+export type CoreRecord = DataSchemas["CoreRecord"];
+export type CoreSourceRef = DataSchemas["SourceRef"];
+export type CoreVersion = DataSchemas["CoreVersion"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

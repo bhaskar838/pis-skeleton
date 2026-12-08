@@ -1,4 +1,5 @@
-"""data-api application: tenant introspection (Phase 0) and the raw registry's datasets (Phase 1)."""
+"""data-api application: tenant introspection (Phase 0), the raw registry's datasets (Phase 1) and the business model
+in core (Phase 2)."""
 
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from sqlalchemy import text
 
 from data_api.bronze import BronzeReader, build_client
 from data_api.deps import DataState, RequestTenant, StateDep, TenantDep, get_state, principal, tenant_context
-from data_api.routers import datasets, documents
+from data_api.routers import core, datasets, documents
 from data_api.settings import DataSettings, get_settings
 from data_api.tenancy import ControlReader, TenantPools, tenant_schemas, vault_password_resolver
 from dcs_common.auth import JwksCache, TokenValidator
@@ -118,6 +119,7 @@ def create_app(settings: DataSettings | None = None, state: DataState | None = N
 
     app.include_router(datasets.router)
     app.include_router(documents.router)
+    app.include_router(core.router)
     return app
 
 

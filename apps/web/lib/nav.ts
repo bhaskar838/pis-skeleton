@@ -40,6 +40,7 @@ export const NAV: NavItem[] = [
     children: [
       { id: "studio-datasets", href: "/studio/datasets", label: "nav.studio.datasets", permission: "studio:read" },
       { id: "studio-documents", href: "/studio/documents", label: "nav.studio.documents", permission: "studio:read" },
+      { id: "studio-model", href: "/studio/model", label: "nav.studio.model", permission: "studio:read" },
     ],
   },
   { id: "toolkit", href: "/toolkit/recommendation", label: "nav.toolkit", icon: "toolkit", permission: "tools:read", soon: true },
@@ -111,4 +112,5 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/sources/upload": "sources:read",
   "/studio/datasets": "studio:read",
   "/studio/documents": "studio:read",
+  "/studio/model": "studio:read",
 };

@@ -40,7 +40,9 @@ Commit format: conventional commits.
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
-- `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`
+- `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
+  `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
+  parameters
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047). Its Control
   DB login `dcs_control_transform` reads tenant keys, panel values and `rw` credentials only; no model gateway

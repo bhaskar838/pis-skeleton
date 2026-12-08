@@ -117,7 +117,12 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/documents/search": "tenant",
     "GET /v1/documents/{document_id}": "tenant",
     "GET /v1/documents/{document_id}/chunks": "tenant",
+    "GET /v1/core": "tenant",
+    "GET /v1/core/{entity}": "tenant",
+    "GET /v1/core/{entity}/{record_id}": "tenant",
 }
+# Path parameters that select what to list, not whose object to read: a route with only these answers for A.
+SELECTORS = {"entity"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
@@ -218,7 +223,7 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 @pytest.fixture(scope="module")
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
-    from control_api.testing import seed_dataset, seed_document
+    from control_api.testing import seed_core, seed_dataset, seed_document
 
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
@@ -274,6 +279,11 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     dataset_b = await seed_dataset(
         registry, s3_client, org_b, {"secret": ["b-1", "b-2", "b-3"]}, name="Secret"
     )
+    # A person in each tenant's core: B's name holds the words the leak checks look for.
+    person_a = await seed_core(registry, org_a, "person", {"full_name": "Mine Person"}, dataset=dataset_a)
+    person_b = await seed_core(
+        registry, org_b, "person", {"full_name": "Secret b-1 Person"}, dataset=dataset_b
+    )
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -283,9 +293,10 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         [(1, "title", None, "Secret plan"), (1, "text", None, "secret b-1 merger")],
     )
     return {
-        "a": {"token": owner_a, "org": org_a, "dataset": dataset_a},
+        "a": {"token": owner_a, "org": org_a, "dataset": dataset_a, "person": person_a},
         "b": {
             "dataset": dataset_b,
+            "person": person_b,
             "document": document_b,
             "token": owner_b,
             "org": org_b,
@@ -359,6 +370,8 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "dataset_id": b["dataset"].dataset_id,
         "document_id": b["document"].document_id,
         "batch_id": b["dataset"].batch_id,
+        "entity": "person",
+        "record_id": b["person"],
         "token": "x" * 43,
         "key": "system.maintenance",
     }
@@ -492,15 +505,21 @@ async def test_data_route_with_b_ids_under_a_org(
     """data-api: A's token, A's org header, B's dataset and batch IDs → never B's data."""
     a, ids = tenants["a"], b_ids(tenants)
     method, path = route.split(" ", 1)
+    reads_an_object = bool(set(re.findall(r"\{(\w+)\}", path)) - SELECTORS)
     query = (
-        {"batch_id": ids["batch_id"], "source_id": tenants["b"]["dataset"].source_id, "q": "secret"}
-        if "{" not in path
+        {
+            "batch_id": ids["batch_id"],
+            "source_id": tenants["b"]["dataset"].source_id,
+            "q": "secret",
+            "filter": f"batch_id:eq:{ids['batch_id']}",
+        }
+        if not reads_an_object
         else {}
     )
     r = await data.client.request(
         method, fill(path, ids), params=query, headers=control.auth(a["token"], a["org"]["id"])
     )
-    if "{" in path:
+    if reads_an_object:
         assert r.status_code in (403, 404), f"{route} → {r.status_code} {r.text[:200]}"
     else:
         assert r.status_code == 200, f"{route} → {r.status_code} {r.text[:200]}"
@@ -511,12 +530,15 @@ async def test_data_route_with_b_ids_under_a_org(
     leaks = (
         ids["dataset_id"],
         ids["batch_id"],
+        ids["record_id"],
         document.document_id,
         document.text_dataset_id,
         document.batch_id,
     )
-    for value in (*leaks, tenants["b"]["org"]["tenant_id"], "b-1", "secret", "merger"):
+    for value in (*leaks, tenants["b"]["org"]["tenant_id"], "b-1", "merger"):
         assert value not in body, f"{route} leaked B data"
+    # B's column name and document word, as a word: the CBM's own field ``secret_value`` is not B's data.
+    assert not re.search(r"secret", body, re.IGNORECASE), f"{route} leaked B data"
 
 
 @pytest.mark.parametrize("route", sorted(r for r, c in DATA_ROUTES.items() if c == "tenant"))
@@ -577,3 +599,18 @@ async def test_each_tenant_searches_its_own_documents_only(
     assert (await data.client.get("/v1/documents/search", params={"q": "merger"}, headers=ha)).json()[
         "hits"
     ] == []
+
+
+async def test_each_tenant_browses_its_own_core_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the core routes: each tenant's person is there, in its own tenant only."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    for headers, own, other in ((ha, a, b), (hb, b, a)):
+        page = (await data.client.get("/v1/core/person", headers=headers)).json()
+        assert [i["id"] for i in page["items"]] == [own["person"]]
+        mine = await data.client.get(f"/v1/core/person/{own['person']}", headers=headers)
+        assert mine.status_code == 200
+        theirs = await data.client.get(f"/v1/core/person/{other['person']}", headers=headers)
+        assert theirs.status_code == 404
