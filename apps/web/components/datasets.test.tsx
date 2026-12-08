@@ -6,7 +6,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/studio/datasets" }));
 
 const { DatasetExplorer, ROW_HEIGHT } = await import("./datasets/explorer");
-const { ProfilePanel, columnRange } = await import("./datasets/profile-panel");
+const { ProfilePanel, columnRange, frequentValues } = await import("./datasets/profile-panel");
 const { LiveRefresh } = await import("./shell/live");
 
 function rows(from: number, to: number, width = 2): DatasetRow[] {
@@ -146,6 +146,9 @@ describe("profile panel", () => {
           stats: { format: "%d/%m/%Y", ambiguous: true, min: "1/1/2024", max: "1/3/2024" } }),
         column({ ordinal: 2, name: "amount", inferred_type: "decimal", stats: { scale: 2, min: "-5.00", max: "12,34,567.50" } }),
         column({ ordinal: 3, name: "note", distinct_count: null, stats: { min_length: 1, max_length: 40 } }),
+        column({ ordinal: 4, name: "fee", inferred_type: "amount",
+          stats: { format: "decimal_comma", currency: "EUR", min: "3,5", max: "1.234,50",
+            top_values: [{ value: "12,00", count: 1200 }, { value: "3,5", count: 4 }] } }),
       ],
     };
     render(<ProfilePanel profile={profile} />);
@@ -159,7 +162,18 @@ describe("profile panel", () => {
     expect(within(table).getByText("1/1/2024 – 1/3/2024")).toBeInTheDocument();
     expect(within(table).getByText("up to 2 decimal places")).toBeInTheDocument();
     expect(within(table).getByText("1–40 characters")).toBeInTheDocument();
-    expect(within(table).getByText("—")).toBeInTheDocument();
+    expect(within(table).getByText("Amount")).toBeInTheDocument();
+    expect(within(table).getByText("1.234,56")).toBeInTheDocument();
+    expect(within(table).getByText("in EUR")).toBeInTheDocument();
+    expect(within(table).getByText("12,00 (1,200), 3,5 (4)")).toBeInTheDocument();
+    expect(within(table).getAllByText("—")).toHaveLength(4); // no distinct estimate; three columns without top values
+  });
+
+  it("lists the most frequent values", () => {
+    const top = ["a", "b", "c", "d"].map((value, i) => ({ value, count: 10 - i }));
+    expect(frequentValues({ stats: { top_values: top } })).toEqual({ text: "a (10), b (9), c (8), …", title: "a (10)\nb (9)\nc (8)\nd (7)" });
+    expect(frequentValues({ stats: { top_values: [{ value: 1, count: 2 }, null] } })).toBeUndefined();
+    expect(frequentValues({ stats: {} })).toBeUndefined();
   });
 
   it("describes ranges", () => {

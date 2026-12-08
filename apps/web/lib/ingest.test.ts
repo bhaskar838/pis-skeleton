@@ -85,11 +85,15 @@ describe("formatting", () => {
     expect(formatPattern("%m/%d/%Y %I:%M %p")).toBe("MM/DD/YYYY hh:mm AM/PM");
     expect(formatPattern("%d-%b-%y")).toBe("DD-Mon-YY");
     expect(formatPattern("ISO 8601")).toBe("ISO 8601");
+    expect(formatPattern("decimal_comma")).toBe("1.234,56");
+    expect(formatPattern("decimal_point")).toBe("1,234.56");
     expect(formatPattern(null)).toBeUndefined();
   });
 
   it("labels types, parsers and dataset states", () => {
     expect(typeLabel("datetime")).toBe("Date & time");
+    expect(typeLabel("amount")).toBe("Amount");
+    expect(typeLabel("json")).toBe("JSON");
     expect(typeLabel("geo")).toBe("geo");
     expect(parserLabel("delimited/1")).toBe("CSV / text");
     expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");

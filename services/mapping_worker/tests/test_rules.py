@@ -90,6 +90,38 @@ def test_decimals_and_countries(make: Any, entities: dict[str, EntityDef], india
     }
 
 
+def test_amounts_are_read_with_the_decimal_mark_the_profile_found(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """A profiled amount (ADR-0052) fits money as well as a plain number does; its decimal mark overrides the
+    organisation's, and only when every value was read with it."""
+
+    def fee(column: Column, locale: Locale) -> str:
+        data = make(Column("Membership No", "text", 0, 400), Column("Plan", "text"), column, name="plans")
+        return exprs(rule_draft(data, entities, locale), "membership")["fee_minor"]
+
+    assert fee(Column("Membership Fee", "amount", format="decimal_point"), india) == (
+        'to_minor(parse_amount(col("Membership Fee"), "en_IN"), "INR")'
+    )
+    assert fee(Column("Membership Fee", "amount", format="decimal_comma"), india) == (
+        'to_minor(parse_amount(col("Membership Fee"), "de_DE"), "INR")'
+    )
+    germany = Locale("DE", "EUR")
+    assert fee(Column("Membership Fee", "amount", format="decimal_comma"), germany) == (
+        'to_minor(parse_amount(col("Membership Fee"), "de_DE"), "EUR")'
+    )
+    assert fee(Column("Membership Fee", "amount", format="decimal_point"), germany) == (
+        'to_minor(parse_amount(col("Membership Fee"), "en_US"), "EUR")'
+    )
+    assert fee(Column("Membership Fee", "decimal"), germany) == (  # a plain number keeps the organisation's
+        'to_minor(parse_amount(col("Membership Fee"), "de_DE"), "EUR")'
+    )
+    data = make(
+        Column("Membership No", "text", 0, 400), Column("Membership Fee", "amount", format="decimal_point")
+    )
+    assert rule_draft(data, entities, india).fields["membership"]["fee_minor"].confidence == 1.0
+
+
 def test_no_phone_rule_without_a_phone_region(members: Dataset, entities: dict[str, EntityDef]) -> None:
     proposal = rule_draft(members, entities, Locale("ZZ", "USD"))
     assert "phone_e164" not in proposal.fields["person"]

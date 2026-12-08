@@ -1,6 +1,6 @@
 """The tenant database side of a mapping, as ``<tenant>_rw``: a dataset's facts, its latest version, a new version.
 
-* ``dataset``: the committed dataset with its basic profile (P1-T11b) and its columns' profiles, in file order. A
+* ``dataset``: the committed dataset with its profile (ADR-0021, ADR-0052) and its columns' profiles, in file order. A
   dataset whose batch is not committed, or that has no profile yet, has no facts to map.
 * ``latest``: the dataset's highest version, whatever its status.
 * ``insert``: the version and its audit event in one transaction. An auto-accepted version is decided at once by

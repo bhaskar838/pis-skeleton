@@ -8,7 +8,8 @@ Each matched column becomes the plainest expression of its field's type:
 | enum | ``lower(trim(col))`` |
 | country, currency | ``upper(trim(col))`` |
 | yes/no, whole number | ``cast(col, bool)``, ``cast(col, int)`` |
-| decimal | ``parse_amount(col, "<locale>")`` |
+| decimal | ``parse_amount(col, "<locale>")``: the organisation's, unless the profile read every value with the other |
+| | decimal mark (``decimal_comma``, ``decimal_point``) |
 | money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set: the |
 | | dataset's currency column, else the books' currency; no rule without either |
 | date | ``parse_date(col, "<the profiled format>")`` |
@@ -25,15 +26,29 @@ from collections.abc import Mapping
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
+from dcs_dsl.formats import AMOUNT_LOCALES
 from mapping_worker import names
 from mapping_worker.classify import Classification, Match, date_format
-from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.facts import AMOUNT_FORMATS, Column, Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, call, col, ref
 
 PROPOSER = "rules:names@1"
 KEY_WORDS = frozenset({"id", "code", "no", "number", "num", "key"})
 UNIQUE_KEY, REPEATED_KEY, HASHED_KEY = 1.0, 0.8, 0.8
 CURRENCY = "currency"
+# parse_amount's locales differ only in the decimal mark (ADR-0043): one of each.
+POINT_LOCALE, COMMA_LOCALE = "en_US", "de_DE"
+
+
+def amount_locale(column: Column, locale: Locale) -> str:
+    """The organisation's amount locale, unless the profile read every value with the other decimal mark."""
+    own = locale.amount_locale
+    if column.inferred_type != "amount" or column.format not in AMOUNT_FORMATS:
+        return own
+    comma = column.format == "decimal_comma"
+    if AMOUNT_LOCALES[own] == comma:
+        return own
+    return COMMA_LOCALE if comma else POINT_LOCALE
 
 
 def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
@@ -55,9 +70,9 @@ def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None
         case FieldType.INTEGER:
             return call("cast", c, Name("int"))
         case FieldType.DECIMAL:
-            return call("parse_amount", c, locale.amount_locale)
+            return call("parse_amount", c, amount_locale(column, locale))
         case FieldType.MONEY if currency is not None:
-            return call("to_minor", call("parse_amount", c, locale.amount_locale), currency)
+            return call("to_minor", call("parse_amount", c, amount_locale(column, locale)), currency)
         case FieldType.DATE:
             fmt, _ = date_format(column)
             return call("parse_date", c, fmt) if fmt else None

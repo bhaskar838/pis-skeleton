@@ -2,7 +2,7 @@
 
 1. **The tenant DB**, as ``<tenant>_rw`` (``TenantRw``, ADR-0047). A dataset that already has a version gets that
    version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
-   committed dataset, its basic profile and its columns' profiles. A dataset without them is refused.
+   committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. When no column names a field of any entity, nothing
    is stored and the result is ``UNMAPPED``.

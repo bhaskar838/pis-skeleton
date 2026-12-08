@@ -1,6 +1,6 @@
 /**
  * Labels for the upload centre (S-05) and the dataset pages (D-01, D-02): upload states, live ingest steps, the
- * reason codes a file can be stopped with, and the column types of a basic profile (ADR-0021).
+ * reason codes a file can be stopped with, and the column types of a profile (ADR-0021, ADR-0052).
  */
 import type { Upload } from "@dcs/api-client";
 
@@ -189,7 +189,7 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${unit === 0 ? value : value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
-/** Column types of a basic profile (ADR-0021). */
+/** Column types of a profile (ADR-0021, ADR-0052). */
 export const TYPE_LABELS: Record<string, string> = {
   boolean: "Yes/No",
   integer: "Whole number",
@@ -198,9 +198,14 @@ export const TYPE_LABELS: Record<string, string> = {
   date: "Date",
   datetime: "Date & time",
   time: "Time",
+  amount: "Amount",
+  json: "JSON",
   text: "Text",
   empty: "Empty",
 };
+
+/** An amount column's format: the decimal mark its values were read with. */
+const AMOUNT_FORMATS: Record<string, string> = { decimal_point: "1,234.56", decimal_comma: "1.234,56" };
 
 export function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
@@ -209,6 +214,8 @@ export function typeLabel(type: string): string {
 /** "%d/%m/%Y" → "DD/MM/YYYY", for people rather than programmers. */
 export function formatPattern(format: string | null | undefined): string | undefined {
   if (!format) return undefined;
+  const amount = AMOUNT_FORMATS[format];
+  if (amount) return amount;
   const parts: Record<string, string> = {
     "%Y": "YYYY", "%y": "YY", "%m": "MM", "%d": "DD", "%b": "Mon", "%H": "HH", "%I": "hh", "%M": "mm", "%S": "ss", "%p": "AM/PM",
   };

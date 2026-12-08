@@ -89,7 +89,7 @@ def fit(spec: CbmField, column: Column) -> float:
         case FieldType.INTEGER:
             return 1.0 if kind == "integer" else 0.0
         case FieldType.DECIMAL | FieldType.MONEY:
-            return 1.0 if kind in ("integer", "decimal") else 0.6 if kind == "text" else 0.0
+            return 1.0 if kind in ("integer", "decimal", "amount") else 0.6 if kind == "text" else 0.0
         case FieldType.DATE:
             return date_format(column)[1]
         case _:  # timestamps (no DSL function yet), refs (set by the spec), secrets (P2-T9c)

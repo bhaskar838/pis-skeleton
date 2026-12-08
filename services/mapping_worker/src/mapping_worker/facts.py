@@ -1,8 +1,8 @@
-"""What the mapping steps know about a dataset and its organisation: the basic profile (P1-T11b) and the locale.
+"""What the mapping steps know about a dataset and its organisation: its profile (ADR-0021, ADR-0052) and the locale.
 
-Only metadata: column names, the type every value fits, counts and the date format. The profile's minimum and
-maximum are values from the file, so they are not carried here (plan D6: no cell value reaches a prompt before
-masking, P2-T3b).
+Only metadata: column names, the type every value fits, counts and the format (a date's, an amount's decimal mark).
+The profile's minimum, maximum and most frequent values are values from the file, so they are not carried here (plan
+D6: no cell value reaches a prompt before masking, P2-T3b).
 """
 
 from __future__ import annotations
@@ -11,10 +11,24 @@ from dataclasses import dataclass
 
 from dcs_dsl.formats import AMOUNT_LOCALES, PHONE_REGIONS
 
-# Types the basic profiler infers (control_api.profiling): the first check every value passes, else text.
+# Types the profiler infers (control_api.profiling, ADR-0052): the first check every value passes, else text.
 PROFILE_TYPES = frozenset(
-    {"empty", "boolean", "integer", "decimal", "percentage", "date", "datetime", "time", "text"}
+    {
+        "empty",
+        "boolean",
+        "integer",
+        "decimal",
+        "percentage",
+        "date",
+        "datetime",
+        "time",
+        "amount",
+        "json",
+        "text",
+    }
 )
+# An amount column's format: the decimal mark every value was read with.
+AMOUNT_FORMATS = frozenset({"decimal_point", "decimal_comma"})
 
 
 @dataclass(frozen=True)
@@ -24,7 +38,8 @@ class Column:
     null_count: int = 0  # missing among the rows the profile read
     distinct_count: int = 0  # estimate (HyperLogLog)
     original_name: str | None = None  # the header as the file had it, when Bronze renamed it
-    format: str | None = None  # date, datetime and time columns: the format every value fits (strptime style)
+    # date, datetime and time columns: the format every value fits (strptime style); amounts: AMOUNT_FORMATS
+    format: str | None = None
     ambiguous: bool = False  # a day-first and a month-first date format both fit (day-first was chosen)
 
     @property

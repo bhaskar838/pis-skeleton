@@ -1,6 +1,7 @@
 /**
- * D-02 basic profile (ADR-0021): per column the inferred type and its format, how many values are missing, an
- * approximate distinct count and the range. Types are first-pass hints; the data itself stays as received.
+ * D-02 profile (ADR-0021, ADR-0052): per column the inferred type and its format, how many values are missing, an
+ * approximate distinct count, the range and the most frequent values. Types are first-pass hints; the data itself
+ * stays as received.
  */
 import type { ColumnProfile, DatasetProfile } from "@dcs/api-client";
 import { Badge, formatNumber, Notice, Table, TBody, TD, TH, THead, TR } from "@dcs/ui";
@@ -15,6 +16,22 @@ function text(stats: Record<string, unknown>, key: string): string | undefined {
 function whole(stats: Record<string, unknown>, key: string): number | undefined {
   const v = stats[key];
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+const SHOWN_VALUES = 3;
+
+/** The most frequent values with their counts: the first few as text, all of them as a tooltip. */
+export function frequentValues(column: Pick<ColumnProfile, "stats">): { text: string; title: string } | undefined {
+  const top = column.stats.top_values;
+  if (!Array.isArray(top)) return undefined;
+  const items = top.flatMap((t: unknown) => {
+    if (typeof t !== "object" || t === null) return [];
+    const { value, count } = t as { value?: unknown; count?: unknown };
+    return typeof value === "string" && typeof count === "number" ? [`${value} (${formatNumber(count)})`] : [];
+  });
+  if (items.length === 0) return undefined;
+  const more = items.length > SHOWN_VALUES ? ", …" : "";
+  return { text: items.slice(0, SHOWN_VALUES).join(", ") + more, title: items.join("\n") };
 }
 
 /** "12 Jan 2024 – 3 Mar 2024", or the length of text values. */
@@ -32,6 +49,7 @@ export function columnRange(column: Pick<ColumnProfile, "stats">): string | unde
 function TypeCell({ column }: { column: ColumnProfile }) {
   const pattern = formatPattern(text(column.stats, "format"));
   const scale = whole(column.stats, "scale");
+  const currency = text(column.stats, "currency");
   return (
     <div className="flex flex-col gap-0.5">
       <span>
@@ -43,10 +61,22 @@ function TypeCell({ column }: { column: ColumnProfile }) {
       {column.inferred_type === "decimal" && scale !== undefined ? (
         <span className="text-xs text-muted-foreground">up to {scale} decimal places</span>
       ) : null}
+      {column.inferred_type === "amount" && currency ? (
+        <span className="text-xs text-muted-foreground">in {currency}</span>
+      ) : null}
       {column.stats.ambiguous === true ? (
         <span className="text-xs text-warning">Every value also fits month-first. Read as day-first.</span>
       ) : null}
     </div>
+  );
+}
+
+function FrequentCell({ column }: { column: ColumnProfile }) {
+  const frequent = frequentValues(column);
+  return (
+    <TD className="max-w-xs truncate" title={frequent?.title}>
+      {frequent?.text ?? <span className="text-muted-foreground">—</span>}
+    </TD>
   );
 }
 
@@ -70,6 +100,7 @@ export function ProfilePanel({ profile }: { profile: DatasetProfile }) {
             <TH className="text-right">Missing</TH>
             <TH className="text-right">Distinct (approx.)</TH>
             <TH>Range</TH>
+            <TH>Most frequent</TH>
           </TR>
         </THead>
         <TBody>
@@ -93,6 +124,7 @@ export function ProfilePanel({ profile }: { profile: DatasetProfile }) {
               <TD className="max-w-xs truncate" title={columnRange(c)}>
                 {columnRange(c) ?? <span className="text-muted-foreground">—</span>}
               </TD>
+              <FrequentCell column={c} />
             </TR>
           ))}
         </TBody>

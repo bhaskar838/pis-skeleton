@@ -8,6 +8,7 @@ dependencies = [
   "dcs-authz",
   "dcs-vault[aws]",
   "dcs-cbm",
+  "dcs-dsl",  # the profiler reads amounts with the Transform DSL's macros (ADR-0052)
   "dcs-contracts",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",

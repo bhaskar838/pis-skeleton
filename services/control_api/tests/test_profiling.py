@@ -1,8 +1,10 @@
-"""Basic dataset profiles (control_api.profiling): type inference, sampling, the DuckDB sandbox. No Docker."""
+"""Dataset profiles (control_api.profiling, ADR-0021 and ADR-0052): type inference, statistics, sampling, the DuckDB
+sandbox. No Docker."""
 
 from __future__ import annotations
 
 import io
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +15,15 @@ import pytest
 
 from control_api import profiling
 from control_api.profiling import (
+    HISTOGRAM_BINS,
     PROFILER_VERSION,
+    TOP_VALUES,
     ColumnProfile,
     ProfileError,
     connect_sandboxed,
     profile_dataset,
 )
+from dcs_dsl.examples import EXAMPLES
 
 
 def part(columns: dict[str, list[str | None]], first_row: int = 1) -> bytes:
@@ -88,9 +93,13 @@ def test_types_are_inferred_from_every_value() -> None:
     assert result.row_count == result.scanned_rows == 4 and not result.sampled
     assert [x.ordinal for x in result.columns] == list(range(1, 16))
     assert c["id"].inferred_type == "integer" and c["id"].original_name == "ID"
+    assert c["id"].stats["candidates"] == [  # plain numbers: the amount checks are not tried
+        {"type": "integer", "format": None, "share": 1.0},
+        {"type": "decimal", "format": None, "share": 1.0},
+    ]
     assert (c["id"].stats["min"], c["id"].stats["max"]) == ("1", "10")  # numeric order, values as received
     assert c["amount"].inferred_type == "decimal" and c["amount"].original_name == "Amount (₹)"
-    assert c["amount"].stats.items() >= {"scale": 2, "min": "-3", "max": "1,234.50"}.items()
+    assert c["amount"].stats.items() >= {"scale": 2, "precision": 6, "min": "-3", "max": "1,234.50"}.items()
     assert c["lakh"].inferred_type == "integer" and c["lakh"].stats["max"] == "1,23,456"
     assert c["pin"].inferred_type == "text"  # a leading zero marks an identifier
     assert c["flag"].inferred_type == "boolean" and "min" not in c["flag"].stats
@@ -109,9 +118,16 @@ def test_types_are_inferred_from_every_value() -> None:
     assert (
         c["blank"].inferred_type == "empty" and c["blank"].null_count == 4 and c["blank"].distinct_count == 0
     )
-    assert c["blank"].stats == {"candidates": []}
+    assert c["blank"].stats == {"null_share": 1.0, "candidates": []}
     assert c["words"].inferred_type == "text" and c["words"].distinct_count == 4
-    assert c["words"].stats == {"min_length": 4, "max_length": 5, "candidates": []}  # trimmed
+    assert c["words"].stats == {  # trimmed
+        "null_share": 0.0,
+        "min_length": 4,
+        "max_length": 5,
+        "avg_length": 4.5,
+        "candidates": [],
+        "top_values": [{"value": v, "count": 1} for v in ("east", "north", "south", "west")],
+    }
     assert (
         c['we"ird; DROP TABLE x'].inferred_type == "integer"
     )  # a column name is only ever a quoted identifier
@@ -121,6 +137,156 @@ def test_types_are_inferred_from_every_value() -> None:
         doc["profiler_version"] == PROFILER_VERSION and doc["sampled"] is False and doc["scanned_rows"] == 4
     )
     assert doc["types"]["integer"] == 3 and doc["types"]["text"] == 2
+
+
+def test_amounts_with_symbols_grouping_and_either_decimal_mark() -> None:
+    """What the Transform DSL's parse_amount reads, and only that (the profile and a load agree)."""
+    result, _ = run(
+        [
+            part(
+                {
+                    "fee": ["₹1,23,456.50", "Rs. 500/-", "INR 2,00,000", "(300)", "₹ 75", "250 Dr"],
+                    "euro": ["1.234,50", "12,00", "3,5", "100", "7,25", None],
+                    "usd": ["USD 10.00", "US$7", "12", "usd 3", "1,000.5", "-4"],
+                    "mixed": ["$5", "₹6", "₹7", "₹8", "₹9", "₹1"],
+                    "codes": ["₹500", "007", "₹1", "₹2", "₹3", "₹4"],  # a leading zero is still an identifier
+                    "not_amounts": ["₹5", "5 apples", "₹6", "₹7", "₹8", "₹9"],
+                }
+            )
+        ]
+    )
+    c = by_name(result.columns)
+    assert c["fee"].inferred_type == "amount"
+    assert (
+        c["fee"].stats.items()
+        >= {
+            "format": "decimal_point",
+            "currency": "INR",
+            "min": "(300)",
+            "max": "INR 2,00,000",
+        }.items()
+    )
+    assert c["fee"].stats["mean"] == pytest.approx(
+        (123456.5 + 500 + 200000 - 300 + 75 + 250) / 6
+    )  # Dr: debit, +
+    assert c["euro"].inferred_type == "amount" and c["euro"].stats["format"] == "decimal_comma"
+    assert (c["euro"].stats["min"], c["euro"].stats["max"]) == ("3,5", "1.234,50")
+    assert "currency" not in c["euro"].stats
+    assert c["usd"].inferred_type == "amount" and c["usd"].stats["currency"] == "USD"  # bare numbers share it
+    assert (
+        c["mixed"].inferred_type == "amount" and "currency" not in c["mixed"].stats
+    )  # "$" names no currency
+    assert c["codes"].inferred_type == "text" and c["not_amounts"].inferred_type == "text"
+
+
+def test_the_amount_key_reads_as_parse_amount_does(tmp_path: Path) -> None:
+    """The profiler extracts parse_amount's groups once per value; it must answer as ``dsl_amount`` does, for every
+    parse_amount example of the DSL and more."""
+    values = {e.row["v"] for e in EXAMPLES if "parse_amount" in e.expr and "v" in e.row}
+    values |= {
+        "  ₹ 5  ",
+        "Rs.5/-",
+        "1.5 cr",
+        "( 5",
+        "€12,5",
+        "5 €",
+        "r$ 3,50",
+        "12 USD",
+        "--5",
+        "+-5",
+        "(₹500)",
+        "₹(500)",
+        "5-",
+        "1,00,000.50 Dr.",
+        " ₹5",
+        "₹ 5",
+        "1.234.567,89",
+        "1 234,5",
+        "Rp. 10.000",
+        "AED 1,250",
+    }
+    con = connect_sandboxed(tmp_path, threads=1, memory_mb=256)
+    try:
+        for check in (c for c in profiling.CHECKS if c.type == "amount"):
+            comma = "true" if check.format == "decimal_comma" else "false"
+            sql = (
+                f"SELECT v, dsl_amount(v, {comma}), {check.key_sql('v')} FROM "
+                f"(SELECT v, {profiling._amount_groups('v')} AS v_amt FROM unnest($values) AS t(v))"
+            )
+            rows = con.execute(sql, {"values": sorted(values, key=str)}).fetchall()
+            assert len(rows) == len(values)
+            assert [(v, a) for v, a, b in rows if a != b] == []
+            assert sum(a is not None for _, a, _ in rows) > 20  # most of them are amounts
+    finally:
+        con.close()
+
+
+def test_other_readings_of_whole_numbers_are_candidates_not_types() -> None:
+    result, _ = run(
+        [
+            part(
+                {
+                    "serial": ["45000", "45292", "46000", "45500"],
+                    "epoch_s": ["1700000000", "1700086400", "1704067200", "1735689600"],
+                    "epoch_ms": ["1700000000000", "1700086400000", "1704067200000", "1735689600000"],
+                    "mobile": ["9876543210", "9123456789", "8800112233", "7012345678"],
+                    "doc": ['{"a": 1}', "[1, 2]", "{}", ' {"b": [true, null]} '],
+                    "not_doc": ['{"a": 1}', "{oops", "[]", "{}"],
+                }
+            )
+        ]
+    )
+    c = by_name(result.columns)
+
+    def readings(name: str) -> set[tuple[str, str | None]]:
+        return {(x["type"], x["format"]) for x in c[name].stats["candidates"] if x["share"] == 1.0}
+
+    assert c["serial"].inferred_type == "integer" and ("date", "excel_serial") in readings("serial")
+    assert c["epoch_s"].inferred_type == "integer" and ("datetime", "epoch_seconds") in readings("epoch_s")
+    assert ("datetime", "epoch_milliseconds") in readings("epoch_ms")
+    assert readings("mobile") == {("integer", None), ("decimal", None)}  # beyond 2100 as Unix times
+    assert c["doc"].inferred_type == "json" and c["not_doc"].inferred_type == "text"
+
+
+def test_statistics_top_values_and_histograms() -> None:
+    hot = [f"v{i:02d}" for i in range(25) for _ in range(25 - i)]  # v00 25 times, v01 24 times … v24 once
+    rows = len(hot)
+    numbers = [str(i % 11) for i in range(rows)]  # 0 … 10, evenly
+    result, _ = run(
+        [
+            part(
+                {
+                    "hot": hot,
+                    "n": numbers,
+                    "same": ["5"] * rows,
+                    "day": [f"2024-01-{1 + i % 31:02d}" for i in range(rows)],
+                    "clock": [f"{8 + i % 10:02d}:00" for i in range(rows)],
+                    "quoted": ["it's", 'a"b', "x'); SELECT 1; --", None, *(["it's"] * (rows - 4))],
+                }
+            )
+        ]
+    )
+    c = by_name(result.columns)
+    top = c["hot"].stats["top_values"]
+    assert len(top) == TOP_VALUES
+    assert top[:2] == [{"value": "v00", "count": 25}, {"value": "v01", "count": 24}]  # counted exactly
+    assert top[-1] == {"value": "v19", "count": 6}
+    bins = [numbers.count(str(b)) for b in range(9)] + [
+        numbers.count("9") + numbers.count("10")
+    ]  # max in the last
+    assert c["n"].stats["histogram"] == {"from": 0.0, "to": 10.0, "counts": bins}
+    assert len(c["n"].stats["histogram"]["counts"]) == HISTOGRAM_BINS
+    assert c["n"].stats["mean"] == pytest.approx(sum(int(x) for x in numbers) / rows)
+    assert c["n"].stats["std"] > 0
+    assert "histogram" not in c["same"].stats and c["same"].stats["std"] == 0.0  # one value: no bins
+    day = c["day"].stats["histogram"]
+    assert (day["from"], day["to"], sum(day["counts"])) == ("2024-01-01", "2024-01-31", rows)
+    clock = c["clock"].stats["histogram"]
+    assert (clock["from"], clock["to"], sum(clock["counts"])) == ("08:00:00", "17:00:00", rows)
+    quoted = c["quoted"].stats
+    assert quoted["null_share"] == round(1 / rows, 4)
+    assert quoted["top_values"][0] == {"value": "it's", "count": rows - 3}  # values are bound, never SQL text
+    assert {"value": "x'); SELECT 1; --", "count": 1} in quoted["top_values"]
 
 
 def test_a_value_after_the_sample_still_decides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,5 +369,7 @@ def test_duckdb_cannot_leave_its_directory(tmp_path: Path) -> None:
             with pytest.raises(duckdb.Error):
                 con.execute(sql)
         assert con.execute("SELECT current_setting('threads')").fetchone() == (1,)
+        # The Transform DSL's macros are there, created before the lock.
+        assert con.execute("SELECT dsl_amount('₹1,23,456.50', false)").fetchone() == (Decimal("123456.50"),)
     finally:
         con.close()

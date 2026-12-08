@@ -495,9 +495,10 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "wheels.profile_full_scan_rows",
         "wheels",
         "Profile every row up to (rows)",
-        "Each new table gets a basic profile: blanks, distinct values and a likely type per column. Tables up to "
-        "this many rows are read in full; larger ones are profiled from their first rows (about this many), and "
-        "the profile says so. A million rows of 20 columns take about 12 seconds on one worker thread.",
+        "Each new table gets a profile: per column its likely type, blanks, distinct values, range, most frequent "
+        "values and a histogram. Tables up to this many rows are read in full; larger ones are profiled from their "
+        "first rows (about this many), and the profile says so. A million rows of 20 columns take about 35 seconds "
+        "on two worker threads.",
         "int",
         10_000_000,
         min=10_000,

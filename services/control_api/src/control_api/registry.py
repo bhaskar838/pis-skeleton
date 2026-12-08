@@ -14,10 +14,10 @@ files (plan D8), so files now and connectors later register the same way. It run
 
 A refusal (invalid or misplaced manifest, missing Bronze parts) is non-retryable: retrying cannot fix the data.
 
-``registry.profile_batch`` (P1-T11b, ADR-0021) then gives each dataset of a committed batch its basic profile
-(``control_api.profiling``): one ``dataset_profile`` row, one ``column_profile`` row per column, status ``profiled``,
-in one transaction per dataset, and announces ``dataset.profiled``. A dataset that cannot be profiled keeps status
-``registered`` and the others go on.
+``registry.profile_batch`` (P1-T11b, ADR-0021; full since P2-T1a, ADR-0052) then gives each dataset of a committed
+batch its profile (``control_api.profiling``): one ``dataset_profile`` row, one ``column_profile`` row per column,
+status ``profiled``, in one transaction per dataset, and announces ``dataset.profiled``. A dataset that cannot be
+profiled keeps status ``registered`` and the others go on.
 
 ``registry.index_documents`` (P1-T7e, ADR-0029) puts the text of each document in a committed batch (the ``text``
 dataset the documents parser wrote) into the tenant's searchable documents store (``control_api.documents``): one

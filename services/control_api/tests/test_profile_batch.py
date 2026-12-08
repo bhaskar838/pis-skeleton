@@ -105,8 +105,12 @@ async def test_a_batch_is_profiled_once(
     ]
     joined = json.loads(columns[1]["stats"])
     assert (joined["format"], joined["min"], joined["max"]) == ("%d/%m/%Y", "05/01/2024", "01/03/2024")
-    assert json.loads(columns[2]["stats"])["scale"] == 2
+    fee = json.loads(columns[2]["stats"])
+    assert (fee["scale"], fee["precision"], fee["mean"]) == (2, 6, 987.6875)  # the full profile (ADR-0052)
+    assert fee["histogram"] == {"from": 800.0, "to": 1200.5, "counts": [1, 0, 0, 1, 1, 0, 0, 0, 0, 1]}
     assert columns[3]["distinct_count"] == 4
+    assert json.loads(columns[3]["stats"])["top_values"][0] == {"value": "Asha", "count": 1}
+    assert json.loads(columns[0]["stats"])["null_share"] == 0.25
     profiled = [e for _, e in events.events if e["type"] == "dataset.profiled"]
     assert profiled == [
         {
