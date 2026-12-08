@@ -43,11 +43,34 @@ export function formToValue(type: Setting["type"], form: FormData): Parsed {
       }
       return { ok: true, value: out };
     }
+    case "rates": {
+      // One input per entry, named rate_<entry> (ADR-0048). The API checks that every entry has a number.
+      const out: Record<string, string> = {};
+      for (const [name, v] of form.entries()) {
+        if (name.startsWith("rate_")) out[name.slice("rate_".length)] = String(v).trim();
+      }
+      return { ok: true, value: out };
+    }
     case "secret":
       return { ok: false, error: "Secrets are saved with the secret form." };
     default:
       return { ok: true, value: raw };
   }
+}
+
+export type RateGroup = { name: string; entries: { key: string; label: string }[] };
+
+/** A rates table's entries grouped by their first part: "zai.glm-5/ap-south-1/in" is "ap-south-1 in" under
+ * "zai.glm-5". Groups and entries keep the API's order. */
+export function rateGroups(entries: readonly string[]): RateGroup[] {
+  const groups = new Map<string, RateGroup>();
+  for (const key of entries) {
+    const [name = key, ...rest] = key.split("/");
+    const group = groups.get(name) ?? { name, entries: [] };
+    groups.set(name, group);
+    group.entries.push({ key, label: rest.join(" ") || key });
+  }
+  return [...groups.values()];
 }
 
 export function sourceLabel(s: Setting): { text: string; tone: "primary" | "neutral" | "warning" } {

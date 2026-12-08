@@ -10,6 +10,7 @@ dependencies = [
   "dcs-cbm",
   "dcs-dsl",
   "dcs-transform",
+  "dcs-model-gateway",
   "dcs-contracts",
   "dcs-control-api",
   "dcs-data-api",
@@ -34,6 +35,7 @@ members = [
   "packages/py/dcs_cbm",
   "packages/py/dcs_dsl",
   "packages/py/dcs_transform",
+  "packages/py/dcs_model_gateway",
   "packages/py/dcs_contracts",
   "services/control_api",
   "services/data_api",
@@ -54,6 +56,7 @@ dcs-vault = { workspace = true }
 dcs-cbm = { workspace = true }
 dcs-dsl = { workspace = true }
 dcs-transform = { workspace = true }
+dcs-model-gateway = { workspace = true }
 dcs-contracts = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
@@ -82,7 +85,7 @@ dev = [
   "types-jsonschema>=4.23",
   "types-openpyxl>=3.1",
   "types-defusedxml>=0.7",
-  "boto3-stubs[kms,s3,sqs]>=1.35",
+  "boto3-stubs[bedrock-runtime,kms,s3,sqs]>=1.35",
   "pre-commit>=4.0",
   "fakeredis>=2.26",
   "faker>=37",
@@ -113,7 +116,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -136,9 +139,9 @@ warn_required_dynamic_aliases = false
 # ---------------------------------------------------------------- import-linter (`lint-imports`)
 # Every first-party package is a root, so an import of a forbidden module through another one of ours is caught too.
 [tool.importlinter]
-root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_contracts",
-  "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
-  "sftp_gateway", "transform_worker"]
+root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
+  "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
+  "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -149,6 +152,15 @@ name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
 source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
+
+# Plan D3 (ADR-0048): the Model Gateway is a library of the mapping worker (P2-T6a) and of nothing else. control-api in
+# particular: the transform worker imports it, so a gateway import there would also break D4.
+[[tool.importlinter.contracts]]
+name = "Only the mapping worker uses the Model Gateway (D3)"
+type = "forbidden"
+source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "realtime_gw",
+  "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
+forbidden_modules = ["dcs_model_gateway"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

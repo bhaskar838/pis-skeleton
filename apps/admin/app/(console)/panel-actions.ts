@@ -9,7 +9,7 @@ import { call } from "@/lib/api";
 import { formToValue, safePath, type Setting } from "@/lib/panel";
 
 const keySchema = z.string().regex(/^[a-z_]+\.[a-z0-9_.]+$/);
-const typeSchema = z.enum(["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "secret"]);
+const typeSchema = z.enum(["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "secret"]);
 const regionCode = z.string().regex(/^[a-z]{2}(-gov)?-[a-z]+-[0-9]$/, "Use an AWS region code, e.g. sa-east-1");
 
 function done(path: string, message: string): ActionState {

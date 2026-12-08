@@ -32,6 +32,10 @@ Commit format: conventional commits.
   by a golden test (ADR-0045). No Temporal, S3 or settings code here: the transform worker brings those
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
+- `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
+  Bedrock Converse (in-region only) and fake providers, `prompts/<task>@vN.yaml` (a released prompt never changes:
+  new wording, new version), answers checked against the prompt's schema with one repair turn, every call metered.
+  Its Control DB side (policy, meter, route) is `control_api/llm.py`, which never imports the gateway
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.

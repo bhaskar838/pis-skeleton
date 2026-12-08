@@ -2,7 +2,7 @@ import type { Schemas } from "@dcs/api-client";
 import { describe, expect, it } from "vitest";
 
 import { warningLights } from "./lights";
-import { canWrite, displayValue, formToValue, safePath, type Setting, sourceLabel } from "./panel";
+import { canWrite, displayValue, formToValue, rateGroups, safePath, type Setting, sourceLabel } from "./panel";
 
 function form(entries: Record<string, string>): FormData {
   const f = new FormData();
@@ -45,6 +45,28 @@ describe("formToValue", () => {
       value: { INR: "4999", USD: "59.5" },
     });
     expect(formToValue("secret", form({ value: "x" })).ok).toBe(false);
+  });
+
+  it("takes every entry of a rates table, trimmed", () => {
+    const prices = form({ "rate_zai.glm-5/ap-south-1/in": " 1.2 ", "rate_zai.glm-5/ap-south-1/out": "3.84", value: "x" });
+    expect(formToValue("rates", prices)).toEqual({
+      ok: true,
+      value: { "zai.glm-5/ap-south-1/in": "1.2", "zai.glm-5/ap-south-1/out": "3.84" },
+    });
+  });
+
+  it("groups a rates table by its first part", () => {
+    expect(rateGroups(["zai.glm-5/ap-south-1/in", "zai.glm-5/ap-south-1/out", "deepseek.v3.2/eu-west-2/in", "flat"])).toEqual([
+      {
+        name: "zai.glm-5",
+        entries: [
+          { key: "zai.glm-5/ap-south-1/in", label: "ap-south-1 in" },
+          { key: "zai.glm-5/ap-south-1/out", label: "ap-south-1 out" },
+        ],
+      },
+      { name: "deepseek.v3.2", entries: [{ key: "deepseek.v3.2/eu-west-2/in", label: "eu-west-2 in" }] },
+      { name: "flat", entries: [{ key: "flat", label: "flat" }] },
+    ]);
   });
 
   it("takes the ticked choices of a set, none included", () => {

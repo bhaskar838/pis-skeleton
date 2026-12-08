@@ -1,0 +1,42 @@
+"""The Model Gateway (plan D3, ADR-0048): providers, versioned prompts, checked answers and metering.
+
+Used only by the mapping worker. The transform and data paths may not import it (D4, ADR-0044), and neither may any
+other service (import-linter contracts in ``pyproject.toml``).
+"""
+
+from dcs_model_gateway.errors import (
+    GatewayError,
+    InvalidAnswerError,
+    LlmNotAllowedError,
+    ModelRefusedError,
+    PromptError,
+    ProviderError,
+    ProviderFailedError,
+    ProviderUnavailableError,
+)
+from dcs_model_gateway.gateway import Meter, ModelGateway, Policy
+from dcs_model_gateway.registry import Prompt, PromptRegistry, builtin
+from dcs_model_gateway.types import Answer, Ask, ModelReply, ModelRequest, Price, Route
+
+__all__ = [
+    "Answer",
+    "Ask",
+    "GatewayError",
+    "InvalidAnswerError",
+    "LlmNotAllowedError",
+    "Meter",
+    "ModelGateway",
+    "ModelRefusedError",
+    "ModelReply",
+    "ModelRequest",
+    "Policy",
+    "Price",
+    "Prompt",
+    "PromptError",
+    "PromptRegistry",
+    "ProviderError",
+    "ProviderFailedError",
+    "ProviderUnavailableError",
+    "Route",
+    "builtin",
+]

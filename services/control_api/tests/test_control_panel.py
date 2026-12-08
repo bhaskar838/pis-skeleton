@@ -6,6 +6,7 @@ the world map with sign-up gating and region rules, and the public brand / count
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import AsyncIterator
 from typing import Any
@@ -15,9 +16,10 @@ from sqlalchemy import select, update
 
 from control_api.config import ConfigRegistry
 from control_api.config.catalog import CATALOG, SECTIONS
+from control_api.config.llm_models import MODELS_BY_ID
 from control_api.mailer import Mail, SmtpMailer
-from control_api.models import Country, PlatformSecret
-from control_api.world import COUNTRIES, LAUNCH_COUNTRIES
+from control_api.models import Country, PlatformSecret, Region
+from control_api.world import COUNTRIES, LAUNCH_COUNTRIES, REGIONS
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +32,8 @@ def staff(control: Any, role: str, *, mfa: bool = True) -> dict[str, str]:
 
 @pytest.fixture
 async def clean_panel(control: Any) -> AsyncIterator[None]:
-    """Panel state is shared by the session: put every setting and country back afterwards."""
+    """Panel state is shared by the session: put every setting, country and region status back afterwards. A
+    region left active would break the rule that the mapping model runs in every active region (ADR-0048)."""
     yield
     actor = _system_actor()
     for d in CATALOG:
@@ -42,6 +45,10 @@ async def clean_panel(control: Any) -> AsyncIterator[None]:
                 .where(Country.code == code)
                 .values(region_code=region, signup_enabled=code in LAUNCH_COUNTRIES)
             )
+        seeded = {code: status for code, _, status, _ in REGIONS}
+        for code, status in seeded.items():
+            await s.execute(update(Region).where(Region.code == code).values(status=status))
+        await s.execute(update(Region).where(Region.code.not_in(list(seeded))).values(status="planned"))
     control.state.config.invalidate()
 
 
@@ -293,7 +300,9 @@ async def test_staff_permissions(control: Any, clean_panel: None) -> None:
 
 
 # --------------------------------------------------------------------------------- world map & sign-up
-async def test_signup_follows_the_country_map(control: Any, clean_panel: None) -> None:
+async def test_signup_follows_the_country_map(
+    control: Any, clean_panel: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
     admin = staff(control, "staff_admin")
     token, _ = await control.user(mfa=True)
     refused = await control.client.post(
@@ -321,6 +330,15 @@ async def test_signup_follows_the_country_map(control: Any, clean_panel: None) -
     early = await control.client.patch("/v1/admin/countries/BR", json={"signup_enabled": True}, headers=admin)
     assert early.status_code == 409 and "Activate the region first" in early.json()["detail"]
 
+    no_route = await control.client.patch(
+        "/v1/admin/regions/sa-east-1", json={"status": "active"}, headers=admin
+    )
+    assert no_route.status_code == 409  # F2: the mapping model does not run there
+    assert "has no in-region route in São Paulo (sa-east-1)" in no_route.json()["detail"]
+    glm5 = MODELS_BY_ID["zai.glm-5"]  # pretend it does, to go on with the world-map rules
+    monkeypatch.setitem(
+        MODELS_BY_ID, "zai.glm-5", dataclasses.replace(glm5, prices={**glm5.prices, "sa-east-1": ("1", "1")})
+    )
     active = await control.client.patch(
         "/v1/admin/regions/sa-east-1", json={"status": "active"}, headers=admin
     )

@@ -16,7 +16,11 @@ from decimal import Decimal, InvalidOperation
 from email.utils import parseaddr
 from typing import Any, Final, Literal
 
-SettingType = Literal["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "secret"]
+from control_api.config.llm_models import DEFAULT_MAPPING_MODEL, DEFAULT_PRICES, MAPPING_MODELS, PRICE_KEYS
+
+SettingType = Literal[
+    "string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "secret"
+]
 Section = Literal[
     "chassis", "body", "electricals", "trims", "wheels", "fuel_lines", "engine_bay", "switchgear", "locks"
 ]
@@ -47,6 +51,8 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 # A DNS name of two labels or more: letters, digits and hyphens, no label starting or ending with a hyphen.
 _DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_MONEY = Decimal("1000000000")
+_MAX_RATE = Decimal("1000000")
+_RATE_STEP = Decimal("0.000001")
 
 
 class SettingValueError(ValueError):
@@ -169,6 +175,31 @@ class SettingDef:
                     f"{currency}: must be between 0 and 999999999.99 with at most 2 decimals"
                 )
             out[currency] = f"{dec:.2f}"
+        return out
+
+    def _check_rates(self, value: Any) -> dict[str, str]:
+        """A number for every choice (ADR-0048), such as a price per model and region. Numbers are written as text,
+        like money, and kept without trailing zeros."""
+        if not isinstance(value, dict):
+            raise SettingValueError("must be a map of entry to number")
+        unknown = sorted(set(value) - set(self.choices))
+        if unknown:
+            raise SettingValueError(f"unknown entry {unknown[0]!r}")
+        missing = [c for c in self.choices if c not in value]
+        if missing:
+            raise SettingValueError(f"{missing[0]}: a number is needed for every entry")
+        out: dict[str, str] = {}
+        for key in self.choices:
+            amount = value[key]
+            if isinstance(amount, bool) or not isinstance(amount, str | int):
+                raise SettingValueError(f'{key}: numbers are written as text, e.g. "1.25"')
+            try:
+                dec = Decimal(str(amount).strip())
+            except InvalidOperation:
+                raise SettingValueError(f"{key}: not a number") from None
+            if not dec.is_finite() or dec < 0 or dec >= _MAX_RATE or dec != dec.quantize(_RATE_STEP):
+                raise SettingValueError(f"{key}: must be between 0 and 999999.999999 with at most 6 decimals")
+            out[key] = f"{dec.normalize():f}"
         return out
 
     def _check_secret(self, value: Any) -> str:
@@ -639,27 +670,40 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         min=1,
         used_from="P1",
     ),
-    # ---- Fuel lines: LLM-assisted mapping (F2: a cheap, strong model on Amazon Bedrock)
+    # ---- Fuel lines: LLM-assisted mapping (F2, ADR-0048: one plainly billed model on Amazon Bedrock, in-region)
+    SettingDef(
+        "fuel_lines.llm_enabled",
+        "fuel_lines",
+        "LLM calls",
+        "Off: no organisation's data reaches a model. Mapping then uses templates and rules only, and datasets they "
+        "cannot map go to review. Each organisation's own choice (consent: masked, off or self-hosted only) applies "
+        "on top of this.",
+        "bool",
+        True,
+        used_from="P2",
+    ),
     SettingDef(
         "fuel_lines.mapping_model",
         "fuel_lines",
         "Mapping model (Amazon Bedrock)",
-        "Bedrock model or inference-profile ID that proposes field mappings. Default Claude Haiku 5.5: low cost, "
-        "strong at classification. Switch to anthropic.claude-sonnet-5-5 if the mapping evaluation needs more.",
-        "string",
-        "anthropic.claude-haiku-5-5",
-        max_length=200,
+        "The model that proposes field mappings, the same in every region. Only a model that runs inside every "
+        "active region is accepted (never a cross-region route), so a tenant's data stays in its region. GLM 5 is "
+        "the default until the mapping benchmark shows a cheaper one meets the same targets.",
+        "enum",
+        DEFAULT_MAPPING_MODEL,
+        choices=tuple(m.id for m in MAPPING_MODELS),
         used_from="P2",
     ),
     SettingDef(
-        "fuel_lines.mapping_effort",
+        "fuel_lines.llm_prices",
         "fuel_lines",
-        "Mapping effort",
-        "How hard the model thinks per request. Lower is cheaper and faster; raise it only if the evaluation shows "
-        "better mappings.",
-        "enum",
-        "medium",
-        choices=("low", "medium", "high"),
+        "Model prices (US$ per million tokens)",
+        "What each model costs per million input (in) and output (out) tokens in each region: the AWS Price List's "
+        "on-demand rates. Each call's cost is computed from this table when it is made and stored with it; change "
+        "the table when AWS changes its prices. Costs already recorded stay as they were.",
+        "rates",
+        DEFAULT_PRICES,
+        choices=PRICE_KEYS,
         used_from="P2",
     ),
     # ---- Fuel lines: loading accepted mappings into core (transform worker, ADR-0046, ADR-0047)

@@ -14,6 +14,7 @@ COPY packages/py/dcs_vault/pyproject.toml packages/py/dcs_vault/pyproject.toml
 COPY packages/py/dcs_cbm/pyproject.toml packages/py/dcs_cbm/pyproject.toml
 COPY packages/py/dcs_dsl/pyproject.toml packages/py/dcs_dsl/pyproject.toml
 COPY packages/py/dcs_transform/pyproject.toml packages/py/dcs_transform/pyproject.toml
+COPY packages/py/dcs_model_gateway/pyproject.toml packages/py/dcs_model_gateway/pyproject.toml
 COPY packages/py/dcs_contracts/pyproject.toml packages/py/dcs_contracts/pyproject.toml
 COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml

@@ -23,15 +23,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.audit import Actor
-from control_api.config.catalog import CATALOG, SETTINGS_BY_KEY, SettingDef, validate
+from control_api.config.catalog import CATALOG, SETTINGS_BY_KEY, SettingDef, SettingValueError, validate
+from control_api.config.llm_models import MODELS_BY_ID
 from control_api.db import Database
-from control_api.models import PlatformSecret, PlatformSetting, PlatformSettingHistory
+from control_api.models import PlatformSecret, PlatformSetting, PlatformSettingHistory, Region
 from control_api.settings import ControlSettings
 from dcs_vault import Vault
 from dcs_vault.envelope import Sealed, TenantKey, build_aad
 
 Source = Literal["panel", "environment", "default"]
 PLATFORM_KEY_OWNER = "platform"  # key alias alias/dcs/t/platform
+MAPPING_MODEL = "fuel_lines.mapping_model"
 
 
 class UnknownSettingError(LookupError):
@@ -181,6 +183,15 @@ class ConfigRegistry:
             raise TypeError(f"{key} is not a bool")
         return v
 
+    async def get_rates(self, key: str) -> dict[str, str]:
+        """A ``rates`` setting: every entry's number, as text."""
+        v = await self.value(key)
+        if not isinstance(v, dict) or not all(
+            isinstance(k, str) and isinstance(n, str) for k, n in v.items()
+        ):
+            raise TypeError(f"{key} is not a table of numbers")
+        return dict(v)
+
     async def get_list(self, key: str) -> list[str]:
         """A ``set`` setting: the picked choices, in the catalog's order."""
         v = await self.value(key)
@@ -258,6 +269,8 @@ class ConfigRegistry:
         value = validate(key, raw)
         now = datetime.now(UTC)
         async with self._db.platform_tx() as s:
+            if key == MAPPING_MODEL:
+                await _check_mapping_routes(s, value)
             version = await _next_version(s, key)
             row = await s.get(PlatformSetting, key, with_for_update=True)
             old = row.value if row is not None else self._env(d)[0]
@@ -424,6 +437,29 @@ class ConfigRegistry:
         if vault is None:
             raise SecretsUnavailableError("no key service configured for platform secrets")
         return vault
+
+
+async def lock_mapping_routes(s: AsyncSession) -> None:
+    """Serialise a change of the mapping model with a region's activation, so neither can slip past the other."""
+    await s.execute(text("SELECT pg_advisory_xact_lock(hashtext('dcs:mapping-routes'))"))
+
+
+async def mapping_model_in(s: AsyncSession) -> str:
+    """The mapping model in force, read in the caller's transaction: the panel value, else the default."""
+    value = await s.scalar(select(PlatformSetting.value).where(PlatformSetting.key == MAPPING_MODEL))
+    return str(value if value is not None else SETTINGS_BY_KEY[MAPPING_MODEL].default)
+
+
+async def _check_mapping_routes(s: AsyncSession, model: str) -> None:
+    """F2: the mapping model must run inside every active region, or some tenant's data would leave its region."""
+    await lock_mapping_routes(s)
+    active = set((await s.scalars(select(Region.code).where(Region.status == "active"))).all())
+    missing = sorted(active - MODELS_BY_ID[model].regions)
+    if missing:
+        raise SettingValueError(
+            f"{model} has no in-region route in the active region(s) {', '.join(missing)}; choose a model that "
+            "runs in every active region"
+        )
 
 
 def _aad(key: str) -> str:

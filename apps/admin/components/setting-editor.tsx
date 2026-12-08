@@ -5,7 +5,7 @@ import { useActionState } from "react";
 
 import { clearSecret, saveSecret, saveSetting } from "@/app/(console)/panel-actions";
 import { FormMessage, SubmitButton } from "@/components/form-bits";
-import { CURRENCIES, type Setting } from "@/lib/panel";
+import { CURRENCIES, rateGroups, type Setting } from "@/lib/panel";
 
 /** Editor for one non-secret setting. The API validates again; this only shapes the input. */
 export function SettingEditor({ setting, path, writable }: { setting: Setting; path: string; writable: boolean }) {
@@ -86,6 +86,25 @@ function ValueInput({ id, setting, disabled }: { id: string; setting: Setting; d
             </label>
           ))}
         </div>
+      );
+    }
+    case "rates": {
+      // A number per entry, such as a price per model, region and direction, one row per model (ADR-0048).
+      const rates = (setting.value ?? {}) as Record<string, string>;
+      return (
+        <fieldset id={id} className="flex w-full flex-col gap-1.5" disabled={disabled} aria-label={label}>
+          {rateGroups(setting.choices).map((group) => (
+            <div key={group.name} className="flex flex-wrap items-center gap-2">
+              <span className="w-44 truncate font-mono text-xs">{group.name}</span>
+              {group.entries.map((e) => (
+                <label key={e.key} className="flex items-center gap-1 text-xs text-muted-foreground">
+                  {e.label}
+                  <Input name={`rate_${e.key}`} inputMode="decimal" defaultValue={rates[e.key] ?? ""} aria-label={`${setting.label} ${e.key}`} className="w-20" />
+                </label>
+              ))}
+            </div>
+          ))}
+        </fieldset>
       );
     }
     default:

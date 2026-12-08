@@ -131,6 +131,26 @@ describe("SettingsSection", () => {
     expect(screen.getByRole("group", { name: "Parser families switched off value" })).toBeDisabled();
   });
 
+  it("edits a rates table as a number per entry, one row per model", () => {
+    const prices = setting({
+      key: "fuel_lines.llm_prices",
+      label: "Model prices",
+      type: "rates",
+      value: { "zai.glm-5/ap-south-1/in": "1.2", "zai.glm-5/ap-south-1/out": "3.84", "deepseek.v3.2/ap-south-1/in": "0.74" },
+      default: {},
+      choices: ["zai.glm-5/ap-south-1/in", "zai.glm-5/ap-south-1/out", "deepseek.v3.2/ap-south-1/in"],
+      public: false,
+    });
+    const { unmount } = render(<SettingsSection section={{ ...SECTION, settings: [prices] }} path="/fuel-lines" permissions={ALL} />);
+    expect(screen.getByRole("group", { name: "Model prices value" })).toBeEnabled();
+    expect(screen.getByLabelText("Model prices zai.glm-5/ap-south-1/out")).toHaveValue("3.84");
+    expect(screen.getByLabelText("Model prices deepseek.v3.2/ap-south-1/in")).toHaveAttribute("name", "rate_deepseek.v3.2/ap-south-1/in");
+    expect(screen.getByText("deepseek.v3.2")).toBeInTheDocument();
+    unmount();
+    render(<SettingsSection section={{ ...SECTION, settings: [prices] }} path="/fuel-lines" permissions={new Set()} />);
+    expect(screen.getByRole("group", { name: "Model prices value" })).toBeDisabled();
+  });
+
   it("shows an empty state when a part has no settings yet", () => {
     render(<SettingsSection section={{ ...SECTION, settings: [] }} path="/wheels" permissions={ALL} />);
     expect(screen.getByText("Nothing to adjust here yet")).toBeInTheDocument();

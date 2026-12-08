@@ -25,9 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_api import audit
 from control_api.deps import OrgContext
 from control_api.models import AppUser, ConsentRecord
-from control_api.schemas import ConsentIn, ConsentOut, ConsentPurpose, ConsentRecordOut, DpaOut, LlmMode
+from control_api.schemas import ConsentIn, ConsentOut, ConsentPurpose, ConsentRecordOut, DpaOut
 from control_api.state import AppState
 from dcs_common.problem import ProblemError
+from dcs_contracts.llm import LlmMode
 
 DATA_PROCESSING: Final = "data_processing"
 LLM_PROCESSING: Final = "llm_processing"

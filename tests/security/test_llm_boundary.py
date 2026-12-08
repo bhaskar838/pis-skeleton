@@ -1,4 +1,5 @@
-"""No LLM on the transform or data path (Phase 2 plan D4, ADR-0044).
+"""No LLM on the transform or data path (Phase 2 plan D4, ADR-0044), and no LLM client outside the Model Gateway (D3,
+ADR-0048).
 
 ``lint-imports`` forbids the Model Gateway and the LLM SDKs in the packages named by the pyproject contract. Bedrock's
 runtime is reached through boto3, which those packages may import for S3 and KMS, so the import graph cannot see it;
@@ -11,15 +12,25 @@ import importlib.util
 import re
 import tomllib
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = "No LLM on the transform or data path (D4)"
+GATEWAY_CONTRACT = "Only the mapping worker uses the Model Gateway (D3)"
+# May import the gateway: the gateway itself and the mapping worker (P2-T6a). The D4 contract covers the rest.
+GATEWAY_USERS = {"dcs_model_gateway", "mapping_worker"}
 BEDROCK_RUNTIME = re.compile(r"bedrock[-_](agent[-_])?runtime|bedrock[-_]mantle", re.IGNORECASE)
 
 
+def _config() -> dict[str, Any]:
+    config: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+        "importlinter"
+    ]
+    return config
+
+
 def _sources() -> list[str]:
-    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["importlinter"]
-    (contract,) = [c for c in config["contracts"] if c["name"] == CONTRACT]
+    (contract,) = [c for c in _config()["contracts"] if c["name"] == CONTRACT]
     assert {"dcs_model_gateway", "anthropic", "openai"} <= set(contract["forbidden_modules"])
     return list(contract["source_modules"])
 
@@ -34,16 +45,36 @@ def test_the_contract_covers_the_execution_path() -> None:
     assert {"dcs_dsl", "dcs_transform", "transform_worker", "data_api"} <= set(_sources())
 
 
-def test_no_bedrock_runtime_client_on_the_execution_path() -> None:
+def _clients(packages: list[str]) -> list[str]:
     found = []
-    for name in _sources():
+    for name in packages:
         files = sorted(_package_dir(name).rglob("*.py"))
         assert files, name
         for path in files:
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if BEDROCK_RUNTIME.search(line):
                     found.append(f"{path.relative_to(ROOT)}:{number}")
+    return found
+
+
+def test_no_bedrock_runtime_client_on_the_execution_path() -> None:
+    found = _clients(_sources())
     assert not found, f"an LLM client on the transform or data path (D4): {found}"
+
+
+def test_the_gateway_contract_covers_every_other_package() -> None:
+    config = _config()
+    (contract,) = [c for c in config["contracts"] if c["name"] == GATEWAY_CONTRACT]
+    assert contract["forbidden_modules"] == ["dcs_model_gateway"]
+    others = set(config["root_packages"]) - GATEWAY_USERS - set(_sources())
+    assert others <= set(contract["source_modules"]), others - set(contract["source_modules"])
+
+
+def test_only_the_gateway_has_a_bedrock_runtime_client() -> None:
+    others = [name for name in _config()["root_packages"] if name not in GATEWAY_USERS]
+    found = _clients(others)
+    assert not found, f"an LLM client outside the Model Gateway (D3): {found}"
+    assert _clients(["dcs_model_gateway"]), "the pattern no longer finds the gateway's own client"
 
 
 def test_the_pattern_finds_the_clients() -> None:

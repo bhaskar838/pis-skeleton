@@ -2629,6 +2629,7 @@
               "url",
               "domain",
               "money",
+              "rates",
               "secret"
             ],
             "title": "Type",

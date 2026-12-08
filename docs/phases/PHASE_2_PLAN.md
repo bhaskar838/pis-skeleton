@@ -43,12 +43,13 @@ New contracts: `contracts/mapping_spec.v1.json`, `contracts/drp.v1.json`, `contr
 ## 2. Control-panel settings this phase adds (ADR-0011)
 
 Fuel lines: auto-accept threshold τ_auto (0.90), dry-run sample rows (1,000), date-parse pass rate (98 %), sample values
-per column sent to the model (20), model and effort per task (classification, field mapping; extends
-`fuel_lines.mapping_model` and `mapping_effort`). **One model for every region** (the founder, 2026-12-08: the same
+per column sent to the model (20), model per task (classification, field mapping; extends
+`fuel_lines.mapping_model`; `mapping_effort` was removed in P2-T3a because GLM 5 has no effort parameter, ADR-0048).
+**One model for every region** (the founder, 2026-12-08: the same
 processing level everywhere): the panel accepts a model only if it has a local route in every active region (on-demand
 in the region, or a geographic profile whose destinations all lie in the region's area; never `global.`), and the
 gateway picks that route per tenant region (see question 1). Also: provider routing and a platform-wide LLM switch, price table per model
-(for metering), monthly LLM budget per tenant (above it, proposals go to review instead), cross-tenant Mapping Memory
+(for metering; P2-T3a added `fuel_lines.llm_enabled` and `fuel_lines.llm_prices`, ADR-0048), monthly LLM budget per tenant (above it, proposals go to review instead), cross-tenant Mapping Memory
 on or off (metadata only, §6.4; the tenant opt-out is G-05, later), response cache lifetime. Electricals: provider keys
 as sealed secrets, Bedrock region per AWS region (deployment-owned). The embedding model is deployment-owned (it is
 baked into the image).
@@ -66,7 +67,7 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T9a | Tenant schema `mapping` (`mapping_spec`, `tps_version`); Mapping Spec v1 JSON Schema + validator; import-linter contract (D4) | `dcs_cbm/migrations/`, `contracts/`, `dcs_contracts` | ✅ 2026-12-08 (ADR-0044) |
 | P2-T9b1 | `dcs_transform`: compile an accepted spec (one DuckDB query per entity), stage in a DuckDB sandbox → Postgres temporary tables (COPY) → quarantine and SCD-2 versions in core, `attributes`, deterministic IDs; tenant migration 0006 (split from P2-T9b) | `packages/py/dcs_transform/` | ✅ 2026-12-08 (ADR-0045, ADR-0046) |
 | P2-T9b2 | Transform worker (queue `transform`): `TransformWorkflow` downloads the dataset's Bronze parts with tenant-scoped credentials and runs `dcs_transform`; a Control DB login limited to `tenant_db_role:rw` credentials; panel settings (threads, memory, batch rows, Bronze size cap) | `services/transform_worker/` | ✅ 2026-12-08 (ADR-0047) |
-| P2-T3a | Model Gateway: fake and Bedrock adapters, structured output with one repair retry, prompt registry, `llm_call` metering (Control DB migration), `llm_processing` check, panel settings | `packages/py/dcs_model_gateway/`, `control_api/config/catalog.py` | ⬜ |
+| P2-T3a | Model Gateway: fake and Bedrock adapters, structured output with one repair retry, prompt registry, `llm_call` metering (Control DB migration), `llm_processing` check, panel settings | `packages/py/dcs_model_gateway/`, `control_api/config/catalog.py` | ✅ 2026-12-08 (ADR-0048) |
 | P2-T6a | `MappingWorkflow` (queue `mapping`): rule classification, field proposals through the gateway → Mapping Spec draft, auto-accept when τ_auto and the dry-run pass | `services/mapping_worker/` | ⬜ |
 | P2-T13a | data-api `GET /v1/core/{entity}`, `/{entity}/{id}`; page D-07 (entity browse, record detail with `source_refs`) | `services/data_api/`, `apps/web/app/(app)/studio/model/` | ⬜ |
 | **B — mapping quality** |||||

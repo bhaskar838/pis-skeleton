@@ -1,0 +1,22 @@
+# The health check: any model behind the gateway can answer it, and its schema fixes the answer. M-11 (P2-T13d)
+# uses it to test a provider; it never carries tenant data.
+task: ping
+version: 1
+description: Answer the health check of the DCS Model Gateway.
+max_output_tokens: 256
+temperature: 0
+inputs: [word]
+system: |
+  You are the health check of a data-mapping service. Answer only by calling the answer tool.
+user: |
+  Answer with status "ok" and echo this word exactly: ${word}
+schema:
+  type: object
+  additionalProperties: false
+  required: [status, echo]
+  properties:
+    status:
+      const: ok
+    echo:
+      type: string
+      maxLength: 100

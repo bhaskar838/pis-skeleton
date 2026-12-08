@@ -11,6 +11,7 @@ from zoneinfo import available_timezones
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dcs_contracts.business_profile import profile_errors
+from dcs_contracts.llm import LlmMode
 
 CustomerRole = Literal["owner", "admin", "data_manager", "analyst", "viewer", "billing"]
 _EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[A-Za-z]{2,}$")
@@ -367,7 +368,9 @@ class SettingOut(BaseModel):
     section: str
     label: str
     help: str
-    type: Literal["string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "secret"]
+    type: Literal[
+        "string", "int", "bool", "enum", "set", "email", "url", "domain", "money", "rates", "secret"
+    ]
     value: Any = Field(description="Effective value; always null for secrets")
     default: Any
     source: SettingSource
@@ -764,7 +767,7 @@ class SftpCancelIn(Strict):
 
 # ------------------------------------------------------------------------------------- consent (O-04)
 ConsentPurpose = Literal["data_processing", "llm_processing", "retention"]
-LlmMode = Literal["masked", "off", "self_hosted_only"]
+# LlmMode (masked | off | self_hosted_only) is shared with the Model Gateway: dcs_contracts.llm (ADR-0048).
 
 
 class ConsentRecordOut(BaseModel):

@@ -6,6 +6,8 @@ staff in the control panel. Rules:
 * Sign-up is allowed only for a country with ``signup_enabled`` whose region is ``active``.
 * A country can be enabled only while its region is active.
 * A region cannot leave ``active`` while it has enabled countries or live tenants.
+* A region cannot become ``active`` while the mapping model has no in-region route there (F2, ADR-0048): every
+  tenant's data would otherwise have to leave its region to be mapped.
 * Moving a country only affects new sign-ups; a tenant's region never changes (DB trigger ``org_region_immutable``).
 """
 
@@ -19,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.audit import Actor
+from control_api.config.llm_models import MODELS_BY_ID
+from control_api.config.registry import lock_mapping_routes, mapping_model_in
 from control_api.models import Country, Org, Region
 
 RegionStatus = Literal["active", "planned", "disabled"]
@@ -163,6 +167,16 @@ async def update_region(
         )
         if live:
             raise RegionRuleError(f"{region.name} still hosts {live} tenants; it cannot be switched off.")
+    if status == "active" and region.status != "active":
+        await lock_mapping_routes(session)
+        model = await mapping_model_in(session)
+        known = MODELS_BY_ID.get(model)
+        if known is None or code not in known.regions:
+            raise RegionRuleError(
+                f"The mapping model {model} has no in-region route in {region.name} ({code}), so tenants there "
+                "could not be mapped without their data leaving the region. Choose a mapping model that runs there "
+                "(Fuel lines) first."
+            )
     if name is not None:
         region.name = name
     if status is not None:

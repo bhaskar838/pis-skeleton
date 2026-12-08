@@ -1985,7 +1985,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "string" | "int" | "bool" | "enum" | "set" | "email" | "url" | "domain" | "money" | "secret";
+            type: "string" | "int" | "bool" | "enum" | "set" | "email" | "url" | "domain" | "money" | "rates" | "secret";
             /** Updated At */
             updated_at: string | null;
             /** Updated By */

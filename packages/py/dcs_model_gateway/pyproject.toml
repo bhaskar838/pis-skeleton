@@ -1,0 +1,18 @@
+[project]
+name = "dcs-model-gateway"
+version = "0.0.1"
+description = "The Model Gateway: providers, prompts, checked answers and metering for LLM calls (plan D3, ADR-0048)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "dcs-contracts",
+  "boto3>=1.35",  # Amazon Bedrock's Converse API (bedrock-runtime)
+  "jsonschema>=4.23",
+  "pyyaml>=6.0",  # prompt files, safe loader only
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_model_gateway"]

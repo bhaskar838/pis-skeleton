@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 import pytest
 
 from control_api.config.catalog import CATALOG, SECTIONS, SETTINGS_BY_KEY, SettingValueError, validate
+from control_api.config.llm_models import DEFAULT_PRICES, MAPPING_MODELS, MODELS_BY_ID, PRICE_KEYS
 from control_api.settings import ControlSettings
 from control_api.world import COUNTRIES, LAUNCH_COUNTRIES, REGIONS
 
@@ -110,10 +112,42 @@ def test_env_defaults_satisfy_the_catalog() -> None:
         ("wheels.parsers_off", ["archive", "email", "email"], ["email", "archive"]),
         ("wheels.ocr_languages", ("hin",), ["hin"]),
         ("wheels.ocr_languages", ["hin", "eng"], ["eng", "hin"]),
+        ("fuel_lines.mapping_model", "minimax.minimax-m2.5", "minimax.minimax-m2.5"),
+        # rates: every entry, written as text (or a whole number), kept without trailing zeros
+        (
+            "fuel_lines.llm_prices",
+            DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": " 1.250 ", "zai.glm-5/ap-south-1/out": 4},
+            DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "1.25", "zai.glm-5/ap-south-1/out": "4"},
+        ),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"deepseek.v3.2/eu-west-2/in": "0.000001"}, None),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"deepseek.v3.2/eu-west-2/in": "100"}, None),
     ],
 )
 def test_valid_values_are_normalised(key: str, value: Any, expected: Any) -> None:
-    assert validate(key, value) == expected
+    assert validate(key, value) == (value if expected is None else expected)
+
+
+def test_the_mapping_models_and_their_prices() -> None:
+    """F2: every candidate runs in-region in Mumbai, London and N. Virginia (none in Singapore), and the price
+    table has an input and an output price for each of those."""
+    assert list(MODELS_BY_ID) == [
+        "zai.glm-5",
+        "moonshotai.kimi-k2.5",
+        "deepseek.v3.2",
+        "minimax.minimax-m2.5",
+    ]
+    for model in MAPPING_MODELS:
+        assert model.regions == {"ap-south-1", "eu-west-2", "us-east-1"}, model.id
+        for price_in, price_out in model.prices.values():
+            assert Decimal(price_in) > 0 and Decimal(price_out) > Decimal(price_in), model.id
+    assert set(PRICE_KEYS) == set(DEFAULT_PRICES) and len(PRICE_KEYS) == 4 * 3 * 2
+    assert DEFAULT_PRICES["zai.glm-5/ap-south-1/in"] == "1.2"
+    assert DEFAULT_PRICES["zai.glm-5/ap-south-1/out"] == "3.84"
+    assert (
+        "fuel_lines.mapping_effort" not in SETTINGS_BY_KEY
+    )  # a Claude setting; GLM 5 has no effort parameter
+    active = {code for code, _, status, _ in REGIONS if status == "active"}
+    assert all(active <= m.regions for m in MAPPING_MODELS)
 
 
 @pytest.mark.parametrize(
@@ -148,6 +182,19 @@ def test_valid_values_are_normalised(key: str, value: Any, expected: Any) -> Non
         ("wheels.parsers_off", ["pst"], "unknown choice 'pst'"),
         ("wheels.ocr_languages", [], "pick at least 1"),
         ("wheels.ocr_languages", ["fra"], "unknown choice"),
+        ("fuel_lines.mapping_model", "anthropic.claude-haiku-5-5", "one of"),
+        ("fuel_lines.mapping_model", "global.zai.glm-5", "one of"),
+        ("fuel_lines.llm_enabled", "off", "true or false"),
+        ("fuel_lines.llm_prices", ["1.2"], "map of entry to number"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-southeast-1/in": "1"}, "unknown entry"),
+        ("fuel_lines.llm_prices", {"zai.glm-5/ap-south-1/in": "1"}, "a number is needed for every entry"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": 1.2}, "written as text"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": True}, "written as text"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "cheap"}, "not a number"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "-0.1"}, "between 0"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "0.0000001"}, "6 decimals"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "1000000"}, "between 0"),
+        ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-south-1/in": "Infinity"}, "between 0"),
     ],
 )
 def test_invalid_values_are_rejected(key: str, value: Any, message: str) -> None:

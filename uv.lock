@@ -18,6 +18,7 @@ members = [
     "dcs-data-api",
     "dcs-dsl",
     "dcs-mail-in",
+    "dcs-model-gateway",
     "dcs-parse-docs",
     "dcs-parse-sandbox",
     "dcs-parse-worker",
@@ -301,6 +302,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+bedrock-runtime = [
+    { name = "mypy-boto3-bedrock-runtime" },
+]
 kms = [
     { name = "mypy-boto3-kms" },
 ]
@@ -735,6 +739,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-model-gateway"
+version = "0.0.1"
+source = { editable = "packages/py/dcs_model_gateway" }
+dependencies = [
+    { name = "boto3" },
+    { name = "dcs-contracts" },
+    { name = "jsonschema" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+
+[[package]]
 name = "dcs-parse-docs"
 version = "0.0.1"
 source = { editable = "services/parse_docs" }
@@ -853,6 +876,7 @@ dependencies = [
     { name = "dcs-data-api" },
     { name = "dcs-dsl" },
     { name = "dcs-mail-in" },
+    { name = "dcs-model-gateway" },
     { name = "dcs-parse-docs" },
     { name = "dcs-parse-sandbox" },
     { name = "dcs-parse-worker" },
@@ -867,7 +891,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "asgi-lifespan" },
-    { name = "boto3-stubs", extra = ["kms", "s3", "sqs"] },
+    { name = "boto3-stubs", extra = ["bedrock-runtime", "kms", "s3", "sqs"] },
     { name = "duckdb" },
     { name = "faker" },
     { name = "fakeredis" },
@@ -898,6 +922,7 @@ requires-dist = [
     { name = "dcs-data-api", editable = "services/data_api" },
     { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
     { name = "dcs-mail-in", editable = "services/mail_in" },
+    { name = "dcs-model-gateway", editable = "packages/py/dcs_model_gateway" },
     { name = "dcs-parse-docs", editable = "services/parse_docs" },
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
@@ -912,7 +937,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "asgi-lifespan", specifier = ">=2.1" },
-    { name = "boto3-stubs", extras = ["kms", "s3", "sqs"], specifier = ">=1.35" },
+    { name = "boto3-stubs", extras = ["bedrock-runtime", "kms", "s3", "sqs"], specifier = ">=1.35" },
     { name = "duckdb", specifier = ">=1.4" },
     { name = "faker", specifier = ">=37" },
     { name = "fakeredis", specifier = ">=2.26" },
@@ -1953,6 +1978,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b6/b4/874f6fd54b005020ad63e2cf7a59b178d16a771d478849b29b842cb0cf14/mypy-2.4.1-cp312-cp312-win_amd64.whl", hash = "sha256:4c194c5d878130fca1ae662dfb1feb6274afbab0b40032c80147377e0ea803d5", size = 11383067, upload-time = "2026-10-28T19:22:03.516Z" },
     { url = "https://files.pythonhosted.org/packages/b0/41/5ae8e6528c2faa96e4a921a999d2c7ac7c565bee184b4282bf62ffa76b5d/mypy-2.4.1-cp312-cp312-win_arm64.whl", hash = "sha256:71eda06e5bae51976ce869fda429159c9cec678bd02f25bb197f0265c8f991be", size = 10946882, upload-time = "2026-10-28T19:21:39.51Z" },
     { url = "https://files.pythonhosted.org/packages/21/5c/6e8010f8f2c4ad817364592d4b3883633417269b913fc9d5174fdeb7e565/mypy-2.4.1-py3-none-any.whl", hash = "sha256:1784648d6ec8c2b5465e3f26241b845a0b3cb4e56c993c64abe16989e7698999", size = 2801286, upload-time = "2026-10-28T19:21:19.516Z" },
+]
+
+[[package]]
+name = "mypy-boto3-bedrock-runtime"
+version = "1.43.62"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/26/78/542f5804cf0f9e3c1ccbf30917eaa3b4b6002b91965de02d065d7441fc93/mypy_boto3_bedrock_runtime-1.43.62.tar.gz", hash = "sha256:beb70b08ef72cdfd5036bcd3270f2fbac0a2ce5e40f70dfc1d87c4f139d4d7ff", size = 31492, upload-time = "2026-07-31T19:54:15.291Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d9/b2/e3bff20acd290b909f1c28856d6d8d7984f7f7d5bda299d5957f64e97bb3/mypy_boto3_bedrock_runtime-1.43.62-py3-none-any.whl", hash = "sha256:603d9df54da5029fc0d0e3c09b6db33733af53182bee030c0c7af99e88ed3b39", size = 37865, upload-time = "2026-07-31T19:54:13.959Z" },
 ]
 
 [[package]]
