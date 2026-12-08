@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Basic profile: missing values, distinct estimates and a likely type per column */
+        /** Profile: per column its type, statistics, semantic type and PII class; the keys and the history span */
         get: operations["get_profile_v1_datasets__dataset_id__profile_get"];
         put?: never;
         post?: never;
@@ -212,6 +212,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * CandidateKey
+         * @description Columns whose values (together) are unique in at least 99.9 % of the rows read (ADR-0053).
+         */
+        CandidateKey: {
+            /** Columns */
+            columns: string[];
+            /** Uniqueness */
+            uniqueness: number;
+        };
         /** Chunk */
         Chunk: {
             /** Block */
@@ -508,6 +518,11 @@ export interface components {
              * Format: uuid
              */
             dataset_id: string;
+            /**
+             * Keys
+             * @default []
+             */
+            keys: components["schemas"]["CandidateKey"][];
             /** Profiled At */
             profiled_at?: string | null;
             /** Profiler Version */
@@ -523,6 +538,7 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "profiled";
+            temporal?: components["schemas"]["TemporalSummary"] | null;
         };
         /** DatasetSummary */
         DatasetSummary: {
@@ -753,6 +769,42 @@ export interface components {
             source_pk: string | null;
             /** Stream */
             stream: string;
+        };
+        /** TemporalColumn */
+        TemporalColumn: {
+            /** Column */
+            column: string;
+            /** First */
+            first: string;
+            /** Granularity */
+            granularity?: string | null;
+            /** Last */
+            last: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "event" | "created" | "updated";
+        };
+        /**
+         * TemporalSummary
+         * @description A dataset's dates and timestamps, and the history its event time spans (ADR-0053).
+         */
+        TemporalSummary: {
+            /** Columns */
+            columns: components["schemas"]["TemporalColumn"][];
+            /** Event Time */
+            event_time?: string | null;
+            /** First */
+            first?: string | null;
+            /** Granularity */
+            granularity?: string | null;
+            /** Last */
+            last?: string | null;
+            /** Span Days */
+            span_days?: number | null;
+            /** Update Time */
+            update_time?: string | null;
         };
         /** TenantInfo */
         TenantInfo: {

@@ -6,7 +6,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/studio/datasets" }));
 
 const { DatasetExplorer, ROW_HEIGHT } = await import("./datasets/explorer");
-const { ProfilePanel, columnRange, frequentValues } = await import("./datasets/profile-panel");
+const { ProfilePanel, columnRange, day, frequentValues, historyText, keyText } = await import("./datasets/profile-panel");
 const { LiveRefresh } = await import("./shell/live");
 
 function rows(from: number, to: number, width = 2): DatasetRow[] {
@@ -130,7 +130,7 @@ function column(over: Partial<ColumnProfile>): ColumnProfile {
 
 describe("profile panel", () => {
   it("waits for a pending profile", () => {
-    render(<ProfilePanel profile={{ dataset_id: "d1", status: "pending", row_count: 10, columns: [] }} />);
+    render(<ProfilePanel profile={{ dataset_id: "d1", status: "pending", row_count: 10, columns: [], keys: [] }} />);
     expect(screen.getByText(/The profile is not ready yet/)).toBeInTheDocument();
   });
 
@@ -149,7 +149,13 @@ describe("profile panel", () => {
         column({ ordinal: 4, name: "fee", inferred_type: "amount",
           stats: { format: "decimal_comma", currency: "EUR", min: "3,5", max: "1.234,50",
             top_values: [{ value: "12,00", count: 1200 }, { value: "3,5", count: 4 }] } }),
+        column({ ordinal: 5, name: "email", original_name: "E-mail ID",
+          stats: { semantic: { type: "email", by: "values", share: 1 }, pii: { class: "pii", because: "values: email" } } }),
+        column({ ordinal: 6, name: "pan",
+          stats: { semantic: { type: "pan", by: "values", share: 1 }, pii: { class: "sensitive_pii", because: "values: pan" } } }),
       ],
+      keys: [{ columns: ["order_date", "email"], uniqueness: 1 }],
+      temporal: { columns: [], event_time: "order_date", first: "2024-01-01", last: "2024-03-01", span_days: 60, granularity: "month" },
     };
     render(<ProfilePanel profile={profile} />);
     expect(screen.getByText(/Based on the first 10,000,000 of 20,000,000 rows/)).toBeInTheDocument();
@@ -166,7 +172,22 @@ describe("profile panel", () => {
     expect(within(table).getByText("1.234,56")).toBeInTheDocument();
     expect(within(table).getByText("in EUR")).toBeInTheDocument();
     expect(within(table).getByText("12,00 (1,200), 3,5 (4)")).toBeInTheDocument();
-    expect(within(table).getAllByText("—")).toHaveLength(4); // no distinct estimate; three columns without top values
+    expect(within(table).getAllByText("—")).toHaveLength(8); // no distinct estimate; five columns without top values, two without a range
+    expect(within(table).getByText("E-mail")).toBeInTheDocument();
+    expect(within(table).getByText("Personal data")).toBeInTheDocument();
+    expect(within(table).getByText("Sensitive")).toBeInTheDocument();
+    expect(screen.getByText("Order Date + E-mail ID")).toBeInTheDocument();
+    expect(screen.getByText("1 Jan 2024 – 1 Mar 2024, monthly, by Order Date")).toBeInTheDocument();
+  });
+
+  it("describes keys and history in the file's own headers", () => {
+    const cols = [column({ name: "joined", original_name: "Joined" }), column({ name: "member_id", original_name: "Member ID" })];
+    expect(keyText({ columns: ["member_id"], uniqueness: 1 }, cols)).toBe("Member ID");
+    expect(keyText({ columns: ["member_id", "gone"], uniqueness: 1 }, cols)).toBe("Member ID + gone");
+    const history = { columns: [], event_time: "joined", first: "2024-01-05T10:30:00", last: "2024-01-05", granularity: "minute" };
+    expect(historyText(history, cols)).toBe("5 Jan 2024, to the minute, by Joined");
+    expect(historyText({ columns: [], event_time: null }, cols)).toBeUndefined();
+    expect(day("not a date")).toBe("not a date");
   });
 
   it("lists the most frequent values", () => {

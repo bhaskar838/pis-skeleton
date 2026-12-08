@@ -37,6 +37,9 @@ Commit format: conventional commits.
   new wording, new version), answers checked against the prompt's schema with one repair turn, every call metered.
   Its Control DB side (policy, meter, route) is `control_api/llm.py`, which never imports the gateway
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
+  - `profiling.py` + `semantics.py` — dataset profiles in a locked DuckDB (ADR-0021, ADR-0052, ADR-0053): types,
+    statistics, semantic types and the PII class that masking reads, keys, time. Detectors are SQL over `{v}` with a
+    test case each in `test_semantics.py`
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)

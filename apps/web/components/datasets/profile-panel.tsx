@@ -1,12 +1,13 @@
 /**
- * D-02 profile (ADR-0021, ADR-0052): per column the inferred type and its format, how many values are missing, an
- * approximate distinct count, the range and the most frequent values. Types are first-pass hints; the data itself
- * stays as received.
+ * D-02 profile (ADR-0021, ADR-0052, ADR-0053): per column the inferred type and its format, what it holds and
+ * whether it is personal data, how many values are missing, an approximate distinct count, the range and the most
+ * frequent values; for the table, its keys and the history its dates span. Types are first-pass hints; the data
+ * itself stays as received.
  */
-import type { ColumnProfile, DatasetProfile } from "@dcs/api-client";
+import type { CandidateKey, ColumnProfile, DatasetProfile, TemporalSummary } from "@dcs/api-client";
 import { Badge, formatNumber, Notice, Table, TBody, TD, TH, THead, TR } from "@dcs/ui";
 
-import { formatPattern, percent, typeLabel } from "@/lib/ingest";
+import { formatPattern, grainLabel, percent, piiBadge, semanticLabel, typeLabel } from "@/lib/ingest";
 
 function text(stats: Record<string, unknown>, key: string): string | undefined {
   const v = stats[key];
@@ -19,6 +20,27 @@ function whole(stats: Record<string, unknown>, key: string): number | undefined 
 }
 
 const SHOWN_VALUES = 3;
+
+/** "2024-01-05" or "2024-01-05T10:30:00" → "5 Jan 2024". */
+export function day(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(d);
+}
+
+/** "Member ID", or "Member ID + Visit month": a key in the file's own headers. */
+export function keyText(key: CandidateKey, columns: ColumnProfile[]): string {
+  const header = (name: string) => columns.find((c) => c.name === name)?.original_name ?? name;
+  return key.columns.map(header).join(" + ");
+}
+
+/** "1 Jan 2024 – 31 Mar 2024, daily, by Joined". */
+export function historyText(temporal: TemporalSummary, columns: ColumnProfile[]): string | undefined {
+  if (!temporal.event_time || !temporal.first || !temporal.last) return undefined;
+  const header = columns.find((c) => c.name === temporal.event_time)?.original_name ?? temporal.event_time;
+  const span = temporal.first.slice(0, 10) === temporal.last.slice(0, 10) ? day(temporal.first) : `${day(temporal.first)} – ${day(temporal.last)}`;
+  const grain = grainLabel(temporal.granularity);
+  return [span, grain, `by ${header}`].filter(Boolean).join(", ");
+}
 
 /** The most frequent values with their counts: the first few as text, all of them as a tooltip. */
 export function frequentValues(column: Pick<ColumnProfile, "stats">): { text: string; title: string } | undefined {
@@ -50,6 +72,7 @@ function TypeCell({ column }: { column: ColumnProfile }) {
   const pattern = formatPattern(text(column.stats, "format"));
   const scale = whole(column.stats, "scale");
   const currency = text(column.stats, "currency");
+  const semantic = column.stats.semantic as { type?: unknown } | undefined;
   return (
     <div className="flex flex-col gap-0.5">
       <span>
@@ -57,6 +80,9 @@ function TypeCell({ column }: { column: ColumnProfile }) {
           {typeLabel(column.inferred_type)}
         </Badge>
       </span>
+      {typeof semantic?.type === "string" ? (
+        <span className="text-xs text-muted-foreground">{semanticLabel(semantic.type)}</span>
+      ) : null}
       {pattern ? <span className="text-xs text-muted-foreground">{pattern}</span> : null}
       {column.inferred_type === "decimal" && scale !== undefined ? (
         <span className="text-xs text-muted-foreground">up to {scale} decimal places</span>
@@ -68,6 +94,37 @@ function TypeCell({ column }: { column: ColumnProfile }) {
         <span className="text-xs text-warning">Every value also fits month-first. Read as day-first.</span>
       ) : null}
     </div>
+  );
+}
+
+function PiiCell({ column }: { column: ColumnProfile }) {
+  const badge = piiBadge(column.stats.pii);
+  return badge ? (
+    <span className="mt-0.5 block">
+      <Badge tone={badge.tone}>{badge.label}</Badge>
+    </span>
+  ) : null;
+}
+
+function DatasetFacts({ profile }: { profile: DatasetProfile }) {
+  const keys = profile.keys ?? [];
+  const history = profile.temporal ? historyText(profile.temporal, profile.columns) : undefined;
+  if (keys.length === 0 && !history) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {keys.length > 0 ? (
+        <>
+          <dt className="text-muted-foreground">{keys.length === 1 ? "Key" : "Keys"}</dt>
+          <dd>{keys.map((k) => keyText(k, profile.columns)).join("; ")}</dd>
+        </>
+      ) : null}
+      {history ? (
+        <>
+          <dt className="text-muted-foreground">History</dt>
+          <dd>{history}</dd>
+        </>
+      ) : null}
+    </dl>
   );
 }
 
@@ -92,6 +149,7 @@ export function ProfilePanel({ profile }: { profile: DatasetProfile }) {
           {`Based on the first ${formatNumber(over)} of ${formatNumber(profile.row_count)} rows: this table is larger than we read in full for a profile.`}
         </Notice>
       ) : null}
+      <DatasetFacts profile={profile} />
       <Table aria-label="Column profile">
         <THead>
           <TR>
@@ -113,6 +171,7 @@ export function ProfilePanel({ profile }: { profile: DatasetProfile }) {
                 {c.original_name && c.original_name !== c.name ? (
                   <span className="block truncate text-xs text-muted-foreground">stored as {c.name}</span>
                 ) : null}
+                <PiiCell column={c} />
               </TD>
               <TD>
                 <TypeCell column={c} />

@@ -6,15 +6,18 @@ import {
   datasetStatus,
   formatBytes,
   formatPattern,
+  grainLabel,
   isTerminal,
   MAIL_REFUSALS,
   mailRefusal,
   memberLocation,
   parserLabel,
   percent,
+  piiBadge,
   reasonText,
   REASONS,
   rowLocation,
+  semanticLabel,
   statusLabel,
   stepLabel,
   tableLocation,
@@ -94,6 +97,14 @@ describe("formatting", () => {
     expect(typeLabel("datetime")).toBe("Date & time");
     expect(typeLabel("amount")).toBe("Amount");
     expect(typeLabel("json")).toBe("JSON");
+    expect(semanticLabel("gstin")).toBe("GSTIN");
+    expect(semanticLabel("new_kind")).toBe("new kind");
+    expect(piiBadge({ class: "pii" })).toEqual({ label: "Personal data", tone: "warning" });
+    expect(piiBadge({ class: "sensitive_pii" })?.label).toBe("Sensitive");
+    expect(piiBadge({ class: "none" })).toBeUndefined();
+    expect(piiBadge("pii")).toBeUndefined();
+    expect(grainLabel("month")).toBe("monthly");
+    expect(grainLabel(null)).toBeUndefined();
     expect(typeLabel("geo")).toBe("geo");
     expect(parserLabel("delimited/1")).toBe("CSV / text");
     expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");

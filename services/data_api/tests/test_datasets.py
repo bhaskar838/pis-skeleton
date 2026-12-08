@@ -171,6 +171,15 @@ async def test_profiles_are_served_once_ready(control: Any, data: Any, workspace
     assert types == {"member_id": ("integer", 0), "joined": ("date", 0), "city": ("text", 3)}
     joined = next(c for c in ready["columns"] if c["name"] == "joined")
     assert joined["stats"]["format"] == "%d/%m/%Y" and joined["original_name"] == "Joined"
+    assert ready["keys"] == [{"columns": ["member_id"], "uniqueness": 1.0}]
+    history = ready["temporal"]
+    assert (history["event_time"], history["first"], history["last"], history["span_days"]) == (
+        "joined",
+        "2024-01-01",
+        "2024-01-12",
+        11,
+    )
+    assert history["granularity"] == "day" and history["update_time"] is None
     waiting = (await data.client.get(f"/v1/datasets/{pending.dataset_id}/profile", headers=h)).json()
     assert waiting == {
         "dataset_id": pending.dataset_id,
@@ -181,6 +190,8 @@ async def test_profiles_are_served_once_ready(control: Any, data: Any, workspace
         "profiler_version": None,
         "profiled_at": None,
         "columns": [],
+        "keys": [],
+        "temporal": None,
     }
 
 

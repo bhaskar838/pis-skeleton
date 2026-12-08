@@ -204,6 +204,49 @@ export const TYPE_LABELS: Record<string, string> = {
   empty: "Empty",
 };
 
+/** What a column holds, as profiling names it (ADR-0053). */
+export const SEMANTIC_LABELS: Record<string, string> = {
+  email: "E-mail",
+  phone: "Phone",
+  gstin: "GSTIN",
+  pan: "PAN",
+  ifsc: "IFSC",
+  uuid: "UUID",
+  url: "Web address",
+  ip_address: "IP address",
+  currency_code: "Currency code",
+  aadhaar: "Aadhaar number",
+  bank_account: "Bank account",
+  pin_code: "PIN code",
+  invoice_no: "Document number",
+  sku: "Item code",
+  enum: "A few fixed values",
+  free_text: "Free text",
+  person_name: "Person's name",
+  address: "Address",
+  date_of_birth: "Date of birth",
+  sensitive_identifier: "Identity number",
+  health: "Health information",
+};
+
+export function semanticLabel(semantic: string): string {
+  return SEMANTIC_LABELS[semantic] ?? semantic.replaceAll("_", " ");
+}
+
+/** A column's PII class as a badge: personal data is masked before any prompt; sensitive data is never sent. */
+export function piiBadge(pii: unknown): { label: string; tone: "warning" | "danger" } | undefined {
+  const cls = typeof pii === "object" && pii !== null ? (pii as { class?: unknown }).class : undefined;
+  if (cls === "pii") return { label: "Personal data", tone: "warning" };
+  if (cls === "sensitive_pii") return { label: "Sensitive", tone: "danger" };
+  return undefined;
+}
+
+const GRAINS: Record<string, string> = { second: "to the second", minute: "to the minute", hour: "hourly", day: "daily", month: "monthly", year: "yearly" };
+
+export function grainLabel(granularity: string | null | undefined): string | undefined {
+  return granularity ? GRAINS[granularity] : undefined;
+}
+
 /** An amount column's format: the decimal mark its values were read with. */
 const AMOUNT_FORMATS: Record<string, string> = { decimal_point: "1,234.56", decimal_comma: "1.234,56" };
 

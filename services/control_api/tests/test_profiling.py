@@ -118,7 +118,8 @@ def test_types_are_inferred_from_every_value() -> None:
     assert (
         c["blank"].inferred_type == "empty" and c["blank"].null_count == 4 and c["blank"].distinct_count == 0
     )
-    assert c["blank"].stats == {"null_share": 1.0, "candidates": []}
+    nothing = {"class": "none", "because": "no personal data found"}
+    assert c["blank"].stats == {"null_share": 1.0, "candidates": [], "pii": nothing}
     assert c["words"].inferred_type == "text" and c["words"].distinct_count == 4
     assert c["words"].stats == {  # trimmed
         "null_share": 0.0,
@@ -127,6 +128,8 @@ def test_types_are_inferred_from_every_value() -> None:
         "avg_length": 4.5,
         "candidates": [],
         "top_values": [{"value": v, "count": 1} for v in ("east", "north", "south", "west")],
+        "uniqueness": 1.0,  # four values, four rows: a candidate key
+        "pii": nothing,
     }
     assert (
         c['we"ird; DROP TABLE x'].inferred_type == "integer"
@@ -289,6 +292,109 @@ def test_statistics_top_values_and_histograms() -> None:
     assert {"value": "x'); SELECT 1; --", "count": 1} in quoted["top_values"]
 
 
+def test_semantic_types_and_personal_data() -> None:
+    """What each column holds and its PII class, from values, headers and text (ADR-0053)."""
+    names = ["Asha Rao", "Ravi K", "Meera S", "Kabir D"]
+    result, _ = run(
+        [
+            part(
+                {
+                    "email": ["asha@example.in", "ravi@example.in", "meera@example.com", "kabir@example.org"],
+                    "mobile": ["9876543210", "9123456789", "8800112233", "7012345678"],
+                    "gstin": ["27AAPFU0939F1ZV"] * 4,
+                    "pan": ["ABCPE1234F", "AAACR5055K", "ABCPE1234F", "BBBPK1111Z"],
+                    "ifsc": ["SBIN0001234", "HDFC0ABC123", "SBIN0001234", "ICIC0000001"],
+                    "pincode": ["560001", "110001", "400001", "560001"],
+                    "order_no": ["SO-1001", "SO-1002", "SO-1003", "SO-1004"],
+                    "status": ["active", "lapsed", "active", "active"],
+                    "notes": ["x" * 40 + str(i) for i in range(4)],
+                    "remarks": ["ok", "call 9876543210", "ok", "fine"],
+                    "customer_name": names,
+                    "account_no": ["001234567890", "001234567891", "001234567892", "001234567893"],
+                    "dob": ["01/02/1990", "15/08/1985", "31/12/2000", "05/05/1975"],
+                    "amount": ["10", "20", "30", "40"],
+                }
+            )
+        ],
+        originals={
+            "pincode": "PIN Code",
+            "order_no": "Order No",
+            "customer_name": "Customer Name",
+            "dob": "DOB",
+        },
+    )
+    c = by_name(result.columns)
+
+    def got(name: str) -> tuple[str | None, str]:
+        return (c[name].stats.get("semantic") or {}).get("type"), c[name].stats["pii"]["class"]
+
+    assert got("email") == ("email", "pii") and c["email"].stats["semantic"] == {
+        "type": "email",
+        "by": "values",
+        "share": 1.0,
+    }
+    assert got("mobile") == ("phone", "pii")
+    assert got("gstin") == ("gstin", "pii")
+    assert got("pan") == ("pan", "sensitive_pii")
+    assert got("ifsc") == ("ifsc", "none")
+    assert got("pincode") == ("pin_code", "none")  # six digits count as a PIN only under a PIN header
+    assert got("order_no") == ("invoice_no", "none")
+    assert got("status") == ("enum", "none")
+    assert got("notes") == ("free_text", "pii")
+    assert got("remarks") == (None, "pii") and "phone numbers" in c["remarks"].stats["pii"]["because"]
+    assert (
+        got("customer_name") == ("person_name", "pii")
+        and c["customer_name"].stats["semantic"]["by"] == "header"
+    )
+    assert got("account_no") == ("bank_account", "sensitive_pii")
+    assert got("dob") == ("date_of_birth", "pii")
+    assert got("amount") == (None, "none")
+    assert result.document()["pii"] == {"none": 5, "pii": 7, "sensitive_pii": 2}
+    # The reasons name rules, never values.
+    assert all(v not in str(col.stats["pii"]) for col in result.columns for v in (*names, "9876543210"))
+
+
+def test_candidate_keys_and_the_history_span() -> None:
+    members = ["M1", "M1", "M2", "M2", "M3", "M3"]
+    visits = ["01/01/2024", "01/02/2024", "01/01/2024", "01/02/2024", "01/01/2024", "01/02/2024"]
+    result, _ = run(
+        [
+            part(
+                {
+                    "member_id": members,
+                    "visit_month": visits,
+                    "branch": ["A", "B", "A", "B", "A", "B"],
+                    "updated_at": [f"2024-03-0{i}T10:30:00" for i in range(1, 7)],
+                    "dob": ["01/02/1990"] * 6,
+                    "note": [None] * 6,
+                }
+            )
+        ],
+        originals={"dob": "Date of Birth", "updated_at": "Last Updated"},
+    )
+    # No single column: (member_id, visit_month) is the key. (member_id, branch) is one too, so no triple is kept.
+    assert result.keys == [
+        {"columns": ["member_id", "visit_month"], "uniqueness": 1.0},
+        {"columns": ["member_id", "branch"], "uniqueness": 1.0},
+    ]
+    temporal = result.temporal
+    assert temporal is not None
+    assert (temporal["event_time"], temporal["update_time"]) == ("visit_month", "updated_at")
+    assert (temporal["first"], temporal["last"], temporal["span_days"]) == ("2024-01-01", "2024-02-01", 31)
+    assert temporal["granularity"] == "month"  # every visit on the first of a month
+    roles = {x["column"]: (x["role"], x["granularity"]) for x in temporal["columns"]}
+    assert roles == {
+        "visit_month": ("event", "month"),
+        "updated_at": ("updated", "minute"),
+    }  # no date of birth
+    doc = result.document()
+    assert doc["keys"] == result.keys and doc["temporal"] == temporal
+
+    single, _ = run([part({"id": ["1", "2", "3"], "name": ["a", "a", "b"], "when": ["2024-01-01"] * 3})])
+    assert single.keys == [{"columns": ["id"], "uniqueness": 1.0}]
+    assert single.temporal is not None and single.temporal["span_days"] == 0
+
+
 def test_a_value_after_the_sample_still_decides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(profiling, "SAMPLE_ROWS", 2)
     result, _ = run(
@@ -305,6 +411,32 @@ def test_a_value_after_the_sample_still_decides(monkeypatch: pytest.MonkeyPatch)
     assert c["late_text"].inferred_type == "text"
     assert {"type": "integer", "format": None, "share": 0.75} in c["late_text"].stats["candidates"]
     assert c["late_values"].inferred_type == "integer" and c["late_values"].null_count == 2
+
+
+def test_detectors_are_screened_on_the_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A detector is counted over all rows only when a sampled value passes it; the search for e-mail addresses
+    and phone numbers inside text is not screened."""
+    monkeypatch.setattr(profiling, "SAMPLE_ROWS", 2)
+    emails = [f"m{i}@example.in" for i in range(18)]
+    result, _ = run(
+        [
+            part(
+                {
+                    "late_emails": ["n/a", "n/a", *emails],  # 90 % e-mails, none in the sample
+                    "sampled": ["asha@example.in", "n/a", *emails],
+                    "blank_sample": [None, "", *emails],  # no sampled value: every detector is counted
+                }
+            )
+        ]
+    )
+    c = by_name(result.columns)
+    assert "semantic" not in c["late_emails"].stats
+    assert c["late_emails"].stats["pii"] == {
+        "class": "pii",
+        "because": "values contain e-mail addresses or phone numbers",
+    }
+    assert c["sampled"].stats["semantic"] == {"type": "email", "by": "values", "share": 0.95}
+    assert c["blank_sample"].stats["semantic"]["type"] == "email"
 
 
 def test_wide_tables_are_profiled_in_chunks(monkeypatch: pytest.MonkeyPatch) -> None:

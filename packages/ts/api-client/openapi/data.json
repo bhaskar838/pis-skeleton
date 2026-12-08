@@ -1,6 +1,28 @@
 {
   "components": {
     "schemas": {
+      "CandidateKey": {
+        "description": "Columns whose values (together) are unique in at least 99.9 % of the rows read (ADR-0053).",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "uniqueness": {
+            "title": "Uniqueness",
+            "type": "number"
+          }
+        },
+        "required": [
+          "columns",
+          "uniqueness"
+        ],
+        "title": "CandidateKey",
+        "type": "object"
+      },
       "Chunk": {
         "properties": {
           "block": {
@@ -771,6 +793,14 @@
             "title": "Dataset Id",
             "type": "string"
           },
+          "keys": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CandidateKey"
+            },
+            "title": "Keys",
+            "type": "array"
+          },
           "profiled_at": {
             "anyOf": [
               {
@@ -827,6 +857,16 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "temporal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemporalSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1525,6 +1565,133 @@
           "dataset_id"
         ],
         "title": "SourceRef",
+        "type": "object"
+      },
+      "TemporalColumn": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "first": {
+            "title": "First",
+            "type": "string"
+          },
+          "granularity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granularity"
+          },
+          "last": {
+            "title": "Last",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "event",
+              "created",
+              "updated"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "role",
+          "first",
+          "last"
+        ],
+        "title": "TemporalColumn",
+        "type": "object"
+      },
+      "TemporalSummary": {
+        "description": "A dataset's dates and timestamps, and the history its event time spans (ADR-0053).",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/TemporalColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "event_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Time"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "granularity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granularity"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "span_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Span Days"
+          },
+          "update_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Update Time"
+          }
+        },
+        "required": [
+          "columns"
+        ],
+        "title": "TemporalSummary",
         "type": "object"
       },
       "TenantInfo": {
@@ -2370,7 +2537,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "Basic profile: missing values, distinct estimates and a likely type per column",
+        "summary": "Profile: per column its type, statistics, semantic type and PII class; the keys and the history span",
         "tags": [
           "datasets"
         ]

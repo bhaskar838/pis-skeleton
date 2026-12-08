@@ -31,28 +31,36 @@ numbers that also read as Excel date serials or Unix times stay integers; those 
 as received (ordered by the parsed value), and for numbers their mean and standard deviation, for decimals their
 precision and scale. **Pass 2** counts the top values exactly (``approx_top_k`` picks them in pass 1), draws an
 equal-width histogram of numbers, dates and times of day, and reads an amount column's currency from its symbols.
+
+**What a column holds** (pass 2, ADR-0053): the semantic detectors of ``control_api.semantics`` that the sample kept,
+counted over every row, with the header's words, decide a column's semantic type and its PII class. Pass 2 also
+counts key-like columns exactly and finds the grain of dates and times. **Keys** follow: single columns from those
+counts, otherwise pairs, then triples, of the most varied columns. The **temporal summary** names each date's role by
+its header and the event time's history span.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import math
 import shutil
 import tempfile
 from collections import Counter
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 import duckdb
 import pyarrow.parquet as pq
 
+from control_api import semantics
 from dcs_common.objects import ObjectClient
 from dcs_dsl import DUCKDB, install
 from dcs_dsl.sql import AMOUNT
 
-PROFILER_VERSION = "full-1"
+PROFILER_VERSION = "full-2"  # full-1 (ADR-0052) plus semantic types, PII class, keys and time (ADR-0053)
 SAMPLE_ROWS = 10_000
 CHUNK_COLUMNS = 64  # columns per query; very wide tables are read once per chunk
 TOP_VALUES = 20
@@ -123,6 +131,23 @@ CURRENCY_TOKENS: dict[str, str] = {
     "r$": "BRL",
 }
 PLAIN_NUMBERS = frozenset({"integer", "decimal"})
+TEMPORAL_TYPES = frozenset({"date", "datetime"})
+
+# Candidate keys (P2-T1b1, ADR-0053).
+KEY_UNIQUENESS = 0.999  # §6.2: a key's distinct values are at least this share of the rows read
+KEY_SCREEN = 0.97  # a distinct estimate (HyperLogLog, about ±2 %) above this share is counted exactly
+SINGLE_KEY_TYPES = frozenset({"integer", "text"})  # identifiers; a unique timestamp is a coincidence
+KEY_TYPES = SINGLE_KEY_TYPES | {"date", "datetime"}  # in combinations: a member and a month
+KEY_MAX_AVG_LENGTH = 64  # longer values are text, not identifiers
+KEY_POOL = 8  # columns a composite key is searched among
+KEY_VERIFY = 5  # combinations of each size counted exactly
+MAX_KEYS = 5
+# A date's role by its header; any other date or timestamp is an event time.
+UPDATE_HINTS = (
+    "updated", "modified", "last updated", "last modified", "changed", "edited", "synced", "update", "modification",
+)  # fmt: skip
+CREATED_HINTS = ("created", "inserted", "added", "creation", "registered")
+_CONTAINS = "contains"  # the share of a text column's values holding an e-mail address or a phone number
 
 _D, _Y4, _Y2, _MON = "[0-9]{1,2}", "[0-9]{4}", "[0-9]{2}", "[A-Za-z]{3}"
 _HM, _HMS, _AMPM = "[0-9]{1,2}:[0-9]{2}", "[0-9]{1,2}:[0-9]{2}:[0-9]{2}", " [AaPp][Mm]"
@@ -284,6 +309,8 @@ class DatasetProfile:
     row_count: int  # rows in the dataset
     scanned_rows: int  # rows read; fewer than row_count above the full-scan limit
     columns: list[ColumnProfile]
+    keys: list[dict[str, Any]] = field(default_factory=list)  # candidate keys over the rows read
+    temporal: dict[str, Any] | None = None  # dates and timestamps, the event time and its history span
 
     @property
     def sampled(self) -> bool:
@@ -301,6 +328,11 @@ class DatasetProfile:
             "top_values": f"the {TOP_VALUES} most frequent, counted exactly",
             "histogram": f"{HISTOGRAM_BINS} equal-width bins from the minimum to the maximum",
             "types": dict(sorted(Counter(c.inferred_type for c in self.columns).items())),
+            "pii": dict(
+                sorted(Counter(c.stats["pii"]["class"] for c in self.columns if "pii" in c.stats).items())
+            ),
+            "keys": self.keys,
+            "temporal": self.temporal,
         }
 
 
@@ -568,70 +600,174 @@ def _currency(v: str) -> tuple[str, str]:
     return token, f"CASE {token} {cases} END"
 
 
-def _second(
+_GRAINS = ("second", "minute", "hour", "day", "month")
+
+
+def _grain(counts: Sequence[Any]) -> str:
+    """The finest unit any value uses: seconds, minutes … or only whole years."""
+    return next((g for g, n in zip(_GRAINS, counts, strict=True) if n), "year")
+
+
+@dataclass
+class _Job:
+    """Aggregates of pass 2 for one column, and what to do with their values."""
+
+    exprs: list[str]
+    take: Callable[[list[Any]], None]
+
+
+def _screen(
     con: duckdb.DuckDBPyConnection, files: list[str], columns: Sequence[str], measured: list[_Measured]
-) -> None:
-    """Exact counts of the top values, histograms and an amount column's currency, added to the stats."""
-    inner: list[str] = []
-    exprs: list[str] = []
-    params: dict[str, Any] = {"files": files}
-    jobs: list[tuple[_Measured, Literal["top", "histogram", "currency"]]] = []
-    amounts = [
-        i for i, col in enumerate(measured) if col.winner is not None and col.winner.check.type == "amount"
-    ]
+) -> dict[int, list[semantics.Detector]]:
+    """The detectors worth counting over all rows, by column: those that some value of the first ``SAMPLE_ROWS``
+    rows passes (every one when the sample has no value). Each costs about a second per ten columns and million
+    rows, and most columns pass none."""
+    plan: dict[int, list[semantics.Detector]] = {}
     for i, col in enumerate(measured):
-        v = f"c{i}"
-        inner.append(v)
-        if col.top:
-            params[f"top{i}"] = col.top
-            jobs.append((col, "top"))
-            exprs.append(f"histogram({v}) FILTER (WHERE list_contains($top{i}, {v}))")
-        winner = col.winner
-        if winner is None:
-            continue
-        check = winner.check
-        if (
-            check.measure is not None
-            and winner.lo is not None
-            and winner.hi is not None
-            and winner.hi > winner.lo
-        ):
+        p = col.profile
+        detectors = semantics.detectors_for(p.inferred_type, semantics.header_words(p.original_name, p.name))
+        if detectors and col.present:
+            plan[i] = detectors
+    if not plan:
+        return {}
+    exprs = [
+        e
+        for i, detectors in plan.items()
+        for e in (f"count(c{i})", *(f"count_if({d.predicate(f'c{i}')})" for d in detectors))
+    ]
+    row = con.execute(f"SELECT {', '.join(exprs)} FROM ({_source(columns, SAMPLE_ROWS)})", {"files": files})
+    values = iter(row.fetchone() or ())
+    out = {}
+    for i, detectors in plan.items():
+        sampled = int(next(values) or 0)
+        hits = [int(next(values) or 0) for _ in detectors]
+        out[i] = [d for d, n in zip(detectors, hits, strict=True) if n or not sampled]
+    return out
+
+
+def _jobs(
+    i: int,
+    col: _Measured,
+    detectors: list[semantics.Detector],
+    inner: list[str],
+    params: dict[str, Any],
+    found: dict[str, Any],
+) -> list[_Job]:
+    """Column ``c{i}``'s aggregates: top values, histogram, currency, exact distinct count, time grain, the
+    semantic ``detectors`` and, for text, e-mail addresses and phone numbers inside values. ``found`` collects the
+    detectors' shares for the decision after the query."""
+    v, stats, jobs = f"c{i}", col.profile.stats, []
+    if col.top:
+        params[f"top{i}"] = col.top
+
+        def top(values: list[Any]) -> None:
+            counted: dict[str, int] = dict(values[0] or {})
+            ranked = sorted(counted.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_VALUES]
+            stats["top_values"] = [{"value": value, "count": int(n)} for value, n in ranked]
+
+        jobs.append(_Job([f"histogram({v}) FILTER (WHERE list_contains($top{i}, {v}))"], top))
+    winner, rows = col.winner, col.present + col.profile.null_count
+    if winner is not None:
+        check, lo, hi = winner.check, winner.lo, winner.hi
+        if check.measure is not None and lo is not None and hi is not None and hi > lo:
             m = f"m{i}"
             inner.append(f"{check.measure_sql(check.key_sql(v))} AS {m}")
-            params[f"lo{i}"], params[f"w{i}"] = winner.lo, (winner.hi - winner.lo) / HISTOGRAM_BINS
-            jobs.append((col, "histogram"))
-            exprs.append(
-                f"histogram(least(floor(({m} - $lo{i}) / $w{i}), {HISTOGRAM_BINS - 1})::INTEGER) "
-                f"FILTER (WHERE {m} IS NOT NULL)"
-            )
+            params[f"lo{i}"], params[f"w{i}"] = lo, (hi - lo) / HISTOGRAM_BINS
+
+            def histogram(values: list[Any], check: Check = check, lo: float = lo, hi: float = hi) -> None:
+                bins: dict[int, int] = dict(values[0] or {})
+                counts = [int(bins.get(b, 0)) for b in range(HISTOGRAM_BINS)]
+                stats["histogram"] = {"from": _edge(check, lo), "to": _edge(check, hi), "counts": counts}
+
+            bucket = f"least(floor(({m} - $lo{i}) / $w{i}), {HISTOGRAM_BINS - 1})::INTEGER"
+            jobs.append(_Job([f"histogram({bucket}) FILTER (WHERE {m} IS NOT NULL)"], histogram))
         if check.type == "amount":
             token, code = _currency(v)
             inner += [f"{token} AS t{i}", f"{code} AS u{i}"]
-            jobs.append((col, "currency"))
-            exprs += [f"count_if(t{i} <> '')", f"count(u{i})", f"min(u{i})", f"max(u{i})"]
-    if not exprs:
-        return
-    sql = f"SELECT {', '.join(exprs)} FROM (SELECT {', '.join(inner)} FROM ({_source(columns, amounts=amounts)}))"
-    values = iter(con.execute(sql, params).fetchone() or ())
-    for col, kind in jobs:
-        stats = col.profile.stats
-        if kind == "top":
-            counted: dict[str, int] = dict(next(values) or {})
-            ranked = sorted(counted.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_VALUES]
-            stats["top_values"] = [{"value": value, "count": int(n)} for value, n in ranked]
-        elif kind == "histogram" and col.winner is not None and col.winner.lo is not None:
-            bins: dict[int, int] = dict(next(values) or {})
-            check, hi = col.winner.check, col.winner.hi or col.winner.lo
-            stats["histogram"] = {
-                "from": _edge(check, col.winner.lo),
-                "to": _edge(check, hi),
-                "counts": [int(bins.get(b, 0)) for b in range(HISTOGRAM_BINS)],
-            }
-        elif kind == "currency":
-            # Every symbol or code names the same currency (values without one are taken to share it).
-            marked, named, low, high = next(values), next(values), next(values), next(values)
-            if named and named == marked and low == high:
-                stats["currency"] = low
+
+            def currency(values: list[Any]) -> None:
+                # Every symbol or code names the same currency (values without one are taken to share it).
+                marked, named, low, high = values
+                if named and named == marked and low == high:
+                    stats["currency"] = low
+
+            jobs.append(_Job([f"count_if(t{i} <> '')", f"count(u{i})", f"min(u{i})", f"max(u{i})"], currency))
+        if check.type in TEMPORAL_TYPES and lo is not None and hi is not None:
+            stats["first"], stats["last"] = _edge(check, lo), _edge(check, hi)
+            inner.append(f"{check.key_sql(v)} AS g{i}")
+            parts = ("microsecond", "minute", "hour")
+            grains = [f"count_if({p}(g{i}) <> 0)" for p in parts]
+            grains += [f"count_if(day(g{i}) <> 1)", f"count_if(month(g{i}) <> 1)"]
+
+            def grain(values: list[Any]) -> None:
+                stats["granularity"] = _grain(values)
+
+            jobs.append(_Job(grains, grain))
+    if (
+        rows
+        and col.profile.inferred_type in SINGLE_KEY_TYPES
+        and float(stats.get("avg_length") or 0) <= KEY_MAX_AVG_LENGTH
+        and col.profile.distinct_count >= KEY_SCREEN * rows
+    ):
+
+        def unique(values: list[Any]) -> None:
+            stats["uniqueness"] = round(int(values[0] or 0) / rows, 6)
+
+        jobs.append(_Job([f"count(DISTINCT {v})"], unique))
+    words = semantics.header_words(col.profile.original_name, col.profile.name)
+    shares: dict[str, float] = {}
+    found[col.profile.name] = (words, shares)
+    exprs = [f"count_if({d.predicate(v)})" for d in detectors]
+    if col.profile.inferred_type == "text":  # personal data inside text: every row, it is the privacy check
+        exprs.append(f"count_if({semantics.CONTAINS.replace('{v}', v)})")
+    if exprs and col.present:
+
+        def detected(values: list[Any], detectors: list[semantics.Detector] = detectors) -> None:
+            for d, n in zip(detectors, values, strict=False):
+                shares[d.semantic] = max(shares.get(d.semantic, 0.0), int(n or 0) / col.present)
+            if len(values) > len(detectors):
+                shares[_CONTAINS] = int(values[-1] or 0) / col.present
+
+        jobs.append(_Job(exprs, detected))
+    return jobs
+
+
+def _second(
+    con: duckdb.DuckDBPyConnection, files: list[str], columns: Sequence[str], measured: list[_Measured]
+) -> None:
+    """Pass 2: exact counts of the top values, histograms, an amount column's currency, exact distinct counts of
+    key-like columns, the grain of dates and times, and the semantic detectors the sample kept; then each column's
+    semantic type and PII class (``control_api.semantics``)."""
+    inner = [f"c{i}" for i in range(len(columns))]
+    params: dict[str, Any] = {"files": files}
+    found: dict[str, Any] = {}
+    screened = _screen(con, files, columns, measured)
+    jobs = [
+        job
+        for i, col in enumerate(measured)
+        for job in _jobs(i, col, screened.get(i, []), inner, params, found)
+    ]
+    if jobs:
+        amounts = [
+            i for i, c in enumerate(measured) if c.winner is not None and c.winner.check.type == "amount"
+        ]
+        exprs = ", ".join(e for job in jobs for e in job.exprs)
+        sql = f"SELECT {exprs} FROM (SELECT {', '.join(inner)} FROM ({_source(columns, amounts=amounts)}))"
+        values = list(con.execute(sql, params).fetchone() or ())
+        at = 0
+        for job in jobs:
+            job.take(values[at : at + len(job.exprs)])
+            at += len(job.exprs)
+    for col in measured:
+        p = col.profile
+        words, shares = found[p.name]
+        contains = shares.pop(_CONTAINS, 0.0)
+        decided = semantics.decide(
+            p.inferred_type, words, p.stats, col.present, p.distinct_count, shares, contains
+        )
+        if decided.semantic is not None:
+            p.stats["semantic"] = decided.semantic
+        p.stats["pii"] = decided.pii
 
 
 def profile_columns(
@@ -653,6 +789,123 @@ def profile_columns(
         _second(con, files, chunk, measured)
         profiles += [m.profile for m in measured]
     return rows, profiles
+
+
+# ------------------------------------------------------------------------------------------------ keys, time
+def candidate_keys(
+    con: duckdb.DuckDBPyConnection, files: list[str], profiles: Sequence[ColumnProfile], rows: int
+) -> list[dict[str, Any]]:
+    """Columns, or combinations of up to three, whose distinct values are at least ``KEY_UNIQUENESS`` of the rows
+    read (§6.2). Single columns are identifiers (whole numbers, text), from pass 2's exact counts. Combinations,
+    dates included, are searched only when no single column is a key, among the ``KEY_POOL`` most varied key-like
+    columns without blanks that are not unique alone: pairs first, triples only when no pair is a key. Each size
+    gets an estimate of every combination, then an exact count of the ``KEY_VERIFY`` best."""
+    singles = [p for p in profiles if float(p.stats.get("uniqueness") or 0) >= KEY_UNIQUENESS]
+    if singles:
+        ranked = sorted(singles, key=lambda p: (-float(p.stats["uniqueness"]), p.ordinal))
+        return [{"columns": [p.name], "uniqueness": p.stats["uniqueness"]} for p in ranked[:MAX_KEYS]]
+    pool = [
+        p
+        for p in profiles
+        if p.inferred_type in KEY_TYPES
+        and p.null_count <= (1 - KEY_UNIQUENESS) * rows
+        and float(p.stats.get("avg_length") or 0) <= KEY_MAX_AVG_LENGTH
+        and 2 <= p.distinct_count < KEY_SCREEN * rows  # a column (nearly) unique alone makes no combination
+    ]
+    pool = sorted(pool, key=lambda p: (-p.distinct_count, p.ordinal))[:KEY_POOL]
+    if rows < 2 or len(pool) < 2:
+        return []
+    source = _source([p.name for p in pool])
+    index = {p.name: i for i, p in enumerate(pool)}
+
+    def cols(combo: tuple[ColumnProfile, ...]) -> str:
+        return ", ".join(f"c{index[p.name]}" for p in combo)
+
+    keys: list[dict[str, Any]] = []
+    for size in (2, 3):
+        if keys:
+            break
+        combos = list(itertools.combinations(pool, size))
+        if not combos:
+            continue
+        estimates = (
+            con.execute(
+                f"SELECT {', '.join(f'approx_count_distinct(hash({cols(c)}))' for c in combos)} FROM ({source})",
+                {"files": files},
+            ).fetchone()
+            or ()
+        )
+        screened = sorted(
+            (c for c, n in zip(combos, estimates, strict=True) if int(n or 0) >= KEY_SCREEN * rows),
+            key=lambda c: -int(estimates[combos.index(c)] or 0),
+        )[:KEY_VERIFY]
+        if not screened:
+            continue
+        exact = (
+            con.execute(
+                f"SELECT {', '.join(f'count(DISTINCT ({cols(c)}))' for c in screened)} FROM ({source})",
+                {"files": files},
+            ).fetchone()
+            or ()
+        )
+        for combo, n in zip(screened, exact, strict=True):
+            if int(n or 0) >= KEY_UNIQUENESS * rows:
+                in_order = sorted(combo, key=lambda p: p.ordinal)
+                keys.append({"columns": [p.name for p in in_order], "uniqueness": round(int(n) / rows, 6)})
+    ordinal = {p.name: p.ordinal for p in profiles}
+    keys.sort(key=lambda k: (len(k["columns"]), -k["uniqueness"], [ordinal[c] for c in k["columns"]]))
+    return keys[:MAX_KEYS]
+
+
+def temporal_summary(profiles: Sequence[ColumnProfile]) -> dict[str, Any] | None:
+    """The dates and timestamps of a dataset: each one's role by its header (``updated``, ``created`` or
+    ``event``), and the history span of the event time: the event column with the fewest blanks, else the created
+    one. Dates of birth are not event times."""
+    found: list[tuple[ColumnProfile, str]] = []
+    for p in profiles:
+        if p.inferred_type not in TEMPORAL_TYPES or "first" not in p.stats:
+            continue
+        if (p.stats.get("semantic") or {}).get("type") == "date_of_birth":
+            continue
+        words = semantics.header_words(p.original_name, p.name)
+        role = (
+            "updated"
+            if semantics.has(words, UPDATE_HINTS)
+            else "created"
+            if semantics.has(words, CREATED_HINTS)
+            else "event"
+        )
+        found.append((p, role))
+    if not found:
+        return None
+    events = [p for p, r in found if r == "event"] or [p for p, r in found if r == "created"]
+    updates = [p for p, r in found if r == "updated"]
+    out: dict[str, Any] = {
+        "columns": [
+            {
+                "column": p.name,
+                "role": role,
+                "first": p.stats["first"],
+                "last": p.stats["last"],
+                "granularity": p.stats.get("granularity"),
+            }
+            for p, role in found
+        ],
+        "event_time": None,
+        "update_time": updates[0].name if updates else None,
+    }
+    if events:
+        event = min(events, key=lambda p: (p.null_count, p.ordinal))
+        first, last = str(event.stats["first"]), str(event.stats["last"])
+        span = dt.date.fromisoformat(last[:10]) - dt.date.fromisoformat(first[:10])
+        out |= {
+            "event_time": event.name,
+            "first": first,
+            "last": last,
+            "span_days": span.days,
+            "granularity": event.stats.get("granularity"),
+        }
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ dataset
@@ -702,10 +955,10 @@ def profile_dataset(
         files = fetch_parts(s3, bucket, parts, work / "parts", limit_rows)
         columns = [f.name for f in pq.read_schema(files[0]) if not f.name.startswith(RESERVED_PREFIX)]
         con = connect_sandboxed(work, threads=threads, memory_mb=memory_mb)
+        local = [f.resolve().as_posix() for f in files]
         try:
-            scanned, profiles = profile_columns(
-                con, [f.resolve().as_posix() for f in files], columns, originals
-            )
+            scanned, profiles = profile_columns(con, local, columns, originals)
+            keys = candidate_keys(con, local, profiles, scanned)
         finally:
             con.close()
-    return DatasetProfile(row_count, scanned, profiles)
+    return DatasetProfile(row_count, scanned, profiles, keys, temporal_summary(profiles))

@@ -92,6 +92,33 @@ class ColumnProfileOut(BaseModel):
     stats: dict[str, Any]
 
 
+class CandidateKey(BaseModel):
+    """Columns whose values (together) are unique in at least 99.9 % of the rows read (ADR-0053)."""
+
+    columns: list[str]
+    uniqueness: float
+
+
+class TemporalColumn(BaseModel):
+    column: str
+    role: Literal["event", "created", "updated"]
+    first: str  # ISO date or timestamp
+    last: str
+    granularity: str | None = None  # second, minute, hour, day, month or year
+
+
+class TemporalSummary(BaseModel):
+    """A dataset's dates and timestamps, and the history its event time spans (ADR-0053)."""
+
+    columns: list[TemporalColumn]
+    event_time: str | None = None
+    update_time: str | None = None
+    first: str | None = None
+    last: str | None = None
+    span_days: int | None = None
+    granularity: str | None = None
+
+
 class DatasetProfileOut(BaseModel):
     dataset_id: uuid.UUID
     status: Literal["pending", "profiled"]
@@ -101,6 +128,8 @@ class DatasetProfileOut(BaseModel):
     profiler_version: str | None = None
     profiled_at: datetime | None = None
     columns: list[ColumnProfileOut] = []
+    keys: list[CandidateKey] = []  # profiles before P2-T1b1 have none
+    temporal: TemporalSummary | None = None
 
 
 # --------------------------------------------------------------------------------------- helpers
@@ -262,7 +291,7 @@ async def get_rows(
 @router.get(
     "/{dataset_id}/profile",
     response_model=DatasetProfileOut,
-    summary="Basic profile: missing values, distinct estimates and a likely type per column",
+    summary="Profile: per column its type, statistics, semantic type and PII class; the keys and the history span",
 )
 async def get_profile(dataset_id: uuid.UUID, t: TenantDep, s: StateDep) -> DatasetProfileOut:
     t.require(PERMISSION)
@@ -297,6 +326,8 @@ async def get_profile(dataset_id: uuid.UUID, t: TenantDep, s: StateDep) -> Datas
         sampled=doc.get("sampled"),
         profiler_version=profile.profiler_version,
         profiled_at=profile.profiled_at,
+        keys=[CandidateKey.model_validate(k) for k in doc.get("keys") or []],
+        temporal=TemporalSummary.model_validate(doc["temporal"]) if doc.get("temporal") else None,
         columns=[
             ColumnProfileOut(
                 ordinal=c.ordinal,

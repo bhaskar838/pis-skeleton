@@ -73,7 +73,8 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T13a | data-api `GET /v1/core/{entity}`, `/{entity}/{id}`; page D-07 (entity browse, record detail with `source_refs`) | `services/data_api/`, `apps/web/app/(app)/studio/model/` | ✅ 2026-12-08 (ADR-0051) |
 | **B — mapping quality** |||||
 | P2-T1a | Full profiling (§6.2): column stats (HLL distinct, top-20, histogram), type inference with format strings (dates, Excel serials, epoch, currency amounts with lakh/crore grouping, percentages) | `control_api/registry.py`, profiler | ✅ 2026-12-08 (ADR-0052) |
-| P2-T1b | Semantic detectors (email, phone E.164, GSTIN with checksum, PAN, IFSC, PIN, URL, UUID, invoice-no and SKU-like, status/enum) and PII class; candidate keys (≤ 3 columns), inclusion dependencies across a tenant's datasets, temporal columns and history span | profiler | ⬜ |
+| P2-T1b1 | Semantic detectors (email, phone E.164, GSTIN with checksum, PAN, Aadhaar with Verhoeff, IFSC, PIN, URL, IP, UUID, currency code, invoice-no and SKU-like, status/enum, free text) and PII class from values and headers; candidate keys (≤ 3 columns); temporal columns and history span; D-02 shows them (split from P2-T1b) | `control_api/semantics.py`, profiler | ✅ 2026-12-09 (ADR-0053) |
+| P2-T1b2 | Inclusion dependencies across a tenant's datasets (FK candidates with a containment score), kept per tenant and refreshed when a dataset is profiled (split from P2-T1b) | profiler, tenant migration | ⬜ |
 | P2-T3b | Masking (D6) + prompt scanner; OpenAI-compatible adapter; response cache; budget cap | `dcs_model_gateway/` | ⬜ |
 | P2-T4 | Classification: rules (dictionary + synonyms) → embeddings (fastembed + pgvector) → LLM tie-break; confidence calibrated on the corpus | `mapping_worker/classify.py` | ⬜ |
 | P2-T6b | Proposer: child mappings (`also_creates`), row filters (subtotal rows), unpivot of wide monthly columns | `mapping_worker/propose.py` | ⬜ |
