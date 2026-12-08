@@ -706,6 +706,30 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         choices=PRICE_KEYS,
         used_from="P2",
     ),
+    # ---- Fuel lines: deciding a mapping (mapping worker, ADR-0049, ADR-0050)
+    SettingDef(
+        "fuel_lines.auto_accept",
+        "fuel_lines",
+        "Auto-accept confident mappings",
+        "On: a proposed mapping whose dry run passes and whose confidence reaches the threshold below is accepted "
+        "and loaded without waiting for a person. Off: every proposal waits in the Mapping Workbench.",
+        "bool",
+        True,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.auto_accept_percent",
+        "fuel_lines",
+        "Auto-accept threshold (%)",
+        "The confidence a proposed mapping needs to be accepted without review (tau_auto). Its confidence is its "
+        "weakest part: the entity, the key or any one field. Anything only the model proposed stays at 85 % until "
+        "the model is calibrated, so keep this above 85 to have a person check it.",
+        "int",
+        90,
+        min=50,
+        max=100,
+        used_from="P2",
+    ),
     # ---- Fuel lines: loading accepted mappings into core (transform worker, ADR-0046, ADR-0047)
     SettingDef(
         "fuel_lines.transform_threads",

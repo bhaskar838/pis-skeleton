@@ -44,9 +44,11 @@ Commit format: conventional commits.
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047). Its Control
   DB login `dcs_control_transform` reads tenant keys, panel values and `rw` credentials only; no model gateway
-- `services/mapping_worker` — queue `mapping` (P2-T6a2): profiled dataset → Mapping Spec version (ADR-0049). Rules
+- `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
   first (`classify`, `rules`), the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and
-  decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4 calibrates it
+  decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4 calibrates it. `activities`
+  stores the version (`store`) and an auto-accept starts the load. Control DB login `dcs_control_mapping`; the
+  provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`.

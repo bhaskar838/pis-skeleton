@@ -9,7 +9,8 @@ Each matched column becomes the plainest expression of its field's type:
 | country, currency | ``upper(trim(col))`` |
 | yes/no, whole number | ``cast(col, bool)``, ``cast(col, int)`` |
 | decimal | ``parse_amount(col, "<locale>")`` |
-| money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set |
+| money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set: the |
+| | dataset's currency column, else the books' currency; no rule without either |
 | date | ``parse_date(col, "<the profiled format>")`` |
 
 A child's reference to the target is ``ref(<target>)``. The source key is a key-like column (its name ends in id,
@@ -35,7 +36,7 @@ UNIQUE_KEY, REPEATED_KEY, HASHED_KEY = 1.0, 0.8, 0.8
 CURRENCY = "currency"
 
 
-def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr) -> Expr | None:
+def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
     c = col(column.name)
     match spec.type:
         case FieldType.TEXT if spec.semantic == "email":
@@ -55,7 +56,7 @@ def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr) -> Ex
             return call("cast", c, Name("int"))
         case FieldType.DECIMAL:
             return call("parse_amount", c, locale.amount_locale)
-        case FieldType.MONEY:
+        case FieldType.MONEY if currency is not None:
             return call("to_minor", call("parse_amount", c, locale.amount_locale), currency)
         case FieldType.DATE:
             fmt, _ = date_format(column)
@@ -75,11 +76,11 @@ def _entity_fields(
     specs = specs or {f.name: f.spec for f in entity.fields}
     matched = {m.field: m for m in matches}
     currency_match = matched.get(CURRENCY)
-    currency: Expr = (
-        call("upper", call("trim", col(currency_match.column)))
-        if currency_match
-        else Literal(locale.currency)
-    )
+    currency: Expr | None = None
+    if currency_match:
+        currency = call("upper", call("trim", col(currency_match.column)))
+    elif locale.currency:
+        currency = Literal(locale.currency)
     out: dict[str, FieldProposal] = {}
     for match in matches:
         expr = _value(specs[match.field], dataset.column(match.column), locale, currency)
@@ -88,7 +89,7 @@ def _entity_fields(
             continue
         out[match.field] = FieldProposal(unparse(expr), match.score)
     has_money = any(specs[f].type is FieldType.MONEY for f in out)
-    if has_money and CURRENCY in specs and CURRENCY not in out:
+    if has_money and currency is not None and CURRENCY in specs and CURRENCY not in out:
         out[CURRENCY] = FieldProposal(unparse(currency), 1.0)  # the books' currency (business profile)
     return out
 

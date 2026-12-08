@@ -42,7 +42,7 @@ New contracts: `contracts/mapping_spec.v1.json`, `contracts/drp.v1.json`, `contr
 
 ## 2. Control-panel settings this phase adds (ADR-0011)
 
-Fuel lines: auto-accept threshold τ_auto (0.90), dry-run sample rows (1,000), date-parse pass rate (98 %), sample values
+Fuel lines: auto-accept threshold τ_auto (0.90: `fuel_lines.auto_accept` and `fuel_lines.auto_accept_percent`, P2-T6a2), dry-run sample rows (1,000), date-parse pass rate (98 %), sample values
 per column sent to the model (20), model per task (classification, field mapping; extends
 `fuel_lines.mapping_model`; `mapping_effort` was removed in P2-T3a because GLM 5 has no effort parameter, ADR-0048).
 **One model for every region** (the founder, 2026-12-08: the same
@@ -69,7 +69,7 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T9b2 | Transform worker (queue `transform`): `TransformWorkflow` downloads the dataset's Bronze parts with tenant-scoped credentials and runs `dcs_transform`; a Control DB login limited to `tenant_db_role:rw` credentials; panel settings (threads, memory, batch rows, Bronze size cap) | `services/transform_worker/` | ✅ 2026-12-08 (ADR-0047) |
 | P2-T3a | Model Gateway: fake and Bedrock adapters, structured output with one repair retry, prompt registry, `llm_call` metering (Control DB migration), `llm_processing` check, panel settings | `packages/py/dcs_model_gateway/`, `control_api/config/catalog.py` | ✅ 2026-12-08 (ADR-0048) |
 | P2-T6a1 | Mapping logic: rule classification from the field dictionary, the rule draft, the `map_fields@v1` prompt (metadata only) and reconciling the model's answer with the draft, the Mapping Spec document, its dry run (compile) and the τ_auto decision (split from P2-T6a) | `services/mapping_worker/` | ✅ 2026-12-08 (ADR-0049) |
-| P2-T6a2 | `MappingWorkflow` (queue `mapping`): the worker, its Control DB role, τ_auto in the panel, storing the spec version, starting `TransformWorkflow` after an auto-acceptance, and the ingest workflow starting the mapping after profiling (split from P2-T6a) | `services/mapping_worker/`, `parse_worker` | ⬜ |
+| P2-T6a2 | `MappingWorkflow` (queue `mapping`): the worker, its Control DB role, τ_auto in the panel, storing the spec version, starting `TransformWorkflow` after an auto-acceptance, and the ingest workflow starting the mapping after profiling (split from P2-T6a). A dataset with a version gets it back; superseding waits for the Workbench's re-map (P2-T13b) | `services/mapping_worker/`, `parse_worker` | ✅ 2026-12-08 (ADR-0050) |
 | P2-T13a | data-api `GET /v1/core/{entity}`, `/{entity}/{id}`; page D-07 (entity browse, record detail with `source_refs`) | `services/data_api/`, `apps/web/app/(app)/studio/model/` | ⬜ |
 | **B — mapping quality** |||||
 | P2-T1a | Full profiling (§6.2): column stats (HLL distinct, top-20, histogram), type inference with format strings (dates, Excel serials, epoch, currency amounts with lakh/crore grouping, percentages) | `control_api/registry.py`, profiler | ⬜ |

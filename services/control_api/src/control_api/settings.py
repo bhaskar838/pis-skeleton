@@ -86,6 +86,12 @@ class ControlSettings(DcsSettings):
     parse_sandbox_socket: str = "/run/dcs-parse/sandbox.sock"
     parse_timeout_s: int = Field(default=4200, ge=60, le=8 * 3600)
 
+    # --- mapping worker (P2-T6a2, ADR-0050): which provider answers the Model Gateway. "fake" answers with the rule
+    # draft (dev and CI, no model and no cost); "bedrock" calls the panel's mapping model in the org's region. A
+    # deployment choice (credentials, network), not a product one: the model, its prices and the platform switch are
+    # panel settings (fuel_lines.*).
+    llm_provider: Literal["fake", "bedrock"] = "fake"
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

@@ -53,10 +53,11 @@ class Dataset:
 
 @dataclass(frozen=True)
 class Locale:
-    """The organisation's country (ISO 3166 alpha-2) and the currency its books are kept in (ISO 4217)."""
+    """The organisation's country (ISO 3166 alpha-2) and the currency its books are kept in (ISO 4217): the business
+    profile's, which is optional. Without one, an amount column with no currency column next to it gets no rule."""
 
     country: str
-    currency: str
+    currency: str | None
 
     @property
     def amount_locale(self) -> str:

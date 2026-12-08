@@ -1,0 +1,558 @@
+"""``mapping.map_dataset`` without Docker: the tenant DB is a fake connection, the model the fake provider.
+
+What it checks: the members sheet is auto-accepted through the model; every way the model can fail leaves the rule
+draft with a note (or a retry while the provider is unavailable); τ_auto comes from the panel; a dataset with a
+version gets it back; refusals; ``UNMAPPED``; the store's rows, audit event and live event.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import json
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
+
+from control_api.llm import ModelRoute, RouteError
+from control_api.realtime import MemoryPublisher, org_channel
+from control_api.tenant_rw import CredentialError
+from dcs_cbm import CBM_VERSION
+from dcs_cbm.model import EntityDef
+from dcs_common.tenant import TenantContext
+from dcs_contracts.llm import LlmMode
+from dcs_contracts.mapping_spec import mapping_spec_errors
+from dcs_contracts.workflows import MAPPING_REFUSED, MapDatasetInput, MappingResult
+from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavailableError
+from dcs_model_gateway.providers.fake import FakeProvider, text_reply
+from dcs_model_gateway.testing import FixedPolicy, ListMeter
+from mapping_worker import activities as acts_module
+from mapping_worker import store
+from mapping_worker.activities import (
+    AUTO_ACCEPT,
+    AUTO_ACCEPT_PERCENT,
+    MODEL_UNAVAILABLE,
+    NO_TARGET,
+    NO_VALID_SPEC,
+    PROPOSED_EVENT,
+    UNMAPPED_EVENT,
+    ControlFacts,
+    MappingActivities,
+)
+from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.prompting import echo_draft
+from mapping_worker.workflows import MAP_ATTEMPTS
+
+ORG = uuid.uuid4()
+TENANT = "t_abcdefghij"
+MODEL = "zai.glm-5"
+INDIA = Locale("IN", "INR")
+
+
+def row_of(dataset: Dataset) -> dict[str, Any]:
+    return {
+        "source_id": dataset.source_id,
+        "stream": dataset.stream,
+        "name": dataset.name,
+        "row_count": dataset.row_count,
+        "profile": json.dumps({"scanned_rows": dataset.scanned_rows, "counts_over": "scanned_rows"}),
+    }
+
+
+def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
+    out = []
+    for c in dataset.columns:
+        stats: dict[str, Any] = {"min": "a value from the file"}
+        if c.format:
+            stats["format"] = c.format
+        if c.ambiguous:
+            stats["ambiguous"] = True
+        out.append(
+            {
+                "name": c.name,
+                "original_name": c.original_name,
+                "inferred_type": c.inferred_type,
+                "null_count": c.null_count,
+                "distinct_count": c.distinct_count,
+                "stats": json.dumps(stats),
+            }
+        )
+    return out
+
+
+class FakeConn:
+    """The three statements ``store`` sends, over in-memory rows (asyncpg rows read like dicts)."""
+
+    def __init__(self, dataset: Dataset | None) -> None:
+        self.dataset = row_of(dataset) if dataset else None
+        self.columns = columns_of(dataset) if dataset else []
+        self.specs: list[dict[str, Any]] = []
+        self.events: list[tuple[Any, ...]] = []
+        self.rival: dict[str, Any] | None = None  # written by someone else just before our insert
+
+    async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if "FROM mapping.mapping_spec" in sql:
+            mine = [s for s in self.specs if s["dataset_id"] == args[0]]
+            return max(mine, key=lambda s: s["version"]) if mine else None
+        assert "FROM raw_registry.raw_dataset" in sql and "b.status = 'committed'" in sql
+        return self.dataset
+
+    async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        assert "ORDER BY ordinal" in sql
+        return self.columns
+
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        assert sql.startswith("INSERT INTO mapping.mapping_spec") and "ON CONFLICT DO NOTHING" in sql
+        if self.rival is not None:
+            self.specs.append(self.rival)
+            return None
+        spec_id, dataset_id, version, status, target, doc, cbm, proposer, decided_by = args
+        self.specs.append(
+            {
+                "id": spec_id,
+                "dataset_id": dataset_id,
+                "version": version,
+                "status": status,
+                "target_entity": target,
+                "spec": json.loads(doc),
+                "confidence": json.loads(doc)["confidence"],
+                "cbm_version": cbm,
+                "proposed_by": proposer,
+                "decided_by": decided_by,
+            }
+        )
+        return spec_id
+
+    async def execute(self, sql: str, *args: Any) -> str:
+        assert sql.startswith("INSERT INTO audit_local.event")
+        self.events.append(args)
+        return "INSERT 0 1"
+
+    @contextlib.asynccontextmanager
+    async def transaction(self) -> AsyncIterator[None]:
+        yield
+
+
+@dataclass
+class FakeLedger:
+    mode: LlmMode = "masked"
+    route_error: RouteError | None = None
+
+    async def llm_mode(self, org_id: uuid.UUID) -> LlmMode:
+        return self.mode
+
+    async def route(self, org_id: uuid.UUID) -> ModelRoute:
+        if self.route_error is not None:
+            raise self.route_error
+        return ModelRoute(MODEL, "ap-south-1", Decimal("1.2"), Decimal("3.84"))
+
+
+@dataclass
+class FakeConfig:
+    values: dict[str, Any] = field(default_factory=dict)
+
+    async def get_bool(self, key: str) -> bool:
+        assert key == AUTO_ACCEPT
+        return bool(self.values.get(key, True))
+
+    async def get_int(self, key: str) -> int:
+        assert key == AUTO_ACCEPT_PERCENT
+        return int(self.values.get(key, 90))
+
+
+@dataclass
+class FakeOrg:
+    found: Locale | None
+
+    async def locale(self, org_id: uuid.UUID) -> Locale | None:
+        assert org_id == ORG
+        return self.found
+
+
+@dataclass
+class Harness:
+    acts: MappingActivities
+    conn: FakeConn
+    meter: ListMeter
+    provider: FakeProvider
+    events: MemoryPublisher
+    ledger: FakeLedger
+    config: FakeConfig
+
+    def inp(self, dataset_id: str, spec_id: str | None = None) -> MapDatasetInput:
+        return MapDatasetInput(str(ORG), TENANT, dataset_id, spec_id or str(uuid.uuid4()))
+
+    async def run(self, inp: MapDatasetInput, attempt: int = 1) -> MappingResult:
+        env = ActivityEnvironment()
+        env.info = dataclasses.replace(env.info, attempt=attempt)
+        result: MappingResult = await env.run(self.acts.map_dataset, inp)
+        return result
+
+
+def harness(
+    dataset: Dataset | None,
+    entities: dict[str, EntityDef],
+    dictionary: dict[str, Any],
+    *,
+    provider: FakeProvider | None = None,
+    locale: Locale | None = INDIA,
+    policy: LlmMode = "masked",
+) -> Harness:
+    conn = FakeConn(dataset)
+    meter = ListMeter()
+    provider = provider or FakeProvider(echo_draft)
+    events = MemoryPublisher()
+    ledger = FakeLedger(policy)
+    config = FakeConfig()
+    acts = MappingActivities(
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        config,
+        ledger,
+        ModelGateway(provider, FixedPolicy(policy), meter),
+        FakeOrg(locale),
+        events,
+        entities,
+        dictionary,
+    )
+
+    @contextlib.asynccontextmanager
+    async def tenant_db(ctx: Any) -> AsyncIterator[FakeConn]:
+        assert (ctx.org_id, ctx.tenant_id) == (ORG, TENANT)
+        yield conn
+
+    acts.tenant_db = tenant_db  # type: ignore[method-assign]
+    return Harness(acts, conn, meter, provider, events, ledger, config)
+
+
+@pytest.fixture
+def h(members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]) -> Harness:
+    return harness(members, entities, dictionary)
+
+
+def published(h: Harness) -> list[dict[str, Any]]:
+    return [event for channel, event in h.events.events if channel == org_channel(TENANT)]
+
+
+async def test_the_members_sheet_is_auto_accepted_through_the_model(
+    h: Harness, members: Dataset, dictionary: dict[str, Any]
+) -> None:
+    inp = h.inp(members.dataset_id)
+    result = await h.run(inp)
+    assert result == MappingResult(
+        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v1", True, [], []
+    )
+    [spec] = h.conn.specs
+    assert (spec["id"], spec["dataset_id"], spec["version"], spec["status"]) == (
+        uuid.UUID(inp.spec_id),
+        uuid.UUID(members.dataset_id),
+        1,
+        "AUTO_ACCEPTED",
+    )
+    assert (spec["cbm_version"], spec["decided_by"], spec["target_entity"]) == (
+        CBM_VERSION,
+        store.ACTOR,
+        "person",
+    )
+    assert not mapping_spec_errors(spec["spec"], dictionary)
+    [(actor, action, target_id, details)] = h.conn.events
+    assert (actor, action, target_id) == (store.ACTOR, store.AUDIT_ACTION, inp.spec_id)
+    assert json.loads(details)["status"] == "AUTO_ACCEPTED"
+    assert published(h) == [
+        {
+            "type": PROPOSED_EVENT,
+            "dataset_id": members.dataset_id,
+            "spec_id": inp.spec_id,
+            "version": 1,
+            "status": "AUTO_ACCEPTED",
+            "confidence": 1.0,
+            "target_entity": "person",
+        }
+    ]
+    [call] = h.meter.calls
+    assert (call.org_id, call.task, call.model, call.region, call.status) == (
+        ORG,
+        "map_fields",
+        MODEL,
+        "ap-south-1",
+        "ok",
+    )
+    assert call.dataset_id == uuid.UUID(members.dataset_id)
+    sent = h.provider.requests[0].user
+    assert "a value from the file" not in sent  # the profile's minimum and maximum never reach the model
+
+
+async def test_the_profile_is_read_as_facts(
+    h: Harness, members: Dataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Dataset] = []
+    real = acts_module.classify
+
+    def spy(data: Dataset, entities: Any) -> Any:
+        seen.append(data)
+        return real(data, entities)
+
+    monkeypatch.setattr(acts_module, "classify", spy)
+    await h.run(h.inp(members.dataset_id))
+    assert seen == [members]  # names, types, counts, the date format: as the profiler wrote them
+
+
+async def test_an_ambiguous_date_keeps_its_flag(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any
+) -> None:
+    data = make(
+        Column("Member ID", "text", 0, 400),
+        Column("Joined", "date", 0, 50, format="%d/%m/%Y", ambiguous=True),
+    )
+    h = harness(data, entities, dictionary)
+    await h.run(h.inp(data.dataset_id))
+    assert '"ambiguous_day_month":true' in h.provider.requests[0].user
+
+
+async def test_without_llm_processing_the_rules_decide(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    h = harness(members, entities, dictionary, policy="off")
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.proposer, result.notes) == ("AUTO_ACCEPTED", "rules:names@1", [])
+    assert h.meter.calls == [] and h.provider.requests == []
+
+
+async def test_self_hosted_only_asks_no_hosted_model(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    h = harness(members, entities, dictionary, policy="self_hosted_only")
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.proposer, result.notes) == ("rules:names@1", [])
+    assert h.provider.requests == []
+
+
+async def test_no_route_in_the_region_leaves_a_note(h: Harness, members: Dataset) -> None:
+    h.ledger.route_error = RouteError("zai.glm-5 has no in-region route in sa-east-1")
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
+    assert result.notes == ["the model was not asked: zai.glm-5 has no in-region route in sa-east-1"]
+
+
+@pytest.mark.parametrize(
+    ("steps", "note"),
+    [
+        ([text_reply("I cannot help with that", stop="refused")], "declined to answer"),
+        ([text_reply("not a tool call"), text_reply("still not")], "did not fit the task's schema"),
+        ([ProviderFailedError("AccessDeniedException", "no model access")], "AccessDeniedException"),
+    ],
+)
+async def test_a_model_that_cannot_be_used_leaves_the_rule_draft(
+    members: Dataset,
+    entities: dict[str, EntityDef],
+    dictionary: dict[str, Any],
+    steps: list[Any],
+    note: str,
+) -> None:
+    h = harness(members, entities, dictionary, provider=FakeProvider.scripted(*steps))
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
+    [only] = result.notes
+    assert only.startswith("the model's answer is not used: ") and note in only
+    assert json.loads(h.conn.events[0][3])["notes"] == result.notes
+
+
+async def test_an_unavailable_model_is_asked_again(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    busy = ProviderUnavailableError("ThrottlingException", "slow down")
+    h = harness(members, entities, dictionary, provider=FakeProvider.scripted(busy, busy))
+    with pytest.raises(ApplicationError) as caught:
+        await h.run(h.inp(members.dataset_id))
+    assert caught.value.type == MODEL_UNAVAILABLE and not caught.value.non_retryable
+    assert h.conn.specs == []
+    result = await h.run(h.inp(members.dataset_id), attempt=MAP_ATTEMPTS)  # the last attempt does not wait
+    assert result.proposer == "rules:names@1"
+    assert result.notes == ["the model was unavailable (ThrottlingException); the rule draft is used"]
+
+
+async def test_an_answer_without_the_answers_shape_is_not_used(
+    h: Harness, members: Dataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any, **kw: Any) -> Any:
+        raise KeyError("target_entity")
+
+    monkeypatch.setattr(acts_module, "reconcile", broken)
+    result = await h.run(h.inp(members.dataset_id))
+    assert result.proposer == "rules:names@1"
+    assert result.notes == ["the model's answer is not used: it does not have the answer's shape"]
+
+
+@pytest.mark.parametrize(
+    ("values", "status"),
+    [
+        ({AUTO_ACCEPT: False}, "DRAFT"),  # every proposal waits for a person
+        ({AUTO_ACCEPT_PERCENT: 100}, "AUTO_ACCEPTED"),  # 1.0 reaches 100 %
+    ],
+)
+async def test_tau_auto_is_a_panel_setting(
+    h: Harness, members: Dataset, values: dict[str, Any], status: str
+) -> None:
+    h.config.values = values
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.confidence) == (status, 1.0)
+    assert h.conn.specs[0]["decided_by"] == (store.ACTOR if status == "AUTO_ACCEPTED" else None)
+
+
+async def test_a_doubtful_mapping_stays_a_draft(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any
+) -> None:
+    data = make(Column("Name", "text", 0, 400), Column("Email", "text", 0, 400))  # no key, rival entities
+    h = harness(data, entities, dictionary)
+    result = await h.run(h.inp(data.dataset_id))
+    assert result.status == "DRAFT" and result.confidence < 0.9
+    assert h.conn.specs[0]["decided_by"] is None
+
+
+async def test_a_dataset_with_a_version_gets_it_back(h: Harness, members: Dataset) -> None:
+    first = h.inp(members.dataset_id)
+    created = await h.run(first)
+    again = await h.run(first)  # the same run's retry: its own version
+    other = await h.run(h.inp(members.dataset_id))  # another run
+    assert again == dataclasses.replace(created, problems=[], notes=[])
+    assert other == dataclasses.replace(created, created=False)
+    assert len(h.conn.specs) == 1 and len(h.provider.requests) == 1
+
+
+async def test_a_version_written_meanwhile_wins(h: Harness, members: Dataset) -> None:
+    rival = uuid.uuid4()
+    h.conn.rival = {
+        "id": rival,
+        "dataset_id": uuid.UUID(members.dataset_id),
+        "version": 1,
+        "status": "DRAFT",
+        "confidence": 0.5,
+        "proposed_by": "user:someone",
+    }
+    result = await h.run(h.inp(members.dataset_id))
+    assert result == MappingResult(members.dataset_id, "DRAFT", str(rival), 1, 0.5, "user:someone", False)
+    assert h.conn.events == [] and published(h) == []
+
+
+async def test_nothing_to_map(entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any) -> None:
+    data = make(Column("zzz", "text"), Column("qqq", "integer"))
+    h = harness(data, entities, dictionary)
+    result = await h.run(h.inp(data.dataset_id))
+    assert result == MappingResult(data.dataset_id, "UNMAPPED", notes=[NO_TARGET])
+    assert h.conn.specs == [] and h.provider.requests == []
+    assert published(h) == [{"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id}]
+
+
+async def test_no_valid_spec_stores_nothing(
+    h: Harness, members: Dataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(acts_module, "choose", lambda *a, **kw: None)
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.notes[-1]) == ("UNMAPPED", NO_VALID_SPEC)
+    assert h.conn.specs == []
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"dataset_id": "not-a-uuid"}, "the dataset ID is not a UUID"),
+        ({"spec_id": "x"}, "the spec ID is not a UUID"),
+        ({"org_id": "x"}, "the organisation ID is not a UUID"),
+    ],
+)
+async def test_ids_must_be_uuids(h: Harness, members: Dataset, change: dict[str, str], message: str) -> None:
+    with pytest.raises(ApplicationError) as caught:
+        await h.run(dataclasses.replace(h.inp(members.dataset_id), **change))
+    assert (caught.value.type, caught.value.message, caught.value.non_retryable) == (
+        MAPPING_REFUSED,
+        message,
+        True,
+    )
+
+
+async def test_an_unprofiled_dataset_is_refused(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    h = harness(None, entities, dictionary)
+    with pytest.raises(ApplicationError, match="not committed and profiled") as caught:
+        await h.run(h.inp(str(uuid.uuid4())))
+    assert caught.value.type == MAPPING_REFUSED
+
+
+async def test_an_unknown_organisation_is_refused(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    h = harness(members, entities, dictionary, locale=None)
+    with pytest.raises(ApplicationError, match="no such organisation"):
+        await h.run(h.inp(members.dataset_id))
+
+
+async def test_missing_credentials_are_a_refusal(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    class NoCredentials:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        @contextlib.asynccontextmanager
+        async def connect(self, ctx: Any) -> AsyncIterator[None]:
+            raise CredentialError("the organisation has no tenant database credentials")
+            yield  # pragma: no cover
+
+    monkeypatch.setattr(acts_module, "TenantRw", NoCredentials)
+    acts = dataclasses.replace(h.acts)  # a fresh instance: the real tenant_db
+    with pytest.raises(ApplicationError, match="no tenant database credentials") as caught:
+        async with acts.tenant_db(TenantContext(ORG, TENANT)):
+            pass  # pragma: no cover
+    assert caught.value.type == MAPPING_REFUSED
+
+
+class FakeResult:
+    def __init__(self, row: Any) -> None:
+        self.row = row
+
+    def one_or_none(self) -> Any:
+        return self.row
+
+
+class FakeSession:
+    def __init__(self, row: Any) -> None:
+        self.row = row
+        self.sql: list[str] = []
+
+    async def execute(self, statement: Any) -> FakeResult:
+        self.sql.append(str(statement))
+        return FakeResult(self.row)
+
+
+class FakeDb:
+    def __init__(self, row: Any) -> None:
+        self.session = FakeSession(row)
+        self.scopes: list[tuple[uuid.UUID, Any]] = []
+
+    @contextlib.asynccontextmanager
+    async def org_tx(self, org_id: uuid.UUID, user_id: Any) -> AsyncIterator[FakeSession]:
+        self.scopes.append((org_id, user_id))
+        yield self.session
+
+
+@pytest.mark.parametrize(
+    ("profile", "currency"),
+    [({"currency": "INR", "industry": "fitness"}, "INR"), ({}, None), ({"currency": ""}, None), (None, None)],
+)
+async def test_the_locale_comes_from_the_org(profile: Any, currency: str | None) -> None:
+    db = FakeDb(SimpleNamespace(country="IN", business_profile=profile))
+    locale = await ControlFacts(db).locale(ORG)  # type: ignore[arg-type]
+    assert locale == Locale("IN", currency)
+    assert db.scopes == [(ORG, None)]  # the org's own scope
+    assert "org.country" in db.session.sql[0] and "org.business_profile" in db.session.sql[0]
+
+
+async def test_no_org_no_locale() -> None:
+    assert await ControlFacts(FakeDb(None)).locale(ORG) is None  # type: ignore[arg-type]

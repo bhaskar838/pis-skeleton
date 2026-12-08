@@ -356,7 +356,15 @@ class RegistryActivities:
                         "sampled": profile.sampled,
                     },
                 )
-        return ProfileBatchResult(str(batch), profiled, sampled)
+        # Every dataset of the batch with a profile, whichever attempt wrote it: an earlier attempt's datasets are no
+        # longer 'registered', so the query above does not return them on a retry.
+        async with self.tenant_db(ctx) as conn:
+            with_profile = await conn.fetch(
+                "SELECT d.id FROM raw_registry.raw_dataset d "
+                "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id WHERE d.batch_id = $1 ORDER BY d.stream",
+                batch,
+            )
+        return ProfileBatchResult(str(batch), profiled, sampled, [str(r["id"]) for r in with_profile])
 
     async def _full_scan_rows(self) -> int:
         return await self._setting(FULL_SCAN_SETTING)

@@ -97,6 +97,14 @@ def test_no_phone_rule_without_a_phone_region(members: Dataset, entities: dict[s
     assert 'parse_amount(col("fee"), "en_US")' in proposal.fields["membership"]["fee_minor"].expr
 
 
+def test_no_money_rule_without_a_currency(members: Dataset, entities: dict[str, EntityDef]) -> None:
+    """The business profile's currency is optional; an amount without one is left for a person."""
+    proposal = rule_draft(members, entities, Locale("IN", None))
+    assert "fee_minor" not in proposal.fields["membership"]
+    assert "currency" not in proposal.fields["membership"]
+    assert proposal.notes == ("membership.fee_minor: no rule for column 'fee' in this locale",)
+
+
 def test_a_key_with_repeats(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
     data = make(Column("Member ID", "text", 0, 380), Column("Name", "text"), Column("Email", "text"))
     proposal = rule_draft(data, entities, india)

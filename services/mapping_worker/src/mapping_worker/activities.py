@@ -1,0 +1,295 @@
+"""``mapping.map_dataset`` (P2-T6a2, ADR-0050): a profiled dataset becomes a Mapping Spec version.
+
+1. **The tenant DB**, as ``<tenant>_rw`` (``TenantRw``, ADR-0047). A dataset that already has a version gets that
+   version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
+   committed dataset, its basic profile and its columns' profiles. A dataset without them is refused.
+2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
+3. **Rules first** (ADR-0049): ``classify`` and the rule draft. When no column names a field of any entity, nothing
+   is stored and the result is ``UNMAPPED``.
+4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
+   Its answer is reconciled with the rule draft. When the model cannot be used the rule draft goes on alone, with a
+   note saying why: no route in the organisation's region, a refusal, an answer that does not fit, a provider that
+   refused the request. While the provider is unavailable the activity fails and is retried; its last attempt
+   (``MAP_ATTEMPTS``) uses the rule draft.
+5. **The decision**: ``spec.choose`` dry-runs the proposal and compares its confidence with τ_auto
+   (``fuel_lines.auto_accept`` and ``fuel_lines.auto_accept_percent``).
+6. **The version** is stored with the ID the workflow made, with its audit event, in one transaction; then
+   ``mapping.spec_proposed`` goes to the organisation's live channel.
+
+Messages and notes name entities, fields, columns and settings, never cell values.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import math
+import uuid
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any, Protocol
+
+import asyncpg
+from sqlalchemy import select
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from control_api.db import Database
+from control_api.llm import ModelRoute, RouteError
+from control_api.models import Org
+from control_api.realtime import Publisher, org_channel
+from control_api.settings import ControlSettings
+from control_api.tenant_rw import CredentialError, TenantRw
+from dcs_cbm import CBM_VERSION
+from dcs_cbm.entities import CBM
+from dcs_cbm.model import EntityDef
+from dcs_common import context
+from dcs_common.tenant import TenantContext
+from dcs_contracts.llm import LlmMode
+from dcs_contracts.workflows import MAP_DATASET_ACTIVITY, MAPPING_REFUSED, MapDatasetInput, MappingResult
+from dcs_model_gateway import (
+    Ask,
+    InvalidAnswerError,
+    LlmNotAllowedError,
+    ModelGateway,
+    ModelRefusedError,
+    Price,
+    ProviderFailedError,
+    ProviderUnavailableError,
+    Route,
+)
+from dcs_transform.loader import field_dictionary
+from dcs_vault import Vault
+from mapping_worker import store
+from mapping_worker.classify import Classification, classify
+from mapping_worker.facts import Dataset, Locale
+from mapping_worker.prompting import TASK, inputs, reconcile
+from mapping_worker.proposal import Proposal
+from mapping_worker.rules import draft
+from mapping_worker.spec import choose
+from mapping_worker.workflows import MAP_ATTEMPTS
+
+log = logging.getLogger(__name__)
+
+AUTO_ACCEPT = "fuel_lines.auto_accept"
+AUTO_ACCEPT_PERCENT = "fuel_lines.auto_accept_percent"
+PROPOSED_EVENT = "mapping.spec_proposed"
+UNMAPPED_EVENT = "mapping.dataset_unmapped"
+MODEL_UNAVAILABLE = "ModelUnavailable"
+FIRST_VERSION = 1
+NO_TARGET = "no column names a field of any CBM entity"
+NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
+
+
+def refused(message: str) -> ApplicationError:
+    return ApplicationError(message, type=MAPPING_REFUSED, non_retryable=True)
+
+
+class Settings(Protocol):
+    async def get_bool(self, key: str) -> bool: ...
+
+    async def get_int(self, key: str) -> int: ...
+
+
+class Ledger(Protocol):
+    """What the activity asks the Control DB about the model (``control_api.llm.LlmLedger``)."""
+
+    async def llm_mode(self, org_id: uuid.UUID) -> LlmMode: ...
+
+    async def route(self, org_id: uuid.UUID) -> ModelRoute: ...
+
+
+class OrgFacts(Protocol):
+    async def locale(self, org_id: uuid.UUID) -> Locale | None: ...
+
+
+@dataclass
+class ControlFacts:
+    """The organisation's locale from the Control DB (``org``: country, business profile), in its own scope."""
+
+    db: Database
+
+    async def locale(self, org_id: uuid.UUID) -> Locale | None:
+        async with self.db.org_tx(org_id, None) as s:
+            row = (
+                await s.execute(select(Org.country, Org.business_profile).where(Org.id == org_id))
+            ).one_or_none()
+        if row is None:
+            return None
+        currency = (row.business_profile or {}).get("currency")
+        return Locale(row.country, currency if isinstance(currency, str) and currency else None)
+
+
+def _cbm() -> dict[str, EntityDef]:
+    return {e.table: e for e in CBM.entities}
+
+
+def _uuid(value: str, what: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise refused(f"the {what} ID is not a UUID") from None
+
+
+def _stored(dataset_id: str, found: store.Stored, *, created: bool) -> MappingResult:
+    return MappingResult(
+        dataset_id, found.status, found.spec_id, found.version, found.confidence, found.proposer, created
+    )
+
+
+@dataclass
+class MappingActivities:
+    settings: ControlSettings
+    db: Database  # the Control DB as dcs_control_mapping
+    vault: Vault
+    config: Settings
+    ledger: Ledger
+    gateway: ModelGateway
+    org: OrgFacts
+    publisher: Publisher | None = None
+    entities: Mapping[str, EntityDef] = field(default_factory=_cbm)
+    dictionary: Mapping[str, Any] = field(default_factory=field_dictionary)
+
+    def all(self) -> list[Any]:
+        return [self.map_dataset]
+
+    @contextlib.asynccontextmanager
+    async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
+        """A connection to the tenant DB as ``<tenant>_rw``, after the TenantContext guard (``TenantRw``)."""
+        try:
+            async with TenantRw(self.settings, self.db, self.vault).connect(ctx) as conn:
+                yield conn
+        except CredentialError as exc:
+            raise refused(str(exc)) from None
+
+    async def threshold(self) -> float:
+        """τ_auto: the confidence a version needs to be accepted without a person; above any when it is off."""
+        if not await self.config.get_bool(AUTO_ACCEPT):
+            return math.inf
+        return await self.config.get_int(AUTO_ACCEPT_PERCENT) / 100
+
+    @activity.defn(name=MAP_DATASET_ACTIVITY)
+    async def map_dataset(self, inp: MapDatasetInput) -> MappingResult:
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        dataset_id, spec_id = _uuid(inp.dataset_id, "dataset"), _uuid(inp.spec_id, "spec")
+        async with self.tenant_db(ctx) as conn:
+            found = await store.latest(conn, dataset_id)
+            data = await store.dataset(conn, dataset_id) if found is None else None
+        if found is not None:  # this run's own version (an earlier attempt stored it) or an earlier run's
+            return _stored(inp.dataset_id, found, created=found.spec_id == str(spec_id))
+        if data is None:
+            raise refused("the dataset is not committed and profiled")
+        locale = await self.org.locale(ctx.org_id)
+        if locale is None:
+            raise refused("no such organisation")
+
+        classification = classify(data, self.entities)
+        rules = draft(classification, data, self.entities, locale)
+        if rules is None:
+            return await self._unmapped(ctx, data, [NO_TARGET])
+        model, why = await self._ask(ctx, data, classification, locale, rules)
+        rules = replace(rules, notes=(*rules.notes, *why))
+        decision = choose(
+            model,
+            rules,
+            data,
+            version=FIRST_VERSION,
+            threshold=await self.threshold(),
+            tenant_id=ctx.tenant_id,
+            entities=self.entities,
+            dictionary=self.dictionary,
+        )
+        if decision is None:
+            return await self._unmapped(ctx, data, [*rules.notes, NO_VALID_SPEC])
+
+        async with self.tenant_db(ctx) as conn:
+            created = await store.insert(conn, spec_id, decision, cbm_version=CBM_VERSION)
+            found = None if created else await store.latest(conn, dataset_id)
+        if found is not None:  # another writer got there first
+            return _stored(inp.dataset_id, found, created=False)
+        if not created:  # pragma: no cover - a conflict always leaves a version to read
+            raise ApplicationError("the version was neither stored nor found")
+        result = MappingResult(
+            inp.dataset_id,
+            decision.status,
+            str(spec_id),
+            FIRST_VERSION,
+            decision.confidence,
+            decision.proposal.proposer,
+            True,
+            list(decision.problems),
+            list(decision.notes),
+        )
+        log.info(
+            "mapping spec proposed",
+            extra={
+                "dataset_id": result.dataset_id,
+                "spec_id": result.spec_id,
+                "status": result.status,
+                "confidence": result.confidence,
+                "proposer": result.proposer,
+            },
+        )
+        await self._publish(
+            ctx,
+            {
+                "type": PROPOSED_EVENT,
+                "dataset_id": result.dataset_id,
+                "spec_id": result.spec_id,
+                "version": result.version,
+                "status": result.status,
+                "confidence": result.confidence,
+                "target_entity": decision.document["target_entity"],
+            },
+        )
+        return result
+
+    async def _ask(
+        self,
+        ctx: TenantContext,
+        data: Dataset,
+        classification: Classification,
+        locale: Locale,
+        rules: Proposal,
+    ) -> tuple[Proposal | None, list[str]]:
+        """The model's proposal, or None and why it is not there (nothing when LLM processing is off)."""
+        if await self.ledger.llm_mode(ctx.org_id) == "off":
+            return None, []
+        try:
+            route = await self.ledger.route(ctx.org_id)
+        except RouteError as exc:
+            return None, [f"the model was not asked: {exc}"]
+        ask = Ask(
+            org_id=ctx.org_id,
+            task=TASK,
+            inputs=inputs(data, classification, self.entities, locale, rules),
+            route=Route(route.model, route.region, Price(route.input_per_mtok, route.output_per_mtok)),
+            dataset_id=uuid.UUID(data.dataset_id),
+        )
+        try:
+            answer = await self.gateway.ask(ask)
+        except LlmNotAllowedError:  # self-hosted only: no such provider yet (F2)
+            return None, []
+        except ProviderUnavailableError as exc:
+            if activity.info().attempt < MAP_ATTEMPTS:
+                raise ApplicationError(
+                    f"the model is unavailable ({exc.code}); asking again later", type=MODEL_UNAVAILABLE
+                ) from None
+            return None, [f"the model was unavailable ({exc.code}); the rule draft is used"]
+        except (ModelRefusedError, InvalidAnswerError, ProviderFailedError) as exc:
+            return None, [f"the model's answer is not used: {exc}"]
+        try:
+            proposal = reconcile(answer.value, rules, model=answer.model, prompt=answer.prompt_version)
+        except (KeyError, TypeError, ValueError):
+            return None, ["the model's answer is not used: it does not have the answer's shape"]
+        return proposal, []
+
+    async def _unmapped(self, ctx: TenantContext, data: Dataset, notes: list[str]) -> MappingResult:
+        log.info("dataset not mapped", extra={"dataset_id": data.dataset_id})
+        await self._publish(ctx, {"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id})
+        return MappingResult(data.dataset_id, "UNMAPPED", notes=notes)
+
+    async def _publish(self, ctx: TenantContext, event: dict[str, Any]) -> None:
+        if self.publisher is not None:
+            await self.publisher.publish(org_channel(ctx.tenant_id), event)

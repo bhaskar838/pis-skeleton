@@ -70,7 +70,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 test-integration: ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
 	  --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov=parse_sandbox --cov=parse_docs --cov=restore_runner \
-	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov-branch --cov-fail-under=80
+	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov=mapping_worker --cov-branch --cov-fail-under=80
 	$(PYTEST) packages/py/dcs_dsl -q -m integration
 	$(PYTEST) packages/py/dcs_transform -q -W ignore::DeprecationWarning --cov=dcs_transform --cov-branch --cov-fail-under=95
 

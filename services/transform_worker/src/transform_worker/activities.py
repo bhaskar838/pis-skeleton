@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import asyncpg
-from sqlalchemy import text
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
@@ -37,6 +36,7 @@ from control_api.db import Database
 from control_api.realtime import Publisher, org_channel
 from control_api.registry import bronze_parts
 from control_api.settings import ControlSettings
+from control_api.tenant_rw import CredentialError, TenantRw
 from dcs_common import context
 from dcs_common.objects import ZoneError, zone_prefix
 from dcs_common.tenant import TenantContext
@@ -48,8 +48,7 @@ from dcs_contracts.workflows import (
     TransformResult,
 )
 from dcs_transform import LoadResult, Prepared, TransformError, load, prepare
-from dcs_vault import Sealed, Vault, build_aad
-from dcs_vault import TenantKey as VaultTenantKey
+from dcs_vault import Vault
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -59,7 +58,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 LOADED_EVENT = "core.dataset_loaded"
-RW_CREDENTIAL = "tenant_db_role:rw"
 HEARTBEAT_S = 20.0
 MB = 1024 * 1024
 
@@ -116,50 +114,14 @@ class TransformActivities:
             await get("fuel_lines.transform_max_bronze_mb"),
         )
 
-    async def _rw_password(self, ctx: TenantContext) -> str:
-        async with self.db.org_tx(ctx.org_id, None) as s:
-            key = (
-                await s.execute(
-                    text("SELECT kms_key_arn, wrapped_dek FROM tenant_key WHERE org_id = :o"),
-                    {"o": ctx.org_id},
-                )
-            ).one_or_none()
-            cred = (
-                await s.execute(
-                    text(
-                        "SELECT ciphertext, nonce, aad FROM credential WHERE org_id = :o AND kind = :k "
-                        "AND source_id IS NULL"
-                    ),
-                    {"o": ctx.org_id, "k": RW_CREDENTIAL},
-                )
-            ).one_or_none()
-        if key is None or cred is None:
-            raise refused("the organisation has no tenant database credentials")
-        if cred.aad != build_aad(
-            ctx.tenant_id, "tenant_db_role", "rw"
-        ):  # sealed for another tenant's database
-            raise refused("the organisation and the tenant do not match")
-        tkey = VaultTenantKey(ctx.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
-        return (
-            await self.vault.open(tkey, Sealed(bytes(cred.ciphertext), bytes(cred.nonce), cred.aad))
-        ).decode()
-
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
-        """A connection to the tenant DB as ``<tenant>_rw``, after the TenantContext guard."""
-        password = await self._rw_password(ctx)
-        conn = await asyncpg.connect(
-            host=self.settings.tenant_db_host,
-            port=self.settings.tenant_db_port,
-            user=ctx.role("rw"),
-            password=password,
-            database=ctx.db_name,
-        )
+        """A connection to the tenant DB as ``<tenant>_rw``, after the TenantContext guard (``TenantRw``)."""
         try:
-            ctx.assert_database(await conn.fetchval("SELECT current_database()"))
-            yield conn
-        finally:
-            await conn.close()
+            async with TenantRw(self.settings, self.db, self.vault).connect(ctx) as conn:
+                yield conn
+        except CredentialError as exc:
+            raise refused(str(exc)) from None
 
     def _parts(self, ctx: TenantContext, prepared: Prepared, max_mb: int) -> list[tuple[str, int]]:
         bucket = self.settings.s3_bucket

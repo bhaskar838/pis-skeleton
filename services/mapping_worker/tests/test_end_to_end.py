@@ -1,0 +1,213 @@
+"""``mapping.map_dataset`` against a real tenant DB, Control DB and object store (P2-T6a2, ADR-0050), then the load.
+
+The members sheet is written, registered and profiled exactly as the parse worker and the control worker do
+(``seed_dataset``). The mapping runs as the mapping worker would: the Control DB as ``dcs_control_mapping``, the
+gateway with the dev model (the rule draft echoed back), metered in ``llm_call``. Its auto-accepted version is then
+loaded as the transform worker would (``dcs_control_transform``), into the tenant's core.
+"""
+
+from __future__ import annotations
+
+import base64
+import dataclasses
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.llm import LlmLedger
+from control_api.models import LlmCallRecord
+from control_api.realtime import MemoryPublisher, org_channel
+from control_api.registry import RegistryActivities
+from control_api.testing import seed_dataset
+from dcs_cbm import CBM_VERSION
+from dcs_common.tenant import TenantContext
+from dcs_contracts.workflows import MAPPING_REFUSED, MapDatasetInput, TransformInput
+from dcs_model_gateway import ModelGateway
+from dcs_model_gateway.providers.fake import FakeProvider
+from dcs_vault import LocalKeyService, Vault
+from mapping_worker.activities import PROPOSED_EVENT, ControlFacts, MappingActivities
+from mapping_worker.prompting import echo_draft
+from transform_worker.activities import TransformActivities
+
+pytestmark = pytest.mark.integration
+
+MEMBERS: dict[str, list[str | None]] = {
+    "member_id": ["M001", "M002", "M003", "M004", "M005", "M006"],
+    "name": ["Asha Rao", "Ravi Kumar", "Meera Iyer", "John Dsouza", "Priya Nair", "Arjun Shah"],
+    "mobile_no": ["9876543210", "9123456789", "9988776655", "9012345678", "9898989898", "9765432109"],
+    "email": [f"member{i}@example.com" for i in range(1, 7)],
+    "joined": ["05/01/2026", "17/02/2026", "28/03/2026", "13/04/2026", "30/05/2026", "21/06/2026"],
+    "plan": ["Gold", "Silver", "Gold", "Platinum", "Silver", "Gold"],
+    "fee": ["2500.00", "1800.00", "2500.00", "4000.00", "1800.00", "2500.00"],
+}
+HEADERS: list[str | None] = ["Member ID", "Name", "Mobile No.", "Email", "Joined", "Plan", "Fee"]
+
+
+def keys(settings: Any) -> LocalKeyService:
+    return LocalKeyService(
+        base64.b64decode(settings.local_master_key.get_secret_value()), Path(settings.local_key_dir)
+    )
+
+
+@pytest.fixture
+def registry(control: Any, s3_client: Any) -> RegistryActivities:
+    return RegistryActivities(control.settings, s3_client, control.state.workflows.activities.role_password)
+
+
+@pytest.fixture
+async def mapper(control: Any, cluster: Any) -> AsyncIterator[MappingActivities]:
+    url = cluster.control("dcs_control_mapping")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    db = Database(url, pool_size=2)
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    ledger = LlmLedger(db, config)
+    gateway = ModelGateway(FakeProvider(echo_draft), policy=ledger, meter=ledger)
+    yield MappingActivities(
+        settings, db, Vault(keys(settings)), config, ledger, gateway, ControlFacts(db), MemoryPublisher()
+    )
+    await db.dispose()
+
+
+@pytest.fixture
+async def loader(
+    control: Any, cluster: Any, s3_client: Any, tmp_path: Path
+) -> AsyncIterator[TransformActivities]:
+    url = cluster.control("dcs_control_transform")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    db = Database(url, pool_size=2)
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    yield TransformActivities(settings, db, Vault(keys(settings)), s3_client, config, None, tmp_path)
+    await db.dispose()
+
+
+def ctx(org: dict[str, Any]) -> TenantContext:
+    return TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+
+
+async def members_org(control: Any, currency: str | None = "INR") -> dict[str, Any]:
+    token, org = await control.signup(f"Mapping {uuid.uuid4().hex[:8]}", "IN")  # LLM processing: masked
+    if currency:
+        resp = await control.client.patch(
+            f"/v1/orgs/{org['id']}/profile",
+            json={"business_profile": {"currency": currency}},
+            headers=control.auth(token, org["id"]),
+        )
+        assert resp.status_code == 200, resp.text
+    return org
+
+
+async def test_a_members_sheet_is_mapped_then_loaded(
+    control: Any,
+    registry: RegistryActivities,
+    mapper: MappingActivities,
+    loader: TransformActivities,
+    s3_client: Any,
+) -> None:
+    org = await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    result = await ActivityEnvironment().run(mapper.map_dataset, inp)
+    assert (result.status, result.spec_id, result.version, result.created) == (
+        "AUTO_ACCEPTED",
+        inp.spec_id,
+        1,
+        True,
+    ), result
+    assert (result.proposer, result.confidence, result.problems) == ("llm:zai.glm-5:map_fields@v1", 1.0, [])
+
+    async with registry.tenant_db(ctx(org)) as conn:
+        stored = await conn.fetchrow(
+            "SELECT status, version, target_entity, cbm_version, decided_by, decided_at IS NOT NULL AS decided "
+            "FROM mapping.mapping_spec WHERE id = $1",
+            uuid.UUID(inp.spec_id),
+        )
+        audited = await conn.fetchval(
+            "SELECT count(*) FROM audit_local.event WHERE action = 'mapping.spec_proposed' AND target_id = $1",
+            inp.spec_id,
+        )
+    assert dict(stored) == {
+        "status": "AUTO_ACCEPTED",
+        "version": 1,
+        "target_entity": "person",
+        "cbm_version": CBM_VERSION,
+        "decided_by": "mapping-worker",
+        "decided": True,
+    }
+    assert audited == 1
+    async with control.state.db.org_tx(uuid.UUID(org["id"]), None) as s:
+        calls = (
+            await s.scalars(
+                select(LlmCallRecord).where(LlmCallRecord.dataset_id == uuid.UUID(seeded.dataset_id))
+            )
+        ).all()
+    assert [(c.task, c.prompt_version, c.provider, c.region, c.status) for c in calls] == [
+        ("map_fields", "map_fields@v1", "fake", "ap-south-1", "ok")
+    ]
+    assert isinstance(mapper.publisher, MemoryPublisher)
+    assert [e["type"] for c, e in mapper.publisher.events if c == org_channel(org["tenant_id"])] == [
+        PROPOSED_EVENT
+    ]
+
+    loaded = await ActivityEnvironment().run(
+        loader.load_dataset, TransformInput(org["id"], org["tenant_id"], inp.spec_id)
+    )
+    counts = {e.entity: (e.inserted, e.quarantined) for e in loaded.entities}
+    assert counts == {"person": (6, 0), "membership": (6, 0)}
+    async with registry.tenant_db(ctx(org)) as conn:
+        fees = await conn.fetch("SELECT fee_minor, currency FROM core.membership ORDER BY fee_minor")
+        phones = await conn.fetch("SELECT phone_e164 FROM core.person ORDER BY phone_e164")
+    assert [(r["fee_minor"], r["currency"]) for r in fees][:2] == [(180000, "INR"), (180000, "INR")]
+    assert phones[0]["phone_e164"] == "+919012345678"
+
+    again = await ActivityEnvironment().run(
+        mapper.map_dataset, dataclasses.replace(inp, spec_id=str(uuid.uuid4()))
+    )
+    assert (again.status, again.spec_id, again.created) == ("AUTO_ACCEPTED", inp.spec_id, False)
+
+
+async def test_without_the_books_currency_the_fee_waits(
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any
+) -> None:
+    org = await members_org(control, currency=None)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    result = await ActivityEnvironment().run(mapper.map_dataset, inp)
+    assert "membership.fee_minor: no rule for column 'fee' in this locale" in result.notes
+
+
+async def refusal(mapper: MappingActivities, inp: MapDatasetInput) -> str:
+    with pytest.raises(ApplicationError) as caught:
+        await ActivityEnvironment().run(mapper.map_dataset, inp)
+    assert caught.value.type == MAPPING_REFUSED and caught.value.non_retryable
+    return caught.value.message
+
+
+async def test_an_unprofiled_dataset_is_refused(
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any
+) -> None:
+    org = await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS, profile=False)
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    assert await refusal(mapper, inp) == "the dataset is not committed and profiled"
+
+
+async def test_another_tenants_dataset_is_not_there(
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any
+) -> None:
+    a, b = await members_org(control), await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, a, MEMBERS, originals=HEADERS)
+    inp = MapDatasetInput(b["id"], b["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    assert (
+        await refusal(mapper, inp) == "the dataset is not committed and profiled"
+    )  # B's database has no such row
+    mixed = MapDatasetInput(a["id"], b["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    assert await refusal(mapper, mixed) == "the organisation and the tenant do not match"

@@ -113,6 +113,8 @@ def test_env_defaults_satisfy_the_catalog() -> None:
         ("wheels.ocr_languages", ("hin",), ["hin"]),
         ("wheels.ocr_languages", ["hin", "eng"], ["eng", "hin"]),
         ("fuel_lines.mapping_model", "minimax.minimax-m2.5", "minimax.minimax-m2.5"),
+        ("fuel_lines.auto_accept", False, False),
+        ("fuel_lines.auto_accept_percent", 85, 85),
         # rates: every entry, written as text (or a whole number), kept without trailing zeros
         (
             "fuel_lines.llm_prices",
@@ -185,6 +187,8 @@ def test_the_mapping_models_and_their_prices() -> None:
         ("fuel_lines.mapping_model", "anthropic.claude-haiku-5-5", "one of"),
         ("fuel_lines.mapping_model", "global.zai.glm-5", "one of"),
         ("fuel_lines.llm_enabled", "off", "true or false"),
+        ("fuel_lines.auto_accept_percent", 49, "at least 50"),
+        ("fuel_lines.auto_accept_percent", 101, "at most 100"),
         ("fuel_lines.llm_prices", ["1.2"], "map of entry to number"),
         ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-southeast-1/in": "1"}, "unknown entry"),
         ("fuel_lines.llm_prices", {"zai.glm-5/ap-south-1/in": "1"}, "a number is needed for every entry"),

@@ -173,6 +173,7 @@ services:
       DCS_CONTROL_APP_PASSWORD: ${DCS_CONTROL_APP_PASSWORD:?run make env}
       DCS_CONTROL_READER_PASSWORD: ${DCS_CONTROL_READER_PASSWORD:?run make env}
       DCS_CONTROL_TRANSFORM_PASSWORD: ${DCS_CONTROL_TRANSFORM_PASSWORD:?run make env}
+      DCS_CONTROL_MAPPING_PASSWORD: ${DCS_CONTROL_MAPPING_PASSWORD:?run make env}
       DCS_S3_ENDPOINT: http://s3:9000
       DCS_S3_BUCKET: dcs-data-local
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
@@ -523,6 +524,26 @@ services:
       DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
       DCS_AWS_REGION: us-east-1
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+      temporal: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  # Mapping worker (Temporal queue "mapping", ADR-0049, ADR-0050): a profiled dataset becomes a Mapping Spec version,
+  # auto-accepted and loaded when it is confident enough. The Control DB as dcs_control_mapping (tenant keys and _rw
+  # credentials, panel values, the org's locale and LLM consent, the llm_call meter), the key volume to open those
+  # credentials. No S3: it reads the profile, never the rows. The model is the fake (the rule draft) unless
+  # DCS_LLM_PROVIDER=bedrock and the container has AWS credentials for Bedrock in the org's region.
+  mapping-worker:
+    <<: *python-service
+    command: ["python", "-m", "mapping_worker.worker"]
+    volumes:
+      - dcs-keys:/var/lib/dcs/keys
+    environment:
+      <<: *python-env
+      DCS_SERVICE_NAME: mapping-worker
+      DCS_CONTROL_DB_URL: postgresql+asyncpg://dcs_control_mapping:${DCS_CONTROL_MAPPING_PASSWORD}@postgres:5432/dcs_control
+      DCS_LLM_PROVIDER: ${DCS_LLM_PROVIDER:-fake}
     depends_on:
       control-migrate: {condition: service_completed_successfully}
       temporal: {condition: service_healthy}

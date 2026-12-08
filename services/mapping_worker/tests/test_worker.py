@@ -1,0 +1,118 @@
+"""The mapping worker's wiring: the provider the deployment names, panel values only, the CBM by default, the queue."""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import os
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from control_api.config import SecretsUnavailableError
+from control_api.llm import LlmLedger
+from control_api.settings import ControlSettings
+from dcs_cbm.entities import CBM
+from dcs_common.tenant import TenantContext
+from dcs_contracts.workflows import MAPPING_TASK_QUEUE
+from dcs_model_gateway.providers.bedrock import BedrockProvider
+from dcs_model_gateway.providers.fake import FakeProvider
+from mapping_worker import activities as acts_module
+from mapping_worker import worker as worker_module
+from mapping_worker.activities import ControlFacts
+from mapping_worker.workflows import WORKFLOWS, transform_id
+
+
+def settings(tmp_path: Path, **overrides: Any) -> ControlSettings:
+    values: dict[str, Any] = {
+        "control_db_url": "postgresql+asyncpg://dcs_control_mapping@localhost:5432/dcs_control",
+        "key_service": "local",
+        "local_master_key": base64.b64encode(os.urandom(32)).decode(),
+        "local_key_dir": str(tmp_path),
+        "aws_region": "ap-south-1",
+    }
+    return ControlSettings(**(values | overrides))
+
+
+def test_the_provider_is_the_deployments_choice(tmp_path: Path) -> None:
+    assert isinstance(worker_module.build_provider(settings(tmp_path)), FakeProvider)  # the default: no model
+    assert isinstance(
+        worker_module.build_provider(settings(tmp_path, llm_provider="bedrock")), BedrockProvider
+    )
+
+
+async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:
+    acts = worker_module.build_activities(settings(tmp_path))
+    try:
+        assert acts.all() == [acts.map_dataset]
+        assert isinstance(acts.ledger, LlmLedger) and isinstance(acts.org, ControlFacts)
+        assert acts.publisher is not None
+        assert set(acts.entities) == {e.table for e in CBM.entities}  # the CBM this code was built with
+        assert acts.dictionary["cbm_version"]
+        with pytest.raises(SecretsUnavailableError):
+            await acts.config.secret("electricals.smtp_password")  # type: ignore[attr-defined]
+    finally:
+        await acts.db.dispose()
+
+
+async def test_a_tenant_connection_is_yielded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    opened: list[TenantContext] = []
+
+    class Rw:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        @contextlib.asynccontextmanager
+        async def connect(self, ctx: TenantContext) -> AsyncIterator[str]:
+            opened.append(ctx)
+            yield "conn"
+
+    monkeypatch.setattr(acts_module, "TenantRw", Rw)
+    acts = worker_module.build_activities(settings(tmp_path))
+    try:
+        ctx = TenantContext(acts_module.uuid.uuid4(), "t_abcdefghij")
+        async with acts.tenant_db(ctx) as conn:
+            assert conn == "conn"
+        assert opened == [ctx]
+    finally:
+        await acts.db.dispose()
+
+
+async def test_main_serves_the_mapping_queue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    started: dict[str, Any] = {}
+
+    class FakeWorker:
+        def __init__(self, client: Any, **kw: Any) -> None:
+            started.update(kw, client=client)
+
+        async def run(self) -> None:
+            started["ran"] = True
+
+    async def connect(s: ControlSettings) -> str:
+        return "client"
+
+    monkeypatch.setattr(worker_module, "get_settings", lambda: settings(tmp_path))
+    monkeypatch.setattr(worker_module, "connect", connect)
+    monkeypatch.setattr(worker_module, "Worker", FakeWorker)
+    monkeypatch.setattr(worker_module, "setup_telemetry", lambda *a: None)
+    await worker_module.main()
+    assert started["client"] == "client" and started["ran"]
+    assert started["task_queue"] == MAPPING_TASK_QUEUE and started["workflows"] == WORKFLOWS
+    assert started["max_concurrent_activities"] == worker_module.MAX_CONCURRENT_MAPPINGS
+    assert len(started["activities"]) == 1
+
+
+def test_run_starts_the_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Any] = []
+    monkeypatch.setattr(worker_module.asyncio, "run", lambda coro: seen.append(coro) or coro.close())
+    worker_module.run()
+    assert len(seen) == 1
+
+
+def test_a_load_has_one_workflow_per_version() -> None:
+    assert (
+        transform_id("0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c")
+        == "transform-0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c"
+    )

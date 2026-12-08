@@ -73,8 +73,9 @@ async def test_a_batch_is_profiled_once(
         profile=False,
     )
     inp = ProfileBatchInput(org["id"], org["tenant_id"], seeded.batch_id)
-    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 1, 0)
-    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 0, 0)  # an activity retry
+    profiled = [seeded.dataset_id]  # what the mapping maps (P2-T6a2), whichever attempt wrote the profile
+    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 1, 0, profiled)
+    assert await registry.profile_batch(inp) == ProfileBatchResult(seeded.batch_id, 0, 0, profiled)  # a retry
 
     conn = await ro(control, cluster, org)
     try:
@@ -133,7 +134,7 @@ async def test_large_datasets_are_sampled_by_the_panel_limit(
         registry, s3_client, org, {"n": [str(i) for i in range(1, 6)]}, rows_per_part=2, profile=False
     )
     result = await registry.profile_batch(ProfileBatchInput(org["id"], org["tenant_id"], seeded.batch_id))
-    assert result == ProfileBatchResult(seeded.batch_id, 1, 1)
+    assert result == ProfileBatchResult(seeded.batch_id, 1, 1, [seeded.dataset_id])
     assert panel.asked == ["wheels.profile_full_scan_rows"]
     conn = await ro(control, cluster, org)
     try:

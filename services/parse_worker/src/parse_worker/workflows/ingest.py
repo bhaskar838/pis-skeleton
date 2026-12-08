@@ -14,6 +14,8 @@ One received file, one run::
                                                                                       → finish(ingested)
                                                                                       → index (documents only)
                                                                                       → profile (queue registry)
+                                                                                      → map (queue mapping, not
+                                                                                        waited for)
 
 Nothing reads a file's content before ``scan`` has passed it, and only the sandbox parses it (ADR-0013). The scan
 verdict, the sniffed format and the parse counts are kept in the run's stats. An archive (zip, tar, 7z, RAR, a
@@ -29,7 +31,9 @@ restore sandbox (ADR-0034). A file waits on such a queue up to a day while no wo
 ``ingestion.batch.committed``. ``registry.profile_batch`` runs after the file already shows as ingested: profiles
 arrive a little later (``dataset.profiled``), and a profile that fails leaves its datasets unprofiled without failing
 the run (ADR-0021). After a document or an archive, ``registry.index_documents`` puts each document's text in the
-tenant's searchable documents store (ADR-0029); it never fails the run either.
+tenant's searchable documents store (ADR-0029); it never fails the run either. Each profiled dataset then gets a
+``MappingWorkflow`` on queue ``mapping`` (ID ``mapping-<dataset_id>``, ADR-0050), which the run starts and does not
+wait for: the file is ingested whatever its mapping becomes.
 
 Every terminal path goes through ``ingest.finish``, which writes the final state and the live status event. An
 activity that still fails after its retries ends the run as ``failed`` (``INTERNAL_ERROR``) and fails the workflow,
@@ -51,12 +55,15 @@ with workflow.unsafe.imports_passed_through():
         INDEX_DOCUMENTS_ACTIVITY,
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
+        MAPPING_TASK_QUEUE,
+        MAPPING_WORKFLOW,
         PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
         IndexDocumentsInput,
         IndexDocumentsResult,
         IngestFileInput,
+        MappingInput,
         ProfileBatchInput,
         ProfileBatchResult,
         RegisterBatchInput,
@@ -117,6 +124,8 @@ PARSE_RETRY = RetryPolicy(
 DOCS_QUEUE_WAIT = timedelta(hours=24)
 # Runs started before the documents store (P1-T7e) replay without the index step.
 INDEX_DOCUMENTS_PATCH = "index-documents-v1"
+# Runs started before the mapping worker (P2-T6a2) replay without starting mappings.
+MAP_DATASETS_PATCH = "map-datasets-v1"
 # An archive is scanned member by member inside the activity, so clamd and the sandbox are both waited for.
 ARCHIVE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=5),
@@ -299,10 +308,11 @@ class IngestFileWorkflow:
             workflow.logger.warning("indexing documents failed", extra={"cause": type(exc.cause).__name__})
 
     async def _profile(self, inp: IngestFileInput, batch_id: str) -> None:
-        """Basic profiles of the batch's datasets; never fails the run (the file is ingested already)."""
+        """Basic profiles of the batch's datasets, then their mappings; never fails the run (the file is ingested
+        already)."""
         self.step = "profile"
         try:
-            await workflow.execute_activity(
+            profiled: ProfileBatchResult = await workflow.execute_activity(
                 PROFILE_BATCH_ACTIVITY,
                 ProfileBatchInput(inp.org_id, inp.tenant_id, batch_id),
                 task_queue=REGISTRY_TASK_QUEUE,
@@ -311,7 +321,25 @@ class IngestFileWorkflow:
             )
         except ActivityError as exc:
             workflow.logger.warning("profiling failed", extra={"cause": type(exc.cause).__name__})
+        else:
+            if workflow.patched(MAP_DATASETS_PATCH):
+                await self._map(inp, profiled.dataset_ids)
         self.step = "ingested"
+
+    async def _map(self, inp: IngestFileInput, dataset_ids: list[str]) -> None:
+        """One mapping per profiled dataset (queue ``mapping``), started and not waited for."""
+        self.step = "map"
+        for dataset_id in dataset_ids:
+            try:
+                await workflow.start_child_workflow(
+                    MAPPING_WORKFLOW,
+                    MappingInput(inp.org_id, inp.tenant_id, dataset_id),
+                    id=f"mapping-{dataset_id}",
+                    task_queue=MAPPING_TASK_QUEUE,
+                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                )
+            except WorkflowAlreadyStartedError:
+                continue  # an earlier attempt of this run started it
 
     async def _finish(
         self,

@@ -17,15 +17,20 @@ from temporalio.worker import Worker
 from dcs_contracts.workflows import (
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
+    MAP_DATASET_ACTIVITY,
+    MAPPING_TASK_QUEUE,
     REGISTRY_TASK_QUEUE,
     IndexDocumentsInput,
     IndexDocumentsResult,
     IngestFileInput,
+    MapDatasetInput,
+    MappingResult,
     ProfileBatchInput,
     ProfileBatchResult,
     RegisterBatchInput,
     RegisterBatchResult,
 )
+from mapping_worker.workflows import WORKFLOWS as MAPPING_WORKFLOWS
 from parse_worker.contracts import (
     ARCHIVE,
     INGEST_SWEEP_WORKFLOW,
@@ -100,6 +105,8 @@ class Stubs:
         self.registered: list[RegisterBatchInput] = []
         self.profiled: list[ProfileBatchInput] = []
         self.profile_error: Exception | None = None
+        self.profiled_ids: list[str] = []  # the datasets the profile step reports as profiled
+        self.mapped: list[MapDatasetInput] = []
         self.indexed: list[IndexDocumentsInput] = []
         self.index_error: Exception | None = None
         self.land_error: Exception | None = None
@@ -200,7 +207,7 @@ class Stubs:
             self.profiled.append(req)
             if self.profile_error is not None:
                 raise self.profile_error
-            return ProfileBatchResult(req.batch_id, 2, 0)
+            return ProfileBatchResult(req.batch_id, 2, 0, list(self.profiled_ids))
 
         @activity.defn(name="registry.index_documents")
         async def index(req: IndexDocumentsInput) -> IndexDocumentsResult:
@@ -211,6 +218,16 @@ class Stubs:
             return IndexDocumentsResult(req.batch_id, 1, 4)
 
         return [register, profile, index]
+
+    def mapping(self) -> list[Any]:
+        """The mapping worker's side: the real MappingWorkflow runs this stub (a draft, so no load starts)."""
+
+        @activity.defn(name=MAP_DATASET_ACTIVITY)
+        async def map_dataset(req: MapDatasetInput) -> MappingResult:
+            self.mapped.append(req)
+            return MappingResult(req.dataset_id, "DRAFT", req.spec_id, 1, 0.5, "rules:names@1", True)
+
+        return [map_dataset]
 
 
 @pytest.fixture(scope="module")
@@ -224,6 +241,12 @@ async def run_ingest(env: WorkflowEnvironment, stubs: Stubs, inp: IngestFileInpu
     async with (
         Worker(env.client, task_queue=INGEST_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()),
         Worker(env.client, task_queue=REGISTRY_TASK_QUEUE, activities=stubs.registry()),
+        Worker(
+            env.client,
+            task_queue=MAPPING_TASK_QUEUE,
+            workflows=MAPPING_WORKFLOWS,
+            activities=stubs.mapping(),
+        ),
     ):
         result: IngestOutcome = await env.client.execute_workflow(
             INGEST_FILE_WORKFLOW,
@@ -232,6 +255,8 @@ async def run_ingest(env: WorkflowEnvironment, stubs: Stubs, inp: IngestFileInpu
             task_queue=INGEST_TASK_QUEUE,
             result_type=IngestOutcome,
         )
+        for dataset_id in stubs.profiled_ids:  # the run does not wait for its mappings; the test does
+            await env.client.get_workflow_handle(f"mapping-{dataset_id}").result()
     return result
 
 
@@ -731,6 +756,20 @@ async def test_sweep_leaves_a_running_workflow_alone(env: WorkflowEnvironment) -
     assert stubs.calls.count("begin") == 1
 
 
+async def test_each_profiled_dataset_is_mapped(env: WorkflowEnvironment) -> None:
+    """ADR-0050: one MappingWorkflow per profiled dataset, on queue mapping, started and not waited for."""
+    stubs = Stubs()
+    stubs.route_result = RouteResult("delimited")
+    stubs.profiled_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+    inp = upload_input()
+    result = await run_ingest(env, stubs, inp)
+    assert result == IngestOutcome("ingested", None)
+    assert stubs.calls[-2:] == ["finish:ingested", "profile"]
+    assert sorted(m.dataset_id for m in stubs.mapped) == sorted(stubs.profiled_ids)
+    assert {(m.org_id, m.tenant_id) for m in stubs.mapped} == {(inp.org_id, inp.tenant_id)}
+    assert len({m.spec_id for m in stubs.mapped}) == 2  # each mapping makes its own version ID
+
+
 async def test_a_failed_profile_never_fails_the_run(env: WorkflowEnvironment) -> None:
     stubs = Stubs()
     stubs.route_result = RouteResult("delimited")
@@ -739,3 +778,4 @@ async def test_a_failed_profile_never_fails_the_run(env: WorkflowEnvironment) ->
     assert result == IngestOutcome("ingested", None)
     assert stubs.calls[-2:] == ["finish:ingested", "profile"]
     assert [f.outcome for f in stubs.finished] == ["ingested"]  # not finished a second time as failed
+    assert stubs.mapped == []  # nothing profiled, nothing to map

@@ -6,7 +6,7 @@ strings so Temporal's JSON converter carries them unchanged between processes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 INGEST_FILE_WORKFLOW = "IngestFileWorkflow"
 INGEST_TASK_QUEUE = "ingest"
@@ -61,6 +61,9 @@ class ProfileBatchResult:
     batch_id: str
     profiled: int  # datasets profiled by this call (0 when an earlier attempt had profiled them all)
     sampled: int  # of those, datasets profiled from their first rows only (above the full-scan limit)
+    # Every dataset of the batch that has a profile now, whichever attempt wrote it: what the mapping maps (P2-T6a2).
+    # Empty in results recorded before P2-T6a2.
+    dataset_ids: list[str] = field(default_factory=list)
 
 
 # The text of each document a batch registered goes into the tenant's searchable documents store (P1-T7e,
@@ -112,3 +115,45 @@ class TransformResult:
     spec_id: str
     dataset_id: str
     entities: list[EntityLoaded]
+
+
+# Mapping one profiled dataset onto the CBM: a Mapping Spec version, auto-accepted or a draft (P2-T6a2, ADR-0049,
+# ADR-0050). The mapping worker serves this queue: the only process with the Model Gateway (plan D3). An auto-accepted
+# version starts TransformWorkflow on queue ``transform``.
+MAPPING_TASK_QUEUE = "mapping"
+MAPPING_WORKFLOW = "MappingWorkflow"
+MAP_DATASET_ACTIVITY = "mapping.map_dataset"
+MAPPING_REFUSED = "MappingRefused"  # error type: this dataset cannot be mapped as it is; retrying cannot help
+
+
+@dataclass(frozen=True)
+class MappingInput:
+    org_id: str
+    tenant_id: str
+    dataset_id: str
+
+
+@dataclass(frozen=True)
+class MapDatasetInput:
+    org_id: str
+    tenant_id: str
+    dataset_id: str
+    spec_id: str  # the ID a new version gets, made by the workflow, so a retried activity finds what it wrote
+
+
+@dataclass(frozen=True)
+class MappingResult:
+    """``status``: the version's (``AUTO_ACCEPTED`` or ``DRAFT``), an earlier version's whatever it became, or
+    ``UNMAPPED`` when nothing could be proposed. ``created`` is False when the dataset already had a version, which
+    is returned instead. ``problems``: why the dry run failed (paths and rules, never values); ``notes``: what a
+    reviewer should check."""
+
+    dataset_id: str
+    status: str
+    spec_id: str | None = None  # None when UNMAPPED
+    version: int = 0
+    confidence: float = 0.0
+    proposer: str = ""
+    created: bool = False
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)

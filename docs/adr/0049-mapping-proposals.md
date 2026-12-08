@@ -56,7 +56,7 @@ Each match becomes the plainest DSL expression for its field's type:
 | country and currency | `upper(trim)` |
 | yes/no and integer | `cast` |
 | decimal | `parse_amount` with the country's amount locale |
-| money | `to_minor(parse_amount)` with the dataset's currency column, or the books' currency, which also fills `currency` |
+| money | `to_minor(parse_amount)` with the dataset's currency column, or the books' currency, which also fills `currency`; no rule without either (ADR-0050) |
 | date | `parse_date` with the profiled format |
 
 - **References.** A child's reference to the target is `ref(<target>)`.

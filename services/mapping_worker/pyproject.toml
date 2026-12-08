@@ -5,11 +5,20 @@ description = "DCS-PIS mapping worker: profiled dataset -> Mapping Spec draft, t
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "dcs-cbm",
+  "dcs-common",
   "dcs-contracts",
+  "dcs-control-api",
   "dcs-dsl",
   "dcs-model-gateway",
   "dcs-transform",
+  "dcs-vault",
+  "temporalio>=1.8",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30",
 ]
+
+[project.scripts]
+dcs-mapping-worker = "mapping_worker.worker:run"
 
 [build-system]
 requires = ["hatchling>=1.25"]

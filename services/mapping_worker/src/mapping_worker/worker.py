@@ -1,0 +1,91 @@
+"""mapping-worker: profiled datasets become Mapping Spec versions, on task queue ``mapping`` (P2-T6a2, ADR-0050).
+
+The only process with the Model Gateway (plan D3). Least privilege: the Control DB as ``dcs_control_mapping`` (tenant
+keys and ``_rw`` credentials, panel values, the organisation's locale and LLM consent, the ``llm_call`` meter), the
+key service to open those credentials, Temporal and Redis. No object store: it reads profiles, never rows.
+
+The provider is a deployment choice (``DCS_LLM_PROVIDER``): ``fake`` answers with the rule draft (dev and CI, no
+model, no cost); ``bedrock`` calls the panel's mapping model in the organisation's own region, with the container's
+AWS credentials.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from temporalio.contrib.opentelemetry import TracingInterceptor
+from temporalio.worker import Worker
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.llm import LlmLedger
+from control_api.realtime import RedisPublisher
+from control_api.settings import ControlSettings, get_settings
+from control_api.state import build_key_service
+from control_api.temporal import connect
+from dcs_common.logging import configure_logging
+from dcs_common.telemetry import setup_telemetry
+from dcs_contracts.workflows import MAPPING_TASK_QUEUE
+from dcs_model_gateway import ModelGateway
+from dcs_model_gateway.providers.base import Provider
+from dcs_model_gateway.providers.bedrock import BedrockProvider
+from dcs_model_gateway.providers.fake import FakeProvider
+from dcs_vault import Vault
+from mapping_worker.activities import ControlFacts, MappingActivities
+from mapping_worker.prompting import echo_draft
+from mapping_worker.workflows import WORKFLOWS
+
+log = logging.getLogger(__name__)
+
+MAX_CONCURRENT_MAPPINGS = 8  # mostly waiting for the model; each holds one tenant connection at a time
+
+
+def build_provider(settings: ControlSettings) -> Provider:
+    if settings.llm_provider == "bedrock":
+        return BedrockProvider()
+    return FakeProvider(echo_draft)
+
+
+def build_activities(settings: ControlSettings) -> MappingActivities:
+    db = Database(settings.control_db_url.get_secret_value(), pool_size=2)
+    # Panel values only: this role cannot read sealed platform secrets, and the worker needs none.
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    ledger = LlmLedger(db, config)
+    return MappingActivities(
+        settings,
+        db,
+        Vault(build_key_service(settings)),
+        config,
+        ledger,
+        ModelGateway(build_provider(settings), policy=ledger, meter=ledger),
+        ControlFacts(db),
+        RedisPublisher(settings.redis_url),
+    )
+
+
+async def main() -> None:
+    settings = get_settings()
+    configure_logging("mapping-worker", settings.log_level)
+    setup_telemetry(settings, "mapping-worker")
+    client = await connect(settings)
+    worker = Worker(
+        client,
+        task_queue=MAPPING_TASK_QUEUE,
+        workflows=WORKFLOWS,
+        activities=build_activities(settings).all(),
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=MAX_CONCURRENT_MAPPINGS,
+    )
+    log.info(
+        "mapping-worker started", extra={"task_queue": MAPPING_TASK_QUEUE, "provider": settings.llm_provider}
+    )
+    await worker.run()
+
+
+def run() -> None:
+    asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run()
