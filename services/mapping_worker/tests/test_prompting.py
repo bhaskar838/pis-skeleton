@@ -1,5 +1,5 @@
-"""The ``map_fields`` prompt: metadata-only inputs, the dev model that echoes the draft, and reconciling an answer
-with the rule draft (whatever only the model saw is capped below τ_auto)."""
+"""The ``map_fields`` prompt: metadata inputs, the samples the gateway masks, the dev model that echoes the draft,
+and reconciling an answer with the rule draft (whatever only the model saw is capped below τ_auto)."""
 
 from __future__ import annotations
 
@@ -10,21 +10,25 @@ from typing import Any
 import pytest
 
 from dcs_cbm.model import EntityDef
-from dcs_model_gateway import ModelRequest, builtin
+from dcs_model_gateway import ModelRequest, Samples, builtin
+from dcs_model_gateway.masking import SAMPLES, mask, scan
 from mapping_worker.classify import Classification, classify
 from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.prompting import (
     MODEL_ONLY,
+    SAMPLE_CHARS,
     TASK,
     answer_of,
     echo_draft,
     inputs,
     reconcile,
+    samples,
 )
 from mapping_worker.proposal import Proposal
 from mapping_worker.rules import draft
 
 MODEL = "zai.glm-5"
+KEY = bytes(range(32))
 
 
 @pytest.fixture
@@ -39,9 +43,9 @@ def rules(found: Classification, members: Dataset, entities: dict[str, EntityDef
     return proposal
 
 
-def request_for(values: dict[str, str]) -> ModelRequest:
+def request_for(values: dict[str, str], shown: dict[str, Samples] | None = None) -> ModelRequest:
     prompt = builtin().get(TASK)
-    system, user = prompt.render(values)
+    system, user = prompt.render(values | {SAMPLES: mask(shown or {}, KEY).text})
     return ModelRequest(MODEL, "ap-south-1", system, user, prompt.description, prompt.schema, 8000, 0)
 
 
@@ -55,9 +59,14 @@ def test_the_prompt_sees_metadata_only(
         "name": "member_id",
         "type": "text",
         "header": "Member ID",
+        "pii": "none",
         "missing_share": 0.0,
         "distinct_estimate": 400,
     }
+    assert shown["columns"][1]["semantic"] == "person_name" and shown["columns"][1]["pii"] == "pii"
+    assert "Asha Patel" not in "".join(
+        values.values()
+    )  # values go to the gateway as samples, never as inputs
     assert shown["columns"][4]["format"] == "%d/%m/%Y"
     ambiguous = dataclasses.replace(
         members, columns=(Column("d", "date", format="%d/%m/%Y", ambiguous=True),)
@@ -65,7 +74,8 @@ def test_the_prompt_sees_metadata_only(
     shown_ambiguous = json.loads(inputs(ambiguous, found, entities, india, rules)["dataset"])
     assert shown_ambiguous["columns"][0]["ambiguous_day_month"] is True
     assert {k for c in shown["columns"] for k in c} <= {
-        "name", "type", "header", "format", "ambiguous_day_month", "missing_share", "distinct_estimate",
+        "name", "type", "header", "format", "ambiguous_day_month", "semantic", "pii", "missing_share",
+        "distinct_estimate",
     }  # fmt: skip
     candidates = [e["name"] for e in json.loads(values["entities"])]
     assert candidates == ["person", "membership", "party", "location"]  # target, child, then two rivals
@@ -84,11 +94,40 @@ def test_the_prompt_sees_metadata_only(
 
 def test_every_answer_shape_fits_the_prompt_schema(rules: Proposal) -> None:
     prompt = builtin().get(TASK)
-    assert prompt.id == "map_fields@v1" and prompt.max_output_tokens == 8000
+    assert prompt.id == "map_fields@v2" and prompt.max_output_tokens == 8000
     assert not list(prompt.validator.iter_errors(answer_of(rules)))
     without_children = dataclasses.replace(rules, children=(), fields={"person": rules.fields["person"]})
     assert "child_mappings" not in answer_of(without_children)
     assert not list(prompt.validator.iter_errors(answer_of(without_children)))
+
+
+def test_samples_follow_the_panel_and_a_budget(members: Dataset, make: Any) -> None:
+    shown = samples(members, 20)
+    assert list(shown) == [c.name for c in members.columns]
+    assert shown["name"] == Samples("pii", "person_name", ("Asha Patel", "Ravi Kumar", "Name"))
+    assert shown["plan"] == Samples("none", "enum", ("Gold", "Silver", "Platinum", "Basic"))
+    assert all(len(s.values) <= 1 for s in samples(members, 1).values())
+    assert all(s.values == () for s in samples(members, 0).values())
+
+    wide = make(*(Column(f"c{i}", "text", samples=tuple("x" * 200 for _ in range(20))) for i in range(40)))
+    cut = samples(wide, 20)  # 40 columns x 20 values x 80 characters: over the budget
+    n = len(cut["c0"].values)
+    assert 1 <= n < 20 and all(len(s.values) == n for s in cut.values())
+    assert sum(min(len(v), 80) + 3 for s in cut.values() for v in s.values) <= SAMPLE_CHARS
+    odd = make(Column("tax_id", "text", pii="secret", samples=("ABCPD1234E",)))
+    assert samples(odd, 20)["tax_id"].pii == "sensitive_pii"  # an unknown class is withheld
+
+
+def test_no_platform_text_looks_like_personal_data(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """The scanner reads the whole prompt; the prompt's own text and every entity's fields must pass it, or every
+    call would be stopped (an example phone number in a field's description, say)."""
+    data = make(Column("zzz", "text"))
+    values = inputs(data, classify(data, entities), entities, india, None)
+    assert len(json.loads(values["entities"])) == len(entities)
+    request = request_for(values)
+    assert scan(f"{request.system}\n{request.user}") == ()
 
 
 def test_the_dev_model_echoes_the_draft(

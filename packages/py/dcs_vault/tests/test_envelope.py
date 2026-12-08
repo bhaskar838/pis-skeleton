@@ -177,6 +177,22 @@ async def test_kek_rotation_keeps_old_wrapped_deks_usable(vault: Vault, local_ke
     assert await vault.open(newer, await vault.seal(newer, b"after", AAD)) == b"after"
 
 
+# ---------------------------------------------------------------------------------------- derived keys
+async def test_derived_keys(vault: Vault) -> None:
+    """A derived key is stable for the tenant, DEK and purpose, and unrelated for any other (ADR-0055)."""
+    k1, k2 = await vault.new_tenant_key(T1), await vault.new_tenant_key(T2)
+    key = await vault.derive(k1, "prompt-masking")
+    assert len(key) == 32
+    vault.forget()
+    assert await vault.derive(k1, "prompt-masking") == key  # from the wrapped DEK again
+    assert await vault.derive(k1, "other-purpose") != key
+    assert await vault.derive(k2, "prompt-masking") != key
+    assert await vault.derive(await vault.rotate_dek(k1), "prompt-masking") != key
+    for purpose in ("", "a:b", "a|b"):
+        with pytest.raises(ValueError, match="purpose"):
+            await vault.derive(k1, purpose)
+
+
 def test_forget_one_tenant(vault: Vault) -> None:
     vault._cache[(T1, b"1")] = (b"k", 1e18)
     vault._cache[(T2, b"2")] = (b"k", 1e18)

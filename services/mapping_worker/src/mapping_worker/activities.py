@@ -7,8 +7,10 @@
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. When no column names a field of any entity, nothing
    is stored and the result is ``UNMAPPED``.
 4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
-   Its answer is reconciled with the rule draft. When the model cannot be used the rule draft goes on alone, with a
-   note saying why: no route in the organisation's region, a refusal, an answer that does not fit, a provider that
+   The prompt shows the columns' most frequent values (``fuel_lines.prompt_sample_values``), which the gateway masks
+   with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
+   draft. When the model cannot be used the rule draft goes on alone, with a note saying why: no route in the
+   organisation's region, a prompt the scanner stopped, a refusal, an answer that does not fit, a provider that
    refused the request. While the provider is unavailable the activity fails and is retried; its last attempt
    (``MAP_ATTEMPTS``) uses the rule draft.
 5. **The decision**: ``spec.choose`` dry-runs the proposal and compares its confidence with τ_auto
@@ -54,6 +56,7 @@ from dcs_model_gateway import (
     ModelGateway,
     ModelRefusedError,
     Price,
+    PromptLeakError,
     ProviderFailedError,
     ProviderUnavailableError,
     Route,
@@ -63,7 +66,7 @@ from dcs_vault import Vault
 from mapping_worker import store
 from mapping_worker.classify import Classification, classify
 from mapping_worker.facts import Dataset, Locale
-from mapping_worker.prompting import TASK, inputs, reconcile
+from mapping_worker.prompting import TASK, inputs, reconcile, samples
 from mapping_worker.proposal import Proposal
 from mapping_worker.rules import draft
 from mapping_worker.spec import choose
@@ -73,6 +76,8 @@ log = logging.getLogger(__name__)
 
 AUTO_ACCEPT = "fuel_lines.auto_accept"
 AUTO_ACCEPT_PERCENT = "fuel_lines.auto_accept_percent"
+SAMPLE_VALUES = "fuel_lines.prompt_sample_values"
+MASK_PURPOSE = "prompt-masking"
 PROPOSED_EVENT = "mapping.spec_proposed"
 UNMAPPED_EVENT = "mapping.dataset_unmapped"
 MODEL_UNAVAILABLE = "ModelUnavailable"
@@ -161,6 +166,14 @@ class MappingActivities:
                 yield conn
         except CredentialError as exc:
             raise refused(str(exc)) from None
+
+    async def mask_key(self, ctx: TenantContext) -> bytes:
+        """The key that masks this tenant's values in prompts, derived from its own key."""
+        try:
+            tkey = await TenantRw(self.settings, self.db, self.vault).tenant_key(ctx)
+        except CredentialError as exc:
+            raise refused(str(exc)) from None
+        return await self.vault.derive(tkey, MASK_PURPOSE)
 
     async def threshold(self) -> float:
         """τ_auto: the confidence a version needs to be accepted without a person; above any when it is off."""
@@ -266,11 +279,15 @@ class MappingActivities:
             inputs=inputs(data, classification, self.entities, locale, rules),
             route=Route(route.model, route.region, Price(route.input_per_mtok, route.output_per_mtok)),
             dataset_id=uuid.UUID(data.dataset_id),
+            samples=samples(data, await self.config.get_int(SAMPLE_VALUES)),
+            mask_key=await self.mask_key(ctx),
         )
         try:
             answer = await self.gateway.ask(ask)
         except LlmNotAllowedError:  # self-hosted only: no such provider yet (F2)
             return None, []
+        except PromptLeakError as exc:
+            return None, [f"the model was not asked: {exc}"]
         except ProviderUnavailableError as exc:
             if activity.info().attempt < MAP_ATTEMPTS:
                 raise ApplicationError(

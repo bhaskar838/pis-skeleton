@@ -732,6 +732,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=100,
         used_from="P2",
     ),
+    SettingDef(
+        "fuel_lines.prompt_sample_values",
+        "fuel_lines",
+        "Sample values per column in mapping prompts",
+        "How many of a column's most frequent values the mapping model sees. They are masked first: personal data "
+        "becomes tokens made with the organisation's own key, and sensitive columns (PAN, Aadhaar, bank accounts) "
+        "show none. 0 sends column names and statistics only.",
+        "int",
+        20,
+        min=0,
+        max=20,
+        used_from="P2",
+    ),
     # ---- Fuel lines: loading accepted mappings into core (transform worker, ADR-0046, ADR-0047)
     SettingDef(
         "fuel_lines.transform_threads",

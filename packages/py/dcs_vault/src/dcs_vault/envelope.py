@@ -18,7 +18,9 @@ import time
 from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from dcs_vault.errors import VaultIntegrityError, WrongKeyError
 from dcs_vault.keyservice import KeyService
@@ -26,6 +28,7 @@ from dcs_vault.keyservice import KeyService
 FORMAT_V1 = b"v1"
 NONCE_LEN = 12
 DEK_ID_LEN = 8
+DERIVED_LEN = 32
 
 
 def build_aad(tenant_id: str, purpose: str, record_id: str) -> str:
@@ -113,6 +116,17 @@ class Vault:
         if old.tenant_id != new.tenant_id:
             raise ValueError("cannot reseal across tenants")
         return await self.seal(new, await self.open(old, sealed), sealed.aad)
+
+    async def derive(self, tkey: TenantKey, purpose: str) -> bytes:
+        """A 32-byte key for ``purpose`` (HKDF-SHA256 over the tenant's DEK), e.g. the key that masks prompt values.
+
+        The same DEK and purpose always give the same key; another tenant, purpose or DEK gives an unrelated one, so a
+        DEK rotation changes it too. The DEK itself never leaves the vault."""
+        if not purpose or ":" in purpose or "|" in purpose:
+            raise ValueError("a purpose must be non-empty and must not contain ':' or '|'")
+        dek = await self._dek(tkey)
+        info = f"dcs:v1:{tkey.tenant_id}:derive:{purpose}".encode()
+        return HKDF(algorithm=hashes.SHA256(), length=DERIVED_LEN, salt=None, info=info).derive(dek)
 
     def forget(self, tenant_id: str | None = None) -> None:
         """Drop cached plaintext DEKs (all, or one tenant's)."""

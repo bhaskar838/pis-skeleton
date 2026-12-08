@@ -260,7 +260,7 @@
         {
           "name": "phone_e164",
           "type": "text",
-          "description": "Main phone number in E.164 form (+919812345678).",
+          "description": "Main phone number in E.164 form: + and the country code, then the number, digits only.",
           "synonyms": [
             "phone",
             "mobile",
@@ -418,7 +418,7 @@
         {
           "name": "phone_e164",
           "type": "text",
-          "description": "Phone number in E.164 form (+919812345678).",
+          "description": "Phone number in E.164 form: + and the country code, then the number, digits only.",
           "synonyms": [
             "phone",
             "mobile",

@@ -7,7 +7,8 @@
   the mapping worker. ``False`` when the dataset got a version in the meantime (any unique rule: the version
   number, the ID, one live version per dataset): the caller returns that one instead.
 
-The profile's minimum and maximum are values from the file and are not read (plan D6).
+The profile's minimum and maximum are values from the file and are not read; its most frequent values are, and
+reach a prompt only through the Model Gateway's masking (plan D6, ADR-0055).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from mapping_worker.facts import Column, Dataset
 from mapping_worker.spec import Decision
 
 ACTOR = "mapping-worker"
+PII_CLASSES = ("none", "pii", "sensitive_pii")
 AUDIT_ACTION = "mapping.spec_proposed"
 
 
@@ -82,6 +84,9 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
 def _column(row: Any) -> Column:
     stats = _json(row["stats"]) or {}
     fmt = stats.get("format")
+    semantic = (stats.get("semantic") or {}).get("type")
+    pii = (stats.get("pii") or {}).get("class")
+    top = [t.get("value") for t in stats.get("top_values") or [] if isinstance(t, dict)]
     return Column(
         name=row["name"],
         inferred_type=row["inferred_type"],
@@ -90,6 +95,10 @@ def _column(row: Any) -> Column:
         original_name=row["original_name"],
         format=fmt if isinstance(fmt, str) else None,
         ambiguous=stats.get("ambiguous") is True,
+        semantic=semantic if isinstance(semantic, str) else None,
+        # a profile from before full-2 has no class: its values are withheld as if sensitive
+        pii=pii if pii in PII_CLASSES else ("sensitive_pii" if top else "none"),
+        samples=tuple(str(v) for v in top if v is not None),
     )
 
 

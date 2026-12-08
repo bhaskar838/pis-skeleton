@@ -31,17 +31,21 @@ from dcs_contracts.llm import LlmMode
 from dcs_contracts.mapping_spec import mapping_spec_errors
 from dcs_contracts.workflows import MAPPING_REFUSED, MapDatasetInput, MappingResult
 from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavailableError
+from dcs_model_gateway.masking import Masker, scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply
 from dcs_model_gateway.testing import FixedPolicy, ListMeter
+from dcs_vault import TenantKey as VaultTenantKey
 from mapping_worker import activities as acts_module
 from mapping_worker import store
 from mapping_worker.activities import (
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
+    MASK_PURPOSE,
     MODEL_UNAVAILABLE,
     NO_TARGET,
     NO_VALID_SPEC,
     PROPOSED_EVENT,
+    SAMPLE_VALUES,
     UNMAPPED_EVENT,
     ControlFacts,
     MappingActivities,
@@ -54,6 +58,7 @@ ORG = uuid.uuid4()
 TENANT = "t_abcdefghij"
 MODEL = "zai.glm-5"
 INDIA = Locale("IN", "INR")
+KEY = bytes(range(32))  # the tenant's masking key
 
 
 def row_of(dataset: Dataset) -> dict[str, Any]:
@@ -74,6 +79,11 @@ def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
             stats["format"] = c.format
         if c.ambiguous:
             stats["ambiguous"] = True
+        if c.semantic:
+            stats["semantic"] = {"type": c.semantic, "by": "values"}
+        stats["pii"] = {"class": c.pii, "because": "the fixture"}
+        if c.samples:
+            stats["top_values"] = [{"value": v, "count": 10 - i} for i, v in enumerate(c.samples)]
         out.append(
             {
                 "name": c.name,
@@ -163,8 +173,8 @@ class FakeConfig:
         return bool(self.values.get(key, True))
 
     async def get_int(self, key: str) -> int:
-        assert key == AUTO_ACCEPT_PERCENT
-        return int(self.values.get(key, 90))
+        assert key in (AUTO_ACCEPT_PERCENT, SAMPLE_VALUES)
+        return int(self.values.get(key, 90 if key == AUTO_ACCEPT_PERCENT else 20))
 
 
 @dataclass
@@ -229,7 +239,12 @@ def harness(
         assert (ctx.org_id, ctx.tenant_id) == (ORG, TENANT)
         yield conn
 
+    async def mask_key(ctx: Any) -> bytes:
+        assert (ctx.org_id, ctx.tenant_id) == (ORG, TENANT)
+        return KEY
+
     acts.tenant_db = tenant_db  # type: ignore[method-assign]
+    acts.mask_key = mask_key  # type: ignore[method-assign]
     return Harness(acts, conn, meter, provider, events, ledger, config)
 
 
@@ -248,7 +263,7 @@ async def test_the_members_sheet_is_auto_accepted_through_the_model(
     inp = h.inp(members.dataset_id)
     result = await h.run(inp)
     assert result == MappingResult(
-        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v1", True, [], []
+        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v2", True, [], []
     )
     [spec] = h.conn.specs
     assert (spec["id"], spec["dataset_id"], spec["version"], spec["status"]) == (
@@ -286,8 +301,53 @@ async def test_the_members_sheet_is_auto_accepted_through_the_model(
         "ok",
     )
     assert call.dataset_id == uuid.UUID(members.dataset_id)
-    sent = h.provider.requests[0].user
+    request = h.provider.requests[0]
+    sent = f"{request.system}\n{request.user}"
     assert "a value from the file" not in sent  # the profile's minimum and maximum never reach the model
+
+
+async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -> None:
+    await h.run(h.inp(members.dataset_id))
+    request = h.provider.requests[0]
+    sent = f"{request.system}\n{request.user}"
+    raw = [v for c in members.columns if c.pii != "none" for v in c.samples if v != "Name"]
+    assert raw and not any(v in sent or v.lower() in sent.lower() for v in raw)
+    assert scan(sent, raw) == ()  # the D6 scanner: no detector pattern, no known value
+    masker = Masker(KEY)
+    shown = json.loads(sent.split("Sample values, the most frequent first (masked; JSON, column to values):\n")[1]
+                       .split("\n")[0])  # fmt: skip
+    assert shown["name"] == [masker.token("person_name", v) for v in ("Asha Patel", "Ravi Kumar", "Name")]
+    assert shown["email"][0] == masker.token("email", "asha.patel@gmail.com")
+    assert shown["mobile_no"][0].startswith("XXXXXX") and shown["mobile_no"][1].startswith("+91 XXXXX X")
+    assert shown["note"] == [
+        f"Renewal: call {masker.token('person_name', 'Asha Patel')} on {masker.phone('98765 43210')}",
+        "PAN [pan] given",
+        f"paid by {masker.token('email', 'ravi.k@yahoo.co.in')}",
+    ]
+    assert shown["plan"] == ["Gold", "Silver", "Platinum", "Basic"]  # not personal: as the file has them
+
+
+async def test_the_panel_sets_how_many_values_are_shown(h: Harness, members: Dataset) -> None:
+    h.config.values = {SAMPLE_VALUES: 0}
+    await h.run(h.inp(members.dataset_id))
+    assert '"plan":[]' in h.provider.requests[0].user and "Gold" not in h.provider.requests[0].user
+
+
+async def test_a_prompt_with_personal_data_is_not_sent(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any
+) -> None:
+    data = make(  # a pivoted sheet: a customer's e-mail address is a header
+        Column("Member ID", "text", 0, 400),
+        Column("Name", "text", 0, 400),
+        Column("ravi.k@yahoo.co.in", "text"),
+    )
+    h = harness(data, entities, dictionary)
+    result = await h.run(h.inp(data.dataset_id))
+    assert h.provider.requests == [] and h.meter.calls == []
+    assert result.proposer == "rules:names@1"
+    assert result.notes[-1] == (
+        "the model was not asked: the prompt would carry personal data (email); no model is called"
+    )
 
 
 async def test_the_profile_is_read_as_facts(
@@ -511,6 +571,39 @@ async def test_missing_credentials_are_a_refusal(h: Harness, monkeypatch: pytest
         async with acts.tenant_db(TenantContext(ORG, TENANT)):
             pass  # pragma: no cover
     assert caught.value.type == MAPPING_REFUSED
+
+
+async def test_the_mask_key_is_derived_from_the_tenant_key(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Keys:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        async def tenant_key(self, ctx: TenantContext) -> VaultTenantKey:
+            if ctx.tenant_id != TENANT:
+                raise CredentialError("the organisation has no tenant key")
+            return VaultTenantKey(ctx.tenant_id, "local:key", b"wrapped")
+
+    class Derive:
+        async def derive(self, tkey: VaultTenantKey, purpose: str) -> bytes:
+            return f"{tkey.tenant_id}/{purpose}".encode()
+
+    monkeypatch.setattr(acts_module, "TenantRw", Keys)
+    acts = dataclasses.replace(h.acts, vault=Derive())  # a fresh instance: the real mask_key
+    assert await acts.mask_key(TenantContext(ORG, TENANT)) == f"{TENANT}/{MASK_PURPOSE}".encode()
+    with pytest.raises(ApplicationError, match="no tenant key") as caught:
+        await acts.mask_key(TenantContext(ORG, "t_otherxxxxx"))
+    assert caught.value.type == MAPPING_REFUSED
+
+
+def test_a_profile_without_a_pii_class_withholds_its_values() -> None:
+    """A profile from before full-2 (ADR-0053) has top values but no PII class: they are treated as sensitive."""
+    top = [{"value": "ABCPD1234E", "count": 2}, {"value": None, "count": 1}]
+    row = {"name": "c", "original_name": None, "inferred_type": "text", "null_count": 0, "distinct_count": 2}
+    column = store._column({**row, "stats": json.dumps({"top_values": top})})
+    assert (column.pii, column.samples, column.semantic) == ("sensitive_pii", ("ABCPD1234E",), None)
+    assert store._column({**row, "stats": "{}"}).pii == "none"
 
 
 class FakeResult:

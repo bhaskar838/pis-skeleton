@@ -1,13 +1,14 @@
 """What the mapping steps know about a dataset and its organisation: its profile (ADR-0021, ADR-0052) and the locale.
 
-Only metadata: column names, the type every value fits, counts and the format (a date's, an amount's decimal mark).
-The profile's minimum, maximum and most frequent values are values from the file, so they are not carried here (plan
-D6: no cell value reaches a prompt before masking, P2-T3b).
+Metadata: column names, the type every value fits, counts, the format (a date's, an amount's decimal mark), the
+semantic type and the PII class (ADR-0053). One kind of value: a column's most frequent values (``samples``), which
+reach a prompt only through the Model Gateway, masked (plan D6, ADR-0055). The profile's minimum and maximum are not
+carried.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dcs_dsl.formats import AMOUNT_LOCALES, PHONE_REGIONS
 
@@ -41,6 +42,9 @@ class Column:
     # date, datetime and time columns: the format every value fits (strptime style); amounts: AMOUNT_FORMATS
     format: str | None = None
     ambiguous: bool = False  # a day-first and a month-first date format both fit (day-first was chosen)
+    semantic: str | None = None  # the profile's semantic type: email, phone, person_name, enum, free_text ...
+    pii: str = "none"  # the profile's PII class: none, pii or sensitive_pii
+    samples: tuple[str, ...] = field(default=(), repr=False)  # the most frequent values, most frequent first
 
     @property
     def names(self) -> tuple[str, ...]:

@@ -35,6 +35,19 @@ class Route:
     price: Price
 
 
+Pii = Literal["none", "pii", "sensitive_pii"]
+
+
+@dataclass(frozen=True)
+class Samples:
+    """Some of one column's values as the file has them, with what its profile says about them (ADR-0053). Only the
+    gateway turns them into prompt text, masked (``masking``, D6)."""
+
+    pii: Pii
+    semantic: str | None = None  # the profile's semantic type (email, phone, person_name, free_text ...)
+    values: tuple[str, ...] = field(default=(), repr=False)
+
+
 @dataclass(frozen=True)
 class Ask:
     org_id: uuid.UUID
@@ -43,6 +56,10 @@ class Ask:
     route: Route
     dataset_id: uuid.UUID | None = None
     version: int | None = None  # None: the task's latest prompt
+    # Cell values, by column, for a prompt with a ``samples`` input; the gateway masks them with ``mask_key``, the
+    # tenant's own key (``Vault.derive``). Never put a value in ``inputs``.
+    samples: Mapping[str, Samples] | None = field(default=None, repr=False)
+    mask_key: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

@@ -47,13 +47,49 @@ def make() -> Any:
 @pytest.fixture
 def members() -> Dataset:
     return dataset(
-        Column("member_id", "text", 0, 400, original_name="Member ID"),
-        Column("name", "text", 0, 395, original_name="Name"),
-        Column("mobile_no", "integer", 3, 390, original_name="Mobile No."),
-        Column("email", "text", 10, 388),
-        Column("joined", "date", 0, 300, format="%d/%m/%Y"),
-        Column("plan", "text", 0, 4),
-        Column("fee", "decimal", 0, 12),
-        Column("note", "text", 300, 80),
+        Column("member_id", "text", 0, 400, original_name="Member ID", samples=("NWF-0001", "NWF-0002")),
+        Column(
+            "name",
+            "text",
+            0,
+            395,
+            original_name="Name",
+            semantic="person_name",
+            pii="pii",
+            samples=("Asha Patel", "Ravi Kumar", "Name"),  # a header row repeated in the data
+        ),
+        Column(
+            "mobile_no",
+            "integer",
+            3,
+            390,
+            original_name="Mobile No.",
+            semantic="phone",
+            pii="pii",
+            samples=("9876543210", "+91 91234 56789"),
+        ),
+        Column(
+            "email",
+            "text",
+            10,
+            388,
+            semantic="email",
+            pii="pii",
+            samples=("asha.patel@gmail.com", "ravi.k@yahoo.co.in"),
+        ),
+        Column("joined", "date", 0, 300, format="%d/%m/%Y", samples=("14/03/2023", "01/04/2023")),
+        Column("plan", "text", 0, 4, semantic="enum", samples=("Gold", "Silver", "Platinum", "Basic")),
+        Column("fee", "decimal", 0, 12, samples=("1500.00", "2500.00")),
+        Column(
+            "note",
+            "text",
+            300,
+            80,
+            samples=(
+                "Renewal: call asha patel on 98765 43210",
+                "PAN ABCPD1234E given",
+                "paid by ravi.k@yahoo.co.in",
+            ),
+        ),
         name="members",
     )

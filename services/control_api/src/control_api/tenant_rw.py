@@ -37,6 +37,19 @@ class TenantRw:
     db: Database  # the Control DB as the worker's own role
     vault: Vault
 
+    async def tenant_key(self, ctx: TenantContext) -> VaultTenantKey:
+        """The organisation's tenant key (wrapped), e.g. to derive the key that masks prompt values (ADR-0055)."""
+        async with self.db.org_tx(ctx.org_id, None) as s:
+            key = (
+                await s.execute(
+                    text("SELECT kms_key_arn, wrapped_dek FROM tenant_key WHERE org_id = :o"),
+                    {"o": ctx.org_id},
+                )
+            ).one_or_none()
+        if key is None:
+            raise CredentialError("the organisation has no tenant key")
+        return VaultTenantKey(ctx.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+
     async def password(self, ctx: TenantContext) -> str:
         async with self.db.org_tx(ctx.org_id, None) as s:
             key = (

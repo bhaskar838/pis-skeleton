@@ -126,7 +126,7 @@ class Party(CoreEntity):
     phone_e164: Annotated[
         str | None,
         m.text(
-            "Main phone number in E.164 form (+919812345678).",
+            "Main phone number in E.164 form: + and the country code, then the number, digits only.",
             synonyms=("phone", "mobile", "mobile no", "contact no", "phone number", "whatsapp", "mob"),
             pii=Pii.PII,
             semantic="phone",
@@ -201,7 +201,7 @@ class Person(CoreEntity):
     phone_e164: Annotated[
         str | None,
         m.text(
-            "Phone number in E.164 form (+919812345678).",
+            "Phone number in E.164 form: + and the country code, then the number, digits only.",
             synonyms=("phone", "mobile", "mobile no", "contact no", "whatsapp", "mob", "cell"),
             pii=Pii.PII,
             needed=True,

@@ -8,6 +8,7 @@
 | :class:`ProviderUnavailableError` | yes | lets the workflow retry later (throttling, timeouts, outages) |
 | :class:`ProviderFailedError` | no | reports a configuration problem (access, unknown model, a route out of region) |
 | :class:`PromptError` | no | has a bug: an unknown task or the wrong inputs |
+| :class:`PromptLeakError` | no | uses templates and rules only (the prompt would carry personal data, D6) |
 
 Messages never carry prompt or answer text.
 """
@@ -29,6 +30,14 @@ class LlmNotAllowedError(GatewayError):
 
 class PromptError(GatewayError):
     """A prompt file that does not load, an unknown task or version, or inputs that do not fit the prompt."""
+
+
+class PromptLeakError(GatewayError):
+    """The scanner found personal data in the rendered prompt (``masking.scan``); nothing was sent."""
+
+    def __init__(self, kinds: tuple[str, ...]) -> None:
+        super().__init__(f"the prompt would carry personal data ({', '.join(kinds)}); no model is called")
+        self.kinds = kinds
 
 
 class ProviderError(GatewayError):

@@ -5,12 +5,16 @@
 1. **Policy.** The organisation's ``llm_processing`` mode, after the platform switch (``fuel_lines.llm_enabled``):
    ``off`` refuses, ``self_hosted_only`` refuses unless the provider is self-hosted (none is yet, F2). The caller
    then uses templates and rules only.
-2. **Prompt.** The task's prompt file (latest version unless one is named), filled with the inputs. Inputs must
-   already be masked by the caller until the gateway masks them itself (P2-T3b, D6).
-3. **Call.** One model turn through the provider, in the tenant's region (the route).
-4. **Check.** The answer is validated against the prompt's schema. A refusal ends here. An answer that does not fit
+2. **Prompt.** The task's prompt file (latest version unless one is named), filled with the inputs. Inputs are
+   metadata; cell values come only as ``Ask.samples``, which the gateway masks into the prompt's ``samples`` input
+   with the tenant's key (``masking``, D6, ADR-0055).
+3. **Scan.** The rendered prompt is scanned for personal data: e-mail addresses, phone numbers, GSTINs, PANs, Aadhaar
+   and IPv4 addresses, and the raw values of the personal and sensitive columns. A finding is
+   :class:`PromptLeakError` and nothing is sent; the caller uses templates and rules only.
+4. **Call.** One model turn through the provider, in the tenant's region (the route).
+5. **Check.** The answer is validated against the prompt's schema. A refusal ends here. An answer that does not fit
    gets one repair turn listing the problems; a second one that does not fit is :class:`InvalidAnswerError`.
-5. **Meter.** Every provider call, whatever its outcome, becomes one ``llm_call`` row: task, prompt version,
+6. **Meter.** Every provider call, whatever its outcome, becomes one ``llm_call`` row: task, prompt version,
    provider, model, region, attempt, status, tokens, cost and latency. Never prompt or answer text. If the meter
    cannot write, the error propagates: a call that cannot be counted is not trusted.
 """
@@ -26,7 +30,15 @@ from typing import Protocol
 
 from dcs_contracts.llm import LlmCall, LlmCallStatus, LlmMode
 from dcs_model_gateway import answers
-from dcs_model_gateway.errors import InvalidAnswerError, LlmNotAllowedError, ModelRefusedError, ProviderError
+from dcs_model_gateway.errors import (
+    InvalidAnswerError,
+    LlmNotAllowedError,
+    ModelRefusedError,
+    PromptError,
+    PromptLeakError,
+    ProviderError,
+)
+from dcs_model_gateway.masking import SAMPLES, mask, scan
 from dcs_model_gateway.providers.base import Provider
 from dcs_model_gateway.registry import Prompt, PromptRegistry, builtin
 from dcs_model_gateway.types import Answer, Ask, ModelReply, ModelRequest, Repair
@@ -64,7 +76,7 @@ class ModelGateway:
         if mode == "off" or (mode == "self_hosted_only" and not self.provider.self_hosted):
             raise LlmNotAllowedError(mode)
         prompt = self._prompts.get(ask.task, ask.version)
-        system, user = prompt.render(ask.inputs)
+        system, user = self._render(ask, prompt)
         request = ModelRequest(
             model=ask.route.model,
             region=ask.route.region,
@@ -93,6 +105,30 @@ class ModelGateway:
                 raise InvalidAnswerError(problems)
             request = dataclasses.replace(request, repair=Repair(reply, problems))
         raise AssertionError("unreachable")  # pragma: no cover
+
+    def _render(self, ask: Ask, prompt: Prompt) -> tuple[str, str]:
+        """The prompt's text with the masked samples, if it shows any, after the scanner found nothing in it."""
+        values = dict(ask.inputs)
+        known: tuple[str, ...] = ()
+        if SAMPLES in prompt.inputs:
+            if SAMPLES in ask.inputs:
+                raise PromptError(
+                    f"{prompt.id}: sample values go in Ask.samples, where the gateway masks them"
+                )
+            if ask.samples is None or ask.mask_key is None:
+                raise PromptError(
+                    f"{prompt.id} shows sample values: give Ask.samples and the tenant's mask key"
+                )
+            masked = mask(ask.samples, ask.mask_key)
+            values[SAMPLES], known = masked.text, masked.known
+        elif ask.samples:
+            raise PromptError(f"{prompt.id} shows no sample values")
+        system, user = prompt.render(values)
+        kinds = scan(f"{system}\n{user}", known)
+        if kinds:
+            log.warning("prompt withheld", extra={"task": prompt.id, "found": list(kinds)})
+            raise PromptLeakError(kinds)
+        return system, user
 
     async def _call(
         self, ask: Ask, prompt: Prompt, request: ModelRequest, attempt: int

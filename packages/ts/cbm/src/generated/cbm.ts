@@ -37,7 +37,7 @@ export interface PartyRow {
   first_seen_at: string | null;
   /** Main e-mail address. */
   email: string | null;
-  /** Main phone number in E.164 form (+919812345678). */
+  /** Main phone number in E.164 form: + and the country code, then the number, digits only. */
   phone_e164: string | null;
   /** Website address. */
   website: string | null;
@@ -83,7 +83,7 @@ export interface PersonRow {
   last_name: string | null;
   /** E-mail address. */
   email: string | null;
-  /** Phone number in E.164 form (+919812345678). */
+  /** Phone number in E.164 form: + and the country code, then the number, digits only. */
   phone_e164: string | null;
   /** Gender as recorded by the business. */
   gender: "female" | "male" | "other" | "undisclosed" | null;
@@ -441,7 +441,7 @@ export const CBM_ENTITIES: Readonly<Record<CbmEntityName, CbmEntityInfo>> = {
       email: { type: "text", description: "Main e-mail address.", pii: "pii", needed: false },
       phone_e164: {
         type: "text",
-        description: "Main phone number in E.164 form (+919812345678).",
+        description: "Main phone number in E.164 form: + and the country code, then the number, digits only.",
         pii: "pii",
         needed: false,
       },
@@ -468,7 +468,7 @@ export const CBM_ENTITIES: Readonly<Record<CbmEntityName, CbmEntityInfo>> = {
       email: { type: "text", description: "E-mail address.", pii: "pii", needed: true },
       phone_e164: {
         type: "text",
-        description: "Phone number in E.164 form (+919812345678).",
+        description: "Phone number in E.164 form: + and the country code, then the number, digits only.",
         pii: "pii",
         needed: true,
       },

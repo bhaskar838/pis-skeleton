@@ -1,8 +1,10 @@
 """The ``map_fields`` prompt: what the model is shown, and how its answer becomes a proposal.
 
-**Inputs are metadata only** (plan D6 until masking, P2-T3b): column names, the profiled type and date format, the
-share of missing values and the distinct estimate; the candidate entities' fields from the field dictionary; the
-organisation's country and currency; the rule draft. No cell value, minimum or maximum is sent.
+**Inputs are metadata** (``map_fields@v2``, ADR-0055): column names, the profiled type and date format, the semantic
+type and PII class, the share of missing values and the distinct estimate; the candidate entities' fields from the
+field dictionary; the organisation's country and currency; the rule draft. **Cell values** are a column's most
+frequent ones, up to the panel's ``fuel_lines.prompt_sample_values`` and ``SAMPLE_CHARS`` in all (``samples``); they
+go to the gateway as ``Ask.samples``, which masks them with the tenant's key (D6). No minimum or maximum is sent.
 
 **The answer is checked twice.** The gateway checks it against the prompt's schema (ADR-0048); ``spec.dry_run``
 then checks it against Mapping Spec v1, the CBM and this dataset's columns, and compiles it.
@@ -20,8 +22,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from dcs_cbm.model import EntityDef
-from dcs_model_gateway import ModelReply, ModelRequest
+from dcs_model_gateway import ModelReply, ModelRequest, Samples
 from dcs_model_gateway.providers.fake import tool_reply
+from dcs_model_gateway.types import Pii
 from mapping_worker.classify import Classification
 from mapping_worker.facts import Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, columns_read
@@ -32,6 +35,8 @@ MAX_COLUMNS = 200  # Mapping Spec v1: fields per entity
 RIVALS = 2  # entities beyond the target and its children that the model also sees
 MAX_SYNONYMS = 8
 DRAFT_OPEN, DRAFT_CLOSE = "<draft>", "</draft>"
+SAMPLE_CHARS = 24_000  # sample text in one prompt, about 6,000 tokens; fewer values per column above it
+SAMPLE_LENGTH = 80  # the gateway cuts a value to this (masking.MAX_LENGTH)
 
 
 def _json(value: Any) -> str:
@@ -51,10 +56,33 @@ def _columns(dataset: Dataset) -> list[dict[str, Any]]:
             item["format"] = column.format
         if column.ambiguous:
             item["ambiguous_day_month"] = True
+        if column.semantic:
+            item["semantic"] = column.semantic
+        item["pii"] = column.pii
         item["missing_share"] = round(column.null_count / rows, 3)
         item["distinct_estimate"] = column.distinct_count
         out.append(item)
     return out
+
+
+def samples(dataset: Dataset, per_column: int) -> dict[str, Samples]:
+    """Each shown column's most frequent values for the gateway to mask: ``per_column`` of them, fewer while they
+    would make more than ``SAMPLE_CHARS`` of text."""
+    columns = dataset.columns[:MAX_COLUMNS]
+    n = max(per_column, 0)
+
+    def size(k: int) -> int:
+        return sum(min(len(v), SAMPLE_LENGTH) + 3 for c in columns for v in c.samples[:k])
+
+    while n > 1 and size(n) > SAMPLE_CHARS:
+        n -= 1
+    return {c.name: Samples(_pii(c.pii), c.semantic, c.samples[:n]) for c in columns}
+
+
+def _pii(value: str) -> Pii:
+    if value == "none":
+        return "none"
+    return "pii" if value == "pii" else "sensitive_pii"  # anything else is withheld
 
 
 def _entity(entity: EntityDef) -> dict[str, Any]:

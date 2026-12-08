@@ -10,13 +10,14 @@ from dcs_model_gateway.errors import (
     LlmNotAllowedError,
     ModelRefusedError,
     PromptError,
+    PromptLeakError,
     ProviderError,
     ProviderFailedError,
     ProviderUnavailableError,
 )
 from dcs_model_gateway.gateway import Meter, ModelGateway, Policy
 from dcs_model_gateway.registry import Prompt, PromptRegistry, builtin
-from dcs_model_gateway.types import Answer, Ask, ModelReply, ModelRequest, Price, Route
+from dcs_model_gateway.types import Answer, Ask, ModelReply, ModelRequest, Price, Route, Samples
 
 __all__ = [
     "Answer",
@@ -33,10 +34,12 @@ __all__ = [
     "Price",
     "Prompt",
     "PromptError",
+    "PromptLeakError",
     "PromptRegistry",
     "ProviderError",
     "ProviderFailedError",
     "ProviderUnavailableError",
     "Route",
+    "Samples",
     "builtin",
 ]
