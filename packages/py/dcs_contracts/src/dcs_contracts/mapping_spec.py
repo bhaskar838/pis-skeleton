@@ -1,0 +1,114 @@
+"""Mapping Spec v1 (SPEC §6.4, §17.2; ``contracts/mapping_spec.v1.json``, ADR-0044).
+
+The schema fixes the document's shape. ``mapping_spec_errors`` adds what it cannot say: child mappings match
+``also_creates``, and, given the CBM field dictionary (ADR-0042), that every entity and field exists and that a live
+spec maps every required field. Whether each expression type-checks is ``dcs_dsl``'s job: this package cannot
+depend on it. Error messages name the JSON path and the rule, never a value.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from functools import cache
+from importlib import resources
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from jsonschema import Draft202012Validator
+
+SCHEMA_FILE = "mapping_spec.v1.json"
+SCHEMA_ID = "urn:dcs-pis:contract:mapping_spec:v1"
+MAX_ERRORS = 20
+STATUSES = ("DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED")
+LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # what the transform loads
+ATTRIBUTE = "attributes."
+
+
+class MappingSpecError(ValueError):
+    def __init__(self, errors: list[str]) -> None:
+        super().__init__("; ".join(errors))
+        self.errors = errors
+
+
+@cache
+def schema() -> dict[str, Any]:
+    text = resources.files("dcs_contracts").joinpath("schemas", SCHEMA_FILE).read_text(encoding="utf-8")
+    loaded: dict[str, Any] = json.loads(text)
+    return loaded
+
+
+@cache
+def _validator() -> Draft202012Validator:
+    from jsonschema import Draft202012Validator
+
+    doc = schema()
+    Draft202012Validator.check_schema(doc)
+    return Draft202012Validator(doc)
+
+
+def _pointer(path: Sequence[str | int]) -> str:
+    return "/" + "/".join(str(p) for p in path) if path else "/"
+
+
+def mapping_spec_errors(doc: Any, dictionary: Mapping[str, Any] | None = None) -> list[str]:
+    """Every rule ``doc`` breaks, as ``"<json path>: <rule>"``, at most ``MAX_ERRORS``. With ``dictionary`` (a
+    valid CBM field dictionary), also its entities and fields."""
+    found = {(_pointer(list(e.absolute_path)), str(e.validator)) for e in _validator().iter_errors(doc)}
+    errors = [f"{path}: {rule}" for path, rule in sorted(found)]
+    if not errors:
+        errors = _children(doc)
+    if not errors and dictionary is not None:
+        errors = _references(doc, dictionary)
+    return errors[:MAX_ERRORS]
+
+
+def _children(doc: dict[str, Any]) -> list[str]:
+    created = set(doc.get("also_creates", ()))
+    mapped = set(doc.get("child_mappings", {}))
+    errors = [f"/also_creates: {name} has no child mapping" for name in sorted(created - mapped)]
+    errors += [f"/child_mappings/{name}: not in also_creates" for name in sorted(mapped - created)]
+    if doc["target_entity"] in created:
+        errors.append(f"/also_creates: {doc['target_entity']} is the target entity")
+    return errors
+
+
+def _field_errors(path: str, entity: Mapping[str, Any], fields: Mapping[str, Any], common: set[str],
+                  live: bool) -> list[str]:  # fmt: skip
+    known = {f["name"] for f in entity["fields"]} | common
+    errors = [
+        f"{path}/{name}: {entity['name']} has no field {name}"
+        for name in sorted(fields)
+        if not name.startswith(ATTRIBUTE) and name not in known
+    ]
+    if live:
+        errors += [
+            f"{path}: {entity['name']}.{f['name']} is required"
+            for f in entity["fields"]
+            if f["required"] and f["name"] not in fields
+        ]
+    return errors
+
+
+def _references(doc: dict[str, Any], dictionary: Mapping[str, Any]) -> list[str]:
+    entities = {e["name"]: e for e in dictionary["entities"]}
+    common = {f["name"] for f in dictionary["common_fields"]}
+    live = doc["status"] in LIVE
+    target = entities.get(doc["target_entity"])
+    if target is None:
+        return [f"/target_entity: no entity {doc['target_entity']} in the CBM"]
+    errors = _field_errors("/fields", target, doc["fields"], common, live)
+    for i, name in enumerate(doc.get("also_creates", ())):
+        child = entities.get(name)
+        if child is None:
+            errors.append(f"/also_creates/{i}: no entity {name} in the CBM")
+            continue
+        fields = doc["child_mappings"][name]["fields"]
+        errors += _field_errors(f"/child_mappings/{name}/fields", child, fields, common, live)
+    return errors
+
+
+def validate_mapping_spec(doc: Any, dictionary: Mapping[str, Any] | None = None) -> None:
+    errors = mapping_spec_errors(doc, dictionary)
+    if errors:
+        raise MappingSpecError(errors)

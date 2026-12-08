@@ -1,5 +1,5 @@
-"""Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e) and 0004 (first CBM entities,
-P2-T2a), and their rollout to existing tenants, against real Postgres."""
+"""Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e), 0004 (first CBM entities,
+P2-T2a) and 0005 (mapping, P2-T9a), and their rollout to existing tenants, against real Postgres."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import math
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 import asyncpg
@@ -200,8 +201,8 @@ async def test_the_cbm_tables_quarantine_and_engine_views(control: Any, cluster:
             }
             assert set(await columns(ro, "core", table)) == want, table
             assert [c[0] for c in await columns(ro, "engine_api_v1", table)] == state["view"], table
-            quarantine = [c[0] for c in await columns(ro, "core_quarantine", table)]
-            assert quarantine == [c["name"] for c in lock["quarantine"]], table
+            kept = [c[0] for c in await columns(ro, "core_quarantine", table)]
+            assert kept == [c["name"] for c in lock["quarantine"]], table
 
         batch = uuid.uuid4()
         party, member = uuid.uuid4(), uuid.uuid4()
@@ -291,6 +292,139 @@ async def test_the_cbm_tables_quarantine_and_engine_views(control: Any, cluster:
         await admin.close()
 
 
+def mapping_spec(dataset: uuid.UUID, version: int, status: str = "DRAFT", **extra: Any) -> dict[str, Any]:
+    return {
+        "mapping_spec_version": "1.0",
+        "dataset_id": str(dataset),
+        "target_entity": "person",
+        "version": version,
+        "status": status,
+        "source_pk": 'col("Member ID")',
+        "fields": {"full_name": {"expr": 'title(trim(col("Name")))'}},
+        "provenance": {"proposer": "llm:glm-5:mapping@v1"},
+        **extra,
+    }
+
+
+async def insert_spec(conn: asyncpg.Connection, spec: dict[str, Any], **columns: Any) -> uuid.UUID:
+    row = {
+        "id": uuid.uuid4(),
+        "dataset_id": uuid.UUID(spec["dataset_id"]),
+        "version": spec["version"],
+        "status": spec["status"],
+        "target_entity": spec["target_entity"],
+        "spec": json.dumps(spec),
+        "cbm_version": CBM_VERSION,
+        "proposed_by": spec["provenance"]["proposer"],
+        **columns,
+    }
+    names = ", ".join(row)
+    values = ", ".join(f"${i}" for i in range(1, len(row) + 1))
+    await conn.execute(f"INSERT INTO mapping.mapping_spec ({names}) VALUES ({values})", *row.values())
+    return row["id"]  # type: ignore[no-any-return]
+
+
+async def test_mapping_specs_tps_versions_and_dsl_helpers(control: Any, cluster: Any) -> None:
+    """Tenant schema 0005 (P2-T9a, ADR-0044): spec versions are immutable and agree with their columns; one live
+    version per dataset; the history cannot be deleted; the DSL helpers run for workers and readers."""
+    _, org = await control.signup("Mapping Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    try:
+        assert await raw_tables(rw, "mapping") == {"mapping_spec", "tps_version"}
+        dataset = await insert_batch(rw, uuid.uuid4())
+        first = await insert_spec(rw, mapping_spec(dataset, 1))
+
+        # The columns repeat the document; they cannot disagree with it.
+        with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_matches_document"):
+            await insert_spec(rw, mapping_spec(dataset, 2), status="ACCEPTED")
+        with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_matches_document"):
+            await insert_spec(rw, mapping_spec(dataset, 2), proposed_by="user:someone")
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await insert_spec(rw, mapping_spec(dataset, 1))
+
+        # A version is immutable; only its status, review, decision and compiled SQL move.
+        with pytest.raises(asyncpg.RaiseError, match="immutable"):
+            await rw.execute(
+                "UPDATE mapping.mapping_spec SET spec = jsonb_set(spec, '{source_pk}', '\"x\"') WHERE id = $1",
+                first,
+            )
+        review = {
+            "proposer": "llm:glm-5:mapping@v1",
+            "reviewed_by": "user_12",
+            "reviewed_at": "2026-12-08T10:00:00Z",
+        }
+        await rw.execute(
+            "UPDATE mapping.mapping_spec SET status = 'ACCEPTED', decided_at = now(), decided_by = 'user_12', "
+            "compiled = '{}'::jsonb, spec = jsonb_set(jsonb_set(spec, '{status}', '\"ACCEPTED\"'), '{provenance}', "
+            "$2::jsonb) WHERE id = $1",
+            first,
+            json.dumps(review),
+        )
+        with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_decided"):
+            await rw.execute("UPDATE mapping.mapping_spec SET decided_by = NULL WHERE id = $1", first)
+        set_status = (
+            "UPDATE mapping.mapping_spec SET status = $2, spec = jsonb_set(spec, '{status}', to_jsonb($2::text)) "
+            "WHERE id = $1"
+        )
+        with pytest.raises(asyncpg.RaiseError, match="cannot go from ACCEPTED to DRAFT"):
+            await rw.execute(set_status, first, "DRAFT")
+
+        # One live version per dataset: the next one goes live once the old one is superseded.
+        second = await insert_spec(rw, mapping_spec(dataset, 2))
+        with pytest.raises(asyncpg.UniqueViolationError, match="mapping_spec_live_uq"):
+            await rw.execute(set_status, second, "AUTO_ACCEPTED")
+        await rw.execute(set_status, first, "SUPERSEDED")
+        await rw.execute(set_status, second, "AUTO_ACCEPTED")
+        with pytest.raises(asyncpg.RaiseError, match="cannot go from SUPERSEDED to ACCEPTED"):
+            await rw.execute(set_status, first, "ACCEPTED")
+        with pytest.raises(asyncpg.UniqueViolationError, match="mapping_spec_live_uq"):
+            await insert_spec(
+                rw, mapping_spec(dataset, 3, "ACCEPTED"), decided_at=datetime.now(UTC), decided_by="user_12"
+            )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await rw.execute("DELETE FROM mapping.mapping_spec")
+        assert (
+            await ro.fetchval("SELECT status FROM mapping.mapping_spec WHERE id = $1", second)
+            == "AUTO_ACCEPTED"
+        )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute("UPDATE mapping.mapping_spec SET compiled = NULL")
+
+        # TPS versions: immutable, one current.
+        insert_tps = (
+            "INSERT INTO mapping.tps_version (version, hash, cbm_version, tps, reason, created_by, is_current) "
+            "VALUES ($1, $2, '1.0', '{}'::jsonb, 'mapping accepted', 'system', $3)"
+        )
+        await rw.execute(insert_tps, "1.0.0", "sha256:" + "a" * 64, True)
+        with pytest.raises(asyncpg.UniqueViolationError, match="tps_version_current_uq"):
+            await rw.execute(insert_tps, "1.1.0", "sha256:" + "a" * 64, True)
+        await rw.execute(insert_tps, "1.1.0", "sha256:" + "b" * 64, False)
+        async with rw.transaction():
+            await rw.execute("UPDATE mapping.tps_version SET is_current = false WHERE version = '1.0.0'")
+            await rw.execute("UPDATE mapping.tps_version SET is_current = true WHERE version = '1.1.0'")
+        assert await ro.fetchval("SELECT version FROM mapping.tps_version WHERE is_current") == "1.1.0"
+        with pytest.raises(asyncpg.RaiseError, match="immutable"):
+            await rw.execute("UPDATE mapping.tps_version SET reason = 'x'")
+        with pytest.raises(asyncpg.CheckViolationError):
+            await rw.execute(insert_tps, "v2", "sha256:" + "c" * 64, False)
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await rw.execute("DELETE FROM mapping.tps_version")
+
+        # The DSL helpers are there for the transform (rw) and for dry-runs on reads (ro).
+        for conn in (rw, ro):
+            assert await conn.fetchval("SELECT mapping.dsl_amount('1,00,000.50', false)") == Decimal(
+                "100000.5"
+            )
+            assert (
+                await conn.fetchval("SELECT mapping.dsl_phone('098123 45678', '91', 10, 10, '0')")
+                == "+919812345678"
+            )
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -342,6 +476,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
             assert await raw_tables(conn) == RAW_TABLES
             assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
             assert await raw_tables(conn, "core") == set(CBM.tables)
+            assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version"}
         finally:
             await conn.close()
         async with control.state.db.platform_tx() as s:

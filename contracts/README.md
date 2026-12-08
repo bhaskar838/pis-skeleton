@@ -8,6 +8,7 @@ contract; code validates against these files, not against its own copy of the ru
 | Ingestion Manifest v1 (§17.1) | `ingestion_manifest.v1.json` | P1-T10, ADR-0017 | `dcs_contracts.manifest` |
 | Business Profile v1 (§7.3) | `business_profile.v1.json` | P1-T12b1, ADR-0038 | `dcs_contracts.business_profile` |
 | CBM Field Dictionary v1 (§6.3, §6.4) | `cbm_field_dictionary.v1.json` | P2-T2a, ADR-0042 | `dcs_contracts.cbm_field_dictionary` |
+| Mapping Spec v1 (§6.4, §17.2) | `mapping_spec.v1.json` | P2-T9a, ADR-0044 | `dcs_contracts.mapping_spec` |
 
 ## Rules
 

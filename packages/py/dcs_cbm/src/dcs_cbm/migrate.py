@@ -15,6 +15,7 @@ SCHEMA_VERSIONS: dict[str, str] = {
     "0002": "0.1",  # raw registry
     "0003": "0.2",  # documents store
     "0004": "0.3",  # first CBM entities: core, core_quarantine, engine_api_v1 (ADR-0041)
+    "0005": "0.4",  # mapping specs, TPS versions, DSL helpers (ADR-0043, ADR-0044)
 }
 HEAD_REVISION = max(SCHEMA_VERSIONS)
 CBM_VERSION = SCHEMA_VERSIONS[HEAD_REVISION]

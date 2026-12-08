@@ -30,6 +30,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check packages services tests conftest.py
       - run: uv run ruff format --check packages services tests conftest.py
+      - name: No LLM on the transform or data path (import-linter, Phase 2 plan D4)
+        run: uv run lint-imports
       - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway
       - name: CBM generated files match the models (migration lock, field dictionary, TS types; ADR-0041)
         run: uv run python -m dcs_cbm.codegen --check

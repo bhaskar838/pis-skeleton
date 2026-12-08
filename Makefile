@@ -83,9 +83,10 @@ test-perf: ## P1-T15 timings and resumable 2 GiB upload against the compose stac
 	$(PNPM) --filter @dcs/perf perf
 
 # ------------------------------------------------------------------------------------------- quality
-lint: ## ruff + eslint
+lint: ## ruff + import-linter + eslint
 	$(UV) run ruff check packages services tests conftest.py
 	$(UV) run ruff format --check packages services tests conftest.py
+	$(UV) run lint-imports
 	$(PNPM) -r --if-present lint
 
 fmt: ## Auto-format

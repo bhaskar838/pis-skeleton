@@ -25,7 +25,10 @@ Commit format: conventional commits.
   tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are generated: change an entity, then
   `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to `SCHEMA_VERSIONS` in `migrate.py`
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043): Lark grammar, type checker, compiler to DuckDB and Postgres SQL with
-  `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run
+  `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run. Tenant DBs get the
+  helpers from a tenant migration, and a released helper never changes its body: a new body gets a new name (ADR-0044)
+- LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
+  transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.

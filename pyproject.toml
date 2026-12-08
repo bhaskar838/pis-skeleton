@@ -81,6 +81,7 @@ dev = [
   "fakeredis>=2.26",
   "faker>=37",
   "duckdb>=1.4",  # dcs_dsl runs its compiled SQL in DuckDB in unit tests
+  "import-linter>=2.1",
 ]
 
 # ---------------------------------------------------------------- ruff
@@ -125,6 +126,22 @@ ignore_missing_imports = true
 init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = false
+
+# ---------------------------------------------------------------- import-linter (`lint-imports`)
+# Every first-party package is a root, so an import of a forbidden module through another one of ours is caught too.
+[tool.importlinter]
+root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_contracts", "control_api", "data_api",
+  "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
+include_external_packages = true
+
+# Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
+# serving data. The transform worker joins the sources when it exists (P2-T9b). boto3's bedrock-runtime client is not
+# an import: tests/security/test_llm_boundary.py looks for it in the same packages.
+[[tool.importlinter.contracts]]
+name = "No LLM on the transform or data path (D4)"
+type = "forbidden"
+source_modules = ["dcs_dsl", "data_api"]
+forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
