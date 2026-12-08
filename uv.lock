@@ -18,6 +18,7 @@ members = [
     "dcs-data-api",
     "dcs-dsl",
     "dcs-mail-in",
+    "dcs-mapping-worker",
     "dcs-model-gateway",
     "dcs-parse-docs",
     "dcs-parse-sandbox",
@@ -739,6 +740,27 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-mapping-worker"
+version = "0.0.1"
+source = { editable = "services/mapping_worker" }
+dependencies = [
+    { name = "dcs-cbm" },
+    { name = "dcs-contracts" },
+    { name = "dcs-dsl" },
+    { name = "dcs-model-gateway" },
+    { name = "dcs-transform" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
+    { name = "dcs-model-gateway", editable = "packages/py/dcs_model_gateway" },
+    { name = "dcs-transform", editable = "packages/py/dcs_transform" },
+]
+
+[[package]]
 name = "dcs-model-gateway"
 version = "0.0.1"
 source = { editable = "packages/py/dcs_model_gateway" }
@@ -876,6 +898,7 @@ dependencies = [
     { name = "dcs-data-api" },
     { name = "dcs-dsl" },
     { name = "dcs-mail-in" },
+    { name = "dcs-mapping-worker" },
     { name = "dcs-model-gateway" },
     { name = "dcs-parse-docs" },
     { name = "dcs-parse-sandbox" },
@@ -922,6 +945,7 @@ requires-dist = [
     { name = "dcs-data-api", editable = "services/data_api" },
     { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
     { name = "dcs-mail-in", editable = "services/mail_in" },
+    { name = "dcs-mapping-worker", editable = "services/mapping_worker" },
     { name = "dcs-model-gateway", editable = "packages/py/dcs_model_gateway" },
     { name = "dcs-parse-docs", editable = "services/parse_docs" },
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },

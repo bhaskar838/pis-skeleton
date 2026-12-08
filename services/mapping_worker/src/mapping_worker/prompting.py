@@ -1,0 +1,183 @@
+"""The ``map_fields`` prompt: what the model is shown, and how its answer becomes a proposal.
+
+**Inputs are metadata only** (plan D6 until masking, P2-T3b): column names, the profiled type and date format, the
+share of missing values and the distinct estimate; the candidate entities' fields from the field dictionary; the
+organisation's country and currency; the rule draft. No cell value, minimum or maximum is sent.
+
+**The answer is checked twice.** The gateway checks it against the prompt's schema (ADR-0048); ``spec.dry_run``
+then checks it against Mapping Spec v1, the CBM and this dataset's columns, and compiles it.
+
+**Reconciling** (``reconcile``): where the model links a field to the same columns as the rules, the rules'
+confidence stands. Whatever only the model proposed (another field, another key, another entity) is capped at
+``MODEL_ONLY``, below τ_auto's default: until P2-T4 calibrates the model's confidence on the corpus, a person checks
+what only the model saw.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from typing import Any
+
+from dcs_cbm.model import EntityDef
+from dcs_model_gateway import ModelReply, ModelRequest
+from dcs_model_gateway.providers.fake import tool_reply
+from mapping_worker.classify import Classification
+from mapping_worker.facts import Dataset, Locale
+from mapping_worker.proposal import FieldProposal, Proposal, columns_read
+
+TASK = "map_fields"
+MODEL_ONLY = 0.85
+MAX_COLUMNS = 200  # Mapping Spec v1: fields per entity
+RIVALS = 2  # entities beyond the target and its children that the model also sees
+MAX_SYNONYMS = 8
+DRAFT_OPEN, DRAFT_CLOSE = "<draft>", "</draft>"
+
+
+def _json(value: Any) -> str:
+    """Compact JSON in which ``<`` and ``>`` are escaped, so no column name can open or close the draft's tags."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace(">", "\\u003e")
+
+
+def _columns(dataset: Dataset) -> list[dict[str, Any]]:
+    rows = max(dataset.scanned_rows, 1)
+    out: list[dict[str, Any]] = []
+    for column in dataset.columns[:MAX_COLUMNS]:
+        item: dict[str, Any] = {"name": column.name, "type": column.inferred_type}
+        if column.original_name not in (None, column.name):
+            item["header"] = column.original_name
+        if column.format:
+            item["format"] = column.format
+        if column.ambiguous:
+            item["ambiguous_day_month"] = True
+        item["missing_share"] = round(column.null_count / rows, 3)
+        item["distinct_estimate"] = column.distinct_count
+        out.append(item)
+    return out
+
+
+def _entity(entity: EntityDef) -> dict[str, Any]:
+    fields: list[dict[str, Any]] = []
+    for f in entity.fields:
+        item: dict[str, Any] = {"name": f.name, "type": f.type.value, "description": f.spec.description}
+        if f.spec.synonyms:
+            item["synonyms"] = list(f.spec.synonyms[:MAX_SYNONYMS])
+        if f.values:
+            item["values"] = list(f.values)
+        if f.spec.required:
+            item["required"] = True
+        if f.spec.ref:
+            item["ref"] = f.spec.ref
+        fields.append(item)
+    return {"name": entity.table, "description": entity.meta.description, "fields": fields}
+
+
+def answer_of(proposal: Proposal) -> dict[str, Any]:
+    """A proposal in the answer's shape (the draft the model sees, and what the dev fake answers)."""
+
+    def fields(entity: str) -> dict[str, Any]:
+        return {
+            name: {"expr": p.expr, "confidence": p.confidence} for name, p in proposal.fields[entity].items()
+        }
+
+    answer: dict[str, Any] = {
+        "target_entity": proposal.target,
+        "source_pk": proposal.source_pk,
+        "fields": fields(proposal.target),
+    }
+    if proposal.children:
+        answer["also_creates"] = list(proposal.children)
+        answer["child_mappings"] = {child: {"fields": fields(child)} for child in proposal.children}
+    return answer
+
+
+def inputs(
+    dataset: Dataset,
+    classification: Classification,
+    entities: Mapping[str, EntityDef],
+    locale: Locale,
+    draft: Proposal | None,
+) -> dict[str, str]:
+    shown = [classification.target, *classification.children] if classification.target else []
+    shown += [name for name in classification.fits if name not in shown][:RIVALS]
+    if not shown:
+        shown = list(entities)
+    return {
+        "dataset": _json({"name": dataset.name, "rows": dataset.row_count, "columns": _columns(dataset)}),
+        "entities": _json([_entity(entities[name]) for name in shown]),
+        "locale": _json(
+            {
+                "country": locale.country,
+                "currency": locale.currency,
+                "amount_locale": locale.amount_locale,
+                "phone_region": locale.phone_region,
+            }
+        ),
+        "draft": _json(answer_of(draft) if draft else {}),
+    }
+
+
+def echo_draft(request: ModelRequest) -> ModelReply:
+    """The dev and CI model (the fake provider's responder): it answers with the rule draft from the prompt, so a
+    local run maps exactly what the rules found, without a model or its cost."""
+    start = request.user.index(DRAFT_OPEN) + len(DRAFT_OPEN)
+    end = request.user.index(DRAFT_CLOSE, start)
+    return tool_reply(json.loads(request.user[start:end]), request)
+
+
+def _model_fields(answer: Mapping[str, Any], entity: str, target: str) -> Mapping[str, Any]:
+    if entity == target:
+        found = answer.get("fields", {})
+    else:
+        found = answer.get("child_mappings", {}).get(entity, {}).get("fields", {})
+    return found if isinstance(found, Mapping) else {}
+
+
+def reconcile(answer: Mapping[str, Any], draft: Proposal | None, *, model: str, prompt: str) -> Proposal:
+    """The model's answer as a proposal, its confidence checked against the rule draft."""
+    target = str(answer["target_entity"])
+    children = tuple(str(c) for c in answer.get("also_creates", []))
+    notes: list[str] = []
+    same_target = draft is not None and draft.target == target
+    entity_confidence = MODEL_ONLY
+    if draft is not None and same_target:
+        entity_confidence = draft.entity_confidence
+        if set(children) != set(draft.children):
+            entity_confidence = min(entity_confidence, MODEL_ONLY)
+            notes.append("entities: the model chose other entities to create as well")
+    elif draft is not None:
+        notes.append(f"entities: the model chose {target}, the rules {draft.target}")
+
+    fields: dict[str, dict[str, FieldProposal]] = {}
+    for entity in (target, *children):
+        ours = draft.fields.get(entity, {}) if draft is not None else {}
+        out: dict[str, FieldProposal] = {}
+        for name, item in _model_fields(answer, entity, target).items():
+            expr = str(item["expr"])
+            rule = ours.get(name)
+            if rule is not None and columns_read(rule.expr) == columns_read(expr):
+                out[name] = FieldProposal(expr, rule.confidence)
+            else:
+                out[name] = FieldProposal(expr, min(float(item["confidence"]), MODEL_ONLY))
+                notes.append(f"{entity}.{name}: proposed by the model only")
+        fields[entity] = out
+
+    source_pk = str(answer["source_pk"])
+    key_confidence = MODEL_ONLY
+    if draft is not None and columns_read(draft.source_pk) == columns_read(source_pk):
+        key_confidence = draft.key_confidence
+    else:
+        notes.append("source key: proposed by the model only")
+    if draft is not None:
+        notes = [*draft.notes, *notes]
+    return Proposal(
+        proposer=f"llm:{model}:{prompt}",
+        target=target,
+        children=children,
+        source_pk=source_pk,
+        key_confidence=key_confidence,
+        entity_confidence=entity_confidence,
+        fields=fields,
+        notes=tuple(notes),
+    )

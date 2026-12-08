@@ -22,6 +22,7 @@ dependencies = [
   "dcs-mail-in",
   "dcs-sftp-gateway",
   "dcs-transform-worker",
+  "dcs-mapping-worker",
 ]
 
 [tool.uv]
@@ -47,6 +48,7 @@ members = [
   "services/mail_in",
   "services/sftp_gateway",
   "services/transform_worker",
+  "services/mapping_worker",
 ]
 
 [tool.uv.sources]
@@ -68,6 +70,7 @@ dcs-restore-runner = { workspace = true }
 dcs-mail-in = { workspace = true }
 dcs-sftp-gateway = { workspace = true }
 dcs-transform-worker = { workspace = true }
+dcs-mapping-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -116,7 +119,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -141,7 +144,7 @@ warn_required_dynamic_aliases = false
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
-  "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
+  "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in

@@ -1,0 +1,156 @@
+"""The rule draft (proposer ``rules:names@1``): the classification's matches written as Transform DSL.
+
+Each matched column becomes the plainest expression of its field's type:
+
+| Field | Expression |
+|---|---|
+| text | ``trim(col)``; ``email_norm(col)`` for e-mail; ``phone_e164(col, "<country>")`` for phones |
+| enum | ``lower(trim(col))`` |
+| country, currency | ``upper(trim(col))`` |
+| yes/no, whole number | ``cast(col, bool)``, ``cast(col, int)`` |
+| decimal | ``parse_amount(col, "<locale>")`` |
+| money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set |
+| date | ``parse_date(col, "<the profiled format>")`` |
+
+A child's reference to the target is ``ref(<target>)``. The source key is a key-like column (its name ends in id,
+code, no, number or key) that the profile found filled and unique; failing that, a hash of every column, which
+keeps rows apart but cannot follow a row whose values change, so it is never sure enough to accept on its own.
+Columns no field reads stay in ``attributes`` (the compiler keeps them, ADR-0046).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
+from dcs_dsl import Expr, Literal, Name, unparse
+from mapping_worker import names
+from mapping_worker.classify import Classification, Match, date_format
+from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.proposal import FieldProposal, Proposal, call, col, ref
+
+PROPOSER = "rules:names@1"
+KEY_WORDS = frozenset({"id", "code", "no", "number", "num", "key"})
+UNIQUE_KEY, REPEATED_KEY, HASHED_KEY = 1.0, 0.8, 0.8
+CURRENCY = "currency"
+
+
+def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr) -> Expr | None:
+    c = col(column.name)
+    match spec.type:
+        case FieldType.TEXT if spec.semantic == "email":
+            return call("email_norm", c)
+        case FieldType.TEXT if spec.semantic == "phone":
+            region = locale.phone_region
+            return call("phone_e164", c, region) if region else None
+        case FieldType.TEXT:
+            return call("trim", c)
+        case FieldType.ENUM:
+            return call("lower", call("trim", c))
+        case FieldType.COUNTRY | FieldType.CURRENCY:
+            return call("upper", call("trim", c))
+        case FieldType.BOOL:
+            return call("cast", c, Name("bool"))
+        case FieldType.INTEGER:
+            return call("cast", c, Name("int"))
+        case FieldType.DECIMAL:
+            return call("parse_amount", c, locale.amount_locale)
+        case FieldType.MONEY:
+            return call("to_minor", call("parse_amount", c, locale.amount_locale), currency)
+        case FieldType.DATE:
+            fmt, _ = date_format(column)
+            return call("parse_date", c, fmt) if fmt else None
+        case _:  # pragma: no cover - classify.fit gives these no match
+            return None
+
+
+def _entity_fields(
+    entity: EntityDef,
+    matches: tuple[Match, ...],
+    dataset: Dataset,
+    locale: Locale,
+    notes: list[str],
+    specs: Mapping[str, CbmField] | None = None,
+) -> dict[str, FieldProposal]:
+    specs = specs or {f.name: f.spec for f in entity.fields}
+    matched = {m.field: m for m in matches}
+    currency_match = matched.get(CURRENCY)
+    currency: Expr = (
+        call("upper", call("trim", col(currency_match.column)))
+        if currency_match
+        else Literal(locale.currency)
+    )
+    out: dict[str, FieldProposal] = {}
+    for match in matches:
+        expr = _value(specs[match.field], dataset.column(match.column), locale, currency)
+        if expr is None:
+            notes.append(f"{entity.table}.{match.field}: no rule for column {match.column!r} in this locale")
+            continue
+        out[match.field] = FieldProposal(unparse(expr), match.score)
+    has_money = any(specs[f].type is FieldType.MONEY for f in out)
+    if has_money and CURRENCY in specs and CURRENCY not in out:
+        out[CURRENCY] = FieldProposal(unparse(currency), 1.0)  # the books' currency (business profile)
+    return out
+
+
+def _key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
+    keyish = [c for c in dataset.columns if c.inferred_type != "empty" and _key_like(c)]
+    keyish.sort(key=lambda c: (c.name not in preferred, dataset.columns.index(c)))
+    for column in keyish:
+        if dataset.is_unique(column):
+            return unparse(call("trim", col(column.name))), UNIQUE_KEY
+    for column in keyish:
+        filled = column.null_count == 0 and column.distinct_count >= dataset.scanned_rows * 0.9
+        if filled and dataset.scanned_rows > 0:
+            return unparse(call("trim", col(column.name))), REPEATED_KEY
+    every = [col(c.name) for c in dataset.columns if c.inferred_type != "empty"]
+    return unparse(call("hash_id", *every)), HASHED_KEY
+
+
+def _key_like(column: Column) -> bool:
+    """The header's last word says key: ``Member ID``, ``Invoice No``, ``Party Code``."""
+    for name in column.names:
+        parts = names.words(name).split()
+        if parts and parts[-1] in KEY_WORDS:
+            return True
+    return False
+
+
+def draft(
+    classification: Classification, dataset: Dataset, entities: Mapping[str, EntityDef], locale: Locale
+) -> Proposal | None:
+    """The rule draft, or None when no column names a field of any entity."""
+    target = classification.target
+    if target is None:
+        return None
+    notes: list[str] = []
+    fit = classification.fits[target]
+    fields: dict[str, dict[str, FieldProposal]] = {
+        target: _entity_fields(entities[target], fit.matches, dataset, locale, notes)
+    }
+    common = _entity_fields(entities[target], fit.common, dataset, locale, notes, MAPPABLE_COMMON)
+    fields[target].update({k: v for k, v in common.items() if k not in fields[target]})
+    for child in classification.children:
+        entity = entities[child]
+        child_fields = {
+            f.name: FieldProposal(unparse(ref(target)), 1.0)
+            for f in entity.fields
+            if f.type is FieldType.REF and f.spec.ref == target
+        }
+        child_fields.update(
+            _entity_fields(entity, classification.fits[child].matches, dataset, locale, notes)
+        )
+        fields[child] = child_fields
+    source_pk, key_confidence = _key(dataset, [m.column for m in fit.matches])
+    if key_confidence < UNIQUE_KEY:
+        notes.append("source key: no filled, unique key-like column; check how rows are told apart")
+    return Proposal(
+        proposer=PROPOSER,
+        target=target,
+        children=classification.children,
+        source_pk=source_pk,
+        key_confidence=key_confidence,
+        entity_confidence=classification.confidence,
+        fields=fields,
+        notes=tuple(notes),
+    )

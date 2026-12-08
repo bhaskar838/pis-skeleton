@@ -1,0 +1,19 @@
+[project]
+name = "dcs-mapping-worker"
+version = "0.0.1"
+description = "DCS-PIS mapping worker: profiled dataset -> Mapping Spec draft, through rules and the Model Gateway (Phase 2, plan D3, D8)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "dcs-cbm",
+  "dcs-contracts",
+  "dcs-dsl",
+  "dcs-model-gateway",
+  "dcs-transform",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mapping_worker"]

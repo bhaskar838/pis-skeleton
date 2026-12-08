@@ -146,4 +146,4 @@ def test_a_released_prompt_does_not_change() -> None:
     )
 
 
-RELEASED = {"ping@v1.yaml": "7c24e7c057aa7f3f"}
+RELEASED = {"map_fields@v1.yaml": "73a0b2966d7dc5a8", "ping@v1.yaml": "7c24e7c057aa7f3f"}

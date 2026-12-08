@@ -62,6 +62,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 	$(PYTEST) packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_transform -q -m "not integration" --cov=dcs_transform.compiler --cov=dcs_transform.ids --cov=dcs_transform.duck --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_model_gateway -q --cov=dcs_model_gateway --cov-branch --cov-fail-under=95
+	$(PYTEST) services/mapping_worker -q -m "not integration" --cov=mapping_worker --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 	$(PYTEST) tests/corpus -q
 	$(PYTEST) tests/security -q
@@ -98,7 +99,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, export OpenAPI specs and the TS client

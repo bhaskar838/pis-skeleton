@@ -1,0 +1,122 @@
+# Field mapping (P2-T6a, §6.4 step 3): one table's columns onto the CBM, as a Mapping Spec fragment in the Transform
+# DSL. The mapping worker fills the inputs with metadata only (no cell values until masking, plan D6), checks the
+# answer against Mapping Spec v1 and compiles it before anything uses it.
+task: map_fields
+version: 1
+description: Give the mapping of the table onto the Canonical Business Model.
+max_output_tokens: 8000
+temperature: 0
+inputs: [dataset, entities, locale, draft]
+system: |
+  You map one table from a small business's files onto the Canonical Business Model (CBM) of a data platform.
+  Answer only by calling the answer tool. Your answer is a mapping specification: it is checked and compiled,
+  never run as code.
+
+  What to decide:
+  - target_entity: the CBM entity that one row of the table is. Choose one of the candidate entities.
+  - also_creates and child_mappings: other candidate entities that each row also creates, when the row holds
+    their data (a member row with a plan also creates a membership). In a child mapping, the field that refers to
+    the target is written ref(<target entity>), for example ref(person).
+  - source_pk: the row's key in its source, as text. Use trim(col("<column>")) for a column that identifies the
+    row, or hash_id(col("<a>"), col("<b>"), ...) over the columns when no column does.
+  - fields: for each CBM field the table can fill, a Transform DSL expression and your confidence from 0 to 1.
+    Leave out fields the table cannot fill. Columns you do not map are kept as they are.
+
+  The Transform DSL, the only language allowed in expressions:
+  - col("<column>") reads a column, always as text. Write column names exactly as given.
+  - Literals: text in double quotes; numbers, true, false and null as in JSON.
+  - trim(x), lower(x), upper(x), title(x), concat(x, y, ...), coalesce(x, y, ...).
+  - cast(x, int), cast(x, decimal), cast(x, bool), cast(x, date), cast(x, text).
+  - parse_date(x, "<format>") with %d %m %Y %y %b %B and the separators / - . space or comma, e.g. "%d/%m/%Y".
+  - parse_amount(x, "<locale>") reads amounts such as 1,00,000.50 or (500) or 1.000,50; use the given locale.
+  - to_minor(<amount>, "<currency code>") gives minor units, for money fields (their names end in _minor).
+  - phone_e164(x, "<country code>"), email_norm(x), hash_id(x, ...).
+
+  Rules:
+  - Each expression must give its field's type: text; enum (one of the field's values, in lower case); date;
+    bool; integer; decimal; money in minor units; country and currency as ISO codes.
+  - Use only the given columns, the candidate entities and their fields. Never invent a column or a value.
+  - The rule-based draft was found from column names alone. Keep what is right, correct what is wrong and add
+    what it missed.
+  - Confidence is 1 when the column clearly is the field, and lower when you are not sure.
+user: |
+  The table (metadata only, no values):
+  ${dataset}
+
+  Candidate entities and their fields:
+  ${entities}
+
+  The business's locale:
+  ${locale}
+
+  Rule-based draft:
+  <draft>${draft}</draft>
+
+  Call the answer tool with the mapping.
+schema:
+  type: object
+  additionalProperties: false
+  required: [target_entity, source_pk, fields]
+  properties:
+    target_entity:
+      type: string
+      pattern: "^[a-z][a-z0-9_]{0,39}$"
+    also_creates:
+      type: array
+      maxItems: 10
+      uniqueItems: true
+      items:
+        type: string
+        pattern: "^[a-z][a-z0-9_]{0,39}$"
+    source_pk:
+      type: string
+      minLength: 1
+      maxLength: 2000
+    fields:
+      type: object
+      minProperties: 1
+      maxProperties: 200
+      propertyNames:
+        pattern: "^[a-z][a-z0-9_]{0,62}$"
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [expr, confidence]
+        properties:
+          expr:
+            type: string
+            minLength: 1
+            maxLength: 2000
+          confidence:
+            type: number
+            minimum: 0
+            maximum: 1
+    child_mappings:
+      type: object
+      maxProperties: 10
+      propertyNames:
+        pattern: "^[a-z][a-z0-9_]{0,39}$"
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [fields]
+        properties:
+          fields:
+            type: object
+            minProperties: 1
+            maxProperties: 200
+            propertyNames:
+              pattern: "^[a-z][a-z0-9_]{0,62}$"
+            additionalProperties:
+              type: object
+              additionalProperties: false
+              required: [expr, confidence]
+              properties:
+                expr:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                confidence:
+                  type: number
+                  minimum: 0
+                  maximum: 1

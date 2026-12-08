@@ -26,6 +26,7 @@ COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.to
 COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
 COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
 COPY services/transform_worker/pyproject.toml services/transform_worker/pyproject.toml
+COPY services/mapping_worker/pyproject.toml services/mapping_worker/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -40,6 +41,7 @@ COPY services/restore_runner services/restore_runner
 COPY services/mail_in services/mail_in
 COPY services/sftp_gateway services/sftp_gateway
 COPY services/transform_worker services/transform_worker
+COPY services/mapping_worker services/mapping_worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
