@@ -62,7 +62,7 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 |---|---|---|---|
 | **A — vertical slice** |||||
 | P2-T2a | `dcs_cbm` entity framework and generator; first entities: party, person, identifier, address, location, membership; core + core_quarantine migration (tenant schema 0004), field dictionary, TS types, `engine_api_v1` views; codegen check in CI | `packages/py/dcs_cbm/`, `packages/ts/cbm/`, `contracts/` | ✅ 2026-12-08 (ADR-0041, ADR-0042) |
-| P2-T5a | `dcs_dsl`: grammar, AST, type checker, DuckDB and Postgres compilers for the core functions (col, lit, cast, trim, title, lower, upper, coalesce, concat, parse_date, parse_amount, to_minor, phone_e164, email_norm, hash_id) | `packages/py/dcs_dsl/` | ⬜ |
+| P2-T5a | `dcs_dsl`: grammar, AST, type checker, DuckDB and Postgres compilers for the core functions (col, lit, cast, trim, title, lower, upper, coalesce, concat, parse_date, parse_amount, to_minor, phone_e164, email_norm, hash_id) | `packages/py/dcs_dsl/` | ✅ 2026-12-08 (ADR-0043) |
 | P2-T9a | Tenant schema `mapping` (`mapping_spec`, `tps_version`); Mapping Spec v1 JSON Schema + validator; import-linter contract (D4) | `dcs_cbm/migrations/`, `contracts/`, `dcs_contracts` | ⬜ |
 | P2-T9b | Transform worker (queue `transform`): compile an accepted spec, Bronze → `stg_*` (DuckDB, COPY) → core upsert, quarantine, `attributes`; incremental by row hash | `services/transform_worker/` | ⬜ |
 | P2-T3a | Model Gateway: fake and Bedrock adapters, structured output with one repair retry, prompt registry, `llm_call` metering (Control DB migration), `llm_processing` check, panel settings | `packages/py/dcs_model_gateway/`, `control_api/config/catalog.py` | ⬜ |

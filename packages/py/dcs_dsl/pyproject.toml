@@ -1,0 +1,13 @@
+[project]
+name = "dcs-dsl"
+version = "0.0.1"
+description = "Transform DSL: grammar, type checker and compilers to DuckDB and Postgres SQL (SPEC §6.4)"
+requires-python = ">=3.12,<3.13"
+dependencies = ["lark>=1.2", "dcs-cbm"]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_dsl"]

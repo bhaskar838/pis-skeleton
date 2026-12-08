@@ -24,6 +24,8 @@ Commit format: conventional commits.
 - `packages/py/dcs_cbm` — the CBM as code (`entities/`, ADR-0041) and tenant DB migrations. Core tables, quarantine
   tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are generated: change an entity, then
   `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to `SCHEMA_VERSIONS` in `migrate.py`
+- `packages/py/dcs_dsl` — Transform DSL (ADR-0043): Lark grammar, type checker, compiler to DuckDB and Postgres SQL with
+  `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
