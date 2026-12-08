@@ -1,0 +1,266 @@
+"""Loading into a real tenant DB as the worker role (ADR-0046): core rows, quarantine, versions, replays."""
+
+from __future__ import annotations
+
+import copy
+import json
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import asyncpg
+import duckdb
+import pytest
+
+from dcs_transform import TransformError, core_id, load, prepare
+
+pytestmark = pytest.mark.integration
+
+T1 = datetime(2026, 11, 1, 10, 0, tzinfo=UTC)
+T2 = datetime(2026, 11, 8, 10, 0, tzinfo=UTC)
+
+
+@dataclass
+class Tenant:
+    id: str
+    rw: asyncpg.Connection
+
+
+@pytest.fixture
+async def tenant(control: Any, cluster: Any) -> AsyncIterator[Tenant]:
+    _, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    password = await control.state.workflows.activities.role_password(org["id"], org["tenant_id"], "rw")
+    rw = await asyncpg.connect(
+        host=cluster.host,
+        port=cluster.port,
+        user=f"{org['tenant_id']}_rw",
+        password=password,
+        database=org["tenant_id"],
+    )
+    try:
+        yield Tenant(org["tenant_id"], rw)
+    finally:
+        await rw.close()
+
+
+async def register(t: Tenant, members: Any, extracted_at: datetime, status: str = "committed") -> uuid.UUID:
+    batch, dataset = uuid.uuid4(), uuid.uuid4()
+    await t.rw.execute(
+        "INSERT INTO raw_registry.ingestion_batch (id, source_id, channel, manifest_version, manifest, manifest_uri, "
+        "extracted_at, status) VALUES ($1, $2, 'FILE', '1.0', '{}'::jsonb, 's3://b/m.json', $3, $4)",
+        batch,
+        members.source,
+        extracted_at,
+        status,
+    )
+    snapshot = {"columns": [{"name": c, "original": c, "type": "string"} for c in members.columns]}
+    await t.rw.execute(
+        "INSERT INTO raw_registry.raw_dataset (id, batch_id, source_id, stream, name, bronze_uri, schema_snapshot, "
+        "schema_hash, row_count) VALUES ($1, $2, $3, $4, 'Members', 's3://b/x/', $5::jsonb, 'sha256:x', 0)",
+        dataset,
+        batch,
+        members.source,
+        members.stream,
+        json.dumps(snapshot),
+    )
+    return dataset
+
+
+async def add_spec(
+    t: Tenant, base: dict[str, Any], dataset: uuid.UUID, version: int = 1, status: str = "AUTO_ACCEPTED"
+) -> uuid.UUID:
+    doc = copy.deepcopy(base) | {"dataset_id": str(dataset), "version": version, "status": status}
+    spec_id = uuid.uuid4()
+    decided = status != "DRAFT"
+    await t.rw.execute(
+        "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+        "proposed_by, decided_at, decided_by) VALUES ($1, $2, $3, $4, $5, $6::jsonb, '0.5', $7, $8, $9)",
+        spec_id,
+        dataset,
+        version,
+        status,
+        doc["target_entity"],
+        json.dumps(doc),
+        doc["provenance"]["proposer"],
+        datetime.now(UTC) if decided else None,
+        "system" if decided else None,
+    )
+    return spec_id
+
+
+async def run_load(t: Tenant, spec_id: uuid.UUID, work: Path, files: Sequence[Path]) -> dict[str, Any]:
+    prepared = await prepare(t.rw, t.id, spec_id)
+    result = await load(
+        t.rw, prepared, files, work, threads=1, memory_mb=256, batch_rows=2
+    )  # several COPY batches
+    return {r.entity: r for r in result.entities}
+
+
+async def rows(t: Tenant, table: str) -> list[dict[str, Any]]:
+    return [dict(r) for r in await t.rw.fetch(f"SELECT * FROM {table} ORDER BY id, valid_from")]
+
+
+async def test_a_members_sheet_loads(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any
+) -> None:
+    dataset = await register(tenant, members, T1)
+    spec_id = await add_spec(tenant, members_spec, dataset)
+    work, files = bronze(members.columns, members.rows)
+    out = await run_load(tenant, spec_id, work, files)
+    person, membership = out["person"], out["membership"]
+    assert (person.staged, person.quarantined, person.inserted, person.versioned, person.corrected) == (
+        5,
+        4,
+        1,
+        0,
+        0,
+    )
+    assert (membership.staged, membership.quarantined, membership.inserted) == (4, 3, 1)
+
+    pid = core_id(tenant.id, "person", members.source, members.stream, "M1")
+    (p,) = await rows(tenant, "core.person")
+    assert p["id"] == pid and p["full_name"] == "Asha R" and p["phone_e164"] == "+919812345678"
+    assert json.loads(p["attributes"]) == {"branch_code": "North"}  # Remarks is empty on the winning row
+    assert json.loads(p["source_refs"]) == [
+        {"source_id": members.source, "stream": members.stream, "source_pk": "M1"}
+    ]
+    assert (p["valid_from"], p["valid_to"], p["is_current"]) == (T1, None, True)
+    assert (p["tps_version"], p["is_deleted"]) == ("0.0.0", False)
+    (m,) = await rows(tenant, "core.membership")
+    assert m["id"] == core_id(tenant.id, "membership", members.source, members.stream, "M1")
+    assert (m["person_id"], m["plan_name"], m["currency"], m["fee_minor"]) == (pid, "Silver", "INR", 100000)
+
+    quarantined = {
+        r["source_pk"]: r for r in await tenant.rw.fetch("SELECT * FROM core_quarantine.person ORDER BY id")
+    }
+    assert set(quarantined) == {"M1", "M2", None, "M4"}
+    m2 = quarantined["M2"]
+    assert json.loads(m2["reasons"]) == [{"code": "unreadable", "field": "date_of_birth"}]
+    assert json.loads(m2["field_values"]) == {
+        "full_name": "Ravi Kumar",
+        "phone_e164": "N/A",
+        "date_of_birth": "31/02/1991",
+    }
+    assert m2["core_id"] == core_id(tenant.id, "person", members.source, members.stream, "M2")
+    assert (m2["dataset_id"], m2["mapping_spec_id"], json.loads(m2["locator"])) == (
+        dataset,
+        spec_id,
+        {"row": 3},
+    )
+    assert json.loads(quarantined[None]["reasons"]) == [{"code": "missing_key"}]
+    assert json.loads(quarantined["M1"]["reasons"]) == [{"code": "duplicate_key"}]
+
+    compiled = json.loads(
+        await tenant.rw.fetchval("SELECT compiled FROM mapping.mapping_spec WHERE id = $1", spec_id)
+    )
+    assert compiled["compiler"] == "dcs_transform/1" and len(compiled["entities"]) == 2
+    event = await tenant.rw.fetchrow(
+        "SELECT * FROM audit_local.event WHERE action = 'core.dataset_loaded' AND target_id = $1",
+        str(dataset),
+    )
+    assert event is not None and json.loads(event["details"])["entities"]["person"]["quarantined"] == 4
+
+
+async def test_loading_again_writes_the_same_rows(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any
+) -> None:
+    dataset = await register(tenant, members, T1)
+    spec_id = await add_spec(tenant, members_spec, dataset)
+    work, files = bronze(members.columns, members.rows)
+    await run_load(tenant, spec_id, work, files)
+    before = (await rows(tenant, "core.person"), await rows(tenant, "core.membership"))
+    out = await run_load(tenant, spec_id, work, files)
+    assert [(r.inserted, r.versioned, r.corrected) for r in out.values()] == [(0, 0, 0), (0, 0, 0)]
+    assert out["person"].unchanged == 1
+    assert (await rows(tenant, "core.person"), await rows(tenant, "core.membership")) == before
+    # The quarantine shows the latest load; released rows stay.
+    await tenant.rw.execute(
+        "UPDATE core_quarantine.person SET released_at = now(), released_by = 'u1' WHERE source_pk = 'M2'"
+    )
+    await run_load(tenant, spec_id, work, files)
+    counts = await tenant.rw.fetchrow(
+        "SELECT count(*) FILTER (WHERE released_at IS NULL) AS open, count(*) AS total FROM core_quarantine.person"
+    )
+    assert (counts["open"], counts["total"]) == (4, 5)
+
+
+async def test_a_later_batch_adds_versions(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any, write_parts: Any, tmp_path: Path
+) -> None:
+    first = await register(tenant, members, T1)
+    first_spec = await add_spec(tenant, members_spec, first)
+    work, files = bronze(members.columns, members.rows)
+    await run_load(tenant, first_spec, work, files)
+
+    later = [
+        ("M1", "Asha Iyer", "98123 45678", "05/08/1990", "Silver", "1,000", "North", None, None),
+        ("M5", "Kabir", None, "01/01/2001", None, None, None, None, None),
+    ]
+    second = await register(tenant, members, T2)
+    second_spec = await add_spec(tenant, members_spec, second)
+    work2 = tmp_path / "later"
+    files2 = write_parts(work2 / "parts", members.columns, later)
+    out = await run_load(tenant, second_spec, work2, files2)
+    assert (out["person"].inserted, out["person"].versioned) == (2, 1)
+    assert (out["membership"].inserted, out["membership"].versioned, out["membership"].unchanged) == (0, 0, 1)
+    pid = core_id(tenant.id, "person", members.source, members.stream, "M1")
+    history = [r for r in await rows(tenant, "core.person") if r["id"] == pid]
+    assert [(r["full_name"], r["valid_from"], r["valid_to"], r["is_current"]) for r in history] == [
+        ("Asha R", T1, T2, False),
+        ("Asha Iyer", T2, None, True),
+    ]
+    # An older batch loaded again changes nothing: the current version is newer.
+    out = await run_load(tenant, first_spec, work, files)
+    assert [(r.inserted, r.versioned, r.corrected) for r in out.values()] == [(0, 0, 0), (0, 0, 0)]
+
+
+async def test_a_corrected_spec_rewrites_its_batch_in_place(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any
+) -> None:
+    dataset = await register(tenant, members, T1)
+    v1 = await add_spec(tenant, members_spec, dataset)
+    work, files = bronze(members.columns, members.rows)
+    await run_load(tenant, v1, work, files)
+    await tenant.rw.execute(
+        "UPDATE mapping.mapping_spec SET status = 'SUPERSEDED', spec = jsonb_set(spec, '{status}', '\"SUPERSEDED\"') "
+        "WHERE id = $1",
+        v1,
+    )
+    corrected = copy.deepcopy(members_spec)
+    corrected["fields"]["full_name"]["expr"] = 'upper(trim(col("Name")))'
+    v2 = await add_spec(tenant, corrected, dataset, version=2)
+    out = await run_load(tenant, v2, work, files)
+    assert (out["person"].inserted, out["person"].versioned, out["person"].corrected) == (0, 0, 1)
+    (p,) = await rows(tenant, "core.person")
+    assert (p["full_name"], p["valid_from"], p["is_current"]) == ("ASHA R", T1, True)
+    with pytest.raises(TransformError, match="only an accepted spec loads, this one is SUPERSEDED"):
+        await prepare(tenant.rw, tenant.id, v1)
+
+
+async def test_what_does_not_load(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any
+) -> None:
+    with pytest.raises(TransformError, match="no such mapping spec"):
+        await prepare(tenant.rw, tenant.id, uuid.uuid4())
+    pending = await register(tenant, members, T1, status="registered")
+    with pytest.raises(TransformError, match="not committed"):
+        await prepare(tenant.rw, tenant.id, await add_spec(tenant, members_spec, pending))
+    dataset = await register(tenant, members, T1)
+    with pytest.raises(TransformError, match="only an accepted spec loads, this one is DRAFT"):
+        await prepare(tenant.rw, tenant.id, await add_spec(tenant, members_spec, dataset, status="DRAFT"))
+
+    # A failure part-way leaves nothing behind: the whole load is one transaction.
+    spec_id = await add_spec(tenant, members_spec, dataset, version=2)
+    prepared = await prepare(tenant.rw, tenant.id, spec_id)
+    work, files = bronze(members.columns, members.rows)
+    outside = work / "elsewhere"
+    outside.mkdir()
+    with pytest.raises(duckdb.Error):  # the parts must be inside the work directory
+        await load(tenant.rw, prepared, files, outside)
+    with pytest.raises(TransformError, match="no Bronze parts"):
+        await load(tenant.rw, prepared, [], work)
+    assert await tenant.rw.fetchval("SELECT count(*) FROM core.person") == 0
+    assert await tenant.rw.fetchval("SELECT count(*) FROM core_quarantine.person") == 0

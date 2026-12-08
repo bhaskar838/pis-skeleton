@@ -32,7 +32,7 @@ jobs:
       - run: uv run ruff format --check packages services tests conftest.py
       - name: No LLM on the transform or data path (import-linter, Phase 2 plan D4)
         run: uv run lint-imports
-      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway
+      - run: uv run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_contracts -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway
       - name: CBM generated files match the models (migration lock, field dictionary, TS types; ADR-0041)
         run: uv run python -m dcs_cbm.codegen --check
 
@@ -53,6 +53,7 @@ jobs:
           uv run pytest packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
           uv run pytest packages/py/dcs_cbm -q --cov=dcs_cbm --cov-branch --cov-fail-under=95
           uv run pytest packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
+          uv run pytest packages/py/dcs_transform -q -m "not integration" --cov=dcs_transform.compiler --cov=dcs_transform.ids --cov=dcs_transform.duck --cov-branch --cov-fail-under=95
       - run: uv run pytest services -q -m "not integration"
       - name: Messy Data Corpus (SPEC §14.5)
         run: uv run pytest tests/corpus -q
@@ -75,6 +76,10 @@ jobs:
           --cov=restore_runner --cov=mail_in --cov=sftp_gateway --cov-branch --cov-fail-under=80
       - name: Transform DSL helpers in Postgres (the shared examples, as in DuckDB)
         run: uv run pytest packages/py/dcs_dsl -q -m integration
+      - name: Transform loader against real tenant databases (compile, stage, quarantine, versions)
+        run: >
+          uv run pytest packages/py/dcs_transform -q -W ignore::DeprecationWarning
+          --cov=dcs_transform --cov-branch --cov-fail-under=95
       - name: Tenant isolation suite (blocking)
         run: uv run pytest tests/isolation -q -W ignore::DeprecationWarning
 

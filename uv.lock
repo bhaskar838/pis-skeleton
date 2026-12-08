@@ -25,6 +25,7 @@ members = [
     "dcs-realtime-gw",
     "dcs-restore-runner",
     "dcs-sftp-gateway",
+    "dcs-transform",
     "dcs-vault",
 ]
 
@@ -857,6 +858,7 @@ dependencies = [
     { name = "dcs-realtime-gw" },
     { name = "dcs-restore-runner" },
     { name = "dcs-sftp-gateway" },
+    { name = "dcs-transform" },
     { name = "dcs-vault" },
 ]
 
@@ -900,6 +902,7 @@ requires-dist = [
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
     { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
+    { name = "dcs-transform", editable = "packages/py/dcs_transform" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
 ]
 
@@ -982,6 +985,29 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "httpx", specifier = ">=0.27" },
+]
+
+[[package]]
+name = "dcs-transform"
+version = "0.0.1"
+source = { editable = "packages/py/dcs_transform" }
+dependencies = [
+    { name = "asyncpg" },
+    { name = "dcs-cbm" },
+    { name = "dcs-contracts" },
+    { name = "dcs-dsl" },
+    { name = "duckdb" },
+    { name = "pyarrow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncpg", specifier = ">=0.30" },
+    { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
+    { name = "duckdb", specifier = ">=1.4" },
+    { name = "pyarrow", specifier = ">=18" },
 ]
 
 [[package]]

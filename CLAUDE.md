@@ -27,6 +27,9 @@ Commit format: conventional commits.
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043): Lark grammar, type checker, compiler to DuckDB and Postgres SQL with
   `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run. Tenant DBs get the
   helpers from a tenant migration, and a released helper never changes its body: a new body gets a new name (ADR-0044)
+- `packages/py/dcs_transform` — compiles an accepted Mapping Spec (one DuckDB query per entity) and loads Bronze
+  parts into `core` and `core_quarantine` (ADR-0046); core IDs are UUIDv8 over the source record's identity, pinned
+  by a golden test (ADR-0045). No Temporal, S3 or settings code here: the transform worker brings those
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)

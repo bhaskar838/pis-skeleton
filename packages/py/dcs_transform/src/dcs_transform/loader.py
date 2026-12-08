@@ -1,0 +1,329 @@
+"""Load one dataset into the tenant's core with an accepted Mapping Spec (P2-T9b1, plan D9, ADR-0046).
+
+``prepare`` reads the spec, the dataset and its batch from the tenant DB and compiles the spec
+(``dcs_transform.compiler``). The caller then copies the dataset's Bronze parts into a work directory, and ``load``
+stages them with DuckDB and writes ``core`` in one transaction, as the tenant's worker role (``<tenant>_rw``):
+
+1. Each entity's stage rows are copied (binary ``COPY``) into a temporary table, in batches.
+2. Rows with reasons go to ``core_quarantine.<entity>``. The dataset's earlier, unreleased quarantine rows are
+   replaced, so the quarantine always shows the latest load.
+3. The others are written as versions (SCD-2). A version's ``valid_from`` is the batch's ``extracted_at``, so loading
+   the same Bronze again writes the same rows. A row whose current version is older and different is closed
+   (``valid_to``) and a new version is added. A current version from the same batch is corrected in place. A row
+   whose current version is newer is left alone. A row that has not changed is not touched.
+4. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
+
+A lock per dataset keeps two loads of one dataset from running at once. Any failure rolls the whole load back.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import asyncpg
+import duckdb
+
+from dcs_cbm.entities import CBM
+from dcs_cbm.model import EntityDef, qi
+from dcs_transform import duck
+from dcs_transform.compiler import CompiledSpec, EntityPlan, TransformError, compile_spec
+
+AUDIT_ACTION = "core.dataset_loaded"
+NO_TPS = "0.0.0"  # until the first Tenant Pipeline Spec version (P2-T11)
+STAGE_HEAD: tuple[tuple[str, str], ...] = (
+    ("id", "uuid"),
+    ("source_pk", "text"),
+    ("row_no", "bigint"),
+    ("locator", "text"),
+    ("reasons", "text[]"),
+    ("shown", "text[]"),
+    ("attr_values", "text[]"),
+)
+
+
+def field_dictionary() -> dict[str, Any]:
+    """The CBM field dictionary this code was built with (``dcs_cbm.codegen``)."""
+    text = (resources.files("dcs_cbm") / "generated" / "field_dictionary.json").read_text(encoding="utf-8")
+    loaded: dict[str, Any] = json.loads(text)
+    return loaded
+
+
+@dataclass(frozen=True)
+class Dataset:
+    id: uuid.UUID
+    batch_id: uuid.UUID
+    source_id: str
+    stream: str
+    bronze_uri: str
+    columns: tuple[str, ...]
+    extracted_at: datetime
+
+
+@dataclass(frozen=True)
+class Prepared:
+    spec_id: uuid.UUID
+    spec_version: int
+    dataset: Dataset
+    tps_version: str
+    compiled: CompiledSpec
+
+
+@dataclass(frozen=True)
+class EntityResult:
+    entity: str
+    staged: int  # stage rows (child rows only where the source row has something for the child)
+    quarantined: int
+    inserted: int  # new rows, and new versions of changed rows
+    versioned: int  # current versions closed by a newer one
+    corrected: int  # current versions of the same batch updated in place
+
+    @property
+    def unchanged(self) -> int:
+        return self.staged - self.quarantined - self.inserted - self.corrected
+
+
+@dataclass(frozen=True)
+class LoadResult:
+    spec_id: uuid.UUID
+    dataset_id: uuid.UUID
+    entities: tuple[EntityResult, ...]
+
+
+def _json(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
+async def prepare(
+    conn: asyncpg.Connection,
+    tenant_id: str,
+    spec_id: uuid.UUID,
+    *,
+    entities: Mapping[str, EntityDef] | None = None,
+    dictionary: Mapping[str, Any] | None = None,
+) -> Prepared:
+    """Read and compile; ``TransformError`` when the spec cannot load this dataset (retrying cannot help)."""
+    spec = await conn.fetchrow(
+        "SELECT spec, version, dataset_id FROM mapping.mapping_spec WHERE id = $1", spec_id
+    )
+    if spec is None:
+        raise TransformError(["no such mapping spec"])
+    row = await conn.fetchrow(
+        "SELECT d.id, d.batch_id, d.source_id, d.stream, d.bronze_uri, d.schema_snapshot, b.extracted_at, b.status "
+        "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id WHERE d.id = $1",
+        spec["dataset_id"],
+    )
+    if row is None or row["status"] != "committed":
+        raise TransformError(["the dataset's batch is not committed"])
+    snapshot = _json(row["schema_snapshot"])
+    columns = tuple(c["name"] for c in snapshot.get("columns", []) if isinstance(c, dict) and "name" in c)
+    dataset = Dataset(
+        row["id"],
+        row["batch_id"],
+        row["source_id"],
+        row["stream"],
+        row["bronze_uri"],
+        columns,
+        row["extracted_at"],
+    )
+    tps = await conn.fetchval("SELECT version FROM mapping.tps_version WHERE is_current")
+    compiled = compile_spec(
+        _json(spec["spec"]),
+        columns=columns,
+        entities=entities if entities is not None else {e.table: e for e in CBM.entities},
+        dictionary=dictionary if dictionary is not None else field_dictionary(),
+        tenant_id=tenant_id,
+        source_id=dataset.source_id,
+        stream=dataset.stream,
+    )
+    return Prepared(spec_id, spec["version"], dataset, tps or NO_TPS, compiled)
+
+
+def _count(status: str) -> int:
+    return int(status.rsplit(" ", 1)[-1])
+
+
+class _Writer:
+    def __init__(self, conn: asyncpg.Connection, prepared: Prepared, plan: EntityPlan, stage: str) -> None:
+        self.conn = conn
+        self.p = prepared
+        self.plan = plan
+        self.stage = stage
+        self.table = f"core.{qi(plan.table)}"
+
+    def value(self, name: str) -> str:
+        v = f's."v_{name}"'
+        return f"coalesce({v}, false)" if name == "is_deleted" else v
+
+    @property
+    def attributes(self) -> str:
+        return "coalesce(jsonb_strip_nulls(jsonb_object($1::text[], s.attr_values)), '{}'::jsonb)"
+
+    @property
+    def changed(self) -> str:
+        names = [f.name for f in self.plan.fields]
+        old = ", ".join([*(f"c.{qi(n)}" for n in names), "c.attributes"])
+        new = ", ".join([*(self.value(n) for n in names), self.attributes])
+        return f"ROW({old}) IS DISTINCT FROM ROW({new})"
+
+    async def quarantine(self) -> int:
+        d = self.p.dataset
+        await self.conn.execute(
+            f"DELETE FROM core_quarantine.{qi(self.plan.table)} WHERE dataset_id = $1 AND released_at IS NULL",
+            d.id,
+        )
+        status = await self.conn.execute(
+            f"INSERT INTO core_quarantine.{qi(self.plan.table)} (core_id, source_id, stream, source_pk, dataset_id, "
+            "batch_id, locator, tps_version, mapping_spec_id, field_values, reasons) "
+            "SELECT s.id, $2, $3, s.source_pk, $4, $5, s.locator, $6, $7, "
+            "coalesce(jsonb_strip_nulls(jsonb_object($1::text[], s.shown)), '{}'::jsonb), "
+            "(SELECT jsonb_agg(CASE WHEN strpos(r, ':') > 0 THEN jsonb_build_object('code', split_part(r, ':', 1), "
+            "'field', substr(r, strpos(r, ':') + 1)) ELSE jsonb_build_object('code', r) END ORDER BY o) "
+            "FROM unnest(s.reasons) WITH ORDINALITY AS u(r, o)) "
+            f"FROM {self.stage} s WHERE cardinality(s.reasons) > 0 ORDER BY s.row_no",
+            [f.name for f in self.plan.fields],
+            d.source_id,
+            d.stream,
+            d.id,
+            d.batch_id,
+            self.p.tps_version,
+            self.p.spec_id,
+        )
+        return _count(status)
+
+    async def upsert(self) -> tuple[int, int, int]:
+        d = self.p.dataset
+        keys = list(self.plan.attribute_keys)
+        names = [f.name for f in self.plan.fields]
+        ok = "cardinality(s.reasons) = 0"
+        sets = ", ".join(f"{qi(n)} = {self.value(n)}" for n in names)
+        corrected = await self.conn.execute(
+            f"UPDATE {self.table} AS c SET {sets}{', ' if sets else ''}attributes = {self.attributes}, "
+            "tps_version = $3, batch_id = $4, ingested_at = now() "
+            f"FROM {self.stage} s WHERE {ok} AND c.id = s.id AND c.is_current AND c.valid_from = $2 "
+            f"AND {self.changed}",
+            keys,
+            d.extracted_at,
+            self.p.tps_version,
+            d.batch_id,
+        )
+        versioned = await self.conn.execute(
+            f"UPDATE {self.table} AS c SET valid_to = $2, is_current = false FROM {self.stage} s "
+            f"WHERE {ok} AND c.id = s.id AND c.is_current AND c.valid_from < $2 AND {self.changed}",
+            keys,
+            d.extracted_at,
+        )
+        columns = ", ".join(
+            [
+                "id",
+                *(qi(n) for n in names),
+                "attributes",
+                "source_refs",
+                "valid_from",
+                "is_current",
+                "tps_version",
+                "batch_id",
+            ]
+        )
+        values = ", ".join(["s.id", *(self.value(n) for n in names), self.attributes])
+        inserted = await self.conn.execute(
+            f"INSERT INTO {self.table} ({columns}) SELECT {values}, "
+            "jsonb_build_array(jsonb_build_object('source_id', $5::text, 'stream', $6::text, "
+            f"'source_pk', s.source_pk)), $2, true, $3, $4 FROM {self.stage} s WHERE {ok} AND NOT EXISTS "
+            f"(SELECT 1 FROM {self.table} c WHERE c.id = s.id AND c.is_current) ORDER BY s.row_no",
+            keys,
+            d.extracted_at,
+            self.p.tps_version,
+            d.batch_id,
+            d.source_id,
+            d.stream,
+        )
+        return _count(inserted), _count(versioned), _count(corrected)
+
+
+async def _stage(
+    conn: asyncpg.Connection,
+    con: duckdb.DuckDBPyConnection,
+    plan: EntityPlan,
+    stage: str,
+    files: Sequence[str],
+    batch_rows: int,
+) -> int:
+    columns = [*STAGE_HEAD, *((f.stage, f.pg_type) for f in plan.fields)]
+    body = ", ".join(f'"{name}" {kind}' for name, kind in columns)
+    await conn.execute(f"CREATE TEMP TABLE {stage} ({body}) ON COMMIT DROP")
+    cursor = await asyncio.to_thread(con.execute, plan.sql, [*plan.params, list(files)])
+    staged = 0
+    while rows := await asyncio.to_thread(cursor.fetchmany, batch_rows):
+        await conn.copy_records_to_table(stage, records=rows, columns=[name for name, _ in columns])
+        staged += len(rows)
+    return staged
+
+
+async def load(
+    conn: asyncpg.Connection,
+    prepared: Prepared,
+    files: Sequence[Path],
+    workdir: Path,
+    *,
+    threads: int = 2,
+    memory_mb: int = 1024,
+    batch_rows: int = 10_000,
+) -> LoadResult:
+    """Stage the local Bronze ``files`` (inside ``workdir``) and write core, all in one transaction."""
+    paths = [f.resolve().as_posix() for f in files]
+    if not paths:
+        raise TransformError(["no Bronze parts"])
+    con = duck.connect(workdir, threads=threads, memory_mb=memory_mb)
+    results: list[EntityResult] = []
+    try:
+        async with conn.transaction():
+            d = prepared.dataset
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"transform:{d.id}")
+            for i, plan in enumerate(prepared.compiled.entities):
+                stage = f"dcs_stage_{i}"
+                staged = await _stage(conn, con, plan, stage, paths, batch_rows)
+                writer = _Writer(conn, prepared, plan, stage)
+                quarantined = await writer.quarantine()
+                inserted, versioned, corrected = await writer.upsert()
+                results.append(EntityResult(plan.table, staged, quarantined, inserted, versioned, corrected))
+            document = json.dumps(prepared.compiled.document(), sort_keys=True)
+            await conn.execute(
+                "UPDATE mapping.mapping_spec SET compiled = $2::jsonb WHERE id = $1 "
+                "AND compiled IS DISTINCT FROM $2::jsonb",
+                prepared.spec_id,
+                document,
+            )
+            details = {
+                "spec_id": str(prepared.spec_id),
+                "spec_version": prepared.spec_version,
+                "batch_id": str(d.batch_id),
+                "tps_version": prepared.tps_version,
+                "entities": {
+                    r.entity: {
+                        "staged": r.staged,
+                        "quarantined": r.quarantined,
+                        "inserted": r.inserted,
+                        "versioned": r.versioned,
+                        "corrected": r.corrected,
+                    }
+                    for r in results
+                },
+            }
+            await conn.execute(
+                "INSERT INTO audit_local.event (actor_type, actor_id, action, target_type, target_id, details) "
+                "VALUES ('system', 'transform-worker', $1, 'raw_dataset', $2, $3::jsonb)",
+                AUDIT_ACTION,
+                str(d.id),
+                json.dumps(details),
+            )
+    finally:
+        con.close()
+    return LoadResult(prepared.spec_id, prepared.dataset.id, tuple(results))

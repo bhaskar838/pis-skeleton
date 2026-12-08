@@ -1,0 +1,23 @@
+"""Compile accepted Mapping Specs and load Bronze into the tenant's core (SPEC §6.4, §6.5; plan D7, D9).
+
+``compile_spec`` turns a spec into one DuckDB query per entity (ADR-0046), ``prepare`` and ``load`` write the result
+into ``core`` and ``core_quarantine``, and ``core_id`` is the deterministic ID of a source record (ADR-0045). Nothing
+here calls a model (plan D4: import-linter keeps it so).
+"""
+
+from dcs_transform.compiler import CompiledSpec, EntityPlan, TransformError, compile_spec
+from dcs_transform.ids import core_id
+from dcs_transform.loader import EntityResult, LoadResult, Prepared, load, prepare
+
+__all__ = [
+    "CompiledSpec",
+    "EntityPlan",
+    "EntityResult",
+    "LoadResult",
+    "Prepared",
+    "TransformError",
+    "compile_spec",
+    "core_id",
+    "load",
+    "prepare",
+]
