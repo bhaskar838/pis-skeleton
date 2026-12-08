@@ -80,3 +80,35 @@ class IndexDocumentsResult:
     batch_id: str
     documents: int  # documents indexed by this call (0 when an earlier attempt had indexed them all)
     chunks: int  # text chunks those documents gave
+
+
+# Loading one dataset into the tenant's core with an accepted Mapping Spec (P2-T9b2, ADR-0046, ADR-0047). The
+# transform worker serves this queue: it holds the tenant DB's worker credentials and no model gateway (plan D4).
+TRANSFORM_TASK_QUEUE = "transform"
+TRANSFORM_WORKFLOW = "TransformWorkflow"
+LOAD_DATASET_ACTIVITY = "transform.load_dataset"
+TRANSFORM_REFUSED = "TransformRefused"  # error type: the spec cannot load this dataset; retrying cannot help
+
+
+@dataclass(frozen=True)
+class TransformInput:
+    org_id: str
+    tenant_id: str
+    spec_id: str  # mapping.mapping_spec.id of an accepted version; it names its dataset
+
+
+@dataclass(frozen=True)
+class EntityLoaded:
+    entity: str
+    staged: int
+    quarantined: int
+    inserted: int  # new rows, and new versions of changed rows
+    versioned: int  # current versions closed by a newer one
+    corrected: int  # current versions of the same batch updated in place
+
+
+@dataclass(frozen=True)
+class TransformResult:
+    spec_id: str
+    dataset_id: str
+    entities: list[EntityLoaded]

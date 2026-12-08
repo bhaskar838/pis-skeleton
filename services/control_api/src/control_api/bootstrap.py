@@ -5,9 +5,12 @@ Creates the Control DB roles and database if missing, then applies Alembic migra
 * ``dcs_control_owner``  owns ``dcs_control``; runs migrations.
 * ``dcs_control_app``    control-api + control-worker (NOBYPASSRLS; DML only).
 * ``dcs_control_reader`` data-api (SELECT on a few tables; may read only tenant ``_ro`` credentials).
+* ``dcs_control_transform`` transform-worker (SELECT on tenant keys, panel values and tenant ``_rw`` credentials
+  only, ADR-0047).
 
-Usage: ``python -m control_api.bootstrap`` with ``DCS_TENANT_ADMIN_URL`` and the three role passwords in
-``DCS_CONTROL_OWNER_PASSWORD`` / ``DCS_CONTROL_APP_PASSWORD`` / ``DCS_CONTROL_READER_PASSWORD``.
+Usage: ``python -m control_api.bootstrap`` with ``DCS_TENANT_ADMIN_URL`` and the four role passwords in
+``DCS_CONTROL_OWNER_PASSWORD`` / ``DCS_CONTROL_APP_PASSWORD`` / ``DCS_CONTROL_READER_PASSWORD`` /
+``DCS_CONTROL_TRANSFORM_PASSWORD``.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ from dcs_common.sqlident import ident
 from dcs_common.sqlident import literal as sql_literal
 
 CONTROL_DB = "dcs_control"
-ROLES = ("dcs_control_owner", "dcs_control_app", "dcs_control_reader")
+ROLES = ("dcs_control_owner", "dcs_control_app", "dcs_control_reader", "dcs_control_transform")
 
 
 def _with_db(
@@ -102,6 +105,7 @@ def main() -> None:
         "dcs_control_owner": os.environ["DCS_CONTROL_OWNER_PASSWORD"],
         "dcs_control_app": os.environ["DCS_CONTROL_APP_PASSWORD"],
         "dcs_control_reader": os.environ["DCS_CONTROL_READER_PASSWORD"],
+        "dcs_control_transform": os.environ["DCS_CONTROL_TRANSFORM_PASSWORD"],
     }
     asyncio.run(ensure_roles_and_db(admin_url, passwords))
     migrate(admin_url, passwords["dcs_control_owner"])

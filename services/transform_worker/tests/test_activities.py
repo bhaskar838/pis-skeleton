@@ -1,0 +1,244 @@
+"""``transform.load_dataset`` against a real tenant DB, Control DB and object store (P2-T9b2, ADR-0047).
+
+The dataset is written and registered exactly as the parse worker and the control worker do (``seed_dataset``); the
+activity runs as the transform worker would, with the Control DB as ``dcs_control_transform``.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy
+import json
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
+
+from control_api.audit import Actor
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.realtime import MemoryPublisher, org_channel
+from control_api.registry import RegistryActivities
+from control_api.testing import seed_dataset
+from dcs_cbm import CBM_VERSION
+from dcs_common.tenant import TenantContext
+from dcs_contracts.workflows import TRANSFORM_REFUSED, TransformInput
+from dcs_vault import LocalKeyService, Vault
+from transform_worker.activities import LOADED_EVENT, TransformActivities
+
+pytestmark = pytest.mark.integration
+
+MEMBERS: dict[str, list[str | None]] = {
+    "member_id": ["M1", "M2", None, "M3"],
+    "name": ["  asha rao ", "ravi", "no key", "meera"],
+    "dob": ["05/08/1990", "31/02/1991", None, "01/01/1985"],
+    "plan": ["Gold", None, "Gold", "Silver"],
+    "fee": ["2,500.00", None, "100", "abc"],
+}
+SPEC: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "target_entity": "person",
+    "also_creates": ["membership"],
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("member_id"))',
+    "fields": {
+        "full_name": {"expr": 'title(trim(col("name")))'},
+        "date_of_birth": {"expr": 'parse_date(col("dob"), "%d/%m/%Y")'},
+    },
+    "child_mappings": {
+        "membership": {
+            "fields": {
+                "person_id": {"expr": "ref(person)"},
+                "plan_name": {"expr": 'col("plan")'},
+                "currency": {"expr": '"INR"'},
+                "fee_minor": {"expr": 'to_minor(parse_amount(col("fee"), "en_IN"), "INR")'},
+            }
+        }
+    },
+    "provenance": {"proposer": "template:members@1"},
+}
+
+
+@pytest.fixture
+def registry(control: Any, s3_client: Any) -> RegistryActivities:
+    return RegistryActivities(control.settings, s3_client, control.state.workflows.activities.role_password)
+
+
+@pytest.fixture
+def events() -> MemoryPublisher:
+    return MemoryPublisher()
+
+
+@pytest.fixture
+async def acts(
+    control: Any, cluster: Any, s3_client: Any, events: MemoryPublisher, tmp_path: Path
+) -> AsyncIterator[TransformActivities]:
+    url = cluster.control("dcs_control_transform")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    db = Database(url, pool_size=2)
+    keys = LocalKeyService(
+        base64.b64decode(settings.local_master_key.get_secret_value()), Path(settings.local_key_dir)
+    )
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    yield TransformActivities(settings, db, Vault(keys), s3_client, config, events, tmp_path)
+    await db.dispose()
+
+
+def ctx(org: dict[str, Any]) -> TenantContext:
+    return TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+
+
+async def add_spec(
+    registry: RegistryActivities,
+    org: dict[str, Any],
+    dataset_id: str,
+    version: int = 1,
+    status: str = "AUTO_ACCEPTED",
+) -> str:
+    doc = copy.deepcopy(SPEC) | {"dataset_id": dataset_id, "version": version, "status": status}
+    spec_id = uuid.uuid4()
+    decided = status != "DRAFT"
+    async with registry.tenant_db(ctx(org)) as conn:
+        await conn.execute(
+            "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+            "proposed_by, decided_at, decided_by) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, "
+            "CASE WHEN $9 THEN now() END, CASE WHEN $9 THEN 'system' END)",
+            spec_id,
+            uuid.UUID(dataset_id),
+            version,
+            status,
+            doc["target_entity"],
+            json.dumps(doc),
+            CBM_VERSION,
+            doc["provenance"]["proposer"],
+            decided,
+        )
+    return str(spec_id)
+
+
+async def members_org(
+    control: Any, registry: RegistryActivities, s3_client: Any
+) -> tuple[dict[str, Any], Any, str]:
+    _, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    dataset = await seed_dataset(registry, s3_client, org, MEMBERS, profile=False)
+    return org, dataset, await add_spec(registry, org, dataset.dataset_id)
+
+
+async def refusal(acts: TransformActivities, inp: TransformInput) -> str:
+    with pytest.raises(ApplicationError) as caught:
+        await ActivityEnvironment().run(acts.load_dataset, inp)
+    assert caught.value.type == TRANSFORM_REFUSED and caught.value.non_retryable
+    return caught.value.message
+
+
+async def test_an_accepted_spec_loads_its_dataset(
+    control: Any,
+    registry: RegistryActivities,
+    s3_client: Any,
+    acts: TransformActivities,
+    events: MemoryPublisher,
+    tmp_path: Path,
+) -> None:
+    org, dataset, spec_id = await members_org(control, registry, s3_client)
+    beats: list[Any] = []
+    env = ActivityEnvironment()
+    env.on_heartbeat = lambda *details: beats.append(details)
+    inp = TransformInput(org["id"], org["tenant_id"], spec_id)
+
+    result = await env.run(acts.load_dataset, inp)
+    assert (result.spec_id, result.dataset_id) == (spec_id, dataset.dataset_id)
+    counts = {
+        e.entity: (e.staged, e.quarantined, e.inserted, e.versioned, e.corrected) for e in result.entities
+    }
+    # person: M2's date does not exist and one row has no key; membership: M2 has neither plan nor fee, M3's fee
+    # is not an amount
+    assert counts == {"person": (4, 2, 2, 0, 0), "membership": (3, 2, 1, 0, 0)}
+    assert beats
+    assert list(tmp_path.iterdir()) == []  # the work directory is gone
+    ((channel, event),) = events.events
+    assert channel == org_channel(org["tenant_id"]) and event["type"] == LOADED_EVENT
+    assert event["dataset_id"] == dataset.dataset_id and event["spec_version"] == 1
+    assert event["entities"]["membership"] == {"inserted": 1, "versioned": 0, "quarantined": 2}
+
+    async with registry.tenant_db(ctx(org)) as conn:
+        names = [r[0] for r in await conn.fetch("SELECT full_name FROM core.person ORDER BY full_name")]
+        assert names == ["Asha Rao", "Meera"]
+        assert await conn.fetchval("SELECT fee_minor FROM core.membership") == 250_000
+        assert (
+            await conn.fetchval("SELECT count(*) FROM core_quarantine.person WHERE released_at IS NULL") == 2
+        )
+
+    # A retried attempt (or a second start) finds nothing to change.
+    again = await env.run(acts.load_dataset, inp)
+    assert {e.entity: (e.inserted, e.versioned, e.corrected) for e in again.entities} == {
+        "person": (0, 0, 0),
+        "membership": (0, 0, 0),
+    }
+
+
+async def test_what_the_worker_refuses(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    org, dataset, spec_id = await members_org(control, registry, s3_client)
+    tenant = org["tenant_id"]
+    assert "no such mapping spec" in await refusal(acts, TransformInput(org["id"], tenant, str(uuid.uuid4())))
+
+    draft = await add_spec(registry, org, dataset.dataset_id, version=2, status="DRAFT")
+    assert "only an accepted spec loads" in await refusal(acts, TransformInput(org["id"], tenant, draft))
+
+    async def elsewhere(bronze_uri: str) -> str:
+        """A dataset whose registry row points at ``bronze_uri``, and an accepted spec for it."""
+        batch, ds = uuid.uuid4(), uuid.uuid4()
+        snapshot = {"columns": [{"name": c, "original": c, "type": "string"} for c in MEMBERS]}
+        async with registry.tenant_db(ctx(org)) as conn:
+            await conn.execute(
+                "INSERT INTO raw_registry.ingestion_batch (id, source_id, channel, manifest_version, manifest, "
+                "manifest_uri, extracted_at, status) VALUES ($1, $2, 'FILE', '1.0', '{}'::jsonb, 's3://b/m.json', "
+                "now(), 'committed')",
+                batch,
+                dataset.source_id,
+            )
+            await conn.execute(
+                "INSERT INTO raw_registry.raw_dataset (id, batch_id, source_id, stream, name, bronze_uri, "
+                "schema_snapshot, schema_hash, row_count) VALUES ($1, $2, $3, $4, 'Members', $5, $6::jsonb, "
+                "'sha256:x', 0)",
+                ds,
+                batch,
+                dataset.source_id,
+                dataset.stream,
+                bronze_uri,
+                json.dumps(snapshot),
+            )
+        return await refusal(acts, TransformInput(org["id"], tenant, await add_spec(registry, org, str(ds))))
+
+    bucket = control.settings.s3_bucket
+    _, other = await control.signup(f"Other {uuid.uuid4().hex[:8]}", "IN")
+    theirs = await seed_dataset(registry, s3_client, other, MEMBERS, profile=False)
+    assert "not in the tenant's zone" in await elsewhere(theirs.bronze_uri)  # another tenant's Bronze
+    assert (
+        await elsewhere(f"s3://{bucket}/tenants/{tenant}/bronze/nothing/here/")
+        == "the dataset has no Bronze parts"
+    )
+
+    # The org and the tenant must belong together: another org's credential never opens this tenant's database.
+    mismatch = TransformInput(other["id"], tenant, spec_id)
+    assert await refusal(acts, mismatch) == "the organisation and the tenant do not match"
+    async with registry.tenant_db(ctx(org)) as conn:
+        assert await conn.fetchval("SELECT count(*) FROM core.person") == 0  # nothing was loaded
+
+
+async def test_panel_values_reach_the_worker(control: Any, acts: TransformActivities) -> None:
+    key, actor = "fuel_lines.transform_batch_rows", Actor("system", "test")
+    assert (await acts.limits()).batch_rows == 10_000
+    await control.state.config.set(key, 500, actor)
+    try:
+        acts.config.invalidate()
+        assert (await acts.limits()).batch_rows == 500
+    finally:
+        await control.state.config.reset(key, actor)

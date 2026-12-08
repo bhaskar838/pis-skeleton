@@ -31,7 +31,7 @@ def _package_dir(name: str) -> Path:
 
 
 def test_the_contract_covers_the_execution_path() -> None:
-    assert {"dcs_dsl", "data_api"} <= set(_sources())
+    assert {"dcs_dsl", "dcs_transform", "transform_worker", "data_api"} <= set(_sources())
 
 
 def test_no_bedrock_runtime_client_on_the_execution_path() -> None:

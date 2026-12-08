@@ -662,6 +662,56 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         choices=("low", "medium", "high"),
         used_from="P2",
     ),
+    # ---- Fuel lines: loading accepted mappings into core (transform worker, ADR-0046, ADR-0047)
+    SettingDef(
+        "fuel_lines.transform_threads",
+        "fuel_lines",
+        "Transform threads per load",
+        "DuckDB threads one load uses to read a dataset's Bronze parts and shape its rows. A transform worker runs "
+        "one load at a time; keep this at or below the worker's CPUs.",
+        "int",
+        2,
+        min=1,
+        max=32,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.transform_memory_mb",
+        "fuel_lines",
+        "Transform memory per load (MB)",
+        "Memory DuckDB may use for one load before it spills to the worker's disk. Keep it well below the worker's "
+        "memory limit: the rows being written to the tenant database need room too.",
+        "int",
+        1024,
+        min=256,
+        max=65_536,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.transform_batch_rows",
+        "fuel_lines",
+        "Rows per copy into the tenant database",
+        "Shaped rows are copied into the tenant database in batches of this many. Larger batches load faster and "
+        "hold more rows in the worker's memory at once.",
+        "int",
+        10_000,
+        min=100,
+        max=1_000_000,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.transform_max_bronze_mb",
+        "fuel_lines",
+        "Largest dataset a load downloads (MB)",
+        "A load copies the dataset's Bronze Parquet to the worker's disk first. A dataset larger than this is "
+        "refused (the reason is shown on the load) instead of filling the disk; raise it together with the "
+        "worker's disk.",
+        "int",
+        4096,
+        min=1,
+        max=1_048_576,
+        used_from="P2",
+    ),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}

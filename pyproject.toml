@@ -20,6 +20,7 @@ dependencies = [
   "dcs-restore-runner",  # pure Python; PostgreSQL and MariaDB are only in the restore image (ADR-0034)
   "dcs-mail-in",
   "dcs-sftp-gateway",
+  "dcs-transform-worker",
 ]
 
 [tool.uv]
@@ -43,6 +44,7 @@ members = [
   "services/restore_runner",
   "services/mail_in",
   "services/sftp_gateway",
+  "services/transform_worker",
 ]
 
 [tool.uv.sources]
@@ -62,6 +64,7 @@ dcs-parse-docs = { workspace = true }
 dcs-restore-runner = { workspace = true }
 dcs-mail-in = { workspace = true }
 dcs-sftp-gateway = { workspace = true }
+dcs-transform-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -110,7 +113,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -135,16 +138,16 @@ warn_required_dynamic_aliases = false
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_contracts",
   "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
-  "sftp_gateway"]
+  "sftp_gateway", "transform_worker"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
-# serving data. The transform worker joins the sources when it exists (P2-T9b2). boto3's bedrock-runtime client is not
-# an import: tests/security/test_llm_boundary.py looks for it in the same packages.
+# serving data. boto3's bedrock-runtime client is not an import: tests/security/test_llm_boundary.py looks for it in the
+# same packages.
 [[tool.importlinter.contracts]]
 name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
-source_modules = ["dcs_dsl", "dcs_transform", "data_api"]
+source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # ---------------------------------------------------------------- pytest

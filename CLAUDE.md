@@ -38,6 +38,8 @@ Commit format: conventional commits.
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
+- `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047). Its Control
+  DB login `dcs_control_transform` reads tenant keys, panel values and `rw` credentials only; no model gateway
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`.

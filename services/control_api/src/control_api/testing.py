@@ -14,7 +14,7 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from control_api.bootstrap import CONTROL_DB, ensure_roles_and_db, migrate
+from control_api.bootstrap import CONTROL_DB, ROLES, ensure_roles_and_db, migrate
 from control_api.db import Database
 from control_api.infra.keycloak import NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore
@@ -97,9 +97,7 @@ class ClusterUrls:
 
 
 async def bootstrap_cluster(admin_url: str, host: str, port: int) -> ClusterUrls:
-    passwords = {
-        r: secrets.token_urlsafe(16) for r in ("dcs_control_owner", "dcs_control_app", "dcs_control_reader")
-    }
+    passwords = {r: secrets.token_urlsafe(16) for r in ROLES}
     await ensure_roles_and_db(admin_url, passwords)
     await asyncio.to_thread(migrate, admin_url, passwords["dcs_control_owner"])
     return ClusterUrls(admin_url, host, port, passwords)

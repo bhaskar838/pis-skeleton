@@ -101,7 +101,11 @@ class ConfigRegistry:
         *,
         ttl_s: float = 3.0,
         clock: Callable[[], float] = time.monotonic,
+        values_only: bool = False,
     ) -> None:
+        """``values_only``: read panel values and never load sealed secrets, for a process whose Control DB role may
+        not read ``platform_secret`` (the transform worker, ADR-0047). ``secret()`` then refuses."""
+        self._values_only = values_only
         self._db = db
         self._settings = settings
         self._vault = vault
@@ -119,7 +123,7 @@ class ConfigRegistry:
             return snap
         async with self._db.platform_tx() as s:
             rows = (await s.scalars(select(PlatformSetting))).all()
-            secrets = (await s.scalars(select(PlatformSecret))).all()
+            secrets = [] if self._values_only else (await s.scalars(select(PlatformSecret))).all()
         snap = _Snapshot(
             values={r.key: _Row(r.value, r.version, r.updated_by, r.updated_at) for r in rows},
             secrets={
@@ -192,6 +196,8 @@ class ConfigRegistry:
         d = self.definition(key)
         if not d.is_secret:
             raise TypeError(f"{key} is not a secret")
+        if self._values_only:
+            raise SecretsUnavailableError("this process reads panel values only")
         snap = await self._snapshot()
         row = snap.secrets.get(key)
         if row is None:

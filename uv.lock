@@ -26,6 +26,7 @@ members = [
     "dcs-restore-runner",
     "dcs-sftp-gateway",
     "dcs-transform",
+    "dcs-transform-worker",
     "dcs-vault",
 ]
 
@@ -859,6 +860,7 @@ dependencies = [
     { name = "dcs-restore-runner" },
     { name = "dcs-sftp-gateway" },
     { name = "dcs-transform" },
+    { name = "dcs-transform-worker" },
     { name = "dcs-vault" },
 ]
 
@@ -903,6 +905,7 @@ requires-dist = [
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
     { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
     { name = "dcs-transform", editable = "packages/py/dcs_transform" },
+    { name = "dcs-transform-worker", editable = "services/transform_worker" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
 ]
 
@@ -1008,6 +1011,35 @@ requires-dist = [
     { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
     { name = "duckdb", specifier = ">=1.4" },
     { name = "pyarrow", specifier = ">=18" },
+]
+
+[[package]]
+name = "dcs-transform-worker"
+version = "0.0.1"
+source = { editable = "services/transform_worker" }
+dependencies = [
+    { name = "asyncpg" },
+    { name = "boto3" },
+    { name = "dcs-common" },
+    { name = "dcs-contracts" },
+    { name = "dcs-control-api" },
+    { name = "dcs-transform" },
+    { name = "dcs-vault" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "temporalio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncpg", specifier = ">=0.30" },
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-control-api", editable = "services/control_api" },
+    { name = "dcs-transform", editable = "packages/py/dcs_transform" },
+    { name = "dcs-vault", editable = "packages/py/dcs_vault" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "temporalio", specifier = ">=1.8" },
 ]
 
 [[package]]

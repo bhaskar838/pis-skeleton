@@ -1,6 +1,6 @@
 # One image for every Python service (control-api, control-worker, data-api, realtime-gw, migrations, parse-worker,
-# parse-docs-worker, restore-worker, parse-sandbox). The parse-docs and restore sandboxes have their own images
-# (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034).
+# parse-docs-worker, restore-worker, parse-sandbox, transform-worker). The parse-docs and restore sandboxes have their
+# own images (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034).
 # The compose `command` selects the process. Non-root, no dev dependencies.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
@@ -12,6 +12,8 @@ COPY packages/py/dcs_common/pyproject.toml packages/py/dcs_common/pyproject.toml
 COPY packages/py/dcs_authz/pyproject.toml packages/py/dcs_authz/pyproject.toml
 COPY packages/py/dcs_vault/pyproject.toml packages/py/dcs_vault/pyproject.toml
 COPY packages/py/dcs_cbm/pyproject.toml packages/py/dcs_cbm/pyproject.toml
+COPY packages/py/dcs_dsl/pyproject.toml packages/py/dcs_dsl/pyproject.toml
+COPY packages/py/dcs_transform/pyproject.toml packages/py/dcs_transform/pyproject.toml
 COPY packages/py/dcs_contracts/pyproject.toml packages/py/dcs_contracts/pyproject.toml
 COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml
@@ -22,6 +24,7 @@ COPY services/parse_docs/pyproject.toml services/parse_docs/pyproject.toml
 COPY services/restore_runner/pyproject.toml services/restore_runner/pyproject.toml
 COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
 COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
+COPY services/transform_worker/pyproject.toml services/transform_worker/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -35,6 +38,7 @@ COPY services/parse_docs services/parse_docs
 COPY services/restore_runner services/restore_runner
 COPY services/mail_in services/mail_in
 COPY services/sftp_gateway services/sftp_gateway
+COPY services/transform_worker services/transform_worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm AS runtime
