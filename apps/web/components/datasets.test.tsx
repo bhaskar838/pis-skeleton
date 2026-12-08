@@ -6,7 +6,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/studio/datasets" }));
 
 const { DatasetExplorer, ROW_HEIGHT } = await import("./datasets/explorer");
-const { ProfilePanel, columnRange, day, frequentValues, historyText, keyText } = await import("./datasets/profile-panel");
+const { ProfilePanel, columnRange, day, frequentValues, historyText, keyText, linkText } = await import("./datasets/profile-panel");
 const { LiveRefresh } = await import("./shell/live");
 
 function rows(from: number, to: number, width = 2): DatasetRow[] {
@@ -130,7 +130,7 @@ function column(over: Partial<ColumnProfile>): ColumnProfile {
 
 describe("profile panel", () => {
   it("waits for a pending profile", () => {
-    render(<ProfilePanel profile={{ dataset_id: "d1", status: "pending", row_count: 10, columns: [], keys: [] }} />);
+    render(<ProfilePanel profile={{ dataset_id: "d1", status: "pending", row_count: 10, columns: [], keys: [], links: [] }} />);
     expect(screen.getByText(/The profile is not ready yet/)).toBeInTheDocument();
   });
 
@@ -156,6 +156,10 @@ describe("profile panel", () => {
       ],
       keys: [{ columns: ["order_date", "email"], uniqueness: 1 }],
       temporal: { columns: [], event_time: "order_date", first: "2024-01-01", last: "2024-03-01", span_days: 60, granularity: "month" },
+      links: [
+        { direction: "references", column: "email", other_dataset_id: "d9", other_dataset_name: "Customers",
+          other_column: "mail", other_column_label: "Mail", containment: 0.987 },
+      ],
     };
     render(<ProfilePanel profile={profile} />);
     expect(screen.getByText(/Based on the first 10,000,000 of 20,000,000 rows/)).toBeInTheDocument();
@@ -178,6 +182,7 @@ describe("profile panel", () => {
     expect(within(table).getByText("Sensitive")).toBeInTheDocument();
     expect(screen.getByText("Order Date + E-mail ID")).toBeInTheDocument();
     expect(screen.getByText("1 Jan 2024 – 1 Mar 2024, monthly, by Order Date")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Customers · Mail (99 %)" })).toHaveAttribute("href", "/studio/datasets/d9");
   });
 
   it("describes keys and history in the file's own headers", () => {
@@ -188,6 +193,9 @@ describe("profile panel", () => {
     expect(historyText(history, cols)).toBe("5 Jan 2024, to the minute, by Joined");
     expect(historyText({ columns: [], event_time: null }, cols)).toBeUndefined();
     expect(day("not a date")).toBe("not a date");
+    const link = { direction: "referenced_by" as const, column: "member_id", other_dataset_id: "d2", other_dataset_name: "Visits",
+      other_column: "member_no", other_column_label: "Member No", containment: 1 };
+    expect(linkText(link, cols)).toEqual({ mine: "Member ID", arrow: "←", theirs: "Visits · Member No (100 %)" });
   });
 
   it("lists the most frequent values", () => {

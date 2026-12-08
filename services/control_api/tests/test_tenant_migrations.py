@@ -26,7 +26,15 @@ from dcs_cbm.entities import CBM
 
 pytestmark = pytest.mark.integration
 
-RAW_TABLES = {"ingestion_batch", "raw_dataset", "dataset_profile", "column_profile", "review_item"}
+RAW_TABLES = {
+    "ingestion_batch",
+    "raw_dataset",
+    "dataset_profile",
+    "column_profile",
+    "review_item",
+    "column_signature",
+    "inclusion_dependency",
+}
 DOCUMENT_TABLES = {"document", "chunk"}
 
 

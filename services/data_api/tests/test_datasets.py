@@ -192,7 +192,45 @@ async def test_profiles_are_served_once_ready(control: Any, data: Any, workspace
         "columns": [],
         "keys": [],
         "temporal": None,
+        "links": [],
     }
+
+
+async def test_profiles_name_their_links_both_ways(
+    control: Any, data: Any, s3_client: Any, workspace: dict[str, Any]
+) -> None:
+    """Inclusion dependencies (ADR-0054): the orders' codes are the customers' key."""
+    token, org = await control.signup("Linked Co", "IN")
+    registry = workspace["registry"]
+    codes: list[str | None] = [f"C{i:03d}" for i in range(10)]
+    customers = await seed_dataset(
+        registry, s3_client, org, {"code": codes}, name="Customers", originals=["Customer Code"]
+    )
+    orders = await seed_dataset(
+        registry,
+        s3_client,
+        org,
+        {"order_no": [f"SO-{i}" for i in range(12)], "cust_code": [codes[i % 6] for i in range(12)]},
+        name="Orders",
+        originals=["Order No", "Cust Code"],
+    )
+    h = control.auth(token, org["id"])
+    referring = (await data.client.get(f"/v1/datasets/{orders.dataset_id}/profile", headers=h)).json()
+    assert referring["links"] == [
+        {
+            "direction": "references",
+            "column": "cust_code",
+            "other_dataset_id": customers.dataset_id,
+            "other_dataset_name": "Customers",
+            "other_column": "code",
+            "other_column_label": "Customer Code",
+            "containment": 1.0,
+        }
+    ]
+    referred = (await data.client.get(f"/v1/datasets/{customers.dataset_id}/profile", headers=h)).json()
+    assert [(x["direction"], x["column"], x["other_column_label"]) for x in referred["links"]] == [
+        ("referenced_by", "code", "Cust Code")
+    ]
 
 
 @pytest.mark.parametrize("role", ["viewer", "billing"])

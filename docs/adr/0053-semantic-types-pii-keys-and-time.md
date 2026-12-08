@@ -65,11 +65,13 @@ P2-T4), and lists of places would be too long to be precise. Keys are the "ID/ke
 
 ### 3. Candidate keys
 - **Single columns** are identifiers: integer or text, average length at most 64. Pass 2 counts a column's distinct
-  values exactly when its HyperLogLog estimate is at least 97 % of the rows read; a column is a key when that count
-  is at least 99.9 % (§6.2). A unique date or timestamp is a coincidence, not a key.
+  values exactly when its HyperLogLog estimate is at least 85 % of the rows read; a column is a key when that count
+  is at least 99.9 % (§6.2). DuckDB's estimate is off by up to about 7 % either way (measured from 100 to a million
+  values), so a tighter screen would miss keys. A unique date or timestamp is a coincidence, not a key.
 - **Combinations** are searched only when no single column is a key:
   - among the eight most varied columns that are integer, text, date or datetime, with blanks in at most 0.1 % of
-    rows, average length at most 64, and not nearly unique alone;
+    rows and average length at most 64. A date or timestamp nearly unique alone (estimate at least 85 %) is left
+    out: with it, any pair would be unique by coincidence;
   - pairs first; triples only when no pair is a key, because the smallest keys are the useful ones;
   - each size gets an estimate of every combination (`approx_count_distinct(hash(...))`) and an exact count of the
     five best.

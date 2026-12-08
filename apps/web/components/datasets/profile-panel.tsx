@@ -1,10 +1,12 @@
 /**
  * D-02 profile (ADR-0021, ADR-0052, ADR-0053): per column the inferred type and its format, what it holds and
  * whether it is personal data, how many values are missing, an approximate distinct count, the range and the most
- * frequent values; for the table, its keys and the history its dates span. Types are first-pass hints; the data
- * itself stays as received.
+ * frequent values; for the table, its keys, the history its dates span and its links to other tables (ADR-0054).
+ * Types are first-pass hints; the data itself stays as received.
  */
-import type { CandidateKey, ColumnProfile, DatasetProfile, TemporalSummary } from "@dcs/api-client";
+import Link from "next/link";
+
+import type { CandidateKey, ColumnProfile, DatasetLink, DatasetProfile, TemporalSummary } from "@dcs/api-client";
 import { Badge, formatNumber, Notice, Table, TBody, TD, TH, THead, TR } from "@dcs/ui";
 
 import { formatPattern, grainLabel, percent, piiBadge, semanticLabel, typeLabel } from "@/lib/ingest";
@@ -40,6 +42,17 @@ export function historyText(temporal: TemporalSummary, columns: ColumnProfile[])
   const span = temporal.first.slice(0, 10) === temporal.last.slice(0, 10) ? day(temporal.first) : `${day(temporal.first)} – ${day(temporal.last)}`;
   const grain = grainLabel(temporal.granularity);
   return [span, grain, `by ${header}`].filter(Boolean).join(", ");
+}
+
+/** "Cust Code → Customers · Customer Code (100 %)": this table's column in the other's key, or the other way. */
+export function linkText(link: DatasetLink, columns: ColumnProfile[]): { mine: string; arrow: string; theirs: string } {
+  const mine = columns.find((c) => c.name === link.column)?.original_name ?? link.column;
+  const share = `${Math.round(link.containment * 100)} %`;
+  return {
+    mine,
+    arrow: link.direction === "references" ? "→" : "←",
+    theirs: `${link.other_dataset_name} · ${link.other_column_label} (${share})`,
+  };
 }
 
 /** The most frequent values with their counts: the first few as text, all of them as a tooltip. */
@@ -108,8 +121,9 @@ function PiiCell({ column }: { column: ColumnProfile }) {
 
 function DatasetFacts({ profile }: { profile: DatasetProfile }) {
   const keys = profile.keys ?? [];
+  const links = profile.links ?? [];
   const history = profile.temporal ? historyText(profile.temporal, profile.columns) : undefined;
-  if (keys.length === 0 && !history) return null;
+  if (keys.length === 0 && links.length === 0 && !history) return null;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
       {keys.length > 0 ? (
@@ -122,6 +136,28 @@ function DatasetFacts({ profile }: { profile: DatasetProfile }) {
         <>
           <dt className="text-muted-foreground">History</dt>
           <dd>{history}</dd>
+        </>
+      ) : null}
+      {links.length > 0 ? (
+        <>
+          <dt className="text-muted-foreground" title="Columns whose values are (nearly) all values of a key">
+            Links
+          </dt>
+          <dd>
+            <ul className="flex flex-col gap-0.5">
+              {links.map((link) => {
+                const t = linkText(link, profile.columns);
+                return (
+                  <li key={`${link.direction}:${link.column}:${link.other_dataset_id}:${link.other_column}`}>
+                    {t.mine} {t.arrow}{" "}
+                    <Link href={`/studio/datasets/${link.other_dataset_id}`} className="text-primary hover:underline">
+                      {t.theirs}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </dd>
         </>
       ) : null}
     </dl>

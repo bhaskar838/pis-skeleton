@@ -36,7 +36,8 @@ equal-width histogram of numbers, dates and times of day, and reads an amount co
 counted over every row, with the header's words, decide a column's semantic type and its PII class. Pass 2 also
 counts key-like columns exactly and finds the grain of dates and times. **Keys** follow: single columns from those
 counts, otherwise pairs, then triples, of the most varied columns. The **temporal summary** names each date's role by
-its header and the event time's history span.
+its header and the event time's history span. **Signatures** of the columns that may refer to keys, and of the keys,
+are written beside the profile for inclusion dependencies (``control_api.inclusion``, ADR-0054).
 """
 
 from __future__ import annotations
@@ -55,7 +56,7 @@ from typing import Any, Literal
 import duckdb
 import pyarrow.parquet as pq
 
-from control_api import semantics
+from control_api import inclusion, semantics
 from dcs_common.objects import ObjectClient
 from dcs_dsl import DUCKDB, install
 from dcs_dsl.sql import AMOUNT
@@ -135,7 +136,9 @@ TEMPORAL_TYPES = frozenset({"date", "datetime"})
 
 # Candidate keys (P2-T1b1, ADR-0053).
 KEY_UNIQUENESS = 0.999  # §6.2: a key's distinct values are at least this share of the rows read
-KEY_SCREEN = 0.97  # a distinct estimate (HyperLogLog, about ±2 %) above this share is counted exactly
+KEY_SCREEN = (
+    0.85  # a distinct estimate above this share is counted exactly (DuckDB's is off by up to about 7 %)
+)
 SINGLE_KEY_TYPES = frozenset({"integer", "text"})  # identifiers; a unique timestamp is a coincidence
 KEY_TYPES = SINGLE_KEY_TYPES | {"date", "datetime"}  # in combinations: a member and a month
 KEY_MAX_AVG_LENGTH = 64  # longer values are text, not identifiers
@@ -311,6 +314,7 @@ class DatasetProfile:
     columns: list[ColumnProfile]
     keys: list[dict[str, Any]] = field(default_factory=list)  # candidate keys over the rows read
     temporal: dict[str, Any] | None = None  # dates and timestamps, the event time and its history span
+    signatures: list[inclusion.Signature] = field(default_factory=list)  # not in the document (ADR-0054)
 
     @property
     def sampled(self) -> bool:
@@ -798,8 +802,9 @@ def candidate_keys(
     """Columns, or combinations of up to three, whose distinct values are at least ``KEY_UNIQUENESS`` of the rows
     read (§6.2). Single columns are identifiers (whole numbers, text), from pass 2's exact counts. Combinations,
     dates included, are searched only when no single column is a key, among the ``KEY_POOL`` most varied key-like
-    columns without blanks that are not unique alone: pairs first, triples only when no pair is a key. Each size
-    gets an estimate of every combination, then an exact count of the ``KEY_VERIFY`` best."""
+    columns without blanks (a date or timestamp nearly unique alone would make any pair unique by coincidence):
+    pairs first, triples only when no pair is a key. Each size gets an estimate of every combination, then an exact
+    count of the ``KEY_VERIFY`` best."""
     singles = [p for p in profiles if float(p.stats.get("uniqueness") or 0) >= KEY_UNIQUENESS]
     if singles:
         ranked = sorted(singles, key=lambda p: (-float(p.stats["uniqueness"]), p.ordinal))
@@ -810,7 +815,8 @@ def candidate_keys(
         if p.inferred_type in KEY_TYPES
         and p.null_count <= (1 - KEY_UNIQUENESS) * rows
         and float(p.stats.get("avg_length") or 0) <= KEY_MAX_AVG_LENGTH
-        and 2 <= p.distinct_count < KEY_SCREEN * rows  # a column (nearly) unique alone makes no combination
+        and p.distinct_count >= 2
+        and not (p.inferred_type in TEMPORAL_TYPES and p.distinct_count >= KEY_SCREEN * rows)
     ]
     pool = sorted(pool, key=lambda p: (-p.distinct_count, p.ordinal))[:KEY_POOL]
     if rows < 2 or len(pool) < 2:
@@ -959,6 +965,7 @@ def profile_dataset(
         try:
             scanned, profiles = profile_columns(con, local, columns, originals)
             keys = candidate_keys(con, local, profiles, scanned)
+            signed = inclusion.signatures(con, local, _source(columns), profiles, keys, scanned)
         finally:
             con.close()
-    return DatasetProfile(row_count, scanned, profiles, keys, temporal_summary(profiles))
+    return DatasetProfile(row_count, scanned, profiles, keys, temporal_summary(profiles), signed)

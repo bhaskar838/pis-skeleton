@@ -394,6 +394,11 @@ def test_candidate_keys_and_the_history_span() -> None:
     assert single.keys == [{"columns": ["id"], "uniqueness": 1.0}]
     assert single.temporal is not None and single.temporal["span_days"] == 0
 
+    # DuckDB's distinct estimate is 6 % low here; the key is still counted exactly and found.
+    codes, _ = run([part({"code": [f"C{i:05d}" for i in range(5001)]})])
+    assert codes.columns[0].distinct_count < 0.95 * 5001
+    assert codes.keys == [{"columns": ["code"], "uniqueness": 1.0}]
+
 
 def test_a_value_after_the_sample_still_decides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(profiling, "SAMPLE_ROWS", 2)

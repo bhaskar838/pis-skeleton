@@ -119,6 +119,20 @@ class TemporalSummary(BaseModel):
     granularity: str | None = None
 
 
+class DatasetLink(BaseModel):
+    """A column whose values are (nearly) all values of a key column: a foreign key candidate (ADR-0054).
+    ``references``: this dataset's ``column`` is in the other's key; ``referenced_by``: the other's column is in
+    this dataset's key ``column``."""
+
+    direction: Literal["references", "referenced_by"]
+    column: str
+    other_dataset_id: uuid.UUID
+    other_dataset_name: str
+    other_column: str
+    other_column_label: str  # the other column's header as the file had it
+    containment: float  # share of the referring column's sampled distinct values found in the key
+
+
 class DatasetProfileOut(BaseModel):
     dataset_id: uuid.UUID
     status: Literal["pending", "profiled"]
@@ -130,9 +144,30 @@ class DatasetProfileOut(BaseModel):
     columns: list[ColumnProfileOut] = []
     keys: list[CandidateKey] = []  # profiles before P2-T1b1 have none
     temporal: TemporalSummary | None = None
+    links: list[DatasetLink] = []  # profiles before P2-T1b2 have none
 
 
 # --------------------------------------------------------------------------------------- helpers
+MAX_LINKS = 50
+# Both directions of raw_registry.inclusion_dependency for one dataset, with the other column's header.
+_LINKS = """
+SELECT 'references' AS direction, i.dependent_column AS col, i.referenced_dataset_id AS other_id,
+       d.name AS other_name, i.referenced_column AS other_col, COALESCE(c.original_name, i.referenced_column) AS label,
+       i.containment
+FROM raw_registry.inclusion_dependency i
+JOIN raw_registry.raw_dataset d ON d.id = i.referenced_dataset_id
+LEFT JOIN raw_registry.column_profile c ON c.dataset_id = i.referenced_dataset_id AND c.name = i.referenced_column
+WHERE i.dependent_dataset_id = :id
+UNION ALL
+SELECT 'referenced_by', i.referenced_column, i.dependent_dataset_id, d.name, i.dependent_column,
+       COALESCE(c.original_name, i.dependent_column), i.containment
+FROM raw_registry.inclusion_dependency i
+JOIN raw_registry.raw_dataset d ON d.id = i.dependent_dataset_id
+LEFT JOIN raw_registry.column_profile c ON c.dataset_id = i.dependent_dataset_id AND c.name = i.dependent_column
+WHERE i.referenced_dataset_id = :id
+ORDER BY direction DESC, col, other_name, other_col
+LIMIT :limit
+"""
 _SUMMARY = (
     "d.id, d.batch_id, d.source_id, d.stream, d.name, d.row_count, d.status, d.created_at, "
     "COALESCE(jsonb_array_length(d.schema_snapshot -> 'columns'), 0) AS column_count, "
@@ -291,7 +326,7 @@ async def get_rows(
 @router.get(
     "/{dataset_id}/profile",
     response_model=DatasetProfileOut,
-    summary="Profile: per column its type, statistics, semantic type and PII class; the keys and the history span",
+    summary="Profile: per column its type, statistics, semantic type and PII class; keys, history span and links",
 )
 async def get_profile(dataset_id: uuid.UUID, t: TenantDep, s: StateDep) -> DatasetProfileOut:
     t.require(PERMISSION)
@@ -315,6 +350,7 @@ async def get_profile(dataset_id: uuid.UUID, t: TenantDep, s: StateDep) -> Datas
                 {"id": dataset_id},
             )
         ).all()
+        links = (await conn.execute(text(_LINKS), {"id": dataset_id, "limit": MAX_LINKS})).all()
     if profile is None:
         return DatasetProfileOut(dataset_id=dataset_id, status="pending", row_count=dataset.row_count)
     doc = _doc(profile.profile) or {}
@@ -328,6 +364,18 @@ async def get_profile(dataset_id: uuid.UUID, t: TenantDep, s: StateDep) -> Datas
         profiled_at=profile.profiled_at,
         keys=[CandidateKey.model_validate(k) for k in doc.get("keys") or []],
         temporal=TemporalSummary.model_validate(doc["temporal"]) if doc.get("temporal") else None,
+        links=[
+            DatasetLink(
+                direction=x.direction,
+                column=x.col,
+                other_dataset_id=x.other_id,
+                other_dataset_name=x.other_name,
+                other_column=x.other_col,
+                other_column_label=x.label,
+                containment=round(float(x.containment), 4),
+            )
+            for x in links
+        ],
         columns=[
             ColumnProfileOut(
                 ordinal=c.ordinal,

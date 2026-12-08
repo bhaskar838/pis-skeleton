@@ -16,8 +16,9 @@ A refusal (invalid or misplaced manifest, missing Bronze parts) is non-retryable
 
 ``registry.profile_batch`` (P1-T11b, ADR-0021; full since P2-T1a, ADR-0052) then gives each dataset of a committed
 batch its profile (``control_api.profiling``): one ``dataset_profile`` row, one ``column_profile`` row per column,
-status ``profiled``, in one transaction per dataset, and announces ``dataset.profiled``. A dataset that cannot be
-profiled keeps status ``registered`` and the others go on.
+status ``profiled``, and its column signatures and inclusion dependencies with the tenant's other datasets
+(``control_api.inclusion``, ADR-0054), in one transaction per dataset, and announces ``dataset.profiled``. A
+dataset that cannot be profiled keeps status ``registered`` and the others go on.
 
 ``registry.index_documents`` (P1-T7e, ADR-0029) puts the text of each document in a committed batch (the ``text``
 dataset the documents parser wrote) into the tenant's searchable documents store (``control_api.documents``): one
@@ -44,6 +45,7 @@ import pyarrow.parquet as pq
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from control_api import inclusion
 from control_api.config.catalog import SETTINGS_BY_KEY
 from control_api.documents import (
     DOCUMENT_PARSERS,
@@ -433,6 +435,9 @@ class RegistryActivities:
             "UPDATE raw_registry.raw_dataset SET status = 'profiled' WHERE id = $1 AND status = 'registered'",
             dataset_id,
         )
+        # Inclusion dependencies with the tenant's other datasets (ADR-0054), in the same transaction.
+        await inclusion.store(conn, dataset_id, profile.signatures)
+        await inclusion.link(conn, dataset_id, profile.signatures)
         return True
 
     # ----------------------------------------------------------------------------------------- documents

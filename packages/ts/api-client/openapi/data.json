@@ -750,6 +750,55 @@
         "title": "DatasetDetail",
         "type": "object"
       },
+      "DatasetLink": {
+        "description": "A column whose values are (nearly) all values of a key column: a foreign key candidate (ADR-0054).\n``references``: this dataset's ``column`` is in the other's key; ``referenced_by``: the other's column is in\nthis dataset's key ``column``.",
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "containment": {
+            "title": "Containment",
+            "type": "number"
+          },
+          "direction": {
+            "enum": [
+              "references",
+              "referenced_by"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "other_column": {
+            "title": "Other Column",
+            "type": "string"
+          },
+          "other_column_label": {
+            "title": "Other Column Label",
+            "type": "string"
+          },
+          "other_dataset_id": {
+            "format": "uuid",
+            "title": "Other Dataset Id",
+            "type": "string"
+          },
+          "other_dataset_name": {
+            "title": "Other Dataset Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "column",
+          "other_dataset_id",
+          "other_dataset_name",
+          "other_column",
+          "other_column_label",
+          "containment"
+        ],
+        "title": "DatasetLink",
+        "type": "object"
+      },
       "DatasetList": {
         "properties": {
           "items": {
@@ -799,6 +848,14 @@
               "$ref": "#/components/schemas/CandidateKey"
             },
             "title": "Keys",
+            "type": "array"
+          },
+          "links": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DatasetLink"
+            },
+            "title": "Links",
             "type": "array"
           },
           "profiled_at": {
@@ -2537,7 +2594,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "Profile: per column its type, statistics, semantic type and PII class; the keys and the history span",
+        "summary": "Profile: per column its type, statistics, semantic type and PII class; keys, history span and links",
         "tags": [
           "datasets"
         ]

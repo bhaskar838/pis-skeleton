@@ -15,6 +15,7 @@ from control_api.profiling import PROFILER_VERSION
 from control_api.realtime import MemoryPublisher
 from control_api.registry import REGISTRATION_REFUSED, RegistryActivities
 from control_api.testing import seed_dataset
+from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import ProfileBatchInput, ProfileBatchResult
 
 pytestmark = pytest.mark.integration
@@ -120,6 +121,63 @@ async def test_a_batch_is_profiled_once(
             "sampled": False,
         }
     ]
+
+
+async def test_datasets_are_linked_by_inclusion_dependencies(
+    control: Any, cluster: Any, s3_client: Any, registry: RegistryActivities
+) -> None:
+    """Each profile links the new dataset's columns to the tenant's keys and the tenant's columns to its keys
+    (ADR-0054): orders first, then the customers their codes name, then returns naming both."""
+    _, org = await control.signup("Links Co", "IN")
+    codes: list[str | None] = [f"C{i:03d}" for i in range(40)]
+    order_rows: dict[str, list[str | None]] = {
+        "order_no": [f"SO-{i}" for i in range(60)],
+        "cust_code": [f"c{i % 20:03d}" for i in range(60)],  # c003 is C003
+        "branch_no": [str(1 + i % 6) for i in range(60)],
+    }
+    customer_rows: dict[str, list[str | None]] = {
+        "code": codes,
+        "member_id": [str(i + 1) for i in range(40)],
+        "pan": [f"ABCP{chr(65 + i % 26)}{i:04d}F" for i in range(40)],
+    }
+    return_rows: dict[str, list[str | None]] = {
+        "order_ref": [f"SO-{i}" for i in range(0, 60, 3)],
+        "customer": codes[5:25],
+    }
+    orders = await seed_dataset(
+        registry, s3_client, org, order_rows, name="Orders", originals=["Order No", "Cust Code", "Branch No"]
+    )
+    customers = await seed_dataset(
+        registry,
+        s3_client,
+        org,
+        customer_rows,
+        name="Customers",
+        originals=["Customer Code", "Member ID", "PAN"],
+    )
+    returns = await seed_dataset(registry, s3_client, org, return_rows, name="Returns")
+    conn = await ro(control, cluster, org)
+    try:
+        links = await conn.fetch(
+            "SELECT dependent_dataset_id, dependent_column, referenced_dataset_id, referenced_column, containment, "
+            "sampled FROM raw_registry.inclusion_dependency ORDER BY dependent_column"
+        )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):  # hashes are the profiler's working data
+            await conn.fetch("SELECT * FROM raw_registry.column_signature")
+    finally:
+        await conn.close()
+    assert [tuple(str(x) for x in r) for r in links] == [
+        (orders.dataset_id, "cust_code", customers.dataset_id, "code", "1.0", "20"),
+        (returns.dataset_id, "customer", customers.dataset_id, "code", "1.0", "20"),
+        (returns.dataset_id, "order_ref", orders.dataset_id, "order_no", "1.0", "20"),
+    ]  # not branch_no in member_id: 1 to 6 sits in any numbering
+    async with registry.tenant_db(TenantContext(uuid.UUID(org["id"]), org["tenant_id"])) as rw:
+        signed = await rw.fetch(
+            "SELECT column_name, bloom IS NOT NULL AS key, dense FROM raw_registry.column_signature "
+            "WHERE dataset_id = $1 ORDER BY column_name",
+            uuid.UUID(customers.dataset_id),
+        )
+    assert [tuple(r) for r in signed] == [("code", True, False), ("member_id", True, True)]  # no PAN
 
 
 async def test_large_datasets_are_sampled_by_the_panel_limit(

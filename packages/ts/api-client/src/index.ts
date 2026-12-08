@@ -60,6 +60,7 @@ export type DocumentSearchResult = DataSchemas["SearchResult"];
 export type ColumnProfile = DataSchemas["ColumnProfileOut"];
 export type CandidateKey = DataSchemas["CandidateKey"];
 export type TemporalSummary = DataSchemas["TemporalSummary"];
+export type DatasetLink = DataSchemas["DatasetLink"];
 /** The business model in core (Model explorer, P2-T13a). */
 export type CoreColumn = DataSchemas["CoreColumn"];
 export type CoreEntityInfo = DataSchemas["CoreEntityInfo"];

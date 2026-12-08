@@ -496,10 +496,10 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "wheels",
         "Profile every row up to (rows)",
         "Each new table gets a profile: per column its likely type, blanks, distinct values, range, most frequent "
-        "values, a histogram, what it holds and whether it is personal data; per table its keys and the period it "
-        "covers. Tables up to this many rows are read in full; larger ones are profiled from their first rows "
-        "(about this many), and the profile says so. A million rows of 20 columns take about 40 seconds on two "
-        "worker threads.",
+        "values, a histogram, what it holds and whether it is personal data; per table its keys, the period it "
+        "covers and its links to other tables. Tables up to this many rows are read in full; larger ones are "
+        "profiled from their first rows (about this many), and the profile says so. A million rows of 20 columns "
+        "take about 40 seconds on two worker threads.",
         "int",
         10_000_000,
         min=10_000,

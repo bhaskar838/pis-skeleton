@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Profile: per column its type, statistics, semantic type and PII class; the keys and the history span */
+        /** Profile: per column its type, statistics, semantic type and PII class; keys, history span and links */
         get: operations["get_profile_v1_datasets__dataset_id__profile_get"];
         put?: never;
         post?: never;
@@ -499,6 +499,34 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /**
+         * DatasetLink
+         * @description A column whose values are (nearly) all values of a key column: a foreign key candidate (ADR-0054).
+         *     ``references``: this dataset's ``column`` is in the other's key; ``referenced_by``: the other's column is in
+         *     this dataset's key ``column``.
+         */
+        DatasetLink: {
+            /** Column */
+            column: string;
+            /** Containment */
+            containment: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "references" | "referenced_by";
+            /** Other Column */
+            other_column: string;
+            /** Other Column Label */
+            other_column_label: string;
+            /**
+             * Other Dataset Id
+             * Format: uuid
+             */
+            other_dataset_id: string;
+            /** Other Dataset Name */
+            other_dataset_name: string;
+        };
         /** DatasetList */
         DatasetList: {
             /** Items */
@@ -523,6 +551,11 @@ export interface components {
              * @default []
              */
             keys: components["schemas"]["CandidateKey"][];
+            /**
+             * Links
+             * @default []
+             */
+            links: components["schemas"]["DatasetLink"][];
             /** Profiled At */
             profiled_at?: string | null;
             /** Profiler Version */
