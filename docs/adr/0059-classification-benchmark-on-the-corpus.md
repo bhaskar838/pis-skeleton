@@ -77,7 +77,8 @@ Over the 156 tables:
   break these ties. The meaning of the columns together can: embeddings (P2-T4b) and the model (P2-T4c).
 - The confidence is not calibrated. At or above τ_auto, the rules are right 32 times in 41. Until P2-T4c calibrates
   it, a wrong entity can reach automatic acceptance when the dry run passes, as it could before this change. P2-T4c
-  must land before milestone B closes.
+  must land before milestone B closes. (It did: ADR-0061 calibrates the confidence and the benchmark replays the
+  whole mapping step; no wrong entity is accepted without review on the corpus.)
 - The file name is the best hint the classification does not have. A CSV's table is called `data`. Used as a
   hint, `hubspot_deals.csv` or `returns.csv` lifts top-1 from 48 to 61 of 90 on the corpus. The name is in the
   Control DB (`upload.filename`), not in the tenant registry the worker reads. Carrying it over is P2-T4d.

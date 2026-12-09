@@ -23,11 +23,8 @@ from typing import Any
 import pytest
 
 from control_api.config import SETTINGS_BY_KEY
-from dcs_cbm.entities import CBM
 from dcs_cbm.model import EntityDef
-from mapping_worker import embeddings
 from mapping_worker.classify import Classification, classify
-from mapping_worker.facts import Dataset
 from mapping_worker.similarity import EntityIndex
 
 TAU_AUTO = SETTINGS_BY_KEY["fuel_lines.auto_accept_percent"].default / 100
@@ -70,11 +67,6 @@ class Report:
     confident_wrong: list[str] = field(default_factory=list)
 
 
-def shape(key: str, data: Dataset) -> tuple[str, tuple[str, ...]]:
-    """The corpus tenant and the headers: one export's monthly files are one shape."""
-    return key.split("/", 1)[0], tuple(c.name for c in data.columns)
-
-
 def evaluate(
     found: Mapping[str, Classification],
     labels: Mapping[str, dict[str, Any]],
@@ -104,19 +96,6 @@ def evaluate(
     return report
 
 
-@pytest.fixture(scope="module")
-def entities() -> dict[str, EntityDef]:
-    return {e.table: e for e in CBM.entities}
-
-
-@pytest.fixture(scope="module")
-def index(entities: dict[str, EntityDef]) -> EntityIndex:
-    found = embeddings.default_dir()
-    if not embeddings.present(found):
-        pytest.fail(f"no embedding model in {found}: run `uv run python -m mapping_worker.embeddings`")
-    return EntityIndex(embeddings.Embedder(found), entities)
-
-
 @pytest.mark.parametrize("similar", [False, True], ids=["rules", "with-similarity"])
 def test_classification_on_the_corpus(similar: bool, entities: dict[str, EntityDef], request: Any) -> None:
     index: EntityIndex | None = request.getfixturevalue("index") if similar else None
@@ -125,7 +104,7 @@ def test_classification_on_the_corpus(similar: bool, entities: dict[str, EntityD
         key: classify(data, entities, index.similarities(data) if index else None)
         for key, data in tables.items()
     }
-    report = evaluate(found, bench.labels(), {key: shape(key, data) for key, data in tables.items()})
+    report = evaluate(found, bench.labels(), {key: bench.shape(key, data) for key, data in tables.items()})
     floors = WITH_SIMILARITY if similar else RULES
     assert (report.labelled, report.shapes, report.unlabelled) == (
         90,

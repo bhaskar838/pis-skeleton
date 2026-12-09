@@ -11,7 +11,7 @@ serves (``DCS_LLM_ENDPOINT_REGIONS``), with ``DCS_LLM_API_KEY`` (ADR-0056). The 
 and response cache.
 
 The embedding model is part of the image (``DCS_EMBEDDING_MODEL_DIR``, ADR-0060): the worker embeds the CBM when it
-starts, and does not start without the model.
+starts, and does not start without the model. The confidence calibration ships with the code (ADR-0061).
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvid
 from dcs_vault import Vault
 from mapping_worker import embeddings
 from mapping_worker.activities import ControlFacts, MappingActivities, cbm_entities
+from mapping_worker.calibration import Calibration
 from mapping_worker.prompting import echo_draft
 from mapping_worker.similarity import EntityIndex
 from mapping_worker.workflows import WORKFLOWS
@@ -87,6 +88,7 @@ def build_activities(settings: ControlSettings) -> MappingActivities:
         RedisPublisher(settings.redis_url),
         entities,
         index=build_index(entities),
+        calibration=Calibration.load(),
     )
 
 

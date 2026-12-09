@@ -1,5 +1,5 @@
 """The mapping worker's wiring: the provider the deployment names, panel values only, the CBM by default, the image's
-embedding model, the queue."""
+embedding model, the shipped calibration, the queue."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from mapping_worker import activities as acts_module
 from mapping_worker import embeddings
 from mapping_worker import worker as worker_module
 from mapping_worker.activities import ControlFacts
+from mapping_worker.calibration import Calibration
 from mapping_worker.workflows import WORKFLOWS, transform_id
 
 BUILD_INDEX = worker_module.build_index
@@ -88,6 +89,7 @@ async def test_the_worker_reads_panel_values_only(
         assert acts.all() == [acts.map_dataset]
         assert built == [acts.entities]
         assert acts.index == "index"  # type: ignore[comparison-overlap]
+        assert acts.calibration == Calibration.load()  # shipped with the code (ADR-0061)
         assert isinstance(acts.ledger, LlmLedger) and isinstance(acts.org, ControlFacts)
         assert acts.publisher is not None
         assert set(acts.entities) == {e.table for e in CBM.entities}  # the CBM this code was built with

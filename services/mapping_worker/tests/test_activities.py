@@ -50,6 +50,7 @@ from mapping_worker.activities import (
     ControlFacts,
     MappingActivities,
 )
+from mapping_worker.calibration import AGREES, DIFFERS, EDGES, RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import DISAGREE
 from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.prompting import echo_draft
@@ -266,7 +267,7 @@ async def test_the_members_sheet_is_auto_accepted_through_the_model(
     inp = h.inp(members.dataset_id)
     result = await h.run(inp)
     assert result == MappingResult(
-        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v2", True, [], []
+        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v3", True, [], []
     )
     [spec] = h.conn.specs
     assert (spec["id"], spec["dataset_id"], spec["version"], spec["status"]) == (
@@ -372,10 +373,10 @@ async def test_the_profile_is_read_as_facts(
     seen: list[Dataset] = []
     real = acts_module.classify
 
-    def spy(data: Dataset, entities: Any, similarity: Any) -> Any:
+    def spy(data: Dataset, entities: Any, similarity: Any, calibration: Any) -> Any:
         seen.append(data)
-        assert similarity is None  # no index: the rules alone
-        return real(data, entities, similarity)
+        assert similarity is None and calibration is None  # no index, no calibration: the rules alone
+        return real(data, entities, similarity, calibration)
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(members.dataset_id))
@@ -519,6 +520,27 @@ async def test_the_index_tells_close_entities_apart(
     assert h.acts.index.asked == [data.dataset_id]  # type: ignore[union-attr]
     assert h.conn.specs[0]["target_entity"] == "employee"
     assert result.status == "DRAFT" and result.confidence <= DISAGREE
+
+
+def measured(values: dict[str, float]) -> Calibration:
+    """A calibration in which each table says one value in every band."""
+    return Calibration({name: Table((v,) * len(EDGES), ((0, 0),) * len(EDGES)) for name, v in values.items()})
+
+
+async def test_the_calibration_measures_the_target(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    """With the worker's calibration (ADR-0061), the target's confidence is what the corpus measured: the model
+    choosing the rules' entity when it answers, the rules' own table when no model is asked."""
+    calibration = measured({RULES: 0.8, SIMILARITY: 0.7, AGREES: 0.95, DIFFERS: 0.6})
+    h = harness(members, entities, dictionary)
+    h.acts.calibration = calibration
+    result = await h.run(h.inp(members.dataset_id))
+    assert (result.status, result.confidence) == ("AUTO_ACCEPTED", 0.95)
+    off = harness(members, entities, dictionary, policy="off")
+    off.acts.calibration = calibration
+    result = await off.run(off.inp(members.dataset_id))
+    assert (result.status, result.confidence, result.proposer) == ("DRAFT", 0.8, "rules:names@1")
 
 
 async def test_a_dataset_with_a_version_gets_it_back(h: Harness, members: Dataset) -> None:
@@ -669,9 +691,9 @@ async def test_the_file_name_reaches_the_classifier(
     seen: list[Dataset] = []
     real = acts_module.classify
 
-    def spy(found: Dataset, entities: Any, similarity: Any) -> Any:
+    def spy(found: Dataset, entities: Any, similarity: Any, calibration: Any) -> Any:
         seen.append(found)
-        return real(found, entities, similarity)
+        return real(found, entities, similarity, calibration)
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(data.dataset_id))

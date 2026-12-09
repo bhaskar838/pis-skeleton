@@ -27,8 +27,10 @@ the CBM. It never lifts an entity the rules put far behind: check-ins that name 
 rules' target, the most similar entity the rules matched and the chosen target are not one entity, the confidence is
 at most ``DISAGREE``: the signals disagree, so a person looks.
 
-``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059). P2-T4c adds the model's tie-break and a
-confidence calibrated on the corpus.
+**Calibration** (P2-T4c, ADR-0061): with a ``Calibration``, the confidence is what the raw one has meant on the
+corpus (``calibration``); ``raw_confidence`` keeps the rule of thumb above.
+
+``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059) and fits the calibration.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from dataclasses import dataclass
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, EntityKind, FieldType
 from mapping_worker import names
+from mapping_worker.calibration import RULES, SIMILARITY, Calibration
 from mapping_worker.facts import Column, Dataset
 
 MIN_SCORE = 0.5  # weaker matches are left to the model and to people
@@ -79,6 +82,9 @@ class Classification:
     children: tuple[str, ...]
     confidence: float
     fits: Mapping[str, EntityFit]  # every entity with at least one match, best first
+    # the same entities as ranked: with the similarity, the close ones by their blended score first
+    candidates: tuple[str, ...] = ()
+    raw_confidence: float = 0.0  # before calibration (equal to ``confidence`` without one)
 
 
 def date_format(column: Column) -> tuple[str | None, float]:
@@ -200,18 +206,24 @@ def _ranked(found: list[EntityFit], similarity: Mapping[str, float]) -> list[Ent
 
 
 def classify(
-    dataset: Dataset, entities: Mapping[str, EntityDef], similarity: Mapping[str, float] | None = None
+    dataset: Dataset,
+    entities: Mapping[str, EntityDef],
+    similarity: Mapping[str, float] | None = None,
+    calibration: Calibration | None = None,
 ) -> Classification:
-    """``similarity``: every entity's similarity to the dataset (``EntityIndex.similarities``); None, rules only."""
+    """``similarity``: every entity's similarity to the dataset (``EntityIndex.similarities``); None, rules only.
+    ``calibration``: the corpus's measure of the confidence; None, the raw confidence."""
     found = [fit for fit in (_fit(e, dataset) for e in entities.values()) if fit.matches]
     found.sort(key=lambda f: -f.score)  # stable: dictionary order breaks ties
     fits = {f.entity: f for f in found}
     if not found:
         return Classification(None, (), 0.0, fits)
+    ranked = found
     target = by_rules = _target(found, entities)
     agree = True
     if similarity:
-        target = _target(_ranked(found, similarity), entities)
+        ranked = _ranked(found, similarity)
+        target = _target(ranked, entities)
         nearest = max(found, key=lambda f: similarity.get(f.entity, -1.0))
         agree = target is by_rules is nearest
     children: list[str] = []
@@ -229,4 +241,7 @@ def classify(
         confidence = min(confidence, SINGLE_COLUMN)
     if not agree:
         confidence = min(confidence, DISAGREE)
-    return Classification(target.entity, tuple(children), round(confidence, 4), fits)
+    candidates = tuple(f.entity for f in ranked)
+    raw = round(confidence, 4)
+    measured = calibration.table(SIMILARITY if similarity else RULES)(raw) if calibration else raw
+    return Classification(target.entity, tuple(children), measured, fits, candidates, raw)

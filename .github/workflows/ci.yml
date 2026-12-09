@@ -171,7 +171,7 @@ jobs:
         run: |
           docker build -f infra/docker/python.Dockerfile --target mapping -t dcs-pis/mapping-worker:ci .
           docker run --rm dcs-pis/mapping-worker:ci python -c \
-            "from mapping_worker import embeddings as e; assert e.present(e.default_dir())"
+            "from mapping_worker import embeddings as e, calibration as c; assert e.present(e.default_dir()); c.Calibration.load()"
       - name: Build web image
         run: docker build -f infra/docker/node.Dockerfile --build-arg APP=web -t dcs-pis/web:ci .
       - name: Build admin image

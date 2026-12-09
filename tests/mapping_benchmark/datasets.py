@@ -23,14 +23,18 @@ from typing import Any
 
 from control_api import profiling
 from control_api.registry import MAX_NAME
-from mapping_worker.facts import Dataset
+from mapping_worker.facts import Dataset, Locale
 from mapping_worker.store import profiled_column
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "fixtures" / "corpus"
 EXPECTED = CORPUS / "expected"
 LABELS = CORPUS / "labels.json"
+MODEL_RUNS = CORPUS / "model"  # one real-model run's answers per model and prompt (run_model.py)
 WITH_TABLES = ("tables", "archive")  # manifest outcomes whose files yield tables
+# SPEC §14.5: Brightpath is a UK agency; the others run as Indian businesses, as the corpus's fixtures do
+LOCALES = {"d_brightpath_agency": (Locale("GB", "GBP"), "eu-west-2")}
+INDIA = (Locale("IN", "INR"), "ap-south-1")
 
 
 def harness() -> ModuleType:
@@ -61,9 +65,12 @@ def table_keys(seen: dict[str, Any], path: str) -> Iterator[tuple[str, dict[str,
             yield f"{path}/{member['path']} :: {t['name']}", t
 
 
-def _kept(stats: dict[str, Any]) -> dict[str, Any]:
-    """The statistics the mapping steps read, without values (no top values, minimum or maximum)."""
+def _kept(stats: dict[str, Any], values: bool = False) -> dict[str, Any]:
+    """The statistics the mapping steps read, without values (no top values, minimum or maximum) unless ``values``:
+    then with the top values the prompt's samples come from (``run_model.py``, never in a snapshot)."""
     kept: dict[str, Any] = {}
+    if values and isinstance(stats.get("top_values"), list):
+        kept["top_values"] = stats["top_values"]
     if isinstance(stats.get("format"), str):
         kept["format"] = stats["format"]
     if stats.get("ambiguous") is True:
@@ -75,7 +82,7 @@ def _kept(stats: dict[str, Any]) -> dict[str, Any]:
     return kept
 
 
-def profile(datasets: list[Any], out: Path) -> list[dict[str, Any]]:
+def profile(datasets: list[Any], out: Path, values: bool = False) -> list[dict[str, Any]]:
     """Profile Bronze tables as the ingest does, in a DuckDB sandboxed to the parse's work directory."""
     found = []
     for ds in datasets:
@@ -93,7 +100,7 @@ def profile(datasets: list[Any], out: Path) -> list[dict[str, Any]]:
                 "inferred_type": p.inferred_type,
                 "null_count": p.null_count,
                 "distinct_count": p.distinct_count,
-                "stats": _kept(p.stats),
+                "stats": _kept(p.stats, values),
             }
             for p in profiles
         ]
@@ -118,13 +125,13 @@ def snapshot_path(entry: dict[str, Any]) -> Path:
     return EXPECTED / f"{entry['path']}.mapping.json"
 
 
-def build(entry: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Parse and profile one corpus file: what its snapshot holds."""
+def build(entry: dict[str, Any], values: bool = False) -> dict[str, dict[str, Any]]:
+    """Parse and profile one corpus file: what its snapshot holds (with the top values, for ``values``)."""
     h = harness()
     profiled: list[dict[str, Any]] = []
 
     def hook(datasets: list[Any], out: Path) -> None:
-        profiled.extend(profile(datasets, out))
+        profiled.extend(profile(datasets, out, values))
 
     h.ON_BRONZE.append(hook)
     try:
@@ -182,3 +189,28 @@ def datasets() -> dict[str, Dataset]:
 def labels() -> dict[str, dict[str, Any]]:
     tables: dict[str, dict[str, Any]] = json.loads(LABELS.read_text(encoding="utf-8"))["tables"]
     return tables
+
+
+def shape(key: str, data: Dataset) -> tuple[str, tuple[str, ...]]:
+    """The corpus tenant and the headers: one export's monthly files are one shape."""
+    return key.split("/", 1)[0], tuple(c.name for c in data.columns)
+
+
+def shapes(tables: dict[str, Dataset]) -> dict[str, Dataset]:
+    """The first table of each shape, by key: twelve monthly exports count, and are asked about, once."""
+    first: dict[tuple[str, tuple[str, ...]], str] = {}
+    for key in sorted(tables):
+        first.setdefault(shape(key, tables[key]), key)
+    return {key: tables[key] for key in first.values()}
+
+
+def locale(key: str) -> tuple[Locale, str]:
+    """The organisation a corpus tenant runs as, and its Bedrock region."""
+    return LOCALES.get(key.split("/", 1)[0], INDIA)
+
+
+def model_run(model: str, prompt: str) -> dict[str, Any]:
+    """A recorded run's answers by shape (``run_model.py``)."""
+    path = MODEL_RUNS / f"{model}@{prompt}.json"
+    run: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return run

@@ -8,6 +8,7 @@ import pytest
 
 from dcs_cbm.model import CbmField, EntityDef, FieldType
 from mapping_worker import names
+from mapping_worker.calibration import RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import DISAGREE, EVIDENCE, SINGLE_COLUMN, Match, classify, date_format, fit
 from mapping_worker.facts import Column, Dataset, Locale
 
@@ -259,3 +260,17 @@ def test_the_file_name_is_a_hint(
     found = classify(data, entities)
     assert found.target == target
     assert found.fits[target].score == (3.0 if file is None else 3.5)
+
+
+def test_the_confidence_is_calibrated(members: Dataset, entities: dict[str, EntityDef]) -> None:
+    """With a calibration (ADR-0061), the confidence is what the raw one has meant on the corpus: the rules' table
+    without the similarity, the similarity's with it. The raw confidence and the ranked candidates stay."""
+    flat = Calibration(
+        {RULES: Table((0.3,) * 5, ((0, 0),) * 5), SIMILARITY: Table((0.6,) * 5, ((0, 0),) * 5)}
+    )
+    raw = classify(members, entities)
+    alone = classify(members, entities, None, flat)
+    assert (alone.confidence, alone.raw_confidence) == (0.3, raw.confidence)
+    assert alone.candidates == raw.candidates and alone.candidates[0] == raw.target == "person"
+    assert set(alone.candidates) == set(raw.fits)
+    assert classify(members, entities, near(entities, person=0.8), flat).confidence == 0.6

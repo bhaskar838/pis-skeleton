@@ -16,15 +16,19 @@ from mapping_worker.classify import Classification, classify
 from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.prompting import (
     MODEL_ONLY,
+    NO_FIT,
+    NONE,
+    RIVALS,
     SAMPLE_CHARS,
     TASK,
     answer_of,
+    double_quoted,
     echo_draft,
     inputs,
     reconcile,
     samples,
 )
-from mapping_worker.proposal import Proposal
+from mapping_worker.proposal import FieldProposal, Proposal
 from mapping_worker.rules import draft
 
 MODEL = "zai.glm-5"
@@ -54,7 +58,7 @@ def test_the_prompt_sees_metadata_only(
 ) -> None:
     values = inputs(members, found, entities, india, rules)
     shown = json.loads(values["dataset"])
-    assert shown["name"] == "members" and shown["rows"] == 400
+    assert shown["name"] == "members" and shown["rows"] == 400 and shown["file"] is None
     assert shown["columns"][0] == {
         "name": "member_id",
         "type": "text",
@@ -78,7 +82,7 @@ def test_the_prompt_sees_metadata_only(
         "distinct_estimate",
     }  # fmt: skip
     candidates = [e["name"] for e in json.loads(values["entities"])]
-    assert candidates == ["person", "membership", "party", "lead"]  # target, child, then two rivals
+    assert candidates == ["person", "membership", "party", "lead", "employee"]  # target, child, then RIVALS
     membership = json.loads(values["entities"])[1]
     status = next(f for f in membership["fields"] if f["name"] == "status")
     assert status["values"][:2] == ["active", "frozen"]
@@ -94,7 +98,8 @@ def test_the_prompt_sees_metadata_only(
 
 def test_every_answer_shape_fits_the_prompt_schema(rules: Proposal) -> None:
     prompt = builtin().get(TASK)
-    assert prompt.id == "map_fields@v2" and prompt.max_output_tokens == 8000
+    assert prompt.id == "map_fields@v3" and prompt.max_output_tokens == 8000
+    assert not list(prompt.validator.iter_errors({"target_entity": NONE, "source_pk": "x", "fields": {}}))
     assert not list(prompt.validator.iter_errors(answer_of(rules)))
     without_children = dataclasses.replace(rules, children=(), fields={"person": rules.fields["person"]})
     assert "child_mappings" not in answer_of(without_children)
@@ -210,3 +215,71 @@ def test_an_answer_without_a_draft(rules: Proposal) -> None:
     assert proposal.entity_confidence == proposal.key_confidence == MODEL_ONLY
     assert proposal.fields["membership"] == {}
     assert all(p.confidence == MODEL_ONLY for p in proposal.fields["person"].values())
+
+
+def test_the_candidates_are_the_classifiers_close_ones(
+    found: Classification, members: Dataset, entities: dict[str, EntityDef], india: Locale, rules: Proposal
+) -> None:
+    """With the similarity, the classifier ranks the close entities first: the model sees those (ADR-0061)."""
+    ranked = dataclasses.replace(
+        found, candidates=("person", "membership", "employee", "address", "party", "lead")
+    )
+    values = inputs(dataclasses.replace(members, file="Members 2025.xlsx"), ranked, entities, india, rules)
+    shown = [e["name"] for e in json.loads(values["entities"])]
+    assert shown == ["person", "membership", "employee", "address", "party"]
+    assert len(shown) == 2 + RIVALS
+    assert json.loads(values["dataset"])["file"] == "Members 2025.xlsx"
+
+
+def test_none_fits_sends_the_draft_to_a_person(rules: Proposal) -> None:
+    """The model says no candidate is what a row is: the rule draft goes on, its entity in doubt."""
+    proposal = reconcile(
+        {"target_entity": NONE, "source_pk": "x", "fields": {}}, rules, model=MODEL, prompt="v3"
+    )
+    assert proposal.target == rules.target and proposal.fields == rules.fields
+    assert proposal.proposer == rules.proposer
+    assert proposal.entity_confidence == NO_FIT < rules.entity_confidence
+    assert proposal.notes[-1].startswith("entities: the model found that no candidate entity")
+    with pytest.raises(ValueError, match="no draft"):
+        reconcile({"target_entity": NONE, "source_pk": "x", "fields": {}}, None, model=MODEL, prompt="v3")
+
+
+def test_the_target_confidence_is_the_measured_one(rules: Proposal) -> None:
+    """The caller's calibration (ADR-0061): how often the target was right when the model chose the rules' entity,
+    and when it chose another; never above ``MODEL_ONLY`` for another."""
+    same = reconcile(answer_of(rules), rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67)
+    assert same.entity_confidence == 0.94
+    other = {"target_entity": "party", "source_pk": 'trim(col("member_id"))', "fields": {}}
+    assert (
+        reconcile(other, rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67).entity_confidence
+        == 0.67
+    )
+    assert reconcile(other, rules, model=MODEL, prompt="v3", differed=0.99).entity_confidence == MODEL_ONLY
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("col('Return ID')", 'col("Return ID")'),
+        ('trim(col("name"))', 'trim(col("name"))'),
+        ("concat(col('a'), \"it's\")", 'concat(col("a"), "it\'s")'),  # an apostrophe in double quotes stays
+        ("'say \"hi\"'", '"say \\"hi\\""'),
+        ("'it\\'s'", '"it\'s"'),
+        ("'a\\nb'", '"a\\nb"'),
+        ("col('open", "col('open"),  # unclosed: left for the dry run to report
+        ('"\\"', '"\\"'),
+    ],
+)
+def test_text_in_single_quotes_is_double_quoted(written: str, read: str) -> None:
+    assert double_quoted(written) == read
+
+
+def test_single_quotes_read_the_rules_columns(rules: Proposal) -> None:
+    """GLM 5 writes ``col('name')``: the same column as the rules' ``col("name")``, so their confidence stands."""
+    answer = answer_of(rules)
+    answer["fields"]["full_name"] = {"expr": "title(trim(col('name')))", "confidence": 0.4}
+    answer["source_pk"] = answer["source_pk"].replace('"', "'")
+    proposal = reconcile(answer, rules, model=MODEL, prompt="v3")
+    assert proposal.fields["person"]["full_name"] == FieldProposal('title(trim(col("name")))', 1.0)
+    assert (proposal.source_pk, proposal.key_confidence) == (rules.source_pk, rules.key_confidence)
+    assert proposal.notes == ()

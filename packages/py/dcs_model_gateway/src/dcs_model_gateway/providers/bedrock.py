@@ -6,6 +6,9 @@
 - **The answer is a tool call.** The request offers one tool, ``answer``, whose input schema is the task's schema,
   and ``toolChoice: any`` makes the model call it. The gateway still checks the answer: these models have no
   guaranteed JSON mode.
+- **The tool's schema leaves out what a model's grammar cannot compile** (``UNSUPPORTED``). GLM 5 refuses the whole
+  request for ``propertyNames`` or ``uniqueItems`` (P2-T4c). The gateway checks the answer against the prompt's
+  full schema, and the repair turn names what is wrong.
 - **``maxTokens`` is always set** (from the prompt file), so a request never reserves the model's whole output
   quota.
 - **A repair** replays the model's turn (text and tool calls only) and answers its tool call with an error result
@@ -47,6 +50,10 @@ RETRYABLE = frozenset(
     }
 )
 REFUSED_STOPS = frozenset({"content_filtered", "guardrail_intervened"})
+# JSON Schema keywords the models' structured-output grammars do not implement (a 400 for the whole request)
+UNSUPPORTED = frozenset({"propertyNames", "uniqueItems"})
+# keywords whose value maps names to schemas: the names are kept as they are
+NAMED = frozenset({"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"})
 
 ClientFactory = Callable[[str], "BedrockRuntimeClient"]
 
@@ -59,6 +66,24 @@ def default_client(region: str, *, read_timeout_s: int = 120) -> BedrockRuntimeC
         read_timeout=read_timeout_s,
     )
     return boto3.session.Session().client("bedrock-runtime", region_name=region, config=config)
+
+
+def tool_schema(node: Any) -> Any:
+    """The schema without the ``UNSUPPORTED`` keywords, at any depth. The keys of ``properties`` and the like are
+    names, not keywords: a property called ``uniqueItems`` stays."""
+    if isinstance(node, list):
+        return [tool_schema(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    kept: dict[str, Any] = {}
+    for key, value in node.items():
+        if key in UNSUPPORTED:
+            continue
+        if key in NAMED and isinstance(value, dict):
+            kept[key] = {name: tool_schema(schema) for name, schema in value.items()}
+        else:
+            kept[key] = tool_schema(value)
+    return kept
 
 
 def converse_request(request: ModelRequest) -> dict[str, Any]:
@@ -86,7 +111,7 @@ def converse_request(request: ModelRequest) -> dict[str, Any]:
                     "toolSpec": {
                         "name": request.tool_name,
                         "description": request.tool_description,
-                        "inputSchema": {"json": dict(request.schema)},
+                        "inputSchema": {"json": tool_schema(dict(request.schema))},
                     }
                 }
             ],

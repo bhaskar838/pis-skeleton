@@ -1,24 +1,31 @@
 """The ``map_fields`` prompt: what the model is shown, and how its answer becomes a proposal.
 
-**Inputs are metadata** (``map_fields@v2``, ADR-0055): column names, the profiled type and date format, the semantic
-type and PII class, the share of missing values and the distinct estimate; the candidate entities' fields from the
-field dictionary; the organisation's country and currency; the rule draft. **Cell values** are a column's most
-frequent ones, up to the panel's ``fuel_lines.prompt_sample_values`` and ``SAMPLE_CHARS`` in all (``samples``); they
-go to the gateway as ``Ask.samples``, which masks them with the tenant's key (D6). No minimum or maximum is sent.
+**Inputs are metadata** (``map_fields@v3``, ADR-0055, ADR-0061): the table's name and its file's; column names, the
+profiled type and date format, the semantic type and PII class, the share of missing values and the distinct
+estimate; the candidate entities' fields from the field dictionary; the organisation's country and currency; the rule
+draft. The candidates are the draft's target and children, then the classifier's next ``RIVALS``, best first: the
+model breaks the ties the rules and the similarity leave. **Cell values** are a column's most frequent ones, up to
+the panel's ``fuel_lines.prompt_sample_values`` and ``SAMPLE_CHARS`` in all (``samples``); they go to the gateway as
+``Ask.samples``, which masks them with the tenant's key (D6). No minimum or maximum is sent.
 
 **The answer is checked twice.** The gateway checks it against the prompt's schema (ADR-0048); ``spec.dry_run``
 then checks it against Mapping Spec v1, the CBM and this dataset's columns, and compiles it.
 
-**Reconciling** (``reconcile``): where the model links a field to the same columns as the rules, the rules'
-confidence stands. Whatever only the model proposed (another field, another key, another entity) is capped at
-``MODEL_ONLY``, below τ_auto's default: until P2-T4 calibrates the model's confidence on the corpus, a person checks
-what only the model saw.
+**Reconciling** (``reconcile``): the model's text in single quotes is first written in double quotes
+(``double_quoted``; GLM 5 writes ``col('Name')`` in nearly every answer). Where the model links a field to the same
+columns as the rules, the rules' confidence stands. Whatever only the model proposed (another field, another key) is
+capped at ``MODEL_ONLY``, below τ_auto's default: a person checks what only the model saw. The target's confidence
+is what the caller measured for the model choosing the same entity as the rules (``agreed``) or another one
+(``differed``): the calibration's ``model_agrees`` and ``model_differs`` (ADR-0061). When the model answers that no
+candidate fits (``NONE``), the rule draft goes on with its entity's confidence at most ``NO_FIT``, for a person to
+decide.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 from dcs_cbm.model import EntityDef
@@ -32,7 +39,9 @@ from mapping_worker.proposal import FieldProposal, Proposal, columns_read
 TASK = "map_fields"
 MODEL_ONLY = 0.85
 MAX_COLUMNS = 200  # Mapping Spec v1: fields per entity
-RIVALS = 2  # entities beyond the target and its children that the model also sees
+RIVALS = 3  # entities beyond the target and its children that the model also sees
+NONE = "none"  # the model's answer when no candidate entity is what a row is
+NO_FIT = 0.5  # the most the rule draft's entity confidence can be when the model says none fits
 MAX_SYNONYMS = 8
 DRAFT_OPEN, DRAFT_CLOSE = "<draft>", "</draft>"
 SAMPLE_CHARS = 24_000  # sample text in one prompt, about 6,000 tokens; fewer values per column above it
@@ -128,11 +137,19 @@ def inputs(
     draft: Proposal | None,
 ) -> dict[str, str]:
     shown = [classification.target, *classification.children] if classification.target else []
-    shown += [name for name in classification.fits if name not in shown][:RIVALS]
+    ranked = classification.candidates or tuple(classification.fits)
+    shown += [name for name in ranked if name not in shown][:RIVALS]
     if not shown:
         shown = list(entities)
     return {
-        "dataset": _json({"name": dataset.name, "rows": dataset.row_count, "columns": _columns(dataset)}),
+        "dataset": _json(
+            {
+                "name": dataset.name,
+                "file": dataset.file,
+                "rows": dataset.row_count,
+                "columns": _columns(dataset),
+            }
+        ),
         "entities": _json([_entity(entities[name]) for name in shown]),
         "locale": _json(
             {
@@ -154,6 +171,33 @@ def echo_draft(request: ModelRequest) -> ModelReply:
     return tool_reply(json.loads(request.user[start:end]), request)
 
 
+def double_quoted(expr: str) -> str:
+    """``expr`` with its text in single quotes written in double quotes, the DSL's only form. Models write
+    ``col('Name')`` though the prompt asks for double quotes, which their JSON answer must escape. Text already in
+    double quotes is kept as it is; an unclosed quote leaves the whole expression unchanged, for the dry run to
+    report. Nothing else is rewritten: what does not parse stays for a person."""
+    out: list[str] = []
+    i, n = 0, len(expr)
+    while i < n:
+        quote = expr[i]
+        if quote not in "\"'":
+            out.append(quote)
+            i += 1
+            continue
+        j, text = i + 1, []
+        while j < n and expr[j] != quote:
+            step = 2 if expr[j] == "\\" else 1
+            text.append(expr[j : j + step])
+            j += step
+        if j >= n:
+            return expr
+        if quote == "'":  # inside, a double quote needs its backslash and an escaped single quote does not
+            text = ['\\"' if t == '"' else "'" if t == "\\'" else t for t in text]
+        out.append('"' + "".join(text) + '"')
+        i = j + 1
+    return "".join(out)
+
+
 def _model_fields(answer: Mapping[str, Any], entity: str, target: str) -> Mapping[str, Any]:
     if entity == target:
         found = answer.get("fields", {})
@@ -162,15 +206,30 @@ def _model_fields(answer: Mapping[str, Any], entity: str, target: str) -> Mappin
     return found if isinstance(found, Mapping) else {}
 
 
-def reconcile(answer: Mapping[str, Any], draft: Proposal | None, *, model: str, prompt: str) -> Proposal:
-    """The model's answer as a proposal, its confidence checked against the rule draft."""
+def reconcile(
+    answer: Mapping[str, Any],
+    draft: Proposal | None,
+    *,
+    model: str,
+    prompt: str,
+    agreed: float | None = None,
+    differed: float = MODEL_ONLY,
+) -> Proposal:
+    """The model's answer as a proposal, its confidence checked against the rule draft. ``agreed``: the target's
+    confidence when the model chose the draft's entity (None: the draft's); ``differed``: when it chose another."""
     target = str(answer["target_entity"])
+    if target == NONE:
+        if draft is None:
+            raise ValueError("the model found no entity and there is no draft")
+        note = "entities: the model found that no candidate entity is what a row is; check the target"
+        confidence = min(draft.entity_confidence, NO_FIT)
+        return replace(draft, entity_confidence=confidence, notes=(*draft.notes, note))
     children = tuple(str(c) for c in answer.get("also_creates", []))
     notes: list[str] = []
     same_target = draft is not None and draft.target == target
-    entity_confidence = MODEL_ONLY
+    entity_confidence = min(differed, MODEL_ONLY)
     if draft is not None and same_target:
-        entity_confidence = draft.entity_confidence
+        entity_confidence = draft.entity_confidence if agreed is None else agreed
         if set(children) != set(draft.children):
             entity_confidence = min(entity_confidence, MODEL_ONLY)
             notes.append("entities: the model chose other entities to create as well")
@@ -182,7 +241,7 @@ def reconcile(answer: Mapping[str, Any], draft: Proposal | None, *, model: str, 
         ours = draft.fields.get(entity, {}) if draft is not None else {}
         out: dict[str, FieldProposal] = {}
         for name, item in _model_fields(answer, entity, target).items():
-            expr = str(item["expr"])
+            expr = double_quoted(str(item["expr"]))
             rule = ours.get(name)
             if rule is not None and columns_read(rule.expr) == columns_read(expr):
                 out[name] = FieldProposal(expr, rule.confidence)
@@ -191,7 +250,7 @@ def reconcile(answer: Mapping[str, Any], draft: Proposal | None, *, model: str, 
                 notes.append(f"{entity}.{name}: proposed by the model only")
         fields[entity] = out
 
-    source_pk = str(answer["source_pk"])
+    source_pk = double_quoted(str(answer["source_pk"]))
     key_confidence = MODEL_ONLY
     if draft is not None and columns_read(draft.source_pk) == columns_read(source_pk):
         key_confidence = draft.key_confidence

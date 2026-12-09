@@ -62,10 +62,11 @@ Commit format: conventional commits.
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
   first (`classify`, `rules`), with a local embedding model's similarity as the second signal (`embeddings`,
   `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
-  tests). Then the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and decides
-  (τ_auto). What only the model proposed is capped below τ_auto until P2-T4c calibrates it.
-  `tests/mapping_benchmark` measures classification on the corpus against `fixtures/corpus/labels.json` (ADR-0059):
-  keep its floors. `activities` stores the version (`store`) and an auto-accept starts the load. Control DB login
+  tests). Then the model through the gateway (`prompting`, metadata only; it breaks the classifier's ties), then
+  `spec` dry-runs and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
+  model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and replays the step
+  on the corpus against `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061): keep its
+  floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask. `activities` stores the version (`store`) and an auto-accept starts the load. Control DB login
   `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,

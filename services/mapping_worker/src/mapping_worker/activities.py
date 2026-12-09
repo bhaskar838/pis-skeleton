@@ -5,12 +5,14 @@
    committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
-   classifier how close the dataset's name and headers are to each entity. When no column names a field of any
-   entity, nothing is stored and the result is ``UNMAPPED``.
+   classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
+   the classifier's confidence has meant on the corpus. When no column names a field of any entity, nothing is
+   stored and the result is ``UNMAPPED``.
 4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
    The prompt shows the columns' most frequent values (``fuel_lines.prompt_sample_values``), which the gateway masks
    with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
-   draft. When the model cannot be used the rule draft goes on alone, with a note saying why: no route in the
+   draft: the target's confidence is the calibration's for the model choosing the same entity or another. When the
+   model cannot be used the rule draft goes on alone, with a note saying why: no route in the
    organisation's region, a prompt the scanner stopped, a refusal, an answer that does not fit, a provider that
    refused the request. When the organisation's monthly LLM budget is spent the rule draft goes to review, whatever
    its confidence (ADR-0056). While the provider is unavailable the activity fails and is retried; its last attempt
@@ -68,9 +70,10 @@ from dcs_model_gateway import (
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
 from mapping_worker import store
+from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, classify
 from mapping_worker.facts import Dataset, Locale
-from mapping_worker.prompting import TASK, inputs, reconcile, samples
+from mapping_worker.prompting import MODEL_ONLY, TASK, inputs, reconcile, samples
 from mapping_worker.proposal import Proposal
 from mapping_worker.rules import draft
 from mapping_worker.similarity import EntityIndex
@@ -171,6 +174,7 @@ class MappingActivities:
     entities: Mapping[str, EntityDef] = field(default_factory=cbm_entities)
     dictionary: Mapping[str, Any] = field(default_factory=field_dictionary)
     index: EntityIndex | None = None  # the worker always has one; None: the rules alone
+    calibration: Calibration | None = None  # the worker always has one; None: the raw confidence
 
     def all(self) -> list[Any]:
         return [self.map_dataset]
@@ -215,7 +219,7 @@ class MappingActivities:
             raise refused("no such organisation")
 
         similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
-        classification = classify(data, self.entities, similarity)
+        classification = classify(data, self.entities, similarity, self.calibration)
         rules = draft(classification, data, self.entities, locale)
         if rules is None:
             return await self._unmapped(ctx, data, [NO_TARGET])
@@ -316,8 +320,20 @@ class MappingActivities:
             return Asked(None, [f"the model was unavailable ({exc.code}); the rule draft is used"])
         except (ModelRefusedError, InvalidAnswerError, ProviderFailedError) as exc:
             return Asked(None, [f"the model's answer is not used: {exc}"])
+        agreed, differed = (
+            (None, MODEL_ONLY)
+            if self.calibration is None
+            else self.calibration.with_model(classification.raw_confidence)
+        )
         try:
-            proposal = reconcile(answer.value, rules, model=answer.model, prompt=answer.prompt_version)
+            proposal = reconcile(
+                answer.value,
+                rules,
+                model=answer.model,
+                prompt=answer.prompt_version,
+                agreed=agreed,
+                differed=differed,
+            )
         except (KeyError, TypeError, ValueError):
             return Asked(None, ["the model's answer is not used: it does not have the answer's shape"])
         return Asked(proposal, [])

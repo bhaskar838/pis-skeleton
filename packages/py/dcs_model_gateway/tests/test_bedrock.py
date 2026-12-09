@@ -14,7 +14,8 @@ from botocore.stub import Stubber
 
 from dcs_model_gateway import ModelRequest, ProviderFailedError, ProviderUnavailableError
 from dcs_model_gateway.providers import BedrockProvider
-from dcs_model_gateway.providers.bedrock import converse_request, default_client
+from dcs_model_gateway.providers.bedrock import converse_request, default_client, tool_schema
+from dcs_model_gateway.registry import builtin
 from dcs_model_gateway.types import ModelReply, Repair
 
 SCHEMA = {"type": "object", "required": ["status"], "properties": {"status": {"const": "ok"}}}
@@ -245,3 +246,29 @@ def test_the_default_client(monkeypatch: pytest.MonkeyPatch) -> None:
     assert client.meta.region_name == "eu-west-2"
     assert client.meta.config.read_timeout == 120
     assert client.meta.config.retries == {"total_max_attempts": 3, "mode": "adaptive"}
+
+
+def test_the_tool_schema_leaves_out_what_the_grammar_cannot_compile() -> None:
+    """GLM 5 refuses a whole request whose tool schema has ``propertyNames`` or ``uniqueItems`` (P2-T4c). The
+    gateway still checks the answer against the full schema."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "uniqueItems": {"type": "array", "uniqueItems": True, "items": {"type": "string"}},
+            "fields": {"type": "object", "propertyNames": {"pattern": "^[a-z]+$"}},
+        },
+        "$defs": {"propertyNames": {"type": "string"}},
+        "anyOf": [{"uniqueItems": False}],
+    }
+    assert tool_schema(schema) == {
+        "type": "object",
+        "properties": {  # names, not keywords: they stay
+            "uniqueItems": {"type": "array", "items": {"type": "string"}},
+            "fields": {"type": "object"},
+        },
+        "$defs": {"propertyNames": {"type": "string"}},
+        "anyOf": [{}],
+    }
+    sent = converse_request(dataclasses.replace(REQUEST, schema=builtin().get("map_fields").schema))
+    text = str(sent["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"])
+    assert "propertyNames" not in text and "uniqueItems" not in text
