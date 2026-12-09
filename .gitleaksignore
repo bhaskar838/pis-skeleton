@@ -5,3 +5,5 @@
 01e15832dc0588f7fe7c4f9b548b6d37045a8ff8:apps/web/components/sftp-access.test.tsx:private-key:54
 # The base32 alphabet that e-mail-in address tokens are drawn from.
 062685c51905c08d209b818dd29c75f0c858bb83:services/control_api/src/control_api/inbound.py:generic-api-key:67
+# The published SHA-256 of the embedding model's tokenizer.json, pinned with its revision (ADR-0060).
+653b51a11944d3d5bdffb77cacc28a60e81d1922:services/mapping_worker/src/mapping_worker/embeddings.py:generic-api-key:32
