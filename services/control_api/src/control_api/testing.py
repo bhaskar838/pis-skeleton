@@ -7,7 +7,9 @@ import os
 import secrets
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,7 @@ from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore
 from control_api.mailer import MemoryMailer
 from control_api.realtime import MemoryPublisher
 from control_api.settings import ControlSettings
-from control_api.state import AppState
+from control_api.state import AppState, WorkflowUnavailableError
 from control_api.workflows.activities import ProvisioningActivities
 from control_api.workflows.definitions import DEPROVISION_STEPS, PROVISION_STEPS
 from control_api.workflows.inputs import (
@@ -139,6 +141,24 @@ class InlineWorkflows:
         default_factory=list
     )  # (workflow, arg, id, queue)
     run_inline: bool = True
+    # Workflows the API waits for (``execute``): what each answers, by name; a missing one is unavailable.
+    handlers: dict[str, Callable[[Any], Awaitable[Any]]] = field(default_factory=dict)
+
+    async def execute(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        task_queue: str,
+        result_type: type[Any],
+        execution_timeout: timedelta,
+    ) -> Any:
+        self.started.append((workflow, arg, workflow_id, task_queue))
+        handler = self.handlers.get(workflow)
+        if handler is None:
+            raise WorkflowUnavailableError(workflow)
+        return await handler(arg)
 
     async def start(
         self,
@@ -560,3 +580,43 @@ async def seed_review(
             json.dumps(payload or {}),
         )
     return str(item)
+
+
+# --------------------------------------------------------------------------------- mapping specs (P2-T8b1)
+async def seed_spec(
+    registry: Any,
+    org: dict[str, Any],
+    dataset: SeededDataset,
+    *,
+    status: str = "DRAFT",
+    target_entity: str = "person",
+) -> str:
+    """A Mapping Spec version of ``dataset`` with the columns its document must agree with (tenant migration 0005), as
+    ``<tenant>_rw``. Its fields are not checked: decisions and isolation tests only need the row."""
+    import json
+
+    from dcs_common.tenant import TenantContext
+
+    spec = uuid.uuid4()
+    doc = {
+        "mapping_spec_version": "1.0.0",
+        "dataset_id": dataset.dataset_id,
+        "target_entity": target_entity,
+        "version": 1,
+        "status": status,
+        "source_pk": {"expr": 'col("id")'},
+        "fields": [],
+        "provenance": {"proposer": "rules:seeded@1"},
+    }
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        await conn.execute(
+            "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+            "proposed_by) VALUES ($1, $2, 1, $3, $4, $5::jsonb, 'seeded', 'rules:seeded@1')",
+            spec,
+            uuid.UUID(dataset.dataset_id),
+            status,
+            target_entity,
+            json.dumps(doc),
+        )
+    return str(spec)

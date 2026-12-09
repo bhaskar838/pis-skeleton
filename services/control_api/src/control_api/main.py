@@ -13,6 +13,7 @@ from control_api.routers import (
     activity,
     admin,
     inbound,
+    mappings,
     me,
     onboarding,
     orgs,
@@ -81,6 +82,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         sftp.internal_router,
         onboarding.router,
         sources.router,
+        mappings.router,
     ):
         app.include_router(router)
     return app

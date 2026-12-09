@@ -15,6 +15,10 @@ The ingest workflow starts one per profiled dataset, with the ID ``mapping-<data
    ``transform-<spec_id>``), which this workflow starts and does not wait for. A draft waits for a person in the
    Mapping Workbench (P2-T13b), which starts the load itself once it is accepted.
 
+``MappingDecisionWorkflow`` (P2-T8b1, ADR-0063) records a person's decision: control-api starts it and waits for
+the answer. ``mapping.record_decision`` writes it; an accepted version is loaded (``TransformWorkflow``, the same ID
+as above, so a load that ran is not run again and one that failed runs again).
+
 ``MappingRefused`` and ``TransformRefused`` are not retried: the dataset, the version or its organisation has to
 change first. While the model is unavailable the mapping activity is retried, and its last attempt uses the rule
 draft. Runs that started before the dry run existed (``DRY_RUN_PATCH``), or before a failed dry run was decided
@@ -28,7 +32,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from temporalio import workflow
-from temporalio.common import RetryPolicy
+from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import ActivityError, ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
@@ -37,12 +41,16 @@ with workflow.unsafe.imports_passed_through():
         DRY_RUN_ACTIVITY,
         DRY_RUN_TASK_QUEUE,
         MAP_DATASET_ACTIVITY,
+        MAPPING_DECISION_WORKFLOW,
         MAPPING_REFUSED,
         MAPPING_WORKFLOW,
+        RECORD_DECISION_ACTIVITY,
         TRANSFORM_REFUSED,
         TRANSFORM_TASK_QUEUE,
         TRANSFORM_WORKFLOW,
         DecideInput,
+        DecisionInput,
+        DecisionResult,
         DryRunInput,
         DryRunResult,
         MapDatasetInput,
@@ -76,6 +84,13 @@ DECIDE_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=5),
     maximum_interval=timedelta(minutes=1),
     maximum_attempts=10,
+    non_retryable_error_types=[MAPPING_REFUSED],
+)
+RECORD_TIMEOUT = timedelta(seconds=20)  # control-api waits for the whole workflow (DECISION_WAIT, 30 s)
+RECORD_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    maximum_interval=timedelta(seconds=5),
+    maximum_attempts=3,
     non_retryable_error_types=[MAPPING_REFUSED],
 )
 
@@ -144,4 +159,28 @@ class MappingWorkflow:
         return replace(result, status=status, problems=[*result.problems, *ran.problems])
 
 
-WORKFLOWS = [MappingWorkflow]
+@workflow.defn(name=MAPPING_DECISION_WORKFLOW)
+class MappingDecisionWorkflow:
+    @workflow.run
+    async def run(self, inp: DecisionInput) -> DecisionResult:
+        result: DecisionResult = await workflow.execute_activity(
+            RECORD_DECISION_ACTIVITY,
+            inp,
+            result_type=DecisionResult,
+            start_to_close_timeout=RECORD_TIMEOUT,
+            retry_policy=RECORD_RETRY,
+        )
+        if result.outcome == "decided" and result.status == "ACCEPTED":
+            with contextlib.suppress(WorkflowAlreadyStartedError):  # running, or it ran and did not fail
+                await workflow.start_child_workflow(
+                    TRANSFORM_WORKFLOW,
+                    TransformInput(inp.org_id, inp.tenant_id, inp.spec_id),
+                    id=transform_id(inp.spec_id),
+                    task_queue=TRANSFORM_TASK_QUEUE,
+                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                )
+        return result
+
+
+WORKFLOWS = [MappingWorkflow, MappingDecisionWorkflow]

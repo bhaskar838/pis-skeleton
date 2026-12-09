@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import dataclasses
 import json
+import re
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -32,7 +33,15 @@ from control_api.registry import RegistryActivities
 from control_api.testing import seed_dataset
 from dcs_cbm import CBM_VERSION
 from dcs_common.tenant import TenantContext
-from dcs_contracts.workflows import MAPPING_REFUSED, DecideInput, DryRunInput, MapDatasetInput, TransformInput
+from dcs_contracts.workflows import (
+    MAPPING_REFUSED,
+    DecideInput,
+    DecisionInput,
+    DecisionResult,
+    DryRunInput,
+    MapDatasetInput,
+    TransformInput,
+)
 from dcs_model_gateway import ModelGateway
 from dcs_model_gateway.masking import scan
 from dcs_model_gateway.providers.fake import FakeProvider
@@ -311,3 +320,54 @@ async def test_what_waits_for_a_person_gets_a_review_item(
         1,
     )
     assert unmapped["payload"] == {"reasons": result.notes}
+
+
+async def test_a_person_accepts_a_waiting_version(
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any
+) -> None:
+    """P2-T8b1 on the real tables: the decision, the document's provenance, the review item and the audit event."""
+    org = await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    await ActivityEnvironment().run(mapper.map_dataset, inp)
+    decide = DecideInput(org["id"], org["tenant_id"], inp.spec_id)
+    assert await ActivityEnvironment().run(mapper.decide_version, decide) == "DRAFT"  # no dry run: it waits
+    person = uuid.uuid4()
+    accept = DecisionInput(org["id"], org["tenant_id"], inp.spec_id, "accept", str(person))
+    expected = DecisionResult(inp.spec_id, "decided", "ACCEPTED", seeded.dataset_id, 1)
+    assert await ActivityEnvironment().run(mapper.record_decision, accept) == expected
+    assert (
+        await ActivityEnvironment().run(mapper.record_decision, accept) == expected
+    )  # a retry writes nothing
+    async with registry.tenant_db(ctx(org)) as conn:
+        row = await conn.fetchrow(
+            "SELECT status, decided_by, decided_at IS NOT NULL AS dated, spec -> 'status' AS doc_status, "
+            "spec -> 'provenance' AS provenance FROM mapping.mapping_spec WHERE id = $1",
+            uuid.UUID(inp.spec_id),
+        )
+        item = await conn.fetchrow(
+            "SELECT status, resolved_by FROM raw_registry.review_item WHERE id = $1",
+            store.review_id(store.SPEC_REVIEW, uuid.UUID(inp.spec_id)),
+        )
+        audited = await conn.fetch(
+            "SELECT actor_type, actor_id FROM audit_local.event WHERE action = 'mapping.spec_accepted' "
+            "AND target_id = $1",
+            inp.spec_id,
+        )
+    provenance = json.loads(row["provenance"])
+    assert (row["status"], row["decided_by"], row["dated"], json.loads(row["doc_status"])) == (
+        "ACCEPTED",
+        f"user:{person}",
+        True,
+        "ACCEPTED",
+    )
+    assert provenance["reviewed_by"] == f"user:{person}" and provenance["proposer"].startswith("llm:")
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", provenance["reviewed_at"])
+    assert (item["status"], item["resolved_by"]) == ("resolved", person)
+    assert [(a["actor_type"], a["actor_id"]) for a in audited] == [("user", str(person))]
+    # Accepted is final for a person: rejecting it now is not possible here (a replay's job, P2-T11).
+    late = DecisionInput(org["id"], org["tenant_id"], inp.spec_id, "reject", str(person))
+    assert (await ActivityEnvironment().run(mapper.record_decision, late)).outcome == "not_decidable"
+    other = await members_org(control)  # another organisation's database has no such version
+    stray = DecisionInput(other["id"], other["tenant_id"], inp.spec_id, "reject", str(person))
+    assert (await ActivityEnvironment().run(mapper.record_decision, stray)).outcome == "not_found"

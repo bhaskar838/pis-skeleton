@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from control_api.config import ConfigRegistry
 from control_api.db import Database
@@ -18,6 +19,12 @@ from dcs_vault import AwsKmsKeyService, KeyService, LocalKeyService, Vault
 
 if TYPE_CHECKING:
     from temporalio.client import Client
+
+T = TypeVar("T")
+
+
+class WorkflowUnavailableError(Exception):
+    """A workflow the API waits for did not answer in time, or failed: the caller may try again later."""
 
 
 class WorkflowStarter:
@@ -63,6 +70,35 @@ class WorkflowStarter:
             return handle.id
         except WorkflowAlreadyStartedError:
             return workflow_id  # idempotent: the same natural key is already running / done
+
+    async def execute(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        task_queue: str,
+        result_type: type[T],
+        execution_timeout: timedelta,
+    ) -> T:
+        """Run a short workflow and wait for its result; Temporal ends it after ``execution_timeout``. A workflow
+        that fails, times out or cannot be started raises ``WorkflowUnavailableError``."""
+        from temporalio.client import WorkflowFailureError
+        from temporalio.service import RPCError
+
+        client = await self.client()
+        try:
+            result: T = await client.execute_workflow(
+                workflow,
+                arg,
+                id=workflow_id,
+                task_queue=task_queue,
+                result_type=result_type,
+                execution_timeout=execution_timeout,
+            )
+        except (WorkflowFailureError, RPCError) as exc:
+            raise WorkflowUnavailableError(workflow) from exc
+        return result
 
 
 def build_vault(settings: ControlSettings) -> Vault | None:

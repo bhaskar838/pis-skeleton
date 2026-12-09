@@ -150,6 +150,9 @@ MAPPING_WORKFLOW = "MappingWorkflow"
 MAP_DATASET_ACTIVITY = "mapping.map_dataset"
 DECIDE_VERSION_ACTIVITY = "mapping.decide_version"
 MAPPING_REFUSED = "MappingRefused"  # error type: this dataset cannot be mapped as it is; retrying cannot help
+# A person's decision (P2-T8b1, ADR-0063): control-api runs it and waits for the answer.
+MAPPING_DECISION_WORKFLOW = "MappingDecisionWorkflow"
+RECORD_DECISION_ACTIVITY = "mapping.record_decision"
 
 
 @dataclass(frozen=True)
@@ -190,3 +193,25 @@ class MappingResult:
     created: bool = False
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class DecisionInput:
+    org_id: str
+    tenant_id: str
+    spec_id: str
+    decision: str  # "accept" or "reject"
+    user_id: str  # the person deciding (a Control DB user ID); control-api took it from the token
+
+
+@dataclass(frozen=True)
+class DecisionResult:
+    """``outcome``: ``decided`` (``status`` is the version's new status), ``not_found`` (no such version in this
+    tenant), ``not_decidable`` (``status`` is one a person cannot change: only drafts are rejected, and drafts and
+    auto-accepted versions accepted) or ``live_version`` (another version of the dataset is live)."""
+
+    spec_id: str
+    outcome: str
+    status: str = ""
+    dataset_id: str = ""
+    version: int = 0

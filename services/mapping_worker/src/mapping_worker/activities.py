@@ -28,6 +28,10 @@ it passed, failed or did not finish: an auto-acceptable draft whose dry run pass
 (``store.accept``), and ``mapping.spec_auto_accepted`` goes to the live channel. Any other draft gets a review item
 that says why (ADR-0063), and ``review.opened`` goes to the live channel.
 
+``mapping.record_decision`` records a person's decision (P2-T8b1), which control-api asked for and waits on:
+``store.record``, then ``mapping.spec_decided`` to the live channel. A version that is not in this tenant's
+database is ``not_found``, whatever organisation it belongs to.
+
 Messages and notes name entities, fields, columns and settings, never cell values.
 """
 
@@ -63,7 +67,10 @@ from dcs_contracts.workflows import (
     DECIDE_VERSION_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_REFUSED,
+    RECORD_DECISION_ACTIVITY,
     DecideInput,
+    DecisionInput,
+    DecisionResult,
     MapDatasetInput,
     MappingResult,
 )
@@ -103,6 +110,7 @@ PROPOSED_EVENT = "mapping.spec_proposed"
 ACCEPTED_EVENT = "mapping.spec_auto_accepted"
 UNMAPPED_EVENT = "mapping.dataset_unmapped"
 REVIEW_EVENT = "review.opened"
+DECIDED_EVENT = "mapping.spec_decided"
 MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
@@ -192,7 +200,7 @@ class MappingActivities:
     calibration: Calibration | None = None  # the worker always has one; None: the raw confidence
 
     def all(self) -> list[Any]:
-        return [self.map_dataset, self.decide_version]
+        return [self.map_dataset, self.decide_version, self.record_decision]
 
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -337,6 +345,33 @@ class MappingActivities:
                 },
             )
         return settled.status
+
+    @activity.defn(name=RECORD_DECISION_ACTIVITY)
+    async def record_decision(self, inp: DecisionInput) -> DecisionResult:
+        """A person accepts or rejects a version (``store.record``)."""
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        if inp.decision not in store.DECISIONS:
+            raise refused("the decision must be accept or reject")
+        spec_id, user_id = _uuid(inp.spec_id, "spec"), _uuid(inp.user_id, "user")
+        async with self.tenant_db(ctx) as conn:
+            done = await store.record(conn, spec_id, inp.decision, user_id)
+        if done.changed:
+            log.info(
+                "mapping spec decided",
+                extra={"dataset_id": done.dataset_id, "spec_id": inp.spec_id, "status": done.status},
+            )
+            await self._publish(
+                ctx,
+                {
+                    "type": DECIDED_EVENT,
+                    "dataset_id": done.dataset_id,
+                    "spec_id": inp.spec_id,
+                    "version": done.version,
+                    "status": done.status,
+                },
+            )
+        return DecisionResult(inp.spec_id, done.outcome, done.status, done.dataset_id, done.version)
 
     async def _ask(
         self,

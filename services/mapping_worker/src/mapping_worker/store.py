@@ -10,6 +10,9 @@
   ``AUTO_ACCEPTED``, with its audit event. Anything else keeps its status, and a draft that stays one gets a review
   item in the same transaction (ADR-0063).
 * ``unmapped``: the review item of a dataset nothing could be proposed for.
+* ``record``: a person's decision (P2-T8b1): the status, who decided and when (also in the document's
+  ``provenance``), the version's review item resolved and the audit event, in one transaction. A person accepts a
+  draft or an auto-accepted version and rejects a draft; a live version is undone by a replay (P2-T11), not here.
 
 A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds
 the item it opened instead of opening a second. Its payload names the version, entity, reasons and failed checks,
@@ -37,7 +40,13 @@ PII_CLASSES = ("none", "pii", "sensitive_pii")
 AUDIT_ACTION = "mapping.spec_proposed"
 ACCEPTED_ACTION = "mapping.spec_auto_accepted"
 REVIEW_ACTION = "review.opened"
-DRAFT, AUTO_ACCEPTED = "DRAFT", "AUTO_ACCEPTED"
+DRAFT, AUTO_ACCEPTED, ACCEPTED, REJECTED = "DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED"
+# A person's decision: the status it gives, the statuses it may start from, and its audit action.
+DECISIONS: dict[str, tuple[str, tuple[str, ...], str]] = {
+    "accept": (ACCEPTED, (DRAFT, AUTO_ACCEPTED), "mapping.spec_accepted"),
+    "reject": (REJECTED, (DRAFT,), "mapping.spec_rejected"),
+}
+DECIDED, NOT_FOUND, NOT_DECIDABLE = "decided", "not_found", "not_decidable"  # and LIVE_VERSION
 
 # Review items (ADR-0063): their kinds, and why a version waits for a person.
 REVIEW_NAMESPACE = uuid.UUID("8ba44c12-616d-4864-88a9-b45db60d925b")  # never changes: IDs are derived from it
@@ -65,6 +74,15 @@ class Settled:
     version: int
     accepted: bool  # this call accepted it
     review_id: str | None = None  # the review item this call opened
+
+
+@dataclass(frozen=True)
+class Recorded:
+    outcome: str  # DECIDED, NOT_FOUND, NOT_DECIDABLE or LIVE_VERSION
+    status: str = ""  # the version's status afterwards
+    dataset_id: str = ""
+    version: int = 0
+    changed: bool = False  # this call decided it (False: not decidable, or a retry found its own decision)
 
 
 def review_id(kind: str, subject: uuid.UUID) -> uuid.UUID:
@@ -177,11 +195,13 @@ async def _audit(
     details: dict[str, Any],
     *,
     target_type: str = "mapping_spec",
+    user_id: uuid.UUID | None = None,  # a person's action; else the mapping worker's own
 ) -> None:
     await conn.execute(
         "INSERT INTO audit_local.event (actor_type, actor_id, action, target_type, target_id, details) "
-        "VALUES ('system', $1, $2, $3, $4, $5::jsonb)",
-        ACTOR,
+        "VALUES ($1, $2, $3, $4, $5, $6::jsonb)",
+        "system" if user_id is None else "user",
+        ACTOR if user_id is None else str(user_id),
         action,
         target_type,
         str(target_id),
@@ -318,3 +338,49 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
             },
         )
     return replace(settled, review_id=None if opened is None else str(opened))
+
+
+async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, user_id: uuid.UUID) -> Recorded:
+    """A person's decision about the version (``accept`` or ``reject``). A retry that finds the same person's same
+    decision changes nothing and reports it decided."""
+    status, starts, action = DECISIONS[decision]
+    actor = f"user:{user_id}"
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            "SELECT dataset_id, version, status, decided_by FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE",
+            spec_id,
+        )
+        if row is None:
+            return Recorded(NOT_FOUND)
+        found = Recorded(NOT_DECIDABLE, row["status"], str(row["dataset_id"]), row["version"])
+        if row["status"] == status and row["decided_by"] == actor:
+            return replace(found, outcome=DECIDED)
+        if row["status"] not in starts:
+            return found
+        try:
+            async with conn.transaction():  # a savepoint: the live-version rule may refuse it
+                await conn.execute(
+                    "UPDATE mapping.mapping_spec SET status = $2, decided_at = now(), decided_by = $3, "
+                    "spec = jsonb_set(jsonb_set(spec, '{status}', to_jsonb($2::text)), '{provenance}', "
+                    "(spec -> 'provenance') || jsonb_build_object('reviewed_by', $3::text, 'reviewed_at', "
+                    "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'))) WHERE id = $1",
+                    spec_id,
+                    status,
+                    actor,
+                )
+        except asyncpg.UniqueViolationError:
+            return replace(found, outcome=LIVE_VERSION)
+        await conn.execute(
+            "UPDATE raw_registry.review_item SET status = 'resolved', resolved_at = now(), resolved_by = $2 "
+            "WHERE id = $1 AND status = 'open'",
+            review_id(SPEC_REVIEW, spec_id),
+            user_id,
+        )
+        await _audit(
+            conn,
+            action,
+            spec_id,
+            {"dataset_id": found.dataset_id, "version": found.version, "from": row["status"]},
+            user_id=user_id,
+        )
+    return replace(found, outcome=DECIDED, status=status, changed=True)

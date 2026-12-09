@@ -30,7 +30,14 @@ from dcs_cbm.model import EntityDef
 from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
 from dcs_contracts.mapping_spec import mapping_spec_errors
-from dcs_contracts.workflows import MAPPING_REFUSED, DecideInput, MapDatasetInput, MappingResult
+from dcs_contracts.workflows import (
+    MAPPING_REFUSED,
+    DecideInput,
+    DecisionInput,
+    DecisionResult,
+    MapDatasetInput,
+    MappingResult,
+)
 from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavailableError
 from dcs_model_gateway.masking import Masker, scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply
@@ -42,6 +49,7 @@ from mapping_worker.activities import (
     ACCEPTED_EVENT,
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
+    DECIDED_EVENT,
     MASK_PURPOSE,
     MODEL_UNAVAILABLE,
     NO_TARGET,
@@ -116,7 +124,7 @@ class FakeConn:
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
         if "FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE" in sql:
-            return next((s for s in self.specs if s["id"] == args[0]), None)
+            return next((dict(s) for s in self.specs if s["id"] == args[0]), None)  # a snapshot, as a row is
         if "FROM mapping.mapping_spec" in sql:
             mine = [s for s in self.specs if s["dataset_id"] == args[0]]
             return max(mine, key=lambda s: s["version"]) if mine else None
@@ -168,14 +176,23 @@ class FakeConn:
             spec_id, status, actor = args
             [spec] = [s for s in self.specs if s["id"] == spec_id]
             live = ("AUTO_ACCEPTED", "ACCEPTED")
-            if any(s["dataset_id"] == spec["dataset_id"] and s["status"] in live for s in self.specs):
+            others = [s for s in self.specs if s is not spec and s["dataset_id"] == spec["dataset_id"]]
+            if status in live and any(s["status"] in live for s in others):
                 raise asyncpg.UniqueViolationError("mapping_spec_live_uq")
-            spec |= {"status": status, "decided_by": actor, "spec": spec["spec"] | {"status": status}}
+            doc = spec["spec"] | {"status": status}
+            if "reviewed_by" in sql:
+                doc["provenance"] = doc["provenance"] | {
+                    "reviewed_by": actor,
+                    "reviewed_at": "2026-12-09T12:00:00Z",
+                }
+            spec |= {"status": status, "decided_by": actor, "spec": doc}
             return "UPDATE 1"
         if sql.startswith("UPDATE raw_registry.review_item SET status = 'resolved'"):
             item = self.reviews.get(args[0])
             if item is not None and item["status"] == "open":
                 item["status"] = "resolved"
+                if "resolved_by" in sql:
+                    item["resolved_by"] = args[1]
                 return "UPDATE 1"
             return "UPDATE 0"
         assert sql.startswith("INSERT INTO audit_local.event")
@@ -320,8 +337,9 @@ async def test_the_members_sheet_is_auto_acceptable_through_the_model(
     )
     assert (spec["cbm_version"], spec["target_entity"]) == (CBM_VERSION, "person")
     assert not mapping_spec_errors(spec["spec"], dictionary)
-    [(actor, action, target_type, target_id, details)] = h.conn.events
-    assert (actor, action, target_type, target_id) == (
+    [(actor_type, actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor_type, actor, action, target_type, target_id) == (
+        "system",
         store.ACTOR,
         store.AUDIT_ACTION,
         "mapping_spec",
@@ -487,7 +505,7 @@ async def test_a_model_that_cannot_be_used_leaves_the_rule_draft(
     assert (decided(h), result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
     [only] = result.notes
     assert only.startswith("the model's answer is not used: ") and note in only
-    assert json.loads(h.conn.events[0][4])["notes"] == result.notes
+    assert json.loads(h.conn.events[0][5])["notes"] == result.notes
 
 
 async def test_an_unavailable_model_is_asked_again(
@@ -639,8 +657,9 @@ async def test_a_passed_dry_run_accepts_an_auto_acceptable_version(h: Harness, m
         store.ACTOR,
     )
     assert review_of(h, inp.spec_id)["status"] == "resolved"  # accepting answers it
-    [_, _, (actor, action, target_type, target_id, details)] = h.conn.events
-    assert (actor, action, target_type, target_id) == (
+    [_, _, (actor_type, actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor_type, actor, action, target_type, target_id) == (
+        "system",
         store.ACTOR,
         store.ACCEPTED_ACTION,
         "mapping_spec",
@@ -719,8 +738,13 @@ async def test_anything_else_stays_a_draft_with_a_review_item(
             "failed_checks": checks,
         },
     }
-    [_, (actor, action, target_type, target_id, details)] = h.conn.events
-    assert (actor, action, target_type) == (store.ACTOR, store.REVIEW_ACTION, "review_item")
+    [_, (actor_type, actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor_type, actor, action, target_type) == (
+        "system",
+        store.ACTOR,
+        store.REVIEW_ACTION,
+        "review_item",
+    )
     assert target_id == str(store.review_id(store.SPEC_REVIEW, uuid.UUID(inp.spec_id)))
     assert json.loads(details) == {
         "kind": store.SPEC_REVIEW,
@@ -761,6 +785,96 @@ async def test_deciding_an_unknown_version_is_refused(h: Harness) -> None:
         await decide(h, "spec-1")
 
 
+PERSON = uuid.UUID("0b9c6a4e-2f51-4f0e-9d3b-7f0c1d2e3a4b")
+
+
+async def record(h: Harness, spec_id: str, decision: str, user: uuid.UUID = PERSON) -> DecisionResult:
+    result: DecisionResult = await ActivityEnvironment().run(
+        h.acts.record_decision, DecisionInput(str(ORG), TENANT, spec_id, decision, str(user))
+    )
+    return result
+
+
+async def drafted(h: Harness, members: Dataset, **changes: Any) -> tuple[str, dict[str, Any]]:
+    """A version that waits for a person, with its review item open."""
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    [spec] = h.conn.specs
+    spec.update(changes)
+    if spec["status"] == "DRAFT":
+        assert await decide(h, inp.spec_id) == "DRAFT"
+    return inp.spec_id, spec
+
+
+@pytest.mark.parametrize(("decision", "status"), [("accept", "ACCEPTED"), ("reject", "REJECTED")])
+async def test_a_person_decides_a_draft(h: Harness, members: Dataset, decision: str, status: str) -> None:
+    spec_id, spec = await drafted(h, members)
+    result = await record(h, spec_id, decision)
+    assert result == DecisionResult(spec_id, "decided", status, members.dataset_id, 1)
+    actor = f"user:{PERSON}"
+    assert (spec["status"], spec["spec"]["status"], spec["decided_by"]) == (status, status, actor)
+    assert spec["spec"]["provenance"]["reviewed_by"] == actor
+    item = review_of(h, spec_id)
+    assert (item["status"], item["resolved_by"]) == ("resolved", PERSON)
+    (actor_type, actor_id, action, target_type, target_id, details) = h.conn.events[-1]
+    assert (actor_type, actor_id, action, target_type, target_id) == (
+        "user",
+        str(PERSON),
+        f"mapping.spec_{decision}ed",
+        "mapping_spec",
+        spec_id,
+    )
+    assert json.loads(details) == {"dataset_id": members.dataset_id, "version": 1, "from": "DRAFT"}
+    assert published(h)[-1] == {
+        "type": DECIDED_EVENT,
+        "dataset_id": members.dataset_id,
+        "spec_id": spec_id,
+        "version": 1,
+        "status": status,
+    }
+    # The same person's retried decision finds it made: nothing more is written or published.
+    events, sent = len(h.conn.events), len(published(h))
+    assert await record(h, spec_id, decision) == result
+    assert (len(h.conn.events), len(published(h))) == (events, sent)
+    # Anyone else, or another decision, finds it decided.
+    late = await record(h, spec_id, decision, uuid.uuid4())
+    assert (late.outcome, late.status) == ("not_decidable", status)
+
+
+async def test_an_auto_accepted_version_is_confirmed_not_rejected(h: Harness, members: Dataset) -> None:
+    spec_id, spec = await drafted(h, members, status="AUTO_ACCEPTED", decided_by=store.ACTOR)
+    refused_ = await record(h, spec_id, "reject")
+    assert (refused_.outcome, refused_.status, spec["status"]) == (
+        "not_decidable",
+        "AUTO_ACCEPTED",
+        "AUTO_ACCEPTED",
+    )
+    assert (await record(h, spec_id, "accept")).status == "ACCEPTED"
+    assert spec["decided_by"] == f"user:{PERSON}"
+
+
+async def test_a_live_version_keeps_another_from_being_accepted(h: Harness, members: Dataset) -> None:
+    spec_id, spec = await drafted(h, members)
+    h.conn.specs.append(
+        {"id": uuid.uuid4(), "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED"}
+    )
+    result = await record(h, spec_id, "accept")
+    assert (result.outcome, result.status, spec["status"]) == ("live_version", "DRAFT", "DRAFT")
+    assert review_of(h, spec_id)["status"] == "open"
+    assert (await record(h, spec_id, "reject")).status == "REJECTED"  # rejecting it is fine
+
+
+async def test_a_decision_needs_a_known_version_a_known_word_and_a_person(h: Harness) -> None:
+    unknown = str(uuid.uuid4())
+    assert await record(h, unknown, "accept") == DecisionResult(unknown, "not_found")
+    with pytest.raises(ApplicationError, match="the decision must be accept or reject"):
+        await record(h, str(uuid.uuid4()), "maybe")
+    with pytest.raises(ApplicationError, match="the user ID is not a UUID"):
+        await ActivityEnvironment().run(
+            h.acts.record_decision, DecisionInput(str(ORG), TENANT, str(uuid.uuid4()), "accept", "someone")
+        )
+
+
 async def test_nothing_to_map(entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any) -> None:
     data = make(Column("zzz", "text"), Column("qqq", "integer"))
     h = harness(data, entities, dictionary)
@@ -776,7 +890,7 @@ async def test_nothing_to_map(entities: dict[str, EntityDef], dictionary: dict[s
             "status": "open",
         }
     }
-    [(_, action, target_type, target_id, _)] = h.conn.events
+    [(_, _, action, target_type, target_id, _)] = h.conn.events
     assert (action, target_type, target_id) == (store.REVIEW_ACTION, "review_item", str(review))
     assert published(h) == [
         {"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id},

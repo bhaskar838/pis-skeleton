@@ -1,6 +1,6 @@
 # ADR-0063: Review items for mappings, and where people read and decide them
-- Status: Accepted for P2-T8a (review items and the data-api routes that read them). §4, the decisions and Mapping
-  Memory, is the design P2-T8b and P2-T8c build; they amend this ADR if it changes
+- Status: Accepted. P2-T8a built §1 to §3 (review items and the data-api routes that read them) and P2-T8b1 the
+  decisions of §4. Mapping Memory in §4 is the design P2-T8b2 and P2-T8c build; they amend this ADR if it changes
 - Date: 2026-12-09
 - Spec references: §2 P7 (human in the loop by confidence), §6.4 step 5 (decide: else the review queue) and step 7
   (Mapping Memory), §9 D-03 and D-04; Phase 2 plan D8, P2-T8; ADR-0050 (the mapping workflow), ADR-0062 (drafts
@@ -52,15 +52,26 @@ Drift, data quality and entity resolution will open items of their own kinds in 
 rules: a deterministic ID per subject, and a payload without values. D-04 lists every kind; each kind's page
 decides it.
 
-### 4. Decisions and Mapping Memory (P2-T8b, P2-T8c: the design they build)
+### 4. Decisions (P2-T8b1) and Mapping Memory (P2-T8b2, P2-T8c)
 - **Where a person decides.** data-api stays read-only (`<tenant>_ro`, no Temporal client). A decision goes
-  through control-api: `POST /v1/mappings/{spec_id}/decision` with `accept` or `reject` (`mapping:approve`). It
-  runs a short `MappingDecisionWorkflow` on queue `mapping` and waits for its answer. A version that is not in the
-  organisation's tenant DB is not found (404), and one that is no longer a draft cannot be decided (409).
-- **What the decision does.** The mapping worker's `rw` role:
-  - records the decision: status, `decided_by` `user:<id>`, `provenance.reviewed_by` and `reviewed_at`;
+  through control-api: `POST /v1/mappings/{spec_id}/decision` with `accept` or `reject` (`mapping:approve`).
+  - It runs `MappingDecisionWorkflow` on queue `mapping` and waits for its answer (`WorkflowStarter.execute`,
+    30 s, the workflow's execution timeout too). The org, tenant and person come from the caller's membership.
+  - Answers: 200 with the new status; 404 for a version that is not in the organisation's tenant DB (another
+    organisation's included); 409 for a version a person cannot change or when another version is live; 503
+    when no worker answered in time.
+- **What a person may decide.** Accept a draft or an auto-accepted version (confirming it); reject a draft. A live
+  version is not rejected here: its rows are in core, and undoing them is a replay's (P2-T11).
+- **What the decision does** (`mapping.record_decision`, the mapping worker's `rw` role, one transaction):
+  - records the decision: status, `decided_by` `user:<id>`, and `provenance.reviewed_by` and `reviewed_at` in the
+    document (the trigger of tenant migration 0005 lets the provenance change);
   - resolves the version's review item, with the person as `resolved_by`;
-  - on acceptance, starts the load (`TransformWorkflow`, as an auto-acceptance does).
+  - writes `mapping.spec_accepted` or `mapping.spec_rejected` to the tenant's audit log, the person as actor.
+  - A retry that finds the same person's same decision writes nothing and answers `decided`. So a request that
+    timed out (503) is safe to send again, even if its decision was recorded just before the workflow ended.
+  - Then `mapping.spec_decided` goes to the live channel, and the workflow starts the load of an accepted version
+    (`TransformWorkflow`, ID `transform-<spec_id>`, `ALLOW_DUPLICATE_FAILED_ONLY`): a load that ran is not run
+    again, and one that failed runs again.
 - **Mapping Memory** (§6.4 step 7) records each accepted field as `(column name, stats signature, semantic type) →
   CBM field`, embedded by the mapping worker's local model (ADR-0060). It lives in the Control DB, a pgvector table
   keyed by organisation, so one organisation can opt out (G-05, later). It is written only behind a panel switch
@@ -74,7 +85,10 @@ decides it.
   disagree with the version's state, and a retry adds nothing.
 - The payload duplicates a little of the version (entity, confidence), so D-04 needs no join into `mapping`.
   Versions are immutable, so the copy cannot drift.
-- Resolving items is P2-T8b's job: until then, items stay open.
+- Items are resolved by a person's decision (P2-T8b1) or by an auto-acceptance. A `dataset_unmapped` item stays
+  open until the Workbench can map the dataset by hand (P2-T13b).
+- control-api now waits on a workflow for the first time. Decisions are rare and short; if the mapping worker is
+  down, a person sees 503 and nothing waits in a queue to surprise them later.
 
 ## Alternatives considered
 - **Opening items in the workflow** (a separate activity after the decision). This adds a second write that could

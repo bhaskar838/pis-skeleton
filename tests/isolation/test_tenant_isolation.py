@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from dcs_cbm import CBM_VERSION
+from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -103,6 +104,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/sources/{source_id}/runs": "tenant",
     "GET /v1/sources/{source_id}/runs/{run_id}": "tenant",
     "POST /v1/sources/{source_id}/runs/{run_id}/retry": "tenant",
+    "POST /v1/mappings/{spec_id}/decision": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -128,6 +130,7 @@ SELECTORS = {"entity"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
+    "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "PATCH /v1/orgs/{org_id}/profile": {"name": "pwned"},
     "POST /v1/orgs/{org_id}/invites": {"email": "intruder@example.test", "role": "viewer"},
     "PATCH /v1/memberships/{membership_id}": {"role": "viewer"},
@@ -216,6 +219,22 @@ async def call(client: Any, route: str, ids: dict[str, str], headers: dict[str, 
     )
 
 
+def decisions_in(registry: Any) -> Any:
+    """The decision workflow as the mapping worker runs it: ``store.record`` in the database of the organisation
+    the API named (from the caller's membership)."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import DecisionInput, DecisionResult
+    from mapping_worker import store
+
+    async def decide(inp: DecisionInput) -> DecisionResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            done = await store.record(conn, uuid.UUID(inp.spec_id), inp.decision, uuid.UUID(inp.user_id))
+        return DecisionResult(inp.spec_id, done.outcome, done.status, done.dataset_id, done.version)
+
+    return decide
+
+
 def registry_for(control: Any, s3_client: Any) -> Any:
     from control_api.registry import RegistryActivities
 
@@ -225,7 +244,7 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 @pytest.fixture(scope="module")
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
-    from control_api.testing import seed_core, seed_dataset, seed_document, seed_review
+    from control_api.testing import seed_core, seed_dataset, seed_document, seed_review, seed_spec
 
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
@@ -291,6 +310,10 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     review_b = await seed_review(
         registry, org_b, dataset_b, payload={"target_entity": "person", "reasons": ["not_auto_acceptable"]}
     )
+    # A mapping version in each tenant, decided the way the mapping worker decides (P2-T8b1).
+    spec_a = await seed_spec(registry, org_a, dataset_a)
+    spec_b = await seed_spec(registry, org_b, dataset_b)
+    control.state.workflows.handlers[MAPPING_DECISION_WORKFLOW] = decisions_in(registry)
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -300,11 +323,19 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         [(1, "title", None, "Secret plan"), (1, "text", None, "secret b-1 merger")],
     )
     return {
-        "a": {"token": owner_a, "org": org_a, "dataset": dataset_a, "person": person_a, "review": review_a},
+        "a": {
+            "token": owner_a,
+            "org": org_a,
+            "dataset": dataset_a,
+            "person": person_a,
+            "review": review_a,
+            "spec": spec_a,
+        },
         "b": {
             "dataset": dataset_b,
             "person": person_b,
             "review": review_b,
+            "spec": spec_b,
             "document": document_b,
             "token": owner_b,
             "org": org_b,
@@ -381,6 +412,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "entity": "person",
         "record_id": b["person"],
         "review_id": b["review"],
+        "spec_id": b["spec"],
         "token": "x" * 43,
         "key": "system.maintenance",
     }
@@ -639,3 +671,22 @@ async def test_each_tenant_sees_its_own_review_items_only(
         assert mine.status_code == 200 and mine.json()["dataset_id"] == own["dataset"].dataset_id
         theirs = await data.client.get(f"/v1/reviews/{other['review']}", headers=headers)
         assert theirs.status_code == 404
+
+
+async def test_each_tenant_decides_its_own_mapping_versions_only(
+    control: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the decision route: each owner decides its own version; the other's is not found and
+    stays a draft."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    for headers, own, other, decision in ((ha, a, b, "accept"), (hb, b, a, "reject")):
+        theirs = await control.client.post(
+            f"/v1/mappings/{other['spec']}/decision", json={"decision": decision}, headers=headers
+        )
+        assert theirs.status_code == 404, theirs.text
+        mine = await control.client.post(
+            f"/v1/mappings/{own['spec']}/decision", json={"decision": decision}, headers=headers
+        )
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["status"] == {"accept": "ACCEPTED", "reject": "REJECTED"}[decision]

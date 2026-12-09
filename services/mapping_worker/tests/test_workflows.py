@@ -1,6 +1,7 @@
 """``MappingWorkflow`` on a real Temporal test server (time-skipping), with stub activities: a new version is dry-run
 and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run is
-decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried."""
+decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried. A person's
+accepted version is loaded once; nothing else is."""
 
 from __future__ import annotations
 
@@ -23,9 +24,13 @@ from dcs_contracts.workflows import (
     DRY_RUN_TASK_QUEUE,
     LOAD_DATASET_ACTIVITY,
     MAP_DATASET_ACTIVITY,
+    MAPPING_DECISION_WORKFLOW,
     MAPPING_WORKFLOW,
+    RECORD_DECISION_ACTIVITY,
     TRANSFORM_TASK_QUEUE,
     DecideInput,
+    DecisionInput,
+    DecisionResult,
     DryRunInput,
     DryRunResult,
     MapDatasetInput,
@@ -217,3 +222,63 @@ async def test_a_refusal_is_not_retried(env: WorkflowEnvironment) -> None:
     calls = await run(env, mapping_input(), fail=[refused("the dataset is not committed and profiled")])
     assert isinstance(calls.result, WorkflowFailureError)
     assert len(calls.maps) == 1 and calls.dry_runs == [] and calls.loads == []
+
+
+async def decide_run(env: WorkflowEnvironment, inp: DecisionInput, answer: DecisionResult) -> Run:
+    """``MappingDecisionWorkflow`` with a stub decision that answers ``answer``; the load does nothing."""
+    calls = Run(None, f"decision-{uuid.uuid4().hex[:8]}")
+
+    @activity.defn(name=RECORD_DECISION_ACTIVITY)
+    async def record_decision(req: DecisionInput) -> DecisionResult:
+        assert req == inp
+        return answer
+
+    @activity.defn(name=LOAD_DATASET_ACTIVITY)
+    async def load_dataset(req: TransformInput) -> TransformResult:
+        calls.loads.append(req)
+        return TransformResult(req.spec_id, answer.dataset_id, [])
+
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with (
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[record_decision]),
+        Worker(
+            env.client,
+            task_queue=TRANSFORM_TASK_QUEUE,
+            workflows=TRANSFORM_WORKFLOWS,
+            activities=[load_dataset],
+        ),
+    ):
+        calls.result = await env.client.execute_workflow(
+            MAPPING_DECISION_WORKFLOW, inp, id=calls.workflow_id, task_queue=queue, result_type=DecisionResult
+        )
+        if await children(env, calls.workflow_id):
+            await env.client.get_workflow_handle(transform_id(inp.spec_id)).result()
+    return calls
+
+
+async def test_an_accepted_version_is_loaded_once(env: WorkflowEnvironment) -> None:
+    spec_id, dataset_id = str(uuid.uuid4()), str(uuid.uuid4())
+    inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", spec_id, "accept", str(uuid.uuid4()))
+    answer = DecisionResult(spec_id, "decided", "ACCEPTED", dataset_id, 1)
+    first = await decide_run(env, inp, answer)
+    assert first.result == answer
+    assert first.loads == [TransformInput(inp.org_id, inp.tenant_id, spec_id)]
+    # Decided again (a retried request finds its own decision): the load that ran is not run again.
+    again = await decide_run(env, inp, answer)
+    assert again.result == answer and again.loads == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        DecisionResult("s", "decided", "REJECTED", "d", 1),
+        DecisionResult("s", "not_found"),
+        DecisionResult("s", "not_decidable", "ACCEPTED", "d", 1),
+        DecisionResult("s", "live_version", "DRAFT", "d", 2),
+    ],
+)
+async def test_nothing_else_is_loaded(env: WorkflowEnvironment, answer: DecisionResult) -> None:
+    inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "reject", str(uuid.uuid4()))
+    calls = await decide_run(env, inp, answer)
+    assert calls.result == answer and calls.loads == []
+    assert await children(env, calls.workflow_id) == 0
