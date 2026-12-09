@@ -50,6 +50,7 @@ from mapping_worker.activities import (
     ControlFacts,
     MappingActivities,
 )
+from mapping_worker.classify import DISAGREE
 from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.prompting import echo_draft
 from mapping_worker.workflows import MAP_ATTEMPTS
@@ -370,9 +371,10 @@ async def test_the_profile_is_read_as_facts(
     seen: list[Dataset] = []
     real = acts_module.classify
 
-    def spy(data: Dataset, entities: Any) -> Any:
+    def spy(data: Dataset, entities: Any, similarity: Any) -> Any:
         seen.append(data)
-        return real(data, entities)
+        assert similarity is None  # no index: the rules alone
+        return real(data, entities, similarity)
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(members.dataset_id))
@@ -489,6 +491,33 @@ async def test_a_doubtful_mapping_stays_a_draft(
     result = await h.run(h.inp(data.dataset_id))
     assert result.status == "DRAFT" and result.confidence < 0.9
     assert h.conn.specs[0]["decided_by"] is None
+
+
+class Near:
+    """A stand-in ``EntityIndex``: one entity close in meaning, the rest far."""
+
+    def __init__(self, entities: dict[str, EntityDef], close: str) -> None:
+        self.similarity = dict.fromkeys(entities, 0.5) | {close: 0.8}
+        self.asked: list[str] = []
+
+    def similarities(self, dataset: Dataset) -> dict[str, float]:
+        self.asked.append(dataset.dataset_id)
+        return self.similarity
+
+
+async def test_the_index_tells_close_entities_apart(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any
+) -> None:
+    """Name, e-mail and phone fit four entities: the closest in meaning is the target, and a person checks it."""
+    data = make(
+        Column("Name", "text", 0, 400), Column("Email", "text", 0, 400), Column("Phone", "text", 0, 400)
+    )
+    h = harness(data, entities, dictionary)
+    h.acts.index = Near(entities, "employee")  # type: ignore[assignment]
+    result = await h.run(h.inp(data.dataset_id))
+    assert h.acts.index.asked == [data.dataset_id]  # type: ignore[union-attr]
+    assert h.conn.specs[0]["target_entity"] == "employee"
+    assert result.status == "DRAFT" and result.confidence <= DISAGREE
 
 
 async def test_a_dataset_with_a_version_gets_it_back(h: Harness, members: Dataset) -> None:

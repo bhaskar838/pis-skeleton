@@ -1,7 +1,9 @@
-"""The CBM, its field dictionary and a members sheet like the milestone A demo (Northwind Fitness)."""
+"""The CBM, its field dictionary, the embedding model and a members sheet like the milestone A demo (Northwind
+Fitness)."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -9,7 +11,9 @@ import pytest
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import EntityDef
 from dcs_transform.loader import field_dictionary
+from mapping_worker import embeddings
 from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.similarity import EntityIndex
 
 
 @pytest.fixture(scope="session")
@@ -20,6 +24,20 @@ def entities() -> dict[str, EntityDef]:
 @pytest.fixture(scope="session")
 def dictionary() -> dict[str, Any]:
     return field_dictionary()
+
+
+@pytest.fixture(scope="session")
+def model_dir() -> Path:
+    """The pinned model; ``make test`` and CI fetch it first."""
+    found = embeddings.default_dir()
+    if not embeddings.present(found):
+        pytest.fail(f"no embedding model in {found}: run `uv run python -m mapping_worker.embeddings`")
+    return found
+
+
+@pytest.fixture(scope="session")
+def index(model_dir: Path, entities: dict[str, EntityDef]) -> EntityIndex:
+    return EntityIndex(embeddings.Embedder(model_dir), entities)
 
 
 @pytest.fixture

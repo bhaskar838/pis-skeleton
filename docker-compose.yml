@@ -536,6 +536,11 @@ services:
   # DCS_LLM_PROVIDER=bedrock and the container has AWS credentials for Bedrock in the org's region.
   mapping-worker:
     <<: *python-service
+    image: dcs-pis/mapping-worker:local
+    build:  # the Python image plus the embedding model (ADR-0060)
+      context: .
+      dockerfile: infra/docker/python.Dockerfile
+      target: mapping
     command: ["python", "-m", "mapping_worker.worker"]
     volumes:
       - dcs-keys:/var/lib/dcs/keys

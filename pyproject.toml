@@ -131,6 +131,7 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*", "dbfread.*",
   "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*", "pi_heif.*",  # docling: only in the parse-docs image (ADR-0028)
+  "onnxruntime.*",  # the mapping worker's embedding model (ADR-0060)
   "pyodbc"]  # ships pyodbc.pyi without py.typed (a single module cannot carry one), so mypy will not read it
 ignore_missing_imports = true
 

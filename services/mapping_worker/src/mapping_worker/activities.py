@@ -4,8 +4,9 @@
    version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
    committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
-3. **Rules first** (ADR-0049): ``classify`` and the rule draft. When no column names a field of any entity, nothing
-   is stored and the result is ``UNMAPPED``.
+3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
+   classifier how close the dataset's name and headers are to each entity. When no column names a field of any
+   entity, nothing is stored and the result is ``UNMAPPED``.
 4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
    The prompt shows the columns' most frequent values (``fuel_lines.prompt_sample_values``), which the gateway masks
    with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
@@ -24,6 +25,7 @@ Messages and notes name entities, fields, columns and settings, never cell value
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import math
@@ -71,6 +73,7 @@ from mapping_worker.facts import Dataset, Locale
 from mapping_worker.prompting import TASK, inputs, reconcile, samples
 from mapping_worker.proposal import Proposal
 from mapping_worker.rules import draft
+from mapping_worker.similarity import EntityIndex
 from mapping_worker.spec import choose
 from mapping_worker.workflows import MAP_ATTEMPTS
 
@@ -137,7 +140,8 @@ class ControlFacts:
         return Locale(row.country, currency if isinstance(currency, str) and currency else None)
 
 
-def _cbm() -> dict[str, EntityDef]:
+def cbm_entities() -> dict[str, EntityDef]:
+    """The CBM this code was built with, by table."""
     return {e.table: e for e in CBM.entities}
 
 
@@ -164,8 +168,9 @@ class MappingActivities:
     gateway: ModelGateway
     org: OrgFacts
     publisher: Publisher | None = None
-    entities: Mapping[str, EntityDef] = field(default_factory=_cbm)
+    entities: Mapping[str, EntityDef] = field(default_factory=cbm_entities)
     dictionary: Mapping[str, Any] = field(default_factory=field_dictionary)
+    index: EntityIndex | None = None  # the worker always has one; None: the rules alone
 
     def all(self) -> list[Any]:
         return [self.map_dataset]
@@ -209,7 +214,8 @@ class MappingActivities:
         if locale is None:
             raise refused("no such organisation")
 
-        classification = classify(data, self.entities)
+        similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
+        classification = classify(data, self.entities, similarity)
         rules = draft(classification, data, self.entities, locale)
         if rules is None:
             return await self._unmapped(ctx, data, [NO_TARGET])

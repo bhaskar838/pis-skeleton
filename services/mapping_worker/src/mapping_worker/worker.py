@@ -9,12 +9,16 @@ model, no cost); ``bedrock`` calls the panel's mapping model in the organisation
 AWS credentials; ``openai_compatible`` calls an OpenAI-compatible endpoint (``DCS_LLM_BASE_URL``) for the regions it
 serves (``DCS_LLM_ENDPOINT_REGIONS``), with ``DCS_LLM_API_KEY`` (ADR-0056). The ledger is the gateway's policy, meter
 and response cache.
+
+The embedding model is part of the image (``DCS_EMBEDDING_MODEL_DIR``, ADR-0060): the worker embeds the CBM when it
+starts, and does not start without the model.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 
 from temporalio.contrib.opentelemetry import TracingInterceptor
 from temporalio.worker import Worker
@@ -26,6 +30,7 @@ from control_api.realtime import RedisPublisher
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
+from dcs_cbm.model import EntityDef
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import MAPPING_TASK_QUEUE
@@ -35,8 +40,10 @@ from dcs_model_gateway.providers.bedrock import BedrockProvider
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvider
 from dcs_vault import Vault
-from mapping_worker.activities import ControlFacts, MappingActivities
+from mapping_worker import embeddings
+from mapping_worker.activities import ControlFacts, MappingActivities, cbm_entities
 from mapping_worker.prompting import echo_draft
+from mapping_worker.similarity import EntityIndex
 from mapping_worker.workflows import WORKFLOWS
 
 log = logging.getLogger(__name__)
@@ -58,11 +65,17 @@ def build_provider(settings: ControlSettings) -> Provider:
     return FakeProvider(echo_draft)
 
 
+def build_index(entities: Mapping[str, EntityDef]) -> EntityIndex:
+    """The CBM embedded with the image's model; ``ModelMissingError`` when the model is not there."""
+    return EntityIndex(embeddings.Embedder(embeddings.default_dir()), entities)
+
+
 def build_activities(settings: ControlSettings) -> MappingActivities:
     db = Database(settings.control_db_url.get_secret_value(), pool_size=2)
     # Panel values only: this role cannot read sealed platform secrets, and the worker needs none.
     config = ConfigRegistry(db, settings, lambda: None, values_only=True)
     ledger = LlmLedger(db, config)
+    entities = cbm_entities()
     return MappingActivities(
         settings,
         db,
@@ -72,6 +85,8 @@ def build_activities(settings: ControlSettings) -> MappingActivities:
         ModelGateway(build_provider(settings), policy=ledger, meter=ledger, cache=ledger),
         ControlFacts(db),
         RedisPublisher(settings.redis_url),
+        entities,
+        index=build_index(entities),
     )
 
 

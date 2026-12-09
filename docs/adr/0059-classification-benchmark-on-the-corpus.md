@@ -10,7 +10,7 @@ P2-T4 adds embeddings and the model's tie-break to classification, and calibrate
 corpus had no labels, and the rules (ADR-0049) had been tried only on unit cases written for six entities. With 71
 entities, nobody knew how often they were right. P2-T4 is split:
 - **P2-T4a** (this ADR): labels, the benchmark, and the rule fixes it showed;
-- **P2-T4b**: embeddings;
+- **P2-T4b**: embeddings (ADR-0060, which also raises the floors);
 - **P2-T4c**: the model's tie-break and the calibration;
 - **P2-T4d**: the file name as a hint.
 

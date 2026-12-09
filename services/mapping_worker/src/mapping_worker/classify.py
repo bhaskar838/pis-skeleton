@@ -16,8 +16,18 @@ of its fields' scores, plus ``HINT`` when the dataset's own name is the entity o
   same plan and fee, is not a third entity for them.
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
-``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059). P2-T4b adds embeddings, and P2-T4c the
-model's tie-break and a confidence calibrated on the corpus.
+A date or date-and-time column that names a timestamp field (a check-in's time) is evidence for the entity: it counts
+in the score, but no field reads it until the Transform DSL parses timestamps (P2-T5b).
+
+**Similarity** (P2-T4b, ADR-0060): how close the dataset is to each entity in meaning (``similarity.EntityIndex``).
+It chooses among the entities the rules find close, those scoring at least ``CLOSE`` times the best: each by its
+score over the best score plus ``WEIGHT`` times its similarity, scaled from the least to the most similar entity of
+the CBM. It never lifts an entity the rules put far behind: check-ins that name a member stay bookings. When the
+rules' target, the most similar entity the rules matched and the chosen target are not one entity, the confidence is
+at most ``DISAGREE``: the signals disagree, so a person looks.
+
+``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059). P2-T4c adds the model's tie-break and a
+confidence calibrated on the corpus.
 """
 
 from __future__ import annotations
@@ -37,6 +47,9 @@ MAX_CHILDREN = 10  # Mapping Spec v1: also_creates
 OWNERS = frozenset(
     {"party", "person"}
 )  # what other dimensions belong to: addresses, identifiers, memberships
+EVIDENCE = 0.8  # a date or date-and-time column for a timestamp field: no DSL function fills one yet
+WEIGHT = 0.75  # similarity against the rules' score, both scaled to 0..1 (ADR-0060)
+DISAGREE = 0.6  # the most the confidence can be when the rules and the similarity point at different entities
 
 
 @dataclass(frozen=True)
@@ -52,6 +65,7 @@ class EntityFit:
     score: float
     matches: tuple[Match, ...]  # business fields, best first
     common: tuple[Match, ...]  # mappable common fields (``is_deleted`` ...): every entity has them
+    evidence: tuple[Match, ...] = ()  # columns that name a field no expression can fill yet: score only
 
     @property
     def columns(self) -> frozenset[str]:
@@ -103,12 +117,19 @@ def fit(spec: CbmField, column: Column) -> float:
             return 0.0
 
 
+def _weight(spec: CbmField, column: Column) -> float:
+    """``fit``, and ``EVIDENCE`` for a timestamp field and a date or date-and-time column."""
+    if spec.type is FieldType.TIMESTAMP and column.inferred_type in ("date", "datetime"):
+        return EVIDENCE
+    return fit(spec, column)
+
+
 def _assign(fields: Iterable[tuple[str, CbmField]], columns: tuple[Column, ...]) -> tuple[Match, ...]:
     pairs: list[tuple[float, int, int, Match]] = []
     for f_index, (name, spec) in enumerate(fields):
         for c_index, column in enumerate(columns):
             named = names.score(column.names, (name, *spec.synonyms))
-            value = round(named * fit(spec, column), 4) if named else 0.0
+            value = round(named * _weight(spec, column), 4) if named else 0.0
             if value >= MIN_SCORE:
                 pairs.append((-value, f_index, c_index, Match(name, column.name, value)))
     taken_fields: set[str] = set()
@@ -130,10 +151,13 @@ def _hinted(entity: EntityDef, dataset: Dataset) -> bool:
 
 
 def _fit(entity: EntityDef, dataset: Dataset) -> EntityFit:
-    business = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns)
+    assigned = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns)
+    timestamps = {f.name for f in entity.fields if f.type is FieldType.TIMESTAMP}
+    business = tuple(m for m in assigned if m.field not in timestamps)
+    evidence = tuple(m for m in assigned if m.field in timestamps)
     common = _assign(MAPPABLE_COMMON.items(), dataset.columns)
-    score = sum(m.score for m in business) + (HINT if business and _hinted(entity, dataset) else 0.0)
-    return EntityFit(entity.table, round(score, 4), business, common)
+    score = sum(m.score for m in assigned) + (HINT if assigned and _hinted(entity, dataset) else 0.0)
+    return EntityFit(entity.table, round(score, 4), business, common, evidence)
 
 
 def _points_at(entity: EntityDef, target: str) -> bool:
@@ -149,18 +173,45 @@ def _belongs_to(entity: EntityDef, parent: str) -> bool:
     )
 
 
-def classify(dataset: Dataset, entities: Mapping[str, EntityDef]) -> Classification:
+def _target(ranked: list[EntityFit], entities: Mapping[str, EntityDef]) -> EntityFit:
+    """The best-ranked entity, or the best entity it belongs to that reads more columns."""
+    best = ranked[0]
+    parents = [
+        f for f in ranked[1:] if _belongs_to(entities[best.entity], f.entity) and f.columns - best.columns
+    ]
+    return parents[0] if parents else best
+
+
+def _ranked(found: list[EntityFit], similarity: Mapping[str, float]) -> list[EntityFit]:
+    """The close entities by score and similarity, then the rest as the rules ranked them."""
+    top = found[0].score
+    low, high = min(similarity.values()), max(similarity.values())
+    spread = (high - low) or 1.0
+
+    def blend(f: EntityFit) -> float:
+        return f.score / top + WEIGHT * (similarity.get(f.entity, low) - low) / spread
+
+    close = [f for f in found if f.score >= CLOSE * top]
+    return (
+        sorted(close, key=lambda f: -blend(f)) + found[len(close) :]
+    )  # stable: the rules' order breaks ties
+
+
+def classify(
+    dataset: Dataset, entities: Mapping[str, EntityDef], similarity: Mapping[str, float] | None = None
+) -> Classification:
+    """``similarity``: every entity's similarity to the dataset (``EntityIndex.similarities``); None, rules only."""
     found = [fit for fit in (_fit(e, dataset) for e in entities.values()) if fit.matches]
     found.sort(key=lambda f: -f.score)  # stable: dictionary order breaks ties
     fits = {f.entity: f for f in found}
     if not found:
         return Classification(None, (), 0.0, fits)
-    target = found[0]
-    parents = [
-        f for f in found[1:] if _belongs_to(entities[target.entity], f.entity) and f.columns - target.columns
-    ]
-    if parents:
-        target = parents[0]  # the best of them: found is sorted by score
+    target = by_rules = _target(found, entities)
+    agree = True
+    if similarity:
+        target = _target(_ranked(found, similarity), entities)
+        nearest = max(found, key=lambda f: similarity.get(f.entity, -1.0))
+        agree = target is by_rules is nearest
     children: list[str] = []
     claimed = set(target.columns)
     for f in found:  # best first: a better child keeps the columns two candidates both read
@@ -174,4 +225,6 @@ def classify(dataset: Dataset, entities: Mapping[str, EntityDef]) -> Classificat
     confidence = 1.0 if ratio <= CLOSE else max(0.5, 1.0 - (ratio - CLOSE) / (1 - CLOSE) * 0.5)
     if len(target.matches) < 2:
         confidence = min(confidence, SINGLE_COLUMN)
+    if not agree:
+        confidence = min(confidence, DISAGREE)
     return Classification(target.entity, tuple(children), round(confidence, 4), fits)

@@ -10,7 +10,7 @@ COMPOSE ?= docker compose
 PYTEST := $(UV) run pytest -p no:cacheprovider
 
 .PHONY: help env install dev up down reset seed logs ps test test-unit test-integration test-isolation test-e2e test-perf \
-        test-web lint fmt typecheck codegen gate sbom scan
+        test-web lint fmt typecheck codegen gate sbom scan model
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -53,7 +53,10 @@ ps: ## Service status
 # ------------------------------------------------------------------------------------------- tests
 test: lint typecheck test-unit test-integration test-isolation test-web ## Everything CI runs (except e2e)
 
-test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.3)
+model: ## Fetch the pinned embedding model into ~/.cache/dcs/models (mapping worker tests and benchmark, ADR-0060)
+	$(UV) run python -m mapping_worker.embeddings
+
+test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC §14.3)
 	$(PYTEST) packages/py/dcs_authz -q --cov=dcs_authz --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_vault -q --cov=dcs_vault --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_common -q --cov=dcs_common --cov-branch --cov-fail-under=90
@@ -68,7 +71,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 	$(PYTEST) tests/mapping_benchmark -q
 	$(PYTEST) tests/security -q
 
-test-integration: ## Service integration tests (Docker required: testcontainers)
+test-integration: model ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
 	  --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov=parse_sandbox --cov=parse_docs --cov=restore_runner \
 	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov=mapping_worker --cov-branch --cov-fail-under=80

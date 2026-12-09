@@ -60,8 +60,10 @@ Commit format: conventional commits.
   DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base currency
   (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
-  first (`classify`, `rules`), the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and
-  decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4c calibrates it.
+  first (`classify`, `rules`), with a local embedding model's similarity as the second signal (`embeddings`,
+  `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
+  tests). Then the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and decides
+  (τ_auto). What only the model proposed is capped below τ_auto until P2-T4c calibrates it.
   `tests/mapping_benchmark` measures classification on the corpus against `fixtures/corpus/labels.json` (ADR-0059):
   keep its floors. `activities` stores the version (`store`) and an auto-accept starts the load. Control DB login
   `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs

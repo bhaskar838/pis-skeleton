@@ -45,6 +45,12 @@ jobs:
       - run: uv sync --frozen
       - name: Parse sandbox system tools (mdbtools for MS Access, bsdtar for 7z and RAR, readpst for Outlook PST)
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mdbtools libarchive-tools pst-utils
+      - name: Embedding model (the mapping worker's tests and benchmark, ADR-0060)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dcs/models
+          key: embedding-model-${{ hashFiles('services/mapping_worker/src/mapping_worker/embeddings.py') }}
+      - run: uv run python -m mapping_worker.embeddings
       - name: Libraries (coverage thresholds SPEC §14.3)
         run: |
           uv run pytest packages/py/dcs_authz -q --cov=dcs_authz --cov-branch --cov-fail-under=95
@@ -73,6 +79,12 @@ jobs:
       - run: uv sync --frozen
       - name: Parse sandbox system tools (mdbtools for MS Access, bsdtar for 7z and RAR, readpst for Outlook PST)
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mdbtools libarchive-tools pst-utils
+      - name: Embedding model (the mapping worker's tests and benchmark, ADR-0060)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dcs/models
+          key: embedding-model-${{ hashFiles('services/mapping_worker/src/mapping_worker/embeddings.py') }}
+      - run: uv run python -m mapping_worker.embeddings
       - name: Services against real Postgres + S3 (testcontainers)
         run: >
           uv run pytest services -q -W ignore::DeprecationWarning
@@ -155,6 +167,11 @@ jobs:
       # Default builder: BuildKit cache mounts work and images land in the local daemon for SBOM/scan steps.
       - name: Build Python image
         run: docker build -f infra/docker/python.Dockerfile -t dcs-pis/python:ci .
+      - name: Build mapping worker image (the Python image plus the embedding model, ADR-0060)
+        run: |
+          docker build -f infra/docker/python.Dockerfile --target mapping -t dcs-pis/mapping-worker:ci .
+          docker run --rm dcs-pis/mapping-worker:ci python -c \
+            "from mapping_worker import embeddings as e; assert e.present(e.default_dir())"
       - name: Build web image
         run: docker build -f infra/docker/node.Dockerfile --build-arg APP=web -t dcs-pis/web:ci .
       - name: Build admin image

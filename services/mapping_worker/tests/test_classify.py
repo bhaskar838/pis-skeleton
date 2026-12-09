@@ -8,7 +8,7 @@ import pytest
 
 from dcs_cbm.model import CbmField, EntityDef, FieldType
 from mapping_worker import names
-from mapping_worker.classify import SINGLE_COLUMN, classify, date_format, fit
+from mapping_worker.classify import DISAGREE, EVIDENCE, SINGLE_COLUMN, Match, classify, date_format, fit
 from mapping_worker.facts import Column, Dataset, Locale
 
 
@@ -180,3 +180,66 @@ def test_common_fields_are_matched_too(make: Any, entities: dict[str, EntityDef]
     found = classify(make(Column("Branch Name", "text"), Column("Deleted", "boolean")), entities)
     assert found.target == "location"
     assert [(m.field, m.column) for m in found.fits["location"].common] == [("is_deleted", "Deleted")]
+
+
+def checkins(make: Any) -> Dataset:
+    """A month of gym check-ins: the date, the member, the branch and how they got in."""
+    return make(
+        Column("Date", "date", format="%d/%m/%Y"),
+        Column("Member ID", "text"),
+        Column("Branch", "text"),
+        Column("Entry", "text"),
+        name="data",
+    )
+
+
+def near(entities: dict[str, EntityDef], **close: float) -> dict[str, float]:
+    """Similarities: every entity at 0.5, the named ones closer."""
+    return dict.fromkeys(entities, 0.5) | close
+
+
+def test_a_timestamp_column_is_evidence(make: Any, entities: dict[str, EntityDef]) -> None:
+    """The check-in date names the booking's start: it counts for booking, but no field reads it (P2-T5b)."""
+    found = classify(checkins(make), entities)
+    booking = found.fits["booking"]
+    assert booking.evidence == (Match("starts_at", "Date", EVIDENCE),)
+    assert "Date" not in booking.columns and booking.score == round(EVIDENCE + booking.matches[0].score, 4)
+    assert found.target == "booking"
+    # evidence alone makes no candidate: there would be nothing to map
+    only = make(Column("Check-in Time", "datetime", format="%Y-%m-%d %H:%M"))
+    assert classify(only, entities).target is None
+
+
+def test_similarity_chooses_among_close_entities(make: Any, entities: dict[str, EntityDef]) -> None:
+    """Name, e-mail and phone fit four entities equally: the one closest in meaning is the target."""
+    data = make(Column("Name", "text"), Column("Email", "text"), Column("Phone", "text"))
+    assert classify(data, entities).target == "party"  # the rules alone: dictionary order breaks the tie
+    for entity in ("person", "employee"):
+        found = classify(data, entities, near(entities, **{entity: 0.8}))
+        assert found.target == entity
+        assert found.confidence <= DISAGREE  # the rules did not pick it
+
+
+def test_similarity_never_lifts_a_far_entity(make: Any, entities: dict[str, EntityDef]) -> None:
+    """Check-ins name a member, and a membership is the closest in meaning: they are bookings still, but a person
+    looks."""
+    data = checkins(make)
+    by_rules = classify(data, entities)
+    assert by_rules.fits["membership"].score < 0.7 * by_rules.fits["booking"].score
+    found = classify(data, entities, near(entities, membership=0.9))
+    assert found.target == "booking"
+    assert found.confidence == min(by_rules.confidence, DISAGREE)
+
+
+def test_agreeing_signals_keep_the_confidence(members: Dataset, entities: dict[str, EntityDef]) -> None:
+    by_rules = classify(members, entities)
+    found = classify(members, entities, near(entities, person=0.8))
+    assert (found.target, found.children, found.confidence) == (
+        by_rules.target,
+        by_rules.children,
+        by_rules.confidence,
+    )
+    # a similarity for an entity the rules never matched is not a rival
+    assert (
+        classify(members, entities, near(entities, person=0.8, invoice=0.9)).confidence == by_rules.confidence
+    )

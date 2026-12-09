@@ -2,6 +2,8 @@
 # parse-docs-worker, restore-worker, parse-sandbox, transform-worker). The parse-docs and restore sandboxes have their
 # own images (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034).
 # The compose `command` selects the process. Non-root, no dev dependencies.
+# Target `mapping` is the same image plus the mapping worker's embedding model (ADR-0060); the default target, the
+# last stage, has no model.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
@@ -44,7 +46,11 @@ COPY services/transform_worker services/transform_worker
 COPY services/mapping_worker services/mapping_worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
-FROM python:3.12-slim-bookworm AS runtime
+# The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)
+FROM build AS model
+RUN /app/.venv/bin/python -m mapping_worker.embeddings /opt/dcs/models/bge-small-en-v1.5
+
+FROM python:3.12-slim-bookworm AS service
 # bsdtar (libarchive, BSD-2-Clause) reads 7z and RAR archives inside the parse sandbox (ADR-0024). mdbtools reads MS
 # Access databases (ADR-0025): its programs are GPL and its library LGPL; the sandbox only runs the programs
 # (mdb-tables, mdb-schema, mdb-export) as separate processes and links nothing against them. pst-utils (libpst, GPL)
@@ -68,3 +74,12 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER dcs
 EXPOSE 8000
 CMD ["uvicorn", "control_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+
+# The mapping worker: it embeds dataset headers on the CPU and never downloads anything at run time.
+FROM service AS mapping
+COPY --from=model --chown=dcs:dcs /opt/dcs/models /opt/dcs/models
+ENV DCS_EMBEDDING_MODEL_DIR=/opt/dcs/models/bge-small-en-v1.5
+CMD ["python", "-m", "mapping_worker.worker"]
+
+# Every other Python service (the default target)
+FROM service AS runtime

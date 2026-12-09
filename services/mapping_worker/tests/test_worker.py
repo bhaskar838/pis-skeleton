@@ -1,11 +1,12 @@
-"""The mapping worker's wiring: the provider the deployment names, panel values only, the CBM by default, the queue."""
+"""The mapping worker's wiring: the provider the deployment names, panel values only, the CBM by default, the image's
+embedding model, the queue."""
 
 from __future__ import annotations
 
 import base64
 import contextlib
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -15,15 +16,32 @@ from control_api.config import SecretsUnavailableError
 from control_api.llm import LlmLedger
 from control_api.settings import ControlSettings
 from dcs_cbm.entities import CBM
+from dcs_cbm.model import EntityDef
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import MAPPING_TASK_QUEUE
 from dcs_model_gateway.providers.bedrock import BedrockProvider
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvider
 from mapping_worker import activities as acts_module
+from mapping_worker import embeddings
 from mapping_worker import worker as worker_module
 from mapping_worker.activities import ControlFacts
 from mapping_worker.workflows import WORKFLOWS, transform_id
+
+BUILD_INDEX = worker_module.build_index
+
+
+@pytest.fixture(autouse=True)
+def built(monkeypatch: pytest.MonkeyPatch) -> list[Mapping[str, EntityDef]]:
+    """The wiring tests do not embed the CBM: ``test_the_index_is_the_images_model`` does."""
+    asked: list[Mapping[str, EntityDef]] = []
+
+    def build_index(entities: Mapping[str, EntityDef]) -> str:
+        asked.append(entities)
+        return "index"
+
+    monkeypatch.setattr(worker_module, "build_index", build_index)
+    return asked
 
 
 def settings(tmp_path: Path, **overrides: Any) -> ControlSettings:
@@ -62,10 +80,14 @@ def test_the_provider_is_the_deployments_choice(tmp_path: Path) -> None:
         )
 
 
-async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:
+async def test_the_worker_reads_panel_values_only(
+    tmp_path: Path, built: list[Mapping[str, EntityDef]]
+) -> None:
     acts = worker_module.build_activities(settings(tmp_path))
     try:
         assert acts.all() == [acts.map_dataset]
+        assert built == [acts.entities]
+        assert acts.index == "index"  # type: ignore[comparison-overlap]
         assert isinstance(acts.ledger, LlmLedger) and isinstance(acts.org, ControlFacts)
         assert acts.publisher is not None
         assert set(acts.entities) == {e.table for e in CBM.entities}  # the CBM this code was built with
@@ -74,6 +96,23 @@ async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:
             await acts.config.secret("electricals.smtp_password")  # type: ignore[attr-defined]
     finally:
         await acts.db.dispose()
+
+
+def test_the_index_is_the_images_model(
+    monkeypatch: pytest.MonkeyPatch, model_dir: Path, entities: dict[str, EntityDef], members: Any
+) -> None:
+    monkeypatch.setenv(embeddings.CACHE_ENV, str(model_dir))
+    two = {name: entities[name] for name in ("membership", "invoice")}
+    near = BUILD_INDEX(two).similarities(members)
+    assert list(near) == ["membership", "invoice"] and near["membership"] > near["invoice"]
+
+
+def test_the_worker_does_not_start_without_the_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entities: dict[str, EntityDef]
+) -> None:
+    monkeypatch.setenv(embeddings.CACHE_ENV, str(tmp_path))
+    with pytest.raises(embeddings.ModelMissingError):
+        BUILD_INDEX(entities)
 
 
 async def test_a_tenant_connection_is_yielded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
