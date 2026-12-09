@@ -1,0 +1,79 @@
+{
+ "tables": {
+  "e_chaos_co/drift_week3.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "order_id",
+     "original_name": "order_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "order_date",
+     "original_name": "order_date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "customer",
+     "original_name": "customer",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "channel",
+     "original_name": "channel",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

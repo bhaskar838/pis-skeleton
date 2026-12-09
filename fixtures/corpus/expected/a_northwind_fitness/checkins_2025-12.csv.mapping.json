@@ -1,0 +1,80 @@
+{
+ "tables": {
+  "a_northwind_fitness/checkins_2025-12.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 45,
+   "scanned_rows": 45,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 24,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Time",
+     "original_name": "Time",
+     "inferred_type": "time",
+     "null_count": 0,
+     "distinct_count": 45,
+     "stats": {
+      "format": "%H:%M",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Member ID",
+     "original_name": "Member ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 36,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Branch",
+     "original_name": "Branch",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Entry",
+     "original_name": "Entry",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

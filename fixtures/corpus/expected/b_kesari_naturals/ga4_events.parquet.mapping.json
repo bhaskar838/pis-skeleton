@@ -1,0 +1,164 @@
+{
+ "tables": {
+  "b_kesari_naturals/ga4_events.parquet :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 60,
+   "scanned_rows": 60,
+   "columns": [
+    {
+     "name": "event_date",
+     "original_name": "event_date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 42,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "event_timestamp",
+     "original_name": "event_timestamp",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 59,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "event_name",
+     "original_name": "event_name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "user_pseudo_id",
+     "original_name": "user_pseudo_id",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "geo.country",
+     "original_name": "geo.country",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "geo.city",
+     "original_name": "geo.city",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "purchase_revenue",
+     "original_name": "purchase_revenue",
+     "inferred_type": "integer",
+     "null_count": 51,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "b_kesari_naturals/ga4_events.parquet :: items": {
+   "name": "items",
+   "stream": "t002_items",
+   "row_count": 63,
+   "scanned_rows": 63,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "item_id",
+     "original_name": "item_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "price",
+     "original_name": "price",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "quantity",
+     "original_name": "quantity",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

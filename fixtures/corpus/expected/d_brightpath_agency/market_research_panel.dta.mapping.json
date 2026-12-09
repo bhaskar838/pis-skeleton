@@ -1,0 +1,221 @@
+{
+ "tables": {
+  "d_brightpath_agency/market_research_panel.dta :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 45,
+   "scanned_rows": 45,
+   "columns": [
+    {
+     "name": "panel_id",
+     "original_name": "panel_id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "wave",
+     "original_name": "wave",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "region",
+     "original_name": "region",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "spend_gbp",
+     "original_name": "spend_gbp",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 45,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "interviewed",
+     "original_name": "interviewed",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 38,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/market_research_panel.dta :: variables": {
+   "name": "variables",
+   "stream": "t002_variables",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "label",
+     "original_name": "label",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "type",
+     "original_name": "type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "format",
+     "original_name": "format",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "measure",
+     "original_name": "measure",
+     "inferred_type": "empty",
+     "null_count": 5,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value_labels",
+     "original_name": "value_labels",
+     "inferred_type": "text",
+     "null_count": 4,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "missing_values",
+     "original_name": "missing_values",
+     "inferred_type": "empty",
+     "null_count": 5,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/market_research_panel.dta :: value labels": {
+   "name": "value labels",
+   "stream": "t003_value_labels",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "variable",
+     "original_name": "variable",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value",
+     "original_name": "value",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "label",
+     "original_name": "label",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,384 @@
+{
+ "tables": {
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: statements": {
+   "name": "statements",
+   "stream": "t001_statements",
+   "row_count": 3,
+   "scanned_rows": 3,
+   "columns": [
+    {
+     "name": "basic header",
+     "original_name": "basic header",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "application header",
+     "original_name": "application header",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "transaction reference",
+     "original_name": "transaction reference",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "account",
+     "original_name": "account",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "statement number",
+     "original_name": "statement number",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "opening balance mark",
+     "original_name": "opening balance mark",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "opening balance date",
+     "original_name": "opening balance date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "opening balance currency",
+     "original_name": "opening balance currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "opening balance amount",
+     "original_name": "opening balance amount",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing balance mark",
+     "original_name": "closing balance mark",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing balance date",
+     "original_name": "closing balance date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing balance currency",
+     "original_name": "closing balance currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing balance amount",
+     "original_name": "closing balance amount",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing available balance mark",
+     "original_name": "closing available balance mark",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing available balance date",
+     "original_name": "closing available balance date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing available balance currency",
+     "original_name": "closing available balance currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "closing available balance amount",
+     "original_name": "closing available balance amount",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: transactions": {
+   "name": "transactions",
+   "stream": "t002_transactions",
+   "row_count": 36,
+   "scanned_rows": 36,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value date",
+     "original_name": "value date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "entry date",
+     "original_name": "entry date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "mark",
+     "original_name": "mark",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 35,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "transaction type",
+     "original_name": "transaction type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "reference",
+     "original_name": "reference",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 37,
+     "stats": {
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "bank reference",
+     "original_name": "bank reference",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 36,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "supplementary details",
+     "original_name": "supplementary details",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "information",
+     "original_name": "information",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 36,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

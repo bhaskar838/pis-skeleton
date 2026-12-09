@@ -33,6 +33,14 @@ def test_how_a_header_names_a_field() -> None:
     assert names.score(["Member Mobile No"], ["mobile no"]) == names.CONTAINED
     assert names.score(["Member Name"], ["name"]) == 0.0  # one-word synonyms never match inside a header
     assert names.score(["---"], ["name", ""]) == 0.0
+    # under a group: merged header rows, XML and JSON paths
+    assert names.score(["Contact / Phone"], ["phone"]) == names.EXACT * names.GROUPED
+    assert names.score(["Contact / E-mail"], ["email"]) == names.COMPACT * names.GROUPED
+    assert names.score(["Amt/@Ccy"], ["ccy"]) == names.EXACT * names.GROUPED
+    assert names.score(["geo.country"], ["country"]) == names.EXACT * names.GROUPED
+    assert names.score(["Avg. CPC"], ["cpc"]) == 0.0  # a dot then a space shortens a word
+    assert names.score(["Mobile No."], ["no"]) == 0.0
+    assert names.score(["Phone / Phone"], ["phone"]) == names.EXACT * names.GROUPED
 
 
 @pytest.mark.parametrize(
@@ -130,6 +138,30 @@ def test_the_entity_a_top_scorer_points_at_becomes_the_target(
     assert (found.target, found.children) == ("person", ("membership",))
     assert found.fits["membership"].score > found.fits["person"].score
     assert found.confidence <= SINGLE_COLUMN  # the person rests on one column (and a location ties with it)
+
+
+def test_an_address_list_is_parties_with_addresses(make: Any, entities: dict[str, EntityDef]) -> None:
+    """An address belongs to its party (``OWNERS``), though its reference to the party is not ``needed``."""
+    data = make(
+        Column("Address", "text"), Column("Postcode", "text"), Column("City", "text"), Column("Phone", "text")
+    )
+    found = classify(data, entities)
+    assert found.fits["address"].score > found.fits["party"].score
+    assert (found.target, found.children) == ("party", ("address",))
+
+
+def test_a_fact_stays_the_target(make: Any, entities: dict[str, EntityDef]) -> None:
+    """Orders that name their branch are orders, not branches, though an order points at its location (ADR-0059)."""
+    data = make(
+        Column("Order ID", "text"),
+        Column("Order Total", "decimal"),
+        Column("Channel", "text"),
+        Column("Payment Method", "text"),
+        Column("Branch Name", "text"),
+    )
+    found = classify(data, entities)
+    assert found.fits["location"].columns - found.fits["order"].columns == {"Branch Name"}
+    assert (found.target, found.children) == ("order", ())
 
 
 def test_nothing_to_classify(make: Any, entities: dict[str, EntityDef]) -> None:

@@ -1,0 +1,160 @@
+{
+ "tables": {
+  "b_kesari_naturals/zoho_books_invoices.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 45,
+   "scanned_rows": 45,
+   "columns": [
+    {
+     "name": "Invoice Date",
+     "original_name": "Invoice Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 44,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Invoice Number",
+     "original_name": "Invoice Number",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 46,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Customer Name",
+     "original_name": "Customer Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 46,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Item Name",
+     "original_name": "Item Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Quantity",
+     "original_name": "Quantity",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item Price",
+     "original_name": "Item Price",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item Tax %",
+     "original_name": "Item Tax %",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item Total",
+     "original_name": "Item Total",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 42,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Currency Code",
+     "original_name": "Currency Code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Exchange Rate",
+     "original_name": "Exchange Rate",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Invoice Status",
+     "original_name": "Invoice Status",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

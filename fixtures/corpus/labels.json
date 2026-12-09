@@ -1,0 +1,784 @@
+{
+ "version": 1,
+ "about": "What each corpus table is in the CBM (P2-T4): 'target' lists the entities a person would accept as what one row is, best first; an empty list means no CBM entity fits, and the classification should find no target or say it is unsure. 'children' are entities the rows also create. P2-T14 adds the field of every column.",
+ "tables": {
+  "a_northwind_fitness/branch_targets.tsv :: data": {
+   "target": [],
+   "note": "targets per branch and month: no CBM entity"
+  },
+  "a_northwind_fitness/checkins_2025-01.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-02.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-03.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-04.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-05.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-06.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-07.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-08.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-09.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-10.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-11.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/checkins_2025-12.csv :: data": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins are bookings (ADR-0057)"
+  },
+  "a_northwind_fitness/class_calendar.ics :: calendars": {
+   "target": [],
+   "note": "calendar metadata"
+  },
+  "a_northwind_fitness/class_calendar.ics :: time zones": {
+   "target": [],
+   "note": "calendar metadata"
+  },
+  "a_northwind_fitness/class_calendar.ics :: standard time": {
+   "target": [],
+   "note": "calendar metadata"
+  },
+  "a_northwind_fitness/class_calendar.ics :: events": {
+   "target": [
+    "booking"
+   ],
+   "note": "class sessions"
+  },
+  "a_northwind_fitness/class_schedule.xlsx :: Week": {
+   "target": [],
+   "note": "a timetable grid: days across"
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: members": {
+   "target": [
+    "person"
+   ],
+   "children": [
+    "membership"
+   ]
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: visits": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins"
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: sqlite_schema": {
+   "target": [],
+   "note": "database metadata"
+  },
+  "a_northwind_fitness/member_measurements.json :: data": {
+   "target": [],
+   "note": "body measurements: no CBM entity"
+  },
+  "a_northwind_fitness/members.xlsx :: Koramangala": {
+   "target": [
+    "person"
+   ],
+   "children": [
+    "membership"
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: Indiranagar": {
+   "target": [
+    "person"
+   ],
+   "children": [
+    "membership"
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: HSR Layout": {
+   "target": [
+    "person"
+   ],
+   "children": [
+    "membership"
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: cells outside tables": {
+   "target": []
+  },
+  "a_northwind_fitness/meta_leads.csv :: data": {
+   "target": [
+    "lead"
+   ]
+  },
+  "a_northwind_fitness/razorpay_payments.csv :: data": {
+   "target": [
+    "payment"
+   ]
+  },
+  "a_northwind_fitness/trainer_contacts.vcf :: contacts": {
+   "target": [
+    "employee",
+    "person"
+   ],
+   "note": "staff contact cards"
+  },
+  "a_northwind_fitness/trainers.csv :: data": {
+   "target": [
+    "employee",
+    "person"
+   ]
+  },
+  "a_northwind_fitness/us_franchise_members.csv :: data": {
+   "target": [
+    "person"
+   ],
+   "children": [
+    "membership"
+   ]
+  },
+  "a_northwind_fitness/whatsapp_group_export.txt :: data": {
+   "target": [
+    "message"
+   ],
+   "note": "unnamed columns"
+  },
+  "b_kesari_naturals/abandoned_carts.feather :: data": {
+   "target": [
+    "cart"
+   ]
+  },
+  "b_kesari_naturals/amazon_us_payments.csv :: data": {
+   "target": [
+    "payment",
+    "settlement"
+   ],
+   "note": "settlement report lines"
+  },
+  "b_kesari_naturals/amazon_us_payments.csv :: quarantined rows": {
+   "target": [],
+   "note": "rows the parser set aside"
+  },
+  "b_kesari_naturals/coupon_codes.csv :: data": {
+   "target": [],
+   "note": "discount codes: no CBM entity"
+  },
+  "b_kesari_naturals/customers.jsonl :: data": {
+   "target": [
+    "person",
+    "party"
+   ],
+   "note": "shop customers"
+  },
+  "b_kesari_naturals/customers.jsonl :: tags": {
+   "target": []
+  },
+  "b_kesari_naturals/ga4_events.parquet :: data": {
+   "target": [
+    "product_event"
+   ]
+  },
+  "b_kesari_naturals/ga4_events.parquet :: items": {
+   "target": [],
+   "note": "items of an event"
+  },
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register": {
+   "target": [],
+   "note": "the title block"
+  },
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register (2)": {
+   "target": [
+    "invoice"
+   ]
+  },
+  "b_kesari_naturals/influencer_payments.xlsx :: Payments": {
+   "target": [
+    "bill",
+    "expense",
+    "payment"
+   ],
+   "note": "payouts owed to influencers"
+  },
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: Inventory": {
+   "target": [
+    "inventory_item",
+    "stock_level_daily"
+   ]
+  },
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: cells outside tables": {
+   "target": []
+  },
+  "b_kesari_naturals/meta_ads_spend.csv :: data": {
+   "target": [
+    "ad_performance_daily",
+    "campaign"
+   ]
+  },
+  "b_kesari_naturals/products.json :: products": {
+   "target": [
+    "product"
+   ]
+  },
+  "b_kesari_naturals/products.json :: products.tags": {
+   "target": []
+  },
+  "b_kesari_naturals/products.json :: products.variants": {
+   "target": [
+    "product_variant"
+   ]
+  },
+  "b_kesari_naturals/razorpay_settlements.csv :: data": {
+   "target": [
+    "settlement",
+    "payment"
+   ]
+  },
+  "b_kesari_naturals/returns.csv :: data": {
+   "target": [
+    "return"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-07.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-08.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-09.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-10.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-11.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-12.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "b_kesari_naturals/shopify_orders_export.csv :: data": {
+   "target": [
+    "order",
+    "order_line"
+   ],
+   "note": "one row per line item"
+  },
+  "b_kesari_naturals/supplier_invoice.eml :: messages": {
+   "target": [
+    "message",
+    "conversation"
+   ],
+   "note": "e-mail headers"
+  },
+  "b_kesari_naturals/supplier_invoice.eml/invoice_KN-2291.csv :: data": {
+   "target": [
+    "bill_line",
+    "invoice_line"
+   ],
+   "note": "a supplier's invoice lines"
+  },
+  "b_kesari_naturals/zoho_books_invoices.csv :: data": {
+   "target": [
+    "invoice",
+    "invoice_line"
+   ],
+   "note": "one row per item"
+  },
+  "c_arjun_traders/billing_2016.mdb :: Parties": {
+   "target": [
+    "party"
+   ]
+  },
+  "c_arjun_traders/billing_2016.mdb :: Bills": {
+   "target": [
+    "invoice"
+   ]
+  },
+  "c_arjun_traders/billing_2016.mdb :: BillItems": {
+   "target": [
+    "invoice_line"
+   ]
+  },
+  "c_arjun_traders/foxpro_backup.zip/DATA/PARTIES.DBF :: data": {
+   "target": [
+    "party",
+    "ledger_account"
+   ]
+  },
+  "c_arjun_traders/foxpro_backup.zip/DATA/LEDGER.DBF :: data": {
+   "target": [
+    "journal_line",
+    "journal_entry"
+   ]
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: document": {
+   "target": [],
+   "note": "return metadata"
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b": {
+   "target": [
+    "party"
+   ],
+   "note": "suppliers"
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b.inv": {
+   "target": [
+    "bill"
+   ],
+   "note": "purchase invoices: the org's bills"
+  },
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: statements": {
+   "target": [],
+   "note": "statement headers"
+  },
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: transactions": {
+   "target": [
+    "bank_transaction"
+   ]
+  },
+  "c_arjun_traders/ledger_lakh_grouping.csv :: data": {
+   "target": [
+    "journal_line",
+    "journal_entry"
+   ]
+  },
+  "c_arjun_traders/outstanding_receivables.xlsx :: Bills Receivable": {
+   "target": [
+    "invoice"
+   ]
+  },
+  "c_arjun_traders/outstanding_receivables.xlsx :: cells outside tables": {
+   "target": []
+  },
+  "c_arjun_traders/price_list_hindi.csv :: data": {
+   "target": [
+    "product",
+    "price_list"
+   ],
+   "note": "Hindi headers"
+  },
+  "c_arjun_traders/stock.dbf :: data": {
+   "target": [
+    "stock_level_daily",
+    "inventory_item"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers": {
+   "target": [
+    "journal_entry"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers / ledger entries": {
+   "target": [
+    "journal_line"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2023-24.xml :: vouchers": {
+   "target": [
+    "journal_entry"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2023-24.xml :: vouchers / ledger entries": {
+   "target": [
+    "journal_line"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2024-25.xml :: vouchers": {
+   "target": [
+    "journal_entry"
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2024-25.xml :: vouchers / ledger entries": {
+   "target": [
+    "journal_line"
+   ]
+  },
+  "c_arjun_traders/tally_masters.xml :: ledgers": {
+   "target": [
+    "ledger_account"
+   ]
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: statements": {
+   "target": [],
+   "note": "statement and sign-on headers"
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: transactions": {
+   "target": [
+    "bank_transaction"
+   ]
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: sign-on": {
+   "target": [],
+   "note": "statement and sign-on headers"
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: data": {
+   "target": [
+    "csat_response"
+   ]
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: variables": {
+   "target": [],
+   "note": "survey metadata"
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: value labels": {
+   "target": [],
+   "note": "survey metadata"
+  },
+  "d_brightpath_agency/clients.csv :: data": {
+   "target": [
+    "party"
+   ]
+  },
+  "d_brightpath_agency/expenses_2025.xlsx :: Expenses": {
+   "target": [
+    "expense"
+   ]
+  },
+  "d_brightpath_agency/finance_inbox.mbox :: messages": {
+   "target": [
+    "message",
+    "conversation"
+   ],
+   "note": "e-mail headers"
+  },
+  "d_brightpath_agency/finance_inbox.mbox/message 1/receipts_2025-10.csv :: data": {
+   "target": [
+    "bill",
+    "expense"
+   ],
+   "note": "receipts from suppliers"
+  },
+  "d_brightpath_agency/google_ads_campaigns.csv :: data": {
+   "target": [
+    "ad_performance_daily",
+    "campaign"
+   ]
+  },
+  "d_brightpath_agency/google_ads_campaigns.csv :: quarantined rows": {
+   "target": [],
+   "note": "rows the parser set aside"
+  },
+  "d_brightpath_agency/hubspot_deals.csv :: data": {
+   "target": [
+    "opportunity"
+   ]
+  },
+  "d_brightpath_agency/invoices_2025.csv :: data": {
+   "target": [
+    "invoice"
+   ]
+  },
+  "d_brightpath_agency/jira_issues.csv :: data": {
+   "target": [
+    "ticket"
+   ],
+   "note": "issues tracked like tickets"
+  },
+  "d_brightpath_agency/linkedin_ads.csv :: data": {
+   "target": [
+    "ad_performance_daily",
+    "campaign"
+   ]
+  },
+  "d_brightpath_agency/linkedin_ads.csv :: quarantined rows": {
+   "target": [],
+   "note": "rows the parser set aside"
+  },
+  "d_brightpath_agency/market_research_panel.dta :: data": {
+   "target": [],
+   "note": "research panel: no CBM entity"
+  },
+  "d_brightpath_agency/market_research_panel.dta :: variables": {
+   "target": [],
+   "note": "research panel: no CBM entity"
+  },
+  "d_brightpath_agency/market_research_panel.dta :: value labels": {
+   "target": [],
+   "note": "research panel: no CBM entity"
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transactions": {
+   "target": [
+    "bank_transaction"
+   ]
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transaction splits": {
+   "target": [],
+   "note": "category splits"
+  },
+  "d_brightpath_agency/payroll_summary.csv :: data": {
+   "target": [
+    "payroll_line",
+    "payroll_run"
+   ],
+   "note": "pay per employee, components across"
+  },
+  "d_brightpath_agency/pipeline_forecast.json :: document": {
+   "target": [],
+   "note": "a forecast: no CBM entity"
+  },
+  "d_brightpath_agency/pipeline_forecast.json :: months": {
+   "target": [],
+   "note": "a forecast: no CBM entity"
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: accounts": {
+   "target": [
+    "ledger_account"
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: customers": {
+   "target": [
+    "party"
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transactions": {
+   "target": [
+    "journal_entry",
+    "invoice"
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
+   "target": [
+    "journal_line"
+   ]
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Elliot": {
+   "target": [],
+   "note": "timesheets: no CBM entity"
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Amelia": {
+   "target": [],
+   "note": "timesheets: no CBM entity"
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Kate": {
+   "target": [],
+   "note": "timesheets: no CBM entity"
+  },
+  "d_brightpath_agency/vat_return_q3.csv :: data": {
+   "target": [],
+   "note": "a return's boxes"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: statements": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: balances": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
+   "target": [
+    "bank_transaction"
+   ]
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transaction details": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: group header": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "e_chaos_co/csv_formula_injection.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/double_encoded_utf8.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/drift_week1.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "e_chaos_co/drift_week2.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "e_chaos_co/drift_week3.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "e_chaos_co/drift_week4.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "e_chaos_co/drift_week5.csv :: data": {
+   "target": [
+    "order"
+   ]
+  },
+  "e_chaos_co/emoji_rtl_zero_width.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/excel_serial_dates.csv :: data": {
+   "target": [
+    "invoice"
+   ]
+  },
+  "e_chaos_co/far_from_a1.xlsx :: Report": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Visible": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Hidden": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: VeryHidden": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/latin1_names.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/lookalike_columns.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/macro_workbook.xlsm :: Sheet": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: CUSTOMER-RECORD": {
+   "target": [
+    "party"
+   ]
+  },
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: quarantined rows": {
+   "target": [],
+   "note": "rows the parser set aside"
+  },
+  "e_chaos_co/mixed_encodings.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/mixed_line_endings.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/not_really.xlsx :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/numbers_with_units.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/only_header.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/parquet_named.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/prompt_injection_cells.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/ragged_quotes.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/repeated_header_rows.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/repeated_header_rows.csv :: quarantined rows": {
+   "target": [],
+   "note": "rows the parser set aside"
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (2)": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (3)": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/utf16be_no_bom.txt :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/utf8_bom_semicolon.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/zip_traversal.zip/etc/cron.d/job.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/zip_traversal.zip/ok/fine.csv :: data": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  }
+ }
+}

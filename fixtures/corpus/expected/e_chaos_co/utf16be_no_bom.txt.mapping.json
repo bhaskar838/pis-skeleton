@@ -1,0 +1,54 @@
+{
+ "tables": {
+  "e_chaos_co/utf16be_no_bom.txt :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 15,
+   "scanned_rows": 15,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "City",
+     "original_name": "City",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

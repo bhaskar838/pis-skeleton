@@ -1,0 +1,249 @@
+{
+ "tables": {
+  "d_brightpath_agency/finance_inbox.mbox :: messages": {
+   "name": "messages",
+   "stream": "t001_messages",
+   "row_count": 3,
+   "scanned_rows": 3,
+   "columns": [
+    {
+     "name": "message_id",
+     "original_name": "message_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "date",
+     "original_name": "date",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "from",
+     "original_name": "from",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "sender",
+     "original_name": "sender",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "reply_to",
+     "original_name": "reply_to",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "to",
+     "original_name": "to",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "cc",
+     "original_name": "cc",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "bcc",
+     "original_name": "bcc",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "subject",
+     "original_name": "subject",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "in_reply_to",
+     "original_name": "in_reply_to",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "references",
+     "original_name": "references",
+     "inferred_type": "empty",
+     "null_count": 3,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "attachments",
+     "original_name": "attachments",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "attachment_names",
+     "original_name": "attachment_names",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/finance_inbox.mbox/message 1/receipts_2025-10.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 8,
+   "scanned_rows": 8,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Supplier",
+     "original_name": "Supplier",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Net",
+     "original_name": "Net",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "VAT",
+     "original_name": "VAT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Gross",
+     "original_name": "Gross",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

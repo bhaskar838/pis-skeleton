@@ -1,0 +1,68 @@
+{
+ "tables": {
+  "e_chaos_co/zip_traversal.zip/etc/cron.d/job.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "a",
+     "original_name": "a",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "b",
+     "original_name": "b",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/zip_traversal.zip/ok/fine.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "a",
+     "original_name": "a",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "b",
+     "original_name": "b",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

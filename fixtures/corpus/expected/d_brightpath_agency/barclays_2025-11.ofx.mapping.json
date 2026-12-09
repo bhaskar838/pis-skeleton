@@ -1,0 +1,301 @@
+{
+ "tables": {
+  "d_brightpath_agency/barclays_2025-11.ofx :: statements": {
+   "name": "statements",
+   "stream": "t001_statements",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "TRNUID",
+     "original_name": "TRNUID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "STATUS/CODE",
+     "original_name": "STATUS/CODE",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "STATUS/SEVERITY",
+     "original_name": "STATUS/SEVERITY",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CURDEF",
+     "original_name": "CURDEF",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BANKACCTFROM/BANKID",
+     "original_name": "BANKACCTFROM/BANKID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BANKACCTFROM/ACCTID",
+     "original_name": "BANKACCTFROM/ACCTID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BANKACCTFROM/ACCTTYPE",
+     "original_name": "BANKACCTFROM/ACCTTYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BANKTRANLIST/DTSTART",
+     "original_name": "BANKTRANLIST/DTSTART",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BANKTRANLIST/DTEND",
+     "original_name": "BANKTRANLIST/DTEND",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "LEDGERBAL/BALAMT",
+     "original_name": "LEDGERBAL/BALAMT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "LEDGERBAL/DTASOF",
+     "original_name": "LEDGERBAL/DTASOF",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: transactions": {
+   "name": "transactions",
+   "stream": "t002_transactions",
+   "row_count": 25,
+   "scanned_rows": 25,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "TRNTYPE",
+     "original_name": "TRNTYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DTPOSTED",
+     "original_name": "DTPOSTED",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 17,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "TRNAMT",
+     "original_name": "TRNAMT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "FITID",
+     "original_name": "FITID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 24,
+     "stats": {
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "NAME",
+     "original_name": "NAME",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "MEMO",
+     "original_name": "MEMO",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 16,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: sign-on": {
+   "name": "sign-on",
+   "stream": "t003_sign_on",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "STATUS/CODE",
+     "original_name": "STATUS/CODE",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "STATUS/SEVERITY",
+     "original_name": "STATUS/SEVERITY",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DTSERVER",
+     "original_name": "DTSERVER",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "LANGUAGE",
+     "original_name": "LANGUAGE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

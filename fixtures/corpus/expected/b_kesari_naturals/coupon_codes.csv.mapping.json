@@ -1,0 +1,111 @@
+{
+ "tables": {
+  "b_kesari_naturals/coupon_codes.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "Code",
+     "original_name": "Code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Type",
+     "original_name": "Type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Value",
+     "original_name": "Value",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Min Order",
+     "original_name": "Min Order",
+     "inferred_type": "integer",
+     "null_count": 1,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Uses",
+     "original_name": "Uses",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Valid From",
+     "original_name": "Valid From",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%d-%m-%Y",
+      "ambiguous": true,
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Valid To",
+     "original_name": "Valid To",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%d-%m-%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Active",
+     "original_name": "Active",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

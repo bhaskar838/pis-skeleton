@@ -1,0 +1,113 @@
+{
+ "tables": {
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary": {
+   "name": "Summary",
+   "stream": "t001_summary",
+   "row_count": 4,
+   "scanned_rows": 4,
+   "columns": [
+    {
+     "name": "Region",
+     "original_name": "Region",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Sales",
+     "original_name": "Sales",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (2)": {
+   "name": "Summary (2)",
+   "stream": "t002_summary_2",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "Owner",
+     "original_name": "Owner",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Ops",
+     "original_name": "Ops",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (3)": {
+   "name": "Summary (3)",
+   "stream": "t003_summary_3",
+   "row_count": 3,
+   "scanned_rows": 3,
+   "columns": [
+    {
+     "name": "Product",
+     "original_name": "Product",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Units",
+     "original_name": "Units",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Price",
+     "original_name": "Price",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

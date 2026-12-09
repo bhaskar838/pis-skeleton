@@ -1,0 +1,129 @@
+{
+ "tables": {
+  "d_brightpath_agency/ms_money_2009.qif :: transactions": {
+   "name": "transactions",
+   "stream": "t001_transactions",
+   "row_count": 18,
+   "scanned_rows": 18,
+   "columns": [
+    {
+     "name": "_type",
+     "original_name": "_type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "date",
+     "original_name": "date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 16,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 17,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "payee",
+     "original_name": "payee",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "category",
+     "original_name": "category",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transaction splits": {
+   "name": "transaction splits",
+   "stream": "t002_transaction_splits",
+   "row_count": 6,
+   "scanned_rows": 6,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "category",
+     "original_name": "category",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

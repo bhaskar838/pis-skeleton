@@ -1,0 +1,99 @@
+{
+ "tables": {
+  "b_kesari_naturals/influencer_payments.xlsx :: Payments": {
+   "name": "Payments",
+   "stream": "t001_payments",
+   "row_count": 14,
+   "scanned_rows": 14,
+   "columns": [
+    {
+     "name": "Influencer",
+     "original_name": "Influencer",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 14,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Handle",
+     "original_name": "Handle",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 14,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Agreed (INR)",
+     "original_name": "Agreed (INR)",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Paid",
+     "original_name": "Paid",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Balance",
+     "original_name": "Balance",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "TDS 10%",
+     "original_name": "TDS 10%",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Status",
+     "original_name": "Status",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

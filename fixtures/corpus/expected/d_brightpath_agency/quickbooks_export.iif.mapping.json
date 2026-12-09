@@ -1,0 +1,362 @@
+{
+ "tables": {
+  "d_brightpath_agency/quickbooks_export.iif :: accounts": {
+   "name": "accounts",
+   "stream": "t001_accounts",
+   "row_count": 3,
+   "scanned_rows": 3,
+   "columns": [
+    {
+     "name": "NAME",
+     "original_name": "NAME",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "ACCNTTYPE",
+     "original_name": "ACCNTTYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DESC",
+     "original_name": "DESC",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: customers": {
+   "name": "customers",
+   "stream": "t002_customers",
+   "row_count": 6,
+   "scanned_rows": 6,
+   "columns": [
+    {
+     "name": "NAME",
+     "original_name": "NAME",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "BADDR1",
+     "original_name": "BADDR1",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BADDR2",
+     "original_name": "BADDR2",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "EMAIL",
+     "original_name": "EMAIL",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transactions": {
+   "name": "transactions",
+   "stream": "t003_transactions",
+   "row_count": 20,
+   "scanned_rows": 20,
+   "columns": [
+    {
+     "name": "TRNSID",
+     "original_name": "TRNSID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "TRNSTYPE",
+     "original_name": "TRNSTYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DATE",
+     "original_name": "DATE",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "ACCNT",
+     "original_name": "ACCNT",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "NAME",
+     "original_name": "NAME",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "AMOUNT",
+     "original_name": "AMOUNT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DOCNUM",
+     "original_name": "DOCNUM",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MEMO",
+     "original_name": "MEMO",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
+   "name": "transaction splits",
+   "stream": "t004_transaction_splits",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "SPLID",
+     "original_name": "SPLID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "TRNSTYPE",
+     "original_name": "TRNSTYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DATE",
+     "original_name": "DATE",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "ACCNT",
+     "original_name": "ACCNT",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "NAME",
+     "original_name": "NAME",
+     "inferred_type": "text",
+     "null_count": 20,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "AMOUNT",
+     "original_name": "AMOUNT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DOCNUM",
+     "original_name": "DOCNUM",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MEMO",
+     "original_name": "MEMO",
+     "inferred_type": "text",
+     "null_count": 20,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

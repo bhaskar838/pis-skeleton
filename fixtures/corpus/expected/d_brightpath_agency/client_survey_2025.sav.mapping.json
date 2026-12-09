@@ -1,0 +1,250 @@
+{
+ "tables": {
+  "d_brightpath_agency/client_survey_2025.sav :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "respondent",
+     "original_name": "respondent",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "client",
+     "original_name": "client",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "sector",
+     "original_name": "sector",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "nps",
+     "original_name": "nps",
+     "inferred_type": "integer",
+     "null_count": 6,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "satisfaction",
+     "original_name": "satisfaction",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "would_recommend",
+     "original_name": "would_recommend",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "comment",
+     "original_name": "comment",
+     "inferred_type": "text",
+     "null_count": 6,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: variables": {
+   "name": "variables",
+   "stream": "t002_variables",
+   "row_count": 7,
+   "scanned_rows": 7,
+   "columns": [
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "label",
+     "original_name": "label",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "type",
+     "original_name": "type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "format",
+     "original_name": "format",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "measure",
+     "original_name": "measure",
+     "inferred_type": "empty",
+     "null_count": 7,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value_labels",
+     "original_name": "value_labels",
+     "inferred_type": "text",
+     "null_count": 4,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "missing_values",
+     "original_name": "missing_values",
+     "inferred_type": "integer",
+     "null_count": 6,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: value labels": {
+   "name": "value labels",
+   "stream": "t003_value_labels",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "variable",
+     "original_name": "variable",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value",
+     "original_name": "value",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "label",
+     "original_name": "label",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

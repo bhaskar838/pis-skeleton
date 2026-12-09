@@ -1,0 +1,167 @@
+{
+ "tables": {
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: Inventory": {
+   "name": "Inventory",
+   "stream": "t001_inventory",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "SKU",
+     "original_name": "SKU",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "sku"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Product",
+     "original_name": "Product",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Warehouse",
+     "original_name": "Warehouse",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "On hand",
+     "original_name": "On hand",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reserved",
+     "original_name": "Reserved",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reorder level",
+     "original_name": "Reorder level",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Notes",
+     "original_name": "Notes",
+     "inferred_type": "text",
+     "null_count": 6,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: cells outside tables": {
+   "name": "cells outside tables",
+   "stream": "t002_cells_outside_tables",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "sheet",
+     "original_name": "sheet",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "cell",
+     "original_name": "cell",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value",
+     "original_name": "value",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "reason",
+     "original_name": "reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

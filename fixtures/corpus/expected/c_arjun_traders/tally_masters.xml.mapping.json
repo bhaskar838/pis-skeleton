@@ -1,0 +1,84 @@
+{
+ "tables": {
+  "c_arjun_traders/tally_masters.xml :: ledgers": {
+   "name": "ledgers",
+   "stream": "t001_ledgers",
+   "row_count": 13,
+   "scanned_rows": 13,
+   "columns": [
+    {
+     "name": "@name",
+     "original_name": "@name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "@action",
+     "original_name": "@action",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "parent",
+     "original_name": "parent",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "openingbalance",
+     "original_name": "openingbalance",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "ledstatename",
+     "original_name": "ledstatename",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

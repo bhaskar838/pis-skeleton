@@ -1,0 +1,81 @@
+{
+ "tables": {
+  "a_northwind_fitness/trainers.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "Trainer",
+     "original_name": "Trainer",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Speciality",
+     "original_name": "Speciality",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Branch",
+     "original_name": "Branch",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Phone",
+     "original_name": "Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Certified Since",
+     "original_name": "Certified Since",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

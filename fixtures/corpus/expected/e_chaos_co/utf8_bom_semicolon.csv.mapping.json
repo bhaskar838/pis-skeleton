@@ -1,0 +1,65 @@
+{
+ "tables": {
+  "e_chaos_co/utf8_bom_semicolon.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "Kunde",
+     "original_name": "Kunde",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Datum",
+     "original_name": "Datum",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "format": "%d.%m.%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Betrag",
+     "original_name": "Betrag",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Währung",
+     "original_name": "Währung",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

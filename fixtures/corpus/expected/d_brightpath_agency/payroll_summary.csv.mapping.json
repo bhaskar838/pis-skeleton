@@ -1,0 +1,108 @@
+{
+ "tables": {
+  "d_brightpath_agency/payroll_summary.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "Employee",
+     "original_name": "Employee",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "NI Number",
+     "original_name": "NI Number",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Tax Code",
+     "original_name": "Tax Code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Gross Pay",
+     "original_name": "Gross Pay",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "PAYE",
+     "original_name": "PAYE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Employee NI",
+     "original_name": "Employee NI",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Pension",
+     "original_name": "Pension",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Net Pay",
+     "original_name": "Net Pay",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

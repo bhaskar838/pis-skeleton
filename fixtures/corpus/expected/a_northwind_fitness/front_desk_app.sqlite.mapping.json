@@ -1,0 +1,233 @@
+{
+ "tables": {
+  "a_northwind_fitness/front_desk_app.sqlite :: members": {
+   "name": "members",
+   "stream": "t001_members",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "phone",
+     "original_name": "phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "plan",
+     "original_name": "plan",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "joined",
+     "original_name": "joined",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "balance_paise",
+     "original_name": "balance_paise",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 38,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "photo",
+     "original_name": "photo",
+     "inferred_type": "text",
+     "null_count": 8,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: visits": {
+   "name": "visits",
+   "stream": "t002_visits",
+   "row_count": 150,
+   "scanned_rows": 150,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 149,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "member_id",
+     "original_name": "member_id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "at",
+     "original_name": "at",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 149,
+     "stats": {
+      "format": "ISO 8601",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "branch",
+     "original_name": "branch",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: sqlite_schema": {
+   "name": "sqlite_schema",
+   "stream": "t003_sqlite_schema",
+   "row_count": 4,
+   "scanned_rows": 4,
+   "columns": [
+    {
+     "name": "type",
+     "original_name": "type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "tbl_name",
+     "original_name": "tbl_name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "sql",
+     "original_name": "sql",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

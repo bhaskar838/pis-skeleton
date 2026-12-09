@@ -77,11 +77,12 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         stream=row["stream"],
         row_count=row["row_count"],
         scanned_rows=scanned if isinstance(scanned, int) else row["row_count"],
-        columns=tuple(_column(c) for c in columns),
+        columns=tuple(profiled_column(c) for c in columns),
     )
 
 
-def _column(row: Any) -> Column:
+def profiled_column(row: Any) -> Column:
+    """A ``raw_registry.column_profile`` row (or a mapping with its columns) as the mapping steps see it."""
     stats = _json(row["stats"]) or {}
     fmt = stats.get("format")
     semantic = (stats.get("semantic") or {}).get("type")

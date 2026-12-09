@@ -65,6 +65,7 @@ test-unit: ## Python unit tests with per-package coverage thresholds (SPEC §14.
 	$(PYTEST) services/mapping_worker -q -m "not integration" --cov=mapping_worker --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 	$(PYTEST) tests/corpus -q
+	$(PYTEST) tests/mapping_benchmark -q
 	$(PYTEST) tests/security -q
 
 test-integration: ## Service integration tests (Docker required: testcontainers)

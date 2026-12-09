@@ -1,0 +1,185 @@
+{
+ "tables": {
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: CUSTOMER-RECORD": {
+   "name": "CUSTOMER-RECORD",
+   "stream": "t001_customer_record",
+   "row_count": 25,
+   "scanned_rows": 25,
+   "columns": [
+    {
+     "name": "CUST-ID",
+     "original_name": "CUST-ID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CUST-NAME",
+     "original_name": "CUST-NAME",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 24,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "CUST-TYPE",
+     "original_name": "CUST-TYPE",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "OPENED-DATE",
+     "original_name": "OPENED-DATE",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CREDIT-LIMIT",
+     "original_name": "CREDIT-LIMIT",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 24,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BALANCE",
+     "original_name": "BALANCE",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MONTHLY-SALES (1)",
+     "original_name": "MONTHLY-SALES (1)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MONTHLY-SALES (2)",
+     "original_name": "MONTHLY-SALES (2)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MONTHLY-SALES (3)",
+     "original_name": "MONTHLY-SALES (3)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BRANCH-CODE",
+     "original_name": "BRANCH-CODE",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: quarantined rows": {
+   "name": "quarantined rows",
+   "stream": "t002_quarantined_rows",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "reason",
+     "original_name": "reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "bytes",
+     "original_name": "bytes",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "hex",
+     "original_name": "hex",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

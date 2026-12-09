@@ -1,0 +1,54 @@
+{
+ "tables": {
+  "e_chaos_co/excel_serial_dates.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "Invoice",
+     "original_name": "Invoice",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Due",
+     "original_name": "Due",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

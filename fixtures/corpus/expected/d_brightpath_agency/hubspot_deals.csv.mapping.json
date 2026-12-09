@@ -1,0 +1,125 @@
+{
+ "tables": {
+  "d_brightpath_agency/hubspot_deals.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 30,
+   "scanned_rows": 30,
+   "columns": [
+    {
+     "name": "Deal Name",
+     "original_name": "Deal Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 22,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Deal Stage",
+     "original_name": "Deal Stage",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Create Date",
+     "original_name": "Create Date",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 28,
+     "stats": {
+      "format": "ISO 8601",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Close Date",
+     "original_name": "Close Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 28,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Deal owner",
+     "original_name": "Deal owner",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Associated Company",
+     "original_name": "Associated Company",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Pipeline",
+     "original_name": "Pipeline",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

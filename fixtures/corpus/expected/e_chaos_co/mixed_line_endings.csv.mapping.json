@@ -1,0 +1,39 @@
+{
+ "tables": {
+  "e_chaos_co/mixed_line_endings.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 4,
+   "scanned_rows": 4,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

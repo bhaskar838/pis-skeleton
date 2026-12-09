@@ -59,6 +59,8 @@ jobs:
       - run: uv run pytest services -q -m "not integration"
       - name: Messy Data Corpus (SPEC §14.5)
         run: uv run pytest tests/corpus -q
+      - name: Classification on the corpus (P2-T4)
+        run: uv run pytest tests/mapping_benchmark -q
       - name: Damaged files, archive bombs and CSV dialects (Hypothesis; SPEC §13)
         run: uv run pytest tests/security -q
 

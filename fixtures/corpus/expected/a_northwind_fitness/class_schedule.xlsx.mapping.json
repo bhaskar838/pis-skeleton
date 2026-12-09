@@ -1,0 +1,130 @@
+{
+ "tables": {
+  "a_northwind_fitness/class_schedule.xlsx :: Week": {
+   "name": "Week",
+   "stream": "t001_week",
+   "row_count": 16,
+   "scanned_rows": 16,
+   "columns": [
+    {
+     "name": "Time",
+     "original_name": "Time",
+     "inferred_type": "time",
+     "null_count": 0,
+     "distinct_count": 16,
+     "stats": {
+      "format": "%H:%M",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Monday",
+     "original_name": "Monday",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Tuesday",
+     "original_name": "Tuesday",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Wednesday",
+     "original_name": "Wednesday",
+     "inferred_type": "text",
+     "null_count": 1,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Thursday",
+     "original_name": "Thursday",
+     "inferred_type": "text",
+     "null_count": 7,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Friday",
+     "original_name": "Friday",
+     "inferred_type": "text",
+     "null_count": 5,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Saturday",
+     "original_name": "Saturday",
+     "inferred_type": "text",
+     "null_count": 7,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Sunday",
+     "original_name": "Sunday",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

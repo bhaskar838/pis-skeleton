@@ -61,9 +61,11 @@ Commit format: conventional commits.
   (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
   first (`classify`, `rules`), the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and
-  decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4 calibrates it. `activities`
-  stores the version (`store`) and an auto-accept starts the load. Control DB login `dcs_control_mapping`; the
-  provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs through `control_api.tenant_rw`
+  decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4c calibrates it.
+  `tests/mapping_benchmark` measures classification on the corpus against `fixtures/corpus/labels.json` (ADR-0059):
+  keep its floors. `activities` stores the version (`store`) and an auto-accept starts the load. Control DB login
+  `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
+  through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`.

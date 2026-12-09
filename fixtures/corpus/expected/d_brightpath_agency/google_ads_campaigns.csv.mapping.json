@@ -1,0 +1,173 @@
+{
+ "tables": {
+  "d_brightpath_agency/google_ads_campaigns.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 6,
+   "scanned_rows": 6,
+   "columns": [
+    {
+     "name": "Campaign",
+     "original_name": "Campaign",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Campaign type",
+     "original_name": "Campaign type",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Clicks",
+     "original_name": "Clicks",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Impr.",
+     "original_name": "Impr.",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CTR",
+     "original_name": "CTR",
+     "inferred_type": "percentage",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Currency code",
+     "original_name": "Currency code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Avg. CPC",
+     "original_name": "Avg. CPC",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Cost",
+     "original_name": "Cost",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Conversions",
+     "original_name": "Conversions",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/google_ads_campaigns.csv :: quarantined rows": {
+   "name": "quarantined rows",
+   "stream": "t002_quarantined_rows",
+   "row_count": 2,
+   "scanned_rows": 2,
+   "columns": [
+    {
+     "name": "reason",
+     "original_name": "reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "field_count",
+     "original_name": "field_count",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "fields",
+     "original_name": "fields",
+     "inferred_type": "json",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

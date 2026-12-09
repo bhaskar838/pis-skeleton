@@ -1,0 +1,52 @@
+{
+ "tables": {
+  "e_chaos_co/latin1_names.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "Nom",
+     "original_name": "Nom",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Ville",
+     "original_name": "Ville",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Montant",
+     "original_name": "Montant",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "decimal_comma",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,88 @@
+{
+ "tables": {
+  "a_northwind_fitness/member_measurements.json :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "member_id",
+     "original_name": "member_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "date",
+     "original_name": "date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 34,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "weight_kg",
+     "original_name": "weight_kg",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "body_fat_pct",
+     "original_name": "body_fat_pct",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "bmi",
+     "original_name": "bmi",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 34,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "notes",
+     "original_name": "notes",
+     "inferred_type": "text",
+     "null_count": 13,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

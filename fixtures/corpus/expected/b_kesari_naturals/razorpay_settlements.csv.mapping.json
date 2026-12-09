@@ -1,0 +1,178 @@
+{
+ "tables": {
+  "b_kesari_naturals/razorpay_settlements.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 50,
+   "scanned_rows": 50,
+   "columns": [
+    {
+     "name": "settlement_id",
+     "original_name": "settlement_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 46,
+     "stats": {
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "settled_at",
+     "original_name": "settled_at",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 51,
+     "stats": {
+      "format": "%d/%m/%Y %H:%M:%S",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "entity_id",
+     "original_name": "entity_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 48,
+     "stats": {
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "type",
+     "original_name": "type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "debit",
+     "original_name": "debit",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 21,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "credit",
+     "original_name": "credit",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 51,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "currency",
+     "original_name": "currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "fee",
+     "original_name": "fee",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "tax",
+     "original_name": "tax",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "on_hold",
+     "original_name": "on_hold",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "settled",
+     "original_name": "settled",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "description",
+     "original_name": "description",
+     "inferred_type": "text",
+     "null_count": 46,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

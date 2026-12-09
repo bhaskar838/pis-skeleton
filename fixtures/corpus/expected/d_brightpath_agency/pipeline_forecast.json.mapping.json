@@ -1,0 +1,120 @@
+{
+ "tables": {
+  "d_brightpath_agency/pipeline_forecast.json :: document": {
+   "name": "document",
+   "stream": "t001_document",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "currency",
+     "original_name": "currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "generated",
+     "original_name": "generated",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/pipeline_forecast.json :: months": {
+   "name": "months",
+   "stream": "t002_months",
+   "row_count": 6,
+   "scanned_rows": 6,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "month",
+     "original_name": "month",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "committed",
+     "original_name": "committed",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "weighted_pipeline",
+     "original_name": "weighted_pipeline",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "by_stage.contractsent",
+     "original_name": "by_stage.contractsent",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "by_stage.qualifiedtobuy",
+     "original_name": "by_stage.qualifiedtobuy",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

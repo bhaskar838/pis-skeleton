@@ -1,0 +1,212 @@
+{
+ "tables": {
+  "c_arjun_traders/tally_daybook_fy2024-25.xml :: vouchers": {
+   "name": "vouchers",
+   "stream": "t001_vouchers",
+   "row_count": 30,
+   "scanned_rows": 30,
+   "columns": [
+    {
+     "name": "@vchtype",
+     "original_name": "@vchtype",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "@action",
+     "original_name": "@action",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "@objview",
+     "original_name": "@objview",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "date",
+     "original_name": "date",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "guid",
+     "original_name": "guid",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "narration",
+     "original_name": "narration",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "vouchertypename",
+     "original_name": "vouchertypename",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "vouchernumber",
+     "original_name": "vouchernumber",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "partyledgername",
+     "original_name": "partyledgername",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "c_arjun_traders/tally_daybook_fy2024-25.xml :: vouchers / ledger entries": {
+   "name": "vouchers / ledger entries",
+   "stream": "t002_vouchers_ledger_entries",
+   "row_count": 60,
+   "scanned_rows": 60,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "_list",
+     "original_name": "_list",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "ledgername",
+     "original_name": "ledgername",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 18,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "isdeemedpositive",
+     "original_name": "isdeemedpositive",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 62,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

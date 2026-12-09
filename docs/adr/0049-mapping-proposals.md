@@ -38,7 +38,8 @@ The workflow, its activities and the worker's credentials come in P2-T6a2.
 - **Target.** The entity with the highest score (business fields, plus 0.5 when the dataset's name is the entity or
   one of its synonyms).
   - When the top entity points at another matched entity that reads columns it does not, the entity it points at
-    becomes the target. Members with many plan columns are still people, each with a membership.
+    becomes the target. Members with many plan columns are still people, each with a membership. (ADR-0059 limits
+    this to a dimension that belongs to the entity: a `needed` reference, or one to a party or person.)
 - **Children** (`also_creates`): entities that point at the target and read at least one column the target does not.
 - **Confidence.**
   - 1.0 unless an entity that is not a child scores above 0.7 of the target. From there it falls linearly to 0.5.

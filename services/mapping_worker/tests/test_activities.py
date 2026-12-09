@@ -615,9 +615,9 @@ def test_a_profile_without_a_pii_class_withholds_its_values() -> None:
     """A profile from before full-2 (ADR-0053) has top values but no PII class: they are treated as sensitive."""
     top = [{"value": "ABCPD1234E", "count": 2}, {"value": None, "count": 1}]
     row = {"name": "c", "original_name": None, "inferred_type": "text", "null_count": 0, "distinct_count": 2}
-    column = store._column({**row, "stats": json.dumps({"top_values": top})})
+    column = store.profiled_column({**row, "stats": json.dumps({"top_values": top})})
     assert (column.pii, column.samples, column.semantic) == ("sensitive_pii", ("ABCPD1234E",), None)
-    assert store._column({**row, "stats": "{}"}).pii == "none"
+    assert store.profiled_column({**row, "stats": "{}"}).pii == "none"
 
 
 class FakeResult:

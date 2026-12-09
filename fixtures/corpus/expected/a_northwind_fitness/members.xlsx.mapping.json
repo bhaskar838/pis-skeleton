@@ -1,0 +1,432 @@
+{
+ "tables": {
+  "a_northwind_fitness/members.xlsx :: Koramangala": {
+   "name": "Koramangala",
+   "stream": "t001_koramangala",
+   "row_count": 32,
+   "scanned_rows": 32,
+   "columns": [
+    {
+     "name": "Member / Name",
+     "original_name": "Member / Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Member / Member ID",
+     "original_name": "Member / Member ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Member / Date of Birth",
+     "original_name": "Member / Date of Birth",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "date_of_birth"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Membership / Plan",
+     "original_name": "Membership / Plan",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / Start",
+     "original_name": "Membership / Start",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / End",
+     "original_name": "Membership / End",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Contact / Phone",
+     "original_name": "Contact / Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Contact / Email",
+     "original_name": "Contact / Email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: Indiranagar": {
+   "name": "Indiranagar",
+   "stream": "t002_indiranagar",
+   "row_count": 32,
+   "scanned_rows": 32,
+   "columns": [
+    {
+     "name": "Member / Name",
+     "original_name": "Member / Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Member / Member ID",
+     "original_name": "Member / Member ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Member / Date of Birth",
+     "original_name": "Member / Date of Birth",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "date_of_birth"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Membership / Plan",
+     "original_name": "Membership / Plan",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / Start",
+     "original_name": "Membership / Start",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / End",
+     "original_name": "Membership / End",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Contact / Phone",
+     "original_name": "Contact / Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Contact / Email",
+     "original_name": "Contact / Email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: HSR Layout": {
+   "name": "HSR Layout",
+   "stream": "t003_hsr_layout",
+   "row_count": 32,
+   "scanned_rows": 32,
+   "columns": [
+    {
+     "name": "Member / Name",
+     "original_name": "Member / Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Member / Member ID",
+     "original_name": "Member / Member ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 33,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Member / Date of Birth",
+     "original_name": "Member / Date of Birth",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "date_of_birth"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Membership / Plan",
+     "original_name": "Membership / Plan",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / Start",
+     "original_name": "Membership / Start",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Membership / End",
+     "original_name": "Membership / End",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Contact / Phone",
+     "original_name": "Contact / Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Contact / Email",
+     "original_name": "Contact / Email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 31,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "a_northwind_fitness/members.xlsx :: cells outside tables": {
+   "name": "cells outside tables",
+   "stream": "t004_cells_outside_tables",
+   "row_count": 3,
+   "scanned_rows": 3,
+   "columns": [
+    {
+     "name": "sheet",
+     "original_name": "sheet",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "cell",
+     "original_name": "cell",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value",
+     "original_name": "value",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "reason",
+     "original_name": "reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

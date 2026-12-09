@@ -21,6 +21,7 @@ import hashlib
 import json
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -68,6 +69,8 @@ from parse_worker.sniff import FileSource, extension_of, sniff
 HEAD_ROWS = 5
 COPYBOOK_MEMO = "cpy"
 REGISTRY: Registry = default_registry()
+# Called with each parse's Bronze tables while their files exist (the mapping benchmark profiles them there).
+ON_BRONZE: list[Callable[[list[BronzeDataset], Path], None]] = []
 
 
 # -------------------------------------------------------------------------------------------------- tables
@@ -130,6 +133,8 @@ def parse(
             return {"outcome": "quarantined", "reason": PARSE_FAILED, "detail": type(exc).__name__}
         if not datasets:
             return {"outcome": "quarantined", "reason": NO_TABLES_FOUND, "detail": ""}
+        for hook in ON_BRONZE:
+            hook(datasets, out)
         return {"outcome": "tables", "tables": table_snapshots(datasets, out)}
 
 

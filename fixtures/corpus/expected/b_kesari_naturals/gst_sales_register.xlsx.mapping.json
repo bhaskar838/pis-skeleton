@@ -1,0 +1,165 @@
+{
+ "tables": {
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register": {
+   "name": "Sales Register",
+   "stream": "t001_sales_register",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "Kesari Naturals Private Limited",
+     "original_name": "Kesari Naturals Private Limited",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  },
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register (2)": {
+   "name": "Sales Register (2)",
+   "stream": "t002_sales_register_2",
+   "row_count": 39,
+   "scanned_rows": 39,
+   "columns": [
+    {
+     "name": "Invoice No",
+     "original_name": "Invoice No",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Invoice Date",
+     "original_name": "Invoice Date",
+     "inferred_type": "date",
+     "null_count": 3,
+     "distinct_count": 34,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Customer GSTIN",
+     "original_name": "Customer GSTIN",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 37,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Place of Supply",
+     "original_name": "Place of Supply",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 8,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "HSN",
+     "original_name": "HSN",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Taxable Value",
+     "original_name": "Taxable Value",
+     "inferred_type": "integer",
+     "null_count": 3,
+     "distinct_count": 33,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CGST",
+     "original_name": "CGST",
+     "inferred_type": "decimal",
+     "null_count": 3,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "SGST",
+     "original_name": "SGST",
+     "inferred_type": "decimal",
+     "null_count": 3,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "IGST",
+     "original_name": "IGST",
+     "inferred_type": "decimal",
+     "null_count": 3,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Invoice Total",
+     "original_name": "Invoice Total",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 36,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

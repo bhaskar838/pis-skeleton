@@ -1,0 +1,65 @@
+{
+ "tables": {
+  "e_chaos_co/drift_week5.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 13,
+   "scanned_rows": 13,
+   "columns": [
+    {
+     "name": "order_id",
+     "original_name": "order_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "customer",
+     "original_name": "customer",
+     "inferred_type": "text",
+     "null_count": 1,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "order_date",
+     "original_name": "order_date",
+     "inferred_type": "date",
+     "null_count": 1,
+     "distinct_count": 5,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "amount",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "format": "decimal_point",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

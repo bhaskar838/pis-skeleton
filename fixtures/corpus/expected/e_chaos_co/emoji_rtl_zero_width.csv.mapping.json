@@ -1,0 +1,96 @@
+{
+ "tables": {
+  "e_chaos_co/emoji_rtl_zero_width.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 8,
+   "scanned_rows": 8,
+   "columns": [
+    {
+     "name": "名前 👤",
+     "original_name": "名前 👤",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "الاسم",
+     "original_name": "الاسم",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount (₹)",
+     "original_name": "Amount (₹)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Notes‍",
+     "original_name": "Notes‍",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Ångström",
+     "original_name": "Ångström",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "🎉 Party",
+     "original_name": "🎉 Party",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

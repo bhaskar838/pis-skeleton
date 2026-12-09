@@ -1,0 +1,51 @@
+{
+ "tables": {
+  "e_chaos_co/only_header.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 0,
+   "scanned_rows": 0,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "empty",
+     "null_count": 0,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "empty",
+     "null_count": 0,
+     "distinct_count": 0,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "empty",
+     "null_count": 0,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

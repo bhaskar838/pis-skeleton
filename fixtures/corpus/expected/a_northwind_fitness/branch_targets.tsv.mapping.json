@@ -1,0 +1,66 @@
+{
+ "tables": {
+  "a_northwind_fitness/branch_targets.tsv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 18,
+   "scanned_rows": 18,
+   "columns": [
+    {
+     "name": "Branch",
+     "original_name": "Branch",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Month",
+     "original_name": "Month",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "New members target",
+     "original_name": "New members target",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 17,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Revenue target (INR)",
+     "original_name": "Revenue target (INR)",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 18,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

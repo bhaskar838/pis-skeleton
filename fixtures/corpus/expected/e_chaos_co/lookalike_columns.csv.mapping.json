@@ -1,0 +1,120 @@
+{
+ "tables": {
+  "e_chaos_co/lookalike_columns.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount_2",
+     "original_name": "Amount ",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount_3",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "AMOUNT (INR)",
+     "original_name": "AMOUNT (INR)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amt.",
+     "original_name": "Amt.",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Ａｍｏｕｎｔ",
+     "original_name": "Ａｍｏｕｎｔ",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount​",
+     "original_name": "Amount​",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Total Amount",
+     "original_name": "Total Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount_1",
+     "original_name": "Amount_1",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

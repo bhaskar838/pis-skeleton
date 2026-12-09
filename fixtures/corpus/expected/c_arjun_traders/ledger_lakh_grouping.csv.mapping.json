@@ -1,0 +1,104 @@
+{
+ "tables": {
+  "c_arjun_traders/ledger_lakh_grouping.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 45,
+   "scanned_rows": 45,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 3,
+     "distinct_count": 42,
+     "stats": {
+      "format": "%d-%m-%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Particulars",
+     "original_name": "Particulars",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 22,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Vch Type",
+     "original_name": "Vch Type",
+     "inferred_type": "text",
+     "null_count": 5,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Vch No.",
+     "original_name": "Vch No.",
+     "inferred_type": "integer",
+     "null_count": 5,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Debit",
+     "original_name": "Debit",
+     "inferred_type": "decimal",
+     "null_count": 24,
+     "distinct_count": 21,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Credit",
+     "original_name": "Credit",
+     "inferred_type": "decimal",
+     "null_count": 26,
+     "distinct_count": 19,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Balance",
+     "original_name": "Balance",
+     "inferred_type": "amount",
+     "null_count": 3,
+     "distinct_count": 42,
+     "stats": {
+      "format": "decimal_point",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

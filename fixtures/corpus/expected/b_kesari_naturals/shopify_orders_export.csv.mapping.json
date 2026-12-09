@@ -1,0 +1,324 @@
+{
+ "tables": {
+  "b_kesari_naturals/shopify_orders_export.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 65,
+   "scanned_rows": 65,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Email",
+     "original_name": "Email",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Financial Status",
+     "original_name": "Financial Status",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Paid at",
+     "original_name": "Paid at",
+     "inferred_type": "text",
+     "null_count": 27,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Fulfillment Status",
+     "original_name": "Fulfillment Status",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Currency",
+     "original_name": "Currency",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Subtotal",
+     "original_name": "Subtotal",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 23,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Shipping",
+     "original_name": "Shipping",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Taxes",
+     "original_name": "Taxes",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 23,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Total",
+     "original_name": "Total",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 23,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Discount Code",
+     "original_name": "Discount Code",
+     "inferred_type": "text",
+     "null_count": 58,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Discount Amount",
+     "original_name": "Discount Amount",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Created at",
+     "original_name": "Created at",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Lineitem quantity",
+     "original_name": "Lineitem quantity",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Lineitem name",
+     "original_name": "Lineitem name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Lineitem price",
+     "original_name": "Lineitem price",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Lineitem sku",
+     "original_name": "Lineitem sku",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "sku"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Billing Name",
+     "original_name": "Billing Name",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 38,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Shipping City",
+     "original_name": "Shipping City",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 37,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Shipping Zip",
+     "original_name": "Shipping Zip",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "pin_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Shipping Country",
+     "original_name": "Shipping Country",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Refunded Amount",
+     "original_name": "Refunded Amount",
+     "inferred_type": "decimal",
+     "null_count": 25,
+     "distinct_count": 8,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Payment Method",
+     "original_name": "Payment Method",
+     "inferred_type": "text",
+     "null_count": 25,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

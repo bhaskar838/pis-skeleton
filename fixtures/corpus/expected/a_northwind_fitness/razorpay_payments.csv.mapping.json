@@ -1,0 +1,229 @@
+{
+ "tables": {
+  "a_northwind_fitness/razorpay_payments.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 60,
+   "scanned_rows": 60,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 57,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount",
+     "original_name": "amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "currency",
+     "original_name": "currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "status",
+     "original_name": "status",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "order_id",
+     "original_name": "order_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "method",
+     "original_name": "method",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "amount_refunded",
+     "original_name": "amount_refunded",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "refund_status",
+     "original_name": "refund_status",
+     "inferred_type": "text",
+     "null_count": 54,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "captured",
+     "original_name": "captured",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "description",
+     "original_name": "description",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 45,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "email",
+     "original_name": "email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 44,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "contact",
+     "original_name": "contact",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 45,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "fee",
+     "original_name": "fee",
+     "inferred_type": "decimal",
+     "null_count": 5,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "tax",
+     "original_name": "tax",
+     "inferred_type": "decimal",
+     "null_count": 5,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "error_code",
+     "original_name": "error_code",
+     "inferred_type": "text",
+     "null_count": 55,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "created_at",
+     "original_name": "created_at",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "format": "%d/%m/%Y %H:%M:%S",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,133 @@
+{
+ "tables": {
+  "d_brightpath_agency/expenses_2025.xlsx :: Expenses": {
+   "name": "Expenses",
+   "stream": "t001_expenses",
+   "row_count": 30,
+   "scanned_rows": 30,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Employee",
+     "original_name": "Employee",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Category",
+     "original_name": "Category",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Merchant",
+     "original_name": "Merchant",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Currency",
+     "original_name": "Currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "FX rate to GBP",
+     "original_name": "FX rate to GBP",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount (GBP)",
+     "original_name": "Amount (GBP)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 29,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Receipt",
+     "original_name": "Receipt",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

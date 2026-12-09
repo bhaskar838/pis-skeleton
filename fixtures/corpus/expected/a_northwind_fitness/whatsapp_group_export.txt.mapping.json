@@ -1,0 +1,42 @@
+{
+ "tables": {
+  "a_northwind_fitness/whatsapp_group_export.txt :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 113,
+   "scanned_rows": 113,
+   "columns": [
+    {
+     "name": "column_1",
+     "original_name": null,
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 15,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "column_2",
+     "original_name": null,
+     "inferred_type": "text",
+     "null_count": 32,
+     "distinct_count": 82,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

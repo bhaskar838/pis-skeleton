@@ -5,16 +5,19 @@ Every column is scored against every business field of every entity: how well th
 takes at most one column and each column feeds at most one field, best scores first. The entity's score is the sum
 of its fields' scores, plus ``HINT`` when the dataset's own name is the entity or one of its synonyms ("members").
 
-* **Target**: the entity with the highest score; but when that entity points at another matched entity (a ``ref``
-  field to it) that reads columns it does not, the best such entity is the target instead. A sheet of members with
-  plans is people, each with a membership, even when the plan columns outnumber the person columns.
+* **Target**: the entity with the highest score. But when that entity is a dimension that belongs to another matched
+  entity which reads columns it does not, the best such entity is the target instead (ADR-0059). Belonging is a
+  ``needed`` reference, or any reference to one of the ``OWNERS``. A sheet of members with plans is people, each with
+  a membership, even when the plan columns outnumber the person columns. A fact stays the target: orders that name
+  their branch are orders.
 * **Children** (``also_creates``): other entities that point at the target (a ``ref`` field to it, such as
   ``membership.person_id``) and read at least one column that neither the target nor a better child reads. A member
   sheet with a plan and a joining date is people who also have memberships; a subscription, which could read the
   same plan and fee, is not a third entity for them.
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
-P2-T4 adds embeddings and the model's tie-break, and calibrates the confidence on the corpus.
+``tests/mapping_benchmark`` measures all this on the corpus (ADR-0059). P2-T4b adds embeddings, and P2-T4c the
+model's tie-break and a confidence calibrated on the corpus.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
+from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, EntityKind, FieldType
 from mapping_worker import names
 from mapping_worker.facts import Column, Dataset
 
@@ -31,6 +34,9 @@ HINT = 0.5
 CLOSE = 0.7  # runner-up / target above this lowers the confidence
 SINGLE_COLUMN = 0.6  # the most a target resting on one column can reach
 MAX_CHILDREN = 10  # Mapping Spec v1: also_creates
+OWNERS = frozenset(
+    {"party", "person"}
+)  # what other dimensions belong to: addresses, identifiers, memberships
 
 
 @dataclass(frozen=True)
@@ -134,6 +140,15 @@ def _points_at(entity: EntityDef, target: str) -> bool:
     return any(f.type is FieldType.REF and f.spec.ref == target for f in entity.fields)
 
 
+def _belongs_to(entity: EntityDef, parent: str) -> bool:
+    """A dimension whose rows belong to ``parent``: a ``needed`` reference (a membership's person), or any reference
+    to one of the ``OWNERS`` (an address's party)."""
+    return entity.meta.kind is EntityKind.DIMENSION and any(
+        f.type is FieldType.REF and f.spec.ref == parent and (f.spec.needed or parent in OWNERS)
+        for f in entity.fields
+    )
+
+
 def classify(dataset: Dataset, entities: Mapping[str, EntityDef]) -> Classification:
     found = [fit for fit in (_fit(e, dataset) for e in entities.values()) if fit.matches]
     found.sort(key=lambda f: -f.score)  # stable: dictionary order breaks ties
@@ -142,7 +157,7 @@ def classify(dataset: Dataset, entities: Mapping[str, EntityDef]) -> Classificat
         return Classification(None, (), 0.0, fits)
     target = found[0]
     parents = [
-        f for f in found[1:] if _points_at(entities[target.entity], f.entity) and f.columns - target.columns
+        f for f in found[1:] if _belongs_to(entities[target.entity], f.entity) and f.columns - target.columns
     ]
     if parents:
         target = parents[0]  # the best of them: found is sorted by score

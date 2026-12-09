@@ -1,0 +1,96 @@
+{
+ "tables": {
+  "e_chaos_co/repeated_header_rows.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 21,
+   "scanned_rows": 21,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 19,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Description",
+     "original_name": "Description",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 21,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 21,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/repeated_header_rows.csv :: quarantined rows": {
+   "name": "quarantined rows",
+   "stream": "t002_quarantined_rows",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "reason",
+     "original_name": "reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "field_count",
+     "original_name": "field_count",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "fields",
+     "original_name": "fields",
+     "inferred_type": "json",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

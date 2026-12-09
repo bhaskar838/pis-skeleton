@@ -1,0 +1,128 @@
+{
+ "tables": {
+  "b_kesari_naturals/meta_ads_spend.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 9,
+   "scanned_rows": 9,
+   "columns": [
+    {
+     "name": "Campaign name",
+     "original_name": "Campaign name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Ad set name",
+     "original_name": "Ad set name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Reporting starts",
+     "original_name": "Reporting starts",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reporting ends",
+     "original_name": "Reporting ends",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount spent (INR)",
+     "original_name": "Amount spent (INR)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Impressions",
+     "original_name": "Impressions",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Link clicks",
+     "original_name": "Link clicks",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Purchases",
+     "original_name": "Purchases",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Cost per purchase (INR)",
+     "original_name": "Cost per purchase (INR)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

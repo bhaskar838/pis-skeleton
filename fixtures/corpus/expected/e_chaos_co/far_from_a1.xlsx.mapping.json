@@ -1,0 +1,36 @@
+{
+ "tables": {
+  "e_chaos_co/far_from_a1.xlsx :: Report": {
+   "name": "Report",
+   "stream": "t001_report",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "Code",
+     "original_name": "Code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Qty",
+     "original_name": "Qty",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

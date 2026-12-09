@@ -1,0 +1,79 @@
+{
+ "tables": {
+  "a_northwind_fitness/us_franchise_members.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 25,
+   "scanned_rows": 25,
+   "columns": [
+    {
+     "name": "Member Name",
+     "original_name": "Member Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Join Date",
+     "original_name": "Join Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 24,
+     "stats": {
+      "format": "%m/%d/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Phone",
+     "original_name": "Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Plan",
+     "original_name": "Plan",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Monthly Fee (USD)",
+     "original_name": "Monthly Fee (USD)",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

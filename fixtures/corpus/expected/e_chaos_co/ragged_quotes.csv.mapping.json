@@ -1,0 +1,51 @@
+{
+ "tables": {
+  "e_chaos_co/ragged_quotes.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 5,
+   "scanned_rows": 5,
+   "columns": [
+    {
+     "name": "id",
+     "original_name": "id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "comment",
+     "original_name": "comment",
+     "inferred_type": "text",
+     "null_count": 2,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

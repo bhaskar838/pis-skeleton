@@ -1,0 +1,152 @@
+{
+ "tables": {
+  "b_kesari_naturals/customers.jsonl :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 60,
+   "scanned_rows": 60,
+   "columns": [
+    {
+     "name": "customer_id",
+     "original_name": "customer_id",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "name",
+     "original_name": "name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 59,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "email",
+     "original_name": "email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 60,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "phone",
+     "original_name": "phone",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "city",
+     "original_name": "city",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 53,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "orders",
+     "original_name": "orders",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 11,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "lifetime_value",
+     "original_name": "lifetime_value",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "accepts_marketing",
+     "original_name": "accepts_marketing",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "b_kesari_naturals/customers.jsonl :: tags": {
+   "name": "tags",
+   "stream": "t002_tags",
+   "row_count": 66,
+   "scanned_rows": 66,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 44,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "value",
+     "original_name": "value",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

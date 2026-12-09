@@ -1,0 +1,149 @@
+{
+ "tables": {
+  "d_brightpath_agency/invoices_2025.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 45,
+   "scanned_rows": 45,
+   "columns": [
+    {
+     "name": "Invoice No",
+     "original_name": "Invoice No",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 46,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Client",
+     "original_name": "Client",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Issue Date",
+     "original_name": "Issue Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Due Date",
+     "original_name": "Due Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Currency",
+     "original_name": "Currency",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Net",
+     "original_name": "Net",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 44,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "VAT Rate",
+     "original_name": "VAT Rate",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "VAT",
+     "original_name": "VAT",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 36,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Gross",
+     "original_name": "Gross",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 46,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Status",
+     "original_name": "Status",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

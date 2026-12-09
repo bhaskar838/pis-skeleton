@@ -1,0 +1,251 @@
+{
+ "tables": {
+  "b_kesari_naturals/supplier_invoice.eml :: messages": {
+   "name": "messages",
+   "stream": "t001_messages",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "message_id",
+     "original_name": "message_id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "date",
+     "original_name": "date",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "from",
+     "original_name": "from",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "sender",
+     "original_name": "sender",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "reply_to",
+     "original_name": "reply_to",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "to",
+     "original_name": "to",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "cc",
+     "original_name": "cc",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "bcc",
+     "original_name": "bcc",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "subject",
+     "original_name": "subject",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "in_reply_to",
+     "original_name": "in_reply_to",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "references",
+     "original_name": "references",
+     "inferred_type": "empty",
+     "null_count": 1,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "attachments",
+     "original_name": "attachments",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "attachment_names",
+     "original_name": "attachment_names",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "b_kesari_naturals/supplier_invoice.eml/invoice_KN-2291.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 2,
+   "scanned_rows": 2,
+   "columns": [
+    {
+     "name": "Item",
+     "original_name": "Item",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "HSN",
+     "original_name": "HSN",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Qty",
+     "original_name": "Qty",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Rate",
+     "original_name": "Rate",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

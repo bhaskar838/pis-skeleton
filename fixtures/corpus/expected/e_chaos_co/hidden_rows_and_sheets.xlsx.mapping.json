@@ -1,0 +1,103 @@
+{
+ "tables": {
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Visible": {
+   "name": "Visible",
+   "stream": "t001_visible",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Salary",
+     "original_name": "Salary",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Hidden": {
+   "name": "Hidden",
+   "stream": "t002_hidden",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "Bank",
+     "original_name": "Bank",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Account",
+     "original_name": "Account",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: VeryHidden": {
+   "name": "VeryHidden",
+   "stream": "t003_veryhidden",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "Key",
+     "original_name": "Key",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Value",
+     "original_name": "Value",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

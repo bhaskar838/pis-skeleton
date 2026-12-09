@@ -1,0 +1,222 @@
+{
+ "tables": {
+  "d_brightpath_agency/jira_issues.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 25,
+   "scanned_rows": 25,
+   "columns": [
+    {
+     "name": "Summary",
+     "original_name": "Summary",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Issue key",
+     "original_name": "Issue key",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Issue Type",
+     "original_name": "Issue Type",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Status",
+     "original_name": "Status",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Priority",
+     "original_name": "Priority",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Assignee",
+     "original_name": "Assignee",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Created",
+     "original_name": "Created",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 23,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Labels",
+     "original_name": "Labels",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Labels_2",
+     "original_name": "Labels",
+     "inferred_type": "text",
+     "null_count": 12,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Sprint",
+     "original_name": "Sprint",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Sprint_2",
+     "original_name": "Sprint",
+     "inferred_type": "text",
+     "null_count": 12,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Watchers",
+     "original_name": "Watchers",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Watchers_2",
+     "original_name": "Watchers",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Watchers_3",
+     "original_name": "Watchers",
+     "inferred_type": "empty",
+     "null_count": 25,
+     "distinct_count": 0,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Description",
+     "original_name": "Description",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

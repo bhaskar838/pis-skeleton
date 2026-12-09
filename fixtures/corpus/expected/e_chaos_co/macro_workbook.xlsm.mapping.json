@@ -1,0 +1,39 @@
+{
+ "tables": {
+  "e_chaos_co/macro_workbook.xlsm :: Sheet": {
+   "name": "Sheet",
+   "stream": "t001_sheet",
+   "row_count": 20,
+   "scanned_rows": 20,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 17,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

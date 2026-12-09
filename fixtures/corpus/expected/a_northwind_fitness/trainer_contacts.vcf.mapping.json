@@ -1,0 +1,108 @@
+{
+ "tables": {
+  "a_northwind_fitness/trainer_contacts.vcf :: contacts": {
+   "name": "contacts",
+   "stream": "t001_contacts",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "version",
+     "original_name": "version",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "n",
+     "original_name": "n",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "fn",
+     "original_name": "fn",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "tel",
+     "original_name": "tel",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "note",
+     "original_name": "note",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "org",
+     "original_name": "org",
+     "inferred_type": "text",
+     "null_count": 4,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "email",
+     "original_name": "email",
+     "inferred_type": "text",
+     "null_count": 4,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

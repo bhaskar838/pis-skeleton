@@ -1,0 +1,256 @@
+{
+ "tables": {
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Elliot": {
+   "name": "Elliot",
+   "stream": "t001_elliot",
+   "row_count": 13,
+   "scanned_rows": 13,
+   "columns": [
+    {
+     "name": "Week commencing",
+     "original_name": "Week commencing",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Client",
+     "original_name": "Client",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 11,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Project",
+     "original_name": "Project",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Hours",
+     "original_name": "Hours",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Billable",
+     "original_name": "Billable",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Rate (GBP)",
+     "original_name": "Rate (GBP)",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Amelia": {
+   "name": "Amelia",
+   "stream": "t002_amelia",
+   "row_count": 13,
+   "scanned_rows": 13,
+   "columns": [
+    {
+     "name": "Week commencing",
+     "original_name": "Week commencing",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Client",
+     "original_name": "Client",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Project",
+     "original_name": "Project",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Hours",
+     "original_name": "Hours",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Billable",
+     "original_name": "Billable",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Rate (GBP)",
+     "original_name": "Rate (GBP)",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Kate": {
+   "name": "Kate",
+   "stream": "t003_kate",
+   "row_count": 13,
+   "scanned_rows": 13,
+   "columns": [
+    {
+     "name": "Week commencing",
+     "original_name": "Week commencing",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 13,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Client",
+     "original_name": "Client",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 7,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Project",
+     "original_name": "Project",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Hours",
+     "original_name": "Hours",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Billable",
+     "original_name": "Billable",
+     "inferred_type": "boolean",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Rate (GBP)",
+     "original_name": "Rate (GBP)",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

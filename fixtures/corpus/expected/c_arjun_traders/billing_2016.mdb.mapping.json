@@ -1,0 +1,290 @@
+{
+ "tables": {
+  "c_arjun_traders/billing_2016.mdb :: Parties": {
+   "name": "Parties",
+   "stream": "t001_parties",
+   "row_count": 10,
+   "scanned_rows": 10,
+   "columns": [
+    {
+     "name": "PartyID",
+     "original_name": "PartyID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "PartyName",
+     "original_name": "PartyName",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Town",
+     "original_name": "Town",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Phone",
+     "original_name": "Phone",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "OpeningBalance",
+     "original_name": "OpeningBalance",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DrCr",
+     "original_name": "DrCr",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Notes",
+     "original_name": "Notes",
+     "inferred_type": "text",
+     "null_count": 6,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "c_arjun_traders/billing_2016.mdb :: Bills": {
+   "name": "Bills",
+   "stream": "t002_bills",
+   "row_count": 60,
+   "scanned_rows": 60,
+   "columns": [
+    {
+     "name": "BillNo",
+     "original_name": "BillNo",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BillDate",
+     "original_name": "BillDate",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 62,
+     "stats": {
+      "format": "ISO 8601",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "PartyID",
+     "original_name": "PartyID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "DrCr",
+     "original_name": "DrCr",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Narration",
+     "original_name": "Narration",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "c_arjun_traders/billing_2016.mdb :: BillItems": {
+   "name": "BillItems",
+   "stream": "t003_billitems",
+   "row_count": 126,
+   "scanned_rows": 126,
+   "columns": [
+    {
+     "name": "ItemID",
+     "original_name": "ItemID",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 129,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BillNo",
+     "original_name": "BillNo",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 61,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item",
+     "original_name": "Item",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 5,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Qty",
+     "original_name": "Qty",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 120,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Unit",
+     "original_name": "Unit",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Rate",
+     "original_name": "Rate",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 128,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

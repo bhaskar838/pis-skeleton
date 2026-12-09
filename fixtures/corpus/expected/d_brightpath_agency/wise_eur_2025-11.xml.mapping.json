@@ -1,0 +1,430 @@
+{
+ "tables": {
+  "d_brightpath_agency/wise_eur_2025-11.xml :: statements": {
+   "name": "statements",
+   "stream": "t001_statements",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "Id",
+     "original_name": "Id",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CreDtTm",
+     "original_name": "CreDtTm",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "ISO 8601",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Acct/Id/IBAN",
+     "original_name": "Acct/Id/IBAN",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "bank_account"
+      },
+      "pii": {
+       "class": "sensitive_pii"
+      }
+     }
+    },
+    {
+     "name": "Acct/Ccy",
+     "original_name": "Acct/Ccy",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Acct/Ownr/Nm",
+     "original_name": "Acct/Ownr/Nm",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: balances": {
+   "name": "balances",
+   "stream": "t002_balances",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Tp/CdOrPrtry/Cd",
+     "original_name": "Tp/CdOrPrtry/Cd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amt/@Ccy",
+     "original_name": "Amt/@Ccy",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amt",
+     "original_name": "Amt",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CdtDbtInd",
+     "original_name": "CdtDbtInd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Dt/Dt",
+     "original_name": "Dt/Dt",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
+   "name": "transactions",
+   "stream": "t003_transactions",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "NtryRef",
+     "original_name": "NtryRef",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amt/@Ccy",
+     "original_name": "Amt/@Ccy",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "currency_code"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amt",
+     "original_name": "Amt",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CdtDbtInd",
+     "original_name": "CdtDbtInd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 2,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Sts",
+     "original_name": "Sts",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BookgDt/Dt",
+     "original_name": "BookgDt/Dt",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "ValDt/Dt",
+     "original_name": "ValDt/Dt",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 10,
+     "stats": {
+      "format": "%Y-%m-%d",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "AcctSvcrRef",
+     "original_name": "AcctSvcrRef",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 11,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BkTxCd/Domn/Cd",
+     "original_name": "BkTxCd/Domn/Cd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BkTxCd/Domn/Fmly/Cd",
+     "original_name": "BkTxCd/Domn/Fmly/Cd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "BkTxCd/Domn/Fmly/SubFmlyCd",
+     "original_name": "BkTxCd/Domn/Fmly/SubFmlyCd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transaction details": {
+   "name": "transaction details",
+   "stream": "t004_transaction_details",
+   "row_count": 12,
+   "scanned_rows": 12,
+   "columns": [
+    {
+     "name": "_parent_row",
+     "original_name": "_parent_row",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "RltdPties/Cdtr/Nm",
+     "original_name": "RltdPties/Cdtr/Nm",
+     "inferred_type": "text",
+     "null_count": 3,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "RmtInf/Ustrd",
+     "original_name": "RmtInf/Ustrd",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "RltdPties/Dbtr/Nm",
+     "original_name": "RltdPties/Dbtr/Nm",
+     "inferred_type": "text",
+     "null_count": 9,
+     "distinct_count": 3,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: group header": {
+   "name": "group header",
+   "stream": "t005_group_header",
+   "row_count": 1,
+   "scanned_rows": 1,
+   "columns": [
+    {
+     "name": "MsgId",
+     "original_name": "MsgId",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "CreDtTm",
+     "original_name": "CreDtTm",
+     "inferred_type": "datetime",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "ISO 8601",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,106 @@
+{
+ "tables": {
+  "b_kesari_naturals/returns.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 30,
+   "scanned_rows": 30,
+   "columns": [
+    {
+     "name": "Return ID",
+     "original_name": "Return ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Order ID",
+     "original_name": "Order ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 20,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "SKU",
+     "original_name": "SKU",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "sku"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reason",
+     "original_name": "Reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Refund Mode",
+     "original_name": "Refund Mode",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Refund Amount",
+     "original_name": "Refund Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 30,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Requested On",
+     "original_name": "Requested On",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 25,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

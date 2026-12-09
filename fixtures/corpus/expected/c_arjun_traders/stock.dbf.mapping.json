@@ -1,0 +1,78 @@
+{
+ "tables": {
+  "c_arjun_traders/stock.dbf :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 9,
+   "scanned_rows": 9,
+   "columns": [
+    {
+     "name": "ITEM",
+     "original_name": "ITEM",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "UNIT",
+     "original_name": "UNIT",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "QTY",
+     "original_name": "QTY",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "RATE",
+     "original_name": "RATE",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 9,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "GODOWN",
+     "original_name": "GODOWN",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}
