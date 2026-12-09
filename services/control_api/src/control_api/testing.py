@@ -530,3 +530,33 @@ async def seed_core(
             batch,
         )
     return str(record)
+
+
+# --------------------------------------------------------------------------------------------- reviews (P2-T8a)
+async def seed_review(
+    registry: Any,
+    org: dict[str, Any],
+    dataset: SeededDataset,
+    *,
+    kind: str = "mapping_spec",
+    payload: dict[str, Any] | None = None,
+    status: str = "open",
+) -> str:
+    """A review item about ``dataset``, as the mapping worker opens one (ADR-0063), as ``<tenant>_rw``."""
+    import json
+
+    from dcs_common.tenant import TenantContext
+
+    item = uuid.uuid4()
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        await conn.execute(
+            "INSERT INTO raw_registry.review_item (id, dataset_id, kind, status, payload, resolved_at) "
+            "VALUES ($1, $2, $3, $4, $5::jsonb, CASE WHEN $4 = 'open' THEN NULL ELSE now() END)",
+            item,
+            uuid.UUID(dataset.dataset_id),
+            kind,
+            status,
+            json.dumps(payload or {}),
+        )
+    return str(item)

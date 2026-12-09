@@ -6,8 +6,8 @@
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
-   the classifier's confidence has meant on the corpus. When no column names a field of any entity, nothing is
-   stored and the result is ``UNMAPPED``.
+   the classifier's confidence has meant on the corpus. When no column names a field of any entity, no version is
+   stored, the dataset gets a review item (ADR-0063) and the result is ``UNMAPPED``.
 4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
    The prompt shows the columns' most frequent values (``fuel_lines.prompt_sample_values``), which the gateway masks
    with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
@@ -23,9 +23,10 @@
    ``auto_acceptable`` keeps the decision (ADR-0062). Then ``mapping.spec_proposed`` goes to the organisation's live
    channel.
 
-``mapping.decide_version`` runs after the version's dry run (queue ``dry-run``, the transform worker): an
-auto-acceptable draft whose dry run passed becomes ``AUTO_ACCEPTED`` (``store.accept``), and
-``mapping.spec_auto_accepted`` goes to the live channel. A version that failed waits for review.
+``mapping.decide_version`` runs after the version's dry run (queue ``dry-run``, the transform worker), whether
+it passed, failed or did not finish: an auto-acceptable draft whose dry run passed becomes ``AUTO_ACCEPTED``
+(``store.accept``), and ``mapping.spec_auto_accepted`` goes to the live channel. Any other draft gets a review item
+that says why (ADR-0063), and ``review.opened`` goes to the live channel.
 
 Messages and notes name entities, fields, columns and settings, never cell values.
 """
@@ -101,6 +102,7 @@ MASK_PURPOSE = "prompt-masking"
 PROPOSED_EVENT = "mapping.spec_proposed"
 ACCEPTED_EVENT = "mapping.spec_auto_accepted"
 UNMAPPED_EVENT = "mapping.dataset_unmapped"
+REVIEW_EVENT = "review.opened"
 MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
@@ -297,7 +299,8 @@ class MappingActivities:
 
     @activity.defn(name=DECIDE_VERSION_ACTIVITY)
     async def decide_version(self, inp: DecideInput) -> str:
-        """The version's status after its dry run: accepted without a person when it may be (``store.accept``)."""
+        """The version's status after its dry run: accepted without a person when it may be (``store.accept``),
+        else a draft with a review item."""
         ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
         context.tenant_id_var.set(ctx.tenant_id)
         async with self.tenant_db(ctx) as conn:
@@ -316,6 +319,21 @@ class MappingActivities:
                     "spec_id": inp.spec_id,
                     "version": settled.version,
                     "status": settled.status,
+                },
+            )
+        if settled.review_id is not None:
+            log.info(
+                "mapping spec waits for review",
+                extra={"dataset_id": settled.dataset_id, "spec_id": inp.spec_id},
+            )
+            await self._publish(
+                ctx,
+                {
+                    "type": REVIEW_EVENT,
+                    "review_id": settled.review_id,
+                    "kind": store.SPEC_REVIEW,
+                    "dataset_id": settled.dataset_id,
+                    "spec_id": inp.spec_id,
                 },
             )
         return settled.status
@@ -379,8 +397,20 @@ class MappingActivities:
         return Asked(proposal, [])
 
     async def _unmapped(self, ctx: TenantContext, data: Dataset, notes: list[str]) -> MappingResult:
+        async with self.tenant_db(ctx) as conn:
+            opened = await store.unmapped(conn, uuid.UUID(data.dataset_id), notes)
         log.info("dataset not mapped", extra={"dataset_id": data.dataset_id})
         await self._publish(ctx, {"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id})
+        if opened is not None:
+            await self._publish(
+                ctx,
+                {
+                    "type": REVIEW_EVENT,
+                    "review_id": str(opened),
+                    "kind": store.UNMAPPED_REVIEW,
+                    "dataset_id": data.dataset_id,
+                },
+            )
         return MappingResult(data.dataset_id, "UNMAPPED", notes=notes)
 
     async def _publish(self, ctx: TenantContext, event: dict[str, Any]) -> None:

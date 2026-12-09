@@ -47,6 +47,7 @@ from mapping_worker.activities import (
     NO_TARGET,
     NO_VALID_SPEC,
     PROPOSED_EVENT,
+    REVIEW_EVENT,
     SAMPLE_VALUES,
     UNMAPPED_EVENT,
     ControlFacts,
@@ -110,6 +111,7 @@ class FakeConn:
         self.columns = columns_of(dataset) if dataset else []
         self.specs: list[dict[str, Any]] = []
         self.events: list[tuple[Any, ...]] = []
+        self.reviews: dict[uuid.UUID, dict[str, Any]] = {}
         self.rival: dict[str, Any] | None = None  # written by someone else just before our insert
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
@@ -126,6 +128,18 @@ class FakeConn:
         return self.columns
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
+        if sql.startswith("INSERT INTO raw_registry.review_item"):
+            assert "ON CONFLICT (id) DO NOTHING" in sql
+            ident, dataset_id, kind, payload = args
+            if ident in self.reviews:
+                return None
+            self.reviews[ident] = {
+                "dataset_id": dataset_id,
+                "kind": kind,
+                "payload": json.loads(payload),
+                "status": "open",
+            }
+            return ident
         assert sql.startswith("INSERT INTO mapping.mapping_spec") and "ON CONFLICT DO NOTHING" in sql
         if self.rival is not None:
             self.specs.append(self.rival)
@@ -158,6 +172,12 @@ class FakeConn:
                 raise asyncpg.UniqueViolationError("mapping_spec_live_uq")
             spec |= {"status": status, "decided_by": actor, "spec": spec["spec"] | {"status": status}}
             return "UPDATE 1"
+        if sql.startswith("UPDATE raw_registry.review_item SET status = 'resolved'"):
+            item = self.reviews.get(args[0])
+            if item is not None and item["status"] == "open":
+                item["status"] = "resolved"
+                return "UPDATE 1"
+            return "UPDATE 0"
         assert sql.startswith("INSERT INTO audit_local.event")
         self.events.append(args)
         return "INSERT 0 1"
@@ -300,8 +320,13 @@ async def test_the_members_sheet_is_auto_acceptable_through_the_model(
     )
     assert (spec["cbm_version"], spec["target_entity"]) == (CBM_VERSION, "person")
     assert not mapping_spec_errors(spec["spec"], dictionary)
-    [(actor, action, target_id, details)] = h.conn.events
-    assert (actor, action, target_id) == (store.ACTOR, store.AUDIT_ACTION, inp.spec_id)
+    [(actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor, action, target_type, target_id) == (
+        store.ACTOR,
+        store.AUDIT_ACTION,
+        "mapping_spec",
+        inp.spec_id,
+    )
     assert {k: json.loads(details)[k] for k in ("status", "auto_acceptable")} == {
         "status": "DRAFT",
         "auto_acceptable": True,
@@ -462,7 +487,7 @@ async def test_a_model_that_cannot_be_used_leaves_the_rule_draft(
     assert (decided(h), result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
     [only] = result.notes
     assert only.startswith("the model's answer is not used: ") and note in only
-    assert json.loads(h.conn.events[0][3])["notes"] == result.notes
+    assert json.loads(h.conn.events[0][4])["notes"] == result.notes
 
 
 async def test_an_unavailable_model_is_asked_again(
@@ -595,11 +620,17 @@ async def decide(h: Harness, spec_id: str) -> str:
     return status
 
 
+def review_of(h: Harness, spec_id: str) -> dict[str, Any]:
+    """The version's review item, which ``decide_version`` opened."""
+    return h.conn.reviews[store.review_id(store.SPEC_REVIEW, uuid.UUID(spec_id))]
+
+
 async def test_a_passed_dry_run_accepts_an_auto_acceptable_version(h: Harness, members: Dataset) -> None:
     inp = h.inp(members.dataset_id)
     await h.run(inp)
     [spec] = h.conn.specs
-    assert await decide(h, inp.spec_id) == "DRAFT"  # no dry run yet
+    assert await decide(h, inp.spec_id) == "DRAFT"  # no dry run yet: it waits for a person
+    assert review_of(h, inp.spec_id)["payload"]["reasons"] == [store.DRY_RUN_MISSING]
     spec["dry_run"] = json.dumps({"passed": True, "sample_rows": 6, "assertions": []})
     assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
     assert (spec["status"], spec["spec"]["status"], spec["decided_by"]) == (
@@ -607,8 +638,14 @@ async def test_a_passed_dry_run_accepts_an_auto_acceptable_version(h: Harness, m
         "AUTO_ACCEPTED",
         store.ACTOR,
     )
-    [_, (actor, action, target_id, details)] = h.conn.events
-    assert (actor, action, target_id) == (store.ACTOR, store.ACCEPTED_ACTION, inp.spec_id)
+    assert review_of(h, inp.spec_id)["status"] == "resolved"  # accepting answers it
+    [_, _, (actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor, action, target_type, target_id) == (
+        store.ACTOR,
+        store.ACCEPTED_ACTION,
+        "mapping_spec",
+        inp.spec_id,
+    )
     assert json.loads(details) == {
         "dataset_id": members.dataset_id,
         "version": 1,
@@ -623,25 +660,84 @@ async def test_a_passed_dry_run_accepts_an_auto_acceptable_version(h: Harness, m
     }
     # A retried decision finds it decided: nothing more is written or published.
     assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
-    assert len(h.conn.events) == 2 and len(published(h)) == 2
+    assert len(h.conn.events) == 3 and len(published(h)) == 3
+
+
+FAILED_RUN = {
+    "passed": False,
+    "sample_rows": 6,
+    "assertions": [
+        {"name": "values_parse", "passed": True, "reasons": []},
+        {"name": "keys_unique", "passed": False, "reasons": ["1 row without a source key"]},
+    ],
+}
 
 
 @pytest.mark.parametrize(
-    ("acceptable", "dry_run"),
+    ("acceptable", "dry_run", "reasons", "checks"),
     [
-        (True, {"passed": False, "sample_rows": 6}),  # the dry run failed
-        (True, {"passed": False, "pass_percent": 98, "problems": ["the dataset has no Bronze parts"]}),
-        (False, {"passed": True, "sample_rows": 6}),  # the mapping wants a person
+        (True, FAILED_RUN, [store.DRY_RUN_FAILED], ["keys_unique"]),
+        (  # the dry run was refused
+            True,
+            {"passed": False, "pass_percent": 98, "problems": ["the dataset has no Bronze parts"]},
+            [store.DRY_RUN_FAILED],
+            [],
+        ),
+        (True, None, [store.DRY_RUN_MISSING], []),  # it did not finish
+        (
+            False,
+            {"passed": True, "sample_rows": 6},
+            [store.NOT_AUTO_ACCEPTABLE],
+            [],
+        ),  # the mapping wants a person
+        (False, FAILED_RUN, [store.NOT_AUTO_ACCEPTABLE, store.DRY_RUN_FAILED], ["keys_unique"]),
     ],
 )
-async def test_anything_else_stays_a_draft(
-    h: Harness, members: Dataset, acceptable: bool, dry_run: dict[str, Any]
+async def test_anything_else_stays_a_draft_with_a_review_item(
+    h: Harness,
+    members: Dataset,
+    acceptable: bool,
+    dry_run: dict[str, Any] | None,
+    reasons: list[str],
+    checks: list[str],
 ) -> None:
     inp = h.inp(members.dataset_id)
     await h.run(inp)
     h.conn.specs[0] |= {"auto_acceptable": acceptable, "dry_run": dry_run}
     assert await decide(h, inp.spec_id) == "DRAFT"
-    assert len(h.conn.events) == 1 and [e["type"] for e in published(h)] == [PROPOSED_EVENT]
+    item = review_of(h, inp.spec_id)
+    assert item == {
+        "dataset_id": uuid.UUID(members.dataset_id),
+        "kind": store.SPEC_REVIEW,
+        "status": "open",
+        "payload": {
+            "spec_id": inp.spec_id,
+            "version": 1,
+            "target_entity": "person",
+            "confidence": 1.0,
+            "reasons": reasons,
+            "failed_checks": checks,
+        },
+    }
+    [_, (actor, action, target_type, target_id, details)] = h.conn.events
+    assert (actor, action, target_type) == (store.ACTOR, store.REVIEW_ACTION, "review_item")
+    assert target_id == str(store.review_id(store.SPEC_REVIEW, uuid.UUID(inp.spec_id)))
+    assert json.loads(details) == {
+        "kind": store.SPEC_REVIEW,
+        "dataset_id": members.dataset_id,
+        "reasons": reasons,
+    }
+    assert published(h)[-1] == {
+        "type": REVIEW_EVENT,
+        "review_id": target_id,
+        "kind": store.SPEC_REVIEW,
+        "dataset_id": members.dataset_id,
+        "spec_id": inp.spec_id,
+    }
+    # A retried decision finds the item open already: nothing more is written or published.
+    assert await decide(h, inp.spec_id) == "DRAFT"
+    assert len(h.conn.events) == 2 and len(h.conn.reviews) == 1
+    assert [e["type"] for e in published(h)] == [PROPOSED_EVENT, REVIEW_EVENT]
 
 
 async def test_a_live_version_keeps_the_new_one_a_draft(h: Harness, members: Dataset) -> None:
@@ -653,7 +749,8 @@ async def test_a_live_version_keeps_the_new_one_a_draft(h: Harness, members: Dat
         {"id": uuid.uuid4(), "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED"}
     )
     assert await decide(h, inp.spec_id) == "DRAFT"
-    assert h.conn.specs[0]["status"] == "DRAFT" and len(h.conn.events) == 1
+    assert h.conn.specs[0]["status"] == "DRAFT" and len(h.conn.events) == 2
+    assert review_of(h, inp.spec_id)["payload"]["reasons"] == [store.LIVE_VERSION]
 
 
 async def test_deciding_an_unknown_version_is_refused(h: Harness) -> None:
@@ -670,7 +767,30 @@ async def test_nothing_to_map(entities: dict[str, EntityDef], dictionary: dict[s
     result = await h.run(h.inp(data.dataset_id))
     assert result == MappingResult(data.dataset_id, "UNMAPPED", notes=[NO_TARGET])
     assert h.conn.specs == [] and h.provider.requests == []
-    assert published(h) == [{"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id}]
+    review = store.review_id(store.UNMAPPED_REVIEW, uuid.UUID(data.dataset_id))
+    assert h.conn.reviews == {
+        review: {
+            "dataset_id": uuid.UUID(data.dataset_id),
+            "kind": store.UNMAPPED_REVIEW,
+            "payload": {"reasons": [NO_TARGET]},
+            "status": "open",
+        }
+    }
+    [(_, action, target_type, target_id, _)] = h.conn.events
+    assert (action, target_type, target_id) == (store.REVIEW_ACTION, "review_item", str(review))
+    assert published(h) == [
+        {"type": UNMAPPED_EVENT, "dataset_id": data.dataset_id},
+        {
+            "type": REVIEW_EVENT,
+            "review_id": str(review),
+            "kind": store.UNMAPPED_REVIEW,
+            "dataset_id": data.dataset_id,
+        },
+    ]
+    # Mapped again (a retried ingest): the item is open already.
+    await h.run(h.inp(data.dataset_id))
+    assert len(h.conn.reviews) == 1 and len(h.conn.events) == 1
+    assert [e["type"] for e in published(h)] == [UNMAPPED_EVENT, REVIEW_EVENT, UNMAPPED_EVENT]
 
 
 async def test_no_valid_spec_stores_nothing(
@@ -680,6 +800,8 @@ async def test_no_valid_spec_stores_nothing(
     result = await h.run(h.inp(members.dataset_id))
     assert (result.status, result.notes[-1]) == ("UNMAPPED", NO_VALID_SPEC)
     assert h.conn.specs == []
+    [item] = h.conn.reviews.values()
+    assert item["kind"] == store.UNMAPPED_REVIEW and item["payload"] == {"reasons": result.notes}
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 """``MappingWorkflow`` on a real Temporal test server (time-skipping), with stub activities: a new version is dry-run
-and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run
-leaves a draft, the version ID survives a retry, a refusal is not retried."""
+and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run is
+decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried."""
 
 from __future__ import annotations
 
@@ -177,9 +177,12 @@ async def test_a_failed_dry_run_leaves_a_draft(env: WorkflowEnvironment) -> None
 async def test_a_dry_run_that_cannot_run_leaves_a_draft(
     env: WorkflowEnvironment, error: BaseException, problem: str
 ) -> None:
-    calls = await run(env, mapping_input(), dry_run=error)
+    inp = mapping_input()
+    calls = await run(env, inp, dry_run=error, decided="DRAFT")
     assert len(calls.dry_runs) == (1 if "could not run" in problem else 4)  # a refusal is not retried
-    assert calls.decides == [] and calls.loads == []
+    # Decided all the same (REVIEW_PATCH): the draft's review item opens.
+    assert calls.decides == [DecideInput(inp.org_id, inp.tenant_id, calls.result.spec_id)]
+    assert calls.loads == []
     assert (calls.result.status, calls.result.problems) == ("DRAFT", ["compiled", problem])
 
 

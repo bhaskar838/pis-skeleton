@@ -4,13 +4,14 @@ The members sheet is written, registered and profiled exactly as the parse worke
 (``seed_dataset``). The mapping runs as the mapping worker would: the Control DB as ``dcs_control_mapping``, the
 gateway with the dev model (the rule draft echoed back), metered in ``llm_call``. Its version is stored as a draft,
 dry-run and loaded as the transform worker would (``dcs_control_transform``), and accepted in between by the mapping
-worker once the dry run passed (ADR-0062).
+worker once the dry run passed (ADR-0062). What waits for a person gets a review item (ADR-0063).
 """
 
 from __future__ import annotations
 
 import base64
 import dataclasses
+import json
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -36,6 +37,7 @@ from dcs_model_gateway import ModelGateway
 from dcs_model_gateway.masking import scan
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
+from mapping_worker import store
 from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
 from mapping_worker.prompting import echo_draft
 from transform_worker.activities import TransformActivities
@@ -241,3 +243,71 @@ async def test_another_tenants_dataset_is_not_there(
     )  # B's database has no such row
     mixed = MapDatasetInput(a["id"], b["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
     assert await refusal(mapper, mixed) == "the organisation and the tenant do not match"
+
+
+async def test_what_waits_for_a_person_gets_a_review_item(
+    control: Any,
+    registry: RegistryActivities,
+    mapper: MappingActivities,
+    loader: TransformActivities,
+    s3_client: Any,
+) -> None:
+    """ADR-0063 on the real tables: a draft decided before its dry run ran waits with its item; once accepted, the
+    item is resolved. A dataset nothing fits gets an item of its own."""
+    org = await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    await ActivityEnvironment().run(mapper.map_dataset, inp)
+    decide = DecideInput(org["id"], org["tenant_id"], inp.spec_id)
+
+    async def items() -> list[dict[str, Any]]:
+        async with registry.tenant_db(ctx(org)) as conn:
+            rows = await conn.fetch(
+                "SELECT r.id, r.dataset_id, r.kind, r.status, r.payload, r.resolved_at IS NOT NULL AS resolved, "
+                "(SELECT count(*) FROM audit_local.event e WHERE e.target_type = 'review_item' "
+                "AND e.target_id = r.id::text AND e.action = 'review.opened') AS audited "
+                "FROM raw_registry.review_item r ORDER BY r.created_at"
+            )
+        return [{**dict(r), "payload": json.loads(r["payload"])} for r in rows]
+
+    for _ in range(2):  # a retried decision opens no second item
+        assert await ActivityEnvironment().run(mapper.decide_version, decide) == "DRAFT"
+    [item] = await items()
+    assert item == {
+        "id": store.review_id(store.SPEC_REVIEW, uuid.UUID(inp.spec_id)),
+        "dataset_id": uuid.UUID(seeded.dataset_id),
+        "kind": "mapping_spec",
+        "status": "open",
+        "payload": {
+            "spec_id": inp.spec_id,
+            "version": 1,
+            "target_entity": "person",
+            "confidence": 1.0,
+            "reasons": ["dry_run_missing"],
+            "failed_checks": [],
+        },
+        "resolved": False,
+        "audited": 1,
+    }
+
+    await ActivityEnvironment().run(
+        loader.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], inp.spec_id)
+    )
+    assert await ActivityEnvironment().run(mapper.decide_version, decide) == "AUTO_ACCEPTED"
+    [item] = await items()
+    assert (item["status"], item["resolved"]) == ("resolved", True)
+
+    nothing = await seed_dataset(registry, s3_client, org, {"zzz": ["1", "2"], "qqq": ["a", "b"]}, name="Odd")
+    result = await ActivityEnvironment().run(
+        mapper.map_dataset,
+        MapDatasetInput(org["id"], org["tenant_id"], nothing.dataset_id, str(uuid.uuid4())),
+    )
+    assert result.status == "UNMAPPED"
+    [_, unmapped] = await items()
+    assert (unmapped["kind"], unmapped["status"], unmapped["dataset_id"], unmapped["audited"]) == (
+        "dataset_unmapped",
+        "open",
+        uuid.UUID(nothing.dataset_id),
+        1,
+    )
+    assert unmapped["payload"] == {"reasons": result.notes}

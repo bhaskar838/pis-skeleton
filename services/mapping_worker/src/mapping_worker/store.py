@@ -7,7 +7,13 @@
   decided it needs no person (ADR-0062). ``False`` when the dataset got a version in the meantime (any unique rule:
   the version number, the ID, one live version per dataset): the caller returns that one instead.
 * ``accept``: an auto-acceptable draft whose dry run passed (the transform worker wrote it) becomes
-  ``AUTO_ACCEPTED``, with its audit event. Anything else keeps its status.
+  ``AUTO_ACCEPTED``, with its audit event. Anything else keeps its status, and a draft that stays one gets a review
+  item in the same transaction (ADR-0063).
+* ``unmapped``: the review item of a dataset nothing could be proposed for.
+
+A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds
+the item it opened instead of opening a second. Its payload names the version, entity, reasons and failed checks,
+never a value.
 
 The profile's minimum and maximum are values from the file and are not read; its most frequent values are, and
 reach a prompt only through the Model Gateway's masking (plan D6, ADR-0055).
@@ -18,7 +24,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import asyncpg
@@ -30,7 +36,17 @@ ACTOR = "mapping-worker"
 PII_CLASSES = ("none", "pii", "sensitive_pii")
 AUDIT_ACTION = "mapping.spec_proposed"
 ACCEPTED_ACTION = "mapping.spec_auto_accepted"
+REVIEW_ACTION = "review.opened"
 DRAFT, AUTO_ACCEPTED = "DRAFT", "AUTO_ACCEPTED"
+
+# Review items (ADR-0063): their kinds, and why a version waits for a person.
+REVIEW_NAMESPACE = uuid.UUID("8ba44c12-616d-4864-88a9-b45db60d925b")  # never changes: IDs are derived from it
+SPEC_REVIEW = "mapping_spec"  # subject: the version
+UNMAPPED_REVIEW = "dataset_unmapped"  # subject: the dataset
+NOT_AUTO_ACCEPTABLE = "not_auto_acceptable"  # below τ_auto, auto-acceptance off, or the LLM budget spent
+DRY_RUN_FAILED = "dry_run_failed"  # an assertion failed, or the dry run was refused
+DRY_RUN_MISSING = "dry_run_missing"  # the dry run did not finish
+LIVE_VERSION = "live_version"  # another version of the dataset is live
 
 
 @dataclass(frozen=True)
@@ -48,6 +64,30 @@ class Settled:
     dataset_id: str
     version: int
     accepted: bool  # this call accepted it
+    review_id: str | None = None  # the review item this call opened
+
+
+def review_id(kind: str, subject: uuid.UUID) -> uuid.UUID:
+    """The review item of ``kind`` about ``subject``: the same for every attempt."""
+    return uuid.uuid5(REVIEW_NAMESPACE, f"{kind}:{subject}")
+
+
+def review_reasons(auto_acceptable: bool, dry_run: Mapping[str, Any] | None, *, live: bool) -> list[str]:
+    """Why a draft waits for a person, most decisive first."""
+    reasons = [] if auto_acceptable else [NOT_AUTO_ACCEPTABLE]
+    if dry_run is None:
+        reasons.append(DRY_RUN_MISSING)
+    elif dry_run.get("passed") is not True:
+        reasons.append(DRY_RUN_FAILED)
+    if live:
+        reasons.append(LIVE_VERSION)
+    return reasons
+
+
+def failed_checks(dry_run: Mapping[str, Any] | None) -> list[str]:
+    """The names of the dry run's assertions that failed (none when it did not run)."""
+    assertions = (dry_run or {}).get("assertions") or []
+    return [str(a.get("name")) for a in assertions if isinstance(a, Mapping) and a.get("passed") is not True]
 
 
 def _json(value: Any) -> Any:
@@ -130,15 +170,54 @@ def profiled_column(row: Any) -> Column:
     )
 
 
-async def _audit(conn: asyncpg.Connection, action: str, spec_id: uuid.UUID, details: dict[str, Any]) -> None:
+async def _audit(
+    conn: asyncpg.Connection,
+    action: str,
+    target_id: uuid.UUID,
+    details: dict[str, Any],
+    *,
+    target_type: str = "mapping_spec",
+) -> None:
     await conn.execute(
         "INSERT INTO audit_local.event (actor_type, actor_id, action, target_type, target_id, details) "
-        "VALUES ('system', $1, $2, 'mapping_spec', $3, $4::jsonb)",
+        "VALUES ('system', $1, $2, $3, $4, $5::jsonb)",
         ACTOR,
         action,
-        str(spec_id),
+        target_type,
+        str(target_id),
         json.dumps(details, ensure_ascii=False),
     )
+
+
+async def open_review(
+    conn: asyncpg.Connection,
+    kind: str,
+    subject: uuid.UUID,
+    dataset_id: uuid.UUID,
+    payload: dict[str, Any],
+) -> uuid.UUID | None:
+    """Open the review item of ``kind`` about ``subject``, with its audit event; its ID, or None when an earlier
+    attempt opened it already."""
+    ident = review_id(kind, subject)
+    async with conn.transaction():
+        opened = await conn.fetchval(
+            "INSERT INTO raw_registry.review_item (id, dataset_id, kind, payload) VALUES ($1, $2, $3, $4::jsonb) "
+            "ON CONFLICT (id) DO NOTHING RETURNING id",
+            ident,
+            dataset_id,
+            kind,
+            json.dumps(payload, ensure_ascii=False),
+        )
+        if opened is None:
+            return None
+        details = {"kind": kind, "dataset_id": str(dataset_id), "reasons": payload.get("reasons", [])}
+        await _audit(conn, REVIEW_ACTION, ident, details, target_type="review_item")
+    return ident
+
+
+async def unmapped(conn: asyncpg.Connection, dataset_id: uuid.UUID, reasons: list[str]) -> uuid.UUID | None:
+    """The review item of a dataset nothing could be proposed for; ``reasons`` are the mapping's notes."""
+    return await open_review(conn, UNMAPPED_REVIEW, dataset_id, dataset_id, {"reasons": reasons})
 
 
 async def insert(
@@ -179,38 +258,63 @@ async def insert(
 
 async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None:
     """Accept the version without a person if the mapping found it auto-acceptable and its dry run passed; its
-    status afterwards (None: no such version). It stays a draft while another version of its dataset is live."""
+    status afterwards (None: no such version). It stays a draft while another version of its dataset is live. A
+    draft that stays one gets its review item, which says why."""
     async with conn.transaction():
         row = await conn.fetchrow(
-            "SELECT dataset_id, version, status, auto_acceptable, dry_run FROM mapping.mapping_spec WHERE id = $1 "
-            "FOR UPDATE",
+            "SELECT dataset_id, version, status, target_entity, auto_acceptable, dry_run, "
+            "spec -> 'confidence' AS confidence FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE",
             spec_id,
         )
         if row is None:
             return None
-        dry_run = _json(row["dry_run"]) or {}
+        dry_run = _json(row["dry_run"])
         settled = Settled(row["status"], str(row["dataset_id"]), row["version"], accepted=False)
-        if not (row["status"] == DRAFT and row["auto_acceptable"] and dry_run.get("passed") is True):
+        if row["status"] != DRAFT:
             return settled
-        try:
-            async with conn.transaction():  # a savepoint: the live-version rule may refuse it
-                await conn.execute(
-                    "UPDATE mapping.mapping_spec SET status = $2, decided_at = now(), decided_by = $3, "
-                    "spec = jsonb_set(spec, '{status}', to_jsonb($2::text)) WHERE id = $1",
+        live = False
+        if row["auto_acceptable"] and (dry_run or {}).get("passed") is True:
+            try:
+                async with conn.transaction():  # a savepoint: the live-version rule may refuse it
+                    await conn.execute(
+                        "UPDATE mapping.mapping_spec SET status = $2, decided_at = now(), decided_by = $3, "
+                        "spec = jsonb_set(spec, '{status}', to_jsonb($2::text)) WHERE id = $1",
+                        spec_id,
+                        AUTO_ACCEPTED,
+                        ACTOR,
+                    )
+            except asyncpg.UniqueViolationError:
+                live = True
+            else:
+                await _audit(
+                    conn,
+                    ACCEPTED_ACTION,
                     spec_id,
-                    AUTO_ACCEPTED,
-                    ACTOR,
+                    {
+                        "dataset_id": settled.dataset_id,
+                        "version": settled.version,
+                        "dry_run": {"passed": True, "sample_rows": dry_run.get("sample_rows")},
+                    },
                 )
-        except asyncpg.UniqueViolationError:
-            return settled
-        await _audit(
+                await conn.execute(  # an earlier decision's review item, if one is open, has its answer
+                    "UPDATE raw_registry.review_item SET status = 'resolved', resolved_at = now() "
+                    "WHERE id = $1 AND status = 'open'",
+                    review_id(SPEC_REVIEW, spec_id),
+                )
+                return replace(settled, status=AUTO_ACCEPTED, accepted=True)
+        confidence = _json(row["confidence"])
+        opened = await open_review(
             conn,
-            ACCEPTED_ACTION,
+            SPEC_REVIEW,
             spec_id,
+            row["dataset_id"],
             {
-                "dataset_id": settled.dataset_id,
+                "spec_id": str(spec_id),
                 "version": settled.version,
-                "dry_run": {"passed": True, "sample_rows": dry_run.get("sample_rows")},
+                "target_entity": row["target_entity"],
+                "confidence": confidence if isinstance(confidence, int | float) else None,
+                "reasons": review_reasons(row["auto_acceptable"], dry_run, live=live),
+                "failed_checks": failed_checks(dry_run),
             },
         )
-    return Settled(AUTO_ACCEPTED, settled.dataset_id, settled.version, accepted=True)
+    return replace(settled, review_id=None if opened is None else str(opened))

@@ -8,16 +8,17 @@ The ingest workflow starts one per profiled dataset, with the ID ``mapping-<data
 2. A version this run created is dry-run: ``transform.dry_run`` on queue ``dry-run`` (the transform worker, which
    reads Bronze and has no model gateway; ADR-0062) runs it on the dataset's first rows and keeps the summary with
    the version. ``mapping.decide_version`` then accepts it without a person when the mapping found it
-   auto-acceptable and the dry run passed. A dry run that cannot run leaves the version a draft, with the reason in
-   ``problems``.
+   auto-acceptable and the dry run passed; any other draft gets a review item (ADR-0063). A dry run that cannot run
+   leaves the version a draft, with the reason in ``problems``, and is decided too (``REVIEW_PATCH``), so its
+   review item opens.
 3. A version this run auto-accepted is loaded: ``TransformWorkflow`` on queue ``transform`` (ID
    ``transform-<spec_id>``), which this workflow starts and does not wait for. A draft waits for a person in the
    Mapping Workbench (P2-T13b), which starts the load itself once it is accepted.
 
 ``MappingRefused`` and ``TransformRefused`` are not retried: the dataset, the version or its organisation has to
 change first. While the model is unavailable the mapping activity is retried, and its last attempt uses the rule
-draft. Runs that started before the dry run existed (``DRY_RUN_PATCH``) keep their old path. Activities are
-referenced by name; this module imports no I/O code.
+draft. Runs that started before the dry run existed (``DRY_RUN_PATCH``), or before a failed dry run was decided
+(``REVIEW_PATCH``), keep their old path. Activities are referenced by name; this module imports no I/O code.
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ MAP_RETRY = RetryPolicy(
     non_retryable_error_types=[MAPPING_REFUSED],
 )
 DRY_RUN_PATCH = "dry-run-before-accept"  # P2-T7b: before it, an auto-accepted version was stored as such
+REVIEW_PATCH = "decide-after-failed-dry-run"  # P2-T8a: before it, a dry run that could not run ended the run
 DRY_RUN_TIMEOUT = timedelta(minutes=15)  # the first Bronze part's download and at most 10,000 rows
 DRY_RUN_HEARTBEAT = timedelta(minutes=2)
 DRY_RUN_RETRY = RetryPolicy(
@@ -129,7 +131,9 @@ class MappingWorkflow:
                 retry_policy=DRY_RUN_RETRY,
             )
         except ActivityError as exc:
-            return replace(result, problems=[*result.problems, not_run(exc)])
+            if not workflow.patched(REVIEW_PATCH):
+                return replace(result, problems=[*result.problems, not_run(exc)])
+            ran = DryRunResult(spec_id, passed=False, sample_rows=0, problems=[not_run(exc)])
         status: str = await workflow.execute_activity(
             DECIDE_VERSION_ACTIVITY,
             DecideInput(inp.org_id, inp.tenant_id, spec_id),

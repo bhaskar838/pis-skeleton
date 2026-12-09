@@ -55,7 +55,7 @@ Commit format: conventional commits.
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
-  parameters
+  parameters. `/v1/reviews` lists review items (ADR-0063); data-api never writes: decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time; queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
@@ -70,7 +70,9 @@ Commit format: conventional commits.
   on the corpus against `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061): keep its
   floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
   `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
-  transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept starts the load. Control DB login
+  transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept starts the load. A draft that
+  stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload
+  without values; ADR-0063). Control DB login
   `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
