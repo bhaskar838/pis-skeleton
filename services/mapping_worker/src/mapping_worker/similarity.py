@@ -5,8 +5,8 @@ its synonyms. A dataset is embedded as a search query over those passages: its n
 of a cell. The similarity is the cosine of the two, rounded to three decimals so that the same model gives the same
 answer on any CPU.
 
-The entity vectors stay in memory: 150 rows of 384 numbers. Mapping Memory (P2-T8) brings pgvector for what does
-not fit there.
+The entity vectors stay in memory: 150 rows of 384 numbers. Mapping Memory (P2-T8b2), which grows with every
+accepted version, keeps its vectors in the Control DB (pgvector), embedded by the same model (``embedder``).
 """
 
 from __future__ import annotations
@@ -50,6 +50,11 @@ class EntityIndex:
         self._embedder = embedder
         self._order = list(entities)
         self._vectors = embedder.embed([entity_text(e) for e in entities.values()])
+
+    @property
+    def embedder(self) -> Embeds:
+        """The model the entities were embedded with: Mapping Memory embeds columns with it too."""
+        return self._embedder
 
     def similarities(self, dataset: Dataset) -> dict[str, float]:
         """Every entity's cosine similarity to the dataset."""

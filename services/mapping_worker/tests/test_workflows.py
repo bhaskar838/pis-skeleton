@@ -1,7 +1,8 @@
 """``MappingWorkflow`` on a real Temporal test server (time-skipping), with stub activities: a new version is dry-run
 and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run is
 decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried. A person's
-accepted version is loaded once; nothing else is."""
+accepted version is loaded once and then remembered, and a failure to remember changes neither; nothing else is
+loaded or remembered."""
 
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ from dcs_contracts.workflows import (
     MAPPING_DECISION_WORKFLOW,
     MAPPING_WORKFLOW,
     RECORD_DECISION_ACTIVITY,
+    REMEMBER_ACTIVITY,
     TRANSFORM_TASK_QUEUE,
     DecideInput,
     DecisionInput,
@@ -40,7 +42,7 @@ from dcs_contracts.workflows import (
     TransformResult,
 )
 from mapping_worker.activities import MODEL_UNAVAILABLE, refused
-from mapping_worker.workflows import WORKFLOWS, transform_id
+from mapping_worker.workflows import REMEMBER_RETRY, WORKFLOWS, transform_id
 from transform_worker.activities import refused as transform_refused
 from transform_worker.workflows import WORKFLOWS as TRANSFORM_WORKFLOWS
 
@@ -69,6 +71,7 @@ class Run:
     dry_runs: list[DryRunInput] = field(default_factory=list)
     decides: list[DecideInput] = field(default_factory=list)
     loads: list[TransformInput] = field(default_factory=list)
+    remembers: list[DecideInput] = field(default_factory=list)
 
 
 async def run(
@@ -224,9 +227,19 @@ async def test_a_refusal_is_not_retried(env: WorkflowEnvironment) -> None:
     assert len(calls.maps) == 1 and calls.dry_runs == [] and calls.loads == []
 
 
-async def decide_run(env: WorkflowEnvironment, inp: DecisionInput, answer: DecisionResult) -> Run:
-    """``MappingDecisionWorkflow`` with a stub decision that answers ``answer``; the load does nothing."""
+async def decide_run(
+    env: WorkflowEnvironment, inp: DecisionInput, answer: DecisionResult, *, forgets: bool = False
+) -> Run:
+    """``MappingDecisionWorkflow`` with a stub decision that answers ``answer``; the load does nothing, and Mapping
+    Memory fails every time when ``forgets``."""
     calls = Run(None, f"decision-{uuid.uuid4().hex[:8]}")
+
+    @activity.defn(name=REMEMBER_ACTIVITY)
+    async def remember(req: DecideInput) -> int:
+        calls.remembers.append(req)
+        if forgets:
+            raise RuntimeError("the Control DB is away")
+        return 3
 
     @activity.defn(name=RECORD_DECISION_ACTIVITY)
     async def record_decision(req: DecisionInput) -> DecisionResult:
@@ -240,7 +253,7 @@ async def decide_run(env: WorkflowEnvironment, inp: DecisionInput, answer: Decis
 
     queue = f"q-{uuid.uuid4().hex[:8]}"
     async with (
-        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[record_decision]),
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[record_decision, remember]),
         Worker(
             env.client,
             task_queue=TRANSFORM_TASK_QUEUE,
@@ -263,9 +276,20 @@ async def test_an_accepted_version_is_loaded_once(env: WorkflowEnvironment) -> N
     first = await decide_run(env, inp, answer)
     assert first.result == answer
     assert first.loads == [TransformInput(inp.org_id, inp.tenant_id, spec_id)]
-    # Decided again (a retried request finds its own decision): the load that ran is not run again.
+    assert first.remembers == [DecideInput(inp.org_id, inp.tenant_id, spec_id)]
+    # Decided again (a retried request finds its own decision): the load that ran is not run again; remembering
+    # is asked again and writes nothing twice (the activity's test).
     again = await decide_run(env, inp, answer)
-    assert again.result == answer and again.loads == []
+    assert again.result == answer and again.loads == [] and len(again.remembers) == 1
+
+
+async def test_a_failure_to_remember_leaves_the_decision_and_its_load(env: WorkflowEnvironment) -> None:
+    spec_id = str(uuid.uuid4())
+    inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", spec_id, "accept", str(uuid.uuid4()))
+    answer = DecisionResult(spec_id, "decided", "ACCEPTED", str(uuid.uuid4()), 1)
+    calls = await decide_run(env, inp, answer, forgets=True)
+    assert calls.result == answer and len(calls.loads) == 1
+    assert len(calls.remembers) == REMEMBER_RETRY.maximum_attempts  # retried, then given up
 
 
 @pytest.mark.parametrize(
@@ -280,5 +304,5 @@ async def test_an_accepted_version_is_loaded_once(env: WorkflowEnvironment) -> N
 async def test_nothing_else_is_loaded(env: WorkflowEnvironment, answer: DecisionResult) -> None:
     inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "reject", str(uuid.uuid4()))
     calls = await decide_run(env, inp, answer)
-    assert calls.result == answer and calls.loads == []
+    assert calls.result == answer and calls.loads == [] and calls.remembers == []
     assert await children(env, calls.workflow_id) == 0

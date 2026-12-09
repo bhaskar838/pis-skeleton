@@ -20,13 +20,14 @@ from typing import Any
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, text
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.llm import LlmLedger
+from control_api.memory import MappingMemory
 from control_api.models import LlmCallRecord
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
@@ -48,7 +49,9 @@ from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
 from mapping_worker import store
 from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
+from mapping_worker.memory import EMBEDDING_MODEL
 from mapping_worker.prompting import echo_draft
+from mapping_worker.similarity import EntityIndex
 from transform_worker.activities import TransformActivities
 
 pytestmark = pytest.mark.integration
@@ -323,9 +326,10 @@ async def test_what_waits_for_a_person_gets_a_review_item(
 
 
 async def test_a_person_accepts_a_waiting_version(
-    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any, index: EntityIndex
 ) -> None:
-    """P2-T8b1 on the real tables: the decision, the document's provenance, the review item and the audit event."""
+    """P2-T8b1 on the real tables: the decision, the document's provenance, the review item and the audit event;
+    then Mapping Memory (P2-T8b2) in the Control DB."""
     org = await members_org(control)
     seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
     inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
@@ -371,3 +375,32 @@ async def test_a_person_accepts_a_waiting_version(
     other = await members_org(control)  # another organisation's database has no such version
     stray = DecisionInput(other["id"], other["tenant_id"], inp.spec_id, "reject", str(person))
     assert (await ActivityEnvironment().run(mapper.record_decision, stray)).outcome == "not_found"
+
+    # Mapping Memory: the accepted fields under the organisation, embedded by the pinned model, without values.
+    mapper.memory, mapper.index = MappingMemory(mapper.db), index
+    written = await ActivityEnvironment().run(mapper.remember, decide)
+    assert written > 0
+    assert await ActivityEnvironment().run(mapper.remember, decide) == 0  # a retry writes nothing twice
+    stray_memory = DecideInput(other["id"], other["tenant_id"], inp.spec_id)
+    assert await ActivityEnvironment().run(mapper.remember, stray_memory) == 0  # not its version
+    async with control.state.db.org_tx(uuid.UUID(org["id"]), None) as s:  # control-api's role reads them
+        kept = (
+            await s.execute(
+                text(
+                    "SELECT entity, field, column_name, semantic_type, signature, model, "
+                    "vector_dims(embedding) AS dims FROM mapping_memory WHERE spec_id = :spec"
+                ),
+                {"spec": uuid.UUID(inp.spec_id)},
+            )
+        ).all()
+    assert (
+        len(kept) == written
+        and {k.model for k in kept} == {EMBEDDING_MODEL}
+        and {k.dims for k in kept} == {384}
+    )
+    assert "Mobile No." in {k.column_name for k in kept}  # the header as the file had it
+    remembered = repr([tuple(k) for k in kept])
+    for value in {v for values in MEMBERS.values() for v in values if v}:
+        assert value not in remembered
+    async with control.state.db.org_tx(uuid.UUID(other["id"]), None) as s:
+        assert (await s.execute(text("SELECT count(*) FROM mapping_memory"))).scalar_one() == 0

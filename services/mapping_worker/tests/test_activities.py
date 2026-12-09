@@ -11,7 +11,7 @@ import contextlib
 import dataclasses
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from types import SimpleNamespace
@@ -23,6 +23,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from control_api.llm import ModelRoute, RouteError
+from control_api.memory import DIMENSIONS, Remembered
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.tenant_rw import CredentialError
 from dcs_cbm import CBM_VERSION
@@ -50,6 +51,7 @@ from mapping_worker.activities import (
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
     DECIDED_EVENT,
+    MAPPING_MEMORY,
     MASK_PURPOSE,
     MODEL_UNAVAILABLE,
     NO_TARGET,
@@ -64,6 +66,7 @@ from mapping_worker.activities import (
 from mapping_worker.calibration import AGREES, DIFFERS, EDGES, RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import DISAGREE
 from mapping_worker.facts import Column, Dataset, Locale
+from mapping_worker.memory import EMBEDDING_MODEL
 from mapping_worker.prompting import echo_draft
 from mapping_worker.workflows import MAP_ATTEMPTS
 
@@ -125,6 +128,8 @@ class FakeConn:
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
         if "FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE" in sql:
             return next((dict(s) for s in self.specs if s["id"] == args[0]), None)  # a snapshot, as a row is
+        if "FROM mapping.mapping_spec WHERE id = $1 AND status = $2" in sql:
+            return next((dict(s) for s in self.specs if (s["id"], s["status"]) == args), None)
         if "FROM mapping.mapping_spec" in sql:
             mine = [s for s in self.specs if s["dataset_id"] == args[0]]
             return max(mine, key=lambda s: s["version"]) if mine else None
@@ -223,7 +228,7 @@ class FakeConfig:
     values: dict[str, Any] = field(default_factory=dict)
 
     async def get_bool(self, key: str) -> bool:
-        assert key == AUTO_ACCEPT
+        assert key in (AUTO_ACCEPT, MAPPING_MEMORY)
         return bool(self.values.get(key, True))
 
     async def get_int(self, key: str) -> int:
@@ -862,6 +867,85 @@ async def test_a_live_version_keeps_another_from_being_accepted(h: Harness, memb
     assert (result.outcome, result.status, spec["status"]) == ("live_version", "DRAFT", "DRAFT")
     assert review_of(h, spec_id)["status"] == "open"
     assert (await record(h, spec_id, "reject")).status == "REJECTED"  # rejecting it is fine
+
+
+@dataclass
+class FakeMemory:
+    """``control_api.memory.MappingMemory``: a version's rows are written once."""
+
+    kept: dict[tuple[uuid.UUID, uuid.UUID], list[Remembered]] = field(default_factory=dict)
+    models: set[str] = field(default_factory=set)
+
+    async def remember(
+        self, org_id: uuid.UUID, spec_id: uuid.UUID, rows: Sequence[Remembered], *, model: str
+    ) -> int:
+        self.models.add(model)
+        if (org_id, spec_id) in self.kept:
+            return 0
+        self.kept[(org_id, spec_id)] = list(rows)
+        return len(rows)
+
+
+class Unit:
+    def embed(self, texts: Sequence[str]) -> Any:
+        return [[1.0] + [0.0] * (DIMENSIONS - 1) for _ in texts]
+
+
+def remembering(h: Harness) -> FakeMemory:
+    """Mapping Memory and an embedder, once the version is stored (``map_dataset`` ran without an index)."""
+    kept = FakeMemory()
+    h.acts.memory = kept
+    h.acts.index = SimpleNamespace(embedder=Unit())  # type: ignore[assignment]
+    return kept
+
+
+async def remember(h: Harness, spec_id: str) -> int:
+    written: int = await ActivityEnvironment().run(h.acts.remember, DecideInput(str(ORG), TENANT, spec_id))
+    return written
+
+
+async def test_what_a_person_accepts_is_remembered(h: Harness, members: Dataset) -> None:
+    spec_id, _ = await drafted(h, members)
+    kept = remembering(h)
+    assert await remember(h, spec_id) == 0 and kept.kept == {}  # a draft teaches nothing
+    await record(h, spec_id, "accept")
+    written = await remember(h, spec_id)
+    rows = kept.kept[(ORG, uuid.UUID(spec_id))]
+    assert written == len(rows) > 0 and kept.models == {EMBEDDING_MODEL}
+    assert "Mobile No." in {r.column for r in rows}  # the header as the file had it
+    for r in rows:  # one column each, as the version reads it
+        assert set(r.signature) <= {"type", "pii", "null_share", "distinct_share", "format"}
+        assert len(r.embedding) == DIMENSIONS
+    assert await remember(h, spec_id) == 0  # a retry writes nothing twice
+
+
+@pytest.mark.parametrize("decision", ["reject", None])
+async def test_what_no_person_accepted_is_not_remembered(
+    h: Harness, members: Dataset, decision: str | None
+) -> None:
+    if decision is None:  # auto-accepted: the worker's own guess
+        spec_id, _ = await drafted(h, members, status="AUTO_ACCEPTED", decided_by=store.ACTOR)
+    else:
+        spec_id, _ = await drafted(h, members)
+        await record(h, spec_id, decision)
+    kept = remembering(h)
+    assert await remember(h, spec_id) == 0 and kept.kept == {}
+
+
+async def test_the_panel_or_a_missing_model_keeps_memory_off(h: Harness, members: Dataset) -> None:
+    spec_id, _ = await drafted(h, members)
+    await record(h, spec_id, "accept")
+    kept = remembering(h)
+    h.config.values[MAPPING_MEMORY] = False
+    assert await remember(h, spec_id) == 0
+    h.config.values[MAPPING_MEMORY] = True
+    h.acts.index = None
+    assert await remember(h, spec_id) == 0
+    assert kept.kept == {}
+    h.acts.memory = None
+    assert await remember(h, spec_id) == 0
+    with pytest.raises(ApplicationError, match="the spec ID is not a UUID"):
+        await remember(h, "spec-1")
 
 
 async def test_a_decision_needs_a_known_version_a_known_word_and_a_person(h: Harness) -> None:

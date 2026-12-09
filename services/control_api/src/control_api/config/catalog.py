@@ -759,6 +759,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P2",
     ),
     SettingDef(
+        "fuel_lines.mapping_memory",
+        "fuel_lines",
+        "Remember accepted mappings",
+        "On: when a person accepts a mapping, each field taken from one column is remembered for the organisation: "
+        "the column's name, type, semantic type and value-free statistics (no values), the field it became and the "
+        "column's embedding. Later mappings of the same organisation start from what it accepted before. Off: "
+        "nothing new is remembered; what is already remembered stays until the organisation is removed.",
+        "bool",
+        True,
+        used_from="P2",
+    ),
+    SettingDef(
         "fuel_lines.llm_monthly_budget_usd",
         "fuel_lines",
         "Monthly LLM budget per organisation (US$)",

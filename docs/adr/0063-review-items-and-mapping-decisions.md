@@ -1,6 +1,7 @@
 # ADR-0063: Review items for mappings, and where people read and decide them
-- Status: Accepted. P2-T8a built §1 to §3 (review items and the data-api routes that read them) and P2-T8b1 the
-  decisions of §4. Mapping Memory in §4 is the design P2-T8b2 and P2-T8c build; they amend this ADR if it changes
+- Status: Accepted. P2-T8a built §1 to §3 (review items and the data-api routes that read them), P2-T8b1 the
+  decisions of §4 and P2-T8b2 the writing of Mapping Memory (§5). Reading it back is P2-T8c's, which amends §5 if
+  it changes
 - Date: 2026-12-09
 - Spec references: §2 P7 (human in the loop by confidence), §6.4 step 5 (decide: else the review queue) and step 7
   (Mapping Memory), §9 D-03 and D-04; Phase 2 plan D8, P2-T8; ADR-0050 (the mapping workflow), ADR-0062 (drafts
@@ -52,7 +53,7 @@ Drift, data quality and entity resolution will open items of their own kinds in 
 rules: a deterministic ID per subject, and a payload without values. D-04 lists every kind; each kind's page
 decides it.
 
-### 4. Decisions (P2-T8b1) and Mapping Memory (P2-T8b2, P2-T8c)
+### 4. Decisions (P2-T8b1)
 - **Where a person decides.** data-api stays read-only (`<tenant>_ro`, no Temporal client). A decision goes
   through control-api: `POST /v1/mappings/{spec_id}/decision` with `accept` or `reject` (`mapping:approve`).
   - It runs `MappingDecisionWorkflow` on queue `mapping` and waits for its answer (`WorkflowStarter.execute`,
@@ -72,11 +73,41 @@ decides it.
   - Then `mapping.spec_decided` goes to the live channel, and the workflow starts the load of an accepted version
     (`TransformWorkflow`, ID `transform-<spec_id>`, `ALLOW_DUPLICATE_FAILED_ONLY`): a load that ran is not run
     again, and one that failed runs again.
-- **Mapping Memory** (§6.4 step 7) records each accepted field as `(column name, stats signature, semantic type) →
-  CBM field`, embedded by the mapping worker's local model (ADR-0060). It lives in the Control DB, a pgvector table
-  keyed by organisation, so one organisation can opt out (G-05, later). It is written only behind a panel switch
-  (`fuel_lines.mapping_memory`), and it holds metadata only.
-- **Reading it** (P2-T8c): classification and field proposals use the nearest memories as one more signal.
+
+### 5. Mapping Memory (P2-T8b2; read back in P2-T8c)
+§6.4 step 7: what people accept teaches the next mapping.
+- **What is kept.** When a person accepts a version, each field that reads exactly one column becomes one row of
+  `mapping_memory` (Control migration 0011):
+  - the organisation, the version, the CBM entity and field;
+  - the column's header as the file had it, and its semantic type;
+  - a signature without values: the profile's type, the PII class, the format, and the shares of empty and of
+    distinct cells;
+  - the column's embedding (`vector(384)`, an HNSW cosine index) and the model that made it.
+  A field over several columns, or over none (a constant), says nothing about one column and is not kept.
+- **What is embedded.** The header as words and the semantic type, e.g. `mobile no (phone)`. The type stays out:
+  it is in the signature, and with it columns of one type crowded together. On 17 renamed headers the nearest
+  remembered column was the right one 17 times without the type and 14 times with it. The embedder is the
+  classifier's pinned model (ADR-0060), so no new model ships.
+- **Only a person's acceptance teaches.** Auto-accepted versions are not kept: the worker would otherwise learn
+  from its own guesses and grow more sure of them. Confirming an auto-accepted version is a person's acceptance and
+  is kept.
+- **When.** `MappingDecisionWorkflow` runs `mapping.remember` (queue `mapping`) after it has started the accepted
+  version's load. Its failure is logged and changes nothing else: the decision is recorded and the load runs either
+  way. A retry, or the same person deciding again, writes nothing twice (`ON CONFLICT DO NOTHING` on the version and
+  field). The workflow is new in this milestone and has never run anywhere, so it needs no `workflow.patched`.
+- **Where.** The Control DB, with pgvector. pgvector is not a trusted extension, so `control_api.bootstrap` creates
+  it as the admin, and the migration only checks that it is there. The table is org-scoped with forced row-level
+  security:
+  - the mapping worker's role may read and insert its organisation's rows, and may not change or delete one;
+  - control-api's role may read and delete them (staff statistics, offboarding), and may not write;
+  - the read-only and transform roles cannot read the table at all.
+  Deleting an organisation deletes its rows.
+- **Switch.** The panel's `fuel_lines.mapping_memory` (on by default) stops new rows; rows already kept stay. One
+  organisation's opt-out is G-05's (later).
+- **No values.** Nothing kept or embedded is a cell value. The dataset's most frequent values, which its facts carry
+  for prompts, are never read here. The tests check every value of the test files against what was kept.
+- **Reading it** (P2-T8c): classification and field proposals use the nearest memories as one more signal. P2-T8c
+  decides whether one organisation reads another's (§6.4 allows it for metadata), with a policy of its own.
 
 ## Consequences
 - Every draft and every unmapped dataset now has an open item that says why. D-04 can list them before the
@@ -89,6 +120,11 @@ decides it.
   open until the Workbench can map the dataset by hand (P2-T13b).
 - control-api now waits on a workflow for the first time. Decisions are rare and short; if the mapping worker is
   down, a person sees 503 and nothing waits in a queue to surprise them later.
+- Remembering adds a few hundred milliseconds to that wait (embedding a version's columns on the CPU). When the
+  Control DB is unavailable it adds up to the activity's two attempts, and a person may then see 503 for a decision
+  that was made. Deciding again is safe.
+- The Control DB now needs pgvector in every environment. The dev and test image (`pgvector/pgvector:pg16`) has
+  it, and Amazon RDS for PostgreSQL supports it.
 
 ## Alternatives considered
 - **Opening items in the workflow** (a separate activity after the decision). This adds a second write that could
@@ -99,3 +135,8 @@ decides it.
   checks membership and permissions the same way.
 - **Mapping Memory in each tenant DB.** §6.4 makes it cross-tenant, metadata only. Per-tenant copies could not
   serve the next tenant.
+- **Remembering inside `mapping.record_decision`.** Then a Control DB failure would fail the decision's activity
+  after the decision was recorded, and the workflow would end before it started the load. As its own activity
+  after the load starts, remembering cannot hold anything up.
+- **Remembering auto-accepted versions too.** That gives more rows sooner, but they would be the worker's own
+  output fed back to it. Only a person's acceptance is evidence.

@@ -26,6 +26,7 @@ from temporalio.worker import Worker
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.llm import LlmLedger
+from control_api.memory import MappingMemory
 from control_api.realtime import RedisPublisher
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
@@ -89,6 +90,7 @@ def build_activities(settings: ControlSettings) -> MappingActivities:
         entities,
         index=build_index(entities),
         calibration=Calibration.load(),
+        memory=MappingMemory(db),
     )
 
 

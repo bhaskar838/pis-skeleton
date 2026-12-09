@@ -32,6 +32,10 @@ that says why (ADR-0063), and ``review.opened`` goes to the live channel.
 ``store.record``, then ``mapping.spec_decided`` to the live channel. A version that is not in this tenant's
 database is ``not_found``, whatever organisation it belongs to.
 
+``mapping.remember`` keeps an accepted version's single-column fields in Mapping Memory (P2-T8b2, ``memory``): the
+columns' metadata and embeddings, in the Control DB under the organisation (``control_api.memory``), unless
+``fuel_lines.mapping_memory`` is off. Only a version a person accepted is remembered.
+
 Messages and notes name entities, fields, columns and settings, never cell values.
 """
 
@@ -42,7 +46,7 @@ import contextlib
 import logging
 import math
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -53,6 +57,7 @@ from temporalio.exceptions import ApplicationError
 
 from control_api.db import Database
 from control_api.llm import ModelRoute, RouteError
+from control_api.memory import Remembered
 from control_api.models import Org
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
@@ -68,6 +73,7 @@ from dcs_contracts.workflows import (
     MAP_DATASET_ACTIVITY,
     MAPPING_REFUSED,
     RECORD_DECISION_ACTIVITY,
+    REMEMBER_ACTIVITY,
     DecideInput,
     DecisionInput,
     DecisionResult,
@@ -89,7 +95,7 @@ from dcs_model_gateway import (
 )
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
-from mapping_worker import store
+from mapping_worker import memory, store
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, classify
 from mapping_worker.facts import Dataset, Locale
@@ -105,6 +111,7 @@ log = logging.getLogger(__name__)
 AUTO_ACCEPT = "fuel_lines.auto_accept"
 AUTO_ACCEPT_PERCENT = "fuel_lines.auto_accept_percent"
 SAMPLE_VALUES = "fuel_lines.prompt_sample_values"
+MAPPING_MEMORY = "fuel_lines.mapping_memory"
 MASK_PURPOSE = "prompt-masking"
 PROPOSED_EVENT = "mapping.spec_proposed"
 ACCEPTED_EVENT = "mapping.spec_auto_accepted"
@@ -147,6 +154,14 @@ class Ledger(Protocol):
 
 class OrgFacts(Protocol):
     async def locale(self, org_id: uuid.UUID) -> Locale | None: ...
+
+
+class Memory(Protocol):
+    """Where accepted fields are kept (``control_api.memory.MappingMemory``)."""
+
+    async def remember(
+        self, org_id: uuid.UUID, spec_id: uuid.UUID, rows: Sequence[Remembered], *, model: str
+    ) -> int: ...
 
 
 @dataclass
@@ -198,9 +213,10 @@ class MappingActivities:
     dictionary: Mapping[str, Any] = field(default_factory=field_dictionary)
     index: EntityIndex | None = None  # the worker always has one; None: the rules alone
     calibration: Calibration | None = None  # the worker always has one; None: the raw confidence
+    memory: Memory | None = None  # the worker always has one; None: nothing is remembered
 
     def all(self) -> list[Any]:
-        return [self.map_dataset, self.decide_version, self.record_decision]
+        return [self.map_dataset, self.decide_version, self.record_decision, self.remember]
 
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -372,6 +388,33 @@ class MappingActivities:
                 },
             )
         return DecisionResult(inp.spec_id, done.outcome, done.status, done.dataset_id, done.version)
+
+    @activity.defn(name=REMEMBER_ACTIVITY)
+    async def remember(self, inp: DecideInput) -> int:
+        """Keep the fields of a version a person accepted in Mapping Memory; how many were written now (0 when an
+        earlier attempt wrote them, the panel says not to, or the version is not accepted)."""
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        spec_id = _uuid(inp.spec_id, "spec")
+        if self.memory is None or self.index is None or not await self.config.get_bool(MAPPING_MEMORY):
+            return 0
+        async with self.tenant_db(ctx) as conn:
+            found = await store.accepted(conn, spec_id)
+        if found is None:
+            return 0
+        document, data = found
+        rows = await asyncio.to_thread(memory.remembered, document, data, self.index.embedder)
+        written = await self.memory.remember(ctx.org_id, spec_id, rows, model=memory.EMBEDDING_MODEL)
+        log.info(
+            "mapping memory kept",
+            extra={
+                "dataset_id": data.dataset_id,
+                "spec_id": inp.spec_id,
+                "fields": len(rows),
+                "written": written,
+            },
+        )
+        return written
 
     async def _ask(
         self,

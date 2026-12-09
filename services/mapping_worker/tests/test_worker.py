@@ -14,6 +14,7 @@ import pytest
 
 from control_api.config import SecretsUnavailableError
 from control_api.llm import LlmLedger
+from control_api.memory import MappingMemory
 from control_api.settings import ControlSettings
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import EntityDef
@@ -86,11 +87,12 @@ async def test_the_worker_reads_panel_values_only(
 ) -> None:
     acts = worker_module.build_activities(settings(tmp_path))
     try:
-        assert acts.all() == [acts.map_dataset, acts.decide_version, acts.record_decision]
+        assert acts.all() == [acts.map_dataset, acts.decide_version, acts.record_decision, acts.remember]
         assert built == [acts.entities]
         assert acts.index == "index"  # type: ignore[comparison-overlap]
         assert acts.calibration == Calibration.load()  # shipped with the code (ADR-0061)
         assert isinstance(acts.ledger, LlmLedger) and isinstance(acts.org, ControlFacts)
+        assert isinstance(acts.memory, MappingMemory) and acts.memory.db is acts.db
         assert acts.publisher is not None
         assert set(acts.entities) == {e.table for e in CBM.entities}  # the CBM this code was built with
         assert acts.dictionary["cbm_version"]
@@ -161,7 +163,7 @@ async def test_main_serves_the_mapping_queue(tmp_path: Path, monkeypatch: pytest
     assert started["client"] == "client" and started["ran"]
     assert started["task_queue"] == MAPPING_TASK_QUEUE and started["workflows"] == WORKFLOWS
     assert started["max_concurrent_activities"] == worker_module.MAX_CONCURRENT_MAPPINGS
-    assert len(started["activities"]) == 3
+    assert len(started["activities"]) == 4
 
 
 def test_run_starts_the_loop(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -150,9 +150,11 @@ MAPPING_WORKFLOW = "MappingWorkflow"
 MAP_DATASET_ACTIVITY = "mapping.map_dataset"
 DECIDE_VERSION_ACTIVITY = "mapping.decide_version"
 MAPPING_REFUSED = "MappingRefused"  # error type: this dataset cannot be mapped as it is; retrying cannot help
-# A person's decision (P2-T8b1, ADR-0063): control-api runs it and waits for the answer.
+# A person's decision (P2-T8b1, ADR-0063): control-api runs it and waits for the answer. An accepted version's
+# fields are then remembered (Mapping Memory, P2-T8b2): ``mapping.remember``, with a DecideInput.
 MAPPING_DECISION_WORKFLOW = "MappingDecisionWorkflow"
 RECORD_DECISION_ACTIVITY = "mapping.record_decision"
+REMEMBER_ACTIVITY = "mapping.remember"
 
 
 @dataclass(frozen=True)

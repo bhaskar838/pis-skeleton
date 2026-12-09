@@ -13,6 +13,7 @@
 * ``record``: a person's decision (P2-T8b1): the status, who decided and when (also in the document's
   ``provenance``), the version's review item resolved and the audit event, in one transaction. A person accepts a
   draft or an auto-accepted version and rejects a draft; a live version is undone by a replay (P2-T11), not here.
+* ``accepted``: a version a person accepted, with its dataset's facts, for Mapping Memory (P2-T8b2).
 
 A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds
 the item it opened instead of opening a second. Its payload names the version, entity, reasons and failed checks,
@@ -384,3 +385,18 @@ async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, us
             user_id=user_id,
         )
     return replace(found, outcome=DECIDED, status=status, changed=True)
+
+
+async def accepted(conn: asyncpg.Connection, spec_id: uuid.UUID) -> tuple[dict[str, Any], Dataset] | None:
+    """The document of a version a person accepted and its dataset's facts; None for a version in any other status.
+    ``ACCEPTED`` is only ever a person's decision (``record``): an auto-accepted version is ``AUTO_ACCEPTED``."""
+    row = await conn.fetchrow(
+        "SELECT dataset_id, spec FROM mapping.mapping_spec WHERE id = $1 AND status = $2", spec_id, ACCEPTED
+    )
+    if row is None:
+        return None
+    facts = await dataset(conn, row["dataset_id"])
+    document = _json(row["spec"])
+    if facts is None or not isinstance(document, dict):
+        return None
+    return document, facts

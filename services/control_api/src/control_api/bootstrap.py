@@ -30,6 +30,7 @@ from dcs_common.sqlident import ident
 from dcs_common.sqlident import literal as sql_literal
 
 CONTROL_DB = "dcs_control"
+VECTOR_EXTENSION = "vector"  # pgvector: Mapping Memory (migration 0011)
 ROLES = (
     "dcs_control_owner",
     "dcs_control_app",
@@ -69,6 +70,13 @@ async def ensure_roles_and_db(admin_url: str, passwords: dict[str, str]) -> None
             await conn.execute(f"GRANT CONNECT ON DATABASE {ident(CONTROL_DB)} TO {ident(role)}")
     finally:
         await conn.close()
+    # pgvector is not a trusted extension: the owner role cannot create it, so the admin does (Mapping Memory,
+    # migration 0011, ADR-0063).
+    control = await asyncpg.connect(_with_db(admin_url, CONTROL_DB))
+    try:
+        await control.execute(f"CREATE EXTENSION IF NOT EXISTS {ident(VECTOR_EXTENSION)}")
+    finally:
+        await control.close()
 
 
 def alembic_config(migrator_sync_url: str) -> Config:
