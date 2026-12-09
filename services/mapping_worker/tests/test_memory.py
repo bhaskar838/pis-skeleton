@@ -8,14 +8,18 @@ from typing import Any
 import numpy as np
 import pytest
 
-from control_api.memory import DIMENSIONS, Remembered, _vector
+from control_api.memory import DIMENSIONS, Recalled, Remembered, _vector
 from mapping_worker import embeddings
+from mapping_worker.classify import Recall
 from mapping_worker.embeddings import Vectors
 from mapping_worker.facts import Column, Dataset
 from mapping_worker.memory import (
     EMBEDDING_MODEL,
     MAX_HEADER,
+    RECALL_MIN,
+    SHARED_WEIGHT,
     column_text,
+    recalls,
     remembered,
     signature,
     single_column_fields,
@@ -144,3 +148,29 @@ def test_the_model_is_the_classifiers(index: EntityIndex, members: Dataset) -> N
         vector = np.asarray(index.embedder.embed([query])[0])
         near = {r.field: float(np.dot(vector, r.embedding)) for r in rows}
         assert max(near, key=lambda f: near[f]) == field, near
+
+
+def test_what_is_recalled_for_each_column(members: Dataset) -> None:
+    """P2-T8c: near-identical headers only; other organisations' acceptances count a little less; the best of
+    several recalls of one field is kept; a column nothing was recalled for is left out."""
+    own_near, own_far = 0.95, 0.89
+    assert own_far < RECALL_MIN <= own_near
+    found: list[list[Recalled]] = [[] for _ in members.columns]
+    at = {c.name: i for i, c in enumerate(members.columns)}
+    found[at["mobile_no"]] = [
+        Recalled("person", "phone_e164", own_near),
+        Recalled("person", "phone_e164", 0.99, orgs=5),  # shared: 0.99 x 0.9, less than the own
+        Recalled("party", "phone", own_far),  # too far
+    ]
+    found[at["name"]] = [
+        Recalled("person", "full_name", 0.96, orgs=3),
+        Recalled("party", "display_name", 0.5, 3),
+    ]
+    found[at["email"]] = [Recalled("person", "email", own_far)]
+    assert recalls(members, found) == {
+        "mobile_no": {("person", "phone_e164"): Recall(own_near)},
+        "name": {("person", "full_name"): Recall(round(0.96 * SHARED_WEIGHT, 4), 3)},
+    }
+    assert recalls(members, [[] for _ in members.columns]) == {}
+    with pytest.raises(ValueError):  # one answer per column, in order
+        recalls(members, [])

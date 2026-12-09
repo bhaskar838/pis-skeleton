@@ -1,7 +1,6 @@
 # ADR-0063: Review items for mappings, and where people read and decide them
 - Status: Accepted. P2-T8a built §1 to §3 (review items and the data-api routes that read them), P2-T8b1 the
-  decisions of §4 and P2-T8b2 the writing of Mapping Memory (§5). Reading it back is P2-T8c's, which amends §5 if
-  it changes
+  decisions of §4, P2-T8b2 the writing of Mapping Memory (§5) and P2-T8c its reading back (§5)
 - Date: 2026-12-09
 - Spec references: §2 P7 (human in the loop by confidence), §6.4 step 5 (decide: else the review queue) and step 7
   (Mapping Memory), §9 D-03 and D-04; Phase 2 plan D8, P2-T8; ADR-0050 (the mapping workflow), ADR-0062 (drafts
@@ -74,7 +73,7 @@ decides it.
     (`TransformWorkflow`, ID `transform-<spec_id>`, `ALLOW_DUPLICATE_FAILED_ONLY`): a load that ran is not run
     again, and one that failed runs again.
 
-### 5. Mapping Memory (P2-T8b2; read back in P2-T8c)
+### 5. Mapping Memory (P2-T8b2 writes it, P2-T8c reads it back)
 §6.4 step 7: what people accept teaches the next mapping.
 - **What is kept.** When a person accepts a version, each field that reads exactly one column becomes one row of
   `mapping_memory` (Control migration 0011):
@@ -102,12 +101,41 @@ decides it.
   - control-api's role may read and delete them (staff statistics, offboarding), and may not write;
   - the read-only and transform roles cannot read the table at all.
   Deleting an organisation deletes its rows.
-- **Switch.** The panel's `fuel_lines.mapping_memory` (on by default) stops new rows; rows already kept stay. One
-  organisation's opt-out is G-05's (later).
+- **Switch.** The panel's `fuel_lines.mapping_memory` (on by default) stops new rows and their use; rows already
+  kept stay. One organisation's opt-out is G-05's (later).
 - **No values.** Nothing kept or embedded is a cell value. The dataset's most frequent values, which its facts carry
   for prompts, are never read here. The tests check every value of the test files against what was kept.
-- **Reading it** (P2-T8c): classification and field proposals use the nearest memories as one more signal. P2-T8c
-  decides whether one organisation reads another's (§6.4 allows it for metadata), with a policy of its own.
+- **Reading it back** (P2-T8c). `mapping.map_dataset` embeds each column of a new dataset the same way and asks
+  `control_api.memory.recall` for the fields accepted before for columns at least 0.9 close (cosine):
+  - **Near-identical headers only.** On a test set of 37 renamed headers against 16 remembered columns, the right
+    remembered column scored 0.62 to 0.96 and the closest wrong one 0.61 to 0.87: at 0.85, 7 right ones pass and 1
+    wrong one; at 0.9, 2 right ones and no wrong one. Identical headers score about 1.0. Memory therefore catches the headers an organisation keeps using, the ones its own files repeat
+    every month, and leaves loose resemblance to the classifier's similarity (ADR-0060).
+  - **As a name score.** The classifier reads a recalled field as a learned synonym for the column: it scores the
+    similarity where the header's words score less, and the type must still fit. It never takes a column from a
+    field whose name matches better. The match then counts in the entity's score, the rule draft writes its
+    expression as for any match, and the draft (which the model sees) carries it. A note on the version says which
+    fields came from memory and whose acceptance it was, for the reviewer.
+  - **Confidence.** A field's confidence is its score. The organisation's own identical header gives 1.0. Another
+    organisation's counts 0.9 of its similarity, below τ_auto's default, so a version that rests on it waits for a
+    person. The calibration (ADR-0061) was measured without memory; the corpus has none, so the benchmark is
+    unchanged, and memory's effect on the confidence is measured once real acceptances exist.
+- **Other organisations' memories** (§6.4: cross-tenant, metadata only). The mapping worker's role cannot read
+  other organisations' rows. It calls `mapping_memory_shared` (Control migration 0012), a `SECURITY DEFINER`
+  function that:
+  - runs as the table's owner (the migrating role, which no service logs in as), which one more policy lets read
+    every row; row-level security stays forced, and only this function reads that way;
+  - reads every organisation's rows except the caller's, for the same embedding model;
+  - answers with the entity, the field, the best similarity and the number of organisations, never a header, an
+    organisation or a version;
+  - counts a field only when at least `fuel_lines.mapping_memory_shared_orgs` other organisations accepted it for
+    a column that close (default 3; never fewer than two, whatever the panel says; 0 turns sharing off).
+  So one organisation's habits or mistakes, or a deliberate attempt to steer others, need several organisations
+  to agree before they count, and no answer can be traced to one organisation. Only the mapping worker's role may
+  run the function.
+- **Few-shot examples in the prompt** (§6.4's wording) are not added yet: recalled fields reach the model through
+  the rule draft it already sees. Showing them as examples needs a new prompt version, and judging it needs a new
+  recorded run of the model, which is billed (ADR-0061). That is left to the founder (open question P2-Q6).
 
 ## Consequences
 - Every draft and every unmapped dataset now has an open item that says why. D-04 can list them before the
@@ -140,3 +168,7 @@ decides it.
   after the load starts, remembering cannot hold anything up.
 - **Remembering auto-accepted versions too.** That gives more rows sooner, but they would be the worker's own
   output fed back to it. Only a person's acceptance is evidence.
+- **A lower recall bar** (0.8, say). It would catch more renamed headers, but the test set shows wrong fields as close
+  as right ones there. The classifier's entity similarity already covers loose resemblance.
+- **Reading other organisations' rows through row-level security** (a policy for the mapping role). The worker would
+  then see their headers. The function answers with fields and counts only.

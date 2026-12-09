@@ -1,9 +1,14 @@
-"""Mapping Memory's Control DB side (P2-T8b2, ADR-0063 §4): what the mapping worker remembers of accepted fields.
+"""Mapping Memory's Control DB side (ADR-0063 §5): what the mapping worker remembers of accepted fields.
 
-The mapping worker (``dcs_control_mapping``) writes one row per field of a version a person accepted, in the
-organisation's scope (row-level security, migration 0011). A row holds metadata only: the source column's header,
-semantic type and a signature without values, the CBM field it became, and the column's embedding from the worker's
-local model. Writing is idempotent: a version's fields are written once, whatever retries the decision sees.
+* ``remember`` (P2-T8b2): the mapping worker (``dcs_control_mapping``) writes one row per field of a version a person
+  accepted, in the organisation's scope (row-level security, migration 0011). A row holds metadata only: the source
+  column's header, semantic type and a signature without values, the CBM field it became, and the column's
+  embedding from the worker's local model. Writing is idempotent: a version's fields are written once, whatever
+  retries the decision sees.
+* ``recall`` (P2-T8c): for each of a dataset's columns, the fields accepted before for columns this close: the
+  organisation's own rows, read under its scope, and other organisations' through ``mapping_memory_shared``
+  (migration 0012), which answers with the entity, the field, the similarity and how many organisations, never a
+  header or an organisation, and only when enough organisations agree. Only vectors of the same model are compared.
 
 Like ``control_api.llm`` for the Model Gateway, this module never imports the embedding model: the worker brings the
 vectors.
@@ -42,6 +47,19 @@ def _vector(values: Sequence[float]) -> str:
     return "[" + ",".join(f"{float(v):.7g}" for v in values) + "]"
 
 
+@dataclass(frozen=True)
+class Recalled:
+    """A field accepted before for a column like the one asked about."""
+
+    entity: str
+    field: str
+    similarity: float  # the cosine of the two columns' embeddings
+    orgs: int = 0  # 0: this organisation's own; else how many other organisations accepted it
+
+
+NEAREST = 20  # an organisation's own rows read per column before keeping each field's closest
+
+
 @dataclass
 class MappingMemory:
     db: Database  # the Control DB as dcs_control_mapping
@@ -75,3 +93,51 @@ class MappingMemory:
                 )
                 written += result.rowcount or 0  # type: ignore[attr-defined]
         return written
+
+    async def recall(
+        self,
+        org_id: uuid.UUID,
+        vectors: Sequence[Sequence[float]],
+        *,
+        model: str,
+        min_similarity: float,
+        shared_orgs: int,
+        k: int = 5,
+    ) -> list[list[Recalled]]:
+        """For each vector, the fields accepted for columns at least ``min_similarity`` close, closest first, at most
+        ``k`` of each kind: the organisation's own, then other organisations' (only when ``shared_orgs`` of them
+        agree; 0 asks no other organisation)."""
+        found: list[list[Recalled]] = []
+        async with self.db.org_tx(org_id, None) as session:
+            for values in vectors:
+                q = _vector(values)
+                own: dict[tuple[str, str], Recalled] = {}
+                rows = await session.execute(
+                    text(
+                        "SELECT entity, field, 1 - (embedding <=> CAST(:q AS vector)) AS similarity "
+                        "FROM mapping_memory WHERE model = :model "
+                        "ORDER BY embedding <=> CAST(:q AS vector) LIMIT :n"
+                    ),
+                    {"q": q, "model": model, "n": NEAREST},
+                )
+                for row in rows:
+                    if row.similarity >= min_similarity and (row.entity, row.field) not in own:
+                        own[(row.entity, row.field)] = Recalled(
+                            row.entity, row.field, round(row.similarity, 4)
+                        )
+                near = list(own.values())[:k]
+                if shared_orgs > 0:
+                    shared = await session.execute(
+                        text(
+                            "SELECT entity, field, similarity, orgs "
+                            "FROM mapping_memory_shared(CAST(:q AS vector), :model, :orgs, :min, :k)"
+                        ),
+                        {"q": q, "model": model, "orgs": shared_orgs, "min": min_similarity, "k": k},
+                    )
+                    near += [
+                        Recalled(r.entity, r.field, round(float(r.similarity), 4), r.orgs)
+                        for r in shared
+                        if (r.entity, r.field) not in own
+                    ]
+                found.append(near)
+        return found

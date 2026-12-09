@@ -23,7 +23,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
 from control_api.llm import ModelRoute, RouteError
-from control_api.memory import DIMENSIONS, Remembered
+from control_api.memory import DIMENSIONS, Recalled, Remembered
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.tenant_rw import CredentialError
 from dcs_cbm import CBM_VERSION
@@ -52,6 +52,7 @@ from mapping_worker.activities import (
     AUTO_ACCEPT_PERCENT,
     DECIDED_EVENT,
     MAPPING_MEMORY,
+    MAPPING_MEMORY_SHARED,
     MASK_PURPOSE,
     MODEL_UNAVAILABLE,
     NO_TARGET,
@@ -66,7 +67,7 @@ from mapping_worker.activities import (
 from mapping_worker.calibration import AGREES, DIFFERS, EDGES, RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import DISAGREE
 from mapping_worker.facts import Column, Dataset, Locale
-from mapping_worker.memory import EMBEDDING_MODEL
+from mapping_worker.memory import EMBEDDING_MODEL, RECALL_MIN
 from mapping_worker.prompting import echo_draft
 from mapping_worker.workflows import MAP_ATTEMPTS
 
@@ -232,8 +233,9 @@ class FakeConfig:
         return bool(self.values.get(key, True))
 
     async def get_int(self, key: str) -> int:
-        assert key in (AUTO_ACCEPT_PERCENT, SAMPLE_VALUES)
-        return int(self.values.get(key, 90 if key == AUTO_ACCEPT_PERCENT else 20))
+        assert key in (AUTO_ACCEPT_PERCENT, SAMPLE_VALUES, MAPPING_MEMORY_SHARED)
+        defaults = {AUTO_ACCEPT_PERCENT: 90, SAMPLE_VALUES: 20, MAPPING_MEMORY_SHARED: 3}
+        return int(self.values.get(key, defaults[key]))
 
 
 @dataclass
@@ -443,10 +445,11 @@ async def test_the_profile_is_read_as_facts(
     seen: list[Dataset] = []
     real = acts_module.classify
 
-    def spy(data: Dataset, entities: Any, similarity: Any, calibration: Any) -> Any:
+    def spy(data: Dataset, entities: Any, similarity: Any, calibration: Any, recalled: Any) -> Any:
         seen.append(data)
-        assert similarity is None and calibration is None  # no index, no calibration: the rules alone
-        return real(data, entities, similarity, calibration)
+        # no index, no calibration, no Mapping Memory: the rules alone
+        assert similarity is None and calibration is None and recalled is None
+        return real(data, entities, similarity, calibration, recalled)
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(members.dataset_id))
@@ -871,10 +874,26 @@ async def test_a_live_version_keeps_another_from_being_accepted(h: Harness, memb
 
 @dataclass
 class FakeMemory:
-    """``control_api.memory.MappingMemory``: a version's rows are written once."""
+    """``control_api.memory.MappingMemory``: a version's rows are written once; ``answers`` recalled by column
+    position."""
 
     kept: dict[tuple[uuid.UUID, uuid.UUID], list[Remembered]] = field(default_factory=dict)
     models: set[str] = field(default_factory=set)
+    answers: dict[int, list[Recalled]] = field(default_factory=dict)
+    asked: list[tuple[Any, ...]] = field(default_factory=list)
+
+    async def recall(
+        self,
+        org_id: uuid.UUID,
+        vectors: Sequence[Sequence[float]],
+        *,
+        model: str,
+        min_similarity: float,
+        shared_orgs: int,
+    ) -> list[list[Recalled]]:
+        assert all(len(v) == DIMENSIONS for v in vectors)
+        self.asked.append((org_id, len(vectors), model, min_similarity, shared_orgs))
+        return [self.answers.get(i, []) for i in range(len(vectors))]
 
     async def remember(
         self, org_id: uuid.UUID, spec_id: uuid.UUID, rows: Sequence[Remembered], *, model: str
@@ -892,10 +911,10 @@ class Unit:
 
 
 def remembering(h: Harness) -> FakeMemory:
-    """Mapping Memory and an embedder, once the version is stored (``map_dataset`` ran without an index)."""
+    """Mapping Memory and an embedder; the entity similarity says nothing, so the rules classify as without it."""
     kept = FakeMemory()
     h.acts.memory = kept
-    h.acts.index = SimpleNamespace(embedder=Unit())  # type: ignore[assignment]
+    h.acts.index = SimpleNamespace(embedder=Unit(), similarities=lambda data: {})  # type: ignore[assignment]
     return kept
 
 
@@ -1107,9 +1126,9 @@ async def test_the_file_name_reaches_the_classifier(
     seen: list[Dataset] = []
     real = acts_module.classify
 
-    def spy(found: Dataset, entities: Any, similarity: Any, calibration: Any) -> Any:
+    def spy(found: Dataset, entities: Any, similarity: Any, calibration: Any, recalled: Any) -> Any:
         seen.append(found)
-        return real(found, entities, similarity, calibration)
+        return real(found, entities, similarity, calibration, recalled)
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(data.dataset_id))
@@ -1169,3 +1188,45 @@ async def test_the_locale_comes_from_the_org(profile: Any, currency: str | None)
 
 async def test_no_org_no_locale() -> None:
     assert await ControlFacts(FakeDb(None)).locale(ORG) is None  # type: ignore[arg-type]
+
+
+def renamed(data: Dataset, old: str, new: str, header: str) -> Dataset:
+    return dataclasses.replace(
+        data,
+        columns=tuple(
+            dataclasses.replace(c, name=new, original_name=header) if c.name == old else c
+            for c in data.columns
+        ),
+    )
+
+
+async def test_a_new_dataset_recalls_what_people_accepted(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    """P2-T8c: a header no rule knows, accepted before for a field, is matched to it again."""
+    odd = renamed(members, "mobile_no", "mob_x", "Mob X")
+    h = harness(odd, entities, dictionary)
+    kept = remembering(h)
+    at = [c.name for c in odd.columns].index("mob_x")
+    kept.answers[at] = [Recalled("person", "phone_e164", 1.0)]
+    await h.run(h.inp(odd.dataset_id))
+    assert kept.asked == [(ORG, len(odd.columns), EMBEDDING_MODEL, RECALL_MIN, 3)]
+    [spec] = h.conn.specs
+    assert spec["spec"]["fields"]["phone_e164"]["expr"] == 'phone_e164(col("mob_x"), "IN")'
+
+
+async def test_the_panel_decides_what_is_recalled(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    odd = renamed(members, "mobile_no", "mob_x", "Mob X")
+    h = harness(odd, entities, dictionary)
+    kept = remembering(h)
+    h.config.values[MAPPING_MEMORY_SHARED] = 0  # the organisation's own only
+    await h.run(h.inp(odd.dataset_id))
+    assert [a[-1] for a in kept.asked] == [0]
+    h = harness(odd, entities, dictionary)
+    kept = remembering(h)
+    h.config.values[MAPPING_MEMORY] = False  # nothing remembered is used
+    await h.run(h.inp(odd.dataset_id))
+    [spec] = h.conn.specs
+    assert kept.asked == [] and "phone_e164" not in spec["spec"]["fields"]

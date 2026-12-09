@@ -27,6 +27,11 @@ the CBM. It never lifts an entity the rules put far behind: check-ins that name 
 rules' target, the most similar entity the rules matched and the chosen target are not one entity, the confidence is
 at most ``DISAGREE``: the signals disagree, so a person looks.
 
+**Mapping Memory** (P2-T8c, ADR-0063 §5): ``recalled`` says, per column, which fields people accepted before for a
+column with nearly the same header (``memory.recalls``). Such a field scores the memory's similarity where the header's
+words score less: the organisation's own acceptances in full, other organisations' a little less. The type must still
+fit. Memory thus adds a learned synonym; it never takes a column from a field whose name matches better.
+
 **Calibration** (P2-T4c, ADR-0061): with a ``Calibration``, the confidence is what the raw one has meant on the
 corpus (``calibration``); ``raw_confidence`` keeps the rule of thumb above.
 
@@ -57,10 +62,25 @@ DISAGREE = 0.6  # the most the confidence can be when the rules and the similari
 
 
 @dataclass(frozen=True)
+class Recall:
+    """Mapping Memory on a column and a field: a person accepted the field for a column this close."""
+
+    score: float  # read like a name score, 0 to 1
+    orgs: int = 0  # 0: the organisation's own acceptance; else how many other organisations'
+
+
+# column -> (entity, field) -> what Mapping Memory recalls for them
+Recalls = Mapping[str, Mapping[tuple[str, str], Recall]]
+
+
+@dataclass(frozen=True)
 class Match:
     field: str
     column: str
     score: float  # name score x type fit, 0 to 1
+    recalled: int | None = (
+        None  # the name score is Mapping Memory's: 0 the organisation's own, else other orgs'
+    )
 
 
 @dataclass(frozen=True)
@@ -131,14 +151,23 @@ def _weight(spec: CbmField, column: Column) -> float:
     return fit(spec, column)
 
 
-def _assign(fields: Iterable[tuple[str, CbmField]], columns: tuple[Column, ...]) -> tuple[Match, ...]:
+def _assign(
+    fields: Iterable[tuple[str, CbmField]],
+    columns: tuple[Column, ...],
+    entity: str = "",
+    recalled: Recalls | None = None,
+) -> tuple[Match, ...]:
     pairs: list[tuple[float, int, int, Match]] = []
     for f_index, (name, spec) in enumerate(fields):
         for c_index, column in enumerate(columns):
             named = names.score(column.names, (name, *spec.synonyms))
+            memory = (recalled.get(column.name) or {}).get((entity, name)) if recalled else None
+            source = None
+            if memory is not None and memory.score > named:
+                named, source = memory.score, memory.orgs
             value = round(named * _weight(spec, column), 4) if named else 0.0
             if value >= MIN_SCORE:
-                pairs.append((-value, f_index, c_index, Match(name, column.name, value)))
+                pairs.append((-value, f_index, c_index, Match(name, column.name, value, source)))
     taken_fields: set[str] = set()
     taken_columns: set[str] = set()
     chosen: list[Match] = []
@@ -158,12 +187,12 @@ def _hinted(entity: EntityDef, dataset: Dataset) -> bool:
     return any(names.singular(names.words(s)) in said for s in own if " " not in names.words(s))
 
 
-def _fit(entity: EntityDef, dataset: Dataset) -> EntityFit:
-    assigned = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns)
+def _fit(entity: EntityDef, dataset: Dataset, recalled: Recalls | None = None) -> EntityFit:
+    assigned = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns, entity.table, recalled)
     timestamps = {f.name for f in entity.fields if f.type is FieldType.TIMESTAMP}
     business = tuple(m for m in assigned if m.field not in timestamps)
     evidence = tuple(m for m in assigned if m.field in timestamps)
-    common = _assign(MAPPABLE_COMMON.items(), dataset.columns)
+    common = _assign(MAPPABLE_COMMON.items(), dataset.columns, entity.table, recalled)
     score = sum(m.score for m in assigned) + (HINT if assigned and _hinted(entity, dataset) else 0.0)
     return EntityFit(entity.table, round(score, 4), business, common, evidence)
 
@@ -210,10 +239,12 @@ def classify(
     entities: Mapping[str, EntityDef],
     similarity: Mapping[str, float] | None = None,
     calibration: Calibration | None = None,
+    recalled: Recalls | None = None,
 ) -> Classification:
     """``similarity``: every entity's similarity to the dataset (``EntityIndex.similarities``); None, rules only.
-    ``calibration``: the corpus's measure of the confidence; None, the raw confidence."""
-    found = [fit for fit in (_fit(e, dataset) for e in entities.values()) if fit.matches]
+    ``calibration``: the corpus's measure of the confidence; None, the raw confidence. ``recalled``: what Mapping
+    Memory recalls for the columns; None, nothing."""
+    found = [fit for fit in (_fit(e, dataset, recalled) for e in entities.values()) if fit.matches]
     found.sort(key=lambda f: -f.score)  # stable: dictionary order breaks ties
     fits = {f.entity: f for f in found}
     if not found:

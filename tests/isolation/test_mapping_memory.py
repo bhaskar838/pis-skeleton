@@ -83,3 +83,49 @@ async def test_other_roles_cannot_read_them(cluster: Any, role: str) -> None:
             await conn.fetchval("SELECT count(*) FROM mapping_memory")
     finally:
         await conn.close()
+
+
+SHARED = "SELECT * FROM mapping_memory_shared($1::vector, $2, $3, 0.5::real, 5)"
+
+
+async def test_other_organisations_are_read_as_counts_only(control: Any, cluster: Any) -> None:
+    """P2-T8c: the shared recall answers with fields and counts, never a header or an organisation, never from fewer
+    than two organisations, never the caller's own rows; only the mapping worker may run it."""
+    names = ("Shared A", "Shared B", "Shared C")
+    orgs = [(await control.signup(name, "IN"))[1] for name in names]
+    model = f"bge-small@{uuid.uuid4().hex[:8]}"  # this test's rows only, whatever other tests kept
+    conn = await connect(cluster, "dcs_control_mapping")
+    try:
+        for org in orgs:
+            async with conn.transaction():
+                await scoped(conn, org["id"])
+                await conn.execute(
+                    INSERT.replace("'bge-small@test'", "$6"),
+                    org["id"],
+                    uuid.uuid4(),
+                    "phone",
+                    SIGNATURE,
+                    VECTOR,
+                    model,
+                )
+        async with conn.transaction():
+            await scoped(conn, orgs[0]["id"])
+            rows = await conn.fetch(SHARED, VECTOR, model, 2)
+            assert [dict(r) for r in rows] == [
+                {"entity": "party", "field": "phone", "similarity": pytest.approx(1.0), "orgs": 2}
+            ]  # B and C: A's own row is not among them
+            single = await conn.fetch(SHARED, VECTOR, model, 1)
+            assert [r["orgs"] for r in single] == [2]  # asking for one organisation still needs two
+            assert (
+                await conn.fetchval("SELECT count(*) FROM mapping_memory") == 1
+            )  # its scope is unchanged after
+            assert await conn.fetchval("SELECT current_setting('app.scope', true)") in (None, "")
+    finally:
+        await conn.close()
+    for role in ("dcs_control_app", "dcs_control_reader", "dcs_control_transform"):
+        other = await connect(cluster, role)
+        try:
+            with pytest.raises(asyncpg.InsufficientPrivilegeError, match="permission denied"):
+                await other.fetch(SHARED, VECTOR, model, 2)
+        finally:
+            await other.close()

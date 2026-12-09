@@ -57,7 +57,9 @@ Commit format: conventional commits.
     `MappingDecisionWorkflow` on queue `mapping` and waits (`WorkflowStarter.execute`; tests give
     `InlineWorkflows.handlers` the answer)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension
-    as the admin): the mapping worker writes an organisation's accepted fields, metadata only (ADR-0063 §5)
+    as the admin): the mapping worker writes an organisation's accepted fields, metadata only, and recalls the closest:
+    its own, and other organisations' only through `mapping_memory_shared` (migration 0012: fields and counts, never
+    headers or organisations, at least two organisations) (ADR-0063 §5)
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters. `/v1/reviews` lists review items (ADR-0063); data-api never writes: decisions go through control-api
@@ -79,7 +81,8 @@ Commit format: conventional commits.
   stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload
   without values; ADR-0063); `record_decision` records a person's decision (idempotent per person), and `remember`
   keeps the fields of a version a person accepted in Mapping Memory (`memory`: header and semantic type embedded by the
-  same model, a signature without values; never auto-accepted versions). Control DB login `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
+  same model, a signature without values; never auto-accepted versions). `map_dataset` recalls them for near-identical
+  headers (cosine ≥ 0.9), and `classify` reads them as name scores. Control DB login `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,

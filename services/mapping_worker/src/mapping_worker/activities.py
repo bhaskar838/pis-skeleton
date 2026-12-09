@@ -6,8 +6,11 @@
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
-   the classifier's confidence has meant on the corpus. When no column names a field of any entity, no version is
-   stored, the dataset gets a review item (ADR-0063) and the result is ``UNMAPPED``.
+   the classifier's confidence has meant on the corpus. Mapping Memory (P2-T8c, ADR-0063 §5) says which fields people
+   accepted before for columns with nearly the same headers, the organisation's own and, when enough of them agree,
+   other organisations' (``fuel_lines.mapping_memory``, ``fuel_lines.mapping_memory_shared_orgs``). When no column
+   names a field of any entity, no version is stored, the dataset gets a review item (ADR-0063) and the result is
+   ``UNMAPPED``.
 4. **The model**, through the Model Gateway, unless LLM processing is off for the organisation or the platform.
    The prompt shows the columns' most frequent values (``fuel_lines.prompt_sample_values``), which the gateway masks
    with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
@@ -57,7 +60,7 @@ from temporalio.exceptions import ApplicationError
 
 from control_api.db import Database
 from control_api.llm import ModelRoute, RouteError
-from control_api.memory import Remembered
+from control_api.memory import Recalled, Remembered
 from control_api.models import Org
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
@@ -97,7 +100,7 @@ from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
 from mapping_worker import memory, store
 from mapping_worker.calibration import Calibration
-from mapping_worker.classify import Classification, classify
+from mapping_worker.classify import Classification, Recalls, classify
 from mapping_worker.facts import Dataset, Locale
 from mapping_worker.prompting import MODEL_ONLY, TASK, inputs, reconcile, samples
 from mapping_worker.proposal import Proposal
@@ -112,6 +115,7 @@ AUTO_ACCEPT = "fuel_lines.auto_accept"
 AUTO_ACCEPT_PERCENT = "fuel_lines.auto_accept_percent"
 SAMPLE_VALUES = "fuel_lines.prompt_sample_values"
 MAPPING_MEMORY = "fuel_lines.mapping_memory"
+MAPPING_MEMORY_SHARED = "fuel_lines.mapping_memory_shared_orgs"
 MASK_PURPOSE = "prompt-masking"
 PROPOSED_EVENT = "mapping.spec_proposed"
 ACCEPTED_EVENT = "mapping.spec_auto_accepted"
@@ -162,6 +166,16 @@ class Memory(Protocol):
     async def remember(
         self, org_id: uuid.UUID, spec_id: uuid.UUID, rows: Sequence[Remembered], *, model: str
     ) -> int: ...
+
+    async def recall(
+        self,
+        org_id: uuid.UUID,
+        vectors: Sequence[Sequence[float]],
+        *,
+        model: str,
+        min_similarity: float,
+        shared_orgs: int,
+    ) -> list[list[Recalled]]: ...
 
 
 @dataclass
@@ -258,7 +272,8 @@ class MappingActivities:
             raise refused("no such organisation")
 
         similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
-        classification = classify(data, self.entities, similarity, self.calibration)
+        recalled = await self._recall(ctx, data)
+        classification = classify(data, self.entities, similarity, self.calibration, recalled)
         rules = draft(classification, data, self.entities, locale)
         if rules is None:
             return await self._unmapped(ctx, data, [NO_TARGET])
@@ -415,6 +430,28 @@ class MappingActivities:
             },
         )
         return written
+
+    async def _recall(self, ctx: TenantContext, data: Dataset) -> Recalls | None:
+        """What Mapping Memory recalls for the dataset's columns; None when it is off or the worker has none."""
+        if self.memory is None or self.index is None or not await self.config.get_bool(MAPPING_MEMORY):
+            return None
+        shared = await self.config.get_int(MAPPING_MEMORY_SHARED)
+        texts = [memory.column_text(c) for c in data.columns]
+        vectors = await asyncio.to_thread(self.index.embedder.embed, texts)
+        found = await self.memory.recall(
+            ctx.org_id,
+            [[float(v) for v in vector] for vector in vectors],
+            model=memory.EMBEDDING_MODEL,
+            min_similarity=memory.RECALL_MIN,
+            shared_orgs=shared,
+        )
+        recalled = memory.recalls(data, found)
+        if recalled:
+            log.info(
+                "mapping memory recalled",
+                extra={"dataset_id": data.dataset_id, "columns": len(recalled)},
+            )
+        return recalled
 
     async def _ask(
         self,

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from dcs_cbm.model import EntityDef
-from mapping_worker.classify import classify
+from mapping_worker.classify import Recall, classify
 from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.proposal import Proposal, columns_read
-from mapping_worker.rules import HASHED_KEY, PROPOSER, REPEATED_KEY, UNIQUE_KEY, draft
+from mapping_worker.rules import HASHED_KEY, PROPOSER, REPEATED_KEY, UNIQUE_KEY, draft, remembered
 
 
 def rule_draft(data: Dataset, entities: dict[str, EntityDef], locale: Locale) -> Proposal:
@@ -169,3 +170,27 @@ def test_columns_read() -> None:
     assert columns_read("ref(person)") == frozenset()
     assert columns_read("col(") == frozenset()  # does not parse
     assert columns_read("col(1)") == frozenset()  # not a column name: the checker refuses it later
+
+
+def test_a_match_from_mapping_memory_says_so(
+    members: Dataset, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """P2-T8c: the reviewer sees which fields Mapping Memory matched, and whose acceptance it was, without names."""
+    odd = dataclasses.replace(
+        members,
+        columns=tuple(
+            dataclasses.replace(c, name="mob_x", original_name="Mob X") if c.name == "mobile_no" else c
+            for c in members.columns
+        ),
+    )
+    for recall, said in (
+        (Recall(1.0), "accepted before in this organisation"),
+        (Recall(0.9, 4), "accepted by 4 other organisations"),
+    ):
+        found = classify(odd, entities, recalled={"mob_x": {("person", "phone_e164"): recall}})
+        proposal = draft(found, odd, entities, india)
+        assert proposal is not None
+        assert proposal.fields["person"]["phone_e164"].expr == 'phone_e164(col("mob_x"), "IN")'
+        assert proposal.fields["person"]["phone_e164"].confidence == recall.score
+        assert f"person.phone_e164: column 'mob_x' matched from Mapping Memory: {said}" in proposal.notes
+        assert remembered(recall.orgs).endswith(said)

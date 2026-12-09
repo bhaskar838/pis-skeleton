@@ -1,5 +1,6 @@
-"""Mapping Memory's Control DB side (P2-T8b2, ADR-0063 §4) on a real Control DB with pgvector: the mapping worker's
-role writes an organisation's accepted fields once, and the vectors are searchable by cosine distance."""
+"""Mapping Memory's Control DB side (ADR-0063 §5) on a real Control DB with pgvector: the mapping worker's role writes
+an organisation's accepted fields once (P2-T8b2) and recalls the closest, its own and, when enough others agree, other
+organisations' (P2-T8c)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from control_api.db import Database
-from control_api.memory import DIMENSIONS, MappingMemory, Remembered
+from control_api.memory import DIMENSIONS, MappingMemory, Recalled, Remembered
 
 pytestmark = pytest.mark.integration
 
@@ -77,5 +78,52 @@ async def test_a_field_name_or_vector_that_does_not_fit_is_refused(control: Any,
             await memory.remember(org, uuid.uuid4(), [row("Phone; DROP", "Mobile", 0)], model=MODEL)
         async with db.org_tx(org, None) as s:  # nothing of either was kept
             assert (await s.execute(text("SELECT count(*) FROM mapping_memory"))).scalar_one() == 0
+    finally:
+        await db.dispose()
+
+
+def leaning(i: int, j: int, weight: float) -> list[float]:
+    """Mostly along ``i``, a little along ``j``: close to ``axis(i)``, not equal to it."""
+    v = [0.0] * DIMENSIONS
+    v[i], v[j] = 1.0, weight
+    return v
+
+
+async def test_recall_finds_the_organisations_own_and_what_enough_others_agree_on(
+    control: Any, cluster: Any
+) -> None:
+    """P2-T8c: the organisation's own rows come first; another organisation's count only once ``shared_orgs`` of
+    them accepted the field, and then without a header or an organisation; another model's vectors never count."""
+    orgs = []
+    for n in range(4):
+        _, org = await control.signup(f"Recall {n}", "IN")
+        orgs.append(uuid.UUID(org["id"]))
+    me, others = orgs[0], orgs[1:]
+    model = f"bge-small@{uuid.uuid4().hex[:8]}"  # this test's rows only, whatever other tests kept
+    db = Database(cluster.control("dcs_control_mapping"), pool_size=1)
+    try:
+        memory = MappingMemory(db)
+        await memory.remember(me, uuid.uuid4(), [row("phone", "Mob X", 0)], model=model)
+        for i, org in enumerate(others):  # three others mapped a column like axis 1 to party.email
+            await memory.remember(org, uuid.uuid4(), [row("email", f"Mail {i}", 1)], model=model)
+        await memory.remember(others[0], uuid.uuid4(), [row("display_name", "Client", 2)], model=model)
+        await memory.remember(me, uuid.uuid4(), [row("email", "E", 3)], model="another-model@1")
+
+        q = [axis(0), leaning(1, 5, 0.1), axis(2), axis(3)]
+        found = await memory.recall(me, q, model=model, min_similarity=0.9, shared_orgs=3)
+        assert found[0] == [Recalled("party", "phone", 1.0)]
+        assert [(r.entity, r.field, r.orgs) for r in found[1]] == [("party", "email", 3)]
+        assert 0.99 < found[1][0].similarity < 1.0
+        assert found[2] == []  # one other organisation is not enough
+        assert found[3] == []  # another model's vector
+        stricter = await memory.recall(me, q, model=model, min_similarity=0.9, shared_orgs=4)
+        assert stricter[1] == []
+        own_only = await memory.recall(me, q, model=model, min_similarity=0.9, shared_orgs=0)
+        assert own_only == [[Recalled("party", "phone", 1.0)], [], [], []]
+        far = await memory.recall(me, [leaning(0, 6, 1.0)], model=model, min_similarity=0.9, shared_orgs=3)
+        assert far == [[]]  # cosine 0.71: not close enough
+        # An organisation that accepted the field itself gets its own memory of it, not the others' again.
+        theirs = await memory.recall(others[0], [axis(1)], model=model, min_similarity=0.9, shared_orgs=2)
+        assert [(r.entity, r.field, r.orgs) for r in theirs[0]] == [("party", "email", 0)]
     finally:
         await db.dispose()

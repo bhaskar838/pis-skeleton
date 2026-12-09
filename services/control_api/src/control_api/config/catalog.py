@@ -764,10 +764,26 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "Remember accepted mappings",
         "On: when a person accepts a mapping, each field taken from one column is remembered for the organisation: "
         "the column's name, type, semantic type and value-free statistics (no values), the field it became and the "
-        "column's embedding. Later mappings of the same organisation start from what it accepted before. Off: "
-        "nothing new is remembered; what is already remembered stays until the organisation is removed.",
+        "column's embedding. A later column with nearly the same name is then matched to the same field. Off: "
+        "nothing new is remembered and nothing remembered is used; what is already remembered stays until the "
+        "organisation is removed.",
         "bool",
         True,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.mapping_memory_shared_orgs",
+        "fuel_lines",
+        "Learn from other organisations when at least",
+        "Mapping Memory is shared as metadata only: an organisation's mapping counts a field other organisations "
+        "accepted for a column with nearly the same name, when at least this many of them did. It learns which "
+        "field, never another organisation's column names or who they are. A higher number lets fewer, better "
+        "agreed fields through; 1 counts as 2, so nothing is learned from a single organisation. 0: organisations "
+        "learn from their own mappings only.",
+        "int",
+        3,
+        min=0,
+        max=1000,
         used_from="P2",
     ),
     SettingDef(

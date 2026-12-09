@@ -17,7 +17,8 @@ Each matched column becomes the plainest expression of its field's type:
 A child's reference to the target is ``ref(<target>)``. The source key is a key-like column (its name ends in id,
 code, no, number or key) that the profile found filled and unique; failing that, a hash of every column, which
 keeps rows apart but cannot follow a row whose values change, so it is never sure enough to accept on its own.
-Columns no field reads stay in ``attributes`` (the compiler keeps them, ADR-0046).
+Columns no field reads stay in ``attributes`` (the compiler keeps them, ADR-0046). A match Mapping Memory made
+(P2-T8c) gets a note saying so, for the reviewer.
 """
 
 from __future__ import annotations
@@ -38,6 +39,13 @@ UNIQUE_KEY, REPEATED_KEY, HASHED_KEY = 1.0, 0.8, 0.8
 CURRENCY = "currency"
 # parse_amount's locales differ only in the decimal mark (ADR-0043): one of each.
 POINT_LOCALE, COMMA_LOCALE = "en_US", "de_DE"
+
+
+def remembered(orgs: int) -> str:
+    """Where a match from Mapping Memory came from, without naming anyone."""
+    if orgs == 0:
+        return "matched from Mapping Memory: accepted before in this organisation"
+    return f"matched from Mapping Memory: accepted by {orgs} other organisations"
 
 
 def amount_locale(column: Column, locale: Locale) -> str:
@@ -103,6 +111,10 @@ def _entity_fields(
             notes.append(f"{entity.table}.{match.field}: no rule for column {match.column!r} in this locale")
             continue
         out[match.field] = FieldProposal(unparse(expr), match.score)
+        if match.recalled is not None:
+            notes.append(
+                f"{entity.table}.{match.field}: column {match.column!r} {remembered(match.recalled)}"
+            )
     has_money = any(specs[f].type is FieldType.MONEY for f in out)
     if has_money and currency is not None and CURRENCY in specs and CURRENCY not in out:
         out[CURRENCY] = FieldProposal(unparse(currency), 1.0)  # the books' currency (business profile)

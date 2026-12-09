@@ -27,7 +27,7 @@ from temporalio.testing import ActivityEnvironment
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.llm import LlmLedger
-from control_api.memory import MappingMemory
+from control_api.memory import MappingMemory, Remembered
 from control_api.models import LlmCallRecord
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
@@ -49,7 +49,7 @@ from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
 from mapping_worker import store
 from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
-from mapping_worker.memory import EMBEDDING_MODEL
+from mapping_worker.memory import EMBEDDING_MODEL, column_text
 from mapping_worker.prompting import echo_draft
 from mapping_worker.similarity import EntityIndex
 from transform_worker.activities import TransformActivities
@@ -226,6 +226,40 @@ async def test_without_the_books_currency_the_fee_waits(
     inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
     result = await ActivityEnvironment().run(mapper.map_dataset, inp)
     assert "membership.fee_minor: no rule for column 'fee' in this locale" in result.notes
+
+
+async def test_a_header_accepted_before_is_matched_again(
+    control: Any, registry: RegistryActivities, mapper: MappingActivities, s3_client: Any, index: EntityIndex
+) -> None:
+    """P2-T8c on the real databases: the organisation once accepted "Mob X" as a person's phone, as Mapping Memory
+    keeps it; a new sheet with that header, which no rule knows, gets the field, and the version says why."""
+    org = await members_org(control)
+    columns = {("mob_x" if name == "mobile_no" else name): values for name, values in MEMBERS.items()}
+    headers: list[str | None] = ["Mob X" if h == "Mobile No." else h for h in HEADERS]
+    seeded = await seed_dataset(registry, s3_client, org, columns, originals=headers)
+    async with registry.tenant_db(ctx(org)) as conn:
+        data = await store.dataset(conn, uuid.UUID(seeded.dataset_id))
+    assert data is not None
+    mob = data.column("mob_x")
+    mapper.memory, mapper.index = MappingMemory(mapper.db), index
+    [vector] = index.embedder.embed([column_text(mob)])
+    accepted = Remembered(
+        "person", "phone_e164", "Mob X", mob.semantic, {"type": mob.inferred_type}, [float(v) for v in vector]
+    )
+    await mapper.memory.remember(uuid.UUID(org["id"]), uuid.uuid4(), [accepted], model=EMBEDDING_MODEL)
+
+    inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    result = await ActivityEnvironment().run(mapper.map_dataset, inp)
+    said = (
+        "person.phone_e164: column 'mob_x' matched from Mapping Memory: accepted before in this organisation"
+    )
+    assert said in result.notes
+    async with registry.tenant_db(ctx(org)) as conn:
+        expr = await conn.fetchval(
+            "SELECT spec #>> '{fields,phone_e164,expr}' FROM mapping.mapping_spec WHERE id = $1",
+            uuid.UUID(inp.spec_id),
+        )
+    assert expr == 'phone_e164(col("mob_x"), "IN")'
 
 
 async def refusal(mapper: MappingActivities, inp: MapDatasetInput) -> str:

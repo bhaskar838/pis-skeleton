@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 import pytest
@@ -9,7 +10,16 @@ import pytest
 from dcs_cbm.model import CbmField, EntityDef, FieldType
 from mapping_worker import names
 from mapping_worker.calibration import RULES, SIMILARITY, Calibration, Table
-from mapping_worker.classify import DISAGREE, EVIDENCE, SINGLE_COLUMN, Match, classify, date_format, fit
+from mapping_worker.classify import (
+    DISAGREE,
+    EVIDENCE,
+    SINGLE_COLUMN,
+    Match,
+    Recall,
+    classify,
+    date_format,
+    fit,
+)
 from mapping_worker.facts import Column, Dataset, Locale
 
 
@@ -274,3 +284,32 @@ def test_the_confidence_is_calibrated(members: Dataset, entities: dict[str, Enti
     assert alone.candidates == raw.candidates and alone.candidates[0] == raw.target == "person"
     assert set(alone.candidates) == set(raw.fits)
     assert classify(members, entities, near(entities, person=0.8), flat).confidence == 0.6
+
+
+def test_mapping_memory_is_a_learned_synonym(members: Dataset, entities: dict[str, EntityDef]) -> None:
+    """P2-T8c: a header people mapped before scores like a name. It never takes a column from a field whose name
+    matches better, and the column's type must still fit the field."""
+    odd = dataclasses.replace(
+        members,
+        columns=tuple(
+            dataclasses.replace(c, name="mob_x", original_name="Mob X") if c.name == "mobile_no" else c
+            for c in members.columns
+        ),
+    )
+    plain = classify(odd, entities)
+    assert "phone_e164" not in {m.field for m in plain.fits["person"].matches}
+    recalled = {
+        "mob_x": {("person", "phone_e164"): Recall(1.0)},
+        "email": {("person", "full_name"): Recall(0.95, 3)},  # "name" names it better
+        "joined": {("membership", "fee_minor"): Recall(1.0)},  # a date is no amount
+    }
+    found = classify(odd, entities, recalled=recalled)
+    person = {m.field: m for m in found.fits["person"].matches}
+    assert (person["phone_e164"].column, person["phone_e164"].recalled) == ("mob_x", 0)
+    assert (person["full_name"].column, person["full_name"].recalled) == ("name", None)
+    assert (person["email"].column, person["email"].recalled) == ("email", None)
+    membership = {m.field: m.column for m in found.fits["membership"].matches}
+    assert membership["fee_minor"] == "fee" and membership["start_date"] == "joined"
+    assert found.target == "person" and person["phone_e164"].score == 1.0
+    assert found.fits["person"].score == plain.fits["person"].score + 1.0
+    assert classify(odd, entities, recalled={}) == plain  # nothing recalled changes nothing
