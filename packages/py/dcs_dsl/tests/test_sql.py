@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from dcs_dsl.checker import FUNCTIONS
 from dcs_dsl.examples import EXAMPLES
 from dcs_dsl.sql import DUCKDB, HELPERS, Params, compile_expr, install, postgres, quote_ident, quote_text
 from dcs_dsl.syntax import parse
@@ -125,3 +126,49 @@ def test_install_statements() -> None:
     assert all(s.startswith('CREATE OR REPLACE FUNCTION "dsl_test".dsl_') for s in pg)
     assert all("TRY_CAST" not in s and "regexp_extract" not in s and "lambda" not in s for s in pg)
     assert any("TRY_CAST" in s for s in duck)
+
+
+def test_patterns_are_parameters_in_their_canonical_form() -> None:
+    c = compile_expr(r'regex_match(col("a"), "^inv-\\d+$")', DUCKDB, {"a": T.TEXT})
+    assert c.sql == 'regexp_matches(dsl_col("a"), CAST($1 AS TEXT))'
+    assert c.params == ("^inv-[0-9]+$",)
+    c = compile_expr(r'regex_extract(col("a"), "(?i)inv-(\\d+)")', PG, {"a": T.TEXT})
+    assert c.params == ("(?i)(inv-([0-9]+))",)  # the whole match is group 1, so the pattern's first is 2
+    assert c.sql.endswith("CAST($1 AS TEXT)))[2], ''), '')")
+
+
+def test_each_engine_gets_its_own_replacement() -> None:
+    source = r'regex_replace(col("a"), "(\\d+)-(\\d+)", "\\2/\\1 (\\0)")'
+    assert compile_expr(source, DUCKDB, {"a": T.TEXT}).params == ("([0-9]+)-([0-9]+)", r"\2/\1 (\0)")
+    assert compile_expr(source, PG, {"a": T.TEXT}).params == ("([0-9]+)-([0-9]+)", r"\2/\1 (\&)")
+
+
+def test_duckdb_looks_a_value_up_once_and_postgres_keeps_its_case() -> None:
+    """DuckDB copies a simple CASE's operand into every branch; a list lookup reads it once (ADR-0064 §6)."""
+    source = 'map_values(col("a"), {"Y": true, "N": false})'
+    duck = compile_expr(source, DUCKDB, {"a": T.TEXT}).sql
+    assert duck.count('dsl_col("a")') == 1
+    assert duck.startswith("[CAST($2 AS BOOLEAN), CAST($4 AS BOOLEAN)][list_position([")
+    pg = compile_expr(source, PG, {"a": T.TEXT}).sql
+    assert pg.startswith('CASE lower("dsl_test".dsl_trim("dsl_test".dsl_col("a"))) WHEN lower(')
+    with_default = compile_expr('map_values(col("a"), {"Y": true}, false)', DUCKDB, {"a": T.TEXT}).sql
+    assert with_default.count('dsl_col("a")') == 2  # once for the null check, once looked up
+    assert "coalesce(list_position(" in with_default
+    bool_macro = next(s for s in install(DUCKDB) if s.startswith("CREATE OR REPLACE TEMP MACRO dsl_bool("))
+    assert bool_macro.count("dsl_trim(s)") == 1
+    bool_function = next(s for s in install(PG) if '"dsl_test".dsl_bool(' in s.split(" RETURNS ")[0])
+    assert 'CASE lower("dsl_test".dsl_trim(s)) WHEN ' in bool_function
+
+
+def test_every_function_has_examples() -> None:
+    used = {name for example in EXAMPLES for name in re.findall(r"\b([a-z_0-9]+)\(", example.expr)}
+    assert set(FUNCTIONS) <= used, set(FUNCTIONS) - used
+
+
+def test_timestamps_and_dates_build_their_constants_from_the_tables() -> None:
+    sql = compile_expr(
+        'parse_datetime(col("a"), "%d/%m/%Y %H:%M", "asia/kolkata")', DUCKDB, {"a": T.TEXT}
+    ).sql
+    assert sql.endswith(", 3, 2, 1, 4, 5, 6, 7, 8, 9, false, false, 'Asia/Kolkata')")
+    sql = compile_expr('date_trunc("Week", col("d"))', PG, {"d": T.DATE}).sql
+    assert sql == "CAST(date_trunc('week', CAST(\"d\" AS TIMESTAMP)) AS DATE)"

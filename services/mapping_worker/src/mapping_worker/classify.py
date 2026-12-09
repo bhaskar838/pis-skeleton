@@ -18,7 +18,7 @@ names the entity or one of its synonyms (P2-T4d).
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
 A date or date-and-time column that names a timestamp field (a check-in's time) is evidence for the entity: it counts
-in the score, but no field reads it until the Transform DSL parses timestamps (P2-T5b).
+in the score, but no field reads it until the proposer writes ``parse_datetime`` for it (P2-T6b).
 
 **Similarity** (P2-T4b, ADR-0060): how close the dataset is to each entity in meaning (``similarity.EntityIndex``).
 It chooses among the entities the rules find close, those scoring at least ``CLOSE`` times the best: each by its
@@ -56,7 +56,7 @@ MAX_CHILDREN = 10  # Mapping Spec v1: also_creates
 OWNERS = frozenset(
     {"party", "person"}
 )  # what other dimensions belong to: addresses, identifiers, memberships
-EVIDENCE = 0.8  # a date or date-and-time column for a timestamp field: no DSL function fills one yet
+EVIDENCE = 0.8  # a date or date-and-time column for a timestamp field: the proposer does not fill one yet
 WEIGHT = 0.75  # similarity against the rules' score, both scaled to 0..1 (ADR-0060)
 DISAGREE = 0.6  # the most the confidence can be when the rules and the similarity point at different entities
 
@@ -140,7 +140,7 @@ def fit(spec: CbmField, column: Column) -> float:
             return 1.0 if kind in ("integer", "decimal", "amount") else 0.6 if kind == "text" else 0.0
         case FieldType.DATE:
             return date_format(column)[1]
-        case _:  # timestamps (no DSL function yet), refs (set by the spec), secrets (P2-T9c)
+        case _:  # timestamps (proposed from P2-T6b), refs (set by the spec), secrets (P2-T9c)
             return 0.0
 
 

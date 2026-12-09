@@ -9,10 +9,21 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from dcs_dsl.formats import AMOUNT_LOCALES, PHONE_REGIONS, DateFormat, PhoneRegion, date_format
-from dcs_dsl.syntax import Call, DslError, Expr, Literal, LiteralValue, Name, parse
+from dcs_dsl.formats import (
+    AMOUNT_LOCALES,
+    DATE_UNITS,
+    PHONE_REGIONS,
+    DateFormat,
+    DateTimeFormat,
+    PhoneRegion,
+    date_format,
+    datetime_format,
+    time_zone,
+)
+from dcs_dsl.regex import Pattern, PatternError, pattern, replacement
+from dcs_dsl.syntax import Call, DslError, Expr, Literal, LiteralValue, Map, Name, parse
 from dcs_dsl.types import DslType, assignable, unify
 
 T = DslType
@@ -21,14 +32,51 @@ T = DslType
 # weight of an expression bounds its size after expansion; MAX_WEIGHT keeps a hostile expression from blowing up.
 MAX_WEIGHT = 10_000
 
-Option = LiteralValue | DateFormat | PhoneRegion
+MAX_SPLIT_PART = 100  # split_part's part number, counted from either end
+
+
+@dataclass(frozen=True)
+class Extract:
+    """regex_extract: the pattern and the group (0: the whole match)."""
+
+    pattern: Pattern
+    group: int
+
+
+@dataclass(frozen=True)
+class Replace:
+    """regex_replace: the pattern and the replacement as each engine writes it."""
+
+    pattern: Pattern
+    duckdb: str
+    postgres: str
+
+
+@dataclass(frozen=True)
+class Split:
+    separator: str
+    part: int
+
+
+@dataclass(frozen=True)
+class Choices:
+    """map_values: the keys in the order written and their values (all of the result's type)."""
+
+    pairs: tuple[tuple[str, LiteralValue], ...]
+
+
+Option = (
+    LiteralValue | DateFormat | DateTimeFormat | PhoneRegion | Pattern | Extract | Replace | Split | Choices
+)
 
 
 @dataclass(frozen=True)
 class Typed:
     """A checked expression. ``option`` holds what is fixed at compile time: the column name of ``col``, the value
-    of ``lit``, the target type of ``cast``, the format of ``parse_date``, whether ``parse_amount``'s locale writes
-    a decimal comma, the region of ``phone_e164``."""
+    of ``lit``, the target type of ``cast``, the format of ``parse_date`` and ``parse_datetime``, whether
+    ``parse_amount``'s locale writes a decimal comma, the region of ``phone_e164``, the pattern of the ``regex_``
+    functions, the separator and part of ``split_part``, the pairs of ``map_values`` and the unit of
+    ``date_trunc``."""
 
     fn: str
     type: DslType
@@ -39,9 +87,13 @@ class Typed:
     weight: int = 1
 
 
+_BLANKS = " \t\n\r\u00a0"  # as dsl_trim
 TEXT = frozenset({T.TEXT})
 NUMBER = frozenset({T.INT, T.DECIMAL})
 KEY = frozenset({T.TEXT, T.INT, T.DATE, T.BOOL})
+BOOL = frozenset({T.BOOL})
+DATE = frozenset({T.DATE})
+SERIAL = frozenset({T.TEXT, T.INT, T.DECIMAL})
 
 CAST_TARGETS = (T.TEXT, T.INT, T.DECIMAL, T.BOOL, T.DATE)
 CASTS: dict[DslType, frozenset[DslType]] = {
@@ -89,6 +141,19 @@ class _Checker:
             "phone_e164": self.phone_e164,
             "email_norm": self.email_norm,
             "hash_id": self.hash_id,
+            "parse_datetime": self.parse_datetime,
+            "excel_serial_to_date": self.excel_serial_to_date,
+            "date_trunc": self.date_trunc,
+            "regex_match": self.regex_match,
+            "regex_extract": self.regex_extract,
+            "regex_replace": self.regex_replace,
+            "split_part": self.split_part,
+            "nullif": self.nullif,
+            "map_values": self.map_values,
+            "gstin_norm": self.gstin_norm,
+            "if_": self.if_,
+            "is_null": self.is_null,
+            "sum_cols": self.sum_cols,
         }
 
     # ---------------------------------------------------------------------------------------- helpers
@@ -96,6 +161,8 @@ class _Checker:
     def value(self, node: Expr) -> Typed:
         if isinstance(node, Literal):
             return self.literal(node)
+        if isinstance(node, Map):
+            raise DslError("a map is written only as the second argument of map_values", *_position(node))
         if isinstance(node, Name):
             hint = f'write col("{node.name}") for a column or "{node.name}" for text'
             raise DslError(f"unknown name {node.name!r}: {hint}", *_position(node))
@@ -125,10 +192,10 @@ class _Checker:
     @staticmethod
     def arity(call: Call, low: int, high: int | None = None) -> None:
         n = len(call.args)
-        if (high is None and n >= low) or n == low == high:
+        if low <= n and (high is None or n <= high):
             return
-        what = f"at least {low}" if high is None else str(low)
-        raise DslError(f"{call.name} takes {what} argument{'s' if low != 1 or high is None else ''}, got {n}",
+        what = f"at least {low}" if high is None else str(low) if low == high else f"{low} or {high}"
+        raise DslError(f"{call.name} takes {what} argument{'s' if what != '1' else ''}, got {n}",
                        *_position(call))  # fmt: skip
 
     def arg(self, call: Call, i: int, allowed: frozenset[DslType]) -> Typed:
@@ -145,6 +212,30 @@ class _Checker:
         if not isinstance(node, Literal) or not isinstance(node.value, str):
             raise DslError(f"the {what} of {call.name} is written as text in double quotes", *_position(node))
         return node.value
+
+    @staticmethod
+    def whole(call: Call, i: int, what: str) -> int:
+        node = call.args[i]
+        if not isinstance(node, Literal) or isinstance(node.value, bool) or not isinstance(node.value, int):
+            raise DslError(f"the {what} of {call.name} is a whole number written out", *_position(node))
+        return node.value
+
+    def regex(self, call: Call, i: int) -> Pattern:
+        try:
+            return pattern(self.option(call, i, "pattern"))
+        except PatternError as error:
+            raise DslError(str(error), *_position(call.args[i])) from None
+
+    def unified(self, call: Call, nodes: tuple[Expr, ...], typed: tuple[Typed, ...]) -> DslType:
+        """The type the values share (``int`` widens to ``decimal``), or an error at the first that does not fit."""
+        kind = T.NULL
+        for node, t in zip(nodes, typed, strict=True):
+            joined = unify(kind, t.type)
+            if joined is None:
+                raise DslError(f"{call.name} needs values of one type: {kind} and {t.type} do not mix",
+                               *_position(node))  # fmt: skip
+            kind = joined
+        return kind
 
     @staticmethod
     def typed(call: Call, kind: DslType, args: tuple[Typed, ...], weights: tuple[int, ...], option: Option = None,
@@ -193,14 +284,7 @@ class _Checker:
     def coalesce(self, call: Call) -> Typed:
         self.arity(call, 1)
         args = tuple(self.value(a) for a in call.args)
-        kind = T.NULL
-        for node, typed in zip(call.args, args, strict=True):
-            joined = unify(kind, typed.type)
-            if joined is None:
-                raise DslError(f"coalesce needs values of one type: {kind} and {typed.type} do not mix",
-                               *_position(node))  # fmt: skip
-            kind = joined
-        return self.typed(call, kind, args, (1,) * len(args))
+        return self.typed(call, self.unified(call, call.args, args), args, (1,) * len(args))
 
     def concat(self, call: Call) -> Typed:
         self.arity(call, 1)
@@ -247,6 +331,145 @@ class _Checker:
         self.arity(call, 1)
         args = tuple(self.arg(call, i, KEY) for i in range(len(call.args)))
         return self.typed(call, T.TEXT, args, (6,) * len(args))
+
+    def parse_datetime(self, call: Call) -> Typed:
+        self.arity(call, 2, 3)
+        value = self.arg(call, 0, TEXT)
+        try:
+            fmt = datetime_format(self.option(call, 1, "format"))
+        except ValueError as error:
+            raise DslError(str(error), *_position(call.args[1])) from None
+        if len(call.args) == 3:
+            try:
+                fmt = replace(fmt, zone=time_zone(self.option(call, 2, "time zone")))
+            except ValueError as error:
+                raise DslError(str(error), *_position(call.args[2])) from None
+        return self.typed(call, T.TIMESTAMP, (value,), (73,), fmt)
+
+    def excel_serial_to_date(self, call: Call) -> Typed:
+        self.arity(call, 1, 1)
+        value = self.arg(call, 0, SERIAL)
+        return self.typed(call, T.DATE, (value,), (12 if value.type is T.TEXT else 6,))
+
+    def date_trunc(self, call: Call) -> Typed:
+        self.arity(call, 2, 2)
+        unit = self.option(call, 0, "unit").lower()
+        if unit not in DATE_UNITS:
+            raise DslError(
+                f"unknown unit {unit!r}: use one of {', '.join(DATE_UNITS)}", *_position(call.args[0])
+            )
+        return self.typed(call, T.DATE, (self.arg(call, 1, DATE),), (1,), unit)
+
+    def regex_match(self, call: Call) -> Typed:
+        self.arity(call, 2, 2)
+        value = self.arg(call, 0, TEXT)
+        return self.typed(call, T.BOOL, (value,), (1,), self.regex(call, 1))
+
+    def regex_extract(self, call: Call) -> Typed:
+        self.arity(call, 2, 3)
+        value = self.arg(call, 0, TEXT)
+        found = self.regex(call, 1)
+        group = 1 if found.groups else 0
+        if len(call.args) == 3:
+            group = self.whole(call, 2, "group")
+            if not 0 <= group <= found.groups:
+                raise DslError(
+                    f"the pattern has groups 0 to {found.groups}, not {group}", *_position(call.args[2])
+                )
+        return self.typed(call, T.TEXT, (value,), (1,), Extract(found, group))
+
+    def regex_replace(self, call: Call) -> Typed:
+        self.arity(call, 3, 3)
+        value = self.arg(call, 0, TEXT)
+        found = self.regex(call, 1)
+        node = call.args[2]
+        text = "" if isinstance(node, Literal) and node.value is None else self.option(call, 2, "replacement")
+        try:
+            option = Replace(
+                found,
+                replacement(text, found.groups, postgres=False),
+                replacement(text, found.groups, postgres=True),
+            )
+        except PatternError as error:
+            message = f"{error.message} (at character {error.offset + 1} of the replacement)"
+            raise DslError(message, *_position(node)) from None
+        return self.typed(call, T.TEXT, (value,), (1,), option)
+
+    def split_part(self, call: Call) -> Typed:
+        self.arity(call, 3, 3)
+        value = self.arg(call, 0, TEXT)
+        separator = self.option(call, 1, "separator")
+        if not separator:
+            raise DslError("the separator of split_part is not empty", *_position(call.args[1]))
+        part = self.whole(call, 2, "part number")
+        if part == 0 or abs(part) > MAX_SPLIT_PART:
+            raise DslError(f"parts are numbered 1 to {MAX_SPLIT_PART} from the start, -1 to -{MAX_SPLIT_PART} from "
+                           "the end", *_position(call.args[2]))  # fmt: skip
+        return self.typed(call, T.TEXT, (value,), (1,), Split(separator, part))
+
+    def nullif(self, call: Call) -> Typed:
+        self.arity(call, 2, 2)
+        args = (self.value(call.args[0]), self.value(call.args[1]))
+        return self.typed(call, self.unified(call, call.args, args), args, (1, 1))
+
+    def map_values(self, call: Call) -> Typed:
+        self.arity(call, 2, 3)
+        value = self.arg(call, 0, TEXT)
+        node = call.args[1]
+        if not isinstance(node, Map) or not node.pairs:
+            raise DslError('the second argument of map_values is a map such as {"Y": true, "N": false}',
+                           *_position(node))  # fmt: skip
+        seen: set[str] = set()
+        literals: list[Literal] = []
+        for key, item in node.pairs:
+            folded = key.strip(_BLANKS).lower()
+            if not folded:
+                raise DslError("a map key is not blank", *_position(node))
+            if folded in seen:
+                raise DslError(f"the key {key!r} is written twice (case and outer spaces are ignored)",
+                               *_position(node))  # fmt: skip
+            seen.add(folded)
+            if not isinstance(item, Literal):
+                raise DslError(
+                    "a map value is written out: text, a number, true, false or null", *_position(item)
+                )
+            literals.append(item)
+        default = (self.value(call.args[2]),) if len(call.args) == 3 else ()
+        values = tuple(self.literal(x) for x in literals)
+        # Only nulls (values and default) make the result null, which fits a field of any type.
+        kind = self.unified(call, (*literals, *call.args[2:]), values + default)
+        # Empty text is null here too, as everywhere in the DSL.
+        pairs = tuple(
+            (key, x.value if x.value != "" else None)
+            for (key, _), x in zip(node.pairs, literals, strict=True)
+        )
+        # The value is looked up once, and with a default also checked for null first.
+        weights = (2, 1) if default else (1,)
+        return self.typed(call, kind, (value, *default), weights, Choices(pairs))
+
+    def gstin_norm(self, call: Call) -> Typed:
+        self.arity(call, 1, 1)
+        return self.typed(call, T.TEXT, (self.arg(call, 0, TEXT),), (45,))
+
+    def if_(self, call: Call) -> Typed:
+        self.arity(call, 3, 3)
+        condition = self.arg(call, 0, BOOL)
+        branches = (self.value(call.args[1]), self.value(call.args[2]))
+        kind = self.unified(call, call.args[1:], branches)
+        return self.typed(call, kind, (condition, *branches), (1, 1, 1))
+
+    def is_null(self, call: Call) -> Typed:
+        self.arity(call, 1, 1)
+        return self.typed(call, T.BOOL, (self.value(call.args[0]),), (1,))
+
+    def sum_cols(self, call: Call) -> Typed:
+        self.arity(call, 1)
+        args = tuple(self.arg(call, i, NUMBER) for i in range(len(call.args)))
+        kind = T.DECIMAL if any(a.type is T.DECIMAL for a in args) else T.INT
+        return self.typed(call, kind, args, (2 if kind is T.DECIMAL else 4,) * len(args))
+
+
+FUNCTIONS: tuple[str, ...] = tuple(sorted(_Checker({}).functions))
 
 
 def check(expr: Expr | str, columns: Mapping[str, DslType], target: DslType | None = None) -> Typed:

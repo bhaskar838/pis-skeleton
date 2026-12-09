@@ -6,7 +6,19 @@ from decimal import Decimal
 
 import pytest
 
-from dcs_dsl.syntax import MAX_ARGS, MAX_DEPTH, MAX_SOURCE, Call, DslError, Literal, Name, parse, unparse
+from dcs_dsl.syntax import (
+    MAX_ARGS,
+    MAX_DEPTH,
+    MAX_PAIRS,
+    MAX_SOURCE,
+    Call,
+    DslError,
+    Literal,
+    Map,
+    Name,
+    parse,
+    unparse,
+)
 
 
 def test_a_call_with_every_kind_of_argument() -> None:
@@ -113,9 +125,53 @@ def test_the_largest_values_parse() -> None:
         "f(true, false, null)",
         "f()",
         'lit("नमस्ते \\"q\\"\\n")',
+        'map_values(col("a"), {"Y": true, "N": false}, "?")',
+        "{}",
+        '{"a": {"b": 1}, "": null}',
     ],
 )
 def test_unparse_gives_back_the_same_tree(source: str) -> None:
     tree = parse(source)
     assert unparse(tree) == source
     assert parse(unparse(tree)) == tree
+
+
+def test_a_map_keeps_its_keys_in_order_with_positions() -> None:
+    tree = parse('map_values(col("a"), {"Y": true,\n "n": 1, "": null})')
+    assert isinstance(tree, Call)
+    assert tree.args[1] == Map(
+        (("Y", Literal(True, 1, 28)), ("n", Literal(1, 2, 7)), ("", Literal(None, 2, 14))), 1, 22
+    )
+    assert parse("{}") == Map((), 1, 1)
+    assert isinstance(parse("{" + ", ".join(f'"{i}": {i}' for i in range(MAX_PAIRS)) + "}"), Map)
+
+
+TOO_MANY_PAIRS = "{" + ", ".join(f'"{i}": {i}' for i in range(MAX_PAIRS + 1)) + "}"
+
+
+@pytest.mark.parametrize(
+    ("source", "message", "column"),
+    [
+        ('{"a" 1}', "unexpected '1', expected ':'", 6),
+        ("{a: 1}", "unexpected 'a', expected '}' or a key in double quotes", 2),
+        ("{1: 2}", "unexpected '1', expected '}' or a key in double quotes", 2),
+        ('{"a": 1,}', "unexpected '}', expected a key in double quotes", 9),
+        ('{"a": }', "unexpected '}', expected an expression", 7),
+        ('{"a": 1', "the expression ends too early, expected ',' or '}'", 8),
+        ('{"a": 1}}', "unexpected '}', expected the end", 9),
+        ('{"a": 1 "b": 2}', "unexpected '\"b\"', expected ',' or '}'", 9),
+        ('{"a": f(1 2)}', "unexpected '2', expected ')' or ','", 11),
+        ('"a": 1', "unexpected ':', expected the end", 4),
+        ('{"\\u0000": 1}', "text cannot contain \\u0000 or a lone surrogate", 2),
+        (TOO_MANY_PAIRS, f"a map has at most {MAX_PAIRS} entries", 1),
+        ('{"a": ' * (MAX_DEPTH + 1), f"calls are nested more than {MAX_DEPTH} deep", 6 * MAX_DEPTH + 1),
+    ],
+)
+def test_map_errors(source: str, message: str, column: int) -> None:
+    with pytest.raises(DslError) as caught:
+        parse(source)
+    assert (caught.value.message, caught.value.line, caught.value.column) == (message, 1, column)
+
+
+def test_braces_inside_text_do_not_count_as_nesting() -> None:
+    assert parse('{"{{{": "}}}"}') == Map((("{{{", Literal("}}}", 1, 9)),), 1, 1)

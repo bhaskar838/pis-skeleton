@@ -53,7 +53,8 @@ def date_format(fmt: str) -> DateFormat:
         if fmt[i] == "%":
             token = fmt[i : i + 2]
             if token not in _TOKENS:
-                raise ValueError(f"unknown date part {token!r}: use %d, %m, %Y, %y, %b or %B")
+                times = " (parse_datetime reads times)" if token in _TIME_TOKENS else ""
+                raise ValueError(f"unknown date part {token!r}: use %d, %m, %Y, %y, %b or %B{times}")
             items.append(token)
             i += 2
         elif fmt[i] in _SEPARATORS:
@@ -91,6 +92,161 @@ def date_format(fmt: str) -> DateFormat:
 
 
 ISO_DATE = date_format("%Y-%m-%d")
+
+# ------------------------------------------------------------------------------------------------ dates and times
+
+# The parts of a date and time, in the order parse_datetime's helper takes their capture groups.
+DATETIME_PARTS = ("year", "month", "day", "hour", "minute", "second", "fraction", "ampm", "offset")
+_TIME_TOKENS: dict[str, tuple[str, str]] = {
+    "%H": ("hour", "([0-9]{1,2})"),
+    "%I": ("hour", "([0-9]{1,2})"),
+    "%M": ("minute", "([0-9]{2})"),
+    "%S": ("second", "([0-9]{2})"),
+    "%f": ("fraction", "([0-9]{1,9})"),
+    "%p": ("ampm", "([ap])[.]?m[.]?"),
+    "%z": ("offset", "(z|[+-][0-9]{2}(?::?[0-9]{2})?)"),
+}
+_DATETIME_TOKENS = {**_TOKENS, **_TIME_TOKENS}
+_DATETIME_SEPARATORS = {**_SEPARATORS, ":": ":", "T": "t"}
+_TWO_DIGITS = ("%d", "%m", "%H", "%I")
+_DATETIME_NUMERIC = ("%d", "%m", "%Y", "%y", "%H", "%I", "%M", "%S")
+# Before 1900 a zone's offsets are local mean time, which the two engines' zone data do not always agree on; a
+# zone 14 hours ahead or 12 behind keeps 9998 inside a timestamp after conversion to UTC.
+FIRST_YEAR, LAST_YEAR = 1900, 9998
+ISO_DATETIME_NAME = "ISO 8601"
+
+
+@dataclass(frozen=True)
+class DateTimeFormat:
+    """A date-and-time format compiled to an anchored regular expression over the trimmed, lower-cased value, with a
+    capture group for each of ``DATETIME_PARTS``; a part the format does not have gets an empty group at the end."""
+
+    source: str
+    pattern: str
+    groups: tuple[int, ...]  # by DATETIME_PARTS
+    short_year: bool
+    month_names: bool
+    zone: str = "UTC"  # the zone of a value without an offset
+
+
+def _time_rules(roles: set[str], items: list[str]) -> None:
+    missing = [r for r in ("day", "month", "year") if r not in roles]
+    if missing:
+        raise ValueError(f"the format has no {' or '.join(missing)}")
+    needs = {
+        "minute": ("a minute", "hour"),
+        "second": ("a second", "minute"),
+        "fraction": ("a fraction of a second", "second"),
+        "offset": ("an offset from UTC", "hour"),
+        "ampm": ("am or pm", "hour"),
+    }
+    for part, (what, before) in needs.items():
+        if part in roles and before not in roles:
+            raise ValueError(f"the format has {what} but no {before}")
+    if "hour" in roles and "minute" not in roles:
+        raise ValueError("the format has an hour but no minute")
+    if ("%I" in items) != ("%p" in items):
+        raise ValueError("%I (hours 1 to 12) goes with %p (am or pm), %H (0 to 23) without it")
+
+
+def datetime_format(fmt: str) -> DateTimeFormat:
+    """Compile ``%d/%m/%Y %H:%M:%S`` and the like, or the name ``ISO 8601``; ``ValueError`` names what is wrong."""
+    if fmt == ISO_DATETIME_NAME:
+        return ISO_DATETIME
+    if not fmt or len(fmt) > MAX_FORMAT:
+        raise ValueError(
+            f"a date-and-time format has 1 to {MAX_FORMAT} characters, or is {ISO_DATETIME_NAME!r}"
+        )
+    items: list[str] = []
+    i = 0
+    while i < len(fmt):
+        if fmt[i] == "%":
+            token = fmt[i : i + 2]
+            if token not in _DATETIME_TOKENS:
+                raise ValueError(
+                    f"unknown part {token!r}: use %d, %m, %Y, %y, %b, %B, %H, %I, %M, %S, %f, %p or %z"
+                )
+            items.append(token)
+            i += 2
+        elif fmt[i] in _DATETIME_SEPARATORS:
+            items.append(fmt[i])
+            i += 1
+        else:
+            raise ValueError(f"unexpected {fmt[i]!r} in the format: separators are / - . space comma : and T")
+    parts: list[str] = []
+    groups: dict[str, int] = {}
+    for n, item in enumerate(items):
+        if item not in _DATETIME_TOKENS:
+            parts.append(_DATETIME_SEPARATORS[item])
+            continue
+        role, rx = _DATETIME_TOKENS[item]
+        if role in groups:
+            raise ValueError(f"the format has two {role} parts")
+        groups[role] = len(groups) + 1
+        touching = any(0 <= k < len(items) and items[k] in _DATETIME_NUMERIC for k in (n - 1, n + 1))
+        parts.append("([0-9]{2})" if item in _TWO_DIGITS and touching else rx)
+    _time_rules(set(groups), items)
+    for role in DATETIME_PARTS:  # parts the format has not: an empty group, so every part has a number
+        if role not in groups:
+            groups[role] = len(groups) + 1
+            parts.append("()")
+    return DateTimeFormat(
+        fmt,
+        "^" + "".join(parts) + "$",
+        tuple(groups[r] for r in DATETIME_PARTS),
+        "%y" in items,
+        "%b" in items or "%B" in items,
+    )
+
+
+# yyyy-mm-dd, then optionally a time (after T or a space) with optional seconds, fraction and offset.
+ISO_DATETIME = DateTimeFormat(
+    ISO_DATETIME_NAME,
+    "^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})"
+    "(?:[t ]([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:[.]([0-9]{1,9}))?)?(z|[+-][0-9]{2}(?::?[0-9]{2})?)?)?()$",
+    (1, 2, 3, 4, 5, 6, 7, 9, 8),
+    False,
+    False,
+)
+
+# Zones a value without an offset may be read in: those of the countries the platform serves (ADR-0012), by their
+# IANA names, which DuckDB (ICU) and Postgres both know.
+TIME_ZONES: tuple[str, ...] = (
+    "UTC",
+    "Asia/Kolkata",
+    "Asia/Dubai",
+    "Asia/Singapore",
+    "Asia/Jakarta",
+    "Europe/London",
+    "Europe/Dublin",
+    "Europe/Berlin",
+    "Europe/Paris",
+    "Europe/Madrid",
+    "Europe/Rome",
+    "Europe/Amsterdam",
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Los_Angeles",
+    "America/Toronto",
+    "America/Sao_Paulo",
+    "Australia/Sydney",
+    "Australia/Melbourne",
+    "Australia/Perth",
+)
+_ZONES = {z.lower(): z for z in TIME_ZONES}
+
+
+def time_zone(name: str) -> str:
+    """The zone's IANA name, whatever its case; ``ValueError`` when it is not one of ``TIME_ZONES``."""
+    zone = _ZONES.get(name.lower())
+    if zone is None:
+        raise ValueError(f"unknown time zone {name!r}: use one of {', '.join(TIME_ZONES)}")
+    return zone
+
+
+# date_trunc's units; a week starts on Monday (ISO 8601) in both engines.
+DATE_UNITS = ("day", "week", "month", "quarter", "year")
 
 # ------------------------------------------------------------------------------------------------ amounts
 

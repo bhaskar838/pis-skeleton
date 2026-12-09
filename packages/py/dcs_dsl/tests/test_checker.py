@@ -7,8 +7,9 @@ from decimal import Decimal
 import pytest
 
 from dcs_cbm.model import FieldType
-from dcs_dsl.checker import MAX_WEIGHT, check
-from dcs_dsl.formats import PHONE_REGIONS, DateFormat
+from dcs_dsl.checker import FUNCTIONS, MAX_WEIGHT, Choices, Extract, Replace, Split, check
+from dcs_dsl.formats import PHONE_REGIONS, DateFormat, DateTimeFormat
+from dcs_dsl.regex import pattern
 from dcs_dsl.syntax import Call, DslError, Literal
 from dcs_dsl.types import FIELD_TYPES, SQL_TYPES, DslType, assignable, for_field, unify
 
@@ -207,3 +208,187 @@ def test_cbm_field_types() -> None:
 def test_assignable_and_unify(a: DslType, b: DslType, assign: bool, joined: DslType | None) -> None:
     assert assignable(a, b) is assign
     assert unify(a, b) is joined
+
+
+# ------------------------------------------------------------------------------------ functions of P2-T5b1 (ADR-0064)
+
+
+@pytest.mark.parametrize(
+    ("source", "kind"),
+    [
+        ('parse_datetime(col("a"), "%d/%m/%Y %H:%M")', T.TIMESTAMP),
+        ('parse_datetime(col("a"), "ISO 8601", "Asia/Kolkata")', T.TIMESTAMP),
+        ('excel_serial_to_date(col("a"))', T.DATE),
+        ('excel_serial_to_date(col("n"))', T.DATE),
+        ("excel_serial_to_date(45000.5)", T.DATE),
+        ('date_trunc("month", col("d"))', T.DATE),
+        ('date_trunc("Year", parse_date(col("a"), "%d/%m/%Y"))', T.DATE),
+        (r'regex_match(col("a"), "^\\d+$")', T.BOOL),
+        (r'regex_extract(col("a"), "inv-(\\d+)")', T.TEXT),
+        ('regex_replace(col("a"), "-+", "-")', T.TEXT),
+        ('split_part(col("a"), ",", -1)', T.TEXT),
+        ('nullif(col("a"), "-")', T.TEXT),
+        ('nullif(col("n"), 0)', T.INT),
+        ('nullif(col("n"), 1.5)', T.DECIMAL),
+        ("nullif(null, null)", T.NULL),
+        ('map_values(col("a"), {"Y": true, "N": false})', T.BOOL),
+        ('map_values(col("a"), {"a": 1, "b": 2.5})', T.DECIMAL),
+        ('map_values(col("a"), {"x": null})', T.NULL),  # always null: fits a field of any type
+        ('map_values(col("a"), {"x": null}, col("n"))', T.INT),
+        ('map_values(col("a"), {"x": "1"}, col("b"))', T.TEXT),
+        ('gstin_norm(col("a"))', T.TEXT),
+        ('if_(col("ok"), col("a"), "x")', T.TEXT),
+        ('if_(is_null(col("n")), 0, col("n"))', T.INT),
+        ("if_(null, 1, 2.5)", T.DECIMAL),
+        ('is_null(col("d"))', T.BOOL),
+        ('sum_cols(col("n"), 1)', T.INT),
+        ('sum_cols(col("n"), 1.5, null)', T.DECIMAL),
+    ],
+)
+def test_result_types_of_the_new_functions(source: str, kind: DslType) -> None:
+    assert check(source, COLUMNS).type is kind
+
+
+def test_options_of_the_new_functions() -> None:
+    t = check('parse_datetime(col("a"), "%Y-%m-%d %H:%M", "asia/kolkata")', COLUMNS)
+    assert isinstance(t.option, DateTimeFormat)
+    assert (t.option.source, t.option.zone) == ("%Y-%m-%d %H:%M", "Asia/Kolkata")
+    t = check('parse_datetime(col("a"), "ISO 8601")', COLUMNS)
+    assert isinstance(t.option, DateTimeFormat)
+    assert t.option.zone == "UTC"
+    assert check('date_trunc("Quarter", col("d"))', COLUMNS).option == "quarter"
+    found = pattern(r"inv-(\d+)")
+    assert check(r'regex_extract(col("a"), "inv-(\\d+)")', COLUMNS).option == Extract(found, 1)
+    assert check(r'regex_extract(col("a"), "inv-(\\d+)", 0)', COLUMNS).option == Extract(found, 0)
+    assert check(r'regex_extract(col("a"), "\\d+")', COLUMNS).option == Extract(pattern(r"\d+"), 0)
+    assert check('regex_replace(col("a"), "(a)b", null)', COLUMNS).option == Replace(pattern("(a)b"), "", "")
+    assert check(r'regex_replace(col("a"), "(a)b", "<\\0|\\1>")', COLUMNS).option == Replace(
+        pattern("(a)b"), r"<\0|\1>", r"<\&|\1>"
+    )
+    assert check('split_part(col("a"), " - ", -2)', COLUMNS).option == Split(" - ", -2)
+    choices = check('map_values(col("a"), {"Y": "yes", " N ": "", "?": null})', COLUMNS).option
+    assert choices == Choices((("Y", "yes"), (" N ", None), ("?", None)))  # empty text is null here too
+
+
+@pytest.mark.parametrize(
+    ("source", "message", "column"),
+    [
+        ('parse_datetime(col("a"))', "parse_datetime takes 2 or 3 arguments, got 1", 1),
+        ('parse_datetime(col("n"), "ISO 8601")', "parse_datetime needs text here, not int", 16),
+        ('parse_datetime(col("a"), "%d/%m/%Y %M")', "the format has a minute but no hour", 26),
+        (
+            'parse_datetime(col("a"), "%d/%m/%Y", 5.5)',
+            "the time zone of parse_datetime is written as text",
+            38,
+        ),
+        ('parse_datetime(col("a"), "ISO 8601", "Asia/Calcutta")', "unknown time zone 'Asia/Calcutta'", 38),
+        (
+            'excel_serial_to_date(col("d"))',
+            "excel_serial_to_date needs decimal or int or text here, not date",
+            22,
+        ),
+        (
+            'date_trunc("hour", col("d"))',
+            "unknown unit 'hour': use one of day, week, month, quarter, year",
+            12,
+        ),
+        ('date_trunc(col("d"), "month")', "the unit of date_trunc is written as text in double quotes", 12),
+        ('date_trunc("month", col("a"))', "date_trunc needs date here, not text", 21),
+        (
+            'regex_match(col("a"), "(a+)+")',
+            "a repeated group cannot itself contain a repetition (at character 5 of the pattern)",
+            23,
+        ),
+        (
+            'regex_match(col("a"), col("b"))',
+            "the pattern of regex_match is written as text in double quotes",
+            23,
+        ),
+        ('regex_match(col("a"), "")', "the pattern is empty (at character 1 of the pattern)", 23),
+        ('regex_extract(col("a"), "a(b)", 2)', "the pattern has groups 0 to 1, not 2", 33),
+        ('regex_extract(col("a"), "ab", -1)', "the pattern has groups 0 to 0, not -1", 31),
+        (
+            'regex_extract(col("a"), "ab", "1")',
+            "the group of regex_extract is a whole number written out",
+            31,
+        ),
+        (
+            'regex_extract(col("a"), "ab", true)',
+            "the group of regex_extract is a whole number written out",
+            31,
+        ),
+        ('regex_replace(col("a"), "ab")', "regex_replace takes 3 arguments, got 2", 1),
+        (
+            r'regex_replace(col("a"), "a(b)", "x\\2")',
+            "the pattern has no group 2 (at character 2 of the replacement)",
+            33,
+        ),
+        ('regex_replace(col("a"), "ab", 1)', "the replacement of regex_replace is written as text", 31),
+        ('split_part(col("a"), "", 1)', "the separator of split_part is not empty", 22),
+        (
+            'split_part(col("a"), ",", 0)',
+            "parts are numbered 1 to 100 from the start, -1 to -100 from the end",
+            27,
+        ),
+        ('split_part(col("a"), ",", -101)', "parts are numbered 1 to 100", 27),
+        ('split_part(col("a"), ",", 1.0)', "the part number of split_part is a whole number written out", 27),
+        ('nullif(col("a"), 1)', "nullif needs values of one type: text and int do not mix", 18),
+        ('nullif(col("a"))', "nullif takes 2 arguments, got 1", 1),
+        ('map_values(col("n"), {"Y": 1})', "map_values needs text here, not int", 12),
+        (
+            'map_values(col("a"), "x")',
+            'the second argument of map_values is a map such as {"Y": true, "N": false}',
+            22,
+        ),
+        ('map_values(col("a"), {})', "the second argument of map_values is a map", 22),
+        ('map_values(col("a"), {" ": 1})', "a map key is not blank", 22),
+        (
+            'map_values(col("a"), {"Y": 1, " y ": 2})',
+            "the key ' y ' is written twice (case and outer spaces",
+            22,
+        ),
+        (
+            'map_values(col("a"), {"Y": col("b")})',
+            "a map value is written out: text, a number, true, false",
+            28,
+        ),
+        (
+            'map_values(col("a"), {"Y": 1, "N": "no"})',
+            "map_values needs values of one type: int and text",
+            36,
+        ),
+        ('map_values(col("a"), {"Y": true}, 1)', "map_values needs values of one type: bool and int", 35),
+        ('concat({"a": "b"})', "a map is written only as the second argument of map_values", 8),
+        ('gstin_norm(col("n"))', "gstin_norm needs text here, not int", 12),
+        ('if_(col("a"), 1, 2)', "if_ needs bool here, not text", 5),
+        ('if_(col("ok"), 1, "x")', "if_ needs values of one type: int and text do not mix", 19),
+        ("is_null()", "is_null takes 1 argument, got 0", 1),
+        ('sum_cols(col("a"))', "sum_cols needs a number (int or decimal) here, not text", 10),
+        ("sum_cols()", "sum_cols takes at least 1 arguments, got 0", 1),
+    ],
+)
+def test_errors_of_the_new_functions(source: str, message: str, column: int) -> None:
+    with pytest.raises(DslError) as caught:
+        check(source, COLUMNS)
+    assert caught.value.message.startswith(message), caught.value.message
+    assert (caught.value.line, caught.value.column) == (1, column)
+
+
+def test_weights_of_the_new_functions() -> None:
+    assert check('parse_datetime(col("a"), "ISO 8601")', COLUMNS).weight == 1 + 73 * 3
+    assert check('excel_serial_to_date(col("a"))', COLUMNS).weight == 1 + 12 * 3
+    assert check('excel_serial_to_date(col("n"))', COLUMNS).weight == 1 + 6
+    assert check('gstin_norm(col("a"))', COLUMNS).weight == 1 + 45 * 3
+    # map_values looks the value up once, whatever the number of keys, and checks it for null before a default
+    assert check('map_values(col("a"), {"x": 1, "y": 2})', COLUMNS).weight == 1 + 3
+    assert check('map_values(col("a"), {"x": 1, "y": 2}, col("n"))', COLUMNS).weight == 1 + 2 * 3 + 1
+    keys = "{" + ", ".join(f'"k{i}": "v"' for i in range(40)) + "}"
+    assert check(f'map_values(map_values(col("a"), {keys}), {keys})', COLUMNS).weight == 1 + (1 + 3)
+    assert check('sum_cols(col("n"), 1.5)', COLUMNS).weight == 1 + 2 + 2
+    assert check('sum_cols(col("n"), 1)', COLUMNS).weight == 1 + 4 + 4
+
+
+def test_functions_lists_every_function() -> None:
+    assert len(FUNCTIONS) == 28
+    assert list(FUNCTIONS) == sorted(FUNCTIONS)
+    assert {"parse_datetime", "map_values", "regex_extract", "sum_cols", "if_"} <= set(FUNCTIONS)

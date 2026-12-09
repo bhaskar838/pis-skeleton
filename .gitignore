@@ -42,3 +42,6 @@ Thumbs.db
 
 # the original spec lives at docs/SPEC.md
 /DCS_PIS_Exoskeleton_Build_Spec.md
+
+# hypothesis caches (unicode tables)
+.hypothesis/

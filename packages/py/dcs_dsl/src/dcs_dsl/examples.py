@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from dcs_dsl.checker import check
-from dcs_dsl.sql import Dialect, Params, quote_ident, to_sql
+from dcs_dsl.sql import BASE36, Dialect, Params, quote_ident, to_sql
 from dcs_dsl.types import DslType
 
-Value = str | int | Decimal | bool | date | None
+Value = str | int | Decimal | bool | date | datetime | None
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,28 @@ def _on(expr: str, cases: list[tuple[str | None, Value]]) -> list[Example]:
     return [Example(expr, {"v": value}, expected) for value, expected in cases]
 
 
+def _gstin(first14: str) -> str:
+    """A GSTIN with its check character, computed here independently of the SQL (base 36, weights 1 and 2)."""
+    total = 0
+    for i, c in enumerate(first14):
+        product = BASE36.index(c) * (1 + i % 2)
+        total += product // 36 + product % 36
+    return first14 + BASE36[(36 - total % 36) % 36]
+
+
+def _utc(
+    year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0, micro: int = 0
+) -> datetime:
+    return datetime(year, month, day, hour, minute, second, micro, tzinfo=UTC)
+
+
 D = Decimal
+GSTINS = (
+    _gstin("27AAPFU0939F1Z"),
+    _gstin("29ABCDE1234F1Z"),
+    _gstin("07AAACR5055K2Z"),
+    _gstin("33AAACI1195H1Z"),
+)
 
 EXAMPLES: tuple[Example, ...] = (
     # ---------------------------------------------------------------- col and lit
@@ -302,6 +323,201 @@ EXAMPLES: tuple[Example, ...] = (
     *_on('hash_id(cast(col("v"), int))', [("007", _sha("7"))]),
     *_on('hash_id(parse_date(col("v"), "%d/%m/%Y"))', [("05/01/2024", _sha("2024-01-05"))]),
     *_on('hash_id(col("v"), true, lit(null))', [("x", _sha("x", "true", None))]),
+    # ---------------------------------------------------------------- parse_datetime (P2-T5b1)
+    *_on(
+        'parse_datetime(col("v"), "%d/%m/%Y %H:%M:%S", "Asia/Kolkata")',
+        [
+            ("15/08/2024 10:30:15", _utc(2024, 8, 15, 5, 0, 15)),
+            (" 15/08/2024 10:30:15 ", _utc(2024, 8, 15, 5, 0, 15)),
+            ("15/08/2024 00:00:00", _utc(2024, 8, 14, 18, 30)),
+            ("15/08/2024 23:59:59", _utc(2024, 8, 15, 18, 29, 59)),
+            ("15/08/2024 24:00:00", None),
+            ("15/08/2024 10:60:00", None),
+            ("15/08/2024 10:30:60", None),
+            ("31/04/2024 10:00:00", None),
+            ("15/08/2024", None),
+            ("15/08/1899 10:00:00", None),
+            ("abc", None),
+            (None, None),
+        ],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "%m/%d/%Y %I:%M %p")',
+        [
+            ("08/15/2024 1:05 PM", _utc(2024, 8, 15, 13, 5)),
+            ("08/15/2024 1:05 p.m.", _utc(2024, 8, 15, 13, 5)),
+            ("08/15/2024 12:00 AM", _utc(2024, 8, 15, 0, 0)),
+            ("08/15/2024 12:00 pm", _utc(2024, 8, 15, 12, 0)),
+            ("08/15/2024 11:59 PM", _utc(2024, 8, 15, 23, 59)),
+            ("08/15/2024 13:00 PM", None),
+            ("08/15/2024 0:30 AM", None),
+            ("08/15/2024 1:05", None),
+        ],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "ISO 8601")',
+        [
+            ("2024-08-15T10:30:15.1234567+05:30", _utc(2024, 8, 15, 5, 0, 15, 123456)),
+            ("2024-08-15T10:30:15.5Z", _utc(2024, 8, 15, 10, 30, 15, 500000)),
+            ("2024-08-15 10:30Z", _utc(2024, 8, 15, 10, 30)),
+            ("2024-08-15T10:30:00-0500", _utc(2024, 8, 15, 15, 30)),
+            ("2024-08-15T10:30:00+05", _utc(2024, 8, 15, 5, 30)),
+            ("2024-08-15T10:30:00", _utc(2024, 8, 15, 10, 30)),
+            ("2024-08-15", _utc(2024, 8, 15)),
+            ("2024-8-5 7:05", _utc(2024, 8, 5, 7, 5)),
+            ("2024-08-15T10:30:00+15:00", None),
+            ("2024-08-15T10:30:00+05:60", None),
+            ("2024-02-30T10:00", None),
+            ("1899-12-31T00:00", None),
+            ("9999-01-01T00:00", None),
+            ("2024-08-15T10:30:00 +05:30", None),
+        ],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "%Y%m%d%H%M%S", "europe/london")',
+        [("20240715103000", _utc(2024, 7, 15, 9, 30)), ("20240115103000", _utc(2024, 1, 15, 10, 30))],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "%d-%b-%y %H:%M", "America/New_York")',
+        [
+            ("05-Aug-24 09:15", _utc(2024, 8, 5, 13, 15)),
+            ("05-Jan-24 09:15", _utc(2024, 1, 5, 14, 15)),
+            ("10-Mar-24 02:30", _utc(2024, 3, 10, 7, 30)),
+        ],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "%d.%m.%Y %H:%M:%S.%f")',
+        [("15.08.2024 10:30:15.5", _utc(2024, 8, 15, 10, 30, 15, 500000))],
+    ),
+    *_on(
+        'parse_datetime(col("v"), "%Y-%m-%dT%H:%M:%S%z", "Asia/Dubai")',
+        [("2024-08-15T10:30:15Z", _utc(2024, 8, 15, 10, 30, 15)), ("2024-08-15T10:30:15", None)],
+    ),
+    *_on('parse_datetime(col("v"), "%d/%m/%Y", "Asia/Kolkata")', [("15/08/2024", _utc(2024, 8, 14, 18, 30))]),
+    # ---------------------------------------------------------------- excel_serial_to_date
+    *_on(
+        'excel_serial_to_date(col("v"))',
+        [
+            ("45296", date(2024, 1, 5)),
+            ("45296.75", date(2024, 1, 5)),
+            (" 45296 ", date(2024, 1, 5)),
+            ("1", date(1900, 1, 1)),
+            ("59", date(1900, 2, 28)),
+            ("60", None),
+            ("61", date(1900, 3, 1)),
+            ("2958465", date(9999, 12, 31)),
+            ("2958466", None),
+            ("0", None),
+            ("-5", None),
+            ("abc", None),
+            (None, None),
+        ],
+    ),
+    *_on('excel_serial_to_date(cast(col("v"), int))', [("45296", date(2024, 1, 5))]),
+    Example("excel_serial_to_date(lit(45296.5))", {}, date(2024, 1, 5)),
+    # ---------------------------------------------------------------- date_trunc
+    *_on(
+        'date_trunc("week", cast(col("v"), date))',
+        [("2024-01-04", date(2024, 1, 1)), ("2024-01-07", date(2024, 1, 1))],
+    ),
+    *_on('date_trunc("month", cast(col("v"), date))', [("2024-05-17", date(2024, 5, 1)), (None, None)]),
+    *_on('date_trunc("Quarter", cast(col("v"), date))', [("2024-05-17", date(2024, 4, 1))]),
+    *_on('date_trunc("year", cast(col("v"), date))', [("2024-05-17", date(2024, 1, 1))]),
+    *_on('date_trunc("day", cast(col("v"), date))', [("2024-05-17", date(2024, 5, 17))]),
+    # ---------------------------------------------------------------- regex_match
+    *_on(
+        'regex_match(col("v"), "^(Grand )?Total")',
+        [("Grand Total", True), ("Total due", True), ("Sub total", False), ("total", False), (None, None)],
+    ),
+    *_on(
+        'regex_match(col("v"), "(?i)^sub ?total$")',
+        [("SUB TOTAL", True), ("Subtotal", True), ("Sub-total", False)],
+    ),
+    *_on(r'regex_match(col("v"), "\\d{6}")', [("Pune 411001", True), ("Pune 41100", False)]),
+    *_on('regex_match(col("v"), "^a.b$")', [("a-b", True), ("a\nb", False), ("aéb", True)]),
+    *_on(r'regex_match(col("v"), "^[\\]x-]+$")', [("]x-", True), ("y", False)]),
+    *_on(r'regex_match(col("v"), "a\\.b")', [("a.b", True), ("axb", False)]),
+    *_on(r'regex_match(col("v"), "^\\$\\d+$")', [("$500", True), ("500", False)]),
+    *_on(r'regex_match(col("v"), "a\\sb")', [("a b", True), ("a\tb", True), ("ab", False)]),
+    *_on(r'regex_match(col("v"), "^[\\w.]+@[^@]+$")', [("ravi.k@x.in", True), ("@x.in", False)]),
+    *_on(r'regex_match(col("v"), "^\\D+$")', [("abc", True), ("a1", False)]),
+    *_on(r'regex_match(col("v"), "^(Cr|Dr)\\.?$")', [("Cr.", True), ("Dr", True), ("CR", False)]),
+    *_on('regex_match(col("v"), "^x{2,3}$")', [("xx", True), ("xxxx", False)]),
+    # ---------------------------------------------------------------- regex_extract
+    *_on(
+        r'regex_extract(col("v"), "INV-(\\d+)")',
+        [("Bill INV-0042 paid", "0042"), ("Bill 42", None), (None, None)],
+    ),
+    *_on(r'regex_extract(col("v"), "\\d+", 0)', [("abc 123 def 45", "123")]),
+    *_on(r'regex_extract(col("v"), "(\\d+)-(\\d+)", 2)', [("12-34", "34"), ("12-", None)]),
+    *_on('regex_extract(col("v"), "(a)|(b)", 2)', [("a", None), ("b", "b")]),
+    *_on(
+        'regex_extract(col("v"), "(?i)gst(in)?:? *([0-9a-z]{15})", 2)',
+        [("GSTIN: 27AAPFU0939F1ZV", "27AAPFU0939F1ZV"), ("gst 27aapfu0939f1zv", "27aapfu0939f1zv")],
+    ),
+    *_on(r'regex_extract(col("v"), "नमस्ते (\\d+)")', [("नमस्ते 42", "42")]),
+    *_on(r'regex_extract(col("v"), "^[^(]+\\(([^)]+)\\)$")', [("Ravi Kumar (C-101)", "C-101")]),
+    # ---------------------------------------------------------------- regex_replace
+    *_on('regex_replace(col("v"), "[^0-9]", "")', [("+91 (98) 123", "9198123"), ("abc", None), (None, None)]),
+    *_on(r'regex_replace(col("v"), "(\\w+)@(\\w+)", "\\2 at \\1")', [("ravi@example", "example at ravi")]),
+    *_on(r'regex_replace(col("v"), "\\s+", " ")', [("a  \t b", "a b")]),
+    *_on(r'regex_replace(col("v"), "o", "\\0\\0")', [("foo", "foooo")]),
+    *_on('regex_replace(col("v"), "-", null)', [("a-b-c", "abc")]),
+    *_on('regex_replace(col("v"), "&", "and")', [("A & B", "A and B")]),
+    *_on('regex_replace(col("v"), " and ", " & ")', [("A and B", "A & B")]),
+    # ---------------------------------------------------------------- split_part
+    *_on('split_part(col("v"), "|", 2)', [("a|b|c", "b"), ("a||c", None), ("a", None), (None, None)]),
+    *_on('split_part(col("v"), "|", -1)', [("a|b|c", "c"), ("abc", "abc")]),
+    *_on('split_part(col("v"), "::", 2)', [("a::b::c", "b")]),
+    *_on('split_part(col("v"), ",", 5)', [("a,b", None)]),
+    # ---------------------------------------------------------------- nullif
+    *_on('nullif(col("v"), "NA")', [("NA", None), ("na", "na"), ("x", "x"), (None, None)]),
+    *_on('nullif(cast(col("v"), int), 0)', [("0", None), ("5", 5)]),
+    *_on('nullif(cast(col("v"), int), 2.5)', [("3", D(3))]),
+    # ---------------------------------------------------------------- map_values
+    *_on(
+        'map_values(col("v"), {"Paid": "paid", "Unpaid": "open"}, "other")',
+        [(" PAID ", "paid"), ("Unpaid", "open"), ("x", "other"), (None, None)],
+    ),
+    *_on('map_values(col("v"), {"Y": true, "N": false})', [("n", False), ("y", True), ("maybe", None)]),
+    *_on('map_values(col("v"), {"A": 1, "B": 2.5})', [("a", D(1)), ("b", D("2.5"))]),
+    *_on('map_values(col("v"), {"1": "one"}, col("v"))', [("1", "one"), ("2", "2")]),
+    *_on(
+        'map_values(col("v"), {"x": null, "y": ""}, "fallback")',
+        [("x", None), ("y", None), ("z", "fallback")],
+    ),
+    *_on('map_values(col("v"), {"नकद": "cash"})', [("नकद", "cash")]),
+    # ---------------------------------------------------------------- gstin_norm
+    *_on(
+        'gstin_norm(col("v"))',
+        [
+            ("27aapfu0939f1zv", "27AAPFU0939F1ZV"),
+            (" 27 AAPFU 0939 F1ZV ", "27AAPFU0939F1ZV"),
+            ("27-AAPFU-0939-F1ZV", "27AAPFU0939F1ZV"),
+            ("27AAPFU0939F1ZX", None),
+            ("27AAPFU0939F1Z", None),
+            ("27AAPFU0939F0ZV", None),
+            (None, None),
+            *((g, g) for g in GSTINS),
+            *((g[:14] + ("0" if g[14] != "0" else "1"), None) for g in GSTINS),
+        ],
+    ),
+    # ---------------------------------------------------------------- if_ and is_null
+    *_on('if_(regex_match(col("v"), "(?i)^cr$"), -1, 1)', [("Cr", -1), ("Dr", 1), (None, 1)]),
+    *_on('if_(is_null(col("v")), "blank", col("v"))', [(None, "blank"), (" ", "blank"), ("x", "x")]),
+    *_on('if_(cast(col("v"), bool), 1.5, 2)', [("yes", D("1.5")), ("no", D(2))]),
+    *_on('is_null(col("v"))', [("  ", True), ("x", False), (None, True)]),
+    *_on('is_null(parse_date(col("v"), "%d/%m/%Y"))', [("bad", True), ("01/01/2024", False)]),
+    # ---------------------------------------------------------------- sum_cols
+    *_on(
+        'sum_cols(parse_amount(col("v"), "en_IN"), 2.5, null)',
+        [("1,000", D("1002.5")), (None, D("2.5")), ("1" * 27, None)],
+    ),
+    *_on('sum_cols(cast(col("v"), int), 5)', [("7", 12), ("x", 5)]),
+    *_on('sum_cols(cast(col("v"), decimal))', [(None, None), ("-1.5", D("-1.5"))]),
+    Example("sum_cols(lit(9223372036854775807), 1)", {}, None),
+    Example("sum_cols(lit(9223372036854775806), 1)", {}, 9223372036854775807),
+    Example('sum_cols(cast(col("a"), int), cast(col("b"), decimal))', {"a": "1", "b": "0.25"}, D("1.25")),
 )
 
 

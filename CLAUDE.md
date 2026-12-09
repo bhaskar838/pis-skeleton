@@ -25,9 +25,11 @@ Commit format: conventional commits.
   DB migrations. Core tables, quarantine tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are
   generated: change an entity, then `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to
   `SCHEMA_VERSIONS` in `migrate.py`
-- `packages/py/dcs_dsl` — Transform DSL (ADR-0043): Lark grammar, type checker, compiler to DuckDB and Postgres SQL with
-  `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run. Tenant DBs get the
-  helpers from a tenant migration, and a released helper never changes its body: a new body gets a new name (ADR-0044)
+- `packages/py/dcs_dsl` — Transform DSL (ADR-0043, ADR-0064): Lark grammar, type checker, compiler to DuckDB and Postgres
+  SQL with `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run, and a
+  place in `test_properties.py`'s generator. Patterns go through `regex.py`'s subset, which both engines read alike.
+  Tenant DBs get the helpers from a tenant migration, and a released helper never changes its body: a new body gets a
+  new name (ADR-0044)
 - `packages/py/dcs_transform` — compiles an accepted Mapping Spec (one DuckDB query per entity) and loads Bronze
   parts into `core` and `core_quarantine` (ADR-0046); core IDs are UUIDv8 over the source record's identity, pinned
   by a golden test (ADR-0045). Dimensions keep SCD-2 versions; facts are one row per record, updated in place, and

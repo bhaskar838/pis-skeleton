@@ -9,12 +9,23 @@ builds from the fixed tables in ``formats``. Nothing an expression contains is e
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Literal as Engine
 
-from dcs_dsl.checker import Typed, check
-from dcs_dsl.formats import CURRENCY_EXPONENTS, ISO_DATE, WHITESPACE, DateFormat, PhoneRegion
+from dcs_dsl.checker import Choices, Extract, Replace, Split, Typed, check
+from dcs_dsl.formats import (
+    CURRENCY_EXPONENTS,
+    FIRST_YEAR,
+    ISO_DATE,
+    LAST_YEAR,
+    WHITESPACE,
+    DateFormat,
+    DateTimeFormat,
+    PhoneRegion,
+)
+from dcs_dsl.regex import Pattern
 from dcs_dsl.syntax import Expr, LiteralValue
 from dcs_dsl.types import SQL_TYPES, DslType
 
@@ -57,6 +68,20 @@ class Dialect:
         if self.engine == "duckdb":
             return f"regexp_extract({e}, {pattern}, {i})"
         return f"coalesce((regexp_match({e}, {pattern}))[{i}], '')"
+
+    def lookup(self, e: str, pairs: Sequence[tuple[str, str]], other: str | None = None) -> str:
+        """The value whose key ``e`` equals; else ``other`` (or null). Postgres evaluates a simple CASE's operand
+        once, but DuckDB copies it into every branch, so there ``e`` is looked up once with ``list_position``."""
+        if self.engine == "duckdb":
+            keys = ", ".join(k for k, _ in pairs)
+            values = [v for _, v in pairs]
+            if other is None:
+                return f"[{', '.join(values)}][list_position([{keys}], {e})]"
+            return (
+                f"[{', '.join((*values, other))}][coalesce(list_position([{keys}], {e}), {len(values) + 1})]"
+            )
+        whens = " ".join(f"WHEN {k} THEN {v}" for k, v in pairs)
+        return f"CASE {e} {whens}{'' if other is None else f' ELSE {other}'} END"
 
     def number(self, e: str, sql_type: str) -> str:
         """Cast text a pattern has already checked; in DuckDB TRY_CAST as well, so a cast can never fail a load."""
@@ -103,6 +128,11 @@ SIGNED_DECIMAL = "^[+-]?([0-9]{1,28}([.][0-9]+)?|[.][0-9]+)$"
 EMAIL = "^[a-z0-9._%+'-]+@[a-z0-9-]+([.][a-z0-9-]+)*[.][a-z]{2,}$"
 PHONE_TEXT = "^[+0-9 ()./-]+$"
 E164 = "^[+][1-9][0-9]{7,14}$"
+GSTIN = "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$"
+BASE36 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+MAX_SUM = (
+    "CAST(100000000000000000000000000 AS DECIMAL(38,10))"  # 10^26: 32 of them stay inside decimal(38,10)
+)
 TRUE_WORDS = ("true", "t", "yes", "y", "1", "on")
 FALSE_WORDS = ("false", "f", "no", "n", "0", "off")
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -130,7 +160,9 @@ def _ymd(d: Dialect) -> str:
     return f"CASE WHEN {valid} THEN make_date(y, m, d) END"
 
 
-def _date_v(d: Dialect) -> str:
+def _ymd_parts(d: Dialect) -> tuple[str, str, str]:
+    """Year, month and day from the groups ``yi``, ``mi``, ``di`` of pattern ``p`` over ``v``."""
+
     def g(i: str) -> str:
         return d.group("v", "p", i)
 
@@ -139,7 +171,69 @@ def _date_v(d: Dialect) -> str:
 
     year = f"CASE WHEN y2 THEN {d.fn('year2')}({g('yi')}) ELSE {n(g('yi'))} END"
     month = f"CASE WHEN mname THEN {d.fn('month_name')}({g('mi')}) ELSE {n(g('mi'))} END"
-    return f"CASE WHEN {d.matches('v', 'p')} THEN {d.fn('ymd')}({year}, {month}, {n(g('di'))}) END"
+    return year, month, n(g("di"))
+
+
+def _date_v(d: Dialect) -> str:
+    return f"CASE WHEN {d.matches('v', 'p')} THEN {d.fn('ymd')}({', '.join(_ymd_parts(d))}) END"
+
+
+def _serial(d: Dialect) -> str:
+    """Excel's day numbers: 1 is 1900-01-01, and 60 the 29th of February 1900 that never was (Lotus's leap year)."""
+    whole = "CAST(floor(n) AS INTEGER)"
+    return (
+        "CASE WHEN n >= 1 AND n < 2958466 THEN CASE "
+        f"WHEN n < 60 THEN make_date(1899, 12, 31) + {whole} WHEN n >= 61 THEN make_date(1899, 12, 30) + {whole} "
+        "END END"
+    )
+
+
+def _gst_c(d: Dialect) -> str:
+    """One character's part of GSTIN's check sum: its base-36 value times 1 or 2, its two base-36 digits added."""
+    v = f"(strpos({quote_text(BASE36)}, c) - 1) * f"
+    return f"CASE WHEN {v} > 35 THEN {v} - 35 ELSE {v} END"
+
+
+def _gstin_v(d: Dialect) -> str:
+    total = " + ".join(f"{d.fn('gst_c')}(substr(g, {i}, 1), {1 + (i - 1) % 2})" for i in range(1, 15))
+    check = f"substr({quote_text(BASE36)}, (36 - ({total}) % 36) % 36 + 1, 1)"
+    return f"CASE WHEN {d.matches('g', quote_text(GSTIN))} AND substr(g, 15, 1) = {check} THEN g END"
+
+
+def _offset(d: Dialect) -> str:
+    """Minutes east of UTC from ``z``, ``+05:30``, ``+0530`` or ``-05``; null when out of range."""
+    digits = "replace(o, ':', '')"
+    hours = d.number(f"substr({digits}, 2, 2)", "INTEGER")
+    minutes = "coalesce(" + d.number(f"nullif(substr({digits}, 4, 2), '')", "INTEGER") + ", 0)"
+    sign = "CASE WHEN left(o, 1) = '-' THEN -1 ELSE 1 END"
+    in_range = f"{hours} <= 14 AND {minutes} <= 59"
+    return f"CASE WHEN o = 'z' THEN 0 WHEN {in_range} THEN {sign} * ({hours} * 60 + {minutes}) END"
+
+
+def _utc(d: Dialect) -> str:
+    valid = (
+        f"y BETWEEN {FIRST_YEAR} AND {LAST_YEAR} AND {d.fn('ymd')}(y, m, d) IS NOT NULL AND h IS NOT NULL "
+        "AND mi BETWEEN 0 AND 59 AND s BETWEEN 0 AND 59"
+    )
+    local = "make_timestamptz(y, m, d, h, mi, s, tz)"
+    fixed = f"make_timestamptz(y, m, d, h, mi, s, 'UTC') - {d.fn('offset')}(o) * INTERVAL '1 minute'"
+    return (
+        f"CASE WHEN {valid} THEN CASE WHEN o = '' THEN {local} ELSE {fixed} END "
+        "+ us * INTERVAL '1 microsecond' END"
+    )
+
+
+def _ts_v(d: Dialect) -> str:
+    def g(i: str) -> str:
+        return d.group("v", "p", i)
+
+    def part(i: str) -> str:
+        return "coalesce(" + d.number(f"nullif({g(i)}, '')", "INTEGER") + ", 0)"
+
+    hour = f"{d.fn('hour')}({part('hi')}, {g('ai')})"
+    micros = "coalesce(" + d.number(f"left(rpad(nullif({g('fi')}, ''), 6, '0'), 6)", "INTEGER") + ", 0)"
+    parts = ", ".join((*_ymd_parts(d), hour, part("ni"), part("si"), micros, g("oi"), "tz"))
+    return f"CASE WHEN {d.matches('v', 'p')} THEN {d.fn('utc')}({parts}) END"
 
 
 def _amount_v(d: Dialect) -> str:
@@ -182,9 +276,8 @@ def _phone_d(d: Dialect) -> str:
 
 
 def _bool(d: Dialect) -> str:
-    words = [(w, "true") for w in TRUE_WORDS] + [(w, "false") for w in FALSE_WORDS]
-    cases = " ".join(f"WHEN {quote_text(w)} THEN {v}" for w, v in words)
-    return f"CASE lower({d.fn('trim')}(s)) {cases} END"
+    words = [(quote_text(w), "true") for w in TRUE_WORDS] + [(quote_text(w), "false") for w in FALSE_WORDS]
+    return d.lookup(f"lower({d.fn('trim')}(s))", words)
 
 
 def _int_v(d: Dialect) -> str:
@@ -201,6 +294,19 @@ def _date_text(d: Dialect) -> str:
 _DATE_PARAMS = (("p", "text"), ("yi", "integer"), ("mi", "integer"), ("di", "integer"), ("y2", "boolean"),
                 ("mname", "boolean"))  # fmt: skip
 _PHONE_PARAMS = (("cc", "text"), ("nmin", "integer"), ("nmax", "integer"), ("trunk", "text"))
+_TS_PARAMS = (
+    ("p", "text"),
+    *((name, "integer") for name in ("yi", "mi", "di", "hi", "ni", "si", "fi", "ai", "oi")),
+    ("y2", "boolean"),
+    ("mname", "boolean"),
+    ("tz", "text"),
+)
+_UTC_PARAMS = (
+    *((name, "integer") for name in ("y", "m", "d", "h", "mi", "s", "us")),
+    ("o", "text"),
+    ("tz", "text"),
+)
+TIMESTAMPTZ = "timestamp with time zone"
 
 # In dependency order: Postgres resolves the functions a body calls when it is created.
 HELPERS: tuple[Helper, ...] = (
@@ -220,9 +326,7 @@ HELPERS: tuple[Helper, ...] = (
         "month_name",
         (("t", "text"),),
         "integer",
-        lambda d: (
-            "CASE left(t, 3) " + " ".join(f"WHEN '{m}' THEN {i}" for i, m in enumerate(_MONTHS, 1)) + " END"
-        ),
+        lambda d: d.lookup("left(t, 3)", [(f"'{m}'", str(i)) for i, m in enumerate(_MONTHS, 1)]),
     ),
     Helper("date_v", (("v", "text"), *_DATE_PARAMS), "date", _date_v),
     Helper(
@@ -260,7 +364,7 @@ HELPERS: tuple[Helper, ...] = (
         # Rounds half away from zero in both engines; |a| < 9e14 keeps a * 10^4 inside bigint.
         lambda d: (
             "CASE WHEN abs(a) < 900000000000000 THEN CAST(round(CAST(a AS DECIMAL(25,10)) * "
-            "CASE e WHEN 0 THEN 1 WHEN 2 THEN 100 WHEN 3 THEN 1000 WHEN 4 THEN 10000 END) AS BIGINT) END"
+            f"{d.lookup('e', [('0', '1'), ('2', '100'), ('3', '1000'), ('4', '10000')])}) AS BIGINT) END"
         ),
     ),
     Helper(
@@ -324,6 +428,42 @@ HELPERS: tuple[Helper, ...] = (
     ),
     Helper("decimal", (("s", "text"),), "numeric", lambda d: f"{d.fn('decimal_v')}({d.fn('trim')}(s))"),
     Helper("bool", (("s", "text"),), "boolean", _bool),
+    # P2-T5b1 (tenant migration 0010)
+    Helper(
+        "bigint",
+        (("n", "numeric"),),
+        "bigint",
+        lambda d: "CASE WHEN abs(n) <= 9223372036854775807 THEN CAST(n AS BIGINT) END",
+    ),
+    Helper("serial", (("n", "numeric"),), "date", _serial),
+    Helper("gst_c", (("c", "text"), ("f", "integer")), "integer", _gst_c),
+    Helper("gstin_v", (("g", "text"),), "text", _gstin_v),
+    Helper(
+        "gstin",
+        (("s", "text"),),
+        "text",
+        lambda d: f"{d.fn('gstin_v')}(upper(regexp_replace({d.fn('trim')}(s), '[ -]', '', 'g')))",
+    ),
+    Helper("offset", (("o", "text"),), "integer", _offset),
+    Helper(
+        "hour",
+        (("h", "integer"), ("ap", "text")),
+        "integer",
+        lambda d: (
+            "CASE WHEN ap = '' THEN CASE WHEN h BETWEEN 0 AND 23 THEN h END "
+            "WHEN h BETWEEN 1 AND 12 THEN h % 12 + CASE WHEN ap = 'p' THEN 12 ELSE 0 END END"
+        ),
+    ),
+    Helper("utc", _UTC_PARAMS, TIMESTAMPTZ, _utc),
+    Helper("ts_v", (("v", "text"), *_TS_PARAMS), TIMESTAMPTZ, _ts_v),
+    Helper(
+        "parse_datetime",
+        (("s", "text"), *_TS_PARAMS),
+        TIMESTAMPTZ,
+        lambda d: (
+            f"{d.fn('ts_v')}(lower({d.fn('trim')}(s)), p, yi, mi, di, hi, ni, si, fi, ai, oi, y2, mname, tz)"
+        ),
+    ),
 )
 
 
@@ -408,7 +548,7 @@ class _Compiler:
 
     def _lit(self, t: Typed) -> str:
         value = t.option
-        if isinstance(value, DateFormat | PhoneRegion):  # pragma: no cover
+        if not isinstance(value, str | int | Decimal | bool | None):  # pragma: no cover
             raise TypeError("lit")
         return _null(t.type) if value is None else self.params.add(value, t.type)
 
@@ -473,6 +613,93 @@ class _Compiler:
     def _hash_id(self, t: Typed) -> str:
         parts = ", ".join(f"coalesce({self._text(a)}, chr(30))" for a in t.args)
         return f"{self.d.fn('hash')}(concat_ws(chr(31), {parts}), {len(t.args)})"
+
+    def _parse_datetime(self, t: Typed) -> str:
+        f = t.option
+        if not isinstance(f, DateTimeFormat):  # pragma: no cover
+            raise TypeError("parse_datetime")
+        groups = ", ".join(str(g) for g in f.groups)
+        flags = f"{'true' if f.short_year else 'false'}, {'true' if f.month_names else 'false'}"
+        return (
+            f"{self.d.fn('parse_datetime')}({self.sql(t.args[0], T.TEXT)}, {quote_text(f.pattern)}, {groups}, "
+            f"{flags}, {quote_text(f.zone)})"
+        )
+
+    def _excel_serial_to_date(self, t: Typed) -> str:
+        (arg,) = t.args
+        if arg.type is T.TEXT:
+            return f"{self.d.fn('serial')}({self.d.fn('decimal')}({self.sql(arg)}))"
+        return f"{self.d.fn('serial')}({self.sql(arg, T.DECIMAL)})"
+
+    def _date_trunc(self, t: Typed) -> str:
+        if not isinstance(t.option, str):  # pragma: no cover
+            raise TypeError("date_trunc")
+        x = self.sql(t.args[0], T.DATE)
+        return f"CAST(date_trunc({quote_text(t.option)}, CAST({x} AS TIMESTAMP)) AS DATE)"
+
+    def _regex_match(self, t: Typed) -> str:
+        if not isinstance(t.option, Pattern):  # pragma: no cover
+            raise TypeError("regex_match")
+        return self.d.matches(self.sql(t.args[0], T.TEXT), self.params.add(t.option.sql, T.TEXT))
+
+    def _regex_extract(self, t: Typed) -> str:
+        if not isinstance(t.option, Extract):  # pragma: no cover
+            raise TypeError("regex_extract")
+        pattern = self.params.add(t.option.pattern.wrapped, T.TEXT)
+        return f"nullif({self.d.group(self.sql(t.args[0], T.TEXT), pattern, str(t.option.group + 1))}, '')"
+
+    def _regex_replace(self, t: Typed) -> str:
+        r = t.option
+        if not isinstance(r, Replace):  # pragma: no cover
+            raise TypeError("regex_replace")
+        pattern = self.params.add(r.pattern.sql, T.TEXT)
+        written = self.params.add(r.duckdb if self.d.engine == "duckdb" else r.postgres, T.TEXT)
+        return f"nullif(regexp_replace({self.sql(t.args[0], T.TEXT)}, {pattern}, {written}, 'g'), '')"
+
+    def _split_part(self, t: Typed) -> str:
+        s = t.option
+        if not isinstance(s, Split):  # pragma: no cover
+            raise TypeError("split_part")
+        separator = self.params.add(s.separator, T.TEXT)
+        return f"nullif(split_part({self.sql(t.args[0], T.TEXT)}, {separator}, {int(s.part)}), '')"
+
+    def _nullif(self, t: Typed) -> str:
+        return f"nullif({self.sql(t.args[0], t.type)}, {self.sql(t.args[1], t.type)})"
+
+    def _map_values(self, t: Typed) -> str:
+        c = t.option
+        if not isinstance(c, Choices):  # pragma: no cover
+            raise TypeError("map_values")
+        trim = self.d.fn("trim")
+        pairs = [
+            (
+                f"lower({trim}({self.params.add(key, T.TEXT)}))",
+                _null(t.type) if value is None else self.params.add(value, t.type),
+            )
+            for key, value in c.pairs
+        ]
+        x = self.sql(t.args[0], T.TEXT)
+        if len(t.args) == 1:
+            return self.d.lookup(f"lower({trim}({x}))", pairs)
+        # The default is for a value that is there but is not a key; a null stays null.
+        found = self.d.lookup(f"lower({trim}({x}))", pairs, self.sql(t.args[1], t.type))
+        return f"CASE WHEN {x} IS NULL THEN {_null(t.type)} ELSE {found} END"
+
+    def _gstin_norm(self, t: Typed) -> str:
+        return self._one(self.d.fn("gstin"), t)
+
+    def _if_(self, t: Typed) -> str:
+        condition, yes, no = t.args
+        return f"CASE WHEN {self.sql(condition, T.BOOL)} THEN {self.sql(yes, t.type)} ELSE {self.sql(no, t.type)} END"
+
+    def _is_null(self, t: Typed) -> str:
+        return f"({self.sql(t.args[0])} IS NULL)"
+
+    def _sum_cols(self, t: Typed) -> str:
+        parts = [self.sql(a, T.DECIMAL) for a in t.args]
+        largest = f"greatest({', '.join(f'abs({p})' for p in parts)})"
+        total = f"CASE WHEN {largest} < {MAX_SUM} THEN {' + '.join(f'coalesce({p}, 0)' for p in parts)} END"
+        return total if t.type is T.DECIMAL else f"{self.d.fn('bigint')}({total})"
 
 
 def to_sql(typed: Typed, dialect: Dialect, params: Params, want: DslType | None = None) -> str:

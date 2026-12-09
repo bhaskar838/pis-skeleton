@@ -47,8 +47,8 @@ is required or when a non-blank source cell gave null.
 | `email_norm(x)` | Trimmed, lower case, `mailto:` dropped; null unless it looks like `local@domain.tld` within 254 characters. |
 | `hash_id(a, ...)` | A source key when none exists: SHA-256 (hex) of the arguments as text joined by U+001F, a null written as U+001E; null when every argument is null, so rows without any key never share one id. |
 
-The rest of §6.4 (`regex_extract`, `map_values`, `lookup`, `if_`, `filter`, `unpivot`, ...) and property tests come in
-P2-T5b.
+The rest of §6.4 and the property tests: the value functions in ADR-0064 (P2-T5b1); `filter`, `unpivot` and `lookup`
+in P2-T5b2.
 
 ### 3. Compilation
 - `check` turns the tree into a typed tree; `compile_expr` / `to_sql` turn it into one SQL expression for a dialect:

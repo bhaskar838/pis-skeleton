@@ -357,3 +357,49 @@ async def test_amounts_in_the_base_currency_get_their_base_amount(
     assert [(m["fee_minor"], m["fee_base_minor"], m["fx_rate_to_base"]) for m in after] == [
         (m["fee_minor"], m["fee_minor"], 1) for m in before
     ]
+
+
+PAYMENT_COLUMNS = ["Payment ID", "Paid At", "Amount", "Currency"]
+PAYMENTS: list[tuple[str | None, ...]] = [
+    ("PAY-1", "2026-11-05 14:30", "1,180.00", "INR"),  # local time in Kolkata
+    ("PAY-2", "2026-11-06T09:15:00Z", "50.00", "USD"),  # its own offset wins over the zone
+    ("PAY-3", "next Tuesday", "10.00", "INR"),
+    ("PAY-4", "  ", "10.00", "INR"),
+]
+PAYMENT_SPEC: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "payment",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("Payment ID"))',
+    "fields": {
+        "reference": {"expr": 'trim(col("Payment ID"))'},
+        "paid_at": {"expr": 'parse_datetime(col("Paid At"), "ISO 8601", "Asia/Kolkata")'},
+        "currency": {"expr": 'upper(col("Currency"))'},
+        "amount_minor": {"expr": 'to_minor(parse_amount(col("Amount"), "en_IN"), col("Currency"))'},
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+
+
+async def test_a_fact_with_a_required_timestamp_loads(tenant: Tenant, members: Any, bronze: Any) -> None:
+    """parse_datetime (ADR-0064) fills the timestamps facts such as payments need (P2-T2b2 waited for it)."""
+    payments = dataclasses.replace(members, columns=PAYMENT_COLUMNS, rows=PAYMENTS, stream="t003_payments")
+    dataset = await register(tenant, payments, T1)
+    spec = await add_spec(tenant, PAYMENT_SPEC, dataset)
+    work, files = bronze(payments.columns, payments.rows)
+    out = await run_load(tenant, spec, work, files, base_currency="INR")
+    assert (out["payment"].staged, out["payment"].quarantined, out["payment"].inserted) == (4, 2, 2)
+    got = {r["reference"]: dict(r) for r in await tenant.rw.fetch("SELECT * FROM core.payment")}
+    assert got["PAY-1"]["paid_at"] == datetime(2026, 11, 5, 9, 0, tzinfo=UTC)
+    assert got["PAY-2"]["paid_at"] == datetime(2026, 11, 6, 9, 15, tzinfo=UTC)
+    assert (got["PAY-1"]["amount_minor"], got["PAY-1"]["amount_base_minor"]) == (118000, 118000)
+    reasons = {
+        r["source_pk"]: json.loads(r["reasons"])
+        for r in await tenant.rw.fetch("SELECT source_pk, reasons FROM core_quarantine.payment")
+    }
+    assert reasons == {
+        "PAY-3": [{"code": "unreadable", "field": "paid_at"}],
+        "PAY-4": [{"code": "required", "field": "paid_at"}],
+    }
