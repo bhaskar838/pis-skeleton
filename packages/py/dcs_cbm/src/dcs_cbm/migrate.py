@@ -18,6 +18,7 @@ SCHEMA_VERSIONS: dict[str, str] = {
     "0005": "0.4",  # mapping specs, TPS versions, DSL helpers (ADR-0043, ADR-0044)
     "0006": "0.5",  # the worker role may create temporary tables (transform stage, ADR-0046)
     "0007": "0.6",  # column signatures and inclusion dependencies (ADR-0054)
+    "0008": "0.7",  # CBM v1: the entities of all eleven domains (ADR-0057)
 }
 HEAD_REVISION = max(SCHEMA_VERSIONS)
 CBM_VERSION = SCHEMA_VERSIONS[HEAD_REVISION]

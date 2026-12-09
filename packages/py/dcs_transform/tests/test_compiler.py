@@ -261,3 +261,39 @@ def test_secret_fields_and_unknown_entities_are_refused(
             source_id="s",
             stream="x",
         )
+
+
+@pytest.mark.parametrize(
+    ("entity", "fields", "problem"),
+    [
+        (
+            "order",
+            {
+                "number": {"expr": 'col("Member ID")'},
+                "ordered_at": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
+            },
+            "order: fact entities load from P2-T2b",
+        ),
+        (
+            "employee",
+            {"full_name": {"expr": 'col("Name")'}},
+            "employee: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)",
+        ),
+    ],
+)
+def test_facts_and_employees_are_refused(
+    compile_for: Any, entity: str, fields: dict[str, Any], problem: str
+) -> None:
+    spec = {
+        "mapping_spec_version": "1.0",
+        "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+        "target_entity": entity,
+        "version": 1,
+        "status": "AUTO_ACCEPTED",
+        "source_pk": 'col("Member ID")',
+        "fields": fields,
+        "provenance": {"proposer": "rules:v1"},
+    }
+    with pytest.raises(TransformError) as caught:
+        compile_for(spec)
+    assert problem in caught.value.problems

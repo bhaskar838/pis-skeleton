@@ -110,7 +110,7 @@ async def test_the_index_lists_every_entity_with_its_live_rows(
     body = r.json()
     assert [e["name"] for e in body["items"]] == list(CBM.tables)
     rows = {e["name"]: e["rows"] for e in body["items"]}
-    assert rows == {"party": 0, "person": 2, "identifier": 0, "address": 0, "location": 0, "membership": 1}
+    assert rows == {**dict.fromkeys(CBM.tables, 0), "person": 2, "membership": 1}
     person = next(e for e in body["items"] if e["name"] == "person")
     assert (person["label"], person["domain"], person["kind"]) == ("Person", "party", "dimension")
     full_name = next(c for c in person["columns"] if c["name"] == "full_name")
@@ -222,7 +222,7 @@ async def test_a_record_deleted_in_the_source_is_still_shown(
 @pytest.mark.parametrize(
     "path",
     [
-        "/v1/core/invoice_line",  # not a CBM entity (yet)
+        "/v1/core/invoice_lines",  # not a CBM entity (``invoice_line`` is)
         "/v1/core/pg_class",
         "/v1/core/person/{membership}",  # a record of another entity
         f"/v1/core/person/{uuid.uuid4()}",

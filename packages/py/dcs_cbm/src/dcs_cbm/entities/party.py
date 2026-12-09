@@ -1,4 +1,4 @@
-"""Party domain (SPEC §6.3): who the business deals with. ``party_person_role`` follows with the rest of v1 (P2-T2b)."""
+"""Party domain (SPEC §6.3): who the business deals with, the people at them, their identifiers and addresses."""
 
 from __future__ import annotations
 
@@ -139,6 +139,15 @@ class Party(CoreEntity):
     country_code: Annotated[
         str | None,
         m.country("Country of the party.", synonyms=("country",)),
+    ] = None
+    owner_employee_id: Annotated[
+        UUID | None,
+        m.ref(
+            "employee",
+            "The employee who looks after the party.",
+            synonyms=("account manager", "owner", "relationship manager", "sales rep", "assigned to"),
+            needed=True,
+        ),
     ] = None
 
 
@@ -369,3 +378,30 @@ class Address(CoreEntity):
         bool | None,
         m.boolean("The main address of its kind for its owner.", synonyms=("primary", "default")),
     ] = None
+
+
+@m.entity(
+    "party_person_role",
+    domain=Domain.PARTY,
+    kind=DIM,
+    label="Party contact role",
+    description="A person's role at a party: owner, buyer, accountant, the contact for billing or delivery.",
+    synonyms=("contact role", "contacts", "key contact", "relationship"),
+)
+class PartyPersonRole(CoreEntity):
+    party_id: Annotated[UUID | None, m.ref("party", "The party.", needed=True, required=True)] = None
+    person_id: Annotated[UUID | None, m.ref("person", "The person.", needed=True, required=True)] = None
+    role: Annotated[
+        str | None,
+        m.text(
+            "The person's role at the party.",
+            synonyms=("role", "designation", "contact type", "relation", "position"),
+            needed=True,
+        ),
+    ] = None
+    is_primary: Annotated[
+        bool | None,
+        m.boolean("The party's main contact.", synonyms=("primary", "main contact", "primary contact")),
+    ] = None
+    started_on: Annotated[dt.date | None, m.date("When the role began.", synonyms=("since", "from"))] = None
+    ended_on: Annotated[dt.date | None, m.date("When the role ended.", synonyms=("until", "to"))] = None

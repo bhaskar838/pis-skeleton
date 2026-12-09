@@ -2,10 +2,10 @@
 // Do not edit: change the models and run `make codegen`.
 
 export const CBM_MODEL_VERSION = "1.0";
-export const CBM_SCHEMA_REVISION = "0004";
+export const CBM_SCHEMA_REVISION = "0008";
 
 export type CbmDomain = "party" | "sales" | "commerce" | "finance" | "marketing" | "web" | "support" | "people" | "operations" | "communication" | "generic";
-export type CbmEntityName = "party" | "person" | "identifier" | "address" | "location" | "membership";
+export type CbmEntityName = "party" | "person" | "identifier" | "address" | "location" | "membership" | "party_person_role" | "lead" | "pipeline" | "pipeline_stage" | "opportunity" | "opportunity_stage_history" | "activity" | "quote" | "product" | "product_variant" | "price_list" | "order" | "order_line" | "return" | "cart" | "subscription" | "subscription_event" | "ledger_account" | "invoice" | "invoice_line" | "credit_note" | "settlement" | "payment" | "refund" | "bill" | "bill_line" | "expense" | "journal_entry" | "journal_line" | "tax_line" | "bank_transaction" | "ad_account" | "campaign" | "ad_group" | "ad" | "ad_performance_daily" | "audience_segment" | "email_campaign" | "email_event" | "marketing_touch" | "web_traffic_daily" | "web_session" | "product_event" | "ticket" | "ticket_event" | "csat_response" | "department" | "role" | "employee" | "employment_event" | "attendance_daily" | "payroll_run" | "payroll_line" | "inventory_item" | "stock_level_daily" | "stock_movement" | "purchase_order" | "purchase_order_line" | "shipment" | "booking" | "conversation" | "message" | "custom_entity_def" | "custom_entity_row" | "document";
 export type CbmFieldType = "text" | "enum" | "bool" | "integer" | "decimal" | "date" | "timestamp" | "country" | "currency" | "ref" | "money" | "secret";
 export type PiiClass = "none" | "pii" | "sensitive_pii";
 
@@ -43,6 +43,8 @@ export interface PartyRow {
   website: string | null;
   /** Country of the party. */
   country_code: string | null;
+  /** The employee who looks after the party. */
+  owner_employee_id: string | null;
   /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
   source_refs: SourceRef[];
   /** Source fields kept without a CBM field (no data is lost). */
@@ -355,6 +357,3200 @@ export interface MembershipRow {
   is_deleted: boolean;
 }
 
+/** A person's role at a party: owner, buyer, accountant, the contact for billing or delivery. */
+export interface PartyPersonRoleRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The party. */
+  party_id: string | null;
+  /** The person. */
+  person_id: string | null;
+  /** The person's role at the party. */
+  role: string | null;
+  /** The party's main contact. */
+  is_primary: boolean | null;
+  /** When the role began. */
+  started_on: string | null;
+  /** When the role ended. */
+  ended_on: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Someone who showed interest and is not yet a customer: a form fill, an enquiry, a walk-in. */
+export interface LeadRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The lead's ID in the source. */
+  code: string | null;
+  /** The person, once known. */
+  person_id: string | null;
+  /** The company or account, once known. */
+  party_id: string | null;
+  /** The lead's name. */
+  full_name: string | null;
+  /** E-mail address. */
+  email: string | null;
+  /** Phone number in E.164 form. */
+  phone_e164: string | null;
+  /** The company the lead works for. */
+  company_name: string | null;
+  /** Where the lead came from: a campaign, a form, a referral, a walk-in. */
+  source: string | null;
+  /** The campaign that brought the lead. */
+  campaign_id: string | null;
+  /** Who works the lead. */
+  owner_employee_id: string | null;
+  /** Where the lead stands. */
+  status: "new" | "contacted" | "qualified" | "converted" | "lost" | "other" | null;
+  /** What the lead asked about: a product, a plan, a service. */
+  interest: string | null;
+  /** When the lead became a customer. */
+  converted_at: string | null;
+  /** Why the lead was lost. */
+  lost_reason: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A sales pipeline: the sequence of stages deals go through. */
+export interface PipelineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The pipeline's name. */
+  name: string | null;
+  /** The pipeline's ID in the source. */
+  code: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One stage of a sales pipeline, with its order and the win probability the business gives it. */
+export interface PipelineStageRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The pipeline. */
+  pipeline_id: string | null;
+  /** The stage's name. */
+  name: string | null;
+  /** The stage's ID in the source. */
+  code: string | null;
+  /** The stage's place in the pipeline, from 1. */
+  position: number | null;
+  /** Win probability of a deal in this stage, 0 to 1. */
+  probability: string | null;
+  /** Open, or the won or lost end of the pipeline. */
+  outcome: "open" | "won" | "lost" | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A deal the business is working to win: who, how much, which stage, when it should close. */
+export interface OpportunityRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The deal's ID in the source. */
+  code: string | null;
+  /** The deal's name. */
+  name: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The main contact. */
+  person_id: string | null;
+  /** The pipeline. */
+  pipeline_id: string | null;
+  /** The current stage. */
+  stage_id: string | null;
+  /** Currency of the amount. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The deal's value, in minor units. */
+  amount_minor: number | null;
+  /** The deal's value, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Win probability, 0 to 1. */
+  probability: string | null;
+  /** When it should close. */
+  expected_close: string | null;
+  /** Open, won, lost or abandoned. */
+  status: "open" | "won" | "lost" | "abandoned" | null;
+  /** When the deal was won. */
+  won_at: string | null;
+  /** When the deal was lost. */
+  lost_at: string | null;
+  /** Why the deal was lost. */
+  lost_reason: string | null;
+  /** The campaign the deal came from. */
+  source_campaign_id: string | null;
+  /** The lead the deal grew from. */
+  lead_id: string | null;
+  /** Who owns the deal. */
+  owner_employee_id: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A deal moving from one stage to another, and when. */
+export interface OpportunityStageHistoryRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The deal. */
+  opportunity_id: string | null;
+  /** The stage it left. */
+  from_stage_id: string | null;
+  /** The stage it entered. */
+  to_stage_id: string | null;
+  /** When it moved. */
+  changed_at: string | null;
+  /** Who moved it. */
+  changed_by_employee_id: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A sales or service touch: a call, an e-mail, a meeting, a task or a note. */
+export interface ActivityRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Call, e-mail, meeting, task or note. */
+  kind: "call" | "email" | "meeting" | "task" | "note" | "message" | "visit" | "other" | null;
+  /** The subject or title. */
+  subject: string | null;
+  /** When it happened, or is due. */
+  occurred_at: string | null;
+  /** How long it took, in minutes. */
+  duration_minutes: number | null;
+  /** Who started it. */
+  direction: "inbound" | "outbound" | "internal" | null;
+  /** What came of it. */
+  outcome: string | null;
+  /** Planned, done or cancelled. */
+  status: "planned" | "done" | "cancelled" | "other" | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The contact. */
+  person_id: string | null;
+  /** The lead. */
+  lead_id: string | null;
+  /** The deal. */
+  opportunity_id: string | null;
+  /** Who did it. */
+  employee_id: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A price offer sent to a customer: an estimate, a quotation or a proforma invoice. */
+export interface QuoteRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The quote's number. */
+  number: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The contact. */
+  person_id: string | null;
+  /** The deal. */
+  opportunity_id: string | null;
+  /** When it was sent. */
+  issued_on: string | null;
+  /** When the offer ends. */
+  valid_until: string | null;
+  /** Where the quote stands. */
+  status: "draft" | "sent" | "accepted" | "declined" | "expired" | "invoiced" | "other" | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Total before tax and discount, in minor units. */
+  subtotal_minor: number | null;
+  /** Total before tax and discount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  subtotal_base_minor: number | null;
+  /** Discount, in minor units. */
+  discount_minor: number | null;
+  /** Discount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  discount_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The total, in minor units. */
+  total_minor: number | null;
+  /** The total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Something the business sells: a good, a service or a plan. */
+export interface ProductRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The product's code or SKU. */
+  code: string | null;
+  /** The product's name. */
+  name: string | null;
+  /** Goods, a service, a digital product, a plan or a bundle. */
+  kind: "goods" | "service" | "digital" | "plan" | "bundle" | "other" | null;
+  /** The business's category. */
+  category: string | null;
+  /** Brand or maker. */
+  brand: string | null;
+  /** Unit it is sold in: piece, kg, box ... */
+  unit: string | null;
+  /** HSN or SAC code for GST. */
+  hsn_code: string | null;
+  /** Tax rate as a fraction (0.18 for 18 %). */
+  tax_rate: string | null;
+  /** Currency of the prices. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** List price, in minor units. */
+  price_minor: number | null;
+  /** List price, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  price_base_minor: number | null;
+  /** What it costs the business, in minor units. */
+  cost_minor: number | null;
+  /** What it costs the business, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  cost_base_minor: number | null;
+  /** Still sold. */
+  is_active: boolean | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One sellable version of a product: a size, a colour, a pack. */
+export interface ProductVariantRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The product. */
+  product_id: string | null;
+  /** The variant's SKU. */
+  sku: string | null;
+  /** The variant's name: its option values. */
+  title: string | null;
+  /** Barcode (EAN, UPC, GTIN). */
+  barcode: string | null;
+  /** Currency of the prices. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price, in minor units. */
+  price_minor: number | null;
+  /** Price, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  price_base_minor: number | null;
+  /** The struck-through price, in minor units. */
+  compare_at_price_minor: number | null;
+  /** The struck-through price, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  compare_at_price_base_minor: number | null;
+  /** Weight in grams. */
+  weight_grams: string | null;
+  /** Still sold. */
+  is_active: boolean | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A price for a product in a named price list: wholesale, a customer's own rates, a season's prices. */
+export interface PriceListRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The price list's name. */
+  name: string | null;
+  /** The product. */
+  product_id: string | null;
+  /** The variant. */
+  product_variant_id: string | null;
+  /** The customer, for a customer's own price. */
+  party_id: string | null;
+  /** Currency of the price. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The price, in minor units. */
+  price_minor: number | null;
+  /** The price, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  price_base_minor: number | null;
+  /** Least quantity the price applies to. */
+  min_quantity: string | null;
+  /** First day of the price. */
+  effective_from: string | null;
+  /** Last day of the price. */
+  effective_to: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A customer's order: who, through which channel, when, and its totals. */
+export interface OrderRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The order's number. */
+  number: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The buyer. */
+  person_id: string | null;
+  /** The store or warehouse. */
+  location_id: string | null;
+  /** The campaign credited with the order. */
+  campaign_id: string | null;
+  /** Where it was placed: website, marketplace, store, app, WhatsApp ... */
+  channel: string | null;
+  /** Where the order stands. */
+  status: "pending" | "confirmed" | "paid" | "fulfilled" | "shipped" | "delivered" | "cancelled" | "returned" | "other" | null;
+  /** When it was placed. */
+  ordered_at: string | null;
+  /** How it was paid. */
+  payment_method: string | null;
+  /** Whether it is paid. */
+  payment_status: "pending" | "paid" | "partially_paid" | "refunded" | "partially_refunded" | "failed" | "other" | null;
+  /** Discount code used. */
+  coupon_code: string | null;
+  /** Currency of the totals. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Total of the lines, in minor units. */
+  subtotal_minor: number | null;
+  /** Total of the lines, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  subtotal_base_minor: number | null;
+  /** Discount, in minor units. */
+  discount_minor: number | null;
+  /** Discount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  discount_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** Shipping charged, in minor units. */
+  shipping_minor: number | null;
+  /** Shipping charged, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  shipping_base_minor: number | null;
+  /** Grand total, in minor units. */
+  total_minor: number | null;
+  /** Grand total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Delivery city. */
+  ship_city: string | null;
+  /** Delivery state. */
+  ship_state: string | null;
+  /** Delivery country. */
+  ship_country_code: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One product on an order: how many, at what price. */
+export interface OrderLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The order. */
+  order_id: string | null;
+  /** The line's number on the order. */
+  line_no: number | null;
+  /** The product. */
+  product_id: string | null;
+  /** The variant. */
+  product_variant_id: string | null;
+  /** SKU as written on the line. */
+  sku: string | null;
+  /** The line's text. */
+  description: string | null;
+  /** Quantity. */
+  quantity: string | null;
+  /** Tax rate as a fraction. */
+  tax_rate: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price per unit, in minor units. */
+  unit_price_minor: number | null;
+  /** Price per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_price_base_minor: number | null;
+  /** Discount on the line, in minor units. */
+  discount_minor: number | null;
+  /** Discount on the line, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  discount_base_minor: number | null;
+  /** Tax on the line, in minor units. */
+  tax_minor: number | null;
+  /** Tax on the line, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The line's total, in minor units. */
+  total_minor: number | null;
+  /** The line's total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A customer sending back what they bought, and what they got for it. */
+export interface ReturnRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The return's number. */
+  number: string | null;
+  /** The order. */
+  order_id: string | null;
+  /** The order line. */
+  order_line_id: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** When it was asked for. */
+  requested_at: string | null;
+  /** Where the return stands. */
+  status: "requested" | "approved" | "received" | "refunded" | "rejected" | "cancelled" | "other" | null;
+  /** Why, as the customer put it. */
+  reason: string | null;
+  /** What the customer got. */
+  resolution: "refund" | "exchange" | "store_credit" | "repair" | "none" | "other" | null;
+  /** Quantity returned. */
+  quantity: string | null;
+  /** Currency of the refund. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Refunded, in minor units. */
+  refund_minor: number | null;
+  /** Refunded, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  refund_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A shopping cart, mostly the abandoned ones a store exports, and whether it was recovered. */
+export interface CartRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The cart's ID in the source. */
+  code: string | null;
+  /** The shopper. */
+  person_id: string | null;
+  /** The customer account. */
+  party_id: string | null;
+  /** Where the cart stands. */
+  status: "active" | "abandoned" | "recovered" | "converted" | "expired" | "other" | null;
+  /** When it was left. */
+  abandoned_at: string | null;
+  /** Items in it. */
+  items: number | null;
+  /** The order it became. */
+  recovered_order_id: string | null;
+  /** Currency of the total. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Its value, in minor units. */
+  total_minor: number | null;
+  /** Its value, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A recurring plan a customer pays for: software, a box, a service contract. */
+export interface SubscriptionRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Its ID in the source. */
+  code: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The subscriber. */
+  person_id: string | null;
+  /** The plan's product. */
+  product_id: string | null;
+  /** The plan. */
+  plan_name: string | null;
+  /** Where it stands. */
+  status: "trial" | "active" | "paused" | "past_due" | "cancelled" | "expired" | "other" | null;
+  /** First day. */
+  started_on: string | null;
+  /** End of the period paid for. */
+  current_period_end: string | null;
+  /** When it was cancelled. */
+  cancelled_on: string | null;
+  /** How often it is charged. */
+  billing_period: "one_time" | "daily" | "weekly" | "monthly" | "quarterly" | "half_yearly" | "yearly" | "other" | null;
+  /** Seats or units. */
+  quantity: number | null;
+  /** Currency of the price. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price per period, in minor units. */
+  price_minor: number | null;
+  /** Price per period, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  price_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A change to a subscription: started, renewed, upgraded, paused, cancelled, a failed payment. */
+export interface SubscriptionEventRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The subscription. */
+  subscription_id: string | null;
+  /** What happened. */
+  event_type: "created" | "renewed" | "upgraded" | "downgraded" | "paused" | "resumed" | "cancelled" | "payment_failed" | "reactivated" | "other" | null;
+  /** When. */
+  occurred_at: string | null;
+  /** Currency of the change. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Change in the price per period, in minor units (negative for a drop). */
+  price_change_minor: number | null;
+  /** Change in the price per period, in minor units (negative for a drop). In the organisation's base currency (minor units); empty until a rate is known. */
+  price_change_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** An account in the chart of accounts: a ledger, with the group it sits under. */
+export interface LedgerAccountRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The account's code. */
+  code: string | null;
+  /** The account's name. */
+  name: string | null;
+  /** Asset, liability, equity, income or expense. */
+  kind: "asset" | "liability" | "equity" | "income" | "expense" | "other" | null;
+  /** The group it sits under: Sundry Debtors, Bank Accounts ... */
+  group_name: string | null;
+  /** The account it sits under. */
+  parent_account_id: string | null;
+  /** The party, for a customer's or vendor's ledger. */
+  party_id: string | null;
+  /** A bank or cash account. */
+  is_bank: boolean | null;
+  /** The account's currency. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Opening balance, debit positive, in minor units. */
+  opening_balance_minor: number | null;
+  /** Opening balance, debit positive, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  opening_balance_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A sales invoice: who was billed, when, what is due and when. */
+export interface InvoiceRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The invoice's number. */
+  number: string | null;
+  /** The customer billed. */
+  party_id: string | null;
+  /** The order it bills. */
+  order_id: string | null;
+  /** The invoice date. */
+  issued_on: string | null;
+  /** When payment is due. */
+  due_on: string | null;
+  /** Where the invoice stands. */
+  status: "draft" | "issued" | "partially_paid" | "paid" | "overdue" | "void" | "cancelled" | "other" | null;
+  /** GST place of supply (state). */
+  place_of_supply: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Total before tax, in minor units. */
+  subtotal_minor: number | null;
+  /** Total before tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  subtotal_base_minor: number | null;
+  /** Discount, in minor units. */
+  discount_minor: number | null;
+  /** Discount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  discount_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** Grand total, in minor units. */
+  total_minor: number | null;
+  /** Grand total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Still unpaid, in minor units. */
+  balance_due_minor: number | null;
+  /** Still unpaid, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  balance_due_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One line of an invoice. */
+export interface InvoiceLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The invoice. */
+  invoice_id: string | null;
+  /** The line's number. */
+  line_no: number | null;
+  /** The product or service. */
+  product_id: string | null;
+  /** The line's text. */
+  description: string | null;
+  /** HSN or SAC code. */
+  hsn_code: string | null;
+  /** Quantity. */
+  quantity: string | null;
+  /** Unit. */
+  unit: string | null;
+  /** Tax rate as a fraction. */
+  tax_rate: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price per unit, in minor units. */
+  unit_price_minor: number | null;
+  /** Price per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_price_base_minor: number | null;
+  /** Discount, in minor units. */
+  discount_minor: number | null;
+  /** Discount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  discount_base_minor: number | null;
+  /** Taxable value, in minor units. */
+  taxable_minor: number | null;
+  /** Taxable value, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  taxable_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The line's total, in minor units. */
+  total_minor: number | null;
+  /** The line's total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A credit note: an amount given back against an invoice, for a return, a discount or a mistake. */
+export interface CreditNoteRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Its number. */
+  number: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The invoice it credits. */
+  invoice_id: string | null;
+  /** Its date. */
+  issued_on: string | null;
+  /** Why. */
+  reason: string | null;
+  /** Where it stands. */
+  status: "draft" | "open" | "applied" | "refunded" | "void" | "other" | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The total, in minor units. */
+  total_minor: number | null;
+  /** The total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A payout from a payment gateway or marketplace to the bank: what was collected, kept and paid out. */
+export interface SettlementRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The settlement's ID. */
+  code: string | null;
+  /** Who paid out: Razorpay, Stripe, Amazon ... */
+  gateway: string | null;
+  /** When it reached the bank. */
+  settled_on: string | null;
+  /** The bank's reference. */
+  bank_reference: string | null;
+  /** Where it stands. */
+  status: "pending" | "processed" | "failed" | "other" | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Collected, in minor units. */
+  gross_minor: number | null;
+  /** Collected, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  gross_base_minor: number | null;
+  /** Fees kept, in minor units. */
+  fee_minor: number | null;
+  /** Fees kept, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  fee_base_minor: number | null;
+  /** Tax on the fees, in minor units. */
+  tax_minor: number | null;
+  /** Tax on the fees, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** Refunds, chargebacks and other adjustments, in minor units. */
+  adjustments_minor: number | null;
+  /** Refunds, chargebacks and other adjustments, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  adjustments_base_minor: number | null;
+  /** Paid out, in minor units. */
+  net_minor: number | null;
+  /** Paid out, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  net_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Money received from a customer or paid to a vendor: how, through which gateway, for what. */
+export interface PaymentRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The payment's ID or receipt number. */
+  code: string | null;
+  /** Received from a customer, or paid to a vendor. */
+  direction: "received" | "paid" | null;
+  /** Who paid, or was paid. */
+  party_id: string | null;
+  /** The invoice it pays. */
+  invoice_id: string | null;
+  /** The order it pays. */
+  order_id: string | null;
+  /** When. */
+  paid_at: string | null;
+  /** How it was paid. */
+  method: "cash" | "card" | "upi" | "netbanking" | "wallet" | "bank_transfer" | "cheque" | "emi" | "cod" | "direct_debit" | "other" | null;
+  /** The gateway or processor. */
+  gateway: string | null;
+  /** Where it stands. */
+  status: "pending" | "authorised" | "captured" | "failed" | "refunded" | "partially_refunded" | "disputed" | "other" | null;
+  /** Bank or cheque reference. */
+  reference: string | null;
+  /** The payout it was settled in. */
+  settlement_id: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The amount, in minor units. */
+  amount_minor: number | null;
+  /** The amount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Gateway fee, in minor units. */
+  fee_minor: number | null;
+  /** Gateway fee, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  fee_base_minor: number | null;
+  /** Tax on the fee, in minor units. */
+  tax_on_fee_minor: number | null;
+  /** Tax on the fee, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_on_fee_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Money given back to a customer. */
+export interface RefundRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The refund's ID. */
+  code: string | null;
+  /** The payment refunded. */
+  payment_id: string | null;
+  /** The order. */
+  order_id: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** When. */
+  refunded_at: string | null;
+  /** Why. */
+  reason: string | null;
+  /** Where it stands. */
+  status: "pending" | "processed" | "failed" | "other" | null;
+  /** Currency of the amount. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The amount, in minor units. */
+  amount_minor: number | null;
+  /** The amount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A vendor's bill to the business (payables): what is owed, to whom, by when. */
+export interface BillRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The vendor's bill number. */
+  number: string | null;
+  /** The vendor. */
+  party_id: string | null;
+  /** The bill date. */
+  issued_on: string | null;
+  /** When it is due. */
+  due_on: string | null;
+  /** Where it stands. */
+  status: "draft" | "issued" | "partially_paid" | "paid" | "overdue" | "void" | "cancelled" | "other" | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Total before tax, in minor units. */
+  subtotal_minor: number | null;
+  /** Total before tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  subtotal_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The total, in minor units. */
+  total_minor: number | null;
+  /** The total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Still unpaid, in minor units. */
+  balance_due_minor: number | null;
+  /** Still unpaid, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  balance_due_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One line of a vendor's bill. */
+export interface BillLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The bill. */
+  bill_id: string | null;
+  /** The line's number. */
+  line_no: number | null;
+  /** The product bought. */
+  product_id: string | null;
+  /** The expense or stock account. */
+  ledger_account_id: string | null;
+  /** The line's text. */
+  description: string | null;
+  /** Quantity. */
+  quantity: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price per unit, in minor units. */
+  unit_price_minor: number | null;
+  /** Price per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_price_base_minor: number | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The line's total, in minor units. */
+  total_minor: number | null;
+  /** The line's total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Money spent: a staff claim, a card spend, a petty-cash entry. */
+export interface ExpenseRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** When it was spent. */
+  incurred_on: string | null;
+  /** What kind: travel, meals, software ... */
+  category: string | null;
+  /** What it was for. */
+  description: string | null;
+  /** Who spent it. */
+  employee_id: string | null;
+  /** The vendor. */
+  party_id: string | null;
+  /** The expense account. */
+  ledger_account_id: string | null;
+  /** How it was paid. */
+  method: "cash" | "card" | "upi" | "netbanking" | "wallet" | "bank_transfer" | "cheque" | "emi" | "cod" | "direct_debit" | "other" | null;
+  /** The business owes it back to the employee. */
+  reimbursable: boolean | null;
+  /** Where it stands. */
+  status: "submitted" | "approved" | "reimbursed" | "rejected" | "paid" | "other" | null;
+  /** The rate the source used to convert the amount, as written there. */
+  exchange_rate: string | null;
+  /** Currency it was spent in. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The amount, in minor units. */
+  amount_minor: number | null;
+  /** The amount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Tax included, in minor units. */
+  tax_minor: number | null;
+  /** Tax included, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A voucher in the books: a sales, purchase, receipt, payment, contra or journal entry. */
+export interface JournalEntryRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The voucher number. */
+  number: string | null;
+  /** The voucher type: Sales, Purchase, Receipt, Payment ... */
+  voucher_type: string | null;
+  /** The voucher date. */
+  entry_date: string | null;
+  /** The voucher's narration. */
+  narration: string | null;
+  /** The party it concerns. */
+  party_id: string | null;
+  /** A reference: bill or cheque number. */
+  reference: string | null;
+  /** Currency of the amount. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The voucher's amount (its debits), in minor units. */
+  amount_minor: number | null;
+  /** The voucher's amount (its debits), in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One ledger line of a voucher: the account and its debit or credit. */
+export interface JournalLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The voucher. */
+  journal_entry_id: string | null;
+  /** The account. */
+  ledger_account_id: string | null;
+  /** The party, for a party's ledger. */
+  party_id: string | null;
+  /** The line's number. */
+  line_no: number | null;
+  /** The date. */
+  entry_date: string | null;
+  /** The line's narration. */
+  narration: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Debit, in minor units. */
+  debit_minor: number | null;
+  /** Debit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  debit_base_minor: number | null;
+  /** Credit, in minor units. */
+  credit_minor: number | null;
+  /** Credit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  credit_base_minor: number | null;
+  /** Running balance after the line, debit positive, in minor units. */
+  balance_minor: number | null;
+  /** Running balance after the line, debit positive, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  balance_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One tax on an invoice, bill or credit note: GST (CGST, SGST, IGST), cess, VAT, TDS. */
+export interface TaxLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The invoice. */
+  invoice_id: string | null;
+  /** The invoice line. */
+  invoice_line_id: string | null;
+  /** The bill. */
+  bill_id: string | null;
+  /** The credit note. */
+  credit_note_id: string | null;
+  /** Which tax. */
+  tax_type: "cgst" | "sgst" | "igst" | "utgst" | "cess" | "vat" | "sales_tax" | "tds" | "tcs" | "other" | null;
+  /** Rate as a fraction. */
+  rate: string | null;
+  /** State or country taxed. */
+  jurisdiction: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Taxable value, in minor units. */
+  taxable_minor: number | null;
+  /** Taxable value, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  taxable_base_minor: number | null;
+  /** Tax, in minor units. */
+  amount_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A line of a bank statement. */
+export interface BankTransactionRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The bank account in the books. */
+  ledger_account_id: string | null;
+  /** The account as the business calls it (never its number). */
+  account_name: string | null;
+  /** Posting date. */
+  posted_on: string | null;
+  /** Value date. */
+  value_date: string | null;
+  /** The bank's description. */
+  description: string | null;
+  /** Cheque or reference number. */
+  reference: string | null;
+  /** Money in (credit) or out (debit). */
+  direction: "credit" | "debit" | null;
+  /** Who paid or was paid, as the bank wrote it. */
+  counterparty: string | null;
+  /** The party, once matched. */
+  party_id: string | null;
+  /** The payment, once matched. */
+  payment_id: string | null;
+  /** The business's category. */
+  category: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The amount, always positive, in minor units. */
+  amount_minor: number | null;
+  /** The amount, always positive, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Balance after it, in minor units. */
+  balance_minor: number | null;
+  /** Balance after it, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  balance_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** An advertising account on an ad platform: Meta, Google, LinkedIn and others. */
+export interface AdAccountRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The ad platform. */
+  platform: "meta" | "google" | "linkedin" | "microsoft" | "x" | "tiktok" | "snapchat" | "amazon" | "youtube" | "email" | "other" | null;
+  /** The account's ID on the platform. */
+  code: string | null;
+  /** The account's name. */
+  name: string | null;
+  /** The account's billing currency. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The account's reporting time zone (IANA name). */
+  timezone: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A marketing campaign: an ad campaign, an offer, an event or a referral drive. */
+export interface CampaignRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The ad account, for ad campaigns. */
+  ad_account_id: string | null;
+  /** Where it runs. */
+  platform: "meta" | "google" | "linkedin" | "microsoft" | "x" | "tiktok" | "snapchat" | "amazon" | "youtube" | "email" | "other" | null;
+  /** The campaign's ID in the source. */
+  code: string | null;
+  /** The campaign's name. */
+  name: string | null;
+  /** What it is for: leads, sales, traffic, awareness ... */
+  objective: string | null;
+  /** Where the campaign stands. */
+  status: "draft" | "active" | "paused" | "ended" | "archived" | "other" | null;
+  /** First day. */
+  starts_on: string | null;
+  /** Last day. */
+  ends_on: string | null;
+  /** Currency of the budget. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The budget, in minor units. */
+  budget_minor: number | null;
+  /** The budget, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  budget_base_minor: number | null;
+  /** Its utm_source tag. */
+  utm_source: string | null;
+  /** Its utm_medium tag. */
+  utm_medium: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Ads in a campaign that share a budget and targeting: an ad set on Meta, an ad group on Google. */
+export interface AdGroupRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** The ad group's ID on the platform. */
+  code: string | null;
+  /** The ad group's name. */
+  name: string | null;
+  /** Where it stands. */
+  status: "active" | "paused" | "ended" | "archived" | "other" | null;
+  /** Who it targets, as the platform describes it. */
+  targeting: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One ad or creative. */
+export interface AdRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The ad group. */
+  ad_group_id: string | null;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** The ad's ID on the platform. */
+  code: string | null;
+  /** The ad's name. */
+  name: string | null;
+  /** The ad's format. */
+  format: "image" | "video" | "carousel" | "text" | "search" | "collection" | "other" | null;
+  /** Where it stands. */
+  status: "active" | "paused" | "ended" | "archived" | "other" | null;
+  /** Where the ad leads. */
+  landing_url: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** What an ad, ad group or campaign did on one day: impressions, clicks, spend and conversions. */
+export interface AdPerformanceDailyRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The day. */
+  date: string | null;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** The ad group. */
+  ad_group_id: string | null;
+  /** The ad. */
+  ad_id: string | null;
+  /** Times shown. */
+  impressions: number | null;
+  /** People reached. */
+  reach: number | null;
+  /** Clicks. */
+  clicks: number | null;
+  /** Currency of the spend and value. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Spend, in minor units. */
+  spend_minor: number | null;
+  /** Spend, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  spend_base_minor: number | null;
+  /** Conversions the platform counted (may be fractional). */
+  conversions: string | null;
+  /** Value of the conversions, in minor units. */
+  conversion_value_minor: number | null;
+  /** Value of the conversions, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  conversion_value_base_minor: number | null;
+  /** Video views. */
+  video_views: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A named group of customers or contacts the business markets to: a list, a segment, an audience. */
+export interface AudienceSegmentRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The segment's name. */
+  name: string | null;
+  /** The segment's ID in the source. */
+  code: string | null;
+  /** Where it lives. */
+  platform: "meta" | "google" | "linkedin" | "microsoft" | "x" | "tiktok" | "snapchat" | "amazon" | "youtube" | "email" | "other" | null;
+  /** How members are chosen, as the source describes it. */
+  definition: string | null;
+  /** Members. */
+  size: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One e-mail or newsletter sent to a list: its subject, when it went and to how many. */
+export interface EmailCampaignRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The marketing campaign it belongs to. */
+  campaign_id: string | null;
+  /** The list it went to. */
+  audience_segment_id: string | null;
+  /** Its ID in the source. */
+  code: string | null;
+  /** Its name. */
+  name: string | null;
+  /** The subject line. */
+  subject: string | null;
+  /** When it went out. */
+  sent_at: string | null;
+  /** Recipients. */
+  recipients: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Something a recipient did with a marketing e-mail: delivered, opened, clicked, bounced, unsubscribed. */
+export interface EmailEventRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The e-mail. */
+  email_campaign_id: string | null;
+  /** The recipient. */
+  person_id: string | null;
+  /** What happened. */
+  event_type: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained" | "unsubscribed" | "other" | null;
+  /** When. */
+  occurred_at: string | null;
+  /** The link clicked. */
+  url: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A touchpoint on a customer's way to a conversion: an ad click, a visit from a campaign, an e-mail click, a referral, with the credit an attribution model gives it. */
+export interface MarketingTouchRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Who was touched. */
+  person_id: string | null;
+  /** The customer account. */
+  party_id: string | null;
+  /** The lead it produced or moved. */
+  lead_id: string | null;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** The ad. */
+  ad_id: string | null;
+  /** The channel: paid social, search, e-mail, referral ... */
+  channel: string | null;
+  /** When. */
+  touched_at: string | null;
+  /** What kind of touch. */
+  touch_type: "impression" | "click" | "visit" | "email" | "referral" | "offline" | "other" | null;
+  /** Its place on the way to the conversion. */
+  position: "first" | "middle" | "last" | "only" | null;
+  /** The credit an attribution model gives it, 0 to 1. */
+  weight: string | null;
+  /** The page it led to. */
+  landing_url: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A website's or app's traffic on one day, by source and medium: sessions, users, conversions. */
+export interface WebTrafficDailyRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The day. */
+  date: string | null;
+  /** Traffic source. */
+  source: string | null;
+  /** Traffic medium. */
+  medium: string | null;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** Landing page. */
+  landing_page: string | null;
+  /** Device type. */
+  device: "desktop" | "mobile" | "tablet" | "other" | null;
+  /** Visitors' country. */
+  country_code: string | null;
+  /** Sessions. */
+  sessions: number | null;
+  /** Users. */
+  users: number | null;
+  /** New users. */
+  new_users: number | null;
+  /** Page views. */
+  pageviews: number | null;
+  /** Sessions that left after one page. */
+  bounces: number | null;
+  /** Conversions (key events). */
+  conversions: string | null;
+  /** Currency of the revenue. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Revenue, in minor units. */
+  revenue_minor: number | null;
+  /** Revenue, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  revenue_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One visit to a website or app, where the source exports them one by one. */
+export interface WebSessionRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The session's ID. */
+  session_key: string | null;
+  /** The visitor's pseudonymous ID (cookie or device). */
+  visitor_key: string | null;
+  /** The person, once known. */
+  person_id: string | null;
+  /** When it began. */
+  started_at: string | null;
+  /** Length in seconds. */
+  duration_seconds: number | null;
+  /** Pages seen. */
+  pageviews: number | null;
+  /** Traffic source. */
+  source: string | null;
+  /** Traffic medium. */
+  medium: string | null;
+  /** The campaign. */
+  campaign_id: string | null;
+  /** First page. */
+  landing_page: string | null;
+  /** Device type. */
+  device: "desktop" | "mobile" | "tablet" | "other" | null;
+  /** Visitor's country. */
+  country_code: string | null;
+  /** Ended in a conversion. */
+  converted: boolean | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Something a visitor or user did on a site or in an app: a page view, add to cart, sign-up, purchase. */
+export interface ProductEventRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The event's name. */
+  event_name: string | null;
+  /** When. */
+  occurred_at: string | null;
+  /** The visitor's pseudonymous ID. */
+  visitor_key: string | null;
+  /** The session's ID. */
+  session_key: string | null;
+  /** The person, once known. */
+  person_id: string | null;
+  /** Web or app. */
+  platform: "web" | "ios" | "android" | "other" | null;
+  /** Page or screen. */
+  page: string | null;
+  /** Currency of the value. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The event's value, in minor units. */
+  value_minor: number | null;
+  /** The event's value, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  value_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A support request or complaint: who raised it, how urgent, and how fast it was answered and solved. */
+export interface TicketRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The ticket's number. */
+  number: string | null;
+  /** Its subject. */
+  subject: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** Who raised it. */
+  person_id: string | null;
+  /** Where it came in. */
+  channel: "email" | "phone" | "chat" | "whatsapp" | "sms" | "social" | "web_form" | "in_person" | "other" | null;
+  /** Its category or type. */
+  category: string | null;
+  /** How urgent. */
+  priority: "low" | "normal" | "high" | "urgent" | "other" | null;
+  /** Where it stands. */
+  status: "new" | "open" | "pending" | "on_hold" | "solved" | "closed" | "other" | null;
+  /** Who works on it. */
+  assignee_employee_id: string | null;
+  /** When it was raised. */
+  opened_at: string | null;
+  /** First reply. */
+  first_response_at: string | null;
+  /** When it was solved. */
+  resolved_at: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Something that happened on a ticket: a reply, an assignment, a status change. */
+export interface TicketEventRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The ticket. */
+  ticket_id: string | null;
+  /** What happened. */
+  event_type: "created" | "replied" | "assigned" | "status_changed" | "note" | "resolved" | "reopened" | "closed" | "other" | null;
+  /** When. */
+  occurred_at: string | null;
+  /** Who did it. */
+  actor: "customer" | "agent" | "system" | null;
+  /** The agent. */
+  employee_id: string | null;
+  /** The status it moved to. */
+  to_status: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A customer's rating: CSAT after a ticket, an NPS or effort survey answer. */
+export interface CsatResponseRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Which survey. */
+  kind: "csat" | "nps" | "ces" | "other" | null;
+  /** The ticket rated. */
+  ticket_id: string | null;
+  /** Who answered. */
+  person_id: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** When. */
+  responded_at: string | null;
+  /** The score given. */
+  score: number | null;
+  /** Highest score possible: 5, 10 ... */
+  scale_max: number | null;
+  /** What they wrote. */
+  comment: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A team or department of the business. */
+export interface DepartmentRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The department's name. */
+  name: string | null;
+  /** The department's code. */
+  code: string | null;
+  /** The department it belongs to. */
+  parent_department_id: string | null;
+  /** Where the department works. */
+  location_id: string | null;
+  /** The department's head. */
+  head_employee_id: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A job role or position: what someone is employed as. */
+export interface RoleRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The role's name. */
+  name: string | null;
+  /** The role's code. */
+  code: string | null;
+  /** The department the role sits in. */
+  department_id: string | null;
+  /** Grade, band or level. */
+  grade: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Someone the business employs or engages: staff, trainers, contractors. Pseudonymous by default (§8.6): names and IDs are replaced by keyed pseudonyms when loaded. */
+export interface EmployeeRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The employee's ID or staff number. */
+  employee_code: string | null;
+  /** The employee's name. */
+  full_name: string | null;
+  /** Work e-mail address. */
+  email: string | null;
+  /** Phone number in E.164 form. */
+  phone_e164: string | null;
+  /** The employee's department. */
+  department_id: string | null;
+  /** The employee's role. */
+  role_id: string | null;
+  /** The employee's manager. */
+  manager_employee_id: string | null;
+  /** Where the employee works. */
+  location_id: string | null;
+  /** The kind of employment. */
+  employment_type: "full_time" | "part_time" | "contract" | "intern" | "consultant" | "other" | null;
+  /** Where the employment stands. */
+  status: "active" | "on_leave" | "notice" | "left" | "other" | null;
+  /** First day of employment. */
+  hired_on: string | null;
+  /** Last day of employment. */
+  left_on: string | null;
+  /** Country of employment. */
+  country_code: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A change in someone's employment: hired, promoted, transferred, a pay change, left. */
+export interface EmploymentEventRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The employee. */
+  employee_id: string | null;
+  /** What changed. */
+  event_type: "hired" | "promoted" | "transferred" | "pay_change" | "role_change" | "left" | "rehired" | "other" | null;
+  /** When it took effect. */
+  occurred_on: string | null;
+  /** The role before the change. */
+  from_role_id: string | null;
+  /** The role after the change. */
+  to_role_id: string | null;
+  /** The department before the change. */
+  from_department_id: string | null;
+  /** The department after the change. */
+  to_department_id: string | null;
+  /** Why it happened. */
+  reason: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One employee's attendance on one day. */
+export interface AttendanceDailyRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The employee. */
+  employee_id: string | null;
+  /** The day. */
+  date: string | null;
+  /** Present, absent, on leave ... */
+  status: "present" | "absent" | "half_day" | "leave" | "holiday" | "week_off" | "other" | null;
+  /** First check-in. */
+  check_in_at: string | null;
+  /** Last check-out. */
+  check_out_at: string | null;
+  /** Hours worked that day. */
+  hours_worked: string | null;
+  /** Where the employee worked that day. */
+  location_id: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One pay run: the period it covers and its totals. */
+export interface PayrollRunRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** First day the run pays for. */
+  period_start: string | null;
+  /** Last day the run pays for. */
+  period_end: string | null;
+  /** The day pay went out. */
+  paid_on: string | null;
+  /** Where the run stands. */
+  status: "draft" | "approved" | "paid" | "other" | null;
+  /** Employees paid in the run. */
+  headcount: number | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Gross pay, in minor units. */
+  gross_minor: number | null;
+  /** Gross pay, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  gross_base_minor: number | null;
+  /** Deductions, in minor units. */
+  deductions_minor: number | null;
+  /** Deductions, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  deductions_base_minor: number | null;
+  /** Net pay, in minor units. */
+  net_minor: number | null;
+  /** Net pay, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  net_base_minor: number | null;
+  /** What the run cost the employer, contributions included, in minor units. */
+  employer_cost_minor: number | null;
+  /** What the run cost the employer, contributions included, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  employer_cost_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One component of pay in a pay run: for one employee, or for a department when pay is aggregated (the default, §8.6). */
+export interface PayrollLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The pay run. */
+  payroll_run_id: string | null;
+  /** The employee; empty when the line is a department's total. */
+  employee_id: string | null;
+  /** The department. */
+  department_id: string | null;
+  /** The pay component: basic, HRA, PF, TDS, bonus ... */
+  component: string | null;
+  /** Earning, deduction or employer contribution. */
+  kind: "earning" | "deduction" | "employer_contribution" | "reimbursement" | "other" | null;
+  /** Employees in an aggregated line. */
+  headcount: number | null;
+  /** Currency of the amount. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** The amount, in minor units. */
+  amount_minor: number | null;
+  /** The amount, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  amount_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** An item the business keeps in stock: the stock-keeping record behind a product or a raw material. */
+export interface InventoryItemRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The item's code. */
+  sku: string | null;
+  /** The item's name. */
+  name: string | null;
+  /** The product it is sold as. */
+  product_id: string | null;
+  /** The variant it is sold as. */
+  product_variant_id: string | null;
+  /** Stock group or category. */
+  category: string | null;
+  /** Unit it is counted in. */
+  unit: string | null;
+  /** Stock at which to reorder. */
+  reorder_level: string | null;
+  /** Currency of the cost. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Cost per unit, in minor units. */
+  unit_cost_minor: number | null;
+  /** Cost per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_cost_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** How much of an item was in stock at a location at the end of a day (a stock snapshot). */
+export interface StockLevelDailyRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The day. */
+  date: string | null;
+  /** The item. */
+  inventory_item_id: string | null;
+  /** The location. */
+  location_id: string | null;
+  /** Quantity on hand. */
+  on_hand: string | null;
+  /** Quantity held for orders. */
+  reserved: string | null;
+  /** Currency of the value. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Value of the stock, in minor units. */
+  value_minor: number | null;
+  /** Value of the stock, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  value_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** Stock coming in or going out: a receipt, a sale, a transfer, an adjustment. */
+export interface StockMovementRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The item. */
+  inventory_item_id: string | null;
+  /** The location. */
+  location_id: string | null;
+  /** When. */
+  moved_at: string | null;
+  /** What kind of movement. */
+  kind: "receipt" | "issue" | "sale" | "return" | "transfer_in" | "transfer_out" | "adjustment" | "production" | "other" | null;
+  /** Quantity, positive in and negative out. */
+  quantity: string | null;
+  /** The document behind it. */
+  reference: string | null;
+  /** The order, for a sale. */
+  order_id: string | null;
+  /** The purchase order, for a receipt. */
+  purchase_order_id: string | null;
+  /** Currency of the cost. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Cost per unit, in minor units. */
+  unit_cost_minor: number | null;
+  /** Cost per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_cost_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** An order the business placed with a vendor. */
+export interface PurchaseOrderRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The PO number. */
+  number: string | null;
+  /** The vendor. */
+  party_id: string | null;
+  /** Where it is delivered. */
+  location_id: string | null;
+  /** The PO date. */
+  ordered_on: string | null;
+  /** Expected delivery. */
+  expected_on: string | null;
+  /** Where it stands. */
+  status: "draft" | "sent" | "partially_received" | "received" | "cancelled" | "closed" | "other" | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Tax, in minor units. */
+  tax_minor: number | null;
+  /** Tax, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  tax_base_minor: number | null;
+  /** The total, in minor units. */
+  total_minor: number | null;
+  /** The total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One item on a purchase order, with how much has arrived. */
+export interface PurchaseOrderLineRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The purchase order. */
+  purchase_order_id: string | null;
+  /** The line's number. */
+  line_no: number | null;
+  /** The product. */
+  product_id: string | null;
+  /** The stock item. */
+  inventory_item_id: string | null;
+  /** The line's text. */
+  description: string | null;
+  /** Quantity ordered. */
+  quantity: string | null;
+  /** Quantity received. */
+  received_quantity: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price per unit, in minor units. */
+  unit_price_minor: number | null;
+  /** Price per unit, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  unit_price_base_minor: number | null;
+  /** The line's total, in minor units. */
+  total_minor: number | null;
+  /** The line's total, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  total_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A parcel or consignment sent to a customer: carrier, tracking, delivery, cost. */
+export interface ShipmentRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The order shipped. */
+  order_id: string | null;
+  /** Tracking or AWB number. */
+  tracking_number: string | null;
+  /** The courier. */
+  carrier: string | null;
+  /** Where it stands. */
+  status: "created" | "picked_up" | "in_transit" | "out_for_delivery" | "delivered" | "rto" | "returned" | "lost" | "cancelled" | "other" | null;
+  /** When it left. */
+  shipped_at: string | null;
+  /** When it arrived. */
+  delivered_at: string | null;
+  /** Prepaid or cash on delivery. */
+  payment_mode: "prepaid" | "cod" | "other" | null;
+  /** Delivery city. */
+  destination_city: string | null;
+  /** Delivery state. */
+  destination_state: string | null;
+  /** Weight charged, in grams. */
+  weight_grams: string | null;
+  /** Currency of the amounts. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** What shipping cost the business, in minor units. */
+  shipping_cost_minor: number | null;
+  /** What shipping cost the business, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  shipping_cost_base_minor: number | null;
+  /** Cash to collect on delivery, in minor units. */
+  cod_amount_minor: number | null;
+  /** Cash to collect on delivery, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  cod_amount_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A booked or recorded visit at a service business: an appointment, a class booking, a check-in. */
+export interface BookingRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Its ID in the source. */
+  code: string | null;
+  /** Appointment, class, reservation or a recorded visit. */
+  kind: "appointment" | "class" | "reservation" | "visit" | "other" | null;
+  /** The customer or member. */
+  person_id: string | null;
+  /** The customer account. */
+  party_id: string | null;
+  /** The membership used. */
+  membership_id: string | null;
+  /** Who serves it. */
+  employee_id: string | null;
+  /** Where. */
+  location_id: string | null;
+  /** The service or class. */
+  service: string | null;
+  /** When it starts, or when the visit was recorded. */
+  starts_at: string | null;
+  /** When it ends. */
+  ends_at: string | null;
+  /** Where it stands. */
+  status: "booked" | "confirmed" | "attended" | "no_show" | "cancelled" | "rescheduled" | "other" | null;
+  /** How it was booked. */
+  channel: string | null;
+  /** Currency of the price. */
+  currency: string | null;
+  /** Rate from this row's currency to the organisation's base currency; empty until a rate is known. */
+  fx_rate_to_base: string | null;
+  /** Price, in minor units. */
+  price_minor: number | null;
+  /** Price, in minor units. In the organisation's base currency (minor units); empty until a rate is known. */
+  price_base_minor: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A thread with a customer or within the team: a WhatsApp chat, an e-mail thread, a chat session. */
+export interface ConversationRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Its ID in the source. */
+  code: string | null;
+  /** Where it happens. */
+  channel: "email" | "phone" | "chat" | "whatsapp" | "sms" | "social" | "web_form" | "in_person" | "other" | null;
+  /** Subject or group name. */
+  subject: string | null;
+  /** The customer. */
+  party_id: string | null;
+  /** The person. */
+  person_id: string | null;
+  /** Open or closed. */
+  status: "open" | "closed" | "other" | null;
+  /** First message. */
+  started_at: string | null;
+  /** Latest message. */
+  last_message_at: string | null;
+  /** Messages in it. */
+  messages: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One message in a conversation: who sent it, when, through which channel. Metadata only. */
+export interface MessageRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The conversation. */
+  conversation_id: string | null;
+  /** When it was sent. */
+  sent_at: string | null;
+  /** In, out or internal. */
+  direction: "inbound" | "outbound" | "internal" | null;
+  /** Channel. */
+  channel: "email" | "phone" | "chat" | "whatsapp" | "sms" | "social" | "web_form" | "in_person" | "other" | null;
+  /** Who sent it. */
+  sender_kind: "customer" | "staff" | "bot" | "system" | "other" | null;
+  /** The person who sent or received it. */
+  person_id: string | null;
+  /** The staff member. */
+  employee_id: string | null;
+  /** Attachments. */
+  attachments: number | null;
+  /** Length of the text in characters. */
+  length: number | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A kind of record the business keeps that no CBM entity describes: its name and what it holds. */
+export interface CustomEntityDefRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The kind's name. */
+  name: string | null;
+  /** What a record of this kind is. */
+  description: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** One record of a custom entity; its values are kept in attributes. */
+export interface CustomEntityRowRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The custom entity it belongs to. */
+  custom_entity_def_id: string | null;
+  /** A name for the record. */
+  label: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** A document's text and metadata, read from a PDF, scan or office file: a contract, a letter, a report. */
+export interface DocumentRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** Its title or file name. */
+  title: string | null;
+  /** What kind of document. */
+  kind: "invoice" | "receipt" | "contract" | "statement" | "letter" | "report" | "form" | "other" | null;
+  /** Its date. */
+  issued_on: string | null;
+  /** The party it concerns. */
+  party_id: string | null;
+  /** Language (BCP 47 tag). */
+  language: string | null;
+  /** Pages. */
+  pages: number | null;
+  /** The text read from it. */
+  text: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
 export interface CbmRows {
   party: PartyRow;
   person: PersonRow;
@@ -362,6 +3558,71 @@ export interface CbmRows {
   address: AddressRow;
   location: LocationRow;
   membership: MembershipRow;
+  party_person_role: PartyPersonRoleRow;
+  lead: LeadRow;
+  pipeline: PipelineRow;
+  pipeline_stage: PipelineStageRow;
+  opportunity: OpportunityRow;
+  opportunity_stage_history: OpportunityStageHistoryRow;
+  activity: ActivityRow;
+  quote: QuoteRow;
+  product: ProductRow;
+  product_variant: ProductVariantRow;
+  price_list: PriceListRow;
+  order: OrderRow;
+  order_line: OrderLineRow;
+  return: ReturnRow;
+  cart: CartRow;
+  subscription: SubscriptionRow;
+  subscription_event: SubscriptionEventRow;
+  ledger_account: LedgerAccountRow;
+  invoice: InvoiceRow;
+  invoice_line: InvoiceLineRow;
+  credit_note: CreditNoteRow;
+  settlement: SettlementRow;
+  payment: PaymentRow;
+  refund: RefundRow;
+  bill: BillRow;
+  bill_line: BillLineRow;
+  expense: ExpenseRow;
+  journal_entry: JournalEntryRow;
+  journal_line: JournalLineRow;
+  tax_line: TaxLineRow;
+  bank_transaction: BankTransactionRow;
+  ad_account: AdAccountRow;
+  campaign: CampaignRow;
+  ad_group: AdGroupRow;
+  ad: AdRow;
+  ad_performance_daily: AdPerformanceDailyRow;
+  audience_segment: AudienceSegmentRow;
+  email_campaign: EmailCampaignRow;
+  email_event: EmailEventRow;
+  marketing_touch: MarketingTouchRow;
+  web_traffic_daily: WebTrafficDailyRow;
+  web_session: WebSessionRow;
+  product_event: ProductEventRow;
+  ticket: TicketRow;
+  ticket_event: TicketEventRow;
+  csat_response: CsatResponseRow;
+  department: DepartmentRow;
+  role: RoleRow;
+  employee: EmployeeRow;
+  employment_event: EmploymentEventRow;
+  attendance_daily: AttendanceDailyRow;
+  payroll_run: PayrollRunRow;
+  payroll_line: PayrollLineRow;
+  inventory_item: InventoryItemRow;
+  stock_level_daily: StockLevelDailyRow;
+  stock_movement: StockMovementRow;
+  purchase_order: PurchaseOrderRow;
+  purchase_order_line: PurchaseOrderLineRow;
+  shipment: ShipmentRow;
+  booking: BookingRow;
+  conversation: ConversationRow;
+  message: MessageRow;
+  custom_entity_def: CustomEntityDefRow;
+  custom_entity_row: CustomEntityRowRow;
+  document: DocumentRow;
 }
 
 export interface CbmFieldInfo {
@@ -447,6 +3708,13 @@ export const CBM_ENTITIES: Readonly<Record<CbmEntityName, CbmEntityInfo>> = {
       },
       website: { type: "text", description: "Website address.", pii: "none", needed: false },
       country_code: { type: "country", description: "Country of the party.", pii: "none", needed: false },
+      owner_employee_id: {
+        type: "ref",
+        description: "The employee who looks after the party.",
+        pii: "none",
+        needed: true,
+        ref: "employee",
+      },
     },
   },
   person: {
@@ -758,6 +4026,2486 @@ export const CBM_ENTITIES: Readonly<Record<CbmEntityName, CbmEntityInfo>> = {
         pii: "none",
         needed: false,
       },
+    },
+  },
+  party_person_role: {
+    label: "Party contact role",
+    domain: "party",
+    kind: "dimension",
+    description: "A person's role at a party: owner, buyer, accountant, the contact for billing or delivery.",
+    fields: {
+      party_id: { type: "ref", description: "The party.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "The person.", pii: "none", needed: true, ref: "person" },
+      role: { type: "text", description: "The person's role at the party.", pii: "none", needed: true },
+      is_primary: { type: "bool", description: "The party's main contact.", pii: "none", needed: false },
+      started_on: { type: "date", description: "When the role began.", pii: "none", needed: false },
+      ended_on: { type: "date", description: "When the role ended.", pii: "none", needed: false },
+    },
+  },
+  lead: {
+    label: "Lead",
+    domain: "sales",
+    kind: "dimension",
+    description: "Someone who showed interest and is not yet a customer: a form fill, an enquiry, a walk-in.",
+    fields: {
+      code: { type: "text", description: "The lead's ID in the source.", pii: "none", needed: false },
+      person_id: {
+        type: "ref",
+        description: "The person, once known.",
+        pii: "none",
+        needed: false,
+        ref: "person",
+      },
+      party_id: {
+        type: "ref",
+        description: "The company or account, once known.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      full_name: { type: "text", description: "The lead's name.", pii: "pii", needed: false },
+      email: { type: "text", description: "E-mail address.", pii: "pii", needed: false },
+      phone_e164: { type: "text", description: "Phone number in E.164 form.", pii: "pii", needed: false },
+      company_name: {
+        type: "text",
+        description: "The company the lead works for.",
+        pii: "pii",
+        needed: false,
+      },
+      source: {
+        type: "text",
+        description: "Where the lead came from: a campaign, a form, a referral, a walk-in.",
+        pii: "none",
+        needed: true,
+      },
+      campaign_id: {
+        type: "ref",
+        description: "The campaign that brought the lead.",
+        pii: "none",
+        needed: false,
+        ref: "campaign",
+      },
+      owner_employee_id: {
+        type: "ref",
+        description: "Who works the lead.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      status: {
+        type: "enum",
+        description: "Where the lead stands.",
+        pii: "none",
+        needed: true,
+        values: ["new", "contacted", "qualified", "converted", "lost", "other"],
+      },
+      interest: {
+        type: "text",
+        description: "What the lead asked about: a product, a plan, a service.",
+        pii: "none",
+        needed: false,
+      },
+      converted_at: {
+        type: "timestamp",
+        description: "When the lead became a customer.",
+        pii: "none",
+        needed: false,
+      },
+      lost_reason: { type: "text", description: "Why the lead was lost.", pii: "none", needed: false },
+    },
+  },
+  pipeline: {
+    label: "Pipeline",
+    domain: "sales",
+    kind: "dimension",
+    description: "A sales pipeline: the sequence of stages deals go through.",
+    fields: {
+      name: { type: "text", description: "The pipeline's name.", pii: "none", needed: false },
+      code: { type: "text", description: "The pipeline's ID in the source.", pii: "none", needed: false },
+    },
+  },
+  pipeline_stage: {
+    label: "Pipeline stage",
+    domain: "sales",
+    kind: "dimension",
+    description: "One stage of a sales pipeline, with its order and the win probability the business gives it.",
+    fields: {
+      pipeline_id: { type: "ref", description: "The pipeline.", pii: "none", needed: true, ref: "pipeline" },
+      name: { type: "text", description: "The stage's name.", pii: "none", needed: false },
+      code: { type: "text", description: "The stage's ID in the source.", pii: "none", needed: false },
+      position: {
+        type: "integer",
+        description: "The stage's place in the pipeline, from 1.",
+        pii: "none",
+        needed: false,
+      },
+      probability: {
+        type: "decimal",
+        description: "Win probability of a deal in this stage, 0 to 1.",
+        pii: "none",
+        needed: false,
+      },
+      outcome: {
+        type: "enum",
+        description: "Open, or the won or lost end of the pipeline.",
+        pii: "none",
+        needed: false,
+        values: ["open", "won", "lost"],
+      },
+    },
+  },
+  opportunity: {
+    label: "Opportunity",
+    domain: "sales",
+    kind: "dimension",
+    description: "A deal the business is working to win: who, how much, which stage, when it should close.",
+    fields: {
+      code: { type: "text", description: "The deal's ID in the source.", pii: "none", needed: false },
+      name: { type: "text", description: "The deal's name.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "The main contact.", pii: "none", needed: false, ref: "person" },
+      pipeline_id: { type: "ref", description: "The pipeline.", pii: "none", needed: false, ref: "pipeline" },
+      stage_id: {
+        type: "ref",
+        description: "The current stage.",
+        pii: "none",
+        needed: true,
+        ref: "pipeline_stage",
+      },
+      currency: { type: "currency", description: "Currency of the amount.", pii: "none", needed: false },
+      amount_minor: {
+        type: "money",
+        description: "The deal's value, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+      probability: { type: "decimal", description: "Win probability, 0 to 1.", pii: "none", needed: false },
+      expected_close: { type: "date", description: "When it should close.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Open, won, lost or abandoned.",
+        pii: "none",
+        needed: true,
+        values: ["open", "won", "lost", "abandoned"],
+      },
+      won_at: { type: "timestamp", description: "When the deal was won.", pii: "none", needed: false },
+      lost_at: { type: "timestamp", description: "When the deal was lost.", pii: "none", needed: false },
+      lost_reason: { type: "text", description: "Why the deal was lost.", pii: "none", needed: false },
+      source_campaign_id: {
+        type: "ref",
+        description: "The campaign the deal came from.",
+        pii: "none",
+        needed: false,
+        ref: "campaign",
+      },
+      lead_id: {
+        type: "ref",
+        description: "The lead the deal grew from.",
+        pii: "none",
+        needed: false,
+        ref: "lead",
+      },
+      owner_employee_id: {
+        type: "ref",
+        description: "Who owns the deal.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+    },
+  },
+  opportunity_stage_history: {
+    label: "Opportunity stage change",
+    domain: "sales",
+    kind: "fact",
+    description: "A deal moving from one stage to another, and when.",
+    fields: {
+      opportunity_id: {
+        type: "ref",
+        description: "The deal.",
+        pii: "none",
+        needed: false,
+        ref: "opportunity",
+      },
+      from_stage_id: {
+        type: "ref",
+        description: "The stage it left.",
+        pii: "none",
+        needed: false,
+        ref: "pipeline_stage",
+      },
+      to_stage_id: {
+        type: "ref",
+        description: "The stage it entered.",
+        pii: "none",
+        needed: true,
+        ref: "pipeline_stage",
+      },
+      changed_at: { type: "timestamp", description: "When it moved.", pii: "none", needed: true },
+      changed_by_employee_id: {
+        type: "ref",
+        description: "Who moved it.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+    },
+  },
+  activity: {
+    label: "Activity",
+    domain: "sales",
+    kind: "fact",
+    description: "A sales or service touch: a call, an e-mail, a meeting, a task or a note.",
+    fields: {
+      kind: {
+        type: "enum",
+        description: "Call, e-mail, meeting, task or note.",
+        pii: "none",
+        needed: true,
+        values: ["call", "email", "meeting", "task", "note", "message", "visit", "other"],
+      },
+      subject: { type: "text", description: "The subject or title.", pii: "pii", needed: false },
+      occurred_at: {
+        type: "timestamp",
+        description: "When it happened, or is due.",
+        pii: "none",
+        needed: true,
+      },
+      duration_minutes: {
+        type: "integer",
+        description: "How long it took, in minutes.",
+        pii: "none",
+        needed: false,
+      },
+      direction: {
+        type: "enum",
+        description: "Who started it.",
+        pii: "none",
+        needed: false,
+        values: ["inbound", "outbound", "internal"],
+      },
+      outcome: { type: "text", description: "What came of it.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Planned, done or cancelled.",
+        pii: "none",
+        needed: false,
+        values: ["planned", "done", "cancelled", "other"],
+      },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: false, ref: "party" },
+      person_id: { type: "ref", description: "The contact.", pii: "none", needed: false, ref: "person" },
+      lead_id: { type: "ref", description: "The lead.", pii: "none", needed: false, ref: "lead" },
+      opportunity_id: {
+        type: "ref",
+        description: "The deal.",
+        pii: "none",
+        needed: false,
+        ref: "opportunity",
+      },
+      employee_id: { type: "ref", description: "Who did it.", pii: "none", needed: false, ref: "employee" },
+    },
+  },
+  quote: {
+    label: "Quote",
+    domain: "sales",
+    kind: "dimension",
+    description: "A price offer sent to a customer: an estimate, a quotation or a proforma invoice.",
+    fields: {
+      number: { type: "text", description: "The quote's number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "The contact.", pii: "none", needed: false, ref: "person" },
+      opportunity_id: {
+        type: "ref",
+        description: "The deal.",
+        pii: "none",
+        needed: false,
+        ref: "opportunity",
+      },
+      issued_on: { type: "date", description: "When it was sent.", pii: "none", needed: true },
+      valid_until: { type: "date", description: "When the offer ends.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where the quote stands.",
+        pii: "none",
+        needed: true,
+        values: ["draft", "sent", "accepted", "declined", "expired", "invoiced", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      subtotal_minor: {
+        type: "money",
+        description: "Total before tax and discount, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      discount_minor: { type: "money", description: "Discount, in minor units.", pii: "none", needed: false },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "The total, in minor units.", pii: "none", needed: true },
+    },
+  },
+  product: {
+    label: "Product",
+    domain: "commerce",
+    kind: "dimension",
+    description: "Something the business sells: a good, a service or a plan.",
+    fields: {
+      code: { type: "text", description: "The product's code or SKU.", pii: "none", needed: false },
+      name: { type: "text", description: "The product's name.", pii: "none", needed: true },
+      kind: {
+        type: "enum",
+        description: "Goods, a service, a digital product, a plan or a bundle.",
+        pii: "none",
+        needed: false,
+        values: ["goods", "service", "digital", "plan", "bundle", "other"],
+      },
+      category: { type: "text", description: "The business's category.", pii: "none", needed: false },
+      brand: { type: "text", description: "Brand or maker.", pii: "none", needed: false },
+      unit: {
+        type: "text",
+        description: "Unit it is sold in: piece, kg, box ...",
+        pii: "none",
+        needed: false,
+      },
+      hsn_code: { type: "text", description: "HSN or SAC code for GST.", pii: "none", needed: false },
+      tax_rate: {
+        type: "decimal",
+        description: "Tax rate as a fraction (0.18 for 18 %).",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency of the prices.", pii: "none", needed: false },
+      price_minor: { type: "money", description: "List price, in minor units.", pii: "none", needed: true },
+      cost_minor: {
+        type: "money",
+        description: "What it costs the business, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      is_active: { type: "bool", description: "Still sold.", pii: "none", needed: false },
+    },
+  },
+  product_variant: {
+    label: "Product variant",
+    domain: "commerce",
+    kind: "dimension",
+    description: "One sellable version of a product: a size, a colour, a pack.",
+    fields: {
+      product_id: { type: "ref", description: "The product.", pii: "none", needed: true, ref: "product" },
+      sku: { type: "text", description: "The variant's SKU.", pii: "none", needed: true },
+      title: {
+        type: "text",
+        description: "The variant's name: its option values.",
+        pii: "none",
+        needed: false,
+      },
+      barcode: { type: "text", description: "Barcode (EAN, UPC, GTIN).", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the prices.", pii: "none", needed: false },
+      price_minor: { type: "money", description: "Price, in minor units.", pii: "none", needed: true },
+      compare_at_price_minor: {
+        type: "money",
+        description: "The struck-through price, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      weight_grams: { type: "decimal", description: "Weight in grams.", pii: "none", needed: false },
+      is_active: { type: "bool", description: "Still sold.", pii: "none", needed: false },
+    },
+  },
+  price_list: {
+    label: "Price list entry",
+    domain: "commerce",
+    kind: "dimension",
+    description: "A price for a product in a named price list: wholesale, a customer's own rates, a season's prices.",
+    fields: {
+      name: { type: "text", description: "The price list's name.", pii: "none", needed: true },
+      product_id: { type: "ref", description: "The product.", pii: "none", needed: true, ref: "product" },
+      product_variant_id: {
+        type: "ref",
+        description: "The variant.",
+        pii: "none",
+        needed: false,
+        ref: "product_variant",
+      },
+      party_id: {
+        type: "ref",
+        description: "The customer, for a customer's own price.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      currency: { type: "currency", description: "Currency of the price.", pii: "none", needed: false },
+      price_minor: { type: "money", description: "The price, in minor units.", pii: "none", needed: true },
+      min_quantity: {
+        type: "decimal",
+        description: "Least quantity the price applies to.",
+        pii: "none",
+        needed: false,
+      },
+      effective_from: { type: "date", description: "First day of the price.", pii: "none", needed: false },
+      effective_to: { type: "date", description: "Last day of the price.", pii: "none", needed: false },
+    },
+  },
+  order: {
+    label: "Order",
+    domain: "commerce",
+    kind: "fact",
+    description: "A customer's order: who, through which channel, when, and its totals.",
+    fields: {
+      number: { type: "text", description: "The order's number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "The buyer.", pii: "none", needed: false, ref: "person" },
+      location_id: {
+        type: "ref",
+        description: "The store or warehouse.",
+        pii: "none",
+        needed: false,
+        ref: "location",
+      },
+      campaign_id: {
+        type: "ref",
+        description: "The campaign credited with the order.",
+        pii: "none",
+        needed: false,
+        ref: "campaign",
+      },
+      channel: {
+        type: "text",
+        description: "Where it was placed: website, marketplace, store, app, WhatsApp ...",
+        pii: "none",
+        needed: true,
+      },
+      status: {
+        type: "enum",
+        description: "Where the order stands.",
+        pii: "none",
+        needed: true,
+        values: ["pending", "confirmed", "paid", "fulfilled", "shipped", "delivered", "cancelled", "returned", "other"],
+      },
+      ordered_at: { type: "timestamp", description: "When it was placed.", pii: "none", needed: true },
+      payment_method: { type: "text", description: "How it was paid.", pii: "none", needed: false },
+      payment_status: {
+        type: "enum",
+        description: "Whether it is paid.",
+        pii: "none",
+        needed: false,
+        values: ["pending", "paid", "partially_paid", "refunded", "partially_refunded", "failed", "other"],
+      },
+      coupon_code: { type: "text", description: "Discount code used.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the totals.", pii: "none", needed: false },
+      subtotal_minor: {
+        type: "money",
+        description: "Total of the lines, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      discount_minor: { type: "money", description: "Discount, in minor units.", pii: "none", needed: false },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      shipping_minor: {
+        type: "money",
+        description: "Shipping charged, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      total_minor: { type: "money", description: "Grand total, in minor units.", pii: "none", needed: true },
+      ship_city: { type: "text", description: "Delivery city.", pii: "none", needed: false },
+      ship_state: { type: "text", description: "Delivery state.", pii: "none", needed: false },
+      ship_country_code: { type: "country", description: "Delivery country.", pii: "none", needed: false },
+    },
+  },
+  order_line: {
+    label: "Order line",
+    domain: "commerce",
+    kind: "fact",
+    description: "One product on an order: how many, at what price.",
+    fields: {
+      order_id: { type: "ref", description: "The order.", pii: "none", needed: true, ref: "order" },
+      line_no: {
+        type: "integer",
+        description: "The line's number on the order.",
+        pii: "none",
+        needed: false,
+      },
+      product_id: { type: "ref", description: "The product.", pii: "none", needed: true, ref: "product" },
+      product_variant_id: {
+        type: "ref",
+        description: "The variant.",
+        pii: "none",
+        needed: false,
+        ref: "product_variant",
+      },
+      sku: { type: "text", description: "SKU as written on the line.", pii: "none", needed: false },
+      description: { type: "text", description: "The line's text.", pii: "none", needed: false },
+      quantity: { type: "decimal", description: "Quantity.", pii: "none", needed: true },
+      tax_rate: { type: "decimal", description: "Tax rate as a fraction.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      unit_price_minor: {
+        type: "money",
+        description: "Price per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      discount_minor: {
+        type: "money",
+        description: "Discount on the line, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      tax_minor: {
+        type: "money",
+        description: "Tax on the line, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      total_minor: {
+        type: "money",
+        description: "The line's total, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  return: {
+    label: "Return",
+    domain: "commerce",
+    kind: "fact",
+    description: "A customer sending back what they bought, and what they got for it.",
+    fields: {
+      number: { type: "text", description: "The return's number.", pii: "none", needed: false },
+      order_id: { type: "ref", description: "The order.", pii: "none", needed: true, ref: "order" },
+      order_line_id: {
+        type: "ref",
+        description: "The order line.",
+        pii: "none",
+        needed: false,
+        ref: "order_line",
+      },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: false, ref: "party" },
+      requested_at: { type: "timestamp", description: "When it was asked for.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Where the return stands.",
+        pii: "none",
+        needed: false,
+        values: ["requested", "approved", "received", "refunded", "rejected", "cancelled", "other"],
+      },
+      reason: { type: "text", description: "Why, as the customer put it.", pii: "pii", needed: false },
+      resolution: {
+        type: "enum",
+        description: "What the customer got.",
+        pii: "none",
+        needed: false,
+        values: ["refund", "exchange", "store_credit", "repair", "none", "other"],
+      },
+      quantity: { type: "decimal", description: "Quantity returned.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the refund.", pii: "none", needed: false },
+      refund_minor: { type: "money", description: "Refunded, in minor units.", pii: "none", needed: true },
+    },
+  },
+  cart: {
+    label: "Cart",
+    domain: "commerce",
+    kind: "fact",
+    description: "A shopping cart, mostly the abandoned ones a store exports, and whether it was recovered.",
+    fields: {
+      code: { type: "text", description: "The cart's ID in the source.", pii: "none", needed: false },
+      person_id: { type: "ref", description: "The shopper.", pii: "none", needed: false, ref: "person" },
+      party_id: {
+        type: "ref",
+        description: "The customer account.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      status: {
+        type: "enum",
+        description: "Where the cart stands.",
+        pii: "none",
+        needed: true,
+        values: ["active", "abandoned", "recovered", "converted", "expired", "other"],
+      },
+      abandoned_at: { type: "timestamp", description: "When it was left.", pii: "none", needed: true },
+      items: { type: "integer", description: "Items in it.", pii: "none", needed: false },
+      recovered_order_id: {
+        type: "ref",
+        description: "The order it became.",
+        pii: "none",
+        needed: false,
+        ref: "order",
+      },
+      currency: { type: "currency", description: "Currency of the total.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "Its value, in minor units.", pii: "none", needed: true },
+    },
+  },
+  subscription: {
+    label: "Subscription",
+    domain: "commerce",
+    kind: "dimension",
+    description: "A recurring plan a customer pays for: software, a box, a service contract.",
+    fields: {
+      code: { type: "text", description: "Its ID in the source.", pii: "none", needed: false },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "The subscriber.", pii: "none", needed: false, ref: "person" },
+      product_id: {
+        type: "ref",
+        description: "The plan's product.",
+        pii: "none",
+        needed: false,
+        ref: "product",
+      },
+      plan_name: { type: "text", description: "The plan.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["trial", "active", "paused", "past_due", "cancelled", "expired", "other"],
+      },
+      started_on: { type: "date", description: "First day.", pii: "none", needed: true },
+      current_period_end: {
+        type: "date",
+        description: "End of the period paid for.",
+        pii: "none",
+        needed: false,
+      },
+      cancelled_on: { type: "date", description: "When it was cancelled.", pii: "none", needed: false },
+      billing_period: {
+        type: "enum",
+        description: "How often it is charged.",
+        pii: "none",
+        needed: false,
+        values: ["one_time", "daily", "weekly", "monthly", "quarterly", "half_yearly", "yearly", "other"],
+      },
+      quantity: { type: "integer", description: "Seats or units.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the price.", pii: "none", needed: false },
+      price_minor: {
+        type: "money",
+        description: "Price per period, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  subscription_event: {
+    label: "Subscription event",
+    domain: "commerce",
+    kind: "fact",
+    description: "A change to a subscription: started, renewed, upgraded, paused, cancelled, a failed payment.",
+    fields: {
+      subscription_id: {
+        type: "ref",
+        description: "The subscription.",
+        pii: "none",
+        needed: true,
+        ref: "subscription",
+      },
+      event_type: {
+        type: "enum",
+        description: "What happened.",
+        pii: "none",
+        needed: true,
+        values: ["created", "renewed", "upgraded", "downgraded", "paused", "resumed", "cancelled", "payment_failed", "reactivated", "other"],
+      },
+      occurred_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      currency: { type: "currency", description: "Currency of the change.", pii: "none", needed: false },
+      price_change_minor: {
+        type: "money",
+        description: "Change in the price per period, in minor units (negative for a drop).",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  ledger_account: {
+    label: "Ledger account",
+    domain: "finance",
+    kind: "dimension",
+    description: "An account in the chart of accounts: a ledger, with the group it sits under.",
+    fields: {
+      code: { type: "text", description: "The account's code.", pii: "none", needed: false },
+      name: { type: "text", description: "The account's name.", pii: "none", needed: true },
+      kind: {
+        type: "enum",
+        description: "Asset, liability, equity, income or expense.",
+        pii: "none",
+        needed: true,
+        values: ["asset", "liability", "equity", "income", "expense", "other"],
+      },
+      group_name: {
+        type: "text",
+        description: "The group it sits under: Sundry Debtors, Bank Accounts ...",
+        pii: "none",
+        needed: false,
+      },
+      parent_account_id: {
+        type: "ref",
+        description: "The account it sits under.",
+        pii: "none",
+        needed: false,
+        ref: "ledger_account",
+      },
+      party_id: {
+        type: "ref",
+        description: "The party, for a customer's or vendor's ledger.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      is_bank: { type: "bool", description: "A bank or cash account.", pii: "none", needed: false },
+      currency: { type: "currency", description: "The account's currency.", pii: "none", needed: false },
+      opening_balance_minor: {
+        type: "money",
+        description: "Opening balance, debit positive, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  invoice: {
+    label: "Invoice",
+    domain: "finance",
+    kind: "fact",
+    description: "A sales invoice: who was billed, when, what is due and when.",
+    fields: {
+      number: { type: "text", description: "The invoice's number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The customer billed.", pii: "none", needed: true, ref: "party" },
+      order_id: { type: "ref", description: "The order it bills.", pii: "none", needed: false, ref: "order" },
+      issued_on: { type: "date", description: "The invoice date.", pii: "none", needed: true },
+      due_on: { type: "date", description: "When payment is due.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Where the invoice stands.",
+        pii: "none",
+        needed: true,
+        values: ["draft", "issued", "partially_paid", "paid", "overdue", "void", "cancelled", "other"],
+      },
+      place_of_supply: {
+        type: "text",
+        description: "GST place of supply (state).",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      subtotal_minor: {
+        type: "money",
+        description: "Total before tax, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      discount_minor: { type: "money", description: "Discount, in minor units.", pii: "none", needed: false },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "Grand total, in minor units.", pii: "none", needed: true },
+      balance_due_minor: {
+        type: "money",
+        description: "Still unpaid, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  invoice_line: {
+    label: "Invoice line",
+    domain: "finance",
+    kind: "fact",
+    description: "One line of an invoice.",
+    fields: {
+      invoice_id: { type: "ref", description: "The invoice.", pii: "none", needed: true, ref: "invoice" },
+      line_no: { type: "integer", description: "The line's number.", pii: "none", needed: false },
+      product_id: {
+        type: "ref",
+        description: "The product or service.",
+        pii: "none",
+        needed: false,
+        ref: "product",
+      },
+      description: { type: "text", description: "The line's text.", pii: "none", needed: true },
+      hsn_code: { type: "text", description: "HSN or SAC code.", pii: "none", needed: false },
+      quantity: { type: "decimal", description: "Quantity.", pii: "none", needed: false },
+      unit: { type: "text", description: "Unit.", pii: "none", needed: false },
+      tax_rate: { type: "decimal", description: "Tax rate as a fraction.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      unit_price_minor: {
+        type: "money",
+        description: "Price per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      discount_minor: { type: "money", description: "Discount, in minor units.", pii: "none", needed: false },
+      taxable_minor: {
+        type: "money",
+        description: "Taxable value, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: {
+        type: "money",
+        description: "The line's total, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  credit_note: {
+    label: "Credit note",
+    domain: "finance",
+    kind: "fact",
+    description: "A credit note: an amount given back against an invoice, for a return, a discount or a mistake.",
+    fields: {
+      number: { type: "text", description: "Its number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      invoice_id: {
+        type: "ref",
+        description: "The invoice it credits.",
+        pii: "none",
+        needed: false,
+        ref: "invoice",
+      },
+      issued_on: { type: "date", description: "Its date.", pii: "none", needed: true },
+      reason: { type: "text", description: "Why.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["draft", "open", "applied", "refunded", "void", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "The total, in minor units.", pii: "none", needed: true },
+    },
+  },
+  settlement: {
+    label: "Settlement",
+    domain: "finance",
+    kind: "fact",
+    description: "A payout from a payment gateway or marketplace to the bank: what was collected, kept and paid out.",
+    fields: {
+      code: { type: "text", description: "The settlement's ID.", pii: "none", needed: true },
+      gateway: {
+        type: "text",
+        description: "Who paid out: Razorpay, Stripe, Amazon ...",
+        pii: "none",
+        needed: true,
+      },
+      settled_on: { type: "date", description: "When it reached the bank.", pii: "none", needed: true },
+      bank_reference: { type: "text", description: "The bank's reference.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["pending", "processed", "failed", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      gross_minor: { type: "money", description: "Collected, in minor units.", pii: "none", needed: false },
+      fee_minor: { type: "money", description: "Fees kept, in minor units.", pii: "none", needed: false },
+      tax_minor: {
+        type: "money",
+        description: "Tax on the fees, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      adjustments_minor: {
+        type: "money",
+        description: "Refunds, chargebacks and other adjustments, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      net_minor: { type: "money", description: "Paid out, in minor units.", pii: "none", needed: true },
+    },
+  },
+  payment: {
+    label: "Payment",
+    domain: "finance",
+    kind: "fact",
+    description: "Money received from a customer or paid to a vendor: how, through which gateway, for what.",
+    fields: {
+      code: { type: "text", description: "The payment's ID or receipt number.", pii: "none", needed: false },
+      direction: {
+        type: "enum",
+        description: "Received from a customer, or paid to a vendor.",
+        pii: "none",
+        needed: false,
+        values: ["received", "paid"],
+      },
+      party_id: {
+        type: "ref",
+        description: "Who paid, or was paid.",
+        pii: "none",
+        needed: true,
+        ref: "party",
+      },
+      invoice_id: {
+        type: "ref",
+        description: "The invoice it pays.",
+        pii: "none",
+        needed: false,
+        ref: "invoice",
+      },
+      order_id: { type: "ref", description: "The order it pays.", pii: "none", needed: false, ref: "order" },
+      paid_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      method: {
+        type: "enum",
+        description: "How it was paid.",
+        pii: "none",
+        needed: true,
+        values: ["cash", "card", "upi", "netbanking", "wallet", "bank_transfer", "cheque", "emi", "cod", "direct_debit", "other"],
+      },
+      gateway: { type: "text", description: "The gateway or processor.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["pending", "authorised", "captured", "failed", "refunded", "partially_refunded", "disputed", "other"],
+      },
+      reference: { type: "text", description: "Bank or cheque reference.", pii: "none", needed: false },
+      settlement_id: {
+        type: "ref",
+        description: "The payout it was settled in.",
+        pii: "none",
+        needed: false,
+        ref: "settlement",
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      amount_minor: { type: "money", description: "The amount, in minor units.", pii: "none", needed: true },
+      fee_minor: { type: "money", description: "Gateway fee, in minor units.", pii: "none", needed: true },
+      tax_on_fee_minor: {
+        type: "money",
+        description: "Tax on the fee, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  refund: {
+    label: "Refund",
+    domain: "finance",
+    kind: "fact",
+    description: "Money given back to a customer.",
+    fields: {
+      code: { type: "text", description: "The refund's ID.", pii: "none", needed: false },
+      payment_id: {
+        type: "ref",
+        description: "The payment refunded.",
+        pii: "none",
+        needed: true,
+        ref: "payment",
+      },
+      order_id: { type: "ref", description: "The order.", pii: "none", needed: false, ref: "order" },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: false, ref: "party" },
+      refunded_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      reason: { type: "text", description: "Why.", pii: "pii", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["pending", "processed", "failed", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amount.", pii: "none", needed: false },
+      amount_minor: { type: "money", description: "The amount, in minor units.", pii: "none", needed: true },
+    },
+  },
+  bill: {
+    label: "Bill",
+    domain: "finance",
+    kind: "fact",
+    description: "A vendor's bill to the business (payables): what is owed, to whom, by when.",
+    fields: {
+      number: { type: "text", description: "The vendor's bill number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The vendor.", pii: "none", needed: true, ref: "party" },
+      issued_on: { type: "date", description: "The bill date.", pii: "none", needed: true },
+      due_on: { type: "date", description: "When it is due.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["draft", "issued", "partially_paid", "paid", "overdue", "void", "cancelled", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      subtotal_minor: {
+        type: "money",
+        description: "Total before tax, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "The total, in minor units.", pii: "none", needed: true },
+      balance_due_minor: {
+        type: "money",
+        description: "Still unpaid, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  bill_line: {
+    label: "Bill line",
+    domain: "finance",
+    kind: "fact",
+    description: "One line of a vendor's bill.",
+    fields: {
+      bill_id: { type: "ref", description: "The bill.", pii: "none", needed: true, ref: "bill" },
+      line_no: { type: "integer", description: "The line's number.", pii: "none", needed: false },
+      product_id: {
+        type: "ref",
+        description: "The product bought.",
+        pii: "none",
+        needed: false,
+        ref: "product",
+      },
+      ledger_account_id: {
+        type: "ref",
+        description: "The expense or stock account.",
+        pii: "none",
+        needed: false,
+        ref: "ledger_account",
+      },
+      description: { type: "text", description: "The line's text.", pii: "none", needed: false },
+      quantity: { type: "decimal", description: "Quantity.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      unit_price_minor: {
+        type: "money",
+        description: "Price per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: {
+        type: "money",
+        description: "The line's total, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  expense: {
+    label: "Expense",
+    domain: "finance",
+    kind: "fact",
+    description: "Money spent: a staff claim, a card spend, a petty-cash entry.",
+    fields: {
+      incurred_on: { type: "date", description: "When it was spent.", pii: "none", needed: true },
+      category: {
+        type: "text",
+        description: "What kind: travel, meals, software ...",
+        pii: "none",
+        needed: true,
+      },
+      description: { type: "text", description: "What it was for.", pii: "pii", needed: false },
+      employee_id: { type: "ref", description: "Who spent it.", pii: "none", needed: false, ref: "employee" },
+      party_id: { type: "ref", description: "The vendor.", pii: "none", needed: false, ref: "party" },
+      ledger_account_id: {
+        type: "ref",
+        description: "The expense account.",
+        pii: "none",
+        needed: false,
+        ref: "ledger_account",
+      },
+      method: {
+        type: "enum",
+        description: "How it was paid.",
+        pii: "none",
+        needed: false,
+        values: ["cash", "card", "upi", "netbanking", "wallet", "bank_transfer", "cheque", "emi", "cod", "direct_debit", "other"],
+      },
+      reimbursable: {
+        type: "bool",
+        description: "The business owes it back to the employee.",
+        pii: "none",
+        needed: false,
+      },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["submitted", "approved", "reimbursed", "rejected", "paid", "other"],
+      },
+      exchange_rate: {
+        type: "decimal",
+        description: "The rate the source used to convert the amount, as written there.",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency it was spent in.", pii: "none", needed: false },
+      amount_minor: { type: "money", description: "The amount, in minor units.", pii: "none", needed: true },
+      tax_minor: { type: "money", description: "Tax included, in minor units.", pii: "none", needed: false },
+    },
+  },
+  journal_entry: {
+    label: "Journal entry",
+    domain: "finance",
+    kind: "fact",
+    description: "A voucher in the books: a sales, purchase, receipt, payment, contra or journal entry.",
+    fields: {
+      number: { type: "text", description: "The voucher number.", pii: "none", needed: false },
+      voucher_type: {
+        type: "text",
+        description: "The voucher type: Sales, Purchase, Receipt, Payment ...",
+        pii: "none",
+        needed: true,
+      },
+      entry_date: { type: "date", description: "The voucher date.", pii: "none", needed: true },
+      narration: { type: "text", description: "The voucher's narration.", pii: "pii", needed: false },
+      party_id: {
+        type: "ref",
+        description: "The party it concerns.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      reference: {
+        type: "text",
+        description: "A reference: bill or cheque number.",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency of the amount.", pii: "none", needed: false },
+      amount_minor: {
+        type: "money",
+        description: "The voucher's amount (its debits), in minor units.",
+        pii: "none",
+        needed: true,
+      },
+    },
+  },
+  journal_line: {
+    label: "Journal line",
+    domain: "finance",
+    kind: "fact",
+    description: "One ledger line of a voucher: the account and its debit or credit.",
+    fields: {
+      journal_entry_id: {
+        type: "ref",
+        description: "The voucher.",
+        pii: "none",
+        needed: true,
+        ref: "journal_entry",
+      },
+      ledger_account_id: {
+        type: "ref",
+        description: "The account.",
+        pii: "none",
+        needed: true,
+        ref: "ledger_account",
+      },
+      party_id: {
+        type: "ref",
+        description: "The party, for a party's ledger.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      line_no: { type: "integer", description: "The line's number.", pii: "none", needed: false },
+      entry_date: { type: "date", description: "The date.", pii: "none", needed: true },
+      narration: { type: "text", description: "The line's narration.", pii: "pii", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      debit_minor: { type: "money", description: "Debit, in minor units.", pii: "none", needed: true },
+      credit_minor: { type: "money", description: "Credit, in minor units.", pii: "none", needed: true },
+      balance_minor: {
+        type: "money",
+        description: "Running balance after the line, debit positive, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  tax_line: {
+    label: "Tax line",
+    domain: "finance",
+    kind: "fact",
+    description: "One tax on an invoice, bill or credit note: GST (CGST, SGST, IGST), cess, VAT, TDS.",
+    fields: {
+      invoice_id: { type: "ref", description: "The invoice.", pii: "none", needed: false, ref: "invoice" },
+      invoice_line_id: {
+        type: "ref",
+        description: "The invoice line.",
+        pii: "none",
+        needed: false,
+        ref: "invoice_line",
+      },
+      bill_id: { type: "ref", description: "The bill.", pii: "none", needed: false, ref: "bill" },
+      credit_note_id: {
+        type: "ref",
+        description: "The credit note.",
+        pii: "none",
+        needed: false,
+        ref: "credit_note",
+      },
+      tax_type: {
+        type: "enum",
+        description: "Which tax.",
+        pii: "none",
+        needed: true,
+        values: ["cgst", "sgst", "igst", "utgst", "cess", "vat", "sales_tax", "tds", "tcs", "other"],
+      },
+      rate: { type: "decimal", description: "Rate as a fraction.", pii: "none", needed: false },
+      jurisdiction: { type: "text", description: "State or country taxed.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      taxable_minor: {
+        type: "money",
+        description: "Taxable value, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      amount_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: true },
+    },
+  },
+  bank_transaction: {
+    label: "Bank transaction",
+    domain: "finance",
+    kind: "fact",
+    description: "A line of a bank statement.",
+    fields: {
+      ledger_account_id: {
+        type: "ref",
+        description: "The bank account in the books.",
+        pii: "none",
+        needed: false,
+        ref: "ledger_account",
+      },
+      account_name: {
+        type: "text",
+        description: "The account as the business calls it (never its number).",
+        pii: "none",
+        needed: false,
+      },
+      posted_on: { type: "date", description: "Posting date.", pii: "none", needed: true },
+      value_date: { type: "date", description: "Value date.", pii: "none", needed: false },
+      description: { type: "text", description: "The bank's description.", pii: "pii", needed: true },
+      reference: { type: "text", description: "Cheque or reference number.", pii: "none", needed: false },
+      direction: {
+        type: "enum",
+        description: "Money in (credit) or out (debit).",
+        pii: "none",
+        needed: true,
+        values: ["credit", "debit"],
+      },
+      counterparty: {
+        type: "text",
+        description: "Who paid or was paid, as the bank wrote it.",
+        pii: "pii",
+        needed: false,
+      },
+      party_id: {
+        type: "ref",
+        description: "The party, once matched.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      payment_id: {
+        type: "ref",
+        description: "The payment, once matched.",
+        pii: "none",
+        needed: false,
+        ref: "payment",
+      },
+      category: { type: "text", description: "The business's category.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      amount_minor: {
+        type: "money",
+        description: "The amount, always positive, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+      balance_minor: {
+        type: "money",
+        description: "Balance after it, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  ad_account: {
+    label: "Ad account",
+    domain: "marketing",
+    kind: "dimension",
+    description: "An advertising account on an ad platform: Meta, Google, LinkedIn and others.",
+    fields: {
+      platform: {
+        type: "enum",
+        description: "The ad platform.",
+        pii: "none",
+        needed: true,
+        values: ["meta", "google", "linkedin", "microsoft", "x", "tiktok", "snapchat", "amazon", "youtube", "email", "other"],
+      },
+      code: { type: "text", description: "The account's ID on the platform.", pii: "none", needed: false },
+      name: { type: "text", description: "The account's name.", pii: "none", needed: false },
+      currency: {
+        type: "currency",
+        description: "The account's billing currency.",
+        pii: "none",
+        needed: false,
+      },
+      timezone: {
+        type: "text",
+        description: "The account's reporting time zone (IANA name).",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  campaign: {
+    label: "Campaign",
+    domain: "marketing",
+    kind: "dimension",
+    description: "A marketing campaign: an ad campaign, an offer, an event or a referral drive.",
+    fields: {
+      ad_account_id: {
+        type: "ref",
+        description: "The ad account, for ad campaigns.",
+        pii: "none",
+        needed: false,
+        ref: "ad_account",
+      },
+      platform: {
+        type: "enum",
+        description: "Where it runs.",
+        pii: "none",
+        needed: false,
+        values: ["meta", "google", "linkedin", "microsoft", "x", "tiktok", "snapchat", "amazon", "youtube", "email", "other"],
+      },
+      code: { type: "text", description: "The campaign's ID in the source.", pii: "none", needed: false },
+      name: { type: "text", description: "The campaign's name.", pii: "none", needed: true },
+      objective: {
+        type: "text",
+        description: "What it is for: leads, sales, traffic, awareness ...",
+        pii: "none",
+        needed: false,
+      },
+      status: {
+        type: "enum",
+        description: "Where the campaign stands.",
+        pii: "none",
+        needed: false,
+        values: ["draft", "active", "paused", "ended", "archived", "other"],
+      },
+      starts_on: { type: "date", description: "First day.", pii: "none", needed: true },
+      ends_on: { type: "date", description: "Last day.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the budget.", pii: "none", needed: false },
+      budget_minor: { type: "money", description: "The budget, in minor units.", pii: "none", needed: false },
+      utm_source: { type: "text", description: "Its utm_source tag.", pii: "none", needed: false },
+      utm_medium: { type: "text", description: "Its utm_medium tag.", pii: "none", needed: false },
+    },
+  },
+  ad_group: {
+    label: "Ad group",
+    domain: "marketing",
+    kind: "dimension",
+    description: "Ads in a campaign that share a budget and targeting: an ad set on Meta, an ad group on Google.",
+    fields: {
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: true, ref: "campaign" },
+      code: { type: "text", description: "The ad group's ID on the platform.", pii: "none", needed: false },
+      name: { type: "text", description: "The ad group's name.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["active", "paused", "ended", "archived", "other"],
+      },
+      targeting: {
+        type: "text",
+        description: "Who it targets, as the platform describes it.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  ad: {
+    label: "Ad",
+    domain: "marketing",
+    kind: "dimension",
+    description: "One ad or creative.",
+    fields: {
+      ad_group_id: { type: "ref", description: "The ad group.", pii: "none", needed: false, ref: "ad_group" },
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: true, ref: "campaign" },
+      code: { type: "text", description: "The ad's ID on the platform.", pii: "none", needed: false },
+      name: { type: "text", description: "The ad's name.", pii: "none", needed: false },
+      format: {
+        type: "enum",
+        description: "The ad's format.",
+        pii: "none",
+        needed: false,
+        values: ["image", "video", "carousel", "text", "search", "collection", "other"],
+      },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: false,
+        values: ["active", "paused", "ended", "archived", "other"],
+      },
+      landing_url: { type: "text", description: "Where the ad leads.", pii: "none", needed: false },
+    },
+  },
+  ad_performance_daily: {
+    label: "Daily ad performance",
+    domain: "marketing",
+    kind: "fact",
+    description: "What an ad, ad group or campaign did on one day: impressions, clicks, spend and conversions.",
+    fields: {
+      date: { type: "date", description: "The day.", pii: "none", needed: true },
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: true, ref: "campaign" },
+      ad_group_id: { type: "ref", description: "The ad group.", pii: "none", needed: false, ref: "ad_group" },
+      ad_id: { type: "ref", description: "The ad.", pii: "none", needed: false, ref: "ad" },
+      impressions: { type: "integer", description: "Times shown.", pii: "none", needed: true },
+      reach: { type: "integer", description: "People reached.", pii: "none", needed: false },
+      clicks: { type: "integer", description: "Clicks.", pii: "none", needed: true },
+      currency: {
+        type: "currency",
+        description: "Currency of the spend and value.",
+        pii: "none",
+        needed: false,
+      },
+      spend_minor: { type: "money", description: "Spend, in minor units.", pii: "none", needed: true },
+      conversions: {
+        type: "decimal",
+        description: "Conversions the platform counted (may be fractional).",
+        pii: "none",
+        needed: true,
+      },
+      conversion_value_minor: {
+        type: "money",
+        description: "Value of the conversions, in minor units.",
+        pii: "none",
+        needed: true,
+      },
+      video_views: { type: "integer", description: "Video views.", pii: "none", needed: false },
+    },
+  },
+  audience_segment: {
+    label: "Audience segment",
+    domain: "marketing",
+    kind: "dimension",
+    description: "A named group of customers or contacts the business markets to: a list, a segment, an audience.",
+    fields: {
+      name: { type: "text", description: "The segment's name.", pii: "none", needed: false },
+      code: { type: "text", description: "The segment's ID in the source.", pii: "none", needed: false },
+      platform: {
+        type: "enum",
+        description: "Where it lives.",
+        pii: "none",
+        needed: false,
+        values: ["meta", "google", "linkedin", "microsoft", "x", "tiktok", "snapchat", "amazon", "youtube", "email", "other"],
+      },
+      definition: {
+        type: "text",
+        description: "How members are chosen, as the source describes it.",
+        pii: "none",
+        needed: false,
+      },
+      size: { type: "integer", description: "Members.", pii: "none", needed: false },
+    },
+  },
+  email_campaign: {
+    label: "E-mail campaign",
+    domain: "marketing",
+    kind: "dimension",
+    description: "One e-mail or newsletter sent to a list: its subject, when it went and to how many.",
+    fields: {
+      campaign_id: {
+        type: "ref",
+        description: "The marketing campaign it belongs to.",
+        pii: "none",
+        needed: false,
+        ref: "campaign",
+      },
+      audience_segment_id: {
+        type: "ref",
+        description: "The list it went to.",
+        pii: "none",
+        needed: false,
+        ref: "audience_segment",
+      },
+      code: { type: "text", description: "Its ID in the source.", pii: "none", needed: false },
+      name: { type: "text", description: "Its name.", pii: "none", needed: true },
+      subject: { type: "text", description: "The subject line.", pii: "none", needed: false },
+      sent_at: { type: "timestamp", description: "When it went out.", pii: "none", needed: true },
+      recipients: { type: "integer", description: "Recipients.", pii: "none", needed: false },
+    },
+  },
+  email_event: {
+    label: "E-mail event",
+    domain: "marketing",
+    kind: "fact",
+    description: "Something a recipient did with a marketing e-mail: delivered, opened, clicked, bounced, unsubscribed.",
+    fields: {
+      email_campaign_id: {
+        type: "ref",
+        description: "The e-mail.",
+        pii: "none",
+        needed: true,
+        ref: "email_campaign",
+      },
+      person_id: { type: "ref", description: "The recipient.", pii: "none", needed: false, ref: "person" },
+      event_type: {
+        type: "enum",
+        description: "What happened.",
+        pii: "none",
+        needed: true,
+        values: ["sent", "delivered", "opened", "clicked", "bounced", "complained", "unsubscribed", "other"],
+      },
+      occurred_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      url: { type: "text", description: "The link clicked.", pii: "none", needed: false },
+    },
+  },
+  marketing_touch: {
+    label: "Marketing touch",
+    domain: "marketing",
+    kind: "fact",
+    description: "A touchpoint on a customer's way to a conversion: an ad click, a visit from a campaign, an e-mail click, a referral, with the credit an attribution model gives it.",
+    fields: {
+      person_id: { type: "ref", description: "Who was touched.", pii: "none", needed: false, ref: "person" },
+      party_id: {
+        type: "ref",
+        description: "The customer account.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      lead_id: {
+        type: "ref",
+        description: "The lead it produced or moved.",
+        pii: "none",
+        needed: false,
+        ref: "lead",
+      },
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: true, ref: "campaign" },
+      ad_id: { type: "ref", description: "The ad.", pii: "none", needed: false, ref: "ad" },
+      channel: {
+        type: "text",
+        description: "The channel: paid social, search, e-mail, referral ...",
+        pii: "none",
+        needed: false,
+      },
+      touched_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      touch_type: {
+        type: "enum",
+        description: "What kind of touch.",
+        pii: "none",
+        needed: false,
+        values: ["impression", "click", "visit", "email", "referral", "offline", "other"],
+      },
+      position: {
+        type: "enum",
+        description: "Its place on the way to the conversion.",
+        pii: "none",
+        needed: false,
+        values: ["first", "middle", "last", "only"],
+      },
+      weight: {
+        type: "decimal",
+        description: "The credit an attribution model gives it, 0 to 1.",
+        pii: "none",
+        needed: false,
+      },
+      landing_url: { type: "text", description: "The page it led to.", pii: "none", needed: false },
+    },
+  },
+  web_traffic_daily: {
+    label: "Daily web traffic",
+    domain: "web",
+    kind: "fact",
+    description: "A website's or app's traffic on one day, by source and medium: sessions, users, conversions.",
+    fields: {
+      date: { type: "date", description: "The day.", pii: "none", needed: true },
+      source: { type: "text", description: "Traffic source.", pii: "none", needed: true },
+      medium: { type: "text", description: "Traffic medium.", pii: "none", needed: false },
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: false, ref: "campaign" },
+      landing_page: { type: "text", description: "Landing page.", pii: "none", needed: false },
+      device: {
+        type: "enum",
+        description: "Device type.",
+        pii: "none",
+        needed: false,
+        values: ["desktop", "mobile", "tablet", "other"],
+      },
+      country_code: { type: "country", description: "Visitors' country.", pii: "none", needed: false },
+      sessions: { type: "integer", description: "Sessions.", pii: "none", needed: true },
+      users: { type: "integer", description: "Users.", pii: "none", needed: false },
+      new_users: { type: "integer", description: "New users.", pii: "none", needed: false },
+      pageviews: { type: "integer", description: "Page views.", pii: "none", needed: false },
+      bounces: {
+        type: "integer",
+        description: "Sessions that left after one page.",
+        pii: "none",
+        needed: false,
+      },
+      conversions: { type: "decimal", description: "Conversions (key events).", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the revenue.", pii: "none", needed: false },
+      revenue_minor: { type: "money", description: "Revenue, in minor units.", pii: "none", needed: false },
+    },
+  },
+  web_session: {
+    label: "Web session",
+    domain: "web",
+    kind: "fact",
+    description: "One visit to a website or app, where the source exports them one by one.",
+    fields: {
+      session_key: { type: "text", description: "The session's ID.", pii: "none", needed: true },
+      visitor_key: {
+        type: "text",
+        description: "The visitor's pseudonymous ID (cookie or device).",
+        pii: "pii",
+        needed: false,
+      },
+      person_id: {
+        type: "ref",
+        description: "The person, once known.",
+        pii: "none",
+        needed: false,
+        ref: "person",
+      },
+      started_at: { type: "timestamp", description: "When it began.", pii: "none", needed: true },
+      duration_seconds: { type: "integer", description: "Length in seconds.", pii: "none", needed: false },
+      pageviews: { type: "integer", description: "Pages seen.", pii: "none", needed: false },
+      source: { type: "text", description: "Traffic source.", pii: "none", needed: false },
+      medium: { type: "text", description: "Traffic medium.", pii: "none", needed: false },
+      campaign_id: { type: "ref", description: "The campaign.", pii: "none", needed: false, ref: "campaign" },
+      landing_page: { type: "text", description: "First page.", pii: "none", needed: false },
+      device: {
+        type: "enum",
+        description: "Device type.",
+        pii: "none",
+        needed: false,
+        values: ["desktop", "mobile", "tablet", "other"],
+      },
+      country_code: { type: "country", description: "Visitor's country.", pii: "none", needed: false },
+      converted: { type: "bool", description: "Ended in a conversion.", pii: "none", needed: false },
+    },
+  },
+  product_event: {
+    label: "Product event",
+    domain: "web",
+    kind: "fact",
+    description: "Something a visitor or user did on a site or in an app: a page view, add to cart, sign-up, purchase.",
+    fields: {
+      event_name: { type: "text", description: "The event's name.", pii: "none", needed: true },
+      occurred_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      visitor_key: { type: "text", description: "The visitor's pseudonymous ID.", pii: "pii", needed: false },
+      session_key: { type: "text", description: "The session's ID.", pii: "none", needed: false },
+      person_id: {
+        type: "ref",
+        description: "The person, once known.",
+        pii: "none",
+        needed: false,
+        ref: "person",
+      },
+      platform: {
+        type: "enum",
+        description: "Web or app.",
+        pii: "none",
+        needed: false,
+        values: ["web", "ios", "android", "other"],
+      },
+      page: { type: "text", description: "Page or screen.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the value.", pii: "none", needed: false },
+      value_minor: {
+        type: "money",
+        description: "The event's value, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  ticket: {
+    label: "Ticket",
+    domain: "support",
+    kind: "dimension",
+    description: "A support request or complaint: who raised it, how urgent, and how fast it was answered and solved.",
+    fields: {
+      number: { type: "text", description: "The ticket's number.", pii: "none", needed: true },
+      subject: { type: "text", description: "Its subject.", pii: "pii", needed: false },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: true, ref: "party" },
+      person_id: { type: "ref", description: "Who raised it.", pii: "none", needed: false, ref: "person" },
+      channel: {
+        type: "enum",
+        description: "Where it came in.",
+        pii: "none",
+        needed: true,
+        values: ["email", "phone", "chat", "whatsapp", "sms", "social", "web_form", "in_person", "other"],
+      },
+      category: { type: "text", description: "Its category or type.", pii: "none", needed: false },
+      priority: {
+        type: "enum",
+        description: "How urgent.",
+        pii: "none",
+        needed: true,
+        values: ["low", "normal", "high", "urgent", "other"],
+      },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["new", "open", "pending", "on_hold", "solved", "closed", "other"],
+      },
+      assignee_employee_id: {
+        type: "ref",
+        description: "Who works on it.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      opened_at: { type: "timestamp", description: "When it was raised.", pii: "none", needed: true },
+      first_response_at: { type: "timestamp", description: "First reply.", pii: "none", needed: true },
+      resolved_at: { type: "timestamp", description: "When it was solved.", pii: "none", needed: true },
+    },
+  },
+  ticket_event: {
+    label: "Ticket event",
+    domain: "support",
+    kind: "fact",
+    description: "Something that happened on a ticket: a reply, an assignment, a status change.",
+    fields: {
+      ticket_id: { type: "ref", description: "The ticket.", pii: "none", needed: true, ref: "ticket" },
+      event_type: {
+        type: "enum",
+        description: "What happened.",
+        pii: "none",
+        needed: true,
+        values: ["created", "replied", "assigned", "status_changed", "note", "resolved", "reopened", "closed", "other"],
+      },
+      occurred_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      actor: {
+        type: "enum",
+        description: "Who did it.",
+        pii: "none",
+        needed: false,
+        values: ["customer", "agent", "system"],
+      },
+      employee_id: { type: "ref", description: "The agent.", pii: "none", needed: false, ref: "employee" },
+      to_status: { type: "text", description: "The status it moved to.", pii: "none", needed: false },
+    },
+  },
+  csat_response: {
+    label: "Satisfaction response",
+    domain: "support",
+    kind: "fact",
+    description: "A customer's rating: CSAT after a ticket, an NPS or effort survey answer.",
+    fields: {
+      kind: {
+        type: "enum",
+        description: "Which survey.",
+        pii: "none",
+        needed: false,
+        values: ["csat", "nps", "ces", "other"],
+      },
+      ticket_id: { type: "ref", description: "The ticket rated.", pii: "none", needed: false, ref: "ticket" },
+      person_id: { type: "ref", description: "Who answered.", pii: "none", needed: false, ref: "person" },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: false, ref: "party" },
+      responded_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      score: { type: "integer", description: "The score given.", pii: "none", needed: true },
+      scale_max: {
+        type: "integer",
+        description: "Highest score possible: 5, 10 ...",
+        pii: "none",
+        needed: false,
+      },
+      comment: { type: "text", description: "What they wrote.", pii: "pii", needed: false },
+    },
+  },
+  department: {
+    label: "Department",
+    domain: "people",
+    kind: "dimension",
+    description: "A team or department of the business.",
+    fields: {
+      name: { type: "text", description: "The department's name.", pii: "none", needed: true },
+      code: { type: "text", description: "The department's code.", pii: "none", needed: false },
+      parent_department_id: {
+        type: "ref",
+        description: "The department it belongs to.",
+        pii: "none",
+        needed: false,
+        ref: "department",
+      },
+      location_id: {
+        type: "ref",
+        description: "Where the department works.",
+        pii: "none",
+        needed: false,
+        ref: "location",
+      },
+      head_employee_id: {
+        type: "ref",
+        description: "The department's head.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+    },
+  },
+  role: {
+    label: "Role",
+    domain: "people",
+    kind: "dimension",
+    description: "A job role or position: what someone is employed as.",
+    fields: {
+      name: { type: "text", description: "The role's name.", pii: "none", needed: true },
+      code: { type: "text", description: "The role's code.", pii: "none", needed: false },
+      department_id: {
+        type: "ref",
+        description: "The department the role sits in.",
+        pii: "none",
+        needed: false,
+        ref: "department",
+      },
+      grade: { type: "text", description: "Grade, band or level.", pii: "none", needed: false },
+    },
+  },
+  employee: {
+    label: "Employee",
+    domain: "people",
+    kind: "dimension",
+    description: "Someone the business employs or engages: staff, trainers, contractors. Pseudonymous by default (§8.6): names and IDs are replaced by keyed pseudonyms when loaded.",
+    fields: {
+      employee_code: {
+        type: "text",
+        description: "The employee's ID or staff number.",
+        pii: "pii",
+        needed: true,
+      },
+      full_name: { type: "text", description: "The employee's name.", pii: "pii", needed: false },
+      email: { type: "text", description: "Work e-mail address.", pii: "pii", needed: false },
+      phone_e164: { type: "text", description: "Phone number in E.164 form.", pii: "pii", needed: false },
+      department_id: {
+        type: "ref",
+        description: "The employee's department.",
+        pii: "none",
+        needed: true,
+        ref: "department",
+      },
+      role_id: { type: "ref", description: "The employee's role.", pii: "none", needed: true, ref: "role" },
+      manager_employee_id: {
+        type: "ref",
+        description: "The employee's manager.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      location_id: {
+        type: "ref",
+        description: "Where the employee works.",
+        pii: "none",
+        needed: false,
+        ref: "location",
+      },
+      employment_type: {
+        type: "enum",
+        description: "The kind of employment.",
+        pii: "none",
+        needed: true,
+        values: ["full_time", "part_time", "contract", "intern", "consultant", "other"],
+      },
+      status: {
+        type: "enum",
+        description: "Where the employment stands.",
+        pii: "none",
+        needed: true,
+        values: ["active", "on_leave", "notice", "left", "other"],
+      },
+      hired_on: { type: "date", description: "First day of employment.", pii: "none", needed: true },
+      left_on: { type: "date", description: "Last day of employment.", pii: "none", needed: false },
+      country_code: { type: "country", description: "Country of employment.", pii: "none", needed: false },
+    },
+  },
+  employment_event: {
+    label: "Employment event",
+    domain: "people",
+    kind: "fact",
+    description: "A change in someone's employment: hired, promoted, transferred, a pay change, left.",
+    fields: {
+      employee_id: { type: "ref", description: "The employee.", pii: "none", needed: true, ref: "employee" },
+      event_type: {
+        type: "enum",
+        description: "What changed.",
+        pii: "none",
+        needed: true,
+        values: ["hired", "promoted", "transferred", "pay_change", "role_change", "left", "rehired", "other"],
+      },
+      occurred_on: { type: "date", description: "When it took effect.", pii: "none", needed: true },
+      from_role_id: {
+        type: "ref",
+        description: "The role before the change.",
+        pii: "none",
+        needed: false,
+        ref: "role",
+      },
+      to_role_id: {
+        type: "ref",
+        description: "The role after the change.",
+        pii: "none",
+        needed: false,
+        ref: "role",
+      },
+      from_department_id: {
+        type: "ref",
+        description: "The department before the change.",
+        pii: "none",
+        needed: false,
+        ref: "department",
+      },
+      to_department_id: {
+        type: "ref",
+        description: "The department after the change.",
+        pii: "none",
+        needed: false,
+        ref: "department",
+      },
+      reason: { type: "text", description: "Why it happened.", pii: "none", needed: false },
+    },
+  },
+  attendance_daily: {
+    label: "Daily attendance",
+    domain: "people",
+    kind: "fact",
+    description: "One employee's attendance on one day.",
+    fields: {
+      employee_id: { type: "ref", description: "The employee.", pii: "none", needed: true, ref: "employee" },
+      date: { type: "date", description: "The day.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Present, absent, on leave ...",
+        pii: "none",
+        needed: true,
+        values: ["present", "absent", "half_day", "leave", "holiday", "week_off", "other"],
+      },
+      check_in_at: { type: "timestamp", description: "First check-in.", pii: "none", needed: false },
+      check_out_at: { type: "timestamp", description: "Last check-out.", pii: "none", needed: false },
+      hours_worked: { type: "decimal", description: "Hours worked that day.", pii: "none", needed: false },
+      location_id: {
+        type: "ref",
+        description: "Where the employee worked that day.",
+        pii: "none",
+        needed: false,
+        ref: "location",
+      },
+    },
+  },
+  payroll_run: {
+    label: "Payroll run",
+    domain: "people",
+    kind: "fact",
+    description: "One pay run: the period it covers and its totals.",
+    fields: {
+      period_start: { type: "date", description: "First day the run pays for.", pii: "none", needed: true },
+      period_end: { type: "date", description: "Last day the run pays for.", pii: "none", needed: true },
+      paid_on: { type: "date", description: "The day pay went out.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where the run stands.",
+        pii: "none",
+        needed: false,
+        values: ["draft", "approved", "paid", "other"],
+      },
+      headcount: { type: "integer", description: "Employees paid in the run.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      gross_minor: { type: "money", description: "Gross pay, in minor units.", pii: "none", needed: true },
+      deductions_minor: {
+        type: "money",
+        description: "Deductions, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      net_minor: { type: "money", description: "Net pay, in minor units.", pii: "none", needed: true },
+      employer_cost_minor: {
+        type: "money",
+        description: "What the run cost the employer, contributions included, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  payroll_line: {
+    label: "Payroll line",
+    domain: "people",
+    kind: "fact",
+    description: "One component of pay in a pay run: for one employee, or for a department when pay is aggregated (the default, §8.6).",
+    fields: {
+      payroll_run_id: {
+        type: "ref",
+        description: "The pay run.",
+        pii: "none",
+        needed: true,
+        ref: "payroll_run",
+      },
+      employee_id: {
+        type: "ref",
+        description: "The employee; empty when the line is a department's total.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      department_id: {
+        type: "ref",
+        description: "The department.",
+        pii: "none",
+        needed: false,
+        ref: "department",
+      },
+      component: {
+        type: "text",
+        description: "The pay component: basic, HRA, PF, TDS, bonus ...",
+        pii: "none",
+        needed: true,
+      },
+      kind: {
+        type: "enum",
+        description: "Earning, deduction or employer contribution.",
+        pii: "none",
+        needed: false,
+        values: ["earning", "deduction", "employer_contribution", "reimbursement", "other"],
+      },
+      headcount: {
+        type: "integer",
+        description: "Employees in an aggregated line.",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency of the amount.", pii: "none", needed: false },
+      amount_minor: { type: "money", description: "The amount, in minor units.", pii: "none", needed: true },
+    },
+  },
+  inventory_item: {
+    label: "Inventory item",
+    domain: "operations",
+    kind: "dimension",
+    description: "An item the business keeps in stock: the stock-keeping record behind a product or a raw material.",
+    fields: {
+      sku: { type: "text", description: "The item's code.", pii: "none", needed: false },
+      name: { type: "text", description: "The item's name.", pii: "none", needed: true },
+      product_id: {
+        type: "ref",
+        description: "The product it is sold as.",
+        pii: "none",
+        needed: false,
+        ref: "product",
+      },
+      product_variant_id: {
+        type: "ref",
+        description: "The variant it is sold as.",
+        pii: "none",
+        needed: false,
+        ref: "product_variant",
+      },
+      category: { type: "text", description: "Stock group or category.", pii: "none", needed: false },
+      unit: { type: "text", description: "Unit it is counted in.", pii: "none", needed: false },
+      reorder_level: {
+        type: "decimal",
+        description: "Stock at which to reorder.",
+        pii: "none",
+        needed: false,
+      },
+      currency: { type: "currency", description: "Currency of the cost.", pii: "none", needed: false },
+      unit_cost_minor: {
+        type: "money",
+        description: "Cost per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  stock_level_daily: {
+    label: "Daily stock level",
+    domain: "operations",
+    kind: "fact",
+    description: "How much of an item was in stock at a location at the end of a day (a stock snapshot).",
+    fields: {
+      date: { type: "date", description: "The day.", pii: "none", needed: true },
+      inventory_item_id: {
+        type: "ref",
+        description: "The item.",
+        pii: "none",
+        needed: true,
+        ref: "inventory_item",
+      },
+      location_id: { type: "ref", description: "The location.", pii: "none", needed: false, ref: "location" },
+      on_hand: { type: "decimal", description: "Quantity on hand.", pii: "none", needed: true },
+      reserved: { type: "decimal", description: "Quantity held for orders.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the value.", pii: "none", needed: false },
+      value_minor: {
+        type: "money",
+        description: "Value of the stock, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  stock_movement: {
+    label: "Stock movement",
+    domain: "operations",
+    kind: "fact",
+    description: "Stock coming in or going out: a receipt, a sale, a transfer, an adjustment.",
+    fields: {
+      inventory_item_id: {
+        type: "ref",
+        description: "The item.",
+        pii: "none",
+        needed: true,
+        ref: "inventory_item",
+      },
+      location_id: { type: "ref", description: "The location.", pii: "none", needed: false, ref: "location" },
+      moved_at: { type: "timestamp", description: "When.", pii: "none", needed: true },
+      kind: {
+        type: "enum",
+        description: "What kind of movement.",
+        pii: "none",
+        needed: true,
+        values: ["receipt", "issue", "sale", "return", "transfer_in", "transfer_out", "adjustment", "production", "other"],
+      },
+      quantity: {
+        type: "decimal",
+        description: "Quantity, positive in and negative out.",
+        pii: "none",
+        needed: true,
+      },
+      reference: { type: "text", description: "The document behind it.", pii: "none", needed: false },
+      order_id: {
+        type: "ref",
+        description: "The order, for a sale.",
+        pii: "none",
+        needed: false,
+        ref: "order",
+      },
+      purchase_order_id: {
+        type: "ref",
+        description: "The purchase order, for a receipt.",
+        pii: "none",
+        needed: false,
+        ref: "purchase_order",
+      },
+      currency: { type: "currency", description: "Currency of the cost.", pii: "none", needed: false },
+      unit_cost_minor: {
+        type: "money",
+        description: "Cost per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  purchase_order: {
+    label: "Purchase order",
+    domain: "operations",
+    kind: "fact",
+    description: "An order the business placed with a vendor.",
+    fields: {
+      number: { type: "text", description: "The PO number.", pii: "none", needed: true },
+      party_id: { type: "ref", description: "The vendor.", pii: "none", needed: true, ref: "party" },
+      location_id: {
+        type: "ref",
+        description: "Where it is delivered.",
+        pii: "none",
+        needed: false,
+        ref: "location",
+      },
+      ordered_on: { type: "date", description: "The PO date.", pii: "none", needed: true },
+      expected_on: { type: "date", description: "Expected delivery.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["draft", "sent", "partially_received", "received", "cancelled", "closed", "other"],
+      },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      tax_minor: { type: "money", description: "Tax, in minor units.", pii: "none", needed: false },
+      total_minor: { type: "money", description: "The total, in minor units.", pii: "none", needed: true },
+    },
+  },
+  purchase_order_line: {
+    label: "Purchase order line",
+    domain: "operations",
+    kind: "fact",
+    description: "One item on a purchase order, with how much has arrived.",
+    fields: {
+      purchase_order_id: {
+        type: "ref",
+        description: "The purchase order.",
+        pii: "none",
+        needed: true,
+        ref: "purchase_order",
+      },
+      line_no: { type: "integer", description: "The line's number.", pii: "none", needed: false },
+      product_id: { type: "ref", description: "The product.", pii: "none", needed: false, ref: "product" },
+      inventory_item_id: {
+        type: "ref",
+        description: "The stock item.",
+        pii: "none",
+        needed: false,
+        ref: "inventory_item",
+      },
+      description: { type: "text", description: "The line's text.", pii: "none", needed: false },
+      quantity: { type: "decimal", description: "Quantity ordered.", pii: "none", needed: true },
+      received_quantity: { type: "decimal", description: "Quantity received.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      unit_price_minor: {
+        type: "money",
+        description: "Price per unit, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      total_minor: {
+        type: "money",
+        description: "The line's total, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  shipment: {
+    label: "Shipment",
+    domain: "operations",
+    kind: "fact",
+    description: "A parcel or consignment sent to a customer: carrier, tracking, delivery, cost.",
+    fields: {
+      order_id: { type: "ref", description: "The order shipped.", pii: "none", needed: true, ref: "order" },
+      tracking_number: { type: "text", description: "Tracking or AWB number.", pii: "none", needed: false },
+      carrier: { type: "text", description: "The courier.", pii: "none", needed: true },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["created", "picked_up", "in_transit", "out_for_delivery", "delivered", "rto", "returned", "lost", "cancelled", "other"],
+      },
+      shipped_at: { type: "timestamp", description: "When it left.", pii: "none", needed: true },
+      delivered_at: { type: "timestamp", description: "When it arrived.", pii: "none", needed: true },
+      payment_mode: {
+        type: "enum",
+        description: "Prepaid or cash on delivery.",
+        pii: "none",
+        needed: false,
+        values: ["prepaid", "cod", "other"],
+      },
+      destination_city: { type: "text", description: "Delivery city.", pii: "none", needed: false },
+      destination_state: { type: "text", description: "Delivery state.", pii: "none", needed: false },
+      weight_grams: { type: "decimal", description: "Weight charged, in grams.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the amounts.", pii: "none", needed: false },
+      shipping_cost_minor: {
+        type: "money",
+        description: "What shipping cost the business, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+      cod_amount_minor: {
+        type: "money",
+        description: "Cash to collect on delivery, in minor units.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  booking: {
+    label: "Booking or appointment",
+    domain: "operations",
+    kind: "fact",
+    description: "A booked or recorded visit at a service business: an appointment, a class booking, a check-in.",
+    fields: {
+      code: { type: "text", description: "Its ID in the source.", pii: "none", needed: false },
+      kind: {
+        type: "enum",
+        description: "Appointment, class, reservation or a recorded visit.",
+        pii: "none",
+        needed: false,
+        values: ["appointment", "class", "reservation", "visit", "other"],
+      },
+      person_id: {
+        type: "ref",
+        description: "The customer or member.",
+        pii: "none",
+        needed: true,
+        ref: "person",
+      },
+      party_id: {
+        type: "ref",
+        description: "The customer account.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      membership_id: {
+        type: "ref",
+        description: "The membership used.",
+        pii: "none",
+        needed: false,
+        ref: "membership",
+      },
+      employee_id: {
+        type: "ref",
+        description: "Who serves it.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      location_id: { type: "ref", description: "Where.", pii: "none", needed: false, ref: "location" },
+      service: { type: "text", description: "The service or class.", pii: "none", needed: false },
+      starts_at: {
+        type: "timestamp",
+        description: "When it starts, or when the visit was recorded.",
+        pii: "none",
+        needed: true,
+      },
+      ends_at: { type: "timestamp", description: "When it ends.", pii: "none", needed: false },
+      status: {
+        type: "enum",
+        description: "Where it stands.",
+        pii: "none",
+        needed: true,
+        values: ["booked", "confirmed", "attended", "no_show", "cancelled", "rescheduled", "other"],
+      },
+      channel: { type: "text", description: "How it was booked.", pii: "none", needed: false },
+      currency: { type: "currency", description: "Currency of the price.", pii: "none", needed: false },
+      price_minor: { type: "money", description: "Price, in minor units.", pii: "none", needed: false },
+    },
+  },
+  conversation: {
+    label: "Conversation",
+    domain: "communication",
+    kind: "dimension",
+    description: "A thread with a customer or within the team: a WhatsApp chat, an e-mail thread, a chat session.",
+    fields: {
+      code: { type: "text", description: "Its ID in the source.", pii: "none", needed: false },
+      channel: {
+        type: "enum",
+        description: "Where it happens.",
+        pii: "none",
+        needed: true,
+        values: ["email", "phone", "chat", "whatsapp", "sms", "social", "web_form", "in_person", "other"],
+      },
+      subject: { type: "text", description: "Subject or group name.", pii: "pii", needed: false },
+      party_id: { type: "ref", description: "The customer.", pii: "none", needed: false, ref: "party" },
+      person_id: { type: "ref", description: "The person.", pii: "none", needed: false, ref: "person" },
+      status: {
+        type: "enum",
+        description: "Open or closed.",
+        pii: "none",
+        needed: false,
+        values: ["open", "closed", "other"],
+      },
+      started_at: { type: "timestamp", description: "First message.", pii: "none", needed: true },
+      last_message_at: { type: "timestamp", description: "Latest message.", pii: "none", needed: false },
+      messages: { type: "integer", description: "Messages in it.", pii: "none", needed: false },
+    },
+  },
+  message: {
+    label: "Message",
+    domain: "communication",
+    kind: "fact",
+    description: "One message in a conversation: who sent it, when, through which channel. Metadata only.",
+    fields: {
+      conversation_id: {
+        type: "ref",
+        description: "The conversation.",
+        pii: "none",
+        needed: true,
+        ref: "conversation",
+      },
+      sent_at: { type: "timestamp", description: "When it was sent.", pii: "none", needed: true },
+      direction: {
+        type: "enum",
+        description: "In, out or internal.",
+        pii: "none",
+        needed: true,
+        values: ["inbound", "outbound", "internal"],
+      },
+      channel: {
+        type: "enum",
+        description: "Channel.",
+        pii: "none",
+        needed: false,
+        values: ["email", "phone", "chat", "whatsapp", "sms", "social", "web_form", "in_person", "other"],
+      },
+      sender_kind: {
+        type: "enum",
+        description: "Who sent it.",
+        pii: "none",
+        needed: false,
+        values: ["customer", "staff", "bot", "system", "other"],
+      },
+      person_id: {
+        type: "ref",
+        description: "The person who sent or received it.",
+        pii: "none",
+        needed: false,
+        ref: "person",
+      },
+      employee_id: {
+        type: "ref",
+        description: "The staff member.",
+        pii: "none",
+        needed: false,
+        ref: "employee",
+      },
+      attachments: { type: "integer", description: "Attachments.", pii: "none", needed: false },
+      length: {
+        type: "integer",
+        description: "Length of the text in characters.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  custom_entity_def: {
+    label: "Custom entity",
+    domain: "generic",
+    kind: "dimension",
+    description: "A kind of record the business keeps that no CBM entity describes: its name and what it holds.",
+    fields: {
+      name: { type: "text", description: "The kind's name.", pii: "none", needed: false },
+      description: {
+        type: "text",
+        description: "What a record of this kind is.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  custom_entity_row: {
+    label: "Custom entity row",
+    domain: "generic",
+    kind: "dimension",
+    description: "One record of a custom entity; its values are kept in attributes.",
+    fields: {
+      custom_entity_def_id: {
+        type: "ref",
+        description: "The custom entity it belongs to.",
+        pii: "none",
+        needed: true,
+        ref: "custom_entity_def",
+      },
+      label: { type: "text", description: "A name for the record.", pii: "pii", needed: false },
+    },
+  },
+  document: {
+    label: "Document",
+    domain: "generic",
+    kind: "dimension",
+    description: "A document's text and metadata, read from a PDF, scan or office file: a contract, a letter, a report.",
+    fields: {
+      title: { type: "text", description: "Its title or file name.", pii: "pii", needed: false },
+      kind: {
+        type: "enum",
+        description: "What kind of document.",
+        pii: "none",
+        needed: false,
+        values: ["invoice", "receipt", "contract", "statement", "letter", "report", "form", "other"],
+      },
+      issued_on: { type: "date", description: "Its date.", pii: "none", needed: false },
+      party_id: {
+        type: "ref",
+        description: "The party it concerns.",
+        pii: "none",
+        needed: false,
+        ref: "party",
+      },
+      language: { type: "text", description: "Language (BCP 47 tag).", pii: "none", needed: false },
+      pages: { type: "integer", description: "Pages.", pii: "none", needed: false },
+      text: { type: "text", description: "The text read from it.", pii: "pii", needed: false },
     },
   },
 };

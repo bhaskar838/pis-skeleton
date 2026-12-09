@@ -78,7 +78,7 @@ def test_the_prompt_sees_metadata_only(
         "distinct_estimate",
     }  # fmt: skip
     candidates = [e["name"] for e in json.loads(values["entities"])]
-    assert candidates == ["person", "membership", "party", "location"]  # target, child, then two rivals
+    assert candidates == ["person", "membership", "party", "lead"]  # target, child, then two rivals
     membership = json.loads(values["entities"])[1]
     status = next(f for f in membership["fields"] if f["name"] == "status")
     assert status["values"][:2] == ["active", "frozen"]

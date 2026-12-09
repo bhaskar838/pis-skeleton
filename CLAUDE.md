@@ -21,9 +21,10 @@ Commit format: conventional commits.
 - `packages/py/dcs_common` — settings, JSON logging with redaction, problem+json, ids, OIDC auth, audit hash chain, telemetry, tenant context
 - `packages/py/dcs_authz` — RBAC policy engine; roles × permissions live in `policies.yaml`
 - `packages/py/dcs_vault` — envelope encryption (AES-256-GCM) + KeyService (local dev / AWS KMS)
-- `packages/py/dcs_cbm` — the CBM as code (`entities/`, ADR-0041) and tenant DB migrations. Core tables, quarantine
-  tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are generated: change an entity, then
-  `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to `SCHEMA_VERSIONS` in `migrate.py`
+- `packages/py/dcs_cbm` — the CBM as code (`entities/`, one module per §6.3 domain; ADR-0041, ADR-0057) and tenant
+  DB migrations. Core tables, quarantine tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are
+  generated: change an entity, then `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to
+  `SCHEMA_VERSIONS` in `migrate.py`
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043): Lark grammar, type checker, compiler to DuckDB and Postgres SQL with
   `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run. Tenant DBs get the
   helpers from a tenant migration, and a released helper never changes its body: a new body gets a new name (ADR-0044)

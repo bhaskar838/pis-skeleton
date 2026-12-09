@@ -55,6 +55,7 @@ ROW_NUMBER = "__dcs_row_number"
 LOCATOR = "__dcs_source_locator"
 RESERVED_PREFIX = "__dcs_"
 COMPILER_VERSION = "dcs_transform/1"
+PSEUDONYMOUS = frozenset({"employee"})  # §8.6: refused until the loader pseudonymises names and IDs (P2-T9c)
 PK = quote_ident("__dcs_pk")
 DUP = quote_ident("__dcs_dup")
 
@@ -355,6 +356,11 @@ def compile_spec(
         f"{n}: fact entities load from P2-T2b"
         for n, e in chosen.items()
         if e.meta.kind is not EntityKind.DIMENSION
+    ]
+    problems += [
+        f"{n}: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)"
+        for n in chosen
+        if n in PSEUDONYMOUS
     ]
     c = _Compiler(columns, (tenant_id, source_id, stream), chosen)
     pk = c.parse("/source_pk", doc["source_pk"])

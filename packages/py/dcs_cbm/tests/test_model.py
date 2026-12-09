@@ -29,7 +29,8 @@ class Thing(CoreEntity):
 
 
 def test_the_v1_entities_build() -> None:
-    assert CBM.tables == ("party", "person", "identifier", "address", "location", "membership")
+    assert CBM.tables[:6] == ("party", "person", "identifier", "address", "location", "membership")
+    assert len(CBM.tables) == 71 and {e.meta.domain for e in CBM.entities} == set(Domain)
     assert len(ENTITIES) == len(CBM.entities)
     with pytest.raises(KeyError):
         CBM.entity("nope")

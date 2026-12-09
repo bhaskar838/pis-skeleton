@@ -9,8 +9,9 @@ of its fields' scores, plus ``HINT`` when the dataset's own name is the entity o
   field to it) that reads columns it does not, the best such entity is the target instead. A sheet of members with
   plans is people, each with a membership, even when the plan columns outnumber the person columns.
 * **Children** (``also_creates``): other entities that point at the target (a ``ref`` field to it, such as
-  ``membership.person_id``) and read at least one column the target does not. A member sheet with a joining date is
-  people who also have memberships.
+  ``membership.person_id``) and read at least one column that neither the target nor a better child reads. A member
+  sheet with a plan and a joining date is people who also have memberships; a subscription, which could read the
+  same plan and fee, is not a third entity for them.
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
 P2-T4 adds embeddings and the model's tie-break, and calibrates the confidence on the corpus.
@@ -145,14 +146,17 @@ def classify(dataset: Dataset, entities: Mapping[str, EntityDef]) -> Classificat
     ]
     if parents:
         target = parents[0]  # the best of them: found is sorted by score
-    children = tuple(
-        f.entity
-        for f in found
-        if f is not target and _points_at(entities[f.entity], target.entity) and f.columns - target.columns
-    )[:MAX_CHILDREN]
+    children: list[str] = []
+    claimed = set(target.columns)
+    for f in found:  # best first: a better child keeps the columns two candidates both read
+        if f is target or not _points_at(entities[f.entity], target.entity) or not f.columns - claimed:
+            continue
+        children.append(f.entity)
+        claimed |= f.columns
+    children = children[:MAX_CHILDREN]
     rivals = [f.score for f in found if f is not target and f.entity not in children]
     ratio = rivals[0] / target.score if rivals else 0.0
     confidence = 1.0 if ratio <= CLOSE else max(0.5, 1.0 - (ratio - CLOSE) / (1 - CLOSE) * 0.5)
     if len(target.matches) < 2:
         confidence = min(confidence, SINGLE_COLUMN)
-    return Classification(target.entity, children, round(confidence, 4), fits)
+    return Classification(target.entity, tuple(children), round(confidence, 4), fits)

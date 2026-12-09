@@ -81,7 +81,8 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T6b | Proposer: child mappings (`also_creates`), row filters (subtotal rows), unpivot of wide monthly columns | `mapping_worker/propose.py` | ⬜ |
 | P2-T7 | Dry-run engine: 1,000-row sample, before/after diff, assertions (dates parse ≥ 98 %, totals reconcile, keys unique) | `dcs_transform/dry_run.py` | ⬜ |
 | P2-T8 | Decisions: τ_auto policy, review items (`raw_registry.review_item`), human decisions written to Mapping Memory (pgvector, metadata only) | `mapping_worker/`, data-api `/v1/reviews` | ⬜ |
-| P2-T2b | The remaining CBM v1 entities (all 11 domains of §6.3), and loading fact entities in `dcs_transform` (refused until then, ADR-0046) | `dcs_cbm/entities/`, `dcs_transform/` | ⬜ |
+| P2-T2b1 | The remaining CBM v1 entities: all 11 domains of §6.3, 65 new entities (tenant schema 0008, CBM 0.7); `employee` refused by the loader until P2-T9c; children of a classification claim their columns (split from P2-T2b, done before P2-T4: its calibration needs them) | `dcs_cbm/entities/` | ✅ 2026-12-09 (ADR-0057) |
+| P2-T2b2 | Loading fact entities in `dcs_transform` (refused until then, ADR-0046): one row per source record, updated in place (split from P2-T2b) | `dcs_transform/` | ⬜ |
 | **C — pipeline** |||||
 | P2-T5b | DSL complete: every §6.4 function, `filter`, `unpivot`, `lookup`, `ref`; property tests (generated typed ASTs compile and give the same result in both engines; invalid ones rejected with position and message); ≥ 95 % branch coverage | `dcs_dsl/` | ⬜ |
 | P2-T10 | Template format + matcher; templates: Tally day book (→ invoice, payment), generic invoice register, generic customer list | `dcs_cbm/templates/` | ⬜ |
