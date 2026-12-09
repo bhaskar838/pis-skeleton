@@ -106,7 +106,8 @@ cannot load, with reasons, until a person releases them.
   tasks:
   - per-field encryption of secret identifiers and pseudonymisation of employee names (§8.6, `dcs_vault`);
   - fact entities and their money conversion, once P2-T2b adds them.
-  Until then, a spec that maps a secret field or a fact entity is refused at compile time.
+  Until then, a spec that maps a secret field or a fact entity is refused at compile time. (P2-T2b2 loads facts and
+  their amounts in the base currency: ADR-0058.)
 - When batches load out of order, the older batch adds no history behind a newer current version. A backfill that
   inserts closed versions into history is not part of Phase 2.
 - `duplicate_key` keeps the last row of a key and quarantines the others with that reason. A reviewer sees every

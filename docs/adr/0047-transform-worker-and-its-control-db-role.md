@@ -42,7 +42,8 @@ Neither fits a process that only loads data.
   - `credential`, through a restrictive policy `credential_transform_rw_only` (`kind = 'tenant_db_role:rw'`);
   - `platform_setting`, for panel values.
 - It has no `INSERT`, `UPDATE` or `DELETE` anywhere. It cannot read `platform_secret`, `org`, `tenant_db`, users,
-  memberships or sources.
+  memberships or sources. (ADR-0058 later adds an org's business profile, for its base currency, and the three
+  `membership` columns that `org`'s row policy reads.)
 - The worker reads with the org scope (`app.org_id`) of the load it runs. The tables' org-scope policies are a guard
   against a query that forgets its filter. The privilege boundary is the grants and the restrictive policy, as for
   the other roles. Even a session that sets platform scope reads only `rw` credentials. The worker needs those for

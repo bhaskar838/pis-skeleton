@@ -7,11 +7,15 @@ stages them with DuckDB and writes ``core`` in one transaction, as the tenant's 
 1. Each entity's stage rows are copied (binary ``COPY``) into a temporary table, in batches.
 2. Rows with reasons go to ``core_quarantine.<entity>``. The dataset's earlier, unreleased quarantine rows are
    replaced, so the quarantine always shows the latest load.
-3. The others are written as versions (SCD-2). A version's ``valid_from`` is the batch's ``extracted_at``, so loading
+3. Dimensions are written as versions (SCD-2). A version's ``valid_from`` is the batch's ``extracted_at``, so loading
    the same Bronze again writes the same rows. A row whose current version is older and different is closed
    (``valid_to``) and a new version is added. A current version from the same batch is corrected in place. A row
    whose current version is newer is left alone. A row that has not changed is not touched.
-4. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
+4. Facts (P2-T2b2, ADR-0058) have one row per source record, updated in place when it changes, unless the row was
+   written from a newer batch (an older export loaded late changes nothing).
+5. Money (plan D12): where a row's ``currency`` is the organisation's base currency, ``<x>_base_minor`` is the amount
+   itself and ``fx_rate_to_base`` is 1. Other currencies wait for a rate source (P2-Q1) and stay empty.
+6. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
 
 A lock per dataset keeps two loads of one dataset from running at once. Any failure rolls the whole load back.
 """
@@ -32,7 +36,7 @@ import asyncpg
 import duckdb
 
 from dcs_cbm.entities import CBM
-from dcs_cbm.model import EntityDef, qi
+from dcs_cbm.model import EntityDef, EntityKind, FieldType, qi
 from dcs_transform import duck
 from dcs_transform.compiler import CompiledSpec, EntityPlan, TransformError, compile_spec
 
@@ -151,12 +155,27 @@ def _count(status: str) -> int:
 
 
 class _Writer:
-    def __init__(self, conn: asyncpg.Connection, prepared: Prepared, plan: EntityPlan, stage: str) -> None:
+    def __init__(
+        self,
+        conn: asyncpg.Connection,
+        prepared: Prepared,
+        plan: EntityPlan,
+        stage: str,
+        base_currency: str | None,
+    ) -> None:
         self.conn = conn
         self.p = prepared
         self.plan = plan
         self.stage = stage
+        self.base_currency = base_currency
         self.table = f"core.{qi(plan.table)}"
+        specs = {f.name: f.spec for f in plan.entity.fields}
+        staged = [f.name for f in plan.fields]
+        self.money = (
+            [n for n in staged if n in specs and specs[n].type is FieldType.MONEY]
+            if "currency" in staged
+            else []
+        )
 
     def value(self, name: str) -> str:
         v = f's."v_{name}"'
@@ -166,12 +185,37 @@ class _Writer:
     def attributes(self) -> str:
         return "coalesce(jsonb_strip_nulls(jsonb_object($1::text[], s.attr_values)), '{}'::jsonb)"
 
-    @property
-    def changed(self) -> str:
+    def derived(self, param: int) -> list[tuple[str, str]]:
+        """D12: the base-currency columns, with the base currency as parameter ``param`` (none without money)."""
+        if not self.money:
+            return []
+        same = f"{self.value('currency')} = ${param}::text"
+        return [
+            ("fx_rate_to_base", f"CASE WHEN {same} THEN 1 END"),
+            *(
+                (
+                    f"{qi(n.removesuffix('_minor') + '_base_minor')}",
+                    f"CASE WHEN {same} THEN {self.value(n)} END",
+                )
+                for n in self.money
+            ),
+        ]
+
+    def args(self, *values: Any) -> list[Any]:
+        """Query arguments, with the base currency last when the derived columns use it."""
+        return [*values, self.base_currency] if self.money else list(values)
+
+    def changed(self, param: int) -> str:
         names = [f.name for f in self.plan.fields]
-        old = ", ".join([*(f"c.{qi(n)}" for n in names), "c.attributes"])
-        new = ", ".join([*(self.value(n) for n in names), self.attributes])
+        derived = self.derived(param)
+        old = ", ".join([*(f"c.{qi(n)}" for n in names), *(f"c.{col}" for col, _ in derived), "c.attributes"])
+        new = ", ".join([*(self.value(n) for n in names), *(expr for _, expr in derived), self.attributes])
         return f"ROW({old}) IS DISTINCT FROM ROW({new})"
+
+    def sets(self, param: int) -> str:
+        names = [f.name for f in self.plan.fields]
+        pairs = [*((qi(n), self.value(n)) for n in names), *self.derived(param)]
+        return "".join(f"{col} = {expr}, " for col, expr in pairs)
 
     async def quarantine(self) -> int:
         d = self.p.dataset
@@ -201,51 +245,68 @@ class _Writer:
     async def upsert(self) -> tuple[int, int, int]:
         d = self.p.dataset
         keys = list(self.plan.attribute_keys)
-        names = [f.name for f in self.plan.fields]
         ok = "cardinality(s.reasons) = 0"
-        sets = ", ".join(f"{qi(n)} = {self.value(n)}" for n in names)
         corrected = await self.conn.execute(
-            f"UPDATE {self.table} AS c SET {sets}{', ' if sets else ''}attributes = {self.attributes}, "
+            f"UPDATE {self.table} AS c SET {self.sets(5)}attributes = {self.attributes}, "
             "tps_version = $3, batch_id = $4, ingested_at = now() "
             f"FROM {self.stage} s WHERE {ok} AND c.id = s.id AND c.is_current AND c.valid_from = $2 "
-            f"AND {self.changed}",
-            keys,
-            d.extracted_at,
-            self.p.tps_version,
-            d.batch_id,
+            f"AND {self.changed(5)}",
+            *self.args(keys, d.extracted_at, self.p.tps_version, d.batch_id),
         )
         versioned = await self.conn.execute(
             f"UPDATE {self.table} AS c SET valid_to = $2, is_current = false FROM {self.stage} s "
-            f"WHERE {ok} AND c.id = s.id AND c.is_current AND c.valid_from < $2 AND {self.changed}",
-            keys,
-            d.extracted_at,
+            f"WHERE {ok} AND c.id = s.id AND c.is_current AND c.valid_from < $2 AND {self.changed(3)}",
+            *self.args(keys, d.extracted_at),
         )
-        columns = ", ".join(
-            [
-                "id",
-                *(qi(n) for n in names),
-                "attributes",
-                "source_refs",
-                "valid_from",
-                "is_current",
-                "tps_version",
-                "batch_id",
-            ]
-        )
-        values = ", ".join(["s.id", *(self.value(n) for n in names), self.attributes])
+        columns, values = self.row(source=5, stream=6, base=7)
         inserted = await self.conn.execute(
-            f"INSERT INTO {self.table} ({columns}) SELECT {values}, "
-            "jsonb_build_array(jsonb_build_object('source_id', $5::text, 'stream', $6::text, "
-            f"'source_pk', s.source_pk)), $2, true, $3, $4 FROM {self.stage} s WHERE {ok} AND NOT EXISTS "
+            f"INSERT INTO {self.table} ({columns}, valid_from, is_current, tps_version, batch_id) SELECT {values}, "
+            f"$2, true, $3, $4 FROM {self.stage} s WHERE {ok} AND NOT EXISTS "
             f"(SELECT 1 FROM {self.table} c WHERE c.id = s.id AND c.is_current) ORDER BY s.row_no",
-            keys,
-            d.extracted_at,
-            self.p.tps_version,
-            d.batch_id,
-            d.source_id,
-            d.stream,
+            *self.args(keys, d.extracted_at, self.p.tps_version, d.batch_id, d.source_id, d.stream),
         )
         return _count(inserted), _count(versioned), _count(corrected)
+
+    def row(self, *, source: int, stream: int, base: int) -> tuple[str, str]:
+        """A new row's columns and values up to ``source_refs``, with the parameter numbers of its source, stream
+        and base currency."""
+        names = [f.name for f in self.plan.fields]
+        derived = self.derived(base)
+        columns = ", ".join(
+            ["id", *(qi(n) for n in names), *(c for c, _ in derived), "attributes", "source_refs"]
+        )
+        values = ", ".join(
+            [
+                "s.id",
+                *(self.value(n) for n in names),
+                *(e for _, e in derived),
+                self.attributes,
+                f"jsonb_build_array(jsonb_build_object('source_id', ${source}::text, 'stream', ${stream}::text, "
+                "'source_pk', s.source_pk))",
+            ]
+        )
+        return columns, values
+
+    async def upsert_facts(self) -> tuple[int, int]:
+        """One row per source record: changed rows are updated in place, unless a newer batch wrote them."""
+        d = self.p.dataset
+        keys = list(self.plan.attribute_keys)
+        ok = "cardinality(s.reasons) = 0"
+        newer = "EXISTS (SELECT 1 FROM raw_registry.ingestion_batch b WHERE b.id = c.batch_id AND b.extracted_at > $2)"
+        updated = await self.conn.execute(
+            f"UPDATE {self.table} AS c SET {self.sets(5)}attributes = {self.attributes}, "
+            "tps_version = $3, batch_id = $4, ingested_at = now() "
+            f"FROM {self.stage} s WHERE {ok} AND c.id = s.id AND NOT {newer} AND {self.changed(5)}",
+            *self.args(keys, d.extracted_at, self.p.tps_version, d.batch_id),
+        )
+        columns, values = self.row(source=4, stream=5, base=6)
+        inserted = await self.conn.execute(
+            f"INSERT INTO {self.table} ({columns}, tps_version, batch_id) SELECT {values}, $2, $3 "
+            f"FROM {self.stage} s WHERE {ok} AND NOT EXISTS (SELECT 1 FROM {self.table} c WHERE c.id = s.id) "
+            "ORDER BY s.row_no",
+            *self.args(keys, self.p.tps_version, d.batch_id, d.source_id, d.stream),
+        )
+        return _count(inserted), _count(updated)
 
 
 async def _stage(
@@ -276,8 +337,10 @@ async def load(
     threads: int = 2,
     memory_mb: int = 1024,
     batch_rows: int = 10_000,
+    base_currency: str | None = None,
 ) -> LoadResult:
-    """Stage the local Bronze ``files`` (inside ``workdir``) and write core, all in one transaction."""
+    """Stage the local Bronze ``files`` (inside ``workdir``) and write core, all in one transaction.
+    ``base_currency`` is the organisation's (D12); without it no base amount is filled."""
     paths = [f.resolve().as_posix() for f in files]
     if not paths:
         raise TransformError(["no Bronze parts"])
@@ -290,9 +353,12 @@ async def load(
             for i, plan in enumerate(prepared.compiled.entities):
                 stage = f"dcs_stage_{i}"
                 staged = await _stage(conn, con, plan, stage, paths, batch_rows)
-                writer = _Writer(conn, prepared, plan, stage)
+                writer = _Writer(conn, prepared, plan, stage, base_currency)
                 quarantined = await writer.quarantine()
-                inserted, versioned, corrected = await writer.upsert()
+                if plan.entity.meta.kind is EntityKind.DIMENSION:
+                    inserted, versioned, corrected = await writer.upsert()
+                else:
+                    (inserted, corrected), versioned = await writer.upsert_facts(), 0
                 results.append(EntityResult(plan.table, staged, quarantined, inserted, versioned, corrected))
             document = json.dumps(prepared.compiled.document(), sort_keys=True)
             await conn.execute(

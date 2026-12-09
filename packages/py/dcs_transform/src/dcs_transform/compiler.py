@@ -32,7 +32,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, EntityKind, FieldType
+from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_contracts.mapping_spec import ATTRIBUTE, LIVE, mapping_spec_errors
 from dcs_dsl import (
     DUCKDB,
@@ -353,11 +353,6 @@ def compile_spec(
         raise TransformError([f"{n}: not an entity of this CBM version" for n in missing])
     chosen = {n: entities[n] for n in names}
     problems = [
-        f"{n}: fact entities load from P2-T2b"
-        for n, e in chosen.items()
-        if e.meta.kind is not EntityKind.DIMENSION
-    ]
-    problems += [
         f"{n}: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)"
         for n in chosen
         if n in PSEUDONYMOUS

@@ -1,5 +1,6 @@
-"""The transform worker's Control DB role (ADR-0047): it reads tenant keys, panel values and tenant ``_rw``
-credentials, one org at a time, and nothing else; it writes nothing."""
+"""The transform worker's Control DB role (ADR-0047, ADR-0058): it reads tenant keys, panel values, tenant ``_rw``
+credentials and the organisation's business profile (its base currency), one org at a time, and nothing else; it
+writes nothing."""
 
 from __future__ import annotations
 
@@ -32,12 +33,20 @@ async def test_the_transform_role_reads_only_worker_credentials(control: Any, cl
             kinds = {r[0] for r in await conn.fetch("SELECT DISTINCT kind FROM credential")}
             assert kinds == {"tenant_db_role:rw"}
         await conn.fetchval("SELECT count(*) FROM platform_setting")  # panel values: readable
+        assert await conn.fetchval("SELECT count(*) FROM org") == 0  # no org scope: no rows
+        async with conn.transaction():  # the business profile of the scoped organisation only
+            await conn.execute("SELECT set_config('app.org_id', $1, true)", a["id"])
+            rows = await conn.fetch("SELECT id, business_profile FROM org")
+            assert [str(r["id"]) for r in rows] == [a["id"]]
 
         for sql in (
-            "SELECT count(*) FROM org",
+            "SELECT name FROM org",
+            "SELECT region FROM org",
+            "SELECT tenant_id FROM org",
+            "SELECT role FROM membership",
             "SELECT count(*) FROM tenant_db",
             "SELECT count(*) FROM app_user",
-            "SELECT count(*) FROM membership",
+            "UPDATE org SET business_profile = business_profile",
             "SELECT count(*) FROM platform_secret",
             "SELECT count(*) FROM source",
             "DELETE FROM credential",

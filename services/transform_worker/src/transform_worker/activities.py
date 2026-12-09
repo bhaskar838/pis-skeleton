@@ -9,6 +9,8 @@
 3. The dataset's Bronze parts are copied from the tenant's ``bronze/`` zone (checked again here, as every reader
    does) to a new work directory. The total may not exceed ``fuel_lines.transform_max_bronze_mb``.
 4. ``dcs_transform.load`` stages the parts and writes core in one transaction, then the work directory is removed.
+   It gets the organisation's base currency (its business profile, read from the Control DB; ADR-0058), so amounts
+   already in that currency get their base amount (plan D12).
 5. ``core.dataset_loaded`` goes to the org's live channel with the counts. The audit event is in the tenant DB,
    written by the load itself.
 
@@ -21,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import tempfile
 import uuid
 from collections.abc import AsyncIterator
@@ -29,10 +32,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import asyncpg
+from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api.db import Database
+from control_api.models import Org
 from control_api.realtime import Publisher, org_channel
 from control_api.registry import bronze_parts
 from control_api.settings import ControlSettings
@@ -60,6 +65,7 @@ log = logging.getLogger(__name__)
 LOADED_EVENT = "core.dataset_loaded"
 HEARTBEAT_S = 20.0
 MB = 1024 * 1024
+CURRENCY = re.compile(r"[A-Z]{3}")
 
 
 def refused(message: str) -> ApplicationError:
@@ -114,6 +120,13 @@ class TransformActivities:
             await get("fuel_lines.transform_max_bronze_mb"),
         )
 
+    async def base_currency(self, org_id: uuid.UUID) -> str | None:
+        """The organisation's base currency (its business profile's), or None when it has not set one."""
+        async with self.db.org_tx(org_id, None) as s:
+            profile = await s.scalar(select(Org.business_profile).where(Org.id == org_id))
+        currency = (profile or {}).get("currency") if isinstance(profile, dict) else None
+        return currency if isinstance(currency, str) and CURRENCY.fullmatch(currency) else None
+
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
         """A connection to the tenant DB as ``<tenant>_rw``, after the TenantContext guard (``TenantRw``)."""
@@ -154,6 +167,7 @@ class TransformActivities:
         ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
         context.tenant_id_var.set(ctx.tenant_id)
         limits = await self.limits()
+        base_currency = await self.base_currency(ctx.org_id)
         async with heartbeats(), self.tenant_db(ctx) as conn:
             try:
                 prepared = await prepare(conn, ctx.tenant_id, uuid.UUID(inp.spec_id))
@@ -172,6 +186,7 @@ class TransformActivities:
                         threads=limits.threads,
                         memory_mb=limits.memory_mb,
                         batch_rows=limits.batch_rows,
+                        base_currency=base_currency,
                     )
                 except TransformError as exc:
                     raise refused("; ".join(exc.problems)) from None

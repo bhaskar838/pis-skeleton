@@ -123,9 +123,16 @@ async def add_spec(
 
 
 async def members_org(
-    control: Any, registry: RegistryActivities, s3_client: Any
+    control: Any, registry: RegistryActivities, s3_client: Any, currency: str | None = None
 ) -> tuple[dict[str, Any], Any, str]:
-    _, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    token, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    if currency:  # the org's base currency, set the way its owner sets it (O-01)
+        r = await control.client.patch(
+            f"/v1/orgs/{org['id']}/profile",
+            json={"business_profile": {"currency": currency}},
+            headers=control.auth(token, org["id"]),
+        )
+        assert r.status_code == 200, r.text
     dataset = await seed_dataset(registry, s3_client, org, MEMBERS, profile=False)
     return org, dataset, await add_spec(registry, org, dataset.dataset_id)
 
@@ -145,7 +152,7 @@ async def test_an_accepted_spec_loads_its_dataset(
     events: MemoryPublisher,
     tmp_path: Path,
 ) -> None:
-    org, dataset, spec_id = await members_org(control, registry, s3_client)
+    org, dataset, spec_id = await members_org(control, registry, s3_client, currency="INR")
     beats: list[Any] = []
     env = ActivityEnvironment()
     env.on_heartbeat = lambda *details: beats.append(details)
@@ -169,7 +176,9 @@ async def test_an_accepted_spec_loads_its_dataset(
     async with registry.tenant_db(ctx(org)) as conn:
         names = [r[0] for r in await conn.fetch("SELECT full_name FROM core.person ORDER BY full_name")]
         assert names == ["Asha Rao", "Meera"]
-        assert await conn.fetchval("SELECT fee_minor FROM core.membership") == 250_000
+        # The fee is in the org's base currency, so its base amount is a copy at rate 1 (plan D12)
+        fee = await conn.fetchrow("SELECT fee_minor, fee_base_minor, fx_rate_to_base FROM core.membership")
+        assert tuple(fee) == (250_000, 250_000, 1)
         assert (
             await conn.fetchval("SELECT count(*) FROM core_quarantine.person WHERE released_at IS NULL") == 2
         )

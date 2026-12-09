@@ -263,37 +263,28 @@ def test_secret_fields_and_unknown_entities_are_refused(
         )
 
 
-@pytest.mark.parametrize(
-    ("entity", "fields", "problem"),
-    [
-        (
-            "order",
-            {
-                "number": {"expr": 'col("Member ID")'},
-                "ordered_at": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
-            },
-            "order: fact entities load from P2-T2b",
-        ),
-        (
-            "employee",
-            {"full_name": {"expr": 'col("Name")'}},
-            "employee: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)",
-        ),
-    ],
-)
-def test_facts_and_employees_are_refused(
-    compile_for: Any, entity: str, fields: dict[str, Any], problem: str
-) -> None:
+def test_employees_wait_for_pseudonymisation_and_facts_compile(compile_for: Any) -> None:
     spec = {
         "mapping_spec_version": "1.0",
         "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
-        "target_entity": entity,
+        "target_entity": "employee",
         "version": 1,
         "status": "AUTO_ACCEPTED",
         "source_pk": 'col("Member ID")',
-        "fields": fields,
+        "fields": {"full_name": {"expr": 'col("Name")'}},
         "provenance": {"proposer": "rules:v1"},
     }
     with pytest.raises(TransformError) as caught:
         compile_for(spec)
-    assert problem in caught.value.problems
+    assert caught.value.problems == [
+        "employee: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)"
+    ]
+    invoice = spec | {
+        "target_entity": "invoice",
+        "fields": {
+            "number": {"expr": 'col("Member ID")'},
+            "issued_on": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
+        },
+    }
+    (plan,) = compile_for(invoice).entities
+    assert plan.table == "invoice" and [f.name for f in plan.fields] == ["number", "issued_on"]

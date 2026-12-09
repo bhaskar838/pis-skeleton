@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import uuid
 from collections.abc import AsyncIterator, Sequence
@@ -91,10 +92,12 @@ async def add_spec(
     return spec_id
 
 
-async def run_load(t: Tenant, spec_id: uuid.UUID, work: Path, files: Sequence[Path]) -> dict[str, Any]:
+async def run_load(
+    t: Tenant, spec_id: uuid.UUID, work: Path, files: Sequence[Path], base_currency: str | None = None
+) -> dict[str, Any]:
     prepared = await prepare(t.rw, t.id, spec_id)
     result = await load(
-        t.rw, prepared, files, work, threads=1, memory_mb=256, batch_rows=2
+        t.rw, prepared, files, work, threads=1, memory_mb=256, batch_rows=2, base_currency=base_currency
     )  # several COPY batches
     return {r.entity: r for r in result.entities}
 
@@ -264,3 +267,93 @@ async def test_what_does_not_load(
         await load(tenant.rw, prepared, [], work)
     assert await tenant.rw.fetchval("SELECT count(*) FROM core.person") == 0
     assert await tenant.rw.fetchval("SELECT count(*) FROM core_quarantine.person") == 0
+
+
+INVOICE_COLUMNS = ["Invoice No", "Date", "Customer", "Total", "Currency", "Status"]
+INVOICES: list[tuple[str | None, ...]] = [
+    ("INV-1", "05/11/2026", "Acme", "1,180.00", "INR", "Issued"),
+    ("INV-2", "06/11/2026", "Globex", "50.00", "USD", "Paid"),
+]
+INVOICE_SPEC: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "invoice",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("Invoice No"))',
+    "fields": {
+        "number": {"expr": 'trim(col("Invoice No"))'},
+        "issued_on": {"expr": 'parse_date(col("Date"), "%d/%m/%Y")'},
+        "status": {"expr": 'lower(col("Status"))'},
+        "currency": {"expr": 'upper(col("Currency"))'},
+        "total_minor": {"expr": 'to_minor(parse_amount(col("Total"), "en_IN"), col("Currency"))'},
+        "attributes.customer": {"expr": 'col("Customer")'},
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+
+
+async def invoices_by_number(t: Tenant) -> dict[str, dict[str, Any]]:
+    return {r["number"]: dict(r) for r in await t.rw.fetch("SELECT * FROM core.invoice")}
+
+
+async def test_facts_are_one_row_per_record_updated_in_place(
+    tenant: Tenant, members: Any, bronze: Any, write_parts: Any, tmp_path: Path
+) -> None:
+    invoices = dataclasses.replace(members, columns=INVOICE_COLUMNS, rows=INVOICES, stream="t002_invoices")
+    first = await register(tenant, invoices, T1)
+    first_spec = await add_spec(tenant, INVOICE_SPEC, first)
+    work, files = bronze(invoices.columns, invoices.rows)
+    out = await run_load(tenant, first_spec, work, files, base_currency="INR")
+    assert (out["invoice"].inserted, out["invoice"].versioned, out["invoice"].corrected) == (2, 0, 0)
+    got = await invoices_by_number(tenant)
+    one, two = got["INV-1"], got["INV-2"]
+    assert "valid_from" not in one and "is_current" not in one  # facts keep no history
+    assert (one["total_minor"], one["total_base_minor"], one["fx_rate_to_base"]) == (118000, 118000, 1)
+    assert (two["total_minor"], two["total_base_minor"], two["fx_rate_to_base"]) == (
+        5000,
+        None,
+        None,
+    )  # P2-Q1
+    assert one["id"] == core_id(tenant.id, "invoice", invoices.source, invoices.stream, "INV-1")
+    assert json.loads(one["attributes"]) == {"customer": "Acme"}
+
+    out = await run_load(tenant, first_spec, work, files, base_currency="INR")  # the same Bronze: no change
+    assert (out["invoice"].inserted, out["invoice"].corrected) == (0, 0)
+
+    later = [
+        ("INV-1", "05/11/2026", "Acme", "1,180.00", "INR", "Paid"),
+        ("INV-3", "07/11/2026", "Initech", "200.00", "INR", "Issued"),
+    ]
+    second = await register(tenant, invoices, T2)
+    second_spec = await add_spec(tenant, INVOICE_SPEC, second)
+    work2 = tmp_path / "later"
+    files2 = write_parts(work2 / "parts", invoices.columns, later)
+    out = await run_load(tenant, second_spec, work2, files2, base_currency="INR")
+    assert (out["invoice"].inserted, out["invoice"].versioned, out["invoice"].corrected) == (1, 0, 1)
+    got = await invoices_by_number(tenant)
+    assert {n: r["status"] for n, r in got.items()} == {"INV-1": "paid", "INV-2": "paid", "INV-3": "issued"}
+    assert got["INV-1"]["id"] == one["id"]
+
+    # The older export loaded again changes nothing it no longer owns: INV-1 now comes from a newer batch.
+    out = await run_load(tenant, first_spec, work, files, base_currency="INR")
+    assert (out["invoice"].inserted, out["invoice"].corrected) == (0, 0)
+    assert (await invoices_by_number(tenant))["INV-1"]["status"] == "paid"
+
+
+async def test_amounts_in_the_base_currency_get_their_base_amount(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any
+) -> None:
+    dataset = await register(tenant, members, T1)
+    spec = await add_spec(tenant, members_spec, dataset)
+    work, files = bronze(members.columns, members.rows)
+    await run_load(tenant, spec, work, files)  # no base currency known: nothing derived
+    before = await rows(tenant, "core.membership")
+    assert before and all(m["fee_base_minor"] is None and m["fx_rate_to_base"] is None for m in before)
+
+    out = await run_load(tenant, spec, work, files, base_currency="INR")
+    assert (out["person"].corrected, out["membership"].corrected) == (0, len(before))
+    after = await rows(tenant, "core.membership")
+    assert [(m["fee_minor"], m["fee_base_minor"], m["fx_rate_to_base"]) for m in after] == [
+        (m["fee_minor"], m["fee_minor"], 1) for m in before
+    ]

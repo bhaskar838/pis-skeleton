@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import os
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -110,6 +112,43 @@ async def test_limits_come_from_the_panel() -> None:
         "fuel_lines.transform_batch_rows",
         "fuel_lines.transform_max_bronze_mb",
     ]
+
+
+class FakeControlDB:
+    """``org_tx`` yielding a session whose one query answers with ``profile``."""
+
+    def __init__(self, profile: Any) -> None:
+        self.profile = profile
+        self.scopes: list[tuple[uuid.UUID, Any]] = []
+
+    @contextlib.asynccontextmanager
+    async def org_tx(self, org_id: uuid.UUID, user_id: Any) -> AsyncIterator[Any]:
+        self.scopes.append((org_id, user_id))
+
+        async def scalar(_: Any) -> Any:
+            return self.profile
+
+        yield SimpleNamespace(scalar=scalar)
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ({"currency": "INR", "industry": "fitness.gym"}, "INR"),
+        ({"industry": "fitness.gym"}, None),  # not set yet
+        ({}, None),
+        (None, None),
+        ({"currency": "inr"}, None),  # never trusted unchecked: three capitals or nothing
+        ({"currency": "INRX"}, None),
+        ({"currency": 356}, None),
+        ([], None),
+    ],
+)
+async def test_the_base_currency_is_the_business_profiles(profile: Any, expected: str | None) -> None:
+    acts = make(FakeS3({}))
+    acts.db = FakeControlDB(profile)  # type: ignore[assignment]
+    assert await acts.base_currency(CTX.org_id) == expected
+    assert acts.db.scopes == [(CTX.org_id, None)]  # type: ignore[attr-defined]  # in the org's own scope
 
 
 async def test_the_activity_heartbeats_while_it_works() -> None:

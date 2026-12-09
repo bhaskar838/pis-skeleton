@@ -30,7 +30,9 @@ Commit format: conventional commits.
   helpers from a tenant migration, and a released helper never changes its body: a new body gets a new name (ADR-0044)
 - `packages/py/dcs_transform` — compiles an accepted Mapping Spec (one DuckDB query per entity) and loads Bronze
   parts into `core` and `core_quarantine` (ADR-0046); core IDs are UUIDv8 over the source record's identity, pinned
-  by a golden test (ADR-0045). No Temporal, S3 or settings code here: the transform worker brings those
+  by a golden test (ADR-0045). Dimensions keep SCD-2 versions; facts are one row per record, updated in place, and
+  amounts in the org's base currency get their base amount (ADR-0058). No Temporal, S3 or settings code here: the
+  transform worker brings those
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
@@ -55,7 +57,8 @@ Commit format: conventional commits.
   parameters
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047). Its Control
-  DB login `dcs_control_transform` reads tenant keys, panel values and `rw` credentials only; no model gateway
+  DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base currency
+  (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
   first (`classify`, `rules`), the model through the gateway (`prompting`, metadata only), then `spec` dry-runs and
   decides (τ_auto). What only the model proposed is capped below τ_auto until P2-T4 calibrates it. `activities`
