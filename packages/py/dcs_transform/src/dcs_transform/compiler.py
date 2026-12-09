@@ -339,12 +339,14 @@ def compile_spec(
     tenant_id: str,
     source_id: str,
     stream: str,
+    trial: bool = False,
 ) -> CompiledSpec:
-    """Check an accepted spec against its contract, the CBM and the dataset's Bronze columns, and compile it."""
+    """Check an accepted spec against its contract, the CBM and the dataset's Bronze columns, and compile it.
+    ``trial``: a spec of any status, for a dry run (ADR-0062), which writes nothing."""
     problems = mapping_spec_errors(dict(doc), dict(dictionary))
     if problems:
         raise TransformError(problems)
-    if doc["status"] not in LIVE:
+    if not trial and doc["status"] not in LIVE:
         raise TransformError([f"/status: only an accepted spec loads, this one is {doc['status']}"])
     target = doc["target_entity"]
     names = [target, *doc.get("also_creates", [])]

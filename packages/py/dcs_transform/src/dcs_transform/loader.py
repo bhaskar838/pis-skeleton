@@ -112,8 +112,10 @@ async def prepare(
     *,
     entities: Mapping[str, EntityDef] | None = None,
     dictionary: Mapping[str, Any] | None = None,
+    trial: bool = False,
 ) -> Prepared:
-    """Read and compile; ``TransformError`` when the spec cannot load this dataset (retrying cannot help)."""
+    """Read and compile; ``TransformError`` when the spec cannot load this dataset (retrying cannot help).
+    ``trial``: a version of any status, for a dry run (ADR-0062); never pass the result to ``load``."""
     spec = await conn.fetchrow(
         "SELECT spec, version, dataset_id FROM mapping.mapping_spec WHERE id = $1", spec_id
     )
@@ -146,6 +148,7 @@ async def prepare(
         tenant_id=tenant_id,
         source_id=dataset.source_id,
         stream=dataset.stream,
+        trial=trial,
     )
     return Prepared(spec_id, spec["version"], dataset, tps or NO_TPS, compiled)
 

@@ -113,7 +113,7 @@ Compile = Callable[..., CompiledSpec]
 def compile_for() -> Compile:
     """``compile_spec`` for the test tenant, source and stream (columns default to the members sheet)."""
 
-    def make(spec: dict[str, Any], columns: Sequence[str] = COLUMNS) -> CompiledSpec:
+    def make(spec: dict[str, Any], columns: Sequence[str] = COLUMNS, *, trial: bool = False) -> CompiledSpec:
         return compile_spec(
             spec,
             columns=columns,
@@ -122,6 +122,7 @@ def compile_for() -> Compile:
             tenant_id=TENANT,
             source_id=SOURCE,
             stream=STREAM,
+            trial=trial,
         )
 
     return make

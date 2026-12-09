@@ -27,7 +27,7 @@ from control_api.registry import RegistryActivities
 from control_api.testing import seed_dataset
 from dcs_cbm import CBM_VERSION
 from dcs_common.tenant import TenantContext
-from dcs_contracts.workflows import TRANSFORM_REFUSED, TransformInput
+from dcs_contracts.workflows import TRANSFORM_REFUSED, DryRunInput, DryRunResult, TransformInput
 from dcs_vault import LocalKeyService, Vault
 from transform_worker.activities import LOADED_EVENT, TransformActivities
 
@@ -100,8 +100,9 @@ async def add_spec(
     dataset_id: str,
     version: int = 1,
     status: str = "AUTO_ACCEPTED",
+    **changes: Any,
 ) -> str:
-    doc = copy.deepcopy(SPEC) | {"dataset_id": dataset_id, "version": version, "status": status}
+    doc = copy.deepcopy(SPEC) | {"dataset_id": dataset_id, "version": version, "status": status} | changes
     spec_id = uuid.uuid4()
     decided = status != "DRAFT"
     async with registry.tenant_db(ctx(org)) as conn:
@@ -251,3 +252,105 @@ async def test_panel_values_reach_the_worker(control: Any, acts: TransformActivi
         assert (await acts.limits()).batch_rows == 500
     finally:
         await control.state.config.reset(key, actor)
+
+
+# ---------------------------------------------------------------------------------------------- dry runs (P2-T7b)
+
+CLEAN: dict[str, list[str | None]] = {
+    "member_id": [f"M{i}" for i in range(1, 7)],
+    "name": ["asha", "ravi", "meera", "john", "priya", "arjun"],
+    "dob": ["05/08/1990", "28/02/1991", "01/01/1985", "13/04/1979", "30/05/2001", "21/06/1995"],
+    "plan": ["Gold", "Silver", "Gold", "Platinum", "Silver", "Gold"],
+    "fee": ["2,500.00", "1,800.00", "2,500.00", "4,000.00", "1,800.00", "2,500.00"],
+}
+MEMBERS_FAIL = [
+    "values_parse: person.date_of_birth: 2 of 3 values parse (66.7 %)",
+    "values_parse: membership.fee_minor: 2 of 3 values parse (66.7 %)",
+    "keys_unique: 1 row without a source key",
+    "rows_load: 2 of 4 rows load (50.0 %); the rest would be quarantined",
+    "totals_reconcile: membership.fee_minor: the loaded rows carry 96.2 % of the amount",
+]
+
+
+async def kept(registry: RegistryActivities, org: dict[str, Any], spec_id: str) -> tuple[str, dict[str, Any]]:
+    async with registry.tenant_db(ctx(org)) as conn:
+        row = await conn.fetchrow(
+            "SELECT status, dry_run FROM mapping.mapping_spec WHERE id = $1", uuid.UUID(spec_id)
+        )
+    assert row is not None
+    return row["status"], json.loads(row["dry_run"])
+
+
+async def test_a_draft_is_dry_run_and_keeps_its_summary(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities, tmp_path: Path
+) -> None:
+    org, dataset, _ = await members_org(control, registry, s3_client)
+    draft = await add_spec(registry, org, dataset.dataset_id, version=2, status="DRAFT")
+    beats: list[Any] = []
+    env = ActivityEnvironment()
+    env.on_heartbeat = lambda *details: beats.append(details)
+
+    result = await env.run(acts.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], draft))
+    assert result == DryRunResult(draft, False, 4, MEMBERS_FAIL)
+    assert beats and list(tmp_path.iterdir()) == []  # the work directory is gone
+    status, summary = await kept(registry, org, draft)
+    assert status == "DRAFT"  # a dry run decides nothing
+    assert (summary["passed"], summary["sample_rows"], summary["pass_percent"]) == (False, 4, 98)
+    assert summary["entities"][1]["totals"] == [
+        {"field": "fee_minor", "read": 260_000, "loaded": 250_000, "total_row": None}
+    ]
+    text = json.dumps(summary)
+    assert not [
+        v for v in ("asha", "ravi", "meera", "05/08/1990", "31/02/1991", "2,500.00", "abc") if v in text
+    ]
+    async with registry.tenant_db(ctx(org)) as conn:  # nothing was written
+        assert await conn.fetchval("SELECT count(*) FROM core.person") == 0
+        assert await conn.fetchval("SELECT count(*) FROM core_quarantine.person") == 0
+
+
+async def test_a_clean_sheet_passes_and_the_pass_mark_is_the_panels(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    org, members, _ = await members_org(control, registry, s3_client)
+    clean = await seed_dataset(registry, s3_client, org, CLEAN, profile=False)
+    spec = await add_spec(registry, org, clean.dataset_id, status="DRAFT")
+    inp = DryRunInput(org["id"], org["tenant_id"], spec)
+    assert await ActivityEnvironment().run(acts.dry_run_spec, inp) == DryRunResult(spec, True, 6, [])
+    assert (await kept(registry, org, spec))[1]["passed"] is True
+
+    key, actor = "fuel_lines.dry_run_pass_percent", Actor("system", "test")
+    await control.state.config.set(key, 50, actor)
+    try:
+        acts.config.invalidate()
+        draft = await add_spec(registry, org, members.dataset_id, version=2, status="DRAFT")
+        result = await ActivityEnvironment().run(
+            acts.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], draft)
+        )
+        # at 50 %, only the missing key fails: values, rows and totals are above the mark
+        assert (result.passed, result.problems) == (False, ["keys_unique: 1 row without a source key"])
+        assert (await kept(registry, org, draft))[1]["pass_percent"] == 50
+    finally:
+        await control.state.config.reset(key, actor)
+        acts.config.invalidate()
+
+
+async def test_a_version_that_cannot_run_keeps_why(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    org, dataset, _ = await members_org(control, registry, s3_client)
+    tenant = org["tenant_id"]
+    broken = await add_spec(
+        registry, org, dataset.dataset_id, version=2, status="DRAFT", source_pk='trim(col("member_no"))'
+    )
+    with pytest.raises(ApplicationError) as caught:
+        await ActivityEnvironment().run(acts.dry_run_spec, DryRunInput(org["id"], tenant, broken))
+    assert caught.value.type == TRANSFORM_REFUSED and caught.value.non_retryable
+    assert "/source_pk" in caught.value.message
+    status, summary = await kept(registry, org, broken)
+    assert (status, summary) == (
+        "DRAFT",
+        {"passed": False, "pass_percent": 98, "problems": [caught.value.message]},
+    )
+
+    with pytest.raises(ApplicationError, match="no such mapping spec"):
+        await ActivityEnvironment().run(acts.dry_run_spec, DryRunInput(org["id"], tenant, str(uuid.uuid4())))

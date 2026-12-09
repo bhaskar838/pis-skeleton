@@ -17,10 +17,15 @@
    refused the request. When the organisation's monthly LLM budget is spent the rule draft goes to review, whatever
    its confidence (ADR-0056). While the provider is unavailable the activity fails and is retried; its last attempt
    (``MAP_ATTEMPTS``) uses the rule draft.
-5. **The decision**: ``spec.choose`` dry-runs the proposal and compares its confidence with τ_auto
+5. **The decision**: ``spec.choose`` compiles the proposal and compares its confidence with τ_auto
    (``fuel_lines.auto_accept`` and ``fuel_lines.auto_accept_percent``).
-6. **The version** is stored with the ID the workflow made, with its audit event, in one transaction; then
-   ``mapping.spec_proposed`` goes to the organisation's live channel.
+6. **The version** is stored as a draft with the ID the workflow made, with its audit event, in one transaction;
+   ``auto_acceptable`` keeps the decision (ADR-0062). Then ``mapping.spec_proposed`` goes to the organisation's live
+   channel.
+
+``mapping.decide_version`` runs after the version's dry run (queue ``dry-run``, the transform worker): an
+auto-acceptable draft whose dry run passed becomes ``AUTO_ACCEPTED`` (``store.accept``), and
+``mapping.spec_auto_accepted`` goes to the live channel. A version that failed waits for review.
 
 Messages and notes name entities, fields, columns and settings, never cell values.
 """
@@ -53,7 +58,14 @@ from dcs_cbm.model import EntityDef
 from dcs_common import context
 from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
-from dcs_contracts.workflows import MAP_DATASET_ACTIVITY, MAPPING_REFUSED, MapDatasetInput, MappingResult
+from dcs_contracts.workflows import (
+    DECIDE_VERSION_ACTIVITY,
+    MAP_DATASET_ACTIVITY,
+    MAPPING_REFUSED,
+    DecideInput,
+    MapDatasetInput,
+    MappingResult,
+)
 from dcs_model_gateway import (
     Ask,
     BudgetSpentError,
@@ -87,6 +99,7 @@ AUTO_ACCEPT_PERCENT = "fuel_lines.auto_accept_percent"
 SAMPLE_VALUES = "fuel_lines.prompt_sample_values"
 MASK_PURPOSE = "prompt-masking"
 PROPOSED_EVENT = "mapping.spec_proposed"
+ACCEPTED_EVENT = "mapping.spec_auto_accepted"
 UNMAPPED_EVENT = "mapping.dataset_unmapped"
 MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
@@ -177,7 +190,7 @@ class MappingActivities:
     calibration: Calibration | None = None  # the worker always has one; None: the raw confidence
 
     def all(self) -> list[Any]:
-        return [self.map_dataset]
+        return [self.map_dataset, self.decide_version]
 
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -245,9 +258,10 @@ class MappingActivities:
             return _stored(inp.dataset_id, found, created=False)
         if not created:  # pragma: no cover - a conflict always leaves a version to read
             raise ApplicationError("the version was neither stored nor found")
+        acceptable = decision.status == store.AUTO_ACCEPTED
         result = MappingResult(
             inp.dataset_id,
-            decision.status,
+            store.DRAFT,
             str(spec_id),
             FIRST_VERSION,
             decision.confidence,
@@ -261,7 +275,7 @@ class MappingActivities:
             extra={
                 "dataset_id": result.dataset_id,
                 "spec_id": result.spec_id,
-                "status": result.status,
+                "auto_acceptable": acceptable,
                 "confidence": result.confidence,
                 "proposer": result.proposer,
             },
@@ -274,11 +288,37 @@ class MappingActivities:
                 "spec_id": result.spec_id,
                 "version": result.version,
                 "status": result.status,
+                "auto_acceptable": acceptable,
                 "confidence": result.confidence,
                 "target_entity": decision.document["target_entity"],
             },
         )
         return result
+
+    @activity.defn(name=DECIDE_VERSION_ACTIVITY)
+    async def decide_version(self, inp: DecideInput) -> str:
+        """The version's status after its dry run: accepted without a person when it may be (``store.accept``)."""
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        async with self.tenant_db(ctx) as conn:
+            settled = await store.accept(conn, _uuid(inp.spec_id, "spec"))
+        if settled is None:
+            raise refused("no such mapping spec")
+        if settled.accepted:
+            log.info(
+                "mapping spec auto-accepted", extra={"dataset_id": settled.dataset_id, "spec_id": inp.spec_id}
+            )
+            await self._publish(
+                ctx,
+                {
+                    "type": ACCEPTED_EVENT,
+                    "dataset_id": settled.dataset_id,
+                    "spec_id": inp.spec_id,
+                    "version": settled.version,
+                    "status": settled.status,
+                },
+            )
+        return settled.status
 
     async def _ask(
         self,

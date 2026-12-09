@@ -17,6 +17,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+import asyncpg
 import pytest
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
@@ -29,7 +30,7 @@ from dcs_cbm.model import EntityDef
 from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
 from dcs_contracts.mapping_spec import mapping_spec_errors
-from dcs_contracts.workflows import MAPPING_REFUSED, MapDatasetInput, MappingResult
+from dcs_contracts.workflows import MAPPING_REFUSED, DecideInput, MapDatasetInput, MappingResult
 from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavailableError
 from dcs_model_gateway.masking import Masker, scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply
@@ -38,6 +39,7 @@ from dcs_vault import TenantKey as VaultTenantKey
 from mapping_worker import activities as acts_module
 from mapping_worker import store
 from mapping_worker.activities import (
+    ACCEPTED_EVENT,
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
     MASK_PURPOSE,
@@ -101,7 +103,7 @@ def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
 
 
 class FakeConn:
-    """The three statements ``store`` sends, over in-memory rows (asyncpg rows read like dicts)."""
+    """The statements ``store`` sends, over in-memory rows (asyncpg rows read like dicts)."""
 
     def __init__(self, dataset: Dataset | None) -> None:
         self.dataset = row_of(dataset) if dataset else None
@@ -111,6 +113,8 @@ class FakeConn:
         self.rival: dict[str, Any] | None = None  # written by someone else just before our insert
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if "FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE" in sql:
+            return next((s for s in self.specs if s["id"] == args[0]), None)
         if "FROM mapping.mapping_spec" in sql:
             mine = [s for s in self.specs if s["dataset_id"] == args[0]]
             return max(mine, key=lambda s: s["version"]) if mine else None
@@ -126,7 +130,7 @@ class FakeConn:
         if self.rival is not None:
             self.specs.append(self.rival)
             return None
-        spec_id, dataset_id, version, status, target, doc, cbm, proposer, decided_by = args
+        spec_id, dataset_id, version, status, target, doc, cbm, proposer, acceptable = args
         self.specs.append(
             {
                 "id": spec_id,
@@ -138,12 +142,22 @@ class FakeConn:
                 "confidence": json.loads(doc)["confidence"],
                 "cbm_version": cbm,
                 "proposed_by": proposer,
-                "decided_by": decided_by,
+                "auto_acceptable": acceptable,
+                "dry_run": None,  # the transform worker writes it
+                "decided_by": None,
             }
         )
         return spec_id
 
     async def execute(self, sql: str, *args: Any) -> str:
+        if sql.startswith("UPDATE mapping.mapping_spec SET status = $2"):
+            spec_id, status, actor = args
+            [spec] = [s for s in self.specs if s["id"] == spec_id]
+            live = ("AUTO_ACCEPTED", "ACCEPTED")
+            if any(s["dataset_id"] == spec["dataset_id"] and s["status"] in live for s in self.specs):
+                raise asyncpg.UniqueViolationError("mapping_spec_live_uq")
+            spec |= {"status": status, "decided_by": actor, "spec": spec["spec"] | {"status": status}}
+            return "UPDATE 1"
         assert sql.startswith("INSERT INTO audit_local.event")
         self.events.append(args)
         return "INSERT 0 1"
@@ -261,37 +275,45 @@ def published(h: Harness) -> list[dict[str, Any]]:
     return [event for channel, event in h.events.events if channel == org_channel(TENANT)]
 
 
-async def test_the_members_sheet_is_auto_accepted_through_the_model(
+def decided(h: Harness) -> str:
+    """What the mapping decided for its version: accepted once its dry run passes, or a person's review. Every new
+    version is stored as a draft (ADR-0062)."""
+    [spec] = h.conn.specs
+    assert spec["status"] == spec["spec"]["status"] == "DRAFT" and spec["decided_by"] is None
+    return "AUTO_ACCEPTED" if spec["auto_acceptable"] else "DRAFT"
+
+
+async def test_the_members_sheet_is_auto_acceptable_through_the_model(
     h: Harness, members: Dataset, dictionary: dict[str, Any]
 ) -> None:
     inp = h.inp(members.dataset_id)
     result = await h.run(inp)
     assert result == MappingResult(
-        members.dataset_id, "AUTO_ACCEPTED", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v3", True, [], []
+        members.dataset_id, "DRAFT", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v3", True, [], []
     )
+    assert decided(h) == "AUTO_ACCEPTED"
     [spec] = h.conn.specs
-    assert (spec["id"], spec["dataset_id"], spec["version"], spec["status"]) == (
+    assert (spec["id"], spec["dataset_id"], spec["version"]) == (
         uuid.UUID(inp.spec_id),
         uuid.UUID(members.dataset_id),
         1,
-        "AUTO_ACCEPTED",
     )
-    assert (spec["cbm_version"], spec["decided_by"], spec["target_entity"]) == (
-        CBM_VERSION,
-        store.ACTOR,
-        "person",
-    )
+    assert (spec["cbm_version"], spec["target_entity"]) == (CBM_VERSION, "person")
     assert not mapping_spec_errors(spec["spec"], dictionary)
     [(actor, action, target_id, details)] = h.conn.events
     assert (actor, action, target_id) == (store.ACTOR, store.AUDIT_ACTION, inp.spec_id)
-    assert json.loads(details)["status"] == "AUTO_ACCEPTED"
+    assert {k: json.loads(details)[k] for k in ("status", "auto_acceptable")} == {
+        "status": "DRAFT",
+        "auto_acceptable": True,
+    }
     assert published(h) == [
         {
             "type": PROPOSED_EVENT,
             "dataset_id": members.dataset_id,
             "spec_id": inp.spec_id,
             "version": 1,
-            "status": "AUTO_ACCEPTED",
+            "status": "DRAFT",
+            "auto_acceptable": True,
             "confidence": 1.0,
             "target_entity": "person",
         }
@@ -337,7 +359,7 @@ async def test_a_spent_budget_sends_the_version_to_review(
     h = harness(members, entities, dictionary, budget=0)
     result = await h.run(h.inp(members.dataset_id))
     assert h.provider.requests == [] and h.meter.calls == []
-    assert (result.status, result.proposer, result.confidence) == ("DRAFT", "rules:names@1", 1.0)
+    assert (decided(h), result.proposer, result.confidence) == ("DRAFT", "rules:names@1", 1.0)
     assert result.notes == [
         "the model was not asked: the organisation's monthly LLM budget is spent; no model is called; "
         "the version waits for review"
@@ -400,7 +422,7 @@ async def test_without_llm_processing_the_rules_decide(
 ) -> None:
     h = harness(members, entities, dictionary, policy="off")
     result = await h.run(h.inp(members.dataset_id))
-    assert (result.status, result.proposer, result.notes) == ("AUTO_ACCEPTED", "rules:names@1", [])
+    assert (decided(h), result.proposer, result.notes) == ("AUTO_ACCEPTED", "rules:names@1", [])
     assert h.meter.calls == [] and h.provider.requests == []
 
 
@@ -416,7 +438,7 @@ async def test_self_hosted_only_asks_no_hosted_model(
 async def test_no_route_in_the_region_leaves_a_note(h: Harness, members: Dataset) -> None:
     h.ledger.route_error = RouteError("zai.glm-5 has no in-region route in sa-east-1")
     result = await h.run(h.inp(members.dataset_id))
-    assert (result.status, result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
+    assert (decided(h), result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
     assert result.notes == ["the model was not asked: zai.glm-5 has no in-region route in sa-east-1"]
 
 
@@ -437,7 +459,7 @@ async def test_a_model_that_cannot_be_used_leaves_the_rule_draft(
 ) -> None:
     h = harness(members, entities, dictionary, provider=FakeProvider.scripted(*steps))
     result = await h.run(h.inp(members.dataset_id))
-    assert (result.status, result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
+    assert (decided(h), result.proposer) == ("AUTO_ACCEPTED", "rules:names@1")
     [only] = result.notes
     assert only.startswith("the model's answer is not used: ") and note in only
     assert json.loads(h.conn.events[0][3])["notes"] == result.notes
@@ -481,8 +503,7 @@ async def test_tau_auto_is_a_panel_setting(
 ) -> None:
     h.config.values = values
     result = await h.run(h.inp(members.dataset_id))
-    assert (result.status, result.confidence) == (status, 1.0)
-    assert h.conn.specs[0]["decided_by"] == (store.ACTOR if status == "AUTO_ACCEPTED" else None)
+    assert (decided(h), result.confidence) == (status, 1.0)
 
 
 async def test_a_doubtful_mapping_stays_a_draft(
@@ -491,8 +512,7 @@ async def test_a_doubtful_mapping_stays_a_draft(
     data = make(Column("Name", "text", 0, 400), Column("Email", "text", 0, 400))  # no key, rival entities
     h = harness(data, entities, dictionary)
     result = await h.run(h.inp(data.dataset_id))
-    assert result.status == "DRAFT" and result.confidence < 0.9
-    assert h.conn.specs[0]["decided_by"] is None
+    assert decided(h) == "DRAFT" and result.confidence < 0.9
 
 
 class Near:
@@ -519,7 +539,7 @@ async def test_the_index_tells_close_entities_apart(
     result = await h.run(h.inp(data.dataset_id))
     assert h.acts.index.asked == [data.dataset_id]  # type: ignore[union-attr]
     assert h.conn.specs[0]["target_entity"] == "employee"
-    assert result.status == "DRAFT" and result.confidence <= DISAGREE
+    assert decided(h) == "DRAFT" and result.confidence <= DISAGREE
 
 
 def measured(values: dict[str, float]) -> Calibration:
@@ -536,11 +556,11 @@ async def test_the_calibration_measures_the_target(
     h = harness(members, entities, dictionary)
     h.acts.calibration = calibration
     result = await h.run(h.inp(members.dataset_id))
-    assert (result.status, result.confidence) == ("AUTO_ACCEPTED", 0.95)
+    assert (decided(h), result.confidence) == ("AUTO_ACCEPTED", 0.95)
     off = harness(members, entities, dictionary, policy="off")
     off.acts.calibration = calibration
     result = await off.run(off.inp(members.dataset_id))
-    assert (result.status, result.confidence, result.proposer) == ("DRAFT", 0.8, "rules:names@1")
+    assert (decided(off), result.confidence, result.proposer) == ("DRAFT", 0.8, "rules:names@1")
 
 
 async def test_a_dataset_with_a_version_gets_it_back(h: Harness, members: Dataset) -> None:
@@ -566,6 +586,82 @@ async def test_a_version_written_meanwhile_wins(h: Harness, members: Dataset) ->
     result = await h.run(h.inp(members.dataset_id))
     assert result == MappingResult(members.dataset_id, "DRAFT", str(rival), 1, 0.5, "user:someone", False)
     assert h.conn.events == [] and published(h) == []
+
+
+async def decide(h: Harness, spec_id: str) -> str:
+    status: str = await ActivityEnvironment().run(
+        h.acts.decide_version, DecideInput(str(ORG), TENANT, spec_id)
+    )
+    return status
+
+
+async def test_a_passed_dry_run_accepts_an_auto_acceptable_version(h: Harness, members: Dataset) -> None:
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    [spec] = h.conn.specs
+    assert await decide(h, inp.spec_id) == "DRAFT"  # no dry run yet
+    spec["dry_run"] = json.dumps({"passed": True, "sample_rows": 6, "assertions": []})
+    assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
+    assert (spec["status"], spec["spec"]["status"], spec["decided_by"]) == (
+        "AUTO_ACCEPTED",
+        "AUTO_ACCEPTED",
+        store.ACTOR,
+    )
+    [_, (actor, action, target_id, details)] = h.conn.events
+    assert (actor, action, target_id) == (store.ACTOR, store.ACCEPTED_ACTION, inp.spec_id)
+    assert json.loads(details) == {
+        "dataset_id": members.dataset_id,
+        "version": 1,
+        "dry_run": {"passed": True, "sample_rows": 6},
+    }
+    assert published(h)[-1] == {
+        "type": ACCEPTED_EVENT,
+        "dataset_id": members.dataset_id,
+        "spec_id": inp.spec_id,
+        "version": 1,
+        "status": "AUTO_ACCEPTED",
+    }
+    # A retried decision finds it decided: nothing more is written or published.
+    assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
+    assert len(h.conn.events) == 2 and len(published(h)) == 2
+
+
+@pytest.mark.parametrize(
+    ("acceptable", "dry_run"),
+    [
+        (True, {"passed": False, "sample_rows": 6}),  # the dry run failed
+        (True, {"passed": False, "pass_percent": 98, "problems": ["the dataset has no Bronze parts"]}),
+        (False, {"passed": True, "sample_rows": 6}),  # the mapping wants a person
+    ],
+)
+async def test_anything_else_stays_a_draft(
+    h: Harness, members: Dataset, acceptable: bool, dry_run: dict[str, Any]
+) -> None:
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    h.conn.specs[0] |= {"auto_acceptable": acceptable, "dry_run": dry_run}
+    assert await decide(h, inp.spec_id) == "DRAFT"
+    assert len(h.conn.events) == 1 and [e["type"] for e in published(h)] == [PROPOSED_EVENT]
+
+
+async def test_a_live_version_keeps_the_new_one_a_draft(h: Harness, members: Dataset) -> None:
+    """Accepted in the Workbench meanwhile: one live version per dataset."""
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    h.conn.specs[0]["dry_run"] = {"passed": True}
+    h.conn.specs.append(
+        {"id": uuid.uuid4(), "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED"}
+    )
+    assert await decide(h, inp.spec_id) == "DRAFT"
+    assert h.conn.specs[0]["status"] == "DRAFT" and len(h.conn.events) == 1
+
+
+async def test_deciding_an_unknown_version_is_refused(h: Harness) -> None:
+    with pytest.raises(ApplicationError) as caught:
+        await decide(h, str(uuid.uuid4()))
+    assert caught.value.type == MAPPING_REFUSED and caught.value.message == "no such mapping spec"
+    with pytest.raises(ApplicationError, match="the spec ID is not a UUID"):
+        await decide(h, "spec-1")
 
 
 async def test_nothing_to_map(entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any) -> None:

@@ -3,9 +3,11 @@
 * ``dataset``: the committed dataset with its profile (ADR-0021, ADR-0052) and its columns' profiles, in file order. A
   dataset whose batch is not committed, or that has no profile yet, has no facts to map.
 * ``latest``: the dataset's highest version, whatever its status.
-* ``insert``: the version and its audit event in one transaction. An auto-accepted version is decided at once by
-  the mapping worker. ``False`` when the dataset got a version in the meantime (any unique rule: the version
-  number, the ID, one live version per dataset): the caller returns that one instead.
+* ``insert``: the version and its audit event in one transaction, as a draft; ``auto_acceptable`` when the mapping
+  decided it needs no person (ADR-0062). ``False`` when the dataset got a version in the meantime (any unique rule:
+  the version number, the ID, one live version per dataset): the caller returns that one instead.
+* ``accept``: an auto-acceptable draft whose dry run passed (the transform worker wrote it) becomes
+  ``AUTO_ACCEPTED``, with its audit event. Anything else keeps its status.
 
 The profile's minimum and maximum are values from the file and are not read; its most frequent values are, and
 reach a prompt only through the Model Gateway's masking (plan D6, ADR-0055).
@@ -27,6 +29,8 @@ from mapping_worker.spec import Decision
 ACTOR = "mapping-worker"
 PII_CLASSES = ("none", "pii", "sensitive_pii")
 AUDIT_ACTION = "mapping.spec_proposed"
+ACCEPTED_ACTION = "mapping.spec_auto_accepted"
+DRAFT, AUTO_ACCEPTED = "DRAFT", "AUTO_ACCEPTED"
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,14 @@ class Stored:
     status: str
     confidence: float
     proposer: str
+
+
+@dataclass(frozen=True)
+class Settled:
+    status: str
+    dataset_id: str
+    version: int
+    accepted: bool  # this call accepted it
 
 
 def _json(value: Any) -> Any:
@@ -118,15 +130,27 @@ def profiled_column(row: Any) -> Column:
     )
 
 
+async def _audit(conn: asyncpg.Connection, action: str, spec_id: uuid.UUID, details: dict[str, Any]) -> None:
+    await conn.execute(
+        "INSERT INTO audit_local.event (actor_type, actor_id, action, target_type, target_id, details) "
+        "VALUES ('system', $1, $2, 'mapping_spec', $3, $4::jsonb)",
+        ACTOR,
+        action,
+        str(spec_id),
+        json.dumps(details, ensure_ascii=False),
+    )
+
+
 async def insert(
     conn: asyncpg.Connection, spec_id: uuid.UUID, decision: Decision, *, cbm_version: str
 ) -> bool:
-    doc = decision.document
-    decided_by = ACTOR if decision.status == "AUTO_ACCEPTED" else None
+    doc = {**decision.document, "status": DRAFT}
+    acceptable = decision.status == AUTO_ACCEPTED
     details = {
         "dataset_id": doc["dataset_id"],
         "version": doc["version"],
-        "status": decision.status,
+        "status": DRAFT,
+        "auto_acceptable": acceptable,
         "confidence": decision.confidence,
         "proposer": decision.proposal.proposer,
         "problems": list(decision.problems),
@@ -135,26 +159,58 @@ async def insert(
     async with conn.transaction():
         inserted = await conn.fetchval(
             "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
-            "proposed_by, decided_at, decided_by) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, "
-            "CASE WHEN $9::text IS NULL THEN NULL ELSE now() END, $9::text) ON CONFLICT DO NOTHING RETURNING id",
+            "proposed_by, auto_acceptable) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9) "
+            "ON CONFLICT DO NOTHING RETURNING id",
             spec_id,
             uuid.UUID(doc["dataset_id"]),
             doc["version"],
-            decision.status,
+            DRAFT,
             doc["target_entity"],
             json.dumps(doc, ensure_ascii=False),
             cbm_version,
             decision.proposal.proposer,
-            decided_by,
+            acceptable,
         )
         if inserted is None:
             return False
-        await conn.execute(
-            "INSERT INTO audit_local.event (actor_type, actor_id, action, target_type, target_id, details) "
-            "VALUES ('system', $1, $2, 'mapping_spec', $3, $4::jsonb)",
-            ACTOR,
-            AUDIT_ACTION,
-            str(spec_id),
-            json.dumps(details, ensure_ascii=False),
-        )
+        await _audit(conn, AUDIT_ACTION, spec_id, details)
     return True
+
+
+async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None:
+    """Accept the version without a person if the mapping found it auto-acceptable and its dry run passed; its
+    status afterwards (None: no such version). It stays a draft while another version of its dataset is live."""
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            "SELECT dataset_id, version, status, auto_acceptable, dry_run FROM mapping.mapping_spec WHERE id = $1 "
+            "FOR UPDATE",
+            spec_id,
+        )
+        if row is None:
+            return None
+        dry_run = _json(row["dry_run"]) or {}
+        settled = Settled(row["status"], str(row["dataset_id"]), row["version"], accepted=False)
+        if not (row["status"] == DRAFT and row["auto_acceptable"] and dry_run.get("passed") is True):
+            return settled
+        try:
+            async with conn.transaction():  # a savepoint: the live-version rule may refuse it
+                await conn.execute(
+                    "UPDATE mapping.mapping_spec SET status = $2, decided_at = now(), decided_by = $3, "
+                    "spec = jsonb_set(spec, '{status}', to_jsonb($2::text)) WHERE id = $1",
+                    spec_id,
+                    AUTO_ACCEPTED,
+                    ACTOR,
+                )
+        except asyncpg.UniqueViolationError:
+            return settled
+        await _audit(
+            conn,
+            ACCEPTED_ACTION,
+            spec_id,
+            {
+                "dataset_id": settled.dataset_id,
+                "version": settled.version,
+                "dry_run": {"passed": True, "sample_rows": dry_run.get("sample_rows")},
+            },
+        )
+    return Settled(AUTO_ACCEPTED, settled.dataset_id, settled.version, accepted=True)

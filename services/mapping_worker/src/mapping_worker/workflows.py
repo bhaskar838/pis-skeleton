@@ -2,34 +2,48 @@
 
 The ingest workflow starts one per profiled dataset, with the ID ``mapping-<dataset_id>``, and does not wait for it.
 
-1. ``mapping.map_dataset`` (queue ``mapping``) proposes, dry-runs, decides and stores the version. The workflow makes
-   the version's ID, so an attempt that stored it before its worker died finds it again instead of writing a second.
-   A dataset that already has a version gets that one back.
-2. A version this run auto-accepted is loaded: ``TransformWorkflow`` on queue ``transform`` (ID
+1. ``mapping.map_dataset`` (queue ``mapping``) proposes, compiles, decides and stores the version as a draft. The
+   workflow makes the version's ID, so an attempt that stored it before its worker died finds it again instead of
+   writing a second. A dataset that already has a version gets that one back.
+2. A version this run created is dry-run: ``transform.dry_run`` on queue ``dry-run`` (the transform worker, which
+   reads Bronze and has no model gateway; ADR-0062) runs it on the dataset's first rows and keeps the summary with
+   the version. ``mapping.decide_version`` then accepts it without a person when the mapping found it
+   auto-acceptable and the dry run passed. A dry run that cannot run leaves the version a draft, with the reason in
+   ``problems``.
+3. A version this run auto-accepted is loaded: ``TransformWorkflow`` on queue ``transform`` (ID
    ``transform-<spec_id>``), which this workflow starts and does not wait for. A draft waits for a person in the
    Mapping Workbench (P2-T13b), which starts the load itself once it is accepted.
 
-``MappingRefused`` is not retried: the dataset or its organisation has to change first. While the model is
-unavailable the activity is retried, and its last attempt uses the rule draft. Activities are referenced by name;
-this module imports no I/O code.
+``MappingRefused`` and ``TransformRefused`` are not retried: the dataset, the version or its organisation has to
+change first. While the model is unavailable the mapping activity is retried, and its last attempt uses the rule
+draft. Runs that started before the dry run existed (``DRY_RUN_PATCH``) keep their old path. Activities are
+referenced by name; this module imports no I/O code.
 """
 
 from __future__ import annotations
 
 import contextlib
+from dataclasses import replace
 from datetime import timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import WorkflowAlreadyStartedError
+from temporalio.exceptions import ActivityError, ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
+        DECIDE_VERSION_ACTIVITY,
+        DRY_RUN_ACTIVITY,
+        DRY_RUN_TASK_QUEUE,
         MAP_DATASET_ACTIVITY,
         MAPPING_REFUSED,
         MAPPING_WORKFLOW,
+        TRANSFORM_REFUSED,
         TRANSFORM_TASK_QUEUE,
         TRANSFORM_WORKFLOW,
+        DecideInput,
+        DryRunInput,
+        DryRunResult,
         MapDatasetInput,
         MappingInput,
         MappingResult,
@@ -45,10 +59,35 @@ MAP_RETRY = RetryPolicy(
     maximum_attempts=MAP_ATTEMPTS,
     non_retryable_error_types=[MAPPING_REFUSED],
 )
+DRY_RUN_PATCH = "dry-run-before-accept"  # P2-T7b: before it, an auto-accepted version was stored as such
+DRY_RUN_TIMEOUT = timedelta(minutes=15)  # the first Bronze part's download and at most 10,000 rows
+DRY_RUN_HEARTBEAT = timedelta(minutes=2)
+DRY_RUN_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=10),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=4,
+    non_retryable_error_types=[TRANSFORM_REFUSED],
+)
+DECIDE_TIMEOUT = timedelta(minutes=1)
+DECIDE_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    maximum_interval=timedelta(minutes=1),
+    maximum_attempts=10,
+    non_retryable_error_types=[MAPPING_REFUSED],
+)
 
 
 def transform_id(spec_id: str) -> str:
     return f"transform-{spec_id}"
+
+
+def not_run(error: ActivityError) -> str:
+    """Why the dry run could not run: a refusal's reason (spec paths, settings, error classes), else that it failed."""
+    cause = error.cause
+    if isinstance(cause, ApplicationError) and cause.type == TRANSFORM_REFUSED:
+        return f"the dry run could not run: {cause.message}"
+    return "the dry run did not finish; the version waits for review"
 
 
 @workflow.defn(name=MAPPING_WORKFLOW)
@@ -63,6 +102,8 @@ class MappingWorkflow:
             start_to_close_timeout=MAP_TIMEOUT,
             retry_policy=MAP_RETRY,
         )
+        if result.created and result.status == "DRAFT" and workflow.patched(DRY_RUN_PATCH):
+            result = await self.dry_run_and_decide(inp, result, spec_id)
         if result.created and result.status == "AUTO_ACCEPTED" and result.spec_id is not None:
             with contextlib.suppress(WorkflowAlreadyStartedError):  # the load is running already
                 await workflow.start_child_workflow(
@@ -73,6 +114,30 @@ class MappingWorkflow:
                     parent_close_policy=workflow.ParentClosePolicy.ABANDON,
                 )
         return result
+
+    async def dry_run_and_decide(
+        self, inp: MappingInput, result: MappingResult, spec_id: str
+    ) -> MappingResult:
+        try:
+            ran: DryRunResult = await workflow.execute_activity(
+                DRY_RUN_ACTIVITY,
+                DryRunInput(inp.org_id, inp.tenant_id, spec_id),
+                task_queue=DRY_RUN_TASK_QUEUE,
+                result_type=DryRunResult,
+                start_to_close_timeout=DRY_RUN_TIMEOUT,
+                heartbeat_timeout=DRY_RUN_HEARTBEAT,
+                retry_policy=DRY_RUN_RETRY,
+            )
+        except ActivityError as exc:
+            return replace(result, problems=[*result.problems, not_run(exc)])
+        status: str = await workflow.execute_activity(
+            DECIDE_VERSION_ACTIVITY,
+            DecideInput(inp.org_id, inp.tenant_id, spec_id),
+            result_type=str,
+            start_to_close_timeout=DECIDE_TIMEOUT,
+            retry_policy=DECIDE_RETRY,
+        )
+        return replace(result, status=status, problems=[*result.problems, *ran.problems])
 
 
 WORKFLOWS = [MappingWorkflow]

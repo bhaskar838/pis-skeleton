@@ -117,12 +117,38 @@ class TransformResult:
     entities: list[EntityLoaded]
 
 
+# A Mapping Spec version's dry run on the dataset's first Bronze rows (P2-T7b, ADR-0062), by the transform worker: the
+# process that reads Bronze has no model gateway. Its own queue, so a dry run never waits behind a load. The summary
+# is kept with the version in the tenant DB; only what the decision needs travels back.
+DRY_RUN_TASK_QUEUE = "dry-run"
+DRY_RUN_ACTIVITY = "transform.dry_run"
+
+
+@dataclass(frozen=True)
+class DryRunInput:
+    org_id: str
+    tenant_id: str
+    spec_id: str  # mapping.mapping_spec.id of any version
+
+
+@dataclass(frozen=True)
+class DryRunResult:
+    spec_id: str
+    passed: bool
+    sample_rows: int
+    problems: list[str] = field(
+        default_factory=list
+    )  # the failed assertions' reasons: names and counts, no values
+
+
 # Mapping one profiled dataset onto the CBM: a Mapping Spec version, auto-accepted or a draft (P2-T6a2, ADR-0049,
-# ADR-0050). The mapping worker serves this queue: the only process with the Model Gateway (plan D3). An auto-accepted
-# version starts TransformWorkflow on queue ``transform``.
+# ADR-0050). The mapping worker serves this queue: the only process with the Model Gateway (plan D3). A new version
+# is stored as a draft and dry-run on queue ``transform``; ``mapping.decide_version`` accepts it when the mapping
+# found it auto-acceptable and the dry run passed (ADR-0062). An auto-accepted version starts TransformWorkflow.
 MAPPING_TASK_QUEUE = "mapping"
 MAPPING_WORKFLOW = "MappingWorkflow"
 MAP_DATASET_ACTIVITY = "mapping.map_dataset"
+DECIDE_VERSION_ACTIVITY = "mapping.decide_version"
 MAPPING_REFUSED = "MappingRefused"  # error type: this dataset cannot be mapped as it is; retrying cannot help
 
 
@@ -142,11 +168,18 @@ class MapDatasetInput:
 
 
 @dataclass(frozen=True)
+class DecideInput:
+    org_id: str
+    tenant_id: str
+    spec_id: str  # a version this workflow created, after its dry run
+
+
+@dataclass(frozen=True)
 class MappingResult:
-    """``status``: the version's (``AUTO_ACCEPTED`` or ``DRAFT``), an earlier version's whatever it became, or
-    ``UNMAPPED`` when nothing could be proposed. ``created`` is False when the dataset already had a version, which
-    is returned instead. ``problems``: why the dry run failed (paths and rules, never values); ``notes``: what a
-    reviewer should check."""
+    """``status``: the version's (``DRAFT`` until it is decided, then ``AUTO_ACCEPTED`` or still ``DRAFT``), an
+    earlier version's whatever it became, or ``UNMAPPED`` when nothing could be proposed. ``created`` is False when
+    the dataset already had a version, which is returned instead. ``problems``: why the version did not compile or
+    its dry run failed (paths, fields, rules and counts, never values); ``notes``: what a reviewer should check."""
 
     dataset_id: str
     status: str

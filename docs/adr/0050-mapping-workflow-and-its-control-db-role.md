@@ -1,5 +1,6 @@
 # ADR-0050: The mapping workflow, its worker and its Control DB role
-- Status: Accepted (P2-T6a2)
+- Status: Accepted (P2-T6a2). Amended by ADR-0062 (P2-T7b): every new version is stored as a draft, dry-run on the
+  transform worker, then accepted when it may be
 - Date: 2026-12-08
 - Spec references: §6.4 (the mapping steps), §8.6 (least privilege); Phase 2 plan D3 (the gateway), D8 (the mapping
   flow, τ_auto); ADR-0021 (basic profiles), ADR-0047 (the transform worker and its role), ADR-0048 (the Model

@@ -15,11 +15,17 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
+    DECIDE_VERSION_ACTIVITY,
+    DRY_RUN_ACTIVITY,
+    DRY_RUN_TASK_QUEUE,
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
     MAP_DATASET_ACTIVITY,
     MAPPING_TASK_QUEUE,
     REGISTRY_TASK_QUEUE,
+    DecideInput,
+    DryRunInput,
+    DryRunResult,
     IndexDocumentsInput,
     IndexDocumentsResult,
     IngestFileInput,
@@ -220,14 +226,28 @@ class Stubs:
         return [register, profile, index]
 
     def mapping(self) -> list[Any]:
-        """The mapping worker's side: the real MappingWorkflow runs this stub (a draft, so no load starts)."""
+        """The mapping worker's side: the real MappingWorkflow runs this stub (a draft that stays one after its dry
+        run, so no load starts)."""
 
         @activity.defn(name=MAP_DATASET_ACTIVITY)
         async def map_dataset(req: MapDatasetInput) -> MappingResult:
             self.mapped.append(req)
             return MappingResult(req.dataset_id, "DRAFT", req.spec_id, 1, 0.5, "rules:names@1", True)
 
-        return [map_dataset]
+        @activity.defn(name=DECIDE_VERSION_ACTIVITY)
+        async def decide_version(req: DecideInput) -> str:
+            return "DRAFT"
+
+        return [map_dataset, decide_version]
+
+    def dry_runs(self) -> list[Any]:
+        """The transform worker's dry run (queue ``dry-run``)."""
+
+        @activity.defn(name=DRY_RUN_ACTIVITY)
+        async def dry_run_spec(req: DryRunInput) -> DryRunResult:
+            return DryRunResult(req.spec_id, True, 2)
+
+        return [dry_run_spec]
 
 
 @pytest.fixture(scope="module")
@@ -247,6 +267,7 @@ async def run_ingest(env: WorkflowEnvironment, stubs: Stubs, inp: IngestFileInpu
             workflows=MAPPING_WORKFLOWS,
             activities=stubs.mapping(),
         ),
+        Worker(env.client, task_queue=DRY_RUN_TASK_QUEUE, activities=stubs.dry_runs()),
     ):
         result: IngestOutcome = await env.client.execute_workflow(
             INGEST_FILE_WORKFLOW,

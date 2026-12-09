@@ -1,10 +1,12 @@
 """transform-worker: loads datasets into tenant cores with accepted Mapping Specs, on task queue ``transform``
-(P2-T9b2, ADR-0047).
+(P2-T9b2, ADR-0047), and dry-runs Mapping Spec versions on queue ``dry-run`` (P2-T7b, ADR-0062).
 
 Least privilege: the Control DB as ``dcs_control_transform`` (tenant keys, panel values and tenant ``_rw``
 credentials, read only), the key service to open those credentials, S3 for Bronze, Temporal and Redis. No model
 gateway: the import-linter contract of plan D4 covers this package. One load at a time per process (each uses
-``fuel_lines.transform_threads`` and ``transform_memory_mb``); more loads at once means more replicas.
+``fuel_lines.transform_threads`` and ``transform_memory_mb``); more loads at once means more replicas. Dry runs have
+their own queue, so a mapping never waits behind a load: ``DRY_RUNS_AT_ONCE``, each with one thread and
+``DRY_RUN_MEMORY_MB`` (``activities.py``).
 """
 
 from __future__ import annotations
@@ -25,12 +27,14 @@ from control_api.state import build_key_service
 from control_api.temporal import connect
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
-from dcs_contracts.workflows import TRANSFORM_TASK_QUEUE
+from dcs_contracts.workflows import DRY_RUN_TASK_QUEUE, TRANSFORM_TASK_QUEUE
 from dcs_vault import Vault
 from transform_worker.activities import TransformActivities
 from transform_worker.workflows import WORKFLOWS
 
 log = logging.getLogger(__name__)
+
+DRY_RUNS_AT_ONCE = 2  # each reads at most fuel_lines.dry_run_sample_rows' maximum (10,000 rows)
 
 
 def build_activities(settings: ControlSettings, workdir: Path | None = None) -> TransformActivities:
@@ -59,16 +63,24 @@ async def main() -> None:
     configure_logging("transform-worker", settings.log_level)
     setup_telemetry(settings, "transform-worker")
     client = await connect(settings)
-    worker = Worker(
+    acts = build_activities(settings)
+    loads = Worker(
         client,
         task_queue=TRANSFORM_TASK_QUEUE,
         workflows=WORKFLOWS,
-        activities=build_activities(settings).all(),
+        activities=acts.all(),
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=1,
     )
-    log.info("transform-worker started", extra={"task_queue": TRANSFORM_TASK_QUEUE})
-    await worker.run()
+    dry_runs = Worker(
+        client,
+        task_queue=DRY_RUN_TASK_QUEUE,
+        activities=acts.dry_runs(),
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=DRY_RUNS_AT_ONCE,
+    )
+    log.info("transform-worker started", extra={"task_queues": [TRANSFORM_TASK_QUEUE, DRY_RUN_TASK_QUEUE]})
+    await asyncio.gather(loads.run(), dry_runs.run())
 
 
 def run() -> None:

@@ -724,10 +724,36 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "fuel_lines",
         "Auto-accept threshold (%)",
         "The confidence a proposed mapping needs to be accepted without review (tau_auto). Its confidence is its "
-        "weakest part: the entity, the key or any one field. Anything only the model proposed stays at 85 % until "
-        "the model is calibrated, so keep this above 85 to have a person check it.",
+        "weakest part: the entity, the key or any one field. The entity's confidence is measured on the test corpus "
+        "(how often it was right); a field or key that only the model proposed stays at 85 %, so keep this above 85 "
+        "to have a person check those.",
         "int",
         90,
+        min=50,
+        max=100,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.dry_run_sample_rows",
+        "fuel_lines",
+        "Dry-run sample rows",
+        "Before a mapping is accepted it is run over this many of the dataset's first rows (the dry run). More rows "
+        "find more problems and take longer; the Mapping Workbench's live preview uses the same sample.",
+        "int",
+        1000,
+        min=100,
+        max=10000,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.dry_run_pass_percent",
+        "fuel_lines",
+        "Dry-run pass mark (%)",
+        "The dry run passes when at least this share of each typed field's values parse (dates, numbers, codes), of "
+        "the rows load and of each amount total loads, every row has a source key of its own, and no row is the "
+        "total of the others. A mapping that fails waits for review, whatever its confidence.",
+        "int",
+        98,
         min=50,
         max=100,
         used_from="P2",

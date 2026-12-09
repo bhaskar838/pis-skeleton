@@ -1,10 +1,12 @@
-"""``MappingWorkflow`` on a real Temporal test server (time-skipping), with stub activities: an auto-accepted version
-starts its load, a draft or an earlier version does not, the version ID survives a retry, a refusal is not retried."""
+"""``MappingWorkflow`` on a real Temporal test server (time-skipping), with stub activities: a new version is dry-run
+and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run
+leaves a draft, the version ID survives a retry, a refusal is not retried."""
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
@@ -16,10 +18,16 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
+    DECIDE_VERSION_ACTIVITY,
+    DRY_RUN_ACTIVITY,
+    DRY_RUN_TASK_QUEUE,
     LOAD_DATASET_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_WORKFLOW,
     TRANSFORM_TASK_QUEUE,
+    DecideInput,
+    DryRunInput,
+    DryRunResult,
     MapDatasetInput,
     MappingInput,
     MappingResult,
@@ -28,9 +36,13 @@ from dcs_contracts.workflows import (
 )
 from mapping_worker.activities import MODEL_UNAVAILABLE, refused
 from mapping_worker.workflows import WORKFLOWS, transform_id
+from transform_worker.activities import refused as transform_refused
 from transform_worker.workflows import WORKFLOWS as TRANSFORM_WORKFLOWS
 
 pytestmark = pytest.mark.integration
+
+PASSED = DryRunResult("", True, 6)
+FAILED = DryRunResult("", False, 6, ["keys_unique: 1 row without a source key"])
 
 
 @pytest.fixture(scope="module")
@@ -44,55 +56,78 @@ def mapping_input() -> MappingInput:
     return MappingInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))
 
 
+@dataclass
+class Run:
+    result: Any
+    workflow_id: str
+    maps: list[MapDatasetInput] = field(default_factory=list)
+    dry_runs: list[DryRunInput] = field(default_factory=list)
+    decides: list[DecideInput] = field(default_factory=list)
+    loads: list[TransformInput] = field(default_factory=list)
+
+
 async def run(
     env: WorkflowEnvironment,
     inp: MappingInput,
-    status: str,
+    status: str = "DRAFT",
     *,
     created: bool = True,
     fail: list[BaseException] | None = None,
-) -> tuple[Any, list[MapDatasetInput], list[TransformInput], str]:
-    """The workflow with a stub mapping (``status``) and a stub load; returns the result, both calls and the ID."""
-    maps: list[MapDatasetInput] = []
-    loads: list[TransformInput] = []
+    dry_run: DryRunResult | BaseException = PASSED,
+    decided: str = "AUTO_ACCEPTED",
+) -> Run:
+    """The workflow with stub activities: the mapping gives ``status``, the dry run ``dry_run`` and the decision
+    ``decided``; the load does nothing."""
+    calls = Run(None, f"mapping-{inp.dataset_id}")
     fail = fail or []
 
     @activity.defn(name=MAP_DATASET_ACTIVITY)
     async def map_dataset(req: MapDatasetInput) -> MappingResult:
-        maps.append(req)
+        calls.maps.append(req)
         if fail:
             raise fail.pop(0)
-        return MappingResult(req.dataset_id, status, req.spec_id, 1, 1.0, "rules:names@1", created)
+        return MappingResult(
+            req.dataset_id, status, req.spec_id, 1, 1.0, "rules:names@1", created, ["compiled"]
+        )
+
+    @activity.defn(name=DRY_RUN_ACTIVITY)
+    async def dry_run_spec(req: DryRunInput) -> DryRunResult:
+        calls.dry_runs.append(req)
+        if isinstance(dry_run, BaseException):
+            raise dry_run
+        return DryRunResult(req.spec_id, dry_run.passed, dry_run.sample_rows, dry_run.problems)
+
+    @activity.defn(name=DECIDE_VERSION_ACTIVITY)
+    async def decide_version(req: DecideInput) -> str:
+        calls.decides.append(req)
+        return decided
 
     @activity.defn(name=LOAD_DATASET_ACTIVITY)
     async def load_dataset(req: TransformInput) -> TransformResult:
-        loads.append(req)
+        calls.loads.append(req)
         return TransformResult(req.spec_id, inp.dataset_id, [])
 
     queue = f"q-{uuid.uuid4().hex[:8]}"
-    workflow_id = f"mapping-{inp.dataset_id}"
     async with (
-        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[map_dataset]),
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[map_dataset, decide_version]),
         Worker(
             env.client,
             task_queue=TRANSFORM_TASK_QUEUE,
             workflows=TRANSFORM_WORKFLOWS,
             activities=[load_dataset],
         ),
+        Worker(env.client, task_queue=DRY_RUN_TASK_QUEUE, activities=[dry_run_spec]),
     ):
         try:
-            result: Any = await env.client.execute_workflow(
-                MAPPING_WORKFLOW, inp, id=workflow_id, task_queue=queue, result_type=MappingResult
+            calls.result = await env.client.execute_workflow(
+                MAPPING_WORKFLOW, inp, id=calls.workflow_id, task_queue=queue, result_type=MappingResult
             )
         except WorkflowFailureError as exc:
-            return exc, maps, loads, workflow_id
-        if loads_expected(result):
-            await env.client.get_workflow_handle(transform_id(result.spec_id)).result()
-    return result, maps, loads, workflow_id
-
-
-def loads_expected(result: MappingResult) -> bool:
-    return result.created and result.status == "AUTO_ACCEPTED"
+            calls.result = exc
+            return calls
+        if calls.result.created and calls.result.status == "AUTO_ACCEPTED":
+            await env.client.get_workflow_handle(transform_id(calls.result.spec_id)).result()
+    return calls
 
 
 async def children(env: WorkflowEnvironment, workflow_id: str) -> int:
@@ -101,36 +136,81 @@ async def children(env: WorkflowEnvironment, workflow_id: str) -> int:
     return sum(1 for e in history.events if e.event_type == started)
 
 
-async def test_an_auto_accepted_version_is_loaded(env: WorkflowEnvironment) -> None:
+async def test_a_new_version_is_dry_run_decided_and_loaded(env: WorkflowEnvironment) -> None:
     inp = mapping_input()
-    result, maps, loads, wf = await run(env, inp, "AUTO_ACCEPTED")
-    [call] = maps
+    calls = await run(env, inp)
+    [call] = calls.maps
     assert (call.org_id, call.tenant_id, call.dataset_id) == (inp.org_id, inp.tenant_id, inp.dataset_id)
     uuid.UUID(call.spec_id)  # the workflow made the version's ID
-    assert result.spec_id == call.spec_id
-    assert loads == [TransformInput(inp.org_id, inp.tenant_id, call.spec_id)]
-    assert await children(env, wf) == 1
+    assert calls.dry_runs == [DryRunInput(inp.org_id, inp.tenant_id, call.spec_id)]
+    assert calls.decides == [DecideInput(inp.org_id, inp.tenant_id, call.spec_id)]
+    assert (calls.result.status, calls.result.spec_id, calls.result.problems) == (
+        "AUTO_ACCEPTED",
+        call.spec_id,
+        ["compiled"],
+    )
+    assert calls.loads == [TransformInput(inp.org_id, inp.tenant_id, call.spec_id)]
+    assert await children(env, calls.workflow_id) == 1
+
+
+async def test_a_failed_dry_run_leaves_a_draft(env: WorkflowEnvironment) -> None:
+    calls = await run(env, mapping_input(), dry_run=FAILED, decided="DRAFT")
+    assert len(calls.decides) == 1  # the decision reads the stored dry run
+    assert calls.result.status == "DRAFT"
+    assert calls.result.problems == ["compiled", "keys_unique: 1 row without a source key"]
+    assert calls.loads == [] and await children(env, calls.workflow_id) == 0
 
 
 @pytest.mark.parametrize(
-    ("status", "created"), [("DRAFT", True), ("AUTO_ACCEPTED", False), ("ACCEPTED", False)]
+    ("error", "problem"),
+    [
+        (
+            transform_refused("/source_pk: column 'id' is not in the dataset"),
+            "the dry run could not run: /source_pk: column 'id' is not in the dataset",
+        ),
+        (
+            ApplicationError("the object store is unreachable"),
+            "the dry run did not finish; the version waits for review",
+        ),
+    ],
 )
-async def test_nothing_else_is_loaded(env: WorkflowEnvironment, status: str, created: bool) -> None:
-    """A draft waits for a person; an earlier run's version was loaded by that run (or by the Workbench)."""
-    result, _, loads, wf = await run(env, mapping_input(), status, created=created)
-    assert (result.status, result.created) == (status, created)
-    assert loads == [] and await children(env, wf) == 0
+async def test_a_dry_run_that_cannot_run_leaves_a_draft(
+    env: WorkflowEnvironment, error: BaseException, problem: str
+) -> None:
+    calls = await run(env, mapping_input(), dry_run=error)
+    assert len(calls.dry_runs) == (1 if "could not run" in problem else 4)  # a refusal is not retried
+    assert calls.decides == [] and calls.loads == []
+    assert (calls.result.status, calls.result.problems) == ("DRAFT", ["compiled", problem])
+
+
+@pytest.mark.parametrize(
+    ("status", "created"), [("AUTO_ACCEPTED", False), ("ACCEPTED", False), ("DRAFT", False)]
+)
+async def test_an_earlier_version_is_returned_as_it_is(
+    env: WorkflowEnvironment, status: str, created: bool
+) -> None:
+    """An earlier run's version was dry-run, decided and loaded by that run (or by the Workbench)."""
+    calls = await run(env, mapping_input(), status, created=created)
+    assert (calls.result.status, calls.result.created) == (status, created)
+    assert calls.dry_runs == [] and calls.decides == [] and calls.loads == []
+    assert await children(env, calls.workflow_id) == 0
+
+
+async def test_a_version_accepted_before_dry_runs_existed_is_loaded(env: WorkflowEnvironment) -> None:
+    """A mapping stored before P2-T7b as ``AUTO_ACCEPTED`` (an attempt that died after storing it) still loads."""
+    calls = await run(env, mapping_input(), "AUTO_ACCEPTED")
+    assert calls.dry_runs == [] and calls.decides == []
+    assert len(calls.loads) == 1
 
 
 async def test_a_retry_keeps_the_version_id(env: WorkflowEnvironment) -> None:
     busy = ApplicationError("the model is unavailable (ThrottlingException)", type=MODEL_UNAVAILABLE)
-    result, maps, _, _ = await run(env, mapping_input(), "DRAFT", fail=[busy])
-    assert len(maps) == 2 and maps[0].spec_id == maps[1].spec_id == result.spec_id
+    calls = await run(env, mapping_input(), fail=[busy], dry_run=FAILED, decided="DRAFT")
+    assert len(calls.maps) == 2 and calls.maps[0].spec_id == calls.maps[1].spec_id == calls.result.spec_id
+    assert calls.dry_runs[0].spec_id == calls.result.spec_id
 
 
 async def test_a_refusal_is_not_retried(env: WorkflowEnvironment) -> None:
-    failure, maps, loads, _ = await run(
-        env, mapping_input(), "DRAFT", fail=[refused("the dataset is not committed and profiled")]
-    )
-    assert isinstance(failure, WorkflowFailureError)
-    assert len(maps) == 1 and loads == []
+    calls = await run(env, mapping_input(), fail=[refused("the dataset is not committed and profiled")])
+    assert isinstance(calls.result, WorkflowFailureError)
+    assert len(calls.maps) == 1 and calls.dry_runs == [] and calls.loads == []

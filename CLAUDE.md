@@ -31,8 +31,9 @@ Commit format: conventional commits.
 - `packages/py/dcs_transform` — compiles an accepted Mapping Spec (one DuckDB query per entity) and loads Bronze
   parts into `core` and `core_quarantine` (ADR-0046); core IDs are UUIDv8 over the source record's identity, pinned
   by a golden test (ADR-0045). Dimensions keep SCD-2 versions; facts are one row per record, updated in place, and
-  amounts in the org's base currency get their base amount (ADR-0058). No Temporal, S3 or settings code here: the
-  transform worker brings those
+  amounts in the org's base currency get their base amount (ADR-0058). `dry_run` runs the same queries over a
+  dataset's first rows without writing and checks four assertions (ADR-0062); only its `summary()`, which holds no
+  values, may leave the process. No Temporal, S3 or settings code here: the transform worker brings those
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
@@ -56,17 +57,20 @@ Commit format: conventional commits.
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
-- `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047). Its Control
-  DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base currency
-  (its business profile, ADR-0058) only; no model gateway
+- `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
+  at a time; queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
+  Control DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base
+  currency (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
   first (`classify`, `rules`), with a local embedding model's similarity as the second signal (`embeddings`,
   `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
   tests). Then the model through the gateway (`prompting`, metadata only; it breaks the classifier's ties), then
-  `spec` dry-runs and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
+  `spec` compiles and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
   model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and replays the step
   on the corpus against `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061): keep its
-  floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask. `activities` stores the version (`store`) and an auto-accept starts the load. Control DB login
+  floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
+  `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
+  transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept starts the load. Control DB login
   `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,

@@ -433,6 +433,32 @@ async def test_mapping_specs_tps_versions_and_dsl_helpers(control: Any, cluster:
         await ro.close()
 
 
+async def test_spec_versions_keep_their_dry_run(control: Any, cluster: Any) -> None:
+    """Tenant schema 0009 (P2-T7b, ADR-0062): a version keeps its latest dry run's summary; whether it may be
+    accepted without a person is written with it and never changes."""
+    _, org = await control.signup("Dry Run Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    try:
+        dataset = await insert_batch(rw, uuid.uuid4())
+        spec = await insert_spec(rw, mapping_spec(dataset, 1), auto_acceptable=True)
+        read = "SELECT auto_acceptable, dry_run FROM mapping.mapping_spec WHERE id = $1"
+        assert tuple(await rw.fetchrow(read, spec)) == (True, None)
+        summary = {"passed": True, "sample_rows": 6, "pass_percent": 98}
+        await rw.execute(
+            "UPDATE mapping.mapping_spec SET dry_run = $2::jsonb WHERE id = $1", spec, json.dumps(summary)
+        )
+        assert json.loads((await rw.fetchrow(read, spec))["dry_run"]) == summary
+        with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_dry_run_object"):
+            await rw.execute("UPDATE mapping.mapping_spec SET dry_run = '[]'::jsonb WHERE id = $1", spec)
+        with pytest.raises(asyncpg.RaiseError, match="immutable"):
+            await rw.execute("UPDATE mapping.mapping_spec SET auto_acceptable = false WHERE id = $1", spec)
+        later = await insert_spec(rw, mapping_spec(dataset, 2))
+        # a person decides unless told otherwise
+        assert tuple(await rw.fetchrow(read, later)) == (False, None)
+    finally:
+        await rw.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")

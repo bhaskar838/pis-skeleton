@@ -16,12 +16,20 @@
 
 The activity heartbeats while it runs. If its worker dies, the load (one transaction) starts again from the
 beginning on another worker. Failure messages name spec paths, settings and error classes, never cell values.
+
+``transform.dry_run`` (queue ``dry-run``; P2-T7b, ADR-0062) runs any version, draft or not, on the dataset's first
+rows (``fuel_lines.dry_run_sample_rows``): steps 1 to 3 as above, but only the parts that hold those rows are copied.
+``dcs_transform.dry_run`` checks its assertions against ``fuel_lines.dry_run_pass_percent`` with one thread and
+``DRY_RUN_MEMORY_MB``, and writes nothing. The version's ``dry_run`` column keeps the summary (no cell values) with
+the pass mark, or ``passed: false`` and the problems when the version cannot run; the result says whether it passed
+and why not. The mapping workflow decides with it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import tempfile
@@ -46,13 +54,26 @@ from dcs_common import context
 from dcs_common.objects import ZoneError, zone_prefix
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import (
+    DRY_RUN_ACTIVITY,
     LOAD_DATASET_ACTIVITY,
     TRANSFORM_REFUSED,
+    DryRunInput,
+    DryRunResult,
     EntityLoaded,
     TransformInput,
     TransformResult,
 )
-from dcs_transform import LoadResult, Prepared, TransformError, load, prepare
+from dcs_transform import (
+    DryRun,
+    LoadResult,
+    Prepared,
+    TransformError,
+    dry_run,
+    load,
+    prepare,
+    rows_in,
+    sample,
+)
 from dcs_vault import Vault
 
 if TYPE_CHECKING:
@@ -63,6 +84,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 LOADED_EVENT = "core.dataset_loaded"
+SAMPLE_ROWS = "fuel_lines.dry_run_sample_rows"
+PASS_PERCENT = "fuel_lines.dry_run_pass_percent"  # noqa: S105 - a panel key, not a password
+DRY_RUN_MEMORY_MB = 256  # ample for the panel's largest sample (10,000 rows); it runs beside a load
 HEARTBEAT_S = 20.0
 MB = 1024 * 1024
 CURRENCY = re.compile(r"[A-Z]{3}")
@@ -111,6 +135,9 @@ class TransformActivities:
     def all(self) -> list[Any]:
         return [self.load_dataset]
 
+    def dry_runs(self) -> list[Any]:
+        return [self.dry_run_spec]
+
     async def limits(self) -> Limits:
         get = self.config.get_int
         return Limits(
@@ -153,14 +180,69 @@ class TransformActivities:
             )
         return parts
 
-    def _download(self, parts: list[tuple[str, int]], folder: Path) -> list[Path]:
+    def _download(self, parts: list[tuple[str, int]], folder: Path, rows: int | None = None) -> list[Path]:
+        """The parts, in order; with ``rows``, only those that hold the first ``rows`` rows."""
         folder.mkdir()
-        files = []
+        files: list[Path] = []
+        held = 0
         for i, (key, _) in enumerate(parts):
             path = folder / f"part-{i:05d}.parquet"
             self.s3.download_file(self.settings.s3_bucket, key, str(path))
             files.append(path)
+            if rows is not None:
+                held += rows_in(path)
+                if held >= rows:
+                    break
         return files
+
+    def _sample_run(
+        self, prepared: Prepared, parts: list[tuple[str, int]], work: Path, rows: int, percent: int
+    ) -> DryRun:
+        files = self._download(parts, work / "parts", rows)
+        sampled = work / "sample.parquet"
+        sample(files, sampled, rows)
+        return dry_run(prepared.compiled, sampled, work, threshold=percent / 100, memory_mb=DRY_RUN_MEMORY_MB)
+
+    async def _run(
+        self, ctx: TenantContext, conn: asyncpg.Connection, spec_id: uuid.UUID, rows: int, percent: int
+    ) -> DryRun:
+        try:
+            prepared = await prepare(conn, ctx.tenant_id, spec_id, trial=True)
+        except TransformError as exc:
+            raise refused("; ".join(exc.problems)) from None
+        parts = await asyncio.to_thread(self._parts, ctx, prepared, (await self.limits()).max_bronze_mb)
+        with tempfile.TemporaryDirectory(prefix="dry-run-", dir=self.workdir) as tmp:
+            try:
+                return await asyncio.to_thread(self._sample_run, prepared, parts, Path(tmp), rows, percent)
+            except TransformError as exc:  # the same rows fail the same way on any worker
+                raise refused("; ".join(exc.problems)) from None
+
+    @activity.defn(name=DRY_RUN_ACTIVITY)
+    async def dry_run_spec(self, inp: DryRunInput) -> DryRunResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        spec_id = uuid.UUID(inp.spec_id)
+        rows, percent = await self.config.get_int(SAMPLE_ROWS), await self.config.get_int(PASS_PERCENT)
+        keep = "UPDATE mapping.mapping_spec SET dry_run = $2::jsonb WHERE id = $1"
+        async with heartbeats(), self.tenant_db(ctx) as conn:
+            try:
+                run = await self._run(ctx, conn, spec_id, rows, percent)
+            except ApplicationError as exc:  # refused: the version keeps why it could not run
+                cannot = {"passed": False, "pass_percent": percent, "problems": [exc.message]}
+                await conn.execute(keep, spec_id, json.dumps(cannot))
+                raise
+            await conn.execute(keep, spec_id, json.dumps({**run.summary(), "pass_percent": percent}))
+        result = DryRunResult(
+            inp.spec_id,
+            run.passed,
+            run.sample_rows,
+            [f"{a.name}: {reason}" for a in run.assertions if not a.passed for reason in a.reasons],
+        )
+        log.info(
+            "dry run",
+            extra={"spec_id": inp.spec_id, "passed": result.passed, "sample_rows": result.sample_rows},
+        )
+        return result
 
     @activity.defn(name=LOAD_DATASET_ACTIVITY)
     async def load_dataset(self, inp: TransformInput) -> TransformResult:

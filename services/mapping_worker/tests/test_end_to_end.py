@@ -2,8 +2,9 @@
 
 The members sheet is written, registered and profiled exactly as the parse worker and the control worker do
 (``seed_dataset``). The mapping runs as the mapping worker would: the Control DB as ``dcs_control_mapping``, the
-gateway with the dev model (the rule draft echoed back), metered in ``llm_call``. Its auto-accepted version is then
-loaded as the transform worker would (``dcs_control_transform``), into the tenant's core.
+gateway with the dev model (the rule draft echoed back), metered in ``llm_call``. Its version is stored as a draft,
+dry-run and loaded as the transform worker would (``dcs_control_transform``), and accepted in between by the mapping
+worker once the dry run passed (ADR-0062).
 """
 
 from __future__ import annotations
@@ -30,12 +31,12 @@ from control_api.registry import RegistryActivities
 from control_api.testing import seed_dataset
 from dcs_cbm import CBM_VERSION
 from dcs_common.tenant import TenantContext
-from dcs_contracts.workflows import MAPPING_REFUSED, MapDatasetInput, TransformInput
+from dcs_contracts.workflows import MAPPING_REFUSED, DecideInput, DryRunInput, MapDatasetInput, TransformInput
 from dcs_model_gateway import ModelGateway
 from dcs_model_gateway.masking import scan
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
-from mapping_worker.activities import PROPOSED_EVENT, ControlFacts, MappingActivities
+from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
 from mapping_worker.prompting import echo_draft
 from transform_worker.activities import TransformActivities
 
@@ -118,7 +119,7 @@ async def test_a_members_sheet_is_mapped_then_loaded(
     inp = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
     result = await ActivityEnvironment().run(mapper.map_dataset, inp)
     assert (result.status, result.spec_id, result.version, result.created) == (
-        "AUTO_ACCEPTED",
+        "DRAFT",
         inp.spec_id,
         1,
         True,
@@ -132,25 +133,45 @@ async def test_a_members_sheet_is_mapped_then_loaded(
     assert not [v for v in raw if v in sent] and scan(sent, raw) == ()
     assert "@example.com" not in sent and '"Gold"' in sent
 
-    async with registry.tenant_db(ctx(org)) as conn:
-        stored = await conn.fetchrow(
-            "SELECT status, version, target_entity, cbm_version, decided_by, decided_at IS NOT NULL AS decided "
-            "FROM mapping.mapping_spec WHERE id = $1",
-            uuid.UUID(inp.spec_id),
-        )
-        audited = await conn.fetchval(
-            "SELECT count(*) FROM audit_local.event WHERE action = 'mapping.spec_proposed' AND target_id = $1",
-            inp.spec_id,
-        )
-    assert dict(stored) == {
-        "status": "AUTO_ACCEPTED",
+    async def stored() -> dict[str, Any]:
+        async with registry.tenant_db(ctx(org)) as conn:
+            row = await conn.fetchrow(
+                "SELECT status, version, target_entity, cbm_version, auto_acceptable, decided_by, "
+                "dry_run ->> 'passed' AS dry_run_passed FROM mapping.mapping_spec WHERE id = $1",
+                uuid.UUID(inp.spec_id),
+            )
+            audited = await conn.fetch(
+                "SELECT action FROM audit_local.event WHERE target_id = $1 ORDER BY id", inp.spec_id
+            )
+        return {**dict(row), "audited": [a["action"] for a in audited]}
+
+    proposed = {
+        "status": "DRAFT",
         "version": 1,
         "target_entity": "person",
         "cbm_version": CBM_VERSION,
-        "decided_by": "mapping-worker",
-        "decided": True,
+        "auto_acceptable": True,
+        "decided_by": None,
+        "dry_run_passed": None,
+        "audited": ["mapping.spec_proposed"],
     }
-    assert audited == 1
+    assert await stored() == proposed
+
+    # The dry run (the transform worker, queue dry-run), then the decision (ADR-0062).
+    ran = await ActivityEnvironment().run(
+        loader.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], inp.spec_id)
+    )
+    assert (ran.passed, ran.sample_rows, ran.problems) == (True, 6, [])
+    decide = DecideInput(org["id"], org["tenant_id"], inp.spec_id)
+    assert await ActivityEnvironment().run(mapper.decide_version, decide) == "AUTO_ACCEPTED"
+    assert await stored() == proposed | {
+        "status": "AUTO_ACCEPTED",
+        "decided_by": "mapping-worker",
+        "dry_run_passed": "true",
+        "audited": ["mapping.spec_proposed", "mapping.spec_auto_accepted"],
+    }
+    assert await ActivityEnvironment().run(mapper.decide_version, decide) == "AUTO_ACCEPTED"  # once only
+    assert len((await stored())["audited"]) == 2
     async with control.state.db.org_tx(uuid.UUID(org["id"]), None) as s:
         calls = (
             await s.scalars(
@@ -162,7 +183,8 @@ async def test_a_members_sheet_is_mapped_then_loaded(
     ]
     assert isinstance(mapper.publisher, MemoryPublisher)
     assert [e["type"] for c, e in mapper.publisher.events if c == org_channel(org["tenant_id"])] == [
-        PROPOSED_EVENT
+        PROPOSED_EVENT,
+        ACCEPTED_EVENT,
     ]
 
     loaded = await ActivityEnvironment().run(
