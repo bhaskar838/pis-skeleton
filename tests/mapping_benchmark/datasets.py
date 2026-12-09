@@ -149,6 +149,12 @@ def dumps(tables: dict[str, dict[str, Any]]) -> str:
     return json.dumps({"tables": tables}, ensure_ascii=False, indent=1) + "\n"
 
 
+def file_of(key: str) -> str:
+    """The file a table came from, as ``mapping_worker.store.file_name`` reads it from the registry: the archive
+    member's last part, else the uploaded file. Keys are ``<tenant>/<file>[/<member>] :: <table>``."""
+    return key.split(" :: ", 1)[0].rsplit("/", 1)[-1]
+
+
 def to_dataset(key: str, table: dict[str, Any]) -> Dataset:
     return Dataset(
         dataset_id=key,
@@ -158,6 +164,7 @@ def to_dataset(key: str, table: dict[str, Any]) -> Dataset:
         row_count=table["row_count"],
         scanned_rows=table["scanned_rows"],
         columns=tuple(profiled_column(c) for c in table["columns"]),
+        file=file_of(key),
     )
 
 

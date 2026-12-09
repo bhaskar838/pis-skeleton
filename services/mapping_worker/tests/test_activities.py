@@ -67,6 +67,7 @@ def row_of(dataset: Dataset) -> dict[str, Any]:
         "source_id": dataset.source_id,
         "stream": dataset.stream,
         "name": dataset.name,
+        "source_locator": json.dumps({"file": dataset.file, "sheet": dataset.name} if dataset.file else {}),
         "row_count": dataset.row_count,
         "profile": json.dumps({"scanned_rows": dataset.scanned_rows, "counts_over": "scanned_rows"}),
     }
@@ -638,6 +639,44 @@ async def test_the_mask_key_is_derived_from_the_tenant_key(
     with pytest.raises(ApplicationError, match="no tenant key") as caught:
         await acts.mask_key(TenantContext(ORG, "t_otherxxxxx"))
     assert caught.value.type == MAPPING_REFUSED
+
+
+@pytest.mark.parametrize(
+    ("locator", "expected"),
+    [
+        ({"file": "members.xlsx", "sheet": "Members"}, "members.xlsx"),
+        ({"file": "backup.zip", "archive_member": "DATA/PARTIES.DBF"}, "PARTIES.DBF"),
+        (
+            {"file": "inbox.mbox", "archive_member": "…message 1\\receipts.csv"},
+            "receipts.csv",
+        ),  # a long, cut path
+        ({"file": "export.zip", "archive_member": "  "}, "export.zip"),
+        ({"table": "orders"}, None),  # a connector's stream
+        ({"file": 7}, None),
+    ],
+)
+def test_the_file_is_the_innermost_one(locator: dict[str, Any], expected: str | None) -> None:
+    assert store.file_name(locator) == expected
+
+
+async def test_the_file_name_reaches_the_classifier(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any], make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = make(
+        Column("Name", "text", 0, 400), Column("Email", "text", 0, 400), name="data", file="leads.csv"
+    )
+    h = harness(data, entities, dictionary)
+    seen: list[Dataset] = []
+    real = acts_module.classify
+
+    def spy(found: Dataset, entities: Any, similarity: Any) -> Any:
+        seen.append(found)
+        return real(found, entities, similarity)
+
+    monkeypatch.setattr(acts_module, "classify", spy)
+    await h.run(h.inp(data.dataset_id))
+    assert [d.file for d in seen] == ["leads.csv"]
+    assert h.conn.specs[0]["target_entity"] == "lead"
 
 
 def test_a_profile_without_a_pii_class_withholds_its_values() -> None:

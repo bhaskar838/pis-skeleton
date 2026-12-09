@@ -45,7 +45,7 @@ def india() -> Locale:
     return Locale("IN", "INR")
 
 
-def dataset(*columns: Column, name: str = "sheet1", rows: int = 400) -> Dataset:
+def dataset(*columns: Column, name: str = "sheet1", rows: int = 400, file: str | None = None) -> Dataset:
     return Dataset(
         dataset_id="0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
         name=name,
@@ -54,6 +54,7 @@ def dataset(*columns: Column, name: str = "sheet1", rows: int = 400) -> Dataset:
         row_count=rows,
         scanned_rows=rows,
         columns=columns,
+        file=file,
     )
 
 

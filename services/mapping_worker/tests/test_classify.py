@@ -243,3 +243,19 @@ def test_agreeing_signals_keep_the_confidence(members: Dataset, entities: dict[s
     assert (
         classify(members, entities, near(entities, person=0.8, invoice=0.9)).confidence == by_rules.confidence
     )
+
+
+@pytest.mark.parametrize(
+    ("file", "target"),
+    [(None, "party"), ("employees.csv", "employee"), ("staff_2024.xlsx", "employee"), ("leads.csv", "lead")],
+)
+def test_the_file_name_is_a_hint(
+    make: Any, entities: dict[str, EntityDef], file: str | None, target: str
+) -> None:
+    """A CSV's table is ``data``: its file says what the rows are, as a sheet's name does (P2-T4d)."""
+    data = make(
+        Column("Name", "text"), Column("Email", "text"), Column("Phone", "text"), name="data", file=file
+    )
+    found = classify(data, entities)
+    assert found.target == target
+    assert found.fits[target].score == (3.0 if file is None else 3.5)

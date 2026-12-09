@@ -3,7 +3,8 @@
 Every column is scored against every business field of every entity: how well the header names the field
 (``names.score``) times how well the profiled type fits the field's type (``fit``). Within one entity each field
 takes at most one column and each column feeds at most one field, best scores first. The entity's score is the sum
-of its fields' scores, plus ``HINT`` when the dataset's own name is the entity or one of its synonyms ("members").
+of its fields' scores, plus ``HINT`` when the dataset's own name or its file's ("members", ``checkins_2025-01.csv``)
+names the entity or one of its synonyms (P2-T4d).
 
 * **Target**: the entity with the highest score. But when that entity is a dimension that belongs to another matched
   entity which reads columns it does not, the best such entity is the target instead (ADR-0059). Belonging is a
@@ -145,7 +146,8 @@ def _assign(fields: Iterable[tuple[str, CbmField]], columns: tuple[Column, ...])
 
 
 def _hinted(entity: EntityDef, dataset: Dataset) -> bool:
-    said = {names.singular(w) for w in names.words(dataset.name).split()}
+    named = [dataset.name] if dataset.file is None else [dataset.name, dataset.file.rsplit(".", 1)[0]]
+    said = {names.singular(w) for text in named for w in names.words(text).split()}
     own = {entity.table, entity.meta.label, *entity.meta.synonyms}
     return any(names.singular(names.words(s)) in said for s in own if " " not in names.words(s))
 

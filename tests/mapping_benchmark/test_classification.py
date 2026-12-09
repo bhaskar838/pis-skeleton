@@ -40,7 +40,7 @@ class Floors:
     confident_wrong: int  # the most wrong targets at or above τ_auto, over all 156 tables
 
 
-RULES = Floors(top1=63, shapes=43, confident_wrong=6)
+RULES = Floors(top1=64, shapes=44, confident_wrong=5)
 WITH_SIMILARITY = Floors(top1=69, shapes=49, confident_wrong=2)
 
 

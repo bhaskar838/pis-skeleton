@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -55,7 +56,8 @@ async def latest(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Stored | No
 
 async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | None:
     row = await conn.fetchrow(
-        "SELECT d.source_id, d.stream, d.name, p.row_count, p.profile FROM raw_registry.raw_dataset d "
+        "SELECT d.source_id, d.stream, d.name, d.source_locator, p.row_count, p.profile "
+        "FROM raw_registry.raw_dataset d "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
         "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id "
         "WHERE d.id = $1 AND b.status = 'committed'",
@@ -78,7 +80,20 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         row_count=row["row_count"],
         scanned_rows=scanned if isinstance(scanned, int) else row["row_count"],
         columns=tuple(profiled_column(c) for c in columns),
+        file=file_name(_json(row["source_locator"]) or {}),
     )
+
+
+def file_name(locator: Mapping[str, Any]) -> str | None:
+    """The innermost file a stream came from: the last part of its archive member (``DATA/PARTIES.DBF``, a mail's
+    attachment), else the uploaded file. None for a connector's stream."""
+    for key in ("archive_member", "file"):
+        value = locator.get(key)
+        if isinstance(value, str):
+            last = value.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].strip()
+            if last:
+                return last
+    return None
 
 
 def profiled_column(row: Any) -> Column:

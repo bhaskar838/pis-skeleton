@@ -81,6 +81,11 @@ Over the 156 tables:
 - The file name is the best hint the classification does not have. A CSV's table is called `data`. Used as a
   hint, `hubspot_deals.csv` or `returns.csv` lifts top-1 from 48 to 61 of 90 on the corpus. The name is in the
   Control DB (`upload.filename`), not in the tenant registry the worker reads. Carrying it over is P2-T4d.
+
+  *Correction (P2-T4d, 2026-12-09)*: the tenant registry has the name. Each stream's `source_locator` holds the
+  uploaded file and the archive member (`raw_registry.raw_dataset`), so the worker reads it there. Twelve of the 13
+  tables were the check-in months, which the timestamp evidence of P2-T4b already gets right. With the similarity,
+  the file name changes no top-1 (69 of 90). Three more right targets reach τ_auto, and no wrong one does.
 - A changed parser or profiler now shows up in two snapshots: the Bronze one and the mapping one.
 
 ## Alternatives considered

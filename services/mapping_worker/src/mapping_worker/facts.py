@@ -60,6 +60,7 @@ class Dataset:
     row_count: int
     scanned_rows: int  # rows the profile read (all of them below the panel's full-scan limit)
     columns: tuple[Column, ...]
+    file: str | None = None  # the file the rows came from (an archive's member, else the upload): a hint too
 
     def column(self, name: str) -> Column:
         return next(c for c in self.columns if c.name == name)
