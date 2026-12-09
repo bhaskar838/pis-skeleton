@@ -733,6 +733,31 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P2",
     ),
     SettingDef(
+        "fuel_lines.llm_monthly_budget_usd",
+        "fuel_lines",
+        "Monthly LLM budget per organisation (US$)",
+        "The most one organisation's model calls may cost in a calendar month (UTC), as metered. Once it is spent the "
+        "model is not asked: new mappings use the rule draft and wait for review. Answers from the cache cost "
+        "nothing and are still used. 0 stops model calls.",
+        "int",
+        25,
+        min=0,
+        max=100_000,
+        used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.llm_cache_days",
+        "fuel_lines",
+        "Reuse model answers for (days)",
+        "How long a model's answer is reused when the same organisation sends the same prompt to the same model "
+        "(masked values included). Only the answer and a hash of the prompt are kept. 0 turns the cache off.",
+        "int",
+        30,
+        min=0,
+        max=365,
+        used_from="P2",
+    ),
+    SettingDef(
         "fuel_lines.prompt_sample_values",
         "fuel_lines",
         "Sample values per column in mapping prompts",

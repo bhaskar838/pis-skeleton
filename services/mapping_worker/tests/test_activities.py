@@ -214,6 +214,7 @@ def harness(
     provider: FakeProvider | None = None,
     locale: Locale | None = INDIA,
     policy: LlmMode = "masked",
+    budget: int = 10**12,
 ) -> Harness:
     conn = FakeConn(dataset)
     meter = ListMeter()
@@ -227,7 +228,7 @@ def harness(
         None,  # type: ignore[arg-type]
         config,
         ledger,
-        ModelGateway(provider, FixedPolicy(policy), meter),
+        ModelGateway(provider, FixedPolicy(policy, budget=budget), meter),
         FakeOrg(locale),
         events,
         entities,
@@ -325,6 +326,19 @@ async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -
         f"paid by {masker.token('email', 'ravi.k@yahoo.co.in')}",
     ]
     assert shown["plan"] == ["Gold", "Silver", "Platinum", "Basic"]  # not personal: as the file has them
+
+
+async def test_a_spent_budget_sends_the_version_to_review(
+    members: Dataset, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    h = harness(members, entities, dictionary, budget=0)
+    result = await h.run(h.inp(members.dataset_id))
+    assert h.provider.requests == [] and h.meter.calls == []
+    assert (result.status, result.proposer, result.confidence) == ("DRAFT", "rules:names@1", 1.0)
+    assert result.notes == [
+        "the model was not asked: the organisation's monthly LLM budget is spent; no model is called; "
+        "the version waits for review"
+    ]
 
 
 async def test_the_panel_sets_how_many_values_are_shown(h: Harness, members: Dataset) -> None:

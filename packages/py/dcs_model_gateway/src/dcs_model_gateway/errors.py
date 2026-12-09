@@ -8,6 +8,7 @@
 | :class:`ProviderUnavailableError` | yes | lets the workflow retry later (throttling, timeouts, outages) |
 | :class:`ProviderFailedError` | no | reports a configuration problem (access, unknown model, a route out of region) |
 | :class:`PromptError` | no | has a bug: an unknown task or the wrong inputs |
+| :class:`BudgetSpentError` | no | sends the dataset to human review: the organisation's monthly budget is spent |
 | :class:`PromptLeakError` | no | uses templates and rules only (the prompt would carry personal data, D6) |
 
 Messages never carry prompt or answer text.
@@ -26,6 +27,11 @@ class LlmNotAllowedError(GatewayError):
     def __init__(self, mode: LlmMode) -> None:
         super().__init__(f"LLM processing is {mode!r} for this organisation; no model is called")
         self.mode = mode
+
+
+class BudgetSpentError(GatewayError):
+    def __init__(self) -> None:
+        super().__init__("the organisation's monthly LLM budget is spent; no model is called")
 
 
 class PromptError(GatewayError):

@@ -7,6 +7,10 @@
 - :meth:`LlmLedger.route`: which model answers for an organisation, where and at what price. The region is the
   organisation's own; the model is the panel's ``fuel_lines.mapping_model``, which must have an in-region route
   there; the prices come from ``fuel_lines.llm_prices``.
+- :meth:`LlmLedger.budget_left`: the policy's budget (ADR-0056). The panel's ``fuel_lines.llm_monthly_budget_usd``
+  less what the organisation's metered calls cost this calendar month (UTC).
+- :meth:`LlmLedger.get` and :meth:`LlmLedger.put`: the response cache (``llm_response``), answers kept for
+  ``fuel_lines.llm_cache_days`` (0: no cache).
 
 control-api never imports the gateway: the transform worker imports control-api, and D4 keeps the gateway out of it.
 The mapping worker (P2-T6a) passes an :class:`LlmLedger` to the gateway as its policy and its meter; the shared types
@@ -17,21 +21,26 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Final, cast
+from typing import Any, Final, cast
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 
 from control_api.config import ConfigRegistry
 from control_api.config.llm_models import MODELS_BY_ID, price_key
 from control_api.config.registry import MAPPING_MODEL
 from control_api.consent import LLM_PROCESSING
 from control_api.db import Database
-from control_api.models import ConsentRecord, LlmCallRecord, Org
+from control_api.models import ConsentRecord, LlmCallRecord, LlmResponseRecord, Org
 from dcs_contracts.llm import LLM_MODES, LlmCall, LlmMode
 
 LLM_ENABLED: Final = "fuel_lines.llm_enabled"
 LLM_PRICES: Final = "fuel_lines.llm_prices"
+LLM_BUDGET: Final = "fuel_lines.llm_monthly_budget_usd"
+LLM_CACHE_DAYS: Final = "fuel_lines.llm_cache_days"
+MONTH_START = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
 
 
 class RouteError(LookupError):
@@ -64,7 +73,8 @@ async def mapping_route(config: ConfigRegistry, region: str) -> ModelRoute:
 
 
 class LlmLedger:
-    """The gateway's policy and meter, backed by the Control DB (role ``dcs_control_app``)."""
+    """The gateway's policy, meter and response cache, backed by the Control DB (the mapping worker's role,
+    ``dcs_control_mapping``; control-api's own for reports and tests)."""
 
     def __init__(self, db: Database, config: ConfigRegistry) -> None:
         self._db = db
@@ -103,6 +113,52 @@ class LlmLedger:
                     latency_ms=call.latency_ms,
                     dataset_id=call.dataset_id,
                     error=call.error,
+                )
+            )
+
+    async def budget_left(self, org_id: uuid.UUID) -> int:
+        """Millionths of a US dollar the organisation may still spend on models this calendar month (UTC)."""
+        budget = await self._config.get_int(LLM_BUDGET) * 1_000_000
+        async with self._db.org_tx(org_id, None) as s:
+            spent = await s.scalar(
+                select(func.coalesce(func.sum(LlmCallRecord.cost_micros), 0)).where(
+                    LlmCallRecord.org_id == org_id, LlmCallRecord.ts >= text(MONTH_START)
+                )
+            )
+        return budget - int(spent or 0)
+
+    async def get(self, org_id: uuid.UUID, key: str) -> Any | None:
+        """The organisation's cached answer for ``key``, if it is younger than the panel's lifetime."""
+        days = await self._config.get_int(LLM_CACHE_DAYS)
+        if days <= 0:
+            return None
+        async with self._db.org_tx(org_id, None) as s:
+            return await s.scalar(
+                select(LlmResponseRecord.answer).where(
+                    LlmResponseRecord.org_id == org_id,
+                    LlmResponseRecord.key == key,
+                    LlmResponseRecord.created_at > func.now() - timedelta(days=days),
+                )
+            )
+
+    async def put(self, org_id: uuid.UUID, key: str, prompt_version: str, model: str, value: Any) -> None:
+        """Keep an answer (replacing an older one for the same key); the organisation's expired answers go."""
+        days = await self._config.get_int(LLM_CACHE_DAYS)
+        if days <= 0:
+            return
+        row = {"prompt_version": prompt_version, "model": model, "answer": value}
+        async with self._db.org_tx(org_id, None) as s:
+            await s.execute(
+                delete(LlmResponseRecord).where(
+                    LlmResponseRecord.org_id == org_id,
+                    LlmResponseRecord.created_at <= func.now() - timedelta(days=days),
+                )
+            )
+            await s.execute(
+                insert(LlmResponseRecord)
+                .values(org_id=org_id, key=key, **row)
+                .on_conflict_do_update(
+                    index_elements=["org_id", "key"], set_={**row, "created_at": func.now()}
                 )
             )
 

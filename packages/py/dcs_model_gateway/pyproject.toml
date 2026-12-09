@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "dcs-contracts",
   "boto3>=1.35",  # Amazon Bedrock's Converse API (bedrock-runtime)
+  "httpx>=0.27",  # OpenAI-compatible endpoints (Chat Completions), no SDK
   "jsonschema>=4.23",
   "pyyaml>=6.0",  # prompt files, safe loader only
 ]

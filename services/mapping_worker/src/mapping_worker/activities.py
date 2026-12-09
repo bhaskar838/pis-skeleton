@@ -11,7 +11,8 @@
    with a key derived from the tenant's own (``Vault.derive``, ADR-0055). Its answer is reconciled with the rule
    draft. When the model cannot be used the rule draft goes on alone, with a note saying why: no route in the
    organisation's region, a prompt the scanner stopped, a refusal, an answer that does not fit, a provider that
-   refused the request. While the provider is unavailable the activity fails and is retried; its last attempt
+   refused the request. When the organisation's monthly LLM budget is spent the rule draft goes to review, whatever
+   its confidence (ADR-0056). While the provider is unavailable the activity fails and is retried; its last attempt
    (``MAP_ATTEMPTS``) uses the rule draft.
 5. **The decision**: ``spec.choose`` dry-runs the proposal and compares its confidence with τ_auto
    (``fuel_lines.auto_accept`` and ``fuel_lines.auto_accept_percent``).
@@ -51,6 +52,7 @@ from dcs_contracts.llm import LlmMode
 from dcs_contracts.workflows import MAP_DATASET_ACTIVITY, MAPPING_REFUSED, MapDatasetInput, MappingResult
 from dcs_model_gateway import (
     Ask,
+    BudgetSpentError,
     InvalidAnswerError,
     LlmNotAllowedError,
     ModelGateway,
@@ -84,6 +86,16 @@ MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What asking the model gave: its proposal (None when it was not asked or not used), the notes saying why, and
+    whether the version must wait for review whatever its confidence (the budget is spent)."""
+
+    proposal: Proposal | None
+    notes: list[str]
+    review: bool = False
 
 
 def refused(message: str) -> ApplicationError:
@@ -201,14 +213,14 @@ class MappingActivities:
         rules = draft(classification, data, self.entities, locale)
         if rules is None:
             return await self._unmapped(ctx, data, [NO_TARGET])
-        model, why = await self._ask(ctx, data, classification, locale, rules)
-        rules = replace(rules, notes=(*rules.notes, *why))
+        asked = await self._ask(ctx, data, classification, locale, rules)
+        rules = replace(rules, notes=(*rules.notes, *asked.notes))
         decision = choose(
-            model,
+            asked.proposal,
             rules,
             data,
             version=FIRST_VERSION,
-            threshold=await self.threshold(),
+            threshold=math.inf if asked.review else await self.threshold(),
             tenant_id=ctx.tenant_id,
             entities=self.entities,
             dictionary=self.dictionary,
@@ -265,14 +277,14 @@ class MappingActivities:
         classification: Classification,
         locale: Locale,
         rules: Proposal,
-    ) -> tuple[Proposal | None, list[str]]:
+    ) -> Asked:
         """The model's proposal, or None and why it is not there (nothing when LLM processing is off)."""
         if await self.ledger.llm_mode(ctx.org_id) == "off":
-            return None, []
+            return Asked(None, [])
         try:
             route = await self.ledger.route(ctx.org_id)
         except RouteError as exc:
-            return None, [f"the model was not asked: {exc}"]
+            return Asked(None, [f"the model was not asked: {exc}"])
         ask = Ask(
             org_id=ctx.org_id,
             task=TASK,
@@ -285,22 +297,24 @@ class MappingActivities:
         try:
             answer = await self.gateway.ask(ask)
         except LlmNotAllowedError:  # self-hosted only: no such provider yet (F2)
-            return None, []
+            return Asked(None, [])
         except PromptLeakError as exc:
-            return None, [f"the model was not asked: {exc}"]
+            return Asked(None, [f"the model was not asked: {exc}"])
+        except BudgetSpentError as exc:
+            return Asked(None, [f"the model was not asked: {exc}; the version waits for review"], review=True)
         except ProviderUnavailableError as exc:
             if activity.info().attempt < MAP_ATTEMPTS:
                 raise ApplicationError(
                     f"the model is unavailable ({exc.code}); asking again later", type=MODEL_UNAVAILABLE
                 ) from None
-            return None, [f"the model was unavailable ({exc.code}); the rule draft is used"]
+            return Asked(None, [f"the model was unavailable ({exc.code}); the rule draft is used"])
         except (ModelRefusedError, InvalidAnswerError, ProviderFailedError) as exc:
-            return None, [f"the model's answer is not used: {exc}"]
+            return Asked(None, [f"the model's answer is not used: {exc}"])
         try:
             proposal = reconcile(answer.value, rules, model=answer.model, prompt=answer.prompt_version)
         except (KeyError, TypeError, ValueError):
-            return None, ["the model's answer is not used: it does not have the answer's shape"]
-        return proposal, []
+            return Asked(None, ["the model's answer is not used: it does not have the answer's shape"])
+        return Asked(proposal, [])
 
     async def _unmapped(self, ctx: TenantContext, data: Dataset, notes: list[str]) -> MappingResult:
         log.info("dataset not mapped", extra={"dataset_id": data.dataset_id})

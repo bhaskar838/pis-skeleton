@@ -30,7 +30,7 @@ class LlmCall:
     org_id: uuid.UUID
     task: str
     prompt_version: str  # "<task>@v<N>"
-    provider: str  # bedrock | fake
+    provider: str  # bedrock | openai_compatible | fake
     model: str
     region: str  # where the model ran: the tenant's region
     attempt: int  # 1, or 2 for the repair turn

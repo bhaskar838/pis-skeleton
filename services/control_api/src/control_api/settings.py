@@ -90,7 +90,14 @@ class ControlSettings(DcsSettings):
     # draft (dev and CI, no model and no cost); "bedrock" calls the panel's mapping model in the org's region. A
     # deployment choice (credentials, network), not a product one: the model, its prices and the platform switch are
     # panel settings (fuel_lines.*).
-    llm_provider: Literal["fake", "bedrock"] = "fake"
+    llm_provider: Literal["fake", "bedrock", "openai_compatible"] = "fake"
+    # "openai_compatible" (ADR-0056): where the endpoint is (https), the regions whose data may go there (a JSON
+    # list), its key, and whether DCS runs it (only then may a self_hosted_only organisation use it). Like Bedrock's
+    # AWS credentials, these describe the deployment; the worker reads no sealed panel secret (ADR-0050).
+    llm_base_url: str = ""
+    llm_endpoint_regions: list[str] = Field(default_factory=list)
+    llm_api_key: SecretStr | None = None
+    llm_self_hosted: bool = False
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"

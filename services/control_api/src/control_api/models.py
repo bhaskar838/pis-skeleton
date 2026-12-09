@@ -423,3 +423,17 @@ class LlmCallRecord(Base):
     dataset_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     error: Mapped[str | None] = mapped_column(Text)
     ts: Mapped[datetime] = _created()
+
+
+class LlmResponseRecord(Base):
+    """A model's valid answer, reused for the same prompt by the same organisation (ADR-0056). Never prompt text."""
+
+    __tablename__ = "llm_response"
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("org.id", ondelete="CASCADE"), primary_key=True, nullable=False
+    )
+    key: Mapped[str] = mapped_column(Text, primary_key=True)  # SHA-256 hex: dcs_model_gateway.cache_key
+    prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = _created()

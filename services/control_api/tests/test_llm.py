@@ -3,20 +3,33 @@ route, and the panel settings behind them. The last test wires the gateway to th
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from control_api.audit import Actor
+from control_api.config import ConfigRegistry
 from control_api.config.catalog import SettingValueError
 from control_api.config.llm_models import DEFAULT_PRICES, MODELS_BY_ID, PRICE_KEYS
-from control_api.llm import LLM_ENABLED, LLM_PRICES, LlmLedger, ModelRoute, RouteError, mapping_route
-from control_api.models import LlmCallRecord
+from control_api.db import Database
+from control_api.llm import (
+    LLM_BUDGET,
+    LLM_CACHE_DAYS,
+    LLM_ENABLED,
+    LLM_PRICES,
+    LlmLedger,
+    ModelRoute,
+    RouteError,
+    mapping_route,
+)
+from control_api.models import LlmCallRecord, LlmResponseRecord
 from dcs_contracts.llm import LlmCall
 
 pytestmark = pytest.mark.integration
@@ -230,3 +243,88 @@ async def test_the_gateway_meters_through_the_ledger(control: Any, ledger: LlmLe
         "ok",
     )
     assert row.cost_micros == answer.cost_micros > 0
+
+
+@contextlib.asynccontextmanager
+async def as_mapping_worker(
+    control: Any, cluster: Any
+) -> AsyncIterator[tuple[LlmLedger, ConfigRegistry, Database]]:
+    """The ledger as the mapping worker has it: its own Control DB role, panel values only."""
+    db = Database(cluster.control("dcs_control_mapping"), pool_size=1)
+    config = ConfigRegistry(db, control.settings, lambda: None, values_only=True)
+    try:
+        yield LlmLedger(db, config), config, db
+    finally:
+        await db.dispose()
+
+
+async def test_the_budget_is_the_panels_less_this_months_calls(
+    control: Any, ledger: LlmLedger, panel: Any
+) -> None:
+    _, a = await control.signup("LLM Budget A", "IN")
+    _, b = await control.signup("LLM Budget B", "IN")
+    org_a, org_b = uuid.UUID(a["id"]), uuid.UUID(b["id"])
+    assert await ledger.budget_left(org_a) == 25_000_000  # the default: US$25 a month
+    await panel(LLM_BUDGET, 1)
+    await ledger.record(call(org_a, cost_micros=300_000))
+    await ledger.record(call(org_a, cost_micros=200_000))
+    last_month = datetime.now(UTC).replace(day=1, hour=0, minute=0) - timedelta(minutes=5)
+    async with control.state.db.org_tx(org_a, None) as s:  # before this calendar month: does not count
+        s.add(LlmCallRecord(org_id=org_a, task="ping", prompt_version="ping@v1", provider="fake", model="m",
+                            region="ap-south-1", attempt=1, status="ok", tokens_in=0, tokens_out=0,
+                            cost_micros=900_000, latency_ms=0, ts=last_month))  # fmt: skip
+    assert await ledger.budget_left(org_a) == 500_000
+    assert await ledger.budget_left(org_b) == 1_000_000
+    await ledger.record(call(org_a, cost_micros=600_000))
+    assert await ledger.budget_left(org_a) == -100_000  # the last call may overshoot; the next is refused
+
+
+async def test_the_cache_keeps_answers_per_org_for_the_panels_days(
+    control: Any, cluster: Any, panel: Any
+) -> None:
+    _, a = await control.signup("LLM Cache A", "IN")
+    _, b = await control.signup("LLM Cache B", "IN")
+    org_a, org_b, key, other = uuid.UUID(a["id"]), uuid.UUID(b["id"]), "ab" * 32, "cd" * 32
+    async with as_mapping_worker(control, cluster) as (cache, config, db):
+        assert await cache.get(org_a, key) is None
+        await cache.put(org_a, key, "ping@v1", "zai.glm-5", {"status": "ok", "echo": "kiwi"})
+        assert await cache.get(org_a, key) == {"status": "ok", "echo": "kiwi"}
+        assert await cache.get(org_b, key) is None  # an organisation's answers are its own
+        await cache.put(org_a, key, "ping@v1", "zai.glm-5", {"status": "ok", "echo": "lime"})
+        assert await cache.get(org_a, key) == {"status": "ok", "echo": "lime"}  # replaced
+
+        async with db.org_tx(org_a, None) as s:  # thirty-one days later
+            await s.execute(
+                update(LlmResponseRecord).values(created_at=datetime.now(UTC) - timedelta(days=31))
+            )
+        assert await cache.get(org_a, key) is None  # past the panel's 30 days
+        await cache.put(org_a, other, "ping@v1", "zai.glm-5", {"status": "ok", "echo": "fig"})
+        async with control.state.db.org_tx(org_a, None) as s:  # the expired one went with that write
+            assert (await s.scalars(select(LlmResponseRecord.key))).all() == [other]
+
+        await panel(LLM_CACHE_DAYS, 0)
+        config.invalidate()
+        assert await cache.get(org_a, other) is None  # no cache
+        await cache.put(org_a, key, "ping@v1", "zai.glm-5", {"status": "ok", "echo": "kiwi"})
+        async with control.state.db.org_tx(org_a, None) as s:
+            assert (await s.scalars(select(LlmResponseRecord.key))).all() == [other]
+
+
+async def test_the_mapping_workers_gateway_asks_once(control: Any, cluster: Any) -> None:
+    """The worker's wiring (ADR-0056): the ledger is policy, meter and cache; a repeated prompt costs one call."""
+    from dcs_model_gateway import Ask, ModelGateway, Price, Route
+    from dcs_model_gateway.providers import FakeProvider
+
+    _, org = await control.signup("LLM Cache Wiring", "IN")
+    org_id = uuid.UUID(org["id"])
+    async with as_mapping_worker(control, cluster) as (ledger, _, _db):
+        found = await ledger.route(org_id)
+        route = Route(found.model, found.region, Price(found.input_per_mtok, found.output_per_mtok))
+        fake = FakeProvider.answering({"status": "ok", "echo": "kiwi"})
+        gateway = ModelGateway(fake, ledger, ledger, cache=ledger)
+        first = await gateway.ask(Ask(org_id, "ping", {"word": "kiwi"}, route))
+        again = await gateway.ask(Ask(org_id, "ping", {"word": "kiwi"}, route))
+    assert (first.cached, again.cached, again.value) == (False, True, first.value)
+    assert len(fake.requests) == 1
+    async with control.state.db.org_tx(org_id, None) as s:
+        assert len((await s.scalars(select(LlmCallRecord))).all()) == 1

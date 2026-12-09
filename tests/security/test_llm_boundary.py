@@ -2,8 +2,9 @@
 ADR-0048).
 
 ``lint-imports`` forbids the Model Gateway and the LLM SDKs in the packages named by the pyproject contract. Bedrock's
-runtime is reached through boto3, which those packages may import for S3 and KMS, so the import graph cannot see it;
-this test looks for the client's service name in the same packages' source instead.
+runtime is reached through boto3, which those packages may import for S3 and KMS, and an OpenAI-compatible endpoint
+through httpx (ADR-0056), so the import graph cannot see either; this test looks for the Bedrock client's service name
+and the Chat Completions path in the same packages' source instead.
 """
 
 from __future__ import annotations
@@ -19,7 +20,9 @@ CONTRACT = "No LLM on the transform or data path (D4)"
 GATEWAY_CONTRACT = "Only the mapping worker uses the Model Gateway (D3)"
 # May import the gateway: the gateway itself and the mapping worker (P2-T6a). The D4 contract covers the rest.
 GATEWAY_USERS = {"dcs_model_gateway", "mapping_worker"}
-BEDROCK_RUNTIME = re.compile(r"bedrock[-_](agent[-_])?runtime|bedrock[-_]mantle", re.IGNORECASE)
+BEDROCK_RUNTIME = re.compile(
+    r"bedrock[-_](agent[-_])?runtime|bedrock[-_]mantle|chat/completions", re.IGNORECASE
+)
 
 
 def _config() -> dict[str, Any]:
@@ -83,6 +86,7 @@ def test_the_pattern_finds_the_clients() -> None:
         "session.client('bedrock_runtime')",
         '"bedrock-agent-runtime"',
         "https://bedrock-mantle.us-east-1.api.aws",
+        'base_url.rstrip("/") + "/chat/completions"',
     )
     for line in clients:
         assert BEDROCK_RUNTIME.search(line), line

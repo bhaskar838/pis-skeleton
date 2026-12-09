@@ -116,6 +116,8 @@ def test_env_defaults_satisfy_the_catalog() -> None:
         ("fuel_lines.auto_accept", False, False),
         ("fuel_lines.auto_accept_percent", 85, 85),
         ("fuel_lines.prompt_sample_values", 0, 0),
+        ("fuel_lines.llm_monthly_budget_usd", 70, 70),
+        ("fuel_lines.llm_cache_days", 0, 0),
         # rates: every entry, written as text (or a whole number), kept without trailing zeros
         (
             "fuel_lines.llm_prices",
@@ -192,6 +194,9 @@ def test_the_mapping_models_and_their_prices() -> None:
         ("fuel_lines.auto_accept_percent", 101, "at most 100"),
         ("fuel_lines.prompt_sample_values", 21, "at most 20"),
         ("fuel_lines.prompt_sample_values", -1, "at least 0"),
+        ("fuel_lines.llm_monthly_budget_usd", -1, "at least 0"),
+        ("fuel_lines.llm_monthly_budget_usd", 100_001, "at most 100000"),
+        ("fuel_lines.llm_cache_days", 366, "at most 365"),
         ("fuel_lines.llm_prices", ["1.2"], "map of entry to number"),
         ("fuel_lines.llm_prices", DEFAULT_PRICES | {"zai.glm-5/ap-southeast-1/in": "1"}, "unknown entry"),
         ("fuel_lines.llm_prices", {"zai.glm-5/ap-south-1/in": "1"}, "a number is needed for every entry"),

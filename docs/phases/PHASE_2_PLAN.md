@@ -49,9 +49,9 @@ per column sent to the model (20), model per task (classification, field mapping
 processing level everywhere): the panel accepts a model only if it has a local route in every active region (on-demand
 in the region, or a geographic profile whose destinations all lie in the region's area; never `global.`), and the
 gateway picks that route per tenant region (see question 1). Also: provider routing and a platform-wide LLM switch, price table per model
-(for metering; P2-T3a added `fuel_lines.llm_enabled` and `fuel_lines.llm_prices`, ADR-0048), monthly LLM budget per tenant (above it, proposals go to review instead), cross-tenant Mapping Memory
-on or off (metadata only, §6.4; the tenant opt-out is G-05, later), response cache lifetime, sample values per column in mapping prompts (P2-T3b1 added `fuel_lines.prompt_sample_values`, ADR-0055). Electricals: provider keys
-as sealed secrets, Bedrock region per AWS region (deployment-owned). The embedding model is deployment-owned (it is
+(for metering; P2-T3a added `fuel_lines.llm_enabled` and `fuel_lines.llm_prices`, ADR-0048), monthly LLM budget per tenant (above it, proposals go to review instead; P2-T3b2 added `fuel_lines.llm_monthly_budget_usd`, ADR-0056), cross-tenant Mapping Memory
+on or off (metadata only, §6.4; the tenant opt-out is G-05, later), response cache lifetime (P2-T3b2 added `fuel_lines.llm_cache_days`), sample values per column in mapping prompts (P2-T3b1 added `fuel_lines.prompt_sample_values`, ADR-0055). Electricals: provider keys
+as sealed secrets (for now from the deployment, P2-Q4), Bedrock region per AWS region (deployment-owned). The embedding model is deployment-owned (it is
 baked into the image).
 
 ## 3. Tasks (each ≤ 1 day)
@@ -76,7 +76,7 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T1b1 | Semantic detectors (email, phone E.164, GSTIN with checksum, PAN, Aadhaar with Verhoeff, IFSC, PIN, URL, IP, UUID, currency code, invoice-no and SKU-like, status/enum, free text) and PII class from values and headers; candidate keys (≤ 3 columns); temporal columns and history span; D-02 shows them (split from P2-T1b) | `control_api/semantics.py`, profiler | ✅ 2026-12-09 (ADR-0053) |
 | P2-T1b2 | Inclusion dependencies across a tenant's datasets (FK candidates with a containment score), kept per tenant and refreshed when a dataset is profiled; D-02 lists them (split from P2-T1b) | `control_api/inclusion.py`, tenant migration 0007 | ✅ 2026-12-09 (ADR-0054) |
 | P2-T3b1 | Masking (D6): sample values reach a prompt only through the gateway, as tokens keyed per tenant (`Vault.derive`), none from sensitive columns; the scanner on every prompt; `map_fields@v2` with semantic types, PII classes and up to 20 masked values per column (panel `fuel_lines.prompt_sample_values`) (split from P2-T3b) | `dcs_model_gateway/masking.py`, `mapping_worker/` | ✅ 2026-12-09 (ADR-0055) |
-| P2-T3b2 | OpenAI-compatible adapter; response cache; per-tenant monthly budget cap (split from P2-T3b) | `dcs_model_gateway/` | ⬜ |
+| P2-T3b2 | OpenAI-compatible adapter; response cache (`llm_response`, Control migration 0009); per-tenant monthly budget cap (panel `fuel_lines.llm_monthly_budget_usd`, `fuel_lines.llm_cache_days`) (split from P2-T3b) | `dcs_model_gateway/`, `control_api/llm.py` | ✅ 2026-12-09 (ADR-0056) |
 | P2-T4 | Classification: rules (dictionary + synonyms) → embeddings (fastembed + pgvector) → LLM tie-break; confidence calibrated on the corpus | `mapping_worker/classify.py` | ⬜ |
 | P2-T6b | Proposer: child mappings (`also_creates`), row filters (subtotal rows), unpivot of wide monthly columns | `mapping_worker/propose.py` | ⬜ |
 | P2-T7 | Dry-run engine: 1,000-row sample, before/after diff, assertions (dates parse ≥ 98 %, totals reconcile, keys unique) | `dcs_transform/dry_run.py` | ⬜ |

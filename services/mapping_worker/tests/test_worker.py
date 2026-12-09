@@ -19,6 +19,7 @@ from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import MAPPING_TASK_QUEUE
 from dcs_model_gateway.providers.bedrock import BedrockProvider
 from dcs_model_gateway.providers.fake import FakeProvider
+from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvider
 from mapping_worker import activities as acts_module
 from mapping_worker import worker as worker_module
 from mapping_worker.activities import ControlFacts
@@ -41,6 +42,24 @@ def test_the_provider_is_the_deployments_choice(tmp_path: Path) -> None:
     assert isinstance(
         worker_module.build_provider(settings(tmp_path, llm_provider="bedrock")), BedrockProvider
     )
+    endpoint = worker_module.build_provider(
+        settings(
+            tmp_path,
+            llm_provider="openai_compatible",
+            llm_base_url="https://llm.example.internal/v1",
+            llm_endpoint_regions=["ap-south-1"],
+            llm_api_key="sk-test",
+            llm_self_hosted=True,
+        )
+    )
+    assert isinstance(endpoint, OpenAICompatibleProvider)
+    assert endpoint.regions == {"ap-south-1"} and endpoint.self_hosted and "sk-test" not in repr(endpoint)
+    with pytest.raises(ValueError, match="regions"):  # an endpoint must say where its data stays
+        worker_module.build_provider(
+            settings(
+                tmp_path, llm_provider="openai_compatible", llm_base_url="https://llm.example.internal/v1"
+            )
+        )
 
 
 async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:

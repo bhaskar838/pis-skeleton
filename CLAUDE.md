@@ -33,11 +33,14 @@ Commit format: conventional commits.
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
-  Bedrock Converse (in-region only) and fake providers, `prompts/<task>@vN.yaml` (a released prompt never changes:
-  new wording, new version), answers checked against the prompt's schema with one repair turn, every call metered.
-  Cell values enter a prompt only as `Ask.samples`, masked by `masking.py` with the tenant's derived key; every
-  rendered prompt is scanned for personal data first (ADR-0055)
-  Its Control DB side (policy, meter, route) is `control_api/llm.py`, which never imports the gateway
+  Bedrock Converse (in-region only), OpenAI-compatible (the regions the deployment names, https only) and fake
+  providers, `prompts/<task>@vN.yaml` (a released prompt never changes: new wording, new version), answers checked
+  against the prompt's schema with one repair turn, every call metered. Cell values enter a prompt only as
+  `Ask.samples`, masked by `masking.py` with the tenant's derived key; every rendered prompt is scanned for personal
+  data first (ADR-0055). Response cache per organisation and a monthly budget (ADR-0056): a spent budget raises
+  `BudgetSpentError`, and the mapping worker then sends the version to review.
+  Its Control DB side (policy, meter, route, cache `llm_response`, budget) is `control_api/llm.py`, which never
+  imports the gateway
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `profiling.py` + `semantics.py` — dataset profiles in a locked DuckDB (ADR-0021, ADR-0052, ADR-0053): types,
     statistics, semantic types and the PII class that masking reads, keys, time. Detectors are SQL over `{v}` with a

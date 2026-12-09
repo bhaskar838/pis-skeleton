@@ -67,10 +67,11 @@ class Answer:
     value: Any  # fits the prompt's schema
     prompt_version: str
     model: str
-    attempts: int  # 1, or 2 when the repair turn was needed
+    attempts: int  # 1, or 2 when the repair turn was needed; 0 from the response cache
     tokens_in: int
     tokens_out: int
     cost_micros: int
+    cached: bool = False  # the same prompt's earlier answer, for the same organisation and model
 
 
 Stop = Literal["done", "max_tokens", "refused"]

@@ -10,7 +10,7 @@ from dcs_model_gateway.types import ModelReply, ModelRequest
 class Provider(Protocol):
     @property
     def name(self) -> str:
-        """``bedrock``, ``fake``, later ``openai_compatible`` (P2-T3b): stored in ``llm_call.provider``."""
+        """``bedrock``, ``openai_compatible`` or ``fake``: stored in ``llm_call.provider``."""
         ...
 
     @property

@@ -5,6 +5,7 @@ other service (import-linter contracts in ``pyproject.toml``).
 """
 
 from dcs_model_gateway.errors import (
+    BudgetSpentError,
     GatewayError,
     InvalidAnswerError,
     LlmNotAllowedError,
@@ -15,13 +16,14 @@ from dcs_model_gateway.errors import (
     ProviderFailedError,
     ProviderUnavailableError,
 )
-from dcs_model_gateway.gateway import Meter, ModelGateway, Policy
+from dcs_model_gateway.gateway import Meter, ModelGateway, Policy, ResponseCache, cache_key
 from dcs_model_gateway.registry import Prompt, PromptRegistry, builtin
 from dcs_model_gateway.types import Answer, Ask, ModelReply, ModelRequest, Price, Route, Samples
 
 __all__ = [
     "Answer",
     "Ask",
+    "BudgetSpentError",
     "GatewayError",
     "InvalidAnswerError",
     "LlmNotAllowedError",
@@ -39,7 +41,9 @@ __all__ = [
     "ProviderError",
     "ProviderFailedError",
     "ProviderUnavailableError",
+    "ResponseCache",
     "Route",
     "Samples",
     "builtin",
+    "cache_key",
 ]

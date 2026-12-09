@@ -6,7 +6,9 @@ key service to open those credentials, Temporal and Redis. No object store: it r
 
 The provider is a deployment choice (``DCS_LLM_PROVIDER``): ``fake`` answers with the rule draft (dev and CI, no
 model, no cost); ``bedrock`` calls the panel's mapping model in the organisation's own region, with the container's
-AWS credentials.
+AWS credentials; ``openai_compatible`` calls an OpenAI-compatible endpoint (``DCS_LLM_BASE_URL``) for the regions it
+serves (``DCS_LLM_ENDPOINT_REGIONS``), with ``DCS_LLM_API_KEY`` (ADR-0056). The ledger is the gateway's policy, meter
+and response cache.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from dcs_model_gateway import ModelGateway
 from dcs_model_gateway.providers.base import Provider
 from dcs_model_gateway.providers.bedrock import BedrockProvider
 from dcs_model_gateway.providers.fake import FakeProvider
+from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvider
 from dcs_vault import Vault
 from mapping_worker.activities import ControlFacts, MappingActivities
 from mapping_worker.prompting import echo_draft
@@ -44,6 +47,14 @@ MAX_CONCURRENT_MAPPINGS = 8  # mostly waiting for the model; each holds one tena
 def build_provider(settings: ControlSettings) -> Provider:
     if settings.llm_provider == "bedrock":
         return BedrockProvider()
+    if settings.llm_provider == "openai_compatible":
+        key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
+        return OpenAICompatibleProvider(
+            settings.llm_base_url,
+            settings.llm_endpoint_regions,
+            api_key=key,
+            self_hosted=settings.llm_self_hosted,
+        )
     return FakeProvider(echo_draft)
 
 
@@ -58,7 +69,7 @@ def build_activities(settings: ControlSettings) -> MappingActivities:
         Vault(build_key_service(settings)),
         config,
         ledger,
-        ModelGateway(build_provider(settings), policy=ledger, meter=ledger),
+        ModelGateway(build_provider(settings), policy=ledger, meter=ledger, cache=ledger),
         ControlFacts(db),
         RedisPublisher(settings.redis_url),
     )
