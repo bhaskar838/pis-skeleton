@@ -283,3 +283,16 @@ def test_single_quotes_read_the_rules_columns(rules: Proposal) -> None:
     assert proposal.fields["person"]["full_name"] == FieldProposal('title(trim(col("name")))', 1.0)
     assert (proposal.source_pk, proposal.key_confidence) == (rules.source_pk, rules.key_confidence)
     assert proposal.notes == ()
+
+
+def test_the_model_keeps_the_rules_row_filters(rules: Proposal) -> None:
+    """The answer's schema has no row filters (map_fields@v3): the draft's stay, whatever the model answers."""
+    filtered = dataclasses.replace(rules, row_filters=('regex_match(col("name"), "(?i)^total$")',))
+    assert "row_filters" not in answer_of(filtered)  # the prompt shows the draft without them
+    proposal = reconcile(answer_of(filtered), filtered, model=MODEL, prompt="map_fields@v3")
+    assert proposal.row_filters == filtered.row_filters
+    none = reconcile(
+        {"target_entity": NONE, "source_pk": "x", "fields": {}}, filtered, model=MODEL, prompt="v3"
+    )
+    assert none.row_filters == filtered.row_filters
+    assert reconcile(answer_of(rules), None, model=MODEL, prompt="v3").row_filters == ()

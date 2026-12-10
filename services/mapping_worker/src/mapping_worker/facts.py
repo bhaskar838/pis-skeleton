@@ -30,6 +30,19 @@ PROFILE_TYPES = frozenset(
 )
 # An amount column's format: the decimal mark every value was read with.
 AMOUNT_FORMATS = frozenset({"decimal_point", "decimal_comma"})
+# The time zone of a country that keeps one time, among those ``parse_datetime`` reads (dcs_dsl.formats.TIME_ZONES).
+# A country with several (the United States, Canada, Brazil, Australia, Indonesia, Spain with the Canaries) has none.
+COUNTRY_ZONES: dict[str, str] = {
+    "IN": "Asia/Kolkata",
+    "AE": "Asia/Dubai",
+    "SG": "Asia/Singapore",
+    "GB": "Europe/London",
+    "IE": "Europe/Dublin",
+    "DE": "Europe/Berlin",
+    "FR": "Europe/Paris",
+    "IT": "Europe/Rome",
+    "NL": "Europe/Amsterdam",
+}
 
 
 @dataclass(frozen=True)
@@ -90,3 +103,8 @@ class Locale:
         """``phone_e164``'s region for numbers written without a country code, if the DSL knows the country."""
         country = self.country.upper()
         return country if country in PHONE_REGIONS else None
+
+    @property
+    def time_zone(self) -> str | None:
+        """``parse_datetime``'s zone for times written without an offset: the country's, if it keeps one time."""
+        return COUNTRY_ZONES.get(self.country.upper())

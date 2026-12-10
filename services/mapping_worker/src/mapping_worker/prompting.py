@@ -19,6 +19,8 @@ is what the caller measured for the model choosing the same entity as the rules 
 (``differed``): the calibration's ``model_agrees`` and ``model_differs`` (ADR-0061). When the model answers that no
 candidate fits (``NONE``), the rule draft goes on with its entity's confidence at most ``NO_FIT``, for a person to
 decide.
+
+**Row filters** are the rules' (P2-T6b1): the answer's schema has none, so the model's proposal keeps the draft's.
 """
 
 from __future__ import annotations
@@ -267,4 +269,5 @@ def reconcile(
         entity_confidence=entity_confidence,
         fields=fields,
         notes=tuple(notes),
+        row_filters=draft.row_filters if draft is not None else (),
     )

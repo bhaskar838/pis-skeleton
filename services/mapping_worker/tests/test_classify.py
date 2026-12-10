@@ -11,13 +11,14 @@ from dcs_cbm.model import CbmField, EntityDef, FieldType
 from mapping_worker import names
 from mapping_worker.calibration import RULES, SIMILARITY, Calibration, Table
 from mapping_worker.classify import (
+    DATE_ONLY,
     DISAGREE,
-    EVIDENCE,
     SINGLE_COLUMN,
     Match,
     Recall,
     classify,
     date_format,
+    datetime_format,
     fit,
 )
 from mapping_worker.facts import Column, Dataset, Locale
@@ -209,16 +210,33 @@ def near(entities: dict[str, EntityDef], **close: float) -> dict[str, float]:
     return dict.fromkeys(entities, 0.5) | close
 
 
-def test_a_timestamp_column_is_evidence(make: Any, entities: dict[str, EntityDef]) -> None:
-    """The check-in date names the booking's start: it counts for booking, but no field reads it (P2-T5b)."""
+def test_a_timestamp_field_reads_a_date_or_a_date_and_time(make: Any, entities: dict[str, EntityDef]) -> None:
+    """P2-T6b1: the check-in date is the booking's start, at DATE_ONLY: its time of day is not known."""
     found = classify(checkins(make), entities)
     booking = found.fits["booking"]
-    assert booking.evidence == (Match("starts_at", "Date", EVIDENCE),)
-    assert "Date" not in booking.columns and booking.score == round(EVIDENCE + booking.matches[0].score, 4)
+    assert Match("starts_at", "Date", DATE_ONLY) in booking.matches
+    assert "Date" in booking.columns
     assert found.target == "booking"
-    # evidence alone makes no candidate: there would be nothing to map
-    only = make(Column("Check-in Time", "datetime", format="%Y-%m-%d %H:%M"))
-    assert classify(only, entities).target is None
+
+
+@pytest.mark.parametrize(
+    ("column", "weight"),
+    [
+        (Column("Start Time", "datetime", format="ISO 8601"), 1.0),
+        (Column("Start Time", "datetime", format="%m/%d/%Y %I:%M %p"), 1.0),
+        (Column("Start Time", "datetime", format="%d/%m/%Y %H:%M", ambiguous=True), 0.7),
+        (Column("Start Time", "date", format="%d/%m/%Y"), DATE_ONLY),
+        (Column("Start Time", "date", format="%d/%m/%Y", ambiguous=True), 0.7),
+        (Column("Start Time", "datetime", format="epoch_milliseconds"), 0.0),  # no function reads it yet
+        (Column("Start Time", "time", format="%H:%M"), 0.0),
+        (Column("Start Time", "text"), 0.0),
+        (Column("Start Time", "datetime"), 0.0),  # a profile without a format
+    ],
+)
+def test_how_a_column_fits_a_timestamp(column: Column, weight: float, entities: dict[str, EntityDef]) -> None:
+    starts = next(f for f in entities["booking"].fields if f.name == "starts_at")
+    assert fit(starts.spec, column) == weight
+    assert datetime_format(column)[1] == weight
 
 
 def test_similarity_chooses_among_close_entities(make: Any, entities: dict[str, EntityDef]) -> None:

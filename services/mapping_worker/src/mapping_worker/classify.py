@@ -17,8 +17,8 @@ names the entity or one of its synonyms (P2-T4d).
   same plan and fee, is not a third entity for them.
 * **Confidence**: lower when another entity scores almost as high, or when the target rests on a single column.
 
-A date or date-and-time column that names a timestamp field (a check-in's time) is evidence for the entity: it counts
-in the score, but no field reads it until the proposer writes ``parse_datetime`` for it (P2-T6b).
+A timestamp field (a check-in's time) reads a date-and-time column in a format ``parse_datetime`` reads (P2-T6b1), or
+a date column, at ``DATE_ONLY``: its time of day is not known, so the rule reads it as midnight.
 
 **Similarity** (P2-T4b, ADR-0060): how close the dataset is to each entity in meaning (``similarity.EntityIndex``).
 It chooses among the entities the rules find close, those scoring at least ``CLOSE`` times the best: each by its
@@ -44,6 +44,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, EntityKind, FieldType
+from dcs_dsl import formats
 from mapping_worker import names
 from mapping_worker.calibration import RULES, SIMILARITY, Calibration
 from mapping_worker.facts import Column, Dataset
@@ -56,7 +57,7 @@ MAX_CHILDREN = 10  # Mapping Spec v1: also_creates
 OWNERS = frozenset(
     {"party", "person"}
 )  # what other dimensions belong to: addresses, identifiers, memberships
-EVIDENCE = 0.8  # a date or date-and-time column for a timestamp field: the proposer does not fill one yet
+DATE_ONLY = 0.8  # a date column for a timestamp field: the time of day is not known
 WEIGHT = 0.75  # similarity against the rules' score, both scaled to 0..1 (ADR-0060)
 DISAGREE = 0.6  # the most the confidence can be when the rules and the similarity point at different entities
 
@@ -89,7 +90,6 @@ class EntityFit:
     score: float
     matches: tuple[Match, ...]  # business fields, best first
     common: tuple[Match, ...]  # mappable common fields (``is_deleted`` ...): every entity has them
-    evidence: tuple[Match, ...] = ()  # columns that name a field no expression can fill yet: score only
 
     @property
     def columns(self) -> frozenset[str]:
@@ -122,6 +122,20 @@ def date_format(column: Column) -> tuple[str | None, float]:
     return None, 0.0
 
 
+def datetime_format(column: Column) -> tuple[str | None, float]:
+    """The ``parse_datetime`` format for the column and how sure it is: a date-and-time column's own (``ISO 8601`` or
+    a fixed one), a date column's at ``DATE_ONLY``; none for epochs, times alone, text, or a format the DSL refuses."""
+    fmt = column.format
+    if fmt is None or column.inferred_type not in ("date", "datetime"):
+        return None, 0.0
+    try:
+        formats.datetime_format(fmt)
+    except ValueError:  # epoch_seconds and epoch_milliseconds: no function reads them yet
+        return None, 0.0
+    sure = 0.7 if column.ambiguous else 1.0
+    return fmt, sure if column.inferred_type == "datetime" else min(sure, DATE_ONLY)
+
+
 def fit(spec: CbmField, column: Column) -> float:
     """How well the column's profiled type fits the field: 0 means no Transform DSL expression could fill it."""
     kind = column.inferred_type
@@ -140,15 +154,10 @@ def fit(spec: CbmField, column: Column) -> float:
             return 1.0 if kind in ("integer", "decimal", "amount") else 0.6 if kind == "text" else 0.0
         case FieldType.DATE:
             return date_format(column)[1]
-        case _:  # timestamps (proposed from P2-T6b), refs (set by the spec), secrets (P2-T9c)
+        case FieldType.TIMESTAMP:
+            return datetime_format(column)[1]
+        case _:  # refs (set by the spec), secrets (P2-T9c)
             return 0.0
-
-
-def _weight(spec: CbmField, column: Column) -> float:
-    """``fit``, and ``EVIDENCE`` for a timestamp field and a date or date-and-time column."""
-    if spec.type is FieldType.TIMESTAMP and column.inferred_type in ("date", "datetime"):
-        return EVIDENCE
-    return fit(spec, column)
 
 
 def _assign(
@@ -165,7 +174,7 @@ def _assign(
             source = None
             if memory is not None and memory.score > named:
                 named, source = memory.score, memory.orgs
-            value = round(named * _weight(spec, column), 4) if named else 0.0
+            value = round(named * fit(spec, column), 4) if named else 0.0
             if value >= MIN_SCORE:
                 pairs.append((-value, f_index, c_index, Match(name, column.name, value, source)))
     taken_fields: set[str] = set()
@@ -189,12 +198,9 @@ def _hinted(entity: EntityDef, dataset: Dataset) -> bool:
 
 def _fit(entity: EntityDef, dataset: Dataset, recalled: Recalls | None = None) -> EntityFit:
     assigned = _assign(((f.name, f.spec) for f in entity.fields), dataset.columns, entity.table, recalled)
-    timestamps = {f.name for f in entity.fields if f.type is FieldType.TIMESTAMP}
-    business = tuple(m for m in assigned if m.field not in timestamps)
-    evidence = tuple(m for m in assigned if m.field in timestamps)
     common = _assign(MAPPABLE_COMMON.items(), dataset.columns, entity.table, recalled)
     score = sum(m.score for m in assigned) + (HINT if assigned and _hinted(entity, dataset) else 0.0)
-    return EntityFit(entity.table, round(score, 4), business, common, evidence)
+    return EntityFit(entity.table, round(score, 4), assigned, common)
 
 
 def _points_at(entity: EntityDef, target: str) -> bool:

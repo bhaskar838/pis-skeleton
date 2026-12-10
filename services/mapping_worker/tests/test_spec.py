@@ -147,3 +147,29 @@ def test_the_document_without_children(rules: Proposal) -> None:
     doc = document(alone, dataset_id="0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c", version=1, status="DRAFT")
     assert "also_creates" not in doc and "child_mappings" not in doc
     assert not mapping_spec_errors(doc)
+
+
+def test_row_filters_and_timestamps_reach_the_document(
+    make: Any, entities: dict[str, EntityDef], dictionary: dict[str, Any], ctx: dict[str, Any], india: Locale
+) -> None:
+    """P2-T6b1: the rule draft's row filters go into the spec, and the compiler reads them with parse_datetime."""
+    data = make(
+        Column("Payment ID", "text", 0, 400),
+        Column("Payment Date", "datetime", format="ISO 8601"),
+        Column("Amount", "amount", format="decimal_point"),
+        Column("Narration", "text", samples=("Sub Total", "UPI")),
+        name="payments",
+    )
+    proposal = draft(classify(data, entities), data, entities, india)
+    assert proposal is not None and proposal.row_filters
+    decision = decide(proposal, data, **ctx)
+    assert decision is not None and decision.problems == ()
+    doc = decision.document
+    assert doc["row_filters"] == [{"exclude": f} for f in proposal.row_filters]
+    assert doc["fields"]["paid_at"]["expr"].startswith('parse_datetime(col("Payment Date")')
+    assert not mapping_spec_errors(doc, dictionary)
+
+
+def test_no_row_filters_no_key(rules: Proposal) -> None:
+    doc = document(rules, dataset_id="0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c", version=1, status="DRAFT")
+    assert "row_filters" not in doc

@@ -74,7 +74,8 @@ Commit format: conventional commits.
   Control DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
-  first (`classify`, `rules`), with a local embedding model's similarity as the second signal (`embeddings`,
+  first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters, children the rows cannot
+  fill left out; ADR-0066), with a local embedding model's similarity as the second signal (`embeddings`,
   `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
   tests). Then the model through the gateway (`prompting`, metadata only; it breaks the classifier's ties), then
   `spec` compiles and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the

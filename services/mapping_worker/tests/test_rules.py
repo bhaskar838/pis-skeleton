@@ -5,11 +5,29 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+import duckdb
+import pytest
+
 from dcs_cbm.model import EntityDef
-from mapping_worker.classify import Recall, classify
-from mapping_worker.facts import Column, Dataset, Locale
-from mapping_worker.proposal import Proposal, columns_read
-from mapping_worker.rules import HASHED_KEY, PROPOSER, REPEATED_KEY, UNIQUE_KEY, draft, remembered
+from dcs_dsl import compile_expr, install, unparse
+from dcs_dsl.formats import TIME_ZONES
+from dcs_dsl.sql import DUCKDB
+from dcs_dsl.types import DslType
+from mapping_worker.classify import DATE_ONLY, Recall, classify
+from mapping_worker.facts import COUNTRY_ZONES, Column, Dataset, Locale
+from mapping_worker.proposal import Proposal, call, col, columns_read
+from mapping_worker.rules import (
+    HASHED_KEY,
+    NO_ZONE,
+    PROPOSER,
+    REPEATED_KEY,
+    TOTAL_LABEL,
+    TOTAL_TEXT,
+    UNIQUE_KEY,
+    draft,
+    remembered,
+    row_filters,
+)
 
 
 def rule_draft(data: Dataset, entities: dict[str, EntityDef], locale: Locale) -> Proposal:
@@ -194,3 +212,150 @@ def test_a_match_from_mapping_memory_says_so(
         assert proposal.fields["person"]["phone_e164"].confidence == recall.score
         assert f"person.phone_e164: column 'mob_x' matched from Mapping Memory: {said}" in proposal.notes
         assert remembered(recall.orgs).endswith(said)
+
+
+def payments(make: Any, paid: Column) -> Dataset:
+    return make(
+        Column("Payment ID", "text", 0, 400),
+        paid,
+        Column("Amount", "amount", format="decimal_point"),
+        name="payments",
+    )
+
+
+@pytest.mark.parametrize(
+    ("paid", "expr", "confidence"),
+    [
+        (
+            Column("Payment Date", "datetime", format="ISO 8601"),
+            'parse_datetime(col("Payment Date"), "ISO 8601", "Asia/Kolkata")',
+            1.0,
+        ),
+        (
+            Column("Payment Date", "datetime", format="%d/%m/%Y %H:%M:%S", ambiguous=True),
+            'parse_datetime(col("Payment Date"), "%d/%m/%Y %H:%M:%S", "Asia/Kolkata")',
+            0.7,
+        ),
+        (  # a date: the time of day is not known, so it is read as midnight in the organisation's zone
+            Column("Payment Date", "date", format="%d-%m-%Y"),
+            'parse_datetime(col("Payment Date"), "%d-%m-%Y", "Asia/Kolkata")',
+            DATE_ONLY,
+        ),
+    ],
+)
+def test_a_timestamp_is_read_with_parse_datetime(
+    paid: Column, expr: str, confidence: float, make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """P2-T6b1: the profiled format, in the organisation's time zone."""
+    proposal = rule_draft(payments(make, paid), entities, india)
+    assert proposal.target == "payment"
+    found = proposal.fields["payment"]["paid_at"]
+    assert (found.expr, found.confidence) == (expr, confidence)
+
+
+def test_a_country_with_several_time_zones(make: Any, entities: dict[str, EntityDef]) -> None:
+    """No zone to read times in: UTC, at most NO_ZONE, and a note for the reviewer."""
+    data = payments(make, Column("Payment Date", "datetime", format="ISO 8601"))
+    proposal = rule_draft(data, entities, Locale("US", "USD"))
+    found = proposal.fields["payment"]["paid_at"]
+    assert (found.expr, found.confidence) == ('parse_datetime(col("Payment Date"), "ISO 8601")', NO_ZONE)
+    assert (
+        "payment.paid_at: times without an offset are read as UTC, as the organisation's country has more than "
+        "one time zone" in proposal.notes
+    )
+
+
+def test_a_child_its_rows_cannot_fill_is_not_created(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """P2-T6b1: a narration makes the payment's bank transaction a child, but no column has its posting date."""
+    data = make(
+        *payments(make, Column("Payment Date", "datetime", format="ISO 8601")).columns,
+        Column("Narration", "text"),
+        name="payments",
+    )
+    found = classify(data, entities)
+    assert "bank_transaction" in found.children
+    proposal = draft(found, data, entities, india)
+    assert proposal is not None
+    assert "bank_transaction" not in proposal.children and "bank_transaction" not in proposal.fields
+    assert "bank_transaction: not created, as no column fills its required posted_on" in proposal.notes
+
+
+def test_epochs_have_no_rule_yet(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    data = payments(make, Column("Payment Date", "datetime", format="epoch_seconds"))
+    assert "paid_at" not in rule_draft(data, entities, india).fields["payment"]
+
+
+def test_every_country_zone_is_one_parse_datetime_reads() -> None:
+    assert set(COUNTRY_ZONES.values()) <= set(TIME_ZONES)
+    assert Locale("in", "INR").time_zone == "Asia/Kolkata"
+    assert Locale("AU", "AUD").time_zone is None
+
+
+def sales(make: Any, *columns: Column) -> Dataset:
+    return make(
+        Column("Invoice No", "text", 2, 398),
+        Column("Customer", "text"),
+        Column("Invoice Date", "date", format="%d/%m/%Y"),
+        Column("Amount", "amount", format="decimal_point"),
+        *columns,
+        name="sales register",
+    )
+
+
+def test_subtotal_rows_are_left_out(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    """P2-T6b1: a text column whose most frequent values include a total's label gets a row filter."""
+    data = sales(
+        make,
+        Column("Particulars", "text", samples=("Sales", "Sub Total", "Grand Total:")),
+        Column("Notes", "text", samples=("Total Gym", "Totals", "net total")),  # more than a label
+        Column("Count", "integer", samples=("Total",)),  # not text
+    )
+    proposal = rule_draft(data, entities, india)
+    exclude = unparse(call("regex_match", col("Particulars"), TOTAL_LABEL))
+    assert proposal.row_filters == (exclude,)
+    assert exclude == (  # a backslash is written twice in the DSL's text
+        r'regex_match(col("Particulars"), "(?i)^\\s*(grand\\s*total|sub\\s*-?\\s*total|total)\\s*:?\\s*$")'
+    )
+    assert (
+        "row filter: rows whose 'Particulars' is only a total's label are left out (subtotals)"
+        in proposal.notes
+    )
+    assert rule_draft(sales(make), entities, india).row_filters == ()
+
+
+LABELS = (
+    "Total",
+    " Grand Total ",
+    "Sub-Total:",
+    "subtotal",
+    "SUB TOTAL",
+    "grand  total",
+    "Total\u00a0",  # a no-break space, as spreadsheets write
+    "Total Gym",
+    "Totals",
+    "Net total",
+    "Sub-Sub-Total",
+    "",
+)
+
+
+def test_python_reads_a_total_label_as_the_filter_does() -> None:
+    """The worker reads the profile's values in Python; the load runs the filter in DuckDB: they agree."""
+    compiled = compile_expr(unparse(call("regex_match", col("v"), TOTAL_LABEL)), DUCKDB, {"v": DslType.TEXT})
+    con = duckdb.connect()
+    for statement in install(DUCKDB):
+        con.execute(statement)
+    value = f"${len(compiled.params) + 1}"
+    sql = f'SELECT {compiled.sql} FROM (SELECT CAST({value} AS VARCHAR) AS "v") AS t'
+    for label in LABELS:
+        row = con.execute(sql, [*compiled.params, label]).fetchone()
+        assert row is not None
+        assert bool(row[0]) == bool(TOTAL_TEXT.match(label)), label
+    assert [label for label in LABELS if TOTAL_TEXT.match(label)] == list(LABELS[:7])
+
+
+def test_at_most_twenty_filters(make: Any) -> None:
+    data = make(*(Column(f"c{i}", "text", samples=("Total",)) for i in range(25)))
+    assert len(row_filters(data)) == 20

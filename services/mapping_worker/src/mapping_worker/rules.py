@@ -13,23 +13,35 @@ Each matched column becomes the plainest expression of its field's type:
 | money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set: the |
 | | dataset's currency column, else the books' currency; no rule without either |
 | date | ``parse_date(col, "<the profiled format>")`` |
+| timestamp | ``parse_datetime(col, "<the profiled format>", "<the country's zone>")``; a date column is read as |
+| | midnight. A country with several zones gets no zone (UTC), and the field at most ``NO_ZONE`` (P2-T6b1) |
 
-A child's reference to the target is ``ref(<target>)``. The source key is a key-like column (its name ends in id,
-code, no, number or key) that the profile found filled and unique; failing that, a hash of every column, which
-keeps rows apart but cannot follow a row whose values change, so it is never sure enough to accept on its own.
+A child's reference to the target is ``ref(<target>)``. A child with a required field no column fills is not created
+(P2-T6b1): its columns stay in ``attributes``, a note says so, and the target still loads.
+
+The source key is a key-like column (its name ends in id, code, no, number or key) that the profile found filled and
+unique; failing that, a hash of every column, which keeps rows apart but cannot follow a row whose values change, so
+it is never sure enough to accept on its own.
 Columns no field reads stay in ``attributes`` (the compiler keeps them, ADR-0046). A match Mapping Memory made
 (P2-T8c) gets a note saying so, for the reviewer.
+
+**Subtotal rows** (P2-T6b1): a text column whose most frequent values (the profile's) include a cell that is only a
+total's label (``Total``, ``Sub-total``, ``Grand Total:``) gets a row filter that leaves out the rows it labels:
+``regex_match(col, TOTAL_LABEL)``. A total label repeated per group shows among the most frequent values; a single
+grand total may not, and the dry run's totals check finds that one (ADR-0062). The filter holds the pattern only,
+never a cell value.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
 from dcs_dsl.formats import AMOUNT_LOCALES
 from mapping_worker import names
-from mapping_worker.classify import Classification, Match, date_format
+from mapping_worker.classify import Classification, Match, date_format, datetime_format
 from mapping_worker.facts import AMOUNT_FORMATS, Column, Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, call, col, ref
 
@@ -39,6 +51,11 @@ UNIQUE_KEY, REPEATED_KEY, HASHED_KEY = 1.0, 0.8, 0.8
 CURRENCY = "currency"
 # parse_amount's locales differ only in the decimal mark (ADR-0043): one of each.
 POINT_LOCALE, COMMA_LOCALE = "en_US", "de_DE"
+NO_ZONE = 0.6  # a timestamp read as UTC because the organisation's country has several time zones
+# A cell that is only a total's label, in the DSL's regex subset (ADR-0064), and as Python reads the profile's values.
+TOTAL_LABEL = r"(?i)^\s*(grand\s*total|sub\s*-?\s*total|total)\s*:?\s*$"
+TOTAL_TEXT = re.compile(TOTAL_LABEL.removeprefix("(?i)"), re.IGNORECASE)
+MAX_FILTERS = 20  # Mapping Spec: row_filters
 
 
 def remembered(orgs: int) -> str:
@@ -84,6 +101,12 @@ def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None
         case FieldType.DATE:
             fmt, _ = date_format(column)
             return call("parse_date", c, fmt) if fmt else None
+        case FieldType.TIMESTAMP:
+            fmt, _ = datetime_format(column)
+            if fmt is None:  # pragma: no cover - classify.fit gives these no match
+                return None
+            zone = locale.time_zone
+            return call("parse_datetime", c, fmt, zone) if zone else call("parse_datetime", c, fmt)
         case _:  # pragma: no cover - classify.fit gives these no match
             return None
 
@@ -110,7 +133,14 @@ def _entity_fields(
         if expr is None:
             notes.append(f"{entity.table}.{match.field}: no rule for column {match.column!r} in this locale")
             continue
-        out[match.field] = FieldProposal(unparse(expr), match.score)
+        confidence = match.score
+        if specs[match.field].type is FieldType.TIMESTAMP and locale.time_zone is None:
+            confidence = min(confidence, NO_ZONE)
+            notes.append(
+                f"{entity.table}.{match.field}: times without an offset are read as UTC, as the organisation's "
+                "country has more than one time zone"
+            )
+        out[match.field] = FieldProposal(unparse(expr), confidence)
         if match.recalled is not None:
             notes.append(
                 f"{entity.table}.{match.field}: column {match.column!r} {remembered(match.recalled)}"
@@ -144,6 +174,16 @@ def _key_like(column: Column) -> bool:
     return False
 
 
+def row_filters(dataset: Dataset) -> tuple[tuple[str, str], ...]:
+    """(column, filter) for each text column whose most frequent values include a total's label (subtotal rows)."""
+    found = [
+        (column.name, unparse(call("regex_match", col(column.name), TOTAL_LABEL)))
+        for column in dataset.columns
+        if column.inferred_type == "text" and any(TOTAL_TEXT.match(value) for value in column.samples)
+    ]
+    return tuple(found[:MAX_FILTERS])
+
+
 def draft(
     classification: Classification, dataset: Dataset, entities: Mapping[str, EntityDef], locale: Locale
 ) -> Proposal | None:
@@ -168,17 +208,25 @@ def draft(
         child_fields.update(
             _entity_fields(entity, classification.fits[child].matches, dataset, locale, notes)
         )
+        missing = [f.name for f in entity.fields if f.spec.required and f.name not in child_fields]
+        if missing:  # a child the rows cannot fill would stop the target loading too
+            notes.append(f"{child}: not created, as no column fills its required {', '.join(missing)}")
+            continue
         fields[child] = child_fields
     source_pk, key_confidence = _key(dataset, [m.column for m in fit.matches])
     if key_confidence < UNIQUE_KEY:
         notes.append("source key: no filled, unique key-like column; check how rows are told apart")
+    filters = row_filters(dataset)
+    for column, _ in filters:
+        notes.append(f"row filter: rows whose {column!r} is only a total's label are left out (subtotals)")
     return Proposal(
         proposer=PROPOSER,
         target=target,
-        children=classification.children,
+        children=tuple(c for c in classification.children if c in fields),
         source_pk=source_pk,
         key_confidence=key_confidence,
         entity_confidence=classification.confidence,
         fields=fields,
         notes=tuple(notes),
+        row_filters=tuple(f for _, f in filters),
     )

@@ -28,6 +28,7 @@ class Proposal:
     entity_confidence: float
     fields: Mapping[str, Mapping[str, FieldProposal]]  # entity -> field -> proposal; the target first
     notes: tuple[str, ...] = field(default=())  # why parts were left out or doubted, for the reviewer
+    row_filters: tuple[str, ...] = field(default=())  # rows to leave out (Transform DSL): the rules' only
 
     @property
     def confidence(self) -> float:

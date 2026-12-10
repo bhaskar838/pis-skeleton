@@ -1,5 +1,5 @@
 # ADR-0049: Mapping proposals: rules first, the model checked against them, and the auto-accept decision
-- Status: Accepted (P2-T6a1)
+- Status: Accepted (P2-T6a1). Extended by ADR-0066 (P2-T6b: timestamps, subtotal rows, children the rows cannot fill)
 - Date: 2026-12-08
 - Spec references: §6.4 (mapping steps 2 to 5), §0 rule 4 (LLM output is a spec, never code); Phase 2 plan D3
   (the gateway), D6 (masking), D8 (the mapping flow, τ_auto); ADR-0042 (the field dictionary), ADR-0043 (the

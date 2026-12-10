@@ -1,7 +1,7 @@
 """From a proposal to a Mapping Spec version (§6.4 steps 4 and 5): the document, its dry run, the decision.
 
 * **Document**: Mapping Spec v1 (ADR-0044) with the proposal's per-field confidence, its overall confidence (the
-  weakest part) and its proposer.
+  weakest part), its proposer and its row filters.
 * **Dry run**: the document must compile for this dataset (``dcs_transform.compile_spec``): the contract, the CBM
   entities and fields, required fields, every expression type-checked against its field and the dataset's columns.
   P2-T7 adds a run over a 1,000-row sample with assertions.
@@ -61,6 +61,8 @@ def document(proposal: Proposal, *, dataset_id: str, version: int, status: Statu
     if proposal.children:
         doc["also_creates"] = list(proposal.children)
         doc["child_mappings"] = {child: {"fields": fields(child)} for child in proposal.children}
+    if proposal.row_filters:
+        doc["row_filters"] = [{"exclude": f} for f in proposal.row_filters]
     return doc
 
 
