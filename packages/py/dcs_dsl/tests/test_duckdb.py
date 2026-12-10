@@ -88,7 +88,10 @@ def test_the_heaviest_allowed_expression_stays_fast(duck: duckdb.DuckDBPyConnect
     sql, values = query(Example(expr, {"v": "98123 45678"}), DUCKDB)
     row = duck.execute(sql, values).fetchone()
     assert row == ("+919812345678",)
-    assert time.monotonic() - start < 5
+    # A bound against a blow-up (a weight that stops bounding planning time would take minutes), not a speed target:
+    # measured at 4.6 s alone on the ARM build server, 5.1 s with the gate's other steps beside it and 5.8 s on a
+    # developer PC. Weighing helpers by measured time is P2-Q7.
+    assert time.monotonic() - start < 15
 
 
 def test_decimals_come_back_at_scale_ten(duck: duckdb.DuckDBPyConnection) -> None:
