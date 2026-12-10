@@ -7,7 +7,17 @@ from decimal import Decimal
 import pytest
 
 from dcs_cbm.model import FieldType
-from dcs_dsl.checker import FUNCTIONS, MAX_WEIGHT, Choices, Extract, Replace, Split, check
+from dcs_dsl.checker import (
+    FUNCTIONS,
+    LOOKUP_WEIGHT,
+    MAX_WEIGHT,
+    Choices,
+    Extract,
+    Lookup,
+    Replace,
+    Split,
+    check,
+)
 from dcs_dsl.formats import PHONE_REGIONS, DateFormat, DateTimeFormat
 from dcs_dsl.regex import pattern
 from dcs_dsl.syntax import Call, DslError, Literal
@@ -388,7 +398,72 @@ def test_weights_of_the_new_functions() -> None:
     assert check('sum_cols(col("n"), 1)', COLUMNS).weight == 1 + 4 + 4
 
 
+LOOKUPS = {"branches": ["Code", "Name"], "ledgers": ["Ledger", "Group"]}
+
+
+def test_lookup_reads_a_declared_dataset_as_text() -> None:
+    typed = check('lookup(branches, "Code", trim(col("a")), "Name")', COLUMNS, T.TEXT, LOOKUPS)
+    assert (typed.fn, typed.type, typed.option) == ("lookup", T.TEXT, Lookup("branches", "Code", "Name"))
+    assert [a.fn for a in typed.args] == ["trim"]
+    assert check('lookup(ledgers, "Group", null, "Ledger")', COLUMNS, lookups=LOOKUPS).type is T.TEXT
+    assert check(
+        'parse_date(lookup(branches, "Code", col("a"), "Name"), "%d/%m/%Y")', COLUMNS, T.DATE, LOOKUPS
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "message", "column"),
+    [
+        ('lookup(branches, "Code", col("a"))', "lookup takes 4 arguments, got 3", 1),
+        ('lookup("branches", "Code", col("a"), "Name")', "lookup's first argument is a lookup's name", 8),
+        (
+            'lookup(branch, "Code", col("a"), "Name")',
+            "no lookup 'branch' is declared: did you mean 'branches'?",
+            8,
+        ),
+        ('lookup(branches, Code, col("a"), "Name")', "the key column of lookup is written as text", 18),
+        (
+            'lookup(branches, "code", col("a"), "Name")',
+            "no column 'code' in branches: did you mean 'Code'?",
+            18,
+        ),
+        ('lookup(branches, "Code", col("a"), "Group")', "no column 'Group' in branches", 36),
+        ('lookup(branches, "Code", col("n"), "Name")', "lookup needs text here, not int", 26),
+        ('lookup(branches, "Code", col("a"), col("b"))', "the value column of lookup is written as text", 36),
+    ],
+)
+def test_lookup_errors(source: str, message: str, column: int) -> None:
+    with pytest.raises(DslError) as caught:
+        check(source, COLUMNS, lookups=LOOKUPS)
+    assert caught.value.message.startswith(message), caught.value.message
+    assert (caught.value.line, caught.value.column) == (1, column)
+
+
+def test_lookup_needs_its_dataset_declared() -> None:
+    with pytest.raises(DslError) as caught:
+        check('lookup(branches, "Code", col("a"), "Name")', COLUMNS)
+    assert caught.value.message == "no lookup 'branches' is declared"
+
+
+def test_a_lookup_weighs_as_a_column_where_it_is_read_and_once_for_its_join(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The join is computed once per row before the expression (sql.with_lookups), however often helpers copy it."""
+    one = 'lookup(branches, "Code", trim(col("a")), "Name")'
+    assert check(one, COLUMNS, lookups=LOOKUPS).weight == 3
+    source = f"excel_serial_to_date({one})"
+    typed = check(source, COLUMNS, lookups=LOOKUPS)
+    assert typed.weight == check('excel_serial_to_date(col("a"))', COLUMNS).weight
+    # the limit holds the expression's own weight plus, once each, the lookup's join and its key
+    total = typed.weight + LOOKUP_WEIGHT + check('trim(col("a"))', COLUMNS).weight
+    monkeypatch.setattr("dcs_dsl.checker.MAX_WEIGHT", total)
+    assert check(source, COLUMNS, lookups=LOOKUPS) == typed
+    monkeypatch.setattr("dcs_dsl.checker.MAX_WEIGHT", total - 1)
+    with pytest.raises(DslError, match="too complex"):
+        check(source, COLUMNS, lookups=LOOKUPS)
+
+
 def test_functions_lists_every_function() -> None:
-    assert len(FUNCTIONS) == 28
+    assert len(FUNCTIONS) == 29
     assert list(FUNCTIONS) == sorted(FUNCTIONS)
     assert {"parse_datetime", "map_values", "regex_extract", "sum_cols", "if_"} <= set(FUNCTIONS)

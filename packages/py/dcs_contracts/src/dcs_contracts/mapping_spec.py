@@ -1,9 +1,13 @@
-"""Mapping Spec v1 (SPEC §6.4, §17.2; ``contracts/mapping_spec.v1.json``, ADR-0044).
+"""Mapping Spec v1 and v2 (SPEC §6.4, §17.2; ``contracts/mapping_spec.v1.json`` and ``.v2.json``; ADR-0044,
+ADR-0065).
 
-The schema fixes the document's shape. ``mapping_spec_errors`` adds what it cannot say: child mappings match
-``also_creates``, and, given the CBM field dictionary (ADR-0042), that every entity and field exists and that a live
-spec maps every required field. Whether each expression type-checks is ``dcs_dsl``'s job: this package cannot
-depend on it. Error messages name the JSON path and the rule, never a value.
+A document is checked against the version its ``mapping_spec_version`` names; v2 adds ``unpivot`` and ``lookups``
+to v1, and a document of any other version is checked against the latest. The schema fixes the document's shape.
+``mapping_spec_errors`` adds what it cannot say: child mappings match ``also_creates``, an unpivot's new columns are
+not among the columns it turns into rows, and, given the CBM field dictionary (ADR-0042), that every entity and field
+exists and that a live spec maps every required field. Whether each expression type-checks, and whether the columns
+exist, is the compiler's job (``dcs_transform``, ``dcs_dsl``): this package cannot depend on them. Error messages
+name the JSON path and the rule, never a value.
 """
 
 from __future__ import annotations
@@ -17,8 +21,10 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from jsonschema import Draft202012Validator
 
-SCHEMA_FILE = "mapping_spec.v1.json"
-SCHEMA_ID = "urn:dcs-pis:contract:mapping_spec:v1"
+VERSIONS = {"1.0": "mapping_spec.v1.json", "2.0": "mapping_spec.v2.json"}  # the latest last
+LATEST = "2.0"
+SCHEMA_FILE = VERSIONS[LATEST]
+SCHEMA_ID = "urn:dcs-pis:contract:mapping_spec:v2"
 MAX_ERRORS = 20
 STATUSES = ("DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED")
 LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # what the transform loads
@@ -32,17 +38,18 @@ class MappingSpecError(ValueError):
 
 
 @cache
-def schema() -> dict[str, Any]:
-    text = resources.files("dcs_contracts").joinpath("schemas", SCHEMA_FILE).read_text(encoding="utf-8")
+def schema(version: str = LATEST) -> dict[str, Any]:
+    """The schema of ``version`` (``"1.0"`` or ``"2.0"``)."""
+    text = resources.files("dcs_contracts").joinpath("schemas", VERSIONS[version]).read_text(encoding="utf-8")
     loaded: dict[str, Any] = json.loads(text)
     return loaded
 
 
 @cache
-def _validator() -> Draft202012Validator:
+def _validator(version: str) -> Draft202012Validator:
     from jsonschema import Draft202012Validator
 
-    doc = schema()
+    doc = schema(version)
     Draft202012Validator.check_schema(doc)
     return Draft202012Validator(doc)
 
@@ -54,10 +61,14 @@ def _pointer(path: Sequence[str | int]) -> str:
 def mapping_spec_errors(doc: Any, dictionary: Mapping[str, Any] | None = None) -> list[str]:
     """Every rule ``doc`` breaks, as ``"<json path>: <rule>"``, at most ``MAX_ERRORS``. With ``dictionary`` (a
     valid CBM field dictionary), also its entities and fields."""
-    found = {(_pointer(list(e.absolute_path)), str(e.validator)) for e in _validator().iter_errors(doc)}
+    named = doc.get("mapping_spec_version") if isinstance(doc, dict) else None
+    version = named if isinstance(named, str) and named in VERSIONS else LATEST
+    found = {
+        (_pointer(list(e.absolute_path)), str(e.validator)) for e in _validator(version).iter_errors(doc)
+    }
     errors = [f"{path}: {rule}" for path, rule in sorted(found)]
     if not errors:
-        errors = _children(doc)
+        errors = _children(doc) + _unpivot(doc)
     if not errors and dictionary is not None:
         errors = _references(doc, dictionary)
     return errors[:MAX_ERRORS]
@@ -70,6 +81,23 @@ def _children(doc: dict[str, Any]) -> list[str]:
     errors += [f"/child_mappings/{name}: not in also_creates" for name in sorted(mapped - created)]
     if doc["target_entity"] in created:
         errors.append(f"/also_creates: {doc['target_entity']} is the target entity")
+    return errors
+
+
+def _unpivot(doc: dict[str, Any]) -> list[str]:
+    """The new columns differ from each other and from the columns turned into rows (names compare as SQL does,
+    ignoring case)."""
+    unpivot = doc.get("unpivot")
+    if unpivot is None:
+        return []
+    turned = {c.casefold() for c in unpivot["columns"]}
+    errors = [
+        f"/unpivot/{key}: one of the unpivot's columns"
+        for key in ("name", "value")
+        if unpivot[key].casefold() in turned
+    ]
+    if unpivot["name"].casefold() == unpivot["value"].casefold():
+        errors.append("/unpivot/value: the same column as /unpivot/name")
     return errors
 
 

@@ -354,3 +354,43 @@ async def test_a_version_that_cannot_run_keeps_why(
 
     with pytest.raises(ApplicationError, match="no such mapping spec"):
         await ActivityEnvironment().run(acts.dry_run_spec, DryRunInput(org["id"], tenant, str(uuid.uuid4())))
+
+
+async def test_a_lookup_reads_another_dataset_of_the_tenant(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities, tmp_path: Path
+) -> None:
+    """A v2 spec's lookup (ADR-0065): the worker brings the other dataset's Bronze into the same DuckDB."""
+    _, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    dataset = await seed_dataset(registry, s3_client, org, MEMBERS, profile=False)
+    plans = await seed_dataset(
+        registry,
+        s3_client,
+        org,
+        {"plan": [" Gold ", "Silver"], "tier": ["1", "2"]},
+        name="Plans",
+        profile=False,
+    )
+    fields = {**SPEC["fields"], "attributes.tier": {"expr": 'lookup(plans, "plan", col("plan"), "tier")'}}
+    changes = {
+        "mapping_spec_version": "2.0",
+        "lookups": {"plans": {"dataset_id": plans.dataset_id}},
+        "fields": fields,
+    }
+    draft = await add_spec(
+        registry, org, dataset.dataset_id, version=2, status="DRAFT", **changes
+    )  # dry run first
+    run = await ActivityEnvironment().run(acts.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], draft))
+    assert run.sample_rows == 4
+
+    spec_id = await add_spec(registry, org, dataset.dataset_id, version=1, **changes)
+    result = await ActivityEnvironment().run(
+        acts.load_dataset, TransformInput(org["id"], org["tenant_id"], spec_id)
+    )
+    assert {e.entity: e.inserted for e in result.entities} == {"person": 2, "membership": 1}
+    assert list(tmp_path.iterdir()) == []
+    async with registry.tenant_db(ctx(org)) as conn:
+        tiers = {
+            r["full_name"]: json.loads(r["attributes"]).get("tier")
+            for r in await conn.fetch("SELECT full_name, attributes FROM core.person")
+        }
+    assert tiers == {"Asha Rao": "1", "Meera": "2"}

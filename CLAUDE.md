@@ -35,7 +35,10 @@ Commit format: conventional commits.
   by a golden test (ADR-0045). Dimensions keep SCD-2 versions; facts are one row per record, updated in place, and
   amounts in the org's base currency get their base amount (ADR-0058). `dry_run` runs the same queries over a
   dataset's first rows without writing and checks four assertions (ADR-0062); only its `summary()`, which holds no
-  values, may leave the process. No Temporal, S3 or settings code here: the transform worker brings those
+  values, may leave the process. Mapping Spec v2 (ADR-0065) adds `unpivot` (wide columns become rows first) and
+  `lookups`: other committed datasets, pinned by ID, made into DuckDB tables by `CompiledSpec.stage_lookups` before
+  the entity queries; each lookup's value is computed once per row (`dcs_dsl.with_lookups`), never inside a helper.
+  No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's Bronze)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):

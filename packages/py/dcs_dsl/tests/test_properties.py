@@ -21,7 +21,7 @@ import pytest
 from hypothesis import HealthCheck, assume, event, given, settings
 from hypothesis import strategies as st
 
-from dcs_dsl.checker import check
+from dcs_dsl.checker import Lookup, check
 from dcs_dsl.examples import GSTINS
 from dcs_dsl.formats import (
     AMOUNT_LOCALES,
@@ -32,7 +32,18 @@ from dcs_dsl.formats import (
     datetime_format,
 )
 from dcs_dsl.regex import PatternError, pattern
-from dcs_dsl.sql import DUCKDB, Dialect, Params, install, postgres, to_sql
+from dcs_dsl.sql import (
+    DUCKDB,
+    Dialect,
+    Params,
+    install,
+    lookup_relation,
+    lookup_table,
+    postgres,
+    quote_ident,
+    to_sql,
+    with_lookups,
+)
 from dcs_dsl.syntax import DslError, parse, unparse
 from dcs_dsl.types import DslType, assignable
 
@@ -75,6 +86,18 @@ ROWS = [
     for i, t in enumerate(TEXTS)
 ]  # fmt: skip
 TABLE = "i INTEGER, t TEXT, u TEXT, n BIGINT, x DECIMAL(38,10), d DATE, b BOOLEAN"
+# The lookup ``codes``: keys that some rows' text has (one with spaces, one twice with different values, one blank).
+CODES = [
+    ("inv-12", "INV-12", "x"),
+    ("  Y ", "yes", None),
+    ("45000", "forty-five thousand", "x"),
+    ("45000", "other", "x"),
+    (None, "nothing", "z"),
+    ("नमस्ते 42", "hi", " "),
+    ("a@b.com", "Ärger nACHT", "15/08/2024"),
+]
+LOOKUPS = {"codes": ("k", "v", "w")}
+LOOKUP_PAIRS = [("k", "v"), ("v", "w"), ("k", "w")]
 
 PATTERNS = [
     r"\d+",
@@ -207,6 +230,9 @@ def _nodes(kind: DslType, sub: Callable[[DslType], S]) -> list[S]:
                 "split_part", t, st.sampled_from(SEPARATORS).map(_q), st.integers(-3, 3).filter(bool).map(str)
             ),
             _map_values(t, _text_literal() | st.just("null"), t),
+            st.tuples(st.sampled_from(LOOKUP_PAIRS), t).map(
+                lambda a: _call("lookup", "codes", _q(a[0][0]), a[1], _q(a[0][1]))
+            ),
         ]
     if kind is T.INT:
         return [
@@ -256,6 +282,17 @@ CASES = st.sampled_from(KINDS).flatmap(lambda k: st.tuples(st.just(k), expressio
 # ------------------------------------------------------------------------------------------- running them
 
 
+def _lookup_tables(dialect: Dialect) -> list[str]:
+    """The statements that make ``codes`` and the relations ``lookup`` reads from it."""
+    statements = ["CREATE TABLE codes (k TEXT, v TEXT, w TEXT)"]
+    for key, value in LOOKUP_PAIRS:
+        lookup = Lookup("codes", key, value)
+        statements.append(
+            f"CREATE TABLE {quote_ident(lookup_relation(lookup))} AS {lookup_table(dialect, 'codes', lookup)}"
+        )
+    return statements
+
+
 @pytest.fixture(scope="module")
 def duck() -> Iterator[duckdb.DuckDBPyConnection]:
     con = duckdb.connect()
@@ -263,6 +300,10 @@ def duck() -> Iterator[duckdb.DuckDBPyConnection]:
         con.execute(statement)
     con.execute(f"CREATE TABLE rows ({TABLE})")
     con.executemany("INSERT INTO rows VALUES ($1, $2, $3, $4, $5, $6, $7)", ROWS)
+    con.execute(_lookup_tables(DUCKDB)[0])
+    con.executemany("INSERT INTO codes VALUES ($1, $2, $3)", CODES)
+    for statement in _lookup_tables(DUCKDB)[1:]:
+        con.execute(statement)
     yield con
     con.close()
 
@@ -270,7 +311,7 @@ def duck() -> Iterator[duckdb.DuckDBPyConnection]:
 def _checked(source: str) -> Any:
     """The typed expression, if it is light enough to run quickly (``test_duckdb`` times the heaviest allowed)."""
     try:
-        typed = check(source, COLUMNS)
+        typed = check(source, COLUMNS, lookups=LOOKUPS)
     except DslError as error:
         assume(error.message != "the expression is too complex: nest fewer functions")
         raise
@@ -281,7 +322,7 @@ def _checked(source: str) -> Any:
 def _select(typed: Any, dialect: Dialect) -> tuple[str, list[Any]]:
     params = Params()
     sql = to_sql(typed, dialect, params)
-    return f"SELECT {sql} FROM rows ORDER BY i", list(params.values)
+    return f"SELECT {sql} FROM ({with_lookups(params, 'rows')}) AS q ORDER BY i", list(params.values)
 
 
 def _duckdb_values(con: duckdb.DuckDBPyConnection, typed: Any) -> list[Any]:
@@ -317,7 +358,7 @@ def _attempt[R](fn: Callable[[str], R], source: str) -> R | ValueError:
 
 def _outcome(source: str) -> DslType | str:
     """The type an expression gives, or the message it is refused with."""
-    result = _attempt(lambda s: check(s, COLUMNS), source)
+    result = _attempt(lambda s: check(s, COLUMNS, lookups=LOOKUPS), source)
     if isinstance(result, ValueError):
         return result.message if isinstance(result, DslError) else repr(result)
     return result.type
@@ -356,7 +397,7 @@ def test_a_damaged_expression_is_refused_or_runs(
     duck: duckdb.DuckDBPyConnection, case: tuple[DslType, str], at: int, cut: int, insert: str
 ) -> None:
     source = _mutate(case[1], at, cut, insert)
-    typed = _attempt(lambda s: check(s, COLUMNS), source)
+    typed = _attempt(lambda s: check(s, COLUMNS, lookups=LOOKUPS), source)
     event("refused" if isinstance(typed, ValueError) else "accepted")
     if isinstance(typed, ValueError):
         assert _refused_well(typed, source), (source, typed)
@@ -456,6 +497,11 @@ def pg(pg_container: Any) -> Iterator[psycopg.Connection[Any]]:
         with conn.cursor() as cur:
             cur.executemany(f"INSERT INTO {SCHEMA}.rows VALUES (%s, %s, %s, %s, %s, %s, %s)", ROWS)
         conn.execute(f"SET search_path TO {SCHEMA}")
+        conn.execute(_lookup_tables(PG)[0])
+        with conn.cursor() as cur:
+            cur.executemany("INSERT INTO codes VALUES (%s, %s, %s)", CODES)
+        for statement in _lookup_tables(PG)[1:]:
+            conn.execute(statement)
         yield conn
 
 

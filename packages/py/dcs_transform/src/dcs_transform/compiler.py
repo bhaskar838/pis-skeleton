@@ -17,6 +17,12 @@ A child row is created only when one of its fields that reads the source has a v
 no membership, even when the child mapping also sets a constant); a child mapping that reads no column creates one row
 per source row.
 
+A v2 spec (ADR-0065) may unpivot: its wide columns become rows (one per source row and column whose cell is not
+blank) before anything else reads the dataset, with the header in the ``name`` column and the cell in ``value``; the
+source key must read ``name``, and the locator gets ``,column="<header>"``. Its lookups read other datasets of the
+tenant: each lookup is a table made from the dataset's Bronze (``CompiledSpec.stage_lookups``, before the entity
+queries), and its value a column computed once per row before the expressions read it (``dcs_dsl.with_lookups``).
+
 Quarantine codes: ``missing_key`` (the source key is empty), ``duplicate_key`` (a later row has the same key; the
 last row wins), ``unreadable:<field>`` (a source value is there but a typed field came out empty: a date, number or
 yes/no that does not parse), ``not_allowed:<field>`` (not one of an enum's values, not an ISO country or currency
@@ -30,7 +36,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_contracts.mapping_spec import ATTRIBUTE, LIVE, mapping_spec_errors
@@ -41,18 +47,25 @@ from dcs_dsl import (
     DslType,
     Expr,
     Literal,
+    Lookup,
     Name,
     Params,
     check,
     for_field,
+    lookup_table,
     parse,
     to_sql,
+    with_lookups,
 )
 from dcs_dsl.sql import quote_ident, quote_text
 from dcs_transform.ids import hash_sql, uuid_sql
 
+if TYPE_CHECKING:
+    import duckdb
+
 ROW_NUMBER = "__dcs_row_number"
 LOCATOR = "__dcs_source_locator"
+POSITION = "__dcs_unpivot_position"  # which of the unpivot's columns a row came from, 1 to n
 RESERVED_PREFIX = "__dcs_"
 COMPILER_VERSION = "dcs_transform/1"
 PSEUDONYMOUS = frozenset({"employee"})  # §8.6: refused until the loader pseudonymises names and IDs (P2-T9c)
@@ -110,18 +123,46 @@ class EntityPlan:
 
 
 @dataclass(frozen=True)
+class LookupPlan:
+    """A table that lookups read, made from a dataset's Bronze parts before the entity queries run."""
+
+    relation: str  # the table's name (``dcs_dsl.lookup_relation``)
+    dataset_id: str
+    sql: str  # $1 is the list of the dataset's local Parquet files
+
+
+@dataclass(frozen=True)
 class CompiledSpec:
     entities: tuple[EntityPlan, ...]  # the target first
+    lookups: tuple[LookupPlan, ...] = ()
+
+    @property
+    def lookup_datasets(self) -> tuple[str, ...]:
+        """The datasets the lookups read, in order: their Bronze parts go to ``stage_lookups``."""
+        return tuple(dict.fromkeys(lk.dataset_id for lk in self.lookups))
+
+    def stage_lookups(self, con: duckdb.DuckDBPyConnection, files: Mapping[str, Sequence[str]]) -> None:
+        """Make the tables the lookups read on ``con``, from each dataset's local Bronze parts (by dataset ID)."""
+        for lk in self.lookups:
+            paths = list(files.get(lk.dataset_id, ()))
+            if not paths:
+                raise TransformError([f"/lookups: no Bronze parts of the dataset {lk.dataset_id}"])
+            con.execute(f"CREATE TEMP TABLE {quote_ident(lk.relation)} AS {lk.sql}", [paths])
 
     def document(self) -> dict[str, Any]:
         """What ``mapping.mapping_spec.compiled`` keeps: the queries and their values."""
-        return {
+        doc: dict[str, Any] = {
             "compiler": COMPILER_VERSION,
             "entities": [
                 {"entity": p.table, "sql": p.sql, "params": [_json_value(v) for v in p.params]}
                 for p in self.entities
             ],
         }
+        if self.lookups:
+            doc["lookups"] = [
+                {"relation": lk.relation, "dataset_id": lk.dataset_id, "sql": lk.sql} for lk in self.lookups
+            ]
+        return doc
 
 
 def _json_value(value: Any) -> Any:
@@ -141,6 +182,13 @@ class _Value:
     field: StagedField
     sql: str
     used: tuple[str, ...]  # the Bronze columns it reads
+
+
+@dataclass(frozen=True)
+class _Unpivot:
+    columns: tuple[str, ...]
+    name: str
+    value: str
 
 
 def columns_in(node: Expr) -> Iterator[str]:
@@ -194,11 +242,19 @@ def _allowed(spec: CbmField, entity: EntityDef, name: str, v: str) -> str | None
 
 class _Compiler:
     def __init__(
-        self, columns: Sequence[str], keys: tuple[str, str, str], entities: Mapping[str, EntityDef]
+        self,
+        columns: Sequence[str],
+        keys: tuple[str, str, str],
+        entities: Mapping[str, EntityDef],
+        unpivot: _Unpivot | None = None,
+        lookups: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         self.columns = {c: DslType.TEXT for c in columns if not c.startswith(RESERVED_PREFIX)}
         self.keys = keys  # tenant, source, stream
         self.entities = entities
+        self.unpivot = unpivot
+        self.lookups = lookups or {}  # alias -> the dataset's columns
+        self.relations: dict[str, Lookup] = {}  # the lookup tables the plans read
         self.problems: list[str] = []
 
     def parse(self, where: str, text: str) -> Expr | None:
@@ -210,7 +266,7 @@ class _Compiler:
 
     def sql(self, where: str, node: Expr, params: Params, target: DslType) -> str:
         try:
-            return to_sql(check(node, self.columns, target), DUCKDB, params, target)
+            return to_sql(check(node, self.columns, target, self.lookups), DUCKDB, params, target)
         except DslError as exc:
             self.problems.append(f"{where}: {exc}")
             return "NULL"
@@ -255,6 +311,8 @@ class _Compiler:
             self.sql(f"{prefix}/fields/{ATTRIBUTE}{k}", e, params, DslType.TEXT) for k, e in attributes
         ]
         attr_sql += [_col(c) for c in kept]
+        self.relations.update(params.relations)
+        rows, order = self.rows(params)
         tenant, source, stream = (params.add(v, DslType.TEXT) for v in self.keys)
         files = len(params.values) + 1
 
@@ -306,11 +364,17 @@ class _Compiler:
             own.append("len(list_filter(attr_values, lambda x: x IS NOT NULL)) > 0")
         where = f"\nWHERE {' OR '.join(own)}" if child and own else ""
         stage = "".join(f", {quote_ident(v.field.stage)}" for v in values)
-        dup = f"row_number() OVER (PARTITION BY {PK} ORDER BY {quote_ident(ROW_NUMBER)} DESC) AS {DUP}"
+        latest = ", ".join(f"{c} DESC" for c in order)
+        dup = f"row_number() OVER (PARTITION BY {PK} ORDER BY {latest}) AS {DUP}"
         dropped = " OR ".join(f"coalesce({e}, false)" for e in exclude)
+        read = "".join(f"{name} AS ({body}),\n" for name, body in rows)
+        last = rows[-1][0] if rows else "src"
+        if params.lookups:
+            read += f"looked AS ({with_lookups(params, last)}),\n"
+            last = "looked"
         sql = (
-            f"WITH src AS (SELECT * FROM read_parquet(${files})),\n"
-            f"kept AS (SELECT * FROM src{f' WHERE NOT ({dropped})' if dropped else ''}),\n"
+            f"WITH src AS (SELECT * FROM read_parquet(${files})),\n{read}"
+            f"kept AS (SELECT * FROM {last}{f' WHERE NOT ({dropped})' if dropped else ''}),\n"
             f"keyed AS (SELECT *, {pk_sql} AS {PK} FROM kept),\n"
             f"hashed AS (SELECT *, {hashes}, {dup} FROM keyed),\n"
             f"valued AS (SELECT *, {', '.join(cols)} FROM hashed),\n"
@@ -318,16 +382,79 @@ class _Compiler:
             f"SELECT {uuid_sql(_hash_column(entity.table))} AS id, {PK} AS source_pk,"
             f" CAST({quote_ident(ROW_NUMBER)} AS BIGINT) AS row_no, CAST({quote_ident(LOCATOR)} AS VARCHAR) AS locator,"
             f" reasons, CASE WHEN len(reasons) > 0 THEN {_list(shown)} END AS shown, attr_values{stage}\n"
-            f"FROM checked{where}\nORDER BY row_no"
+            f"FROM checked{where}\nORDER BY {', '.join(['row_no', *order[1:]])}"
         )
         keys = tuple(k for k, _ in attributes) + tuple(kept)
         return EntityPlan(entity, tuple(v.field for v in values), keys, sql, tuple(params.values))
+
+    def rows(self, params: Params) -> tuple[list[tuple[str, str]], list[str]]:
+        """The CTEs that turn ``src`` into the rows the expressions read (none without an unpivot), and the columns
+        that order them as the source does."""
+        order = [quote_ident(ROW_NUMBER)]
+        u = self.unpivot
+        if u is None:
+            return [], order
+        headers = ", ".join(params.add(c, DslType.TEXT) for c in u.columns)
+        cells = ", ".join(quote_ident(c) for c in u.columns)
+        name, value, position, locator = (quote_ident(c) for c in (u.name, u.value, POSITION, LOCATOR))
+        turned = (
+            f"SELECT * EXCLUDE ({cells}), unnest([{headers}]) AS {name}, unnest([{cells}]) AS {value}, "
+            f"unnest(range(1, {len(u.columns) + 1})) AS {position} FROM src"
+        )
+        unpivoted = (
+            f"SELECT * REPLACE (concat({locator}, ',column=', CAST(to_json({name}) AS VARCHAR)) AS {locator}) "
+            f"FROM turned WHERE {DUCKDB.fn('col')}({value}) IS NOT NULL"
+        )
+        return [("turned", turned), ("unpivoted", unpivoted)], [*order, position]
 
 
 def _field_spec(entity: EntityDef, name: str) -> CbmField:
     if name in MAPPABLE_COMMON:
         return MAPPABLE_COMMON[name]
     return entity.field(name).spec
+
+
+def _reserved(name: str) -> bool:
+    return name.casefold().startswith(RESERVED_PREFIX)
+
+
+def _unpivot(
+    item: Mapping[str, Any] | None, columns: list[str]
+) -> tuple[_Unpivot | None, list[str], list[str]]:
+    """The unpivot, the columns of the rows it makes, and what does not fit this dataset."""
+    if item is None:
+        return None, columns, []
+    u = _Unpivot(tuple(item["columns"]), item["name"], item["value"])
+    have = set(columns)
+    problems = [
+        f"/unpivot/columns/{i}: no such column in this dataset"
+        for i, c in enumerate(u.columns)
+        if c not in have
+    ]
+    turned = set(u.columns)
+    rest = [c for c in columns if c not in turned]
+    taken = {c.casefold() for c in rest}
+    for key in ("name", "value"):
+        if _reserved(item[key]):
+            problems.append(f"/unpivot/{key}: names starting with {RESERVED_PREFIX} are reserved")
+        elif item[key].casefold() in taken:
+            problems.append(f"/unpivot/{key}: the dataset has a column of this name")
+    return u, [*rest, u.name, u.value], problems
+
+
+def _lookup_columns(
+    declared: Mapping[str, Any], datasets: Mapping[str, Sequence[str]]
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Each lookup's columns, by alias, and the lookups whose dataset is not there."""
+    aliases: dict[str, list[str]] = {}
+    problems: list[str] = []
+    for alias, item in declared.items():
+        found = datasets.get(item["dataset_id"])
+        if found is None:
+            problems.append(f"/lookups/{alias}/dataset_id: no committed dataset of this tenant")
+        else:
+            aliases[alias] = [c for c in found if not _reserved(c)]
+    return aliases, problems
 
 
 def compile_spec(
@@ -340,9 +467,11 @@ def compile_spec(
     source_id: str,
     stream: str,
     trial: bool = False,
+    lookups: Mapping[str, Sequence[str]] | None = None,
 ) -> CompiledSpec:
     """Check an accepted spec against its contract, the CBM and the dataset's Bronze columns, and compile it.
-    ``trial``: a spec of any status, for a dry run (ADR-0062), which writes nothing."""
+    ``trial``: a spec of any status, for a dry run (ADR-0062), which writes nothing. ``lookups``: the Bronze columns
+    of the tenant's committed datasets that the spec's lookups name, by dataset ID."""
     problems = mapping_spec_errors(dict(doc), dict(dictionary))
     if problems:
         raise TransformError(problems)
@@ -359,8 +488,15 @@ def compile_spec(
         for n in chosen
         if n in PSEUDONYMOUS
     ]
-    c = _Compiler(columns, (tenant_id, source_id, stream), chosen)
+    unpivot, rows, found = _unpivot(doc.get("unpivot"), [x for x in columns if not _reserved(x)])
+    aliases, missing_datasets = _lookup_columns(doc.get("lookups", {}), lookups or {})
+    problems += found + missing_datasets
+    c = _Compiler(rows, (tenant_id, source_id, stream), chosen, unpivot, aliases)
     pk = c.parse("/source_pk", doc["source_pk"])
+    if unpivot is not None and pk is not None and unpivot.name not in set(columns_in(pk)):
+        problems.append(
+            "/source_pk: reads no unpivot name column, so the rows made from one source row share a key"
+        )
     filters = [
         c.parse(f"/row_filters/{i}/exclude", f["exclude"]) for i, f in enumerate(doc.get("row_filters", []))
     ]
@@ -398,7 +534,13 @@ def compile_spec(
     ]
     if c.problems:
         raise TransformError(_unique(c.problems))
-    return CompiledSpec(tuple(plans))
+    tables = tuple(
+        LookupPlan(
+            relation, doc["lookups"][lk.alias]["dataset_id"], lookup_table(DUCKDB, "read_parquet($1)", lk)
+        )
+        for relation, lk in sorted(c.relations.items())
+    )
+    return CompiledSpec(tuple(plans), tables)
 
 
 def _unique(items: list[str]) -> list[str]:

@@ -1,7 +1,8 @@
 """One table of cases that DuckDB and Postgres must both get right (Phase 2 plan D2).
 
 Each case is an expression, the row it reads (text columns) and the value it must give. The unit tests run the
-table in DuckDB and the integration tests in Postgres, so the two compilers cannot drift apart.
+table in DuckDB and the integration tests in Postgres, so the two compilers cannot drift apart. ``lookup`` reads
+``BRANCHES``, a dataset given to every case as the lookup ``branches``.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from dcs_dsl.checker import check
-from dcs_dsl.sql import BASE36, Dialect, Params, quote_ident, to_sql
+from dcs_dsl.sql import BASE36, Dialect, Params, lookup_table, quote_ident, to_sql, with_lookups
 from dcs_dsl.types import DslType
 
 Value = str | int | Decimal | bool | date | datetime | None
@@ -51,6 +52,21 @@ def _utc(
 
 
 D = Decimal
+# A lookup dataset: a code with spaces around it, a code whose rows agree, one whose rows do not, a blank code, a
+# blank region and a code in lower case.
+BRANCHES: tuple[tuple[str, ...], tuple[tuple[str | None, ...], ...]] = (
+    ("Code", "Name", "Region"),
+    (
+        (" B01 ", "Mumbai", "West"),
+        ("B02", "Pune", "West"),
+        ("B02", "Pune", None),
+        ("B03", "Delhi", "North"),
+        ("B03", "New Delhi", "North"),
+        ("", "Nowhere", "East"),
+        ("b04", "Chennai", "  "),
+    ),
+)
+LOOKUPS = {"branches": BRANCHES[0]}
 GSTINS = (
     _gstin("27AAPFU0939F1Z"),
     _gstin("29ABCDE1234F1Z"),
@@ -518,19 +534,67 @@ EXAMPLES: tuple[Example, ...] = (
     Example("sum_cols(lit(9223372036854775807), 1)", {}, None),
     Example("sum_cols(lit(9223372036854775806), 1)", {}, 9223372036854775807),
     Example('sum_cols(cast(col("a"), int), cast(col("b"), decimal))', {"a": "1", "b": "0.25"}, D("1.25")),
+    # ---------------------------------------------------------------- lookup: keys match trimmed, in their case
+    *_on(
+        'lookup(branches, "Code", col("v"), "Name")',
+        [
+            ("B01", "Mumbai"),
+            (" B01	", "Mumbai"),
+            ("B02", "Pune"),
+            ("B03", None),
+            ("b01", None),
+            ("b04", "Chennai"),
+            ("B04", None),
+            ("", None),
+            (None, None),
+            ("B99", None),
+        ],
+    ),
+    *_on(
+        'lookup(branches, "Code", col("v"), "Region")',
+        [("B01", "West"), ("B02", None), ("B03", "North"), ("b04", None)],
+    ),
+    *_on(
+        'concat(upper(lookup(branches, "Code", col("v"), "Name")), "/", lookup(branches, "Code", col("v"), "Region"))',
+        [("B01", "MUMBAI/West"), ("B03", "/North"), ("x", "/")],
+    ),
+    *_on('lookup(branches, "Name", lookup(branches, "Code", col("v"), "Name"), "Region")', [("B01", "West")]),
+    *_on('lookup(branches, "Code", concat("B0", col("v")), "Name")', [("2", "Pune"), ("9", None)]),
+    *_on(
+        'coalesce(lookup(branches, "Code", col("v"), "Name"), "unknown")',
+        [("B99", "unknown"), ("b04", "Chennai")],
+    ),
+    Example('lookup(branches, "Code", "B03", "Region")', {}, "North"),
+    Example('lookup(branches, "Code", lit(null), "Region")', {}, None),
 )
 
 
 def query(example: Example, dialect: Dialect) -> tuple[str, list[Value]]:
-    """A SELECT of the example's expression over its row, and the values for its parameters."""
+    """A SELECT of the example's expression over its row, and the values for its parameters. The lookups it reads
+    are built from ``BRANCHES`` in the same statement."""
     params = Params()
-    sql = to_sql(check(example.expr, dict.fromkeys(example.row, DslType.TEXT)), dialect, params)
+    sql = to_sql(
+        check(example.expr, dict.fromkeys(example.row, DslType.TEXT), lookups=LOOKUPS), dialect, params
+    )
     values: list[Value] = list(params.values)
-    if not example.row:
-        return f"SELECT {sql}", values
-    cells = []
-    for cell in example.row.values():
-        values.append(cell)
-        cells.append(f"CAST(${len(values)} AS TEXT)")
-    names = ", ".join(quote_ident(name) for name in example.row)
-    return f"SELECT {sql} FROM (VALUES ({', '.join(cells)})) AS t({names})", values
+
+    def rows(table: list[list[str | None]], names: tuple[str, ...]) -> str:
+        cells = []
+        for row in table:
+            values.extend(row)
+            cells.append(
+                f"({', '.join(f'CAST(${len(values) - len(row) + i + 1} AS TEXT)' for i in range(len(row)))})"
+            )
+        return f"(VALUES {', '.join(cells)}) AS t({', '.join(quote_ident(n) for n in names)})"
+
+    if not params.lookups:
+        if not example.row:
+            return f"SELECT {sql}", values
+        return f"SELECT {sql} FROM {rows([list(example.row.values())], tuple(example.row))}", values
+    ctes = [
+        f"{quote_ident(relation)} AS ({lookup_table(dialect, rows([list(r) for r in BRANCHES[1]], BRANCHES[0]), lk)})"
+        for relation, lk in params.relations.items()
+    ]
+    row = rows([list(example.row.values())], tuple(example.row)) if example.row else "(SELECT 1 AS one) AS t"
+    ctes.append(f"r AS (SELECT * FROM {row})")
+    return f"WITH {', '.join(ctes)} SELECT {sql} FROM ({with_lookups(params, 'r')}) AS q", values

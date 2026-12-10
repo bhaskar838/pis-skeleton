@@ -403,3 +403,55 @@ async def test_a_fact_with_a_required_timestamp_loads(tenant: Tenant, members: A
         "PAY-3": [{"code": "unreadable", "field": "paid_at"}],
         "PAY-4": [{"code": "required", "field": "paid_at"}],
     }
+
+
+async def test_an_unpivoted_sheet_with_a_lookup_loads(
+    tenant: Tenant, ad_spend: Any, bronze: Any, write_parts: Any
+) -> None:
+    """A v2 spec (ADR-0065): a row per campaign and day, the currency and channel from another committed dataset."""
+    campaigns = dataclasses.replace(ad_spend, columns=ad_spend.campaign_columns, stream="t004_campaigns")
+    pending = await register(tenant, campaigns, T1, status="registered")
+    dataset = await register(tenant, ad_spend, T1)
+    refused = await add_spec(
+        tenant, ad_spend.with_lookups(ad_spend.spec(), str(pending)), dataset, status="DRAFT"
+    )
+    with pytest.raises(TransformError, match="/lookups/campaigns/dataset_id: no committed dataset"):
+        await prepare(tenant.rw, tenant.id, refused, trial=True)
+
+    lookup = await register(tenant, campaigns, T1)
+    spec_id = await add_spec(tenant, ad_spend.with_lookups(ad_spend.spec(), str(lookup)), dataset, version=2)
+    prepared = await prepare(tenant.rw, tenant.id, spec_id)
+    assert [d.id for d in prepared.lookups] == [lookup]
+    assert prepared.lookups[0].columns == ad_spend.campaign_columns
+    work, files = bronze(ad_spend.columns, ad_spend.rows)
+    lookup_files = {
+        str(lookup): write_parts(work / "campaigns", ad_spend.campaign_columns, ad_spend.campaign_rows)
+    }
+    with pytest.raises(TransformError, match="no Bronze parts of the dataset"):
+        await load(tenant.rw, prepared, files, work, threads=1, memory_mb=256)
+    result = await load(tenant.rw, prepared, files, work, threads=1, memory_mb=256, lookup_files=lookup_files)
+    (r,) = result.entities
+    assert (r.entity, r.staged, r.quarantined, r.inserted) == ("ad_performance_daily", 4, 1, 3)
+    got = sorted(
+        (row["date"].isoformat(), row["spend_minor"], row["currency"], json.loads(row["attributes"]))
+        for row in await tenant.rw.fetch("SELECT * FROM core.ad_performance_daily")
+    )
+    assert got == [
+        ("2024-04-01", 100000, "INR", {"campaign": "Diwali", "channel": "META", "Notes": "festive"}),
+        ("2024-05-01", 30000, "USD", {"campaign": "Brand"}),  # Brand's rows disagree on the channel
+        ("2024-06-01", 25050, "INR", {"campaign": "Diwali", "channel": "META", "Notes": "festive"}),
+    ]
+    (quarantined,) = await tenant.rw.fetch(
+        "SELECT locator, reasons FROM core_quarantine.ad_performance_daily"
+    )
+    assert quarantined["locator"] == json.dumps({"row": 3}) + ',column="2024-06-01"'
+    assert json.loads(quarantined["reasons"]) == [{"code": "unreadable", "field": "spend_minor"}]
+    details = await tenant.rw.fetchval(
+        "SELECT details FROM audit_local.event WHERE action = 'core.dataset_loaded' AND target_id = $1",
+        str(dataset),
+    )
+    assert json.loads(details)["lookups"] == [str(lookup)]
+    compiled = json.loads(
+        await tenant.rw.fetchval("SELECT compiled FROM mapping.mapping_spec WHERE id = $1", spec_id)
+    )
+    assert [lk["dataset_id"] for lk in compiled["lookups"]] == [str(lookup), str(lookup)]

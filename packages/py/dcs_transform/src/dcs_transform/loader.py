@@ -1,8 +1,9 @@
 """Load one dataset into the tenant's core with an accepted Mapping Spec (P2-T9b1, plan D9, ADR-0046).
 
-``prepare`` reads the spec, the dataset and its batch from the tenant DB and compiles the spec
-(``dcs_transform.compiler``). The caller then copies the dataset's Bronze parts into a work directory, and ``load``
-stages them with DuckDB and writes ``core`` in one transaction, as the tenant's worker role (``<tenant>_rw``):
+``prepare`` reads the spec, the dataset and its batch from the tenant DB, and the committed datasets its lookups
+read (ADR-0065), and compiles the spec (``dcs_transform.compiler``). The caller then copies the Bronze parts of the
+dataset and of each lookup's dataset into a work directory, and ``load`` stages them with DuckDB and writes ``core``
+in one transaction, as the tenant's worker role (``<tenant>_rw``):
 
 1. Each entity's stage rows are copied (binary ``COPY``) into a temporary table, in batches.
 2. Rows with reasons go to ``core_quarantine.<entity>``. The dataset's earlier, unreleased quarantine rows are
@@ -78,6 +79,9 @@ class Prepared:
     dataset: Dataset
     tps_version: str
     compiled: CompiledSpec
+    lookups: tuple[
+        Dataset, ...
+    ] = ()  # the datasets the lookups read, as ``compiled.lookup_datasets`` names them
 
 
 @dataclass(frozen=True)
@@ -121,36 +125,69 @@ async def prepare(
     )
     if spec is None:
         raise TransformError(["no such mapping spec"])
-    row = await conn.fetchrow(
-        "SELECT d.id, d.batch_id, d.source_id, d.stream, d.bronze_uri, d.schema_snapshot, b.extracted_at, b.status "
-        "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id WHERE d.id = $1",
-        spec["dataset_id"],
-    )
-    if row is None or row["status"] != "committed":
+    (dataset,) = await _committed(conn, [spec["dataset_id"]]) or (None,)
+    if dataset is None:
         raise TransformError(["the dataset's batch is not committed"])
-    snapshot = _json(row["schema_snapshot"])
-    columns = tuple(c["name"] for c in snapshot.get("columns", []) if isinstance(c, dict) and "name" in c)
-    dataset = Dataset(
-        row["id"],
-        row["batch_id"],
-        row["source_id"],
-        row["stream"],
-        row["bronze_uri"],
-        columns,
-        row["extracted_at"],
-    )
+    doc = _json(spec["spec"])
+    lookups = await _committed(conn, _lookup_ids(doc))
     tps = await conn.fetchval("SELECT version FROM mapping.tps_version WHERE is_current")
     compiled = compile_spec(
-        _json(spec["spec"]),
-        columns=columns,
+        doc,
+        columns=dataset.columns,
         entities=entities if entities is not None else {e.table: e for e in CBM.entities},
         dictionary=dictionary if dictionary is not None else field_dictionary(),
         tenant_id=tenant_id,
         source_id=dataset.source_id,
         stream=dataset.stream,
         trial=trial,
+        lookups={str(d.id): d.columns for d in lookups},
     )
-    return Prepared(spec_id, spec["version"], dataset, tps or NO_TPS, compiled)
+    found = {str(d.id): d for d in lookups}
+    used = tuple(found[i] for i in compiled.lookup_datasets)
+    return Prepared(spec_id, spec["version"], dataset, tps or NO_TPS, compiled, used)
+
+
+def _lookup_ids(doc: Any) -> list[uuid.UUID]:
+    """The datasets a spec's lookups name (the contract checks the rest when the spec compiles)."""
+    declared = doc.get("lookups") if isinstance(doc, dict) else None
+    ids: list[uuid.UUID] = []
+    for item in declared.values() if isinstance(declared, dict) else ():
+        try:
+            ids.append(uuid.UUID(item["dataset_id"]))
+        except (TypeError, KeyError, ValueError):
+            continue
+    return ids
+
+
+async def _committed(conn: asyncpg.Connection, ids: Sequence[uuid.UUID]) -> list[Dataset]:
+    """The datasets of ``ids`` whose batch is committed, in that order."""
+    if not ids:
+        return []
+    rows = await conn.fetch(
+        "SELECT d.id, d.batch_id, d.source_id, d.stream, d.bronze_uri, d.schema_snapshot, b.extracted_at "
+        "FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+        "WHERE d.id = ANY($1::uuid[]) AND b.status = 'committed'",
+        list(ids),
+    )
+    by_id: dict[uuid.UUID, Dataset] = {}
+    for row in rows:
+        snapshot = _json(row["schema_snapshot"])
+        columns = tuple(c["name"] for c in snapshot.get("columns", []) if isinstance(c, dict) and "name" in c)
+        by_id[row["id"]] = Dataset(
+            row["id"],
+            row["batch_id"],
+            row["source_id"],
+            row["stream"],
+            row["bronze_uri"],
+            columns,
+            row["extracted_at"],
+        )
+    return [by_id[i] for i in dict.fromkeys(ids) if i in by_id]
+
+
+def local_paths(files: Mapping[str, Sequence[Path]] | None) -> dict[str, list[str]]:
+    """Local Parquet files by dataset ID, as DuckDB reads them."""
+    return {k: [f.resolve().as_posix() for f in v] for k, v in (files or {}).items()}
 
 
 def _count(status: str) -> int:
@@ -341,15 +378,18 @@ async def load(
     memory_mb: int = 1024,
     batch_rows: int = 10_000,
     base_currency: str | None = None,
+    lookup_files: Mapping[str, Sequence[Path]] | None = None,
 ) -> LoadResult:
     """Stage the local Bronze ``files`` (inside ``workdir``) and write core, all in one transaction.
-    ``base_currency`` is the organisation's (D12); without it no base amount is filled."""
+    ``base_currency`` is the organisation's (D12); without it no base amount is filled. ``lookup_files``: the local
+    Bronze parts of each lookup's dataset, by dataset ID."""
     paths = [f.resolve().as_posix() for f in files]
     if not paths:
         raise TransformError(["no Bronze parts"])
     con = duck.connect(workdir, threads=threads, memory_mb=memory_mb)
     results: list[EntityResult] = []
     try:
+        prepared.compiled.stage_lookups(con, local_paths(lookup_files))
         async with conn.transaction():
             d = prepared.dataset
             await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"transform:{d.id}")
@@ -375,6 +415,7 @@ async def load(
                 "spec_version": prepared.spec_version,
                 "batch_id": str(d.batch_id),
                 "tps_version": prepared.tps_version,
+                **({"lookups": [str(x.id) for x in prepared.lookups]} if prepared.lookups else {}),
                 "entities": {
                     r.entity: {
                         "staged": r.staged,

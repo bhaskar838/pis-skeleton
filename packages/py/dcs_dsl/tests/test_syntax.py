@@ -175,3 +175,8 @@ def test_map_errors(source: str, message: str, column: int) -> None:
 
 def test_braces_inside_text_do_not_count_as_nesting() -> None:
     assert parse('{"{{{": "}}}"}') == Map((("{{{", Literal("}}}", 1, 9)),), 1, 1)
+    # an escaped quote or backslash does not end the text: the error is still inside the map
+    for source in ('{"a\\"(": 1 "b": 2}', '{"a\\\\": 1 "b": 2}'):
+        with pytest.raises(DslError) as caught:
+            parse(source)
+        assert caught.value.message.endswith("expected ',' or '}'"), caught.value.message

@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:contract:mapping_spec:v2",
+  "title": "Mapping Spec v2",
+  "description": "How one raw dataset maps onto the CBM (SPEC §6.4, §17.2; ADR-0044, ADR-0065). Every value is a Transform DSL expression (ADR-0043) over the dataset's columns. One document per dataset and version; a change is a new version. v2 adds unpivot and lookups to v1 (ADR-0065).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mapping_spec_version", "dataset_id", "target_entity", "version", "status", "source_pk", "fields", "provenance"],
+  "properties": {
+    "mapping_spec_version": { "const": "2.0" },
+    "dataset_id": {
+      "description": "The raw dataset (raw_registry.raw_dataset.id) this spec reads.",
+      "$ref": "#/$defs/uuid"
+    },
+    "target_entity": {
+      "description": "The CBM entity one source row becomes.",
+      "$ref": "#/$defs/entity"
+    },
+    "also_creates": {
+      "description": "Other entities each row also creates (a member row also creates a membership); each has a child mapping.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/entity" },
+      "uniqueItems": true,
+      "maxItems": 10
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "status": { "enum": ["DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED"] },
+    "confidence": {
+      "description": "Overall confidence of the proposal, 0 to 1.",
+      "$ref": "#/$defs/confidence"
+    },
+    "row_filters": {
+      "description": "Rows to leave out (subtotals, blank separators): a row is excluded when any expression is true.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["exclude"],
+        "properties": { "exclude": { "$ref": "#/$defs/expr" } }
+      }
+    },
+    "unpivot": {
+      "description": "Wide columns become rows before anything else reads the dataset: one row per source row and column, blank cells left out, with the column's header in `name` and its cell in `value`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns", "name", "value"],
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/column" },
+          "minItems": 2,
+          "maxItems": 500,
+          "uniqueItems": true
+        },
+        "name": { "$ref": "#/$defs/column" },
+        "value": { "$ref": "#/$defs/column" }
+      }
+    },
+    "lookups": {
+      "description": "Other datasets of the tenant, by the alias that lookup(alias, key_column, key, value_column) names.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+      "minProperties": 1,
+      "maxProperties": 10,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dataset_id"],
+        "properties": { "dataset_id": { "$ref": "#/$defs/uuid" } }
+      }
+    },
+    "source_pk": {
+      "description": "The row's key in its source, as text; hash_id(...) when the source has none.",
+      "$ref": "#/$defs/expr"
+    },
+    "fields": { "$ref": "#/$defs/fields" },
+    "child_mappings": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/entity" },
+      "maxProperties": 10,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fields"],
+        "properties": { "fields": { "$ref": "#/$defs/fields" } }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposer"],
+      "properties": {
+        "proposer": {
+          "description": "Who wrote the proposal: llm:<model>:<prompt>@<version>, template:<name>@<version>, rules:<version> or user:<id>.",
+          "type": "string",
+          "pattern": "^(llm|template|rules|user):[^\\s]{1,190}$"
+        },
+        "reviewed_by": { "$ref": "#/$defs/actor" },
+        "reviewed_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "dependentRequired": { "reviewed_by": ["reviewed_at"], "reviewed_at": ["reviewed_by"] }
+    }
+  },
+  "allOf": [
+    {
+      "description": "A person accepted or rejected it: the review is recorded.",
+      "if": { "properties": { "status": { "enum": ["ACCEPTED", "REJECTED"] } }, "required": ["status"] },
+      "then": { "properties": { "provenance": { "required": ["reviewed_by", "reviewed_at"] } } }
+    },
+    {
+      "description": "Child mappings come with also_creates (the validator checks that both name the same entities).",
+      "if": { "required": ["child_mappings"] },
+      "then": { "required": ["also_creates"] }
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "entity": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+    "column": {
+      "description": "A column's name as the dataset's header has it (the parser keeps 128 characters).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "expr": {
+      "description": "A Transform DSL expression (ADR-0043).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "actor": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$" },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "fields": {
+      "description": "CBM field name (or attributes.<key> for a column kept as an attribute) -> how to compute it.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 200,
+      "propertyNames": { "pattern": "^([a-z][a-z0-9_]{0,62}|attributes\\.[a-z][a-z0-9_]{0,62})$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expr"],
+        "properties": {
+          "expr": { "$ref": "#/$defs/expr" },
+          "confidence": { "$ref": "#/$defs/confidence" },
+          "decided_by": { "$ref": "#/$defs/actor" }
+        }
+      }
+    }
+  }
+}

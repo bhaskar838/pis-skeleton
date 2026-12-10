@@ -8,7 +8,7 @@ or text it builds itself from those tables.
 from __future__ import annotations
 
 import difflib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 
 from dcs_dsl.formats import (
@@ -31,6 +31,7 @@ T = DslType
 # DuckDB expands the helper macros in place, so an argument used n times in a macro body is copied n times. The
 # weight of an expression bounds its size after expansion; MAX_WEIGHT keeps a hostile expression from blowing up.
 MAX_WEIGHT = 10_000
+LOOKUP_WEIGHT = 20  # a lookup's join, planned once: the expression reads its result as a column (see sql.py)
 
 MAX_SPLIT_PART = 100  # split_part's part number, counted from either end
 
@@ -65,8 +66,26 @@ class Choices:
     pairs: tuple[tuple[str, LiteralValue], ...]
 
 
+@dataclass(frozen=True)
+class Lookup:
+    """lookup: the dataset's alias and the columns it reads."""
+
+    alias: str
+    key_column: str
+    value_column: str
+
+
 Option = (
-    LiteralValue | DateFormat | DateTimeFormat | PhoneRegion | Pattern | Extract | Replace | Split | Choices
+    LiteralValue
+    | DateFormat
+    | DateTimeFormat
+    | PhoneRegion
+    | Pattern
+    | Extract
+    | Replace
+    | Split
+    | Choices
+    | Lookup
 )
 
 
@@ -75,8 +94,8 @@ class Typed:
     """A checked expression. ``option`` holds what is fixed at compile time: the column name of ``col``, the value
     of ``lit``, the target type of ``cast``, the format of ``parse_date`` and ``parse_datetime``, whether
     ``parse_amount``'s locale writes a decimal comma, the region of ``phone_e164``, the pattern of the ``regex_``
-    functions, the separator and part of ``split_part``, the pairs of ``map_values`` and the unit of
-    ``date_trunc``."""
+    functions, the separator and part of ``split_part``, the pairs of ``map_values``, the unit of ``date_trunc``
+    and the dataset and columns of ``lookup``."""
 
     fn: str
     type: DslType
@@ -123,8 +142,10 @@ def _hint(name: str, choices: list[str]) -> str:
 
 
 class _Checker:
-    def __init__(self, columns: Mapping[str, DslType]) -> None:
+    def __init__(self, columns: Mapping[str, DslType], lookups: Mapping[str, Collection[str]]) -> None:
         self.columns = columns
+        self.lookups = lookups
+        self.hoisted = 0  # the weight of the lookups, computed once each before the expression
         self.functions: dict[str, Callable[[Call], Typed]] = {
             "col": self.col,
             "lit": self.lit,
@@ -154,6 +175,7 @@ class _Checker:
             "if_": self.if_,
             "is_null": self.is_null,
             "sum_cols": self.sum_cols,
+            "lookup": self.lookup,
         }
 
     # ---------------------------------------------------------------------------------------- helpers
@@ -468,15 +490,44 @@ class _Checker:
         kind = T.DECIMAL if any(a.type is T.DECIMAL for a in args) else T.INT
         return self.typed(call, kind, args, (2 if kind is T.DECIMAL else 4,) * len(args))
 
+    def lookup(self, call: Call) -> Typed:
+        self.arity(call, 4, 4)
+        node = call.args[0]
+        if not isinstance(node, Name):
+            raise DslError(
+                "lookup's first argument is a lookup's name, written without quotes", *_position(node)
+            )
+        columns = self.lookups.get(node.name)
+        if columns is None:
+            raise DslError(f"no lookup {node.name!r} is declared{_hint(node.name, list(self.lookups))}",
+                           *_position(node))  # fmt: skip
+        names = []
+        for i, what in ((1, "key column"), (3, "value column")):
+            name = self.option(call, i, what)
+            if name not in columns:
+                raise DslError(f"no column {name!r} in {node.name}{_hint(name, list(columns))}",
+                               *_position(call.args[i]))  # fmt: skip
+            names.append(name)
+        key = self.arg(call, 2, TEXT)
+        self.hoisted += LOOKUP_WEIGHT + key.weight
+        return Typed("lookup", T.TEXT, (key,), Lookup(node.name, *names), call.line, call.column, 3)
 
-FUNCTIONS: tuple[str, ...] = tuple(sorted(_Checker({}).functions))
+
+FUNCTIONS: tuple[str, ...] = tuple(sorted(_Checker({}, {}).functions))
 
 
-def check(expr: Expr | str, columns: Mapping[str, DslType], target: DslType | None = None) -> Typed:
-    """Type-check an expression over a dataset's columns; with ``target``, also that it can fill such a field."""
+def check(
+    expr: Expr | str,
+    columns: Mapping[str, DslType],
+    target: DslType | None = None,
+    lookups: Mapping[str, Collection[str]] | None = None,
+) -> Typed:
+    """Type-check an expression over a dataset's columns; with ``target``, also that it can fill such a field.
+    ``lookups``: the datasets ``lookup`` may read, by alias, with their columns."""
     tree = parse(expr) if isinstance(expr, str) else expr
-    typed = _Checker(columns).value(tree)
-    if typed.weight > MAX_WEIGHT:
+    checker = _Checker(columns, lookups or {})
+    typed = checker.value(tree)
+    if typed.weight + checker.hoisted > MAX_WEIGHT:
         raise DslError("the expression is too complex: nest fewer functions", *_position(tree))
     if target is not None and not assignable(typed.type, target):
         raise DslError(f"the expression gives {typed.type}, the field needs {target}", *_position(tree))

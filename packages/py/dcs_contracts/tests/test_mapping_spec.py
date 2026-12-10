@@ -1,5 +1,5 @@
-"""Mapping Spec v1: the §17.2 example passes; shapes, child mappings and CBM references that are wrong do not
-(ADR-0044)."""
+"""Mapping Spec v1 and v2: the §17.2 example passes; shapes, child mappings and CBM references that are wrong do not
+(ADR-0044); v2 adds an unpivot and lookups (ADR-0065)."""
 
 from __future__ import annotations
 
@@ -86,11 +86,26 @@ def edit(path: str, value: Any) -> dict[str, Any]:
     return doc
 
 
-def test_the_package_ships_the_contract_unchanged() -> None:
-    shipped = Path(ms.__file__).parent / "schemas" / ms.SCHEMA_FILE
-    assert shipped.read_bytes() == (ROOT / "contracts" / ms.SCHEMA_FILE).read_bytes(), "run make codegen"
+def test_the_package_ships_the_contracts_unchanged() -> None:
+    for version, name in ms.VERSIONS.items():
+        shipped = Path(ms.__file__).parent / "schemas" / name
+        assert shipped.read_bytes() == (ROOT / "contracts" / name).read_bytes(), "run make codegen"
+        assert ms.schema(version)["properties"]["mapping_spec_version"] == {"const": version}
+        assert ms.schema(version)["properties"]["status"]["enum"] == list(ms.STATUSES)
     assert ms.schema()["$id"] == ms.SCHEMA_ID
-    assert ms.schema()["properties"]["status"]["enum"] == list(ms.STATUSES)
+    assert list(ms.VERSIONS)[-1] == ms.LATEST
+
+
+def test_v2_is_v1_with_an_unpivot_and_lookups() -> None:
+    v1, v2 = ms.schema("1.0"), ms.schema("2.0")
+    added = set(v2["properties"]) - set(v1["properties"])
+    assert added == {"unpivot", "lookups"}
+    for name, rule in v1["properties"].items():
+        assert name == "mapping_spec_version" or v2["properties"][name] == rule, name
+    assert set(v2["$defs"]) - set(v1["$defs"]) == {"column"}
+    assert {
+        k: v for k, v in v2.items() if k not in {"$id", "title", "description", "properties", "$defs"}
+    } == {k: v for k, v in v1.items() if k not in {"$id", "title", "description", "properties", "$defs"}}
 
 
 def test_the_example_passes() -> None:
@@ -116,7 +131,8 @@ def test_a_minimal_draft_passes() -> None:
 @pytest.mark.parametrize(
     ("path", "value", "error"),
     [
-        ("mapping_spec_version", "2.0", "/mapping_spec_version: const"),
+        ("mapping_spec_version", "3.0", "/mapping_spec_version: const"),
+        ("mapping_spec_version", 2, "/mapping_spec_version: const"),
         ("dataset_id", "rds_7f2a", "/dataset_id: pattern"),
         ("target_entity", "Person", "/target_entity: pattern"),
         ("version", 0, "/version: minimum"),
@@ -142,6 +158,56 @@ def test_a_minimal_draft_passes() -> None:
 )
 def test_shape_errors(path: str, value: Any, error: str) -> None:
     assert error in ms.mapping_spec_errors(edit(path, value))
+
+
+def v2(**extra: Any) -> dict[str, Any]:
+    """The example as v2, with ``extra`` top-level properties."""
+    return {**spec(), "mapping_spec_version": "2.0", **extra}
+
+
+UNPIVOT = {"columns": ["Apr-24", "May-24", "Jun-24"], "name": "Month", "value": "Amount"}
+LOOKUPS = {"branches": {"dataset_id": "6a1f0c2e-8b3d-4e5f-9a1b-2c3d4e5f6a7b"}}
+
+
+def test_v2_adds_an_unpivot_and_lookups() -> None:
+    assert ms.mapping_spec_errors(v2(), DICTIONARY) == []
+    assert ms.mapping_spec_errors(v2(unpivot=UNPIVOT, lookups=LOOKUPS), DICTIONARY) == []
+    assert ms.mapping_spec_errors({**spec(), "unpivot": UNPIVOT}) == ["/: additionalProperties"]  # not in v1
+    assert ms.mapping_spec_errors({**spec(), "lookups": LOOKUPS}) == ["/: additionalProperties"]
+
+
+@pytest.mark.parametrize(
+    ("extra", "error"),
+    [
+        ({"unpivot": {**UNPIVOT, "columns": ["Apr-24"]}}, "/unpivot/columns: minItems"),
+        ({"unpivot": {**UNPIVOT, "columns": [f"m{i}" for i in range(501)]}}, "/unpivot/columns: maxItems"),
+        ({"unpivot": {**UNPIVOT, "columns": ["Apr-24", "Apr-24"]}}, "/unpivot/columns: uniqueItems"),
+        ({"unpivot": {**UNPIVOT, "columns": ["Apr-24", ""]}}, "/unpivot/columns/1: minLength"),
+        ({"unpivot": {**UNPIVOT, "name": "x" * 129}}, "/unpivot/name: maxLength"),
+        ({"unpivot": {"columns": ["a", "b"], "name": "Month"}}, "/unpivot: required"),
+        ({"unpivot": {**UNPIVOT, "keep_blanks": True}}, "/unpivot: additionalProperties"),
+        ({"unpivot": {**UNPIVOT, "name": "apr-24"}}, "/unpivot/name: one of the unpivot's columns"),
+        ({"unpivot": {**UNPIVOT, "value": "MAY-24"}}, "/unpivot/value: one of the unpivot's columns"),
+        ({"unpivot": {**UNPIVOT, "value": "month"}}, "/unpivot/value: the same column as /unpivot/name"),
+        ({"lookups": {}}, "/lookups: minProperties"),
+        ({"lookups": {"Branches": LOOKUPS["branches"]}}, "/lookups: pattern"),
+        ({"lookups": {f"l{i}": LOOKUPS["branches"] for i in range(11)}}, "/lookups: maxProperties"),
+        ({"lookups": {"branches": {"dataset_id": "rds_1"}}}, "/lookups/branches/dataset_id: pattern"),
+        ({"lookups": {"branches": {}}}, "/lookups/branches: required"),
+        (
+            {"lookups": {"branches": {**LOOKUPS["branches"], "stream": "x"}}},
+            "/lookups/branches: additionalProperties",
+        ),
+    ],
+)
+def test_v2_shape_errors(extra: dict[str, Any], error: str) -> None:
+    assert error in ms.mapping_spec_errors(v2(**extra))
+
+
+def test_an_unknown_version_is_checked_against_the_latest() -> None:
+    doc = {**spec(), "mapping_spec_version": "9.9", "unpivot": UNPIVOT}
+    assert ms.mapping_spec_errors(doc) == ["/mapping_spec_version: const"]
+    assert ms.mapping_spec_errors(["not", "a", "spec"]) == ["/: type"]
 
 
 def test_a_draft_needs_no_review_but_a_decision_does() -> None:

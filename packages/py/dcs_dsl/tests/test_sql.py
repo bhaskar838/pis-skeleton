@@ -7,7 +7,7 @@ import re
 import pytest
 
 from dcs_dsl.checker import FUNCTIONS
-from dcs_dsl.examples import EXAMPLES
+from dcs_dsl.examples import EXAMPLES, LOOKUPS
 from dcs_dsl.sql import DUCKDB, HELPERS, Params, compile_expr, install, postgres, quote_ident, quote_text
 from dcs_dsl.syntax import parse
 from dcs_dsl.types import DslType
@@ -96,7 +96,7 @@ def test_every_example_compiles_in_both_dialects() -> None:
     for example in EXAMPLES:
         columns = dict.fromkeys(example.row, T.TEXT)
         for dialect in (DUCKDB, PG):
-            assert compile_expr(example.expr, dialect, columns).sql
+            assert compile_expr(example.expr, dialect, columns, lookups=LOOKUPS).sql
 
 
 def test_helpers_are_installed_in_dependency_order() -> None:

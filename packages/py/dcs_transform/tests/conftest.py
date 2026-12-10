@@ -113,7 +113,13 @@ Compile = Callable[..., CompiledSpec]
 def compile_for() -> Compile:
     """``compile_spec`` for the test tenant, source and stream (columns default to the members sheet)."""
 
-    def make(spec: dict[str, Any], columns: Sequence[str] = COLUMNS, *, trial: bool = False) -> CompiledSpec:
+    def make(
+        spec: dict[str, Any],
+        columns: Sequence[str] = COLUMNS,
+        *,
+        trial: bool = False,
+        lookups: dict[str, Sequence[str]] | None = None,
+    ) -> CompiledSpec:
         return compile_spec(
             spec,
             columns=columns,
@@ -123,6 +129,7 @@ def compile_for() -> Compile:
             source_id=SOURCE,
             stream=STREAM,
             trial=trial,
+            lookups=lookups,
         )
 
     return make
@@ -144,15 +151,86 @@ def members() -> Members:
     return Members(list(COLUMNS), list(ROWS))
 
 
-Run = Callable[[EntityPlan, Path, list[Path]], list[dict[str, Any]]]
+@dataclass(frozen=True)
+class AdSpend:
+    """Spend per campaign with a column per day (a total row, blank and unreadable cells), and a list of campaigns
+    that its lookups read (a name with spaces around it, a name whose rows disagree on the channel) (ADR-0065)."""
+
+    columns: tuple[str, ...] = ("Campaign", "2024-04-01", "2024-05-01", "2024-06-01", "Notes")
+    rows: tuple[tuple[str | None, ...], ...] = (
+        ("Diwali", "1,000", "", "250.50", "festive"),
+        ("Brand", None, "300", "abc", None),
+        ("Total", "1,000", "300", "250.50", None),
+    )
+    campaign_columns: tuple[str, ...] = ("Name", "Channel", "Currency")
+    campaign_rows: tuple[tuple[str | None, ...], ...] = (
+        (" Diwali ", "Meta", "INR"),
+        ("Brand", "Google", "USD"),
+        ("Brand", "YouTube", "USD"),
+    )
+    campaigns: str = "6a1f0c2e-8b3d-4e5f-9a1b-2c3d4e5f6a7b"  # the campaigns dataset's ID in the spec
+    source: str = SOURCE
+    stream: str = "t003_ad_spend"
+
+    def spec(self) -> dict[str, Any]:
+        """A v2 spec: the days become rows of ``ad_performance_daily``; the total row is filtered out."""
+        return {
+            "mapping_spec_version": "2.0",
+            "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+            "target_entity": "ad_performance_daily",
+            "version": 1,
+            "status": "AUTO_ACCEPTED",
+            "unpivot": {"columns": list(self.columns[1:4]), "name": "Day", "value": "Spend"},
+            "row_filters": [{"exclude": 'regex_match(col("Campaign"), "^Total$")'}],
+            "source_pk": 'hash_id(col("Campaign"), col("Day"))',
+            "fields": {
+                "date": {"expr": 'parse_date(col("Day"), "%Y-%m-%d")'},
+                "currency": {"expr": '"INR"'},
+                "spend_minor": {"expr": 'to_minor(parse_amount(col("Spend"), "en_IN"), "INR")'},
+                "attributes.campaign": {"expr": 'col("Campaign")'},
+            },
+            "provenance": {"proposer": "template:ad_spend@1"},
+        }
+
+    def with_lookups(self, spec: dict[str, Any], campaigns: str | None = None) -> dict[str, Any]:
+        """``spec`` with the currency and the channel looked up in the campaigns dataset."""
+        spec["lookups"] = {"campaigns": {"dataset_id": campaigns or self.campaigns}}
+        spec["fields"]["currency"] = {"expr": 'lookup(campaigns, "Name", col("Campaign"), "Currency")'}
+        spec["fields"]["attributes.channel"] = {
+            "expr": 'upper(lookup(campaigns, "Name", col("Campaign"), "Channel"))'
+        }
+        return spec
+
+
+@pytest.fixture
+def ad_spend() -> AdSpend:
+    return AdSpend()
+
+
+Run = Callable[..., list[dict[str, Any]]]
+
+
+def _paths(files: Sequence[Path]) -> list[str]:
+    return [f.resolve().as_posix() for f in files]
 
 
 @pytest.fixture
 def run() -> Run:
-    def execute(plan: EntityPlan, workdir: Path, files: list[Path]) -> list[dict[str, Any]]:
+    """The stage rows of one plan; with ``compiled`` and ``lookups`` (Bronze parts by dataset ID), after making the
+    lookup tables."""
+
+    def execute(
+        plan: EntityPlan,
+        workdir: Path,
+        files: list[Path],
+        compiled: CompiledSpec | None = None,
+        lookups: dict[str, list[Path]] | None = None,
+    ) -> list[dict[str, Any]]:
         con = duck.connect(workdir, threads=1, memory_mb=256)
         try:
-            cur = con.execute(plan.sql, [*plan.params, [f.resolve().as_posix() for f in files]])
+            if compiled is not None:
+                compiled.stage_lookups(con, {k: _paths(v) for k, v in (lookups or {}).items()})
+            cur = con.execute(plan.sql, [*plan.params, _paths(files)])
             names = [d[0] for d in cur.description or []]
             return [dict(zip(names, row, strict=True)) for row in cur.fetchall()]
         finally:

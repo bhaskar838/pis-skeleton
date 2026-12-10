@@ -4,17 +4,22 @@ Each DSL function becomes a call of a helper (``dsl_*``): a TEMP MACRO in DuckDB
 Postgres, with the same body in both apart from a few primitives (``Dialect``). Values written in an expression are
 bound parameters (``$1``, ``$2``, ...); column names are quoted; the only other text in the SQL is what this module
 builds from the fixed tables in ``formats``. Nothing an expression contains is ever run as code.
+
+``lookup`` reads a relation that the caller builds with ``lookup_table`` and names with ``lookup_relation``. Its
+value is computed once per row, before the expression, as a column that ``with_lookups`` adds (``Params`` collects
+them): a helper that copies its argument would otherwise copy the join too (ADR-0065).
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal as Engine
 
-from dcs_dsl.checker import Choices, Extract, Replace, Split, Typed, check
+from dcs_dsl.checker import Choices, Extract, Lookup, Replace, Split, Typed, check
 from dcs_dsl.formats import (
     CURRENCY_EXPONENTS,
     FIRST_YEAR,
@@ -488,14 +493,58 @@ def install(dialect: Dialect) -> tuple[str, ...]:
 
 
 class Params:
-    """Collects the values an expression writes; several expressions of one statement can share it."""
+    """Collects what an expression needs from the statement around it: the values it writes and the lookups it
+    reads. Several expressions of one statement can share it."""
 
     def __init__(self) -> None:
         self.values: list[LiteralValue] = []
+        self.lookups: dict[
+            tuple[str, str], str
+        ] = {}  # (relation, key SQL) -> the column that holds the value
+        self.relations: dict[str, Lookup] = {}  # the relations the lookups read (``lookup_relation``)
 
     def add(self, value: LiteralValue, kind: DslType) -> str:
         self.values.append(value)
         return f"CAST(${len(self.values)} AS {SQL_TYPES[kind]})"
+
+    def lookup(self, lookup: Lookup, key: str) -> str:
+        """The column that will hold ``lookup``'s value for ``key`` (the same lookup twice is one column)."""
+        relation = lookup_relation(lookup)
+        self.relations[relation] = lookup
+        return quote_ident(self.lookups.setdefault((relation, key), f"{LOOKED_UP}{len(self.lookups)}"))
+
+
+LOOKED_UP = "__dcs_looked_up_"
+LOOKUP_KEY = quote_ident("__dcs_key")
+LOOKUP_VALUE = quote_ident("__dcs_value")
+
+
+def lookup_relation(lookup: Lookup) -> str:
+    """The name (unquoted) of the relation a lookup reads: one per dataset and pair of columns."""
+    joined = "\x1f".join((lookup.alias, lookup.key_column, lookup.value_column))
+    return f"__dcs_lk_{lookup.alias}_{hashlib.sha256(joined.encode()).hexdigest()[:12]}"
+
+
+def lookup_table(dialect: Dialect, source: str, lookup: Lookup) -> str:
+    """A query for ``lookup``'s relation over ``source`` (the dataset's rows): each key once, trimmed, with the value
+    its rows agree on; null when they differ, or when some are blank and some are not. Blank keys are left out."""
+    key = f"{dialect.fn('trim')}({quote_ident(lookup.key_column)})"
+    value = f"{dialect.fn('col')}({quote_ident(lookup.value_column)})"
+    agreed = "CASE WHEN count(v) = count(*) AND min(v) = max(v) THEN min(v) END"
+    return (
+        f"SELECT k AS {LOOKUP_KEY}, {agreed} AS {LOOKUP_VALUE} "
+        f"FROM (SELECT {key} AS k, {value} AS v FROM {source}) AS s WHERE k IS NOT NULL GROUP BY k"
+    )
+
+
+def with_lookups(params: Params, source: str) -> str:
+    """A query over ``source`` (a table's name) with a column for each lookup ``params`` collected, in the order
+    collected: a lookup whose key reads another lookup comes after it."""
+    sql = f"SELECT * FROM {source}"
+    for i, ((relation, key), column) in enumerate(params.lookups.items()):
+        value = f"(SELECT {LOOKUP_VALUE} FROM {quote_ident(relation)} WHERE {LOOKUP_KEY} = {key})"
+        sql = f"SELECT *, {value} AS {quote_ident(column)} FROM ({sql}) AS {quote_ident(f'__dcs_l{i}')}"
+    return sql
 
 
 @dataclass(frozen=True)
@@ -695,6 +744,12 @@ class _Compiler:
     def _is_null(self, t: Typed) -> str:
         return f"({self.sql(t.args[0])} IS NULL)"
 
+    def _lookup(self, t: Typed) -> str:
+        if not isinstance(t.option, Lookup):  # pragma: no cover
+            raise TypeError("lookup")
+        key = f"{self.d.fn('trim')}({self.sql(t.args[0], T.TEXT)})"
+        return self.params.lookup(t.option, key)
+
     def _sum_cols(self, t: Typed) -> str:
         parts = [self.sql(a, T.DECIMAL) for a in t.args]
         largest = f"greatest({', '.join(f'abs({p})' for p in parts)})"
@@ -713,9 +768,11 @@ def compile_expr(
     *,
     target: DslType | None = None,
     params: Params | None = None,
+    lookups: Mapping[str, Sequence[str]] | None = None,
 ) -> Compiled:
-    """Check and compile one expression; with ``target``, its value has exactly that type."""
-    typed = check(expr, columns, target)
+    """Check and compile one expression; with ``target``, its value has exactly that type. With ``lookups`` (the
+    datasets ``lookup`` may read, by alias, with their columns), run the SQL over ``with_lookups``."""
+    typed = check(expr, columns, target, lookups)
     params = params if params is not None else Params()
     sql = to_sql(typed, dialect, params, target)
     kind = target or (T.TEXT if typed.type is T.NULL else typed.type)

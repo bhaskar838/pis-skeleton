@@ -122,6 +122,14 @@ async def heartbeats(every_s: float = HEARTBEAT_S) -> AsyncIterator[None]:
             await task
 
 
+@dataclass(frozen=True)
+class Parts:
+    """Bronze parts (key, size): the dataset's, and each lookup's dataset's by its ID."""
+
+    dataset: list[tuple[str, int]]
+    lookups: dict[str, list[tuple[str, int]]]
+
+
 @dataclass
 class TransformActivities:
     settings: ControlSettings
@@ -163,22 +171,38 @@ class TransformActivities:
         except CredentialError as exc:
             raise refused(str(exc)) from None
 
-    def _parts(self, ctx: TenantContext, prepared: Prepared, max_mb: int) -> list[tuple[str, int]]:
+    def _bronze(self, ctx: TenantContext, uri: str, what: str) -> list[tuple[str, int]]:
         bucket = self.settings.s3_bucket
         try:
-            prefix = zone_prefix(ctx, prepared.dataset.bronze_uri, bucket, "bronze")
+            prefix = zone_prefix(ctx, uri, bucket, "bronze")
         except ZoneError as exc:
-            raise refused(f"the dataset's Bronze is not in the tenant's zone ({exc})") from None
+            raise refused(f"{what}'s Bronze is not in the tenant's zone ({exc})") from None
         parts = bronze_parts(self.s3, bucket, prefix if prefix.endswith("/") else prefix + "/")
         if not parts:
-            raise refused("the dataset has no Bronze parts")
-        total = sum(size for _, size in parts)
-        if total > max_mb * MB:
-            raise refused(
-                f"the dataset's Bronze parts are {-(-total // MB)} MB; fuel_lines.transform_max_bronze_mb "
-                f"allows {max_mb} MB"
-            )
+            raise refused(f"{what} has no Bronze parts")
         return parts
+
+    def _parts(self, ctx: TenantContext, prepared: Prepared, max_mb: int) -> Parts:
+        """The Bronze parts of the dataset and of each lookup's dataset (ADR-0065), together within the limit."""
+        parts = self._bronze(ctx, prepared.dataset.bronze_uri, "the dataset")
+        lookups = {str(d.id): self._bronze(ctx, d.bronze_uri, "a lookup's dataset") for d in prepared.lookups}
+        total = sum(size for _, size in parts) + sum(size for found in lookups.values() for _, size in found)
+        if total > max_mb * MB:
+            what = (
+                "the dataset's Bronze parts are"
+                if not lookups
+                else "the Bronze parts of the dataset and its lookups are"
+            )
+            raise refused(
+                f"{what} {-(-total // MB)} MB; fuel_lines.transform_max_bronze_mb allows {max_mb} MB"
+            )
+        return Parts(parts, lookups)
+
+    def _lookup_files(self, parts: Parts, work: Path) -> dict[str, list[Path]]:
+        return {
+            k: self._download(found, work / f"lookup-{i}")
+            for i, (k, found) in enumerate(parts.lookups.items())
+        }
 
     def _download(self, parts: list[tuple[str, int]], folder: Path, rows: int | None = None) -> list[Path]:
         """The parts, in order; with ``rows``, only those that hold the first ``rows`` rows."""
@@ -195,13 +219,18 @@ class TransformActivities:
                     break
         return files
 
-    def _sample_run(
-        self, prepared: Prepared, parts: list[tuple[str, int]], work: Path, rows: int, percent: int
-    ) -> DryRun:
-        files = self._download(parts, work / "parts", rows)
+    def _sample_run(self, prepared: Prepared, parts: Parts, work: Path, rows: int, percent: int) -> DryRun:
+        files = self._download(parts.dataset, work / "parts", rows)
         sampled = work / "sample.parquet"
         sample(files, sampled, rows)
-        return dry_run(prepared.compiled, sampled, work, threshold=percent / 100, memory_mb=DRY_RUN_MEMORY_MB)
+        return dry_run(
+            prepared.compiled,
+            sampled,
+            work,
+            threshold=percent / 100,
+            memory_mb=DRY_RUN_MEMORY_MB,
+            lookup_files=self._lookup_files(parts, work),
+        )
 
     async def _run(
         self, ctx: TenantContext, conn: asyncpg.Connection, spec_id: uuid.UUID, rows: int, percent: int
@@ -258,7 +287,8 @@ class TransformActivities:
             parts = await asyncio.to_thread(self._parts, ctx, prepared, limits.max_bronze_mb)
             with tempfile.TemporaryDirectory(prefix="transform-", dir=self.workdir) as tmp:
                 work = Path(tmp)
-                files = await asyncio.to_thread(self._download, parts, work / "parts")
+                files = await asyncio.to_thread(self._download, parts.dataset, work / "parts")
+                lookup_files = await asyncio.to_thread(self._lookup_files, parts, work)
                 try:
                     loaded = await load(
                         conn,
@@ -269,6 +299,7 @@ class TransformActivities:
                         memory_mb=limits.memory_mb,
                         batch_rows=limits.batch_rows,
                         base_currency=base_currency,
+                        lookup_files=lookup_files,
                     )
                 except TransformError as exc:
                     raise refused("; ".join(exc.problems)) from None

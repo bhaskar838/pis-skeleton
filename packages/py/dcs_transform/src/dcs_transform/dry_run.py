@@ -272,9 +272,11 @@ def _preview(
         f"SELECT row_no, reasons{', ' + picked if picked else ''} FROM {table} WHERE row_no <= ? ORDER BY row_no",
         [max(before, default=0)],
     ).fetchall()
-    after = {
-        int(r[0]): (tuple(r[1]), dict(zip((f.name for f in plan.fields), r[2:], strict=True))) for r in found
-    }
+    after: dict[int, tuple[tuple[str, ...], dict[str, Any]]] = {}
+    for r in found:  # an unpivoted source row has several: the first is shown
+        after.setdefault(
+            int(r[0]), (tuple(r[1]), dict(zip((f.name for f in plan.fields), r[2:], strict=True)))
+        )
     return tuple(
         PreviewRow(n, values, after.get(n, ((), {}))[1], after.get(n, ((), {}))[0])
         for n, values in before.items()
@@ -290,13 +292,18 @@ def dry_run(
     preview: int = 0,
     threads: int = 1,
     memory_mb: int = 512,
+    lookup_files: Mapping[str, Sequence[Path]] | None = None,
 ) -> DryRun:
     """Run ``compiled`` over ``sample_file`` (``sample``'s output, inside ``workdir``) and check the result.
-    ``preview``: how many rows to show before and after (0: none, for anything that is passed on).
+    ``preview``: how many rows to show before and after (0: none, for anything that is passed on). ``lookup_files``:
+    the whole Bronze of each lookup's dataset, by dataset ID (a lookup reads all of it, not a sample).
     ``TransformError`` when DuckDB cannot run it: the same rows would fail the same way again."""
     files = [sample_file.resolve().as_posix()]
     con = duck.connect(workdir, threads=threads, memory_mb=memory_mb)
     try:
+        compiled.stage_lookups(
+            con, {k: [f.resolve().as_posix() for f in v] for k, v in (lookup_files or {}).items()}
+        )
         (count,) = con.execute("SELECT count(*) FROM read_parquet(?)", [files]).fetchone() or (0,)
         runs: list[EntityRun] = []
         for i, plan in enumerate(compiled.entities):

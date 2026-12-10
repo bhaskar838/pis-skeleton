@@ -22,7 +22,7 @@ from control_api.settings import ControlSettings
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import TRANSFORM_REFUSED, EntityLoaded, TransformResult
 from dcs_transform.loader import EntityResult, LoadResult
-from transform_worker.activities import MB, Limits, TransformActivities, _result, heartbeats, refused
+from transform_worker.activities import MB, Limits, Parts, TransformActivities, _result, heartbeats, refused
 from transform_worker.worker import build_activities
 from transform_worker.workflows import LOAD_RETRY
 
@@ -61,8 +61,14 @@ def make(s3: FakeS3, config: Any = None) -> TransformActivities:
     return TransformActivities(settings, None, None, s3, config or FakeConfig())  # type: ignore[arg-type]
 
 
-def prepared(bronze_uri: str) -> Any:
-    return SimpleNamespace(dataset=SimpleNamespace(bronze_uri=bronze_uri))
+def prepared(bronze_uri: str, *lookups: str) -> Any:
+    """A prepared load of the dataset at ``bronze_uri`` whose lookups read the datasets at ``lookups``."""
+    return SimpleNamespace(
+        dataset=SimpleNamespace(bronze_uri=bronze_uri),
+        lookups=tuple(
+            SimpleNamespace(id=uuid.UUID(int=i + 1), bronze_uri=uri) for i, uri in enumerate(lookups)
+        ),
+    )
 
 
 def test_a_refusal_is_not_retried() -> None:
@@ -76,12 +82,15 @@ def test_bronze_is_checked_before_anything_is_downloaded() -> None:
     parts = {f"{PREFIX}part-00000.parquet": 600 * 1024, f"{PREFIX}part-00001.parquet": 600 * 1024}
     s3 = FakeS3({**parts, f"{PREFIX}_SUCCESS": 0, f"{ZONE}src/other/part-00000.parquet": 9 * MB})
     acts = make(s3)
-    assert acts._parts(CTX, prepared(f"s3://dcs-test/{PREFIX}"), 2) == sorted(parts.items())
-    assert acts._parts(CTX, prepared(f"s3://dcs-test/{PREFIX}".rstrip("/")), 2) == sorted(parts.items())
+    found = acts._parts(CTX, prepared(f"s3://dcs-test/{PREFIX}"), 2)
+    assert (found.dataset, found.lookups) == (sorted(parts.items()), {})
+    assert acts._parts(CTX, prepared(f"s3://dcs-test/{PREFIX}".rstrip("/")), 2).dataset == sorted(
+        parts.items()
+    )
 
-    def message(uri: str, max_mb: int = 2) -> str:
+    def message(uri: str, max_mb: int = 2, *lookups: str) -> str:
         with pytest.raises(ApplicationError) as caught:
-            acts._parts(CTX, prepared(uri), max_mb)
+            acts._parts(CTX, prepared(uri, *lookups), max_mb)
         assert caught.value.type == TRANSFORM_REFUSED
         return caught.value.message
 
@@ -92,6 +101,19 @@ def test_bronze_is_checked_before_anything_is_downloaded() -> None:
     assert message(f"s3://dcs-test/{PREFIX}", 1) == (
         "the dataset's Bronze parts are 2 MB; fuel_lines.transform_max_bronze_mb allows 1 MB"
     )
+    # a lookup's dataset (ADR-0065): in the tenant's zone too, with parts, and counted against the same limit
+    other = f"s3://dcs-test/{ZONE}src/other/"
+    found = acts._parts(CTX, prepared(f"s3://dcs-test/{PREFIX}", other), 11)
+    assert found.lookups == {str(uuid.UUID(int=1)): [(f"{ZONE}src/other/part-00000.parquet", 9 * MB)]}
+    assert message(f"s3://dcs-test/{PREFIX}", 10, other) == (
+        "the Bronze parts of the dataset and its lookups are 11 MB; fuel_lines.transform_max_bronze_mb allows 10 MB"
+    )
+    assert "a lookup's dataset's Bronze is not in the tenant's zone" in message(
+        f"s3://dcs-test/{PREFIX}", 11, "s3://dcs-test/tenants/t_otherother/bronze/src/"
+    )
+    assert message(f"s3://dcs-test/{PREFIX}", 11, f"s3://dcs-test/{ZONE}src/empty/") == (
+        "a lookup's dataset has no Bronze parts"
+    )
     assert s3.fetched == []
 
 
@@ -101,6 +123,19 @@ def test_parts_are_downloaded_in_order(tmp_path: Path) -> None:
     files = make(s3)._download(keys, tmp_path / "parts")
     assert [f.name for f in files] == ["part-00000.parquet", "part-00001.parquet"]
     assert s3.fetched == [k for k, _ in keys] and files[1].read_bytes() == keys[1][0].encode()
+
+
+def test_each_lookups_parts_get_their_own_folder(tmp_path: Path) -> None:
+    s3 = FakeS3({})
+    first, second = str(uuid.UUID(int=1)), str(uuid.UUID(int=2))
+    parts = Parts(
+        [], {first: [(f"{ZONE}a/part-00000.parquet", 1)], second: [(f"{ZONE}b/part-00000.parquet", 1)]}
+    )
+    files = make(s3)._lookup_files(parts, tmp_path)
+    assert {k: [f.relative_to(tmp_path).as_posix() for f in v] for k, v in files.items()} == {
+        first: ["lookup-0/part-00000.parquet"],
+        second: ["lookup-1/part-00000.parquet"],
+    }
 
 
 async def test_limits_come_from_the_panel() -> None:
