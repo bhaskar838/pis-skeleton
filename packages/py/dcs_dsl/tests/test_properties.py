@@ -160,7 +160,8 @@ def _fn(name: str, *parts: S) -> S:
 
 
 def _text_literal() -> S:
-    return st.text(st.characters(exclude_characters="\x00"), max_size=6).map(_q)
+    # The DSL refuses \u0000 and lone surrogates in text (test_syntax.py checks that refusal).
+    return st.text(st.characters(codec="utf-8", exclude_characters="\x00"), max_size=6).map(_q)
 
 
 def _decimal_literal() -> S:
