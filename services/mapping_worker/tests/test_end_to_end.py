@@ -211,6 +211,19 @@ async def test_a_members_sheet_is_mapped_then_loaded(
         phones = await conn.fetch("SELECT phone_e164 FROM core.person ORDER BY phone_e164")
     assert [(r["fee_minor"], r["currency"]) for r in fees][:2] == [(180000, "INR"), (180000, "INR")]
     assert phones[0]["phone_e164"] == "+919012345678"
+    async with registry.tenant_db(ctx(org)) as conn:  # the auto-acceptance recorded the pipeline (ADR-0068)
+        tps = await conn.fetchrow(
+            "SELECT version, reason, created_by, tps FROM mapping.tps_version WHERE is_current"
+        )
+        stamped = await conn.fetch("SELECT DISTINCT tps_version FROM core.person")
+    assert (tps["version"], tps["reason"], tps["created_by"]) == (
+        "1.0.0",
+        f"mapping spec {inp.spec_id} auto-accepted",
+        "mapping-worker",
+    )
+    [entry] = json.loads(tps["tps"])["datasets"]
+    assert (entry["dataset_id"], entry["mapping_spec_id"]) == (seeded.dataset_id, inp.spec_id)
+    assert [r["tps_version"] for r in stamped] == ["1.0.0"]
 
     again = await ActivityEnvironment().run(
         mapper.map_dataset, dataclasses.replace(inp, spec_id=str(uuid.uuid4()))

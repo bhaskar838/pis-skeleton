@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:internal:tps:v1",
+  "$defs": {
+    "TpsDataset": {
+      "additionalProperties": false,
+      "description": "A dataset of the pipeline and the Mapping Spec version it loads with.",
+      "properties": {
+        "dataset_id": {
+          "format": "uuid",
+          "title": "Dataset Id",
+          "type": "string"
+        },
+        "batch_id": {
+          "format": "uuid",
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "source_id": {
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "stream": {
+          "title": "Stream",
+          "type": "string"
+        },
+        "target_entity": {
+          "minLength": 1,
+          "title": "Target Entity",
+          "type": "string"
+        },
+        "mapping_spec_id": {
+          "format": "uuid",
+          "title": "Mapping Spec Id",
+          "type": "string"
+        },
+        "mapping_spec_version": {
+          "minimum": 1,
+          "title": "Mapping Spec Version",
+          "type": "integer"
+        },
+        "spec_hash": {
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "title": "Spec Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_id",
+        "batch_id",
+        "source_id",
+        "stream",
+        "target_entity",
+        "mapping_spec_id",
+        "mapping_spec_version",
+        "spec_hash"
+      ],
+      "title": "TpsDataset",
+      "type": "object"
+    },
+    "TpsSource": {
+      "additionalProperties": false,
+      "description": "A source and its streams that have datasets in the pipeline (schedules come with connectors).",
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "title": "Source Id",
+          "type": "string"
+        },
+        "streams": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Streams",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_id",
+        "streams"
+      ],
+      "title": "TpsSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One version of a tenant's pipeline.",
+  "properties": {
+    "tps_schema": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Tps Schema",
+      "type": "string"
+    },
+    "tps_version": {
+      "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$",
+      "title": "Tps Version",
+      "type": "string"
+    },
+    "hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Hash",
+      "type": "string"
+    },
+    "cbm_version": {
+      "minLength": 1,
+      "title": "Cbm Version",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/TpsSource"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "datasets": {
+      "items": {
+        "$ref": "#/$defs/TpsDataset"
+      },
+      "title": "Datasets",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tps_version",
+    "hash",
+    "cbm_version",
+    "sources",
+    "datasets"
+  ],
+  "title": "Tps",
+  "type": "object"
+}

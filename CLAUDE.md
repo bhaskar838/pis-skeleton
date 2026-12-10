@@ -40,7 +40,11 @@ Commit format: conventional commits.
   values, may leave the process. Mapping Spec v2 (ADR-0065) adds `unpivot` (wide columns become rows first) and
   `lookups`: other committed datasets, pinned by ID, made into DuckDB tables by `CompiledSpec.stage_lookups` before
   the entity queries; each lookup's value is computed once per row (`dcs_dsl.with_lookups`), never inside a helper.
-  No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's Bronze)
+  `tps` keeps the tenant's Tenant Pipeline Spec versions (`mapping.tps_version`: a semver and a hash of what
+  the live specs compute; a new version whenever they change, in the same transaction; `restore` writes
+  forward), and `replay` rebuilds core from Bronze with one, in one transaction: a rewind, then the ordinary
+  loads (ADR-0068). No Temporal, S3 or settings code here: the transform worker brings those (and each
+  lookup's Bronze)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
@@ -72,7 +76,8 @@ Commit format: conventional commits.
   parameters. `/v1/reviews` lists review items (ADR-0063); data-api never writes: decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
-  at a time; queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
+  at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068);
+  queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
   Control DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. A
@@ -87,7 +92,7 @@ Commit format: conventional commits.
   on the corpus against `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061): keep its
   floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
   `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
-  transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept starts the load. A draft that
+  transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept records the TPS version (ADR-0068) and starts the load. A draft that
   stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload
   without values; ADR-0063); `record_decision` records a person's decision (idempotent per person), and `remember`
   keeps the fields of a version a person accepted in Mapping Memory (`memory`: header and semantic type embedded by the

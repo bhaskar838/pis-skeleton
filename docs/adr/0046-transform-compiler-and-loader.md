@@ -1,5 +1,5 @@
 # ADR-0046: The transform compiler and loader (`dcs_transform`)
-- Status: Accepted (P2-T9b1)
+- Status: Accepted (P2-T9b1). Replay from Bronze is ADR-0068
 - Date: 2026-12-08
 - Spec references: §6.1 (Bronze), §6.3 (common columns, `attributes` "no data loss", SCD-2 for dimension
   entities), §6.4 (the Mapping Spec), §8.6 (field encryption and pseudonymisation), §13 P2 (byte-identical

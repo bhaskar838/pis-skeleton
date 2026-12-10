@@ -28,11 +28,13 @@
 
 ``mapping.decide_version`` runs after the version's dry run (queue ``dry-run``, the transform worker), whether
 it passed, failed or did not finish: an auto-acceptable draft whose dry run passed becomes ``AUTO_ACCEPTED``
-(``store.accept``), and ``mapping.spec_auto_accepted`` goes to the live channel. Any other draft gets a review item
+(``store.accept``) and the tenant's TPS gets its new version in the same transaction (``dcs_transform.tps.record``,
+ADR-0068), and ``mapping.spec_auto_accepted`` goes to the live channel. Any other draft gets a review item
 that says why (ADR-0063), and ``review.opened`` goes to the live channel.
 
 ``mapping.record_decision`` records a person's decision (P2-T8b1), which control-api asked for and waits on:
-``store.record``, then ``mapping.spec_decided`` to the live channel. A version that is not in this tenant's
+``store.record`` (an accepted version records the TPS in the same transaction), then ``mapping.spec_decided`` to
+the live channel. A version that is not in this tenant's
 database is ``not_found``, whatever organisation it belongs to.
 
 ``mapping.remember`` keeps an accepted version's single-column fields in Mapping Memory (P2-T8b2, ``memory``): the
@@ -49,7 +51,7 @@ import contextlib
 import logging
 import math
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -96,6 +98,7 @@ from dcs_model_gateway import (
     ProviderUnavailableError,
     Route,
 )
+from dcs_transform import tps
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
 from mapping_worker import memory, store, templated, wide
@@ -228,6 +231,9 @@ class MappingActivities:
     index: EntityIndex | None = None  # the worker always has one; None: the rules alone
     calibration: Calibration | None = None  # the worker always has one; None: the raw confidence
     memory: Memory | None = None  # the worker always has one; None: nothing is remembered
+    record_tps: Callable[..., Awaitable[tps.Recorded]] = (
+        tps.record
+    )  # the live mappings' TPS version (ADR-0068)
 
     def all(self) -> list[Any]:
         return [self.map_dataset, self.decide_version, self.record_decision, self.remember]
@@ -370,8 +376,14 @@ class MappingActivities:
         else a draft with a review item."""
         ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
         context.tenant_id_var.set(ctx.tenant_id)
-        async with self.tenant_db(ctx) as conn:
+        async with self.tenant_db(ctx) as conn, conn.transaction():
             settled = await store.accept(conn, _uuid(inp.spec_id, "spec"))
+            if (
+                settled is not None and settled.accepted
+            ):  # the pipeline changed: its version, in this transaction
+                await self.record_tps(
+                    conn, reason=f"mapping spec {inp.spec_id} auto-accepted", actor=store.ACTOR
+                )
         if settled is None:
             raise refused("no such mapping spec")
         if settled.accepted:
@@ -413,8 +425,12 @@ class MappingActivities:
         if inp.decision not in store.DECISIONS:
             raise refused("the decision must be accept or reject")
         spec_id, user_id = _uuid(inp.spec_id, "spec"), _uuid(inp.user_id, "user")
-        async with self.tenant_db(ctx) as conn:
+        async with self.tenant_db(ctx) as conn, conn.transaction():
             done = await store.record(conn, spec_id, inp.decision, user_id)
+            if done.changed and done.status == store.ACCEPTED:
+                await self.record_tps(
+                    conn, reason=f"mapping spec {inp.spec_id} accepted", actor=f"user:{user_id}"
+                )
         if done.changed:
             log.info(
                 "mapping spec decided",

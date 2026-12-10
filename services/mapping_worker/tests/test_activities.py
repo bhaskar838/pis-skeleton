@@ -257,6 +257,7 @@ class Harness:
     events: MemoryPublisher
     ledger: FakeLedger
     config: FakeConfig
+    recorded: list[tuple[str, str]] = field(default_factory=list)  # (reason, actor) of each TPS recording
 
     def inp(self, dataset_id: str, spec_id: str | None = None) -> MapDatasetInput:
         return MapDatasetInput(str(ORG), TENANT, dataset_id, spec_id or str(uuid.uuid4()))
@@ -306,9 +307,16 @@ def harness(
         assert (ctx.org_id, ctx.tenant_id) == (ORG, TENANT)
         return KEY
 
+    recorded: list[tuple[str, str]] = []
+
+    async def record_tps(tenant_conn: Any, *, reason: str, actor: str, **_: Any) -> None:
+        assert tenant_conn is conn  # the connection, in the transaction that changed the status
+        recorded.append((reason, actor))
+
     acts.tenant_db = tenant_db  # type: ignore[method-assign]
     acts.mask_key = mask_key  # type: ignore[method-assign]
-    return Harness(acts, conn, meter, provider, events, ledger, config)
+    acts.record_tps = record_tps
+    return Harness(acts, conn, meter, provider, events, ledger, config, recorded)
 
 
 @pytest.fixture
@@ -812,6 +820,19 @@ async def test_a_live_version_keeps_the_new_one_a_draft(h: Harness, members: Dat
     assert review_of(h, inp.spec_id)["payload"]["reasons"] == [store.LIVE_VERSION]
 
 
+async def test_a_version_that_goes_live_records_the_pipeline(h: Harness, members: Dataset) -> None:
+    """ADR-0068: the TPS gets its version in the transaction that makes a version live, and only then."""
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    assert await decide(h, inp.spec_id) == "DRAFT" and h.recorded == []  # no dry run yet
+    h.conn.specs[0]["dry_run"] = {"passed": True}
+    assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
+    assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"  # a retry finds it accepted
+    assert h.recorded == [(f"mapping spec {inp.spec_id} auto-accepted", store.ACTOR)]
+    await record(h, inp.spec_id, "accept")  # a person confirms it: recorded again (the TPS finds nothing new)
+    assert h.recorded[-1] == (f"mapping spec {inp.spec_id} accepted", f"user:{PERSON}")
+
+
 async def test_deciding_an_unknown_version_is_refused(h: Harness) -> None:
     with pytest.raises(ApplicationError) as caught:
         await decide(h, str(uuid.uuid4()))
@@ -839,6 +860,16 @@ async def drafted(h: Harness, members: Dataset, **changes: Any) -> tuple[str, di
     if spec["status"] == "DRAFT":
         assert await decide(h, inp.spec_id) == "DRAFT"
     return inp.spec_id, spec
+
+
+@pytest.mark.parametrize(("decision", "calls"), [("accept", 1), ("reject", 0)])
+async def test_a_persons_acceptance_records_the_pipeline(
+    h: Harness, members: Dataset, decision: str, calls: int
+) -> None:
+    spec_id, _ = await drafted(h, members)
+    await record(h, spec_id, decision)
+    await record(h, spec_id, decision)  # the retry finds it decided: nothing more
+    assert h.recorded == [(f"mapping spec {spec_id} accepted", f"user:{PERSON}")] * calls
 
 
 @pytest.mark.parametrize(("decision", "status"), [("accept", "ACCEPTED"), ("reject", "REJECTED")])

@@ -23,6 +23,11 @@ rows (``fuel_lines.dry_run_sample_rows``): steps 1 to 3 as above, but only the p
 ``DRY_RUN_MEMORY_MB``, and writes nothing. The version's ``dry_run`` column keeps the summary (no cell values) with
 the pass mark, or ``passed: false`` and the problems when the version cannot run; the result says whether it passed
 and why not. The mapping workflow decides with it.
+
+``transform.replay`` (P2-T11, ADR-0068) rebuilds the tenant's core from Bronze in one transaction of the tenant DB:
+``dcs_transform.replay.begin`` (the replay lock, the TPS version restored or recorded, the plan, the rewind), then
+steps 2 to 4 for every planned dataset in order, then the audit event. A dataset that cannot load refuses the
+whole replay, which then wrote nothing. ``core.replayed`` goes to the org's live channel.
 """
 
 from __future__ import annotations
@@ -56,10 +61,13 @@ from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import (
     DRY_RUN_ACTIVITY,
     LOAD_DATASET_ACTIVITY,
+    REPLAY_ACTIVITY,
     TRANSFORM_REFUSED,
     DryRunInput,
     DryRunResult,
     EntityLoaded,
+    ReplayInput,
+    ReplayResult,
     TransformInput,
     TransformResult,
 )
@@ -71,6 +79,7 @@ from dcs_transform import (
     dry_run,
     load,
     prepare,
+    replay,
     rows_in,
     sample,
 )
@@ -84,6 +93,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 LOADED_EVENT = "core.dataset_loaded"
+REPLAYED_EVENT = "core.replayed"
+ACTOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")  # the Mapping Spec's rule for who decided
 SAMPLE_ROWS = "fuel_lines.dry_run_sample_rows"
 PASS_PERCENT = "fuel_lines.dry_run_pass_percent"  # noqa: S105 - a panel key, not a password
 DRY_RUN_MEMORY_MB = 256  # ample for the panel's largest sample (10,000 rows); it runs beside a load
@@ -141,7 +152,7 @@ class TransformActivities:
     workdir: Path | None = None  # where work directories go; None: the system's (TMPDIR)
 
     def all(self) -> list[Any]:
-        return [self.load_dataset]
+        return [self.load_dataset, self.replay_core]
 
     def dry_runs(self) -> list[Any]:
         return [self.dry_run_spec]
@@ -273,6 +284,42 @@ class TransformActivities:
         )
         return result
 
+    async def _load(
+        self,
+        ctx: TenantContext,
+        conn: asyncpg.Connection,
+        spec_id: uuid.UUID,
+        limits: Limits,
+        base_currency: str | None,
+    ) -> tuple[Prepared, LoadResult]:
+        """Steps 2 to 4 for one accepted spec, inside the connection's transaction when it has one (a replay)."""
+        try:
+            prepared = await prepare(conn, ctx.tenant_id, spec_id)
+        except TransformError as exc:
+            raise refused("; ".join(exc.problems)) from None
+        parts = await asyncio.to_thread(self._parts, ctx, prepared, limits.max_bronze_mb)
+        with tempfile.TemporaryDirectory(prefix="transform-", dir=self.workdir) as tmp:
+            work = Path(tmp)
+            files = await asyncio.to_thread(self._download, parts.dataset, work / "parts")
+            lookup_files = await asyncio.to_thread(self._lookup_files, parts, work)
+            try:
+                loaded = await load(
+                    conn,
+                    prepared,
+                    files,
+                    work,
+                    threads=limits.threads,
+                    memory_mb=limits.memory_mb,
+                    batch_rows=limits.batch_rows,
+                    base_currency=base_currency,
+                    lookup_files=lookup_files,
+                )
+            except TransformError as exc:
+                raise refused("; ".join(exc.problems)) from None
+            except asyncpg.DataError as exc:  # a value the core column refuses: loading again cannot help
+                raise refused(f"the tenant database refused a value ({type(exc).__name__})") from None
+        return prepared, loaded
+
     @activity.defn(name=LOAD_DATASET_ACTIVITY)
     async def load_dataset(self, inp: TransformInput) -> TransformResult:
         ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
@@ -280,31 +327,7 @@ class TransformActivities:
         limits = await self.limits()
         base_currency = await self.base_currency(ctx.org_id)
         async with heartbeats(), self.tenant_db(ctx) as conn:
-            try:
-                prepared = await prepare(conn, ctx.tenant_id, uuid.UUID(inp.spec_id))
-            except TransformError as exc:
-                raise refused("; ".join(exc.problems)) from None
-            parts = await asyncio.to_thread(self._parts, ctx, prepared, limits.max_bronze_mb)
-            with tempfile.TemporaryDirectory(prefix="transform-", dir=self.workdir) as tmp:
-                work = Path(tmp)
-                files = await asyncio.to_thread(self._download, parts.dataset, work / "parts")
-                lookup_files = await asyncio.to_thread(self._lookup_files, parts, work)
-                try:
-                    loaded = await load(
-                        conn,
-                        prepared,
-                        files,
-                        work,
-                        threads=limits.threads,
-                        memory_mb=limits.memory_mb,
-                        batch_rows=limits.batch_rows,
-                        base_currency=base_currency,
-                        lookup_files=lookup_files,
-                    )
-                except TransformError as exc:
-                    raise refused("; ".join(exc.problems)) from None
-                except asyncpg.DataError as exc:  # a value the core column refuses: loading again cannot help
-                    raise refused(f"the tenant database refused a value ({type(exc).__name__})") from None
+            prepared, loaded = await self._load(ctx, conn, uuid.UUID(inp.spec_id), limits, base_currency)
         result = _result(loaded)
         log.info(
             "dataset loaded",
@@ -330,6 +353,56 @@ class TransformActivities:
                         }
                         for e in result.entities
                     },
+                },
+            )
+        return result
+
+    @activity.defn(name=REPLAY_ACTIVITY)
+    async def replay_core(self, inp: ReplayInput) -> ReplayResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        if not ACTOR.fullmatch(inp.actor):
+            raise refused("the actor must be user:<id> or the name of a process")
+        try:
+            from_batch = None if inp.from_batch is None else uuid.UUID(inp.from_batch)
+        except ValueError:
+            raise refused("from_batch must be a batch ID") from None
+        limits = await self.limits()
+        base_currency = await self.base_currency(ctx.org_id)
+        loaded: list[LoadResult] = []
+        async with heartbeats(), self.tenant_db(ctx) as conn, conn.transaction():
+            try:
+                begun = await replay.begin(
+                    conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
+                )
+            except TransformError as exc:
+                raise refused("; ".join(exc.problems)) from None
+            for item in begun.plan:
+                try:
+                    loaded.append((await self._load(ctx, conn, item.spec_id, limits, base_currency))[1])
+                except ApplicationError as exc:  # the whole replay rolls back
+                    raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
+            await replay.finish(conn, begun, loaded, actor=inp.actor)
+        result = ReplayResult(
+            begun.tps.tps_version, begun.restored, begun.rewound, [_result(x) for x in loaded]
+        )
+        log.info(
+            "core replayed",
+            extra={
+                "tps_version": result.tps_version,
+                "restored": result.restored,
+                "datasets": len(loaded),
+                "rewound": result.rewound,
+            },
+        )
+        if self.publisher is not None:
+            await self.publisher.publish(
+                org_channel(ctx.tenant_id),
+                {
+                    "type": REPLAYED_EVENT,
+                    "tps_version": result.tps_version,
+                    "restored": result.restored,
+                    "datasets": len(loaded),
                 },
             )
         return result

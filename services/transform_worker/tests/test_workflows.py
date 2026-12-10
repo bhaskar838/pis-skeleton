@@ -16,9 +16,13 @@ from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
     LOAD_DATASET_ACTIVITY,
+    REPLAY_ACTIVITY,
+    REPLAY_WORKFLOW,
     TRANSFORM_REFUSED,
     TRANSFORM_WORKFLOW,
     EntityLoaded,
+    ReplayInput,
+    ReplayResult,
     TransformInput,
     TransformResult,
 )
@@ -81,3 +85,24 @@ async def test_a_refusal_is_not_retried(env: WorkflowEnvironment) -> None:
     cause = failure.cause.cause
     assert isinstance(cause, ApplicationError) and cause.type == TRANSFORM_REFUSED
     assert cause.message == "the dataset has no Bronze parts"
+
+
+async def test_a_replay_returns_what_it_loaded_and_is_retried_whole(env: WorkflowEnvironment) -> None:
+    """ADR-0068: one activity; an attempt that failed wrote nothing (one transaction), so it starts again."""
+    inp = ReplayInput(INP.org_id, INP.tenant_id, "user:u1", tps_version="1.0.0")
+    replayed = ReplayResult("1.0.2", "1.0.0", 7, [RESULT])
+    calls: list[ReplayInput] = []
+
+    @activity.defn(name=REPLAY_ACTIVITY)
+    async def replay_core(given: ReplayInput) -> ReplayResult:
+        calls.append(given)
+        if len(calls) == 1:
+            raise RuntimeError("the tenant database restarted")
+        return replayed
+
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[replay_core]):
+        result = await env.client.execute_workflow(
+            REPLAY_WORKFLOW, inp, id=f"wf-{uuid.uuid4().hex}", task_queue=queue, result_type=ReplayResult
+        )
+    assert result == replayed and calls == [inp, inp]

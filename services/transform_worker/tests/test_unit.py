@@ -227,7 +227,7 @@ async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:
     acts = build_activities(settings, tmp_path / "work")
     try:
         assert acts.workdir == tmp_path / "work" and acts.publisher is not None
-        assert acts.all() == [acts.load_dataset] and acts.dry_runs() == [acts.dry_run_spec]
+        assert acts.all() == [acts.load_dataset, acts.replay_core] and acts.dry_runs() == [acts.dry_run_spec]
         with pytest.raises(SecretsUnavailableError):
             await acts.config.secret("electricals.smtp_password")
     finally:

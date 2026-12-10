@@ -18,7 +18,8 @@ in one transaction, as the tenant's worker role (``<tenant>_rw``):
    itself and ``fx_rate_to_base`` is 1. Other currencies wait for a rate source (P2-Q1) and stay empty.
 6. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
 
-A lock per dataset keeps two loads of one dataset from running at once. Any failure rolls the whole load back.
+A lock per dataset keeps two loads of one dataset from running at once, and each load shares the replay lock, so
+no load runs while a replay rebuilds core (ADR-0068). Any failure rolls the whole load back.
 """
 
 from __future__ import annotations
@@ -42,7 +43,8 @@ from dcs_transform import duck
 from dcs_transform.compiler import CompiledSpec, EntityPlan, TransformError, compile_spec
 
 AUDIT_ACTION = "core.dataset_loaded"
-NO_TPS = "0.0.0"  # until the first Tenant Pipeline Spec version (P2-T11)
+NO_TPS = "0.0.0"  # before the tenant's first Tenant Pipeline Spec version (ADR-0068)
+REPLAY_LOCK = "transform:replay"  # a replay holds it, each load shares it (ADR-0068)
 STAGE_HEAD: tuple[tuple[str, str], ...] = (
     ("id", "uuid"),
     ("source_pk", "text"),
@@ -392,6 +394,7 @@ async def load(
         prepared.compiled.stage_lookups(con, local_paths(lookup_files))
         async with conn.transaction():
             d = prepared.dataset
+            await conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", REPLAY_LOCK)
             await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"transform:{d.id}")
             for i, plan in enumerate(prepared.compiled.entities):
                 stage = f"dcs_stage_{i}"
@@ -403,6 +406,8 @@ async def load(
                 else:
                     (inserted, corrected), versioned = await writer.upsert_facts(), 0
                 results.append(EntityResult(plan.table, staged, quarantined, inserted, versioned, corrected))
+                # A replay runs every load in one transaction (ADR-0068): the next load stages under this name again.
+                await conn.execute(f"DROP TABLE {stage}")
             document = json.dumps(prepared.compiled.document(), sort_keys=True)
             await conn.execute(
                 "UPDATE mapping.mapping_spec SET compiled = $2::jsonb WHERE id = $1 "

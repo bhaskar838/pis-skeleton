@@ -12,7 +12,8 @@
 * ``unmapped``: the review item of a dataset nothing could be proposed for.
 * ``record``: a person's decision (P2-T8b1): the status, who decided and when (also in the document's
   ``provenance``), the version's review item resolved and the audit event, in one transaction. A person accepts a
-  draft or an auto-accepted version and rejects a draft; a live version is undone by a replay (P2-T11), not here.
+  draft or an auto-accepted version and rejects a draft; a live version is undone by restoring an earlier TPS
+  version and replaying (ADR-0068), not here.
 * ``accepted``: a version a person accepted, with its dataset's facts, for Mapping Memory (P2-T8b2).
 
 A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds

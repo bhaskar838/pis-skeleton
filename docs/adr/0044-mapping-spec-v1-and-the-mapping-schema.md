@@ -1,5 +1,6 @@
 # ADR-0044: Mapping Spec v1 and the tenant `mapping` schema
-- Status: Accepted (P2-T9a). Mapping Spec v2 (unpivot, lookups) is ADR-0065
+- Status: Accepted (P2-T9a). Mapping Spec v2 (unpivot, lookups) is ADR-0065; TPS versions are written by
+  ADR-0068
 - Date: 2026-12-08
 - Spec references: §6.4 (the Mapping Spec, "versioned per raw dataset, with status `DRAFT | AUTO_ACCEPTED |
   ACCEPTED | REJECTED | SUPERSEDED`"), §6.5 (the Tenant Pipeline Spec), §17.2 (the example), §0 rule 4 (LLM output is

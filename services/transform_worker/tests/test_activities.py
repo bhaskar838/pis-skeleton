@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import dataclasses
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -27,9 +28,15 @@ from control_api.registry import RegistryActivities
 from control_api.testing import seed_dataset
 from dcs_cbm import CBM_VERSION
 from dcs_common.tenant import TenantContext
-from dcs_contracts.workflows import TRANSFORM_REFUSED, DryRunInput, DryRunResult, TransformInput
+from dcs_contracts.workflows import (
+    TRANSFORM_REFUSED,
+    DryRunInput,
+    DryRunResult,
+    ReplayInput,
+    TransformInput,
+)
 from dcs_vault import LocalKeyService, Vault
-from transform_worker.activities import LOADED_EVENT, TransformActivities
+from transform_worker.activities import LOADED_EVENT, REPLAYED_EVENT, TransformActivities
 
 pytestmark = pytest.mark.integration
 
@@ -394,3 +401,59 @@ async def test_a_lookup_reads_another_dataset_of_the_tenant(
             for r in await conn.fetch("SELECT full_name, attributes FROM core.person")
         }
     assert tiers == {"Asha Rao": "1", "Meera": "2"}
+
+
+async def test_a_replay_rebuilds_the_core_from_bronze(
+    control: Any,
+    registry: RegistryActivities,
+    s3_client: Any,
+    acts: TransformActivities,
+    events: MemoryPublisher,
+) -> None:
+    """ADR-0068: the core is rebuilt from the tenant's Bronze with the current TPS version, which the replay records
+    first when the specs were written without one (as here)."""
+    org, dataset, spec_id = await members_org(control, registry, s3_client, currency="INR")
+    await ActivityEnvironment().run(acts.load_dataset, TransformInput(org["id"], org["tenant_id"], spec_id))
+    people = "SELECT id, full_name, valid_from, tps_version FROM core.person ORDER BY id"
+    async with registry.tenant_db(ctx(org)) as conn:
+        before = [tuple(r) for r in await conn.fetch(people)]
+    assert {r[3] for r in before} == {"0.0.0"}  # loaded before any TPS version
+    beats: list[Any] = []
+    env = ActivityEnvironment()
+    env.on_heartbeat = lambda *details: beats.append(details)
+    actor = f"user:{uuid.uuid4()}"
+    result = await env.run(acts.replay_core, ReplayInput(org["id"], org["tenant_id"], actor))
+    assert (result.tps_version, result.restored, result.rewound) == (
+        "1.0.0",
+        None,
+        3,
+    )  # 2 people, 1 membership
+    [loaded] = result.loaded
+    assert (loaded.spec_id, loaded.dataset_id) == (spec_id, dataset.dataset_id)
+    assert {e.entity: (e.inserted, e.quarantined) for e in loaded.entities} == {
+        "person": (2, 2),
+        "membership": (1, 2),
+    }
+    assert beats
+    async with registry.tenant_db(ctx(org)) as conn:
+        after = [tuple(r) for r in await conn.fetch(people)]
+        tps_row = await conn.fetchrow(
+            "SELECT version, reason, created_by FROM mapping.tps_version WHERE is_current"
+        )
+    assert [r[:3] for r in after] == [r[:3] for r in before] and {r[3] for r in after} == {"1.0.0"}
+    assert tuple(tps_row) == ("1.0.0", "replay", actor)
+    channel, event = events.events[-1]
+    assert channel == org_channel(org["tenant_id"])
+    assert event == {"type": REPLAYED_EVENT, "tps_version": "1.0.0", "restored": None, "datasets": 1}
+
+    async def refused_with(**changes: Any) -> str:
+        inp = dataclasses.replace(ReplayInput(org["id"], org["tenant_id"], actor), **changes)
+        with pytest.raises(ApplicationError) as caught:
+            await ActivityEnvironment().run(acts.replay_core, inp)
+        assert caught.value.type == TRANSFORM_REFUSED and caught.value.non_retryable
+        return caught.value.message
+
+    assert await refused_with(actor="") == "the actor must be user:<id> or the name of a process"
+    assert await refused_with(from_batch="batch-1") == "from_batch must be a batch ID"
+    assert await refused_with(from_batch=str(uuid.uuid4())) == "no such batch"
+    assert await refused_with(tps_version="7.0.0") == "no TPS version 7.0.0"

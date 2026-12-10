@@ -117,6 +117,30 @@ class TransformResult:
     entities: list[EntityLoaded]
 
 
+# Rebuilding a tenant's core from Bronze with a Tenant Pipeline Spec version (P2-T11, ADR-0068), by the transform
+# worker on queue ``transform``. One activity and one transaction of the tenant DB: core shows the build before or the
+# build after. A version other than the current one is restored first (its mappings become live again).
+REPLAY_WORKFLOW = "ReplayWorkflow"
+REPLAY_ACTIVITY = "transform.replay"
+
+
+@dataclass(frozen=True)
+class ReplayInput:
+    org_id: str
+    tenant_id: str
+    actor: str  # user:<id>, or the process that asks; a restore accepts its spec versions in this name
+    tps_version: str | None = None  # None: the current version
+    from_batch: str | None = None  # raw_registry.ingestion_batch.id; None: every batch
+
+
+@dataclass(frozen=True)
+class ReplayResult:
+    tps_version: str  # the current version afterwards, which core was built with
+    restored: str | None  # the version asked for, when its mappings had to be made live again
+    rewound: int  # core rows deleted before the loads
+    loaded: list[TransformResult]
+
+
 # A Mapping Spec version's dry run on the dataset's first Bronze rows (P2-T7b, ADR-0062), by the transform worker: the
 # process that reads Bronze has no model gateway. Its own queue, so a dry run never waits behind a load. The summary
 # is kept with the version in the tenant DB; only what the decision needs travels back.
