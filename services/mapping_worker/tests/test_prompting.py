@@ -28,8 +28,9 @@ from mapping_worker.prompting import (
     reconcile,
     samples,
 )
-from mapping_worker.proposal import FieldProposal, Proposal
+from mapping_worker.proposal import FieldProposal, Proposal, columns_read
 from mapping_worker.rules import draft
+from mapping_worker.wide import unpivoted
 
 MODEL = "zai.glm-5"
 KEY = bytes(range(32))
@@ -296,3 +297,30 @@ def test_the_model_keeps_the_rules_row_filters(rules: Proposal) -> None:
     )
     assert none.row_filters == filtered.row_filters
     assert reconcile(answer_of(rules), None, model=MODEL, prompt="v3").row_filters == ()
+
+
+def branch_sales(make: Any) -> Dataset:
+    """Sales per branch, a column per month (P2-T6b2)."""
+    return make(
+        Column("Branch Code", "text", 0, 12),
+        Column("Branch", "text", 0, 12),
+        *(Column(m, "amount", 0, 12, format="decimal_point") for m in ("Apr-24", "May-24", "Jun-24")),
+        name="sales by branch",
+        rows=12,
+    )
+
+
+def test_the_rules_read_the_period_headers(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    """The model writes the month's header as the profile says, without the day the rules add: theirs stands."""
+    long = unpivoted(branch_sales(make))
+    assert long is not None
+    rules = draft(classify(long, entities), long, entities, india)
+    assert rules is not None and rules.unpivot is not None
+    answer = answer_of(rules)
+    dated = [n for n, f in answer["fields"].items() if "Date" in columns_read(f["expr"])]
+    for name in dated:
+        answer["fields"][name]["expr"] = 'parse_date(col("Date"), "%d %b-%y")'
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v3")
+    assert proposal.unpivot == rules.unpivot
+    for name in dated:
+        assert proposal.fields[rules.target][name].expr == rules.fields[rules.target][name].expr

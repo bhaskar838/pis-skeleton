@@ -15,6 +15,7 @@ from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal
 from mapping_worker.rules import draft
 from mapping_worker.spec import Decision, choose, decide, document
+from mapping_worker.wide import unpivoted
 
 TAU = 0.9
 
@@ -173,3 +174,33 @@ def test_row_filters_and_timestamps_reach_the_document(
 def test_no_row_filters_no_key(rules: Proposal) -> None:
     doc = document(rules, dataset_id="0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c", version=1, status="DRAFT")
     assert "row_filters" not in doc
+
+
+def branch_sales(make: Any) -> Dataset:
+    """Sales per branch, a column per month (P2-T6b2)."""
+    return make(
+        Column("Branch Code", "text", 0, 12),
+        Column("Branch", "text", 0, 12),
+        *(Column(m, "amount", 0, 12, format="decimal_point") for m in ("Apr-24", "May-24", "Jun-24")),
+        name="sales by branch",
+        rows=12,
+    )
+
+
+def test_an_unpivot_makes_a_v2_document(
+    make: Any, entities: dict[str, EntityDef], dictionary: dict[str, Any], ctx: dict[str, Any], india: Locale
+) -> None:
+    """P2-T6b2: Mapping Spec v2 (ADR-0065), compiled against the sheet's own columns; a person checks it."""
+    long = unpivoted(branch_sales(make))
+    assert long is not None
+    proposal = draft(classify(long, entities), long, entities, india)
+    assert proposal is not None
+    decision = decide(proposal, long, **ctx)
+    assert decision is not None and decision.problems == ()
+    assert decision.status == "DRAFT"  # an unpivot stays below the default threshold
+    doc = decision.document
+    assert doc["mapping_spec_version"] == "2.0"
+    assert doc["unpivot"] == {"columns": ["Apr-24", "May-24", "Jun-24"], "name": "Date", "value": "Amount"}
+    assert not mapping_spec_errors(doc, dictionary)
+    assert document(dataclasses.replace(proposal, unpivot=None), dataset_id=long.dataset_id, version=1,
+                    status="DRAFT")["mapping_spec_version"] == "1.0"  # fmt: skip

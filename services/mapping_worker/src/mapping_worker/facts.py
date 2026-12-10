@@ -58,10 +58,23 @@ class Column:
     semantic: str | None = None  # the profile's semantic type: email, phone, person_name, enum, free_text ...
     pii: str = "none"  # the profile's PII class: none, pii or sensitive_pii
     samples: tuple[str, ...] = field(default=(), repr=False)  # the most frequent values, most frequent first
+    # an unpivot's period column (P2-T6b2): text the rule puts before and after each header so parse_date reads
+    # it, as a month's header has no day ("1 " before "Apr-24")
+    pad: tuple[str, str] = ("", "")
 
     @property
     def names(self) -> tuple[str, ...]:
         return (self.name,) if self.original_name in (None, self.name) else (self.name, self.original_name)
+
+
+@dataclass(frozen=True)
+class Unpivot:
+    """Wide period columns made rows (Mapping Spec v2, ADR-0065): the proposer reads the dataset as this makes it."""
+
+    columns: tuple[str, ...]  # the period columns, as the dataset has them
+    name: str  # the new column holding each one's header
+    value: str  # the new column holding its cell
+    wide: Dataset = field(repr=False)  # the dataset as profiled
 
 
 @dataclass(frozen=True)
@@ -74,6 +87,13 @@ class Dataset:
     scanned_rows: int  # rows the profile read (all of them below the panel's full-scan limit)
     columns: tuple[Column, ...]
     file: str | None = None  # the file the rows came from (an archive's member, else the upload): a hint too
+    unpivot: Unpivot | None = None  # the long view of a wide dataset (``wide.unpivoted``)
+
+    @property
+    def source_columns(self) -> tuple[str, ...]:
+        """The columns the dataset has, before any unpivot: what the spec compiles against."""
+        profiled = self.unpivot.wide if self.unpivot is not None else self
+        return tuple(c.name for c in profiled.columns)
 
     def column(self, name: str) -> Column:
         return next(c for c in self.columns if c.name == name)

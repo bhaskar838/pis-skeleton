@@ -15,7 +15,7 @@ from dcs_dsl.sql import DUCKDB
 from dcs_dsl.types import DslType
 from mapping_worker.classify import DATE_ONLY, Recall, classify
 from mapping_worker.facts import COUNTRY_ZONES, Column, Dataset, Locale
-from mapping_worker.proposal import Proposal, call, col, columns_read
+from mapping_worker.proposal import UNPIVOTED, Proposal, call, col, columns_read
 from mapping_worker.rules import (
     HASHED_KEY,
     NO_ZONE,
@@ -28,6 +28,7 @@ from mapping_worker.rules import (
     remembered,
     row_filters,
 )
+from mapping_worker.wide import unpivoted
 
 
 def rule_draft(data: Dataset, entities: dict[str, EntityDef], locale: Locale) -> Proposal:
@@ -359,3 +360,48 @@ def test_python_reads_a_total_label_as_the_filter_does() -> None:
 def test_at_most_twenty_filters(make: Any) -> None:
     data = make(*(Column(f"c{i}", "text", samples=("Total",)) for i in range(25)))
     assert len(row_filters(data)) == 20
+
+
+def branch_sales(make: Any) -> Dataset:
+    """Sales per branch, a column per month (P2-T6b2)."""
+    return make(
+        Column("Branch Code", "text", 0, 12),
+        Column("Branch", "text", 0, 12),
+        *(Column(m, "amount", 0, 12, format="decimal_point") for m in ("Apr-24", "May-24", "Jun-24")),
+        name="sales by branch",
+        rows=12,
+    )
+
+
+def test_an_unpivoted_sheet(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    """The draft reads the long view: the period's header with its day added, a key per row and period."""
+    data = branch_sales(make)
+    long = unpivoted(data)
+    assert long is not None and long.unpivot is not None
+    proposal = rule_draft(long, entities, india)
+    assert proposal.unpivot == long.unpivot
+    read = [p.expr for _, _, p in proposal.entries() if "Date" in columns_read(p.expr)]
+    assert read == ['parse_date(concat("1 ", trim(col("Date"))), "%d %b-%y")']
+    # the branch code is unique among the sheet's 12 rows, though not among the 36 the unpivot makes
+    assert (proposal.source_pk, proposal.key_confidence) == (
+        'concat(trim(col("Branch Code")), "|", trim(col("Date")))',
+        UNIQUE_KEY,
+    )
+    assert (
+        "unpivot: 3 columns named like periods ('Apr-24' to 'Jun-24') become rows, 'Date' holding each one's "
+        "header and 'Amount' its cell; check what the cells are" in proposal.notes
+    )
+    assert proposal.confidence <= UNPIVOTED < 0.9
+
+
+def test_an_unpivot_without_a_key_column(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    data = make(
+        Column("Campaign", "text", 0, 12),
+        *(Column(m, "integer", 0, 12) for m in ("2024-04", "2024-05", "2024-06")),
+        rows=12,
+    )
+    long = unpivoted(data)
+    assert long is not None
+    proposal = rule_draft(long, entities, india)
+    assert proposal.source_pk == 'concat(hash_id(col("Campaign")), "|", trim(col("Date")))'
+    assert proposal.key_confidence == HASHED_KEY

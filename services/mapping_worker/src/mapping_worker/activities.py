@@ -98,7 +98,7 @@ from dcs_model_gateway import (
 )
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
-from mapping_worker import memory, store
+from mapping_worker import memory, store, wide
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, Recalls, classify
 from mapping_worker.facts import Dataset, Locale
@@ -267,6 +267,7 @@ class MappingActivities:
             return _stored(inp.dataset_id, found, created=found.spec_id == str(spec_id))
         if data is None:
             raise refused("the dataset is not committed and profiled")
+        data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
         locale = await self.org.locale(ctx.org_id)
         if locale is None:
             raise refused("no such organisation")

@@ -12,7 +12,8 @@ Each matched column becomes the plainest expression of its field's type:
 | | decimal mark (``decimal_comma``, ``decimal_point``) |
 | money | ``to_minor(parse_amount(col, "<locale>"), <currency>)``, and the entity's ``currency`` field is set: the |
 | | dataset's currency column, else the books' currency; no rule without either |
-| date | ``parse_date(col, "<the profiled format>")`` |
+| date | ``parse_date(col, "<the profiled format>")``; an unpivot's month header gets its day first: |
+| | ``parse_date(concat("1 ", trim(col("Date"))), "%d %b-%y")`` (``padded``, P2-T6b2) |
 | timestamp | ``parse_datetime(col, "<the profiled format>", "<the country's zone>")``; a date column is read as |
 | | midnight. A country with several zones gets no zone (UTC), and the field at most ``NO_ZONE`` (P2-T6b1) |
 
@@ -25,6 +26,10 @@ it is never sure enough to accept on its own.
 Columns no field reads stay in ``attributes`` (the compiler keeps them, ADR-0046). A match Mapping Memory made
 (P2-T8c) gets a note saying so, for the reviewer.
 
+**Wide period columns** (P2-T6b2, ``wide``): the draft of an unpivoted dataset carries its unpivot. Its source
+key is the row's key (found among the other columns, as above) and the period: ``concat(<row key>, "|",
+trim(col("Date")))``, as each source row gives one row per period. A note names the columns.
+
 **Subtotal rows** (P2-T6b1): a text column whose most frequent values (the profile's) include a cell that is only a
 total's label (``Total``, ``Sub-total``, ``Grand Total:``) gets a row filter that leaves out the rows it labels:
 ``regex_match(col, TOTAL_LABEL)``. A total label repeated per group shows among the most frequent values; a single
@@ -36,6 +41,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 
 from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
@@ -76,6 +82,15 @@ def amount_locale(column: Column, locale: Locale) -> str:
     return COMMA_LOCALE if comma else POINT_LOCALE
 
 
+def padded(column: Column) -> Expr:
+    """What ``parse_date`` and ``parse_datetime`` read for the column: ``col(...)``, or an unpivot's period header with
+    the text it lacks around it (``concat("1 ", trim(col("Date")))``)."""
+    before, after = column.pad
+    if not before and not after:
+        return col(column.name)
+    return call("concat", *(p for p in (before, call("trim", col(column.name)), after) if p != ""))
+
+
 def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
     c = col(column.name)
     match spec.type:
@@ -100,13 +115,14 @@ def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None
             return call("to_minor", call("parse_amount", c, amount_locale(column, locale)), currency)
         case FieldType.DATE:
             fmt, _ = date_format(column)
-            return call("parse_date", c, fmt) if fmt else None
+            return call("parse_date", padded(column), fmt) if fmt else None
         case FieldType.TIMESTAMP:
             fmt, _ = datetime_format(column)
             if fmt is None:  # pragma: no cover - classify.fit gives these no match
                 return None
             zone = locale.time_zone
-            return call("parse_datetime", c, fmt, zone) if zone else call("parse_datetime", c, fmt)
+            value = padded(column)
+            return call("parse_datetime", value, fmt, zone) if zone else call("parse_datetime", value, fmt)
         case _:  # pragma: no cover - classify.fit gives these no match
             return None
 
@@ -151,18 +167,30 @@ def _entity_fields(
     return out
 
 
-def _key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
+def _row_key(dataset: Dataset, preferred: list[str]) -> tuple[Expr, float]:
     keyish = [c for c in dataset.columns if c.inferred_type != "empty" and _key_like(c)]
     keyish.sort(key=lambda c: (c.name not in preferred, dataset.columns.index(c)))
     for column in keyish:
         if dataset.is_unique(column):
-            return unparse(call("trim", col(column.name))), UNIQUE_KEY
+            return call("trim", col(column.name)), UNIQUE_KEY
     for column in keyish:
         filled = column.null_count == 0 and column.distinct_count >= dataset.scanned_rows * 0.9
         if filled and dataset.scanned_rows > 0:
-            return unparse(call("trim", col(column.name))), REPEATED_KEY
+            return call("trim", col(column.name)), REPEATED_KEY
     every = [col(c.name) for c in dataset.columns if c.inferred_type != "empty"]
-    return unparse(call("hash_id", *every)), HASHED_KEY
+    return call("hash_id", *every), HASHED_KEY
+
+
+def _key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
+    """The source key: a row's own, and for an unpivoted dataset the row's (among the columns the unpivot keeps,
+    counted as profiled) and its period."""
+    u = dataset.unpivot
+    if u is None:
+        expr, confidence = _row_key(dataset, preferred)
+        return unparse(expr), confidence
+    rows = replace(u.wide, columns=tuple(c for c in u.wide.columns if c.name not in u.columns))
+    expr, confidence = _row_key(rows, preferred)
+    return unparse(call("concat", expr, "|", call("trim", col(u.name)))), confidence
 
 
 def _key_like(column: Column) -> bool:
@@ -216,6 +244,12 @@ def draft(
     source_pk, key_confidence = _key(dataset, [m.column for m in fit.matches])
     if key_confidence < UNIQUE_KEY:
         notes.append("source key: no filled, unique key-like column; check how rows are told apart")
+    if dataset.unpivot is not None:
+        u = dataset.unpivot
+        notes.append(
+            f"unpivot: {len(u.columns)} columns named like periods ({u.columns[0]!r} to {u.columns[-1]!r}) become "
+            f"rows, {u.name!r} holding each one's header and {u.value!r} its cell; check what the cells are"
+        )
     filters = row_filters(dataset)
     for column, _ in filters:
         notes.append(f"row filter: rows whose {column!r} is only a total's label are left out (subtotals)")
@@ -229,4 +263,5 @@ def draft(
         fields=fields,
         notes=tuple(notes),
         row_filters=tuple(f for _, f in filters),
+        unpivot=dataset.unpivot,
     )

@@ -7,11 +7,11 @@ classifier's entity or another one (an answer that no candidate fits sets no tar
 fails when the shipped file is no longer what the corpus says: a changed classifier, label or recorded run.
 ``DCS_UPDATE_GOLDEN=1`` rewrites it; review the diff, as it moves what is accepted without review.
 
-**The mapping step** is then replayed per shape as the worker runs it, without a model: classified with the
-similarity and the calibration, the rule draft, the recorded answer reconciled with it, the dry run and the decision
-at τ_auto's default. A shape the model was not asked about (no rule draft, or the scanner stopped the prompt) goes
-on with the rule draft. The floors are what the step reaches today; they may only rise, and no wrong target may be
-accepted without review.
+**The mapping step** is then replayed per shape as the worker runs it, without a model: a wide sheet unpivoted,
+classified with the similarity and the calibration, the rule draft, the recorded answer reconciled with it, the dry
+run and the decision at τ_auto's default. A shape the model was not asked about (no rule draft, or the scanner
+stopped the prompt) goes on with the rule draft. The floors are what the step reaches today; they may only rise,
+and no wrong target may be accepted without review.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from control_api.config import SETTINGS_BY_KEY
 from dcs_cbm.model import EntityDef
 from dcs_transform.loader import field_dictionary
 from mapping_worker import calibration as calibrated
+from mapping_worker import wide
 from mapping_worker.calibration import AGREES, DIFFERS, RULES, SIMILARITY, Calibration, fit
 from mapping_worker.classify import classify
 from mapping_worker.facts import Dataset
@@ -159,6 +160,7 @@ def replay(corpus: Corpus, shipped: Calibration) -> Step:
     dictionary = field_dictionary()
     for key, table in corpus.tables.items():
         data = replace(table, dataset_id=str(uuid.uuid5(uuid.NAMESPACE_URL, key)))  # a registry id, as stored
+        data = wide.unpivoted(data) or data  # a wide sheet is read as its unpivot (ADR-0066 §5)
         locale, _ = bench.locale(key)
         classification = classify(data, corpus.entities, corpus.similarity[key], shipped)
         rules = draft(classification, data, corpus.entities, locale)

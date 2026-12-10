@@ -1,9 +1,11 @@
 """From a proposal to a Mapping Spec version (§6.4 steps 4 and 5): the document, its dry run, the decision.
 
 * **Document**: Mapping Spec v1 (ADR-0044) with the proposal's per-field confidence, its overall confidence (the
-  weakest part), its proposer and its row filters.
+  weakest part), its proposer and its row filters. A proposal with an unpivot (P2-T6b2) is a Mapping Spec v2
+  (ADR-0065); every other stays v1.
 * **Dry run**: the document must compile for this dataset (``dcs_transform.compile_spec``): the contract, the CBM
-  entities and fields, required fields, every expression type-checked against its field and the dataset's columns.
+  entities and fields, required fields, every expression type-checked against its field and the dataset's columns
+  (those it has, before an unpivot).
   P2-T7 adds a run over a 1,000-row sample with assertions.
 * **Decision**: ``AUTO_ACCEPTED`` when the dry run passes and the confidence reaches τ_auto (panel setting);
   otherwise ``DRAFT``, for a person in the Mapping Workbench.
@@ -24,6 +26,7 @@ from mapping_worker.facts import Dataset
 from mapping_worker.proposal import Proposal
 
 SPEC_VERSION = "1.0"
+UNPIVOT_VERSION = "2.0"  # Mapping Spec v2 (ADR-0065): only a version with an unpivot needs it
 Status = Literal["AUTO_ACCEPTED", "DRAFT"]
 
 
@@ -63,6 +66,10 @@ def document(proposal: Proposal, *, dataset_id: str, version: int, status: Statu
         doc["child_mappings"] = {child: {"fields": fields(child)} for child in proposal.children}
     if proposal.row_filters:
         doc["row_filters"] = [{"exclude": f} for f in proposal.row_filters]
+    if proposal.unpivot is not None:
+        u = proposal.unpivot
+        doc["mapping_spec_version"] = UNPIVOT_VERSION
+        doc["unpivot"] = {"columns": list(u.columns), "name": u.name, "value": u.value}
     return doc
 
 
@@ -78,7 +85,7 @@ def dry_run(
     try:
         compile_spec(
             {**doc, "status": "AUTO_ACCEPTED"},
-            columns=[c.name for c in dataset.columns],
+            columns=list(dataset.source_columns),
             entities=entities,
             dictionary=dictionary,
             tenant_id=tenant_id,

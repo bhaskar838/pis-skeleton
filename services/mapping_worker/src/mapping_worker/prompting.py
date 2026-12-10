@@ -20,7 +20,9 @@ is what the caller measured for the model choosing the same entity as the rules 
 candidate fits (``NONE``), the rule draft goes on with its entity's confidence at most ``NO_FIT``, for a person to
 decide.
 
-**Row filters** are the rules' (P2-T6b1): the answer's schema has none, so the model's proposal keeps the draft's.
+**Row filters and the unpivot** are the rules' (P2-T6b1, P2-T6b2): the answer's schema has neither, so the model's
+proposal keeps the draft's. The model sees an unpivoted dataset as the unpivot makes it; where it reads the period
+column for the same field as the rules, the rules' expression stands, as only it adds the day a month's header lacks.
 """
 
 from __future__ import annotations
@@ -238,6 +240,7 @@ def reconcile(
     elif draft is not None:
         notes.append(f"entities: the model chose {target}, the rules {draft.target}")
 
+    period = draft.unpivot.name if draft is not None and draft.unpivot is not None else None
     fields: dict[str, dict[str, FieldProposal]] = {}
     for entity in (target, *children):
         ours = draft.fields.get(entity, {}) if draft is not None else {}
@@ -246,7 +249,8 @@ def reconcile(
             expr = double_quoted(str(item["expr"]))
             rule = ours.get(name)
             if rule is not None and columns_read(rule.expr) == columns_read(expr):
-                out[name] = FieldProposal(expr, rule.confidence)
+                kept = rule.expr if period in columns_read(expr) else expr
+                out[name] = FieldProposal(kept, rule.confidence)
             else:
                 out[name] = FieldProposal(expr, min(float(item["confidence"]), MODEL_ONLY))
                 notes.append(f"{entity}.{name}: proposed by the model only")
@@ -270,4 +274,5 @@ def reconcile(
         fields=fields,
         notes=tuple(notes),
         row_filters=draft.row_filters if draft is not None else (),
+        unpivot=draft.unpivot if draft is not None else None,
     )
