@@ -162,7 +162,17 @@ def file_of(key: str) -> str:
     return key.split(" :: ", 1)[0].rsplit("/", 1)[-1]
 
 
-def to_dataset(key: str, table: dict[str, Any]) -> Dataset:
+def route_parser(entry: dict[str, Any]) -> str | None:
+    """The parser the harness routed a file to (its Bronze snapshot): the registry's parser family. An archive's
+    members get the archive's, which no template is bound to."""
+    path = EXPECTED / f"{entry['path']}.bronze.json"
+    if not path.exists():
+        return None
+    parser = json.loads(path.read_text(encoding="utf-8")).get("route", {}).get("parser")
+    return parser if isinstance(parser, str) else None
+
+
+def to_dataset(key: str, table: dict[str, Any], parser: str | None = None) -> Dataset:
     return Dataset(
         dataset_id=key,
         name=table["name"],
@@ -172,6 +182,7 @@ def to_dataset(key: str, table: dict[str, Any]) -> Dataset:
         scanned_rows=table["scanned_rows"],
         columns=tuple(profiled_column(c) for c in table["columns"]),
         file=file_of(key),
+        parser=parser,
     )
 
 
@@ -182,7 +193,8 @@ def datasets() -> dict[str, Dataset]:
         path = snapshot_path(entry)
         if path.exists():
             tables = json.loads(path.read_text(encoding="utf-8"))["tables"]
-            found.update((key, to_dataset(key, t)) for key, t in tables.items())
+            parser = route_parser(entry)
+            found.update((key, to_dataset(key, t, parser)) for key, t in tables.items())
     return found
 
 

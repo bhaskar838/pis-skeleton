@@ -127,7 +127,8 @@ async def latest(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Stored | No
 
 async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | None:
     row = await conn.fetchrow(
-        "SELECT d.source_id, d.stream, d.name, d.source_locator, p.row_count, p.profile "
+        "SELECT d.source_id, d.stream, d.name, d.source_locator, d.schema_snapshot ->> 'parser' AS parser, "
+        "p.row_count, p.profile "
         "FROM raw_registry.raw_dataset d "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
         "JOIN raw_registry.dataset_profile p ON p.dataset_id = d.id "
@@ -152,7 +153,14 @@ async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | 
         scanned_rows=scanned if isinstance(scanned, int) else row["row_count"],
         columns=tuple(profiled_column(c) for c in columns),
         file=file_name(_json(row["source_locator"]) or {}),
+        parser=parser_family(row["parser"]),
     )
+
+
+def parser_family(parser: str | None) -> str | None:
+    """``tally/1`` -> ``tally``: the parser a stream came from (Bronze's ``dcs.parser``), without its version."""
+    family = parser.split("/", 1)[0] if parser else ""
+    return family or None
 
 
 def file_name(locator: Mapping[str, Any]) -> str | None:

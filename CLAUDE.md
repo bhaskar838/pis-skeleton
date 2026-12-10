@@ -24,7 +24,9 @@ Commit format: conventional commits.
 - `packages/py/dcs_cbm` — the CBM as code (`entities/`, one module per §6.3 domain; ADR-0041, ADR-0057) and tenant
   DB migrations. Core tables, quarantine tables, `engine_api_v1` views, the field dictionary and `@dcs/cbm` types are
   generated: change an entity, then `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to
-  `SCHEMA_VERSIONS` in `migrate.py`
+  `SCHEMA_VERSIONS` in `migrate.py`. `templates/`: mapping templates (ADR-0067), known exports as roles named by
+  their headers and the fields they fill; a released template never changes (a new mapping is a new version), and
+  `test_templates.py` checks each fits the CBM
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043, ADR-0064): Lark grammar, type checker, compiler to DuckDB and Postgres
   SQL with `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run, and a
   place in `test_properties.py`'s generator. Patterns go through `regex.py`'s subset, which both engines read alike.
@@ -73,10 +75,11 @@ Commit format: conventional commits.
   at a time; queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
   Control DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
-- `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. Rules
-  first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters, children the rows cannot
-  fill left out; `wide`: a sheet with a column per month is read as its unpivot, Mapping Spec v2; ADR-0066), with a
-  local embedding model's similarity as the second signal (`embeddings`,
+- `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. A
+  mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
+  no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters,
+  children the rows cannot fill left out; `wide`: a sheet with a column per month is read as its unpivot, Mapping
+  Spec v2; ADR-0066), with a local embedding model's similarity as the second signal (`embeddings`,
   `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
   tests). Then the model through the gateway (`prompting`, metadata only; it breaks the classifier's ties), then
   `spec` compiles and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the

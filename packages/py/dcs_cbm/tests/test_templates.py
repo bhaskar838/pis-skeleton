@@ -1,0 +1,244 @@
+"""Mapping templates (P2-T10, ADR-0067): each template fits the CBM, and the matcher picks the right one."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+import pytest
+
+from dcs_cbm.entities import CBM
+from dcs_cbm.model import FieldType
+from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Role, Template, match, normalise
+from dcs_cbm.templates.generic import CUSTOMER_LIST, INVOICE_REGISTER
+from dcs_cbm.templates.tally import LEDGER_ENTRIES, VOUCHERS
+
+ENTITIES = {e.table: e for e in CBM.entities}
+COL = re.compile(r'col\("([^"]+)"\)')
+
+
+def reads(value: str | Dsl) -> set[str]:
+    return {value} if isinstance(value, str) else set(COL.findall(value.text.replace(CURRENCY, '""')))
+
+
+@pytest.mark.parametrize(
+    ("header", "normalised"),
+    [
+        ("Invoice No.", "invoice no"),
+        ("invoice_no", "invoice no"),
+        ("InvoiceNo", "invoice no"),
+        ("PartyName", "party name"),
+        ("CUST-ID", "cust id"),
+        ("@vchtype", "vchtype"),
+        ("_parent_row", "parent row"),
+        ("  E-mail  ", "e mail"),
+        ("GSTIN/UIN", "gstin uin"),
+        ("Invoice #", "invoice"),
+        ("ग्राहक का नाम", "ग्राहक का नाम"),  # vowel signs and the virama are marks: kept
+    ],
+)
+def test_headers_are_normalised(header: str, normalised: str) -> None:
+    assert normalise(header) == normalised
+
+
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda t: t.id)
+def test_a_template_fits_the_cbm(template: Template) -> None:
+    roles = {r.name for r in template.roles}
+    assert len(roles) == len(template.roles), "role names are unique"
+    assert next(iter(template.fields)) == template.target
+    for entity, values in template.fields.items():
+        definition = ENTITIES[entity]
+        fields = {f.name: f for f in definition.fields}
+        for name, value in values.items():
+            assert name in fields, f"{entity}.{name}"
+            assert fields[name].type not in (FieldType.REF, FieldType.SECRET), (
+                f"{entity}.{name}: the worker writes refs"
+            )
+            assert reads(value) <= roles, f"{entity}.{name} reads a role the template does not name"
+        if entity != template.target:
+            assert any(
+                f.type is FieldType.REF and f.spec.ref == template.target for f in definition.fields
+            ), f"{entity} cannot hang from {template.target}"
+    required = {r.name for r in template.roles if r.required}
+    for f in ENTITIES[template.target].fields:
+        if f.spec.required:
+            filled = template.fields[template.target].get(f.name)
+            assert filled is not None and reads(filled) <= required, (
+                f"{template.target}.{f.name} needs required roles"
+            )
+    assert set(template.key) <= roles
+    for dsl in template.row_filters:
+        assert reads(dsl) <= roles
+
+
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda t: t.id)
+def test_a_templates_headers_are_normalised_and_its_own(template: Template) -> None:
+    seen: dict[str, str] = {}
+    for role in template.roles:
+        for header in role.headers:
+            assert normalise(header) == header, header
+            assert seen.setdefault(header, role.name) == role.name, f"{header!r} fills two roles"
+    for header in template.refuses:
+        assert normalise(header) == header, header
+        assert header not in seen, f"{header!r} is both a role's and refused"
+    if template.stream is not None:
+        assert normalise(template.stream) == template.stream
+
+
+def test_ids_are_unique() -> None:
+    assert len({t.id for t in TEMPLATES}) == len(TEMPLATES)
+
+
+TALLY = [
+    "@vchtype",
+    "@action",
+    "date",
+    "guid",
+    "narration",
+    "vouchertypename",
+    "vouchernumber",
+    "partyledgername",
+]
+LINES = ["_parent_row", "_list", "ledgername", "isdeemedpositive", "amount"]
+INVOICES = [
+    "Invoice No",
+    "Client",
+    "Issue Date",
+    "Due Date",
+    "Currency",
+    "Net",
+    "VAT Rate",
+    "VAT",
+    "Gross",
+    "Status",
+]
+CLIENTS = ["Company", "Company number", "Address", "Postcode", "Main contact", "Phone", "Country"]
+
+
+def found(
+    headers: Sequence[str | tuple[str, ...]],
+    *,
+    parser: str | None = None,
+    stream: str = "data",
+    unique: frozenset[str] | None = None,
+    templates: Sequence[Template] = TEMPLATES,
+) -> tuple[str | None, dict[str, str]]:
+    columns = [(h,) if isinstance(h, str) else h for h in headers]
+    names = {c[0] for c in columns}
+    result = match(
+        templates,
+        columns,
+        parser=parser,
+        stream=stream,
+        unique=lambda name: name in (names if unique is None else unique),
+    )
+    return (None, {}) if result is None else (result.template.id, dict(result.columns))
+
+
+def test_tally_vouchers() -> None:
+    template, columns = found(TALLY, parser="tally", stream="vouchers")
+    assert template == VOUCHERS.id
+    assert columns["action"] == "@action" and columns["voucher_type"] == "vouchertypename"
+    assert "cancelled" not in columns  # an optional role the export lacks
+
+
+def test_tally_ledger_entries() -> None:
+    assert found(LINES, parser="tally", stream="vouchers / ledger entries")[0] == LEDGER_ENTRIES.id
+
+
+def test_a_tally_template_needs_the_tally_parser_and_its_stream() -> None:
+    assert found(TALLY, parser=None, stream="vouchers")[0] is None
+    assert found(TALLY, parser="structured", stream="vouchers")[0] is None
+    assert found(TALLY, parser="tally", stream="ledgers")[0] is None
+
+
+def test_an_invoice_register() -> None:
+    template, columns = found(INVOICES)
+    assert template == INVOICE_REGISTER.id
+    assert columns == {
+        "number": "Invoice No",
+        "date": "Issue Date",
+        "total": "Gross",
+        "customer": "Client",
+        "due": "Due Date",
+        "currency": "Currency",
+        "net": "Net",
+        "tax": "VAT",
+        "status": "Status",
+    }
+
+
+def test_a_register_whose_number_repeats_is_left_to_the_rules() -> None:
+    every = frozenset(INVOICES) - {"Invoice No"}
+    assert found(INVOICES, unique=every)[0] is None
+
+
+@pytest.mark.parametrize("refused", ["Payment Mode", "Receipt No", "Item Name", "Qty"])
+def test_a_register_of_payments_or_items_is_refused(refused: str) -> None:
+    assert found([*INVOICES, refused])[0] is None
+
+
+def test_a_register_needs_its_number_date_total_and_one_more() -> None:
+    assert found(["Invoice No", "Date", "Total"])[0] is None
+    assert found(["Invoice No", "Date", "Total", "Customer"])[0] == INVOICE_REGISTER.id
+    assert found(["Invoice No", "Date", "Customer", "Amount"])[0] is None  # "amount" alone is not a total
+
+
+def test_a_customer_list() -> None:
+    template, columns = found(CLIENTS)
+    assert template == CUSTOMER_LIST.id
+    assert columns == {
+        "name": "Company",
+        "phone": "Phone",
+        "address": "Address",
+        "postal_code": "Postcode",
+        "country": "Country",
+    }
+
+
+def test_a_customer_list_is_keyed_by_its_code_else_its_unique_name() -> None:
+    headers = ["PartyID", "PartyName", "Town", "Phone"]
+    result = match(TEMPLATES, [(h,) for h in headers], parser=None, stream="Parties", unique=lambda n: True)
+    assert result is not None and result.key == "code" and result.columns["code"] == "PartyID"
+    no_code = ["Customer Name", "Email", "Phone"]
+    assert found(no_code)[0] == CUSTOMER_LIST.id
+    assert found(no_code, unique=frozenset({"Email", "Phone"}))[0] is None
+
+
+def test_an_order_export_is_not_a_customer_list() -> None:
+    orders = ["Order ID", "Order Date", "Customer Name", "Customer Phone", "Address", "Pincode", "State"]
+    assert found(orders)[0] is None
+
+
+def test_the_file_header_counts_when_bronze_renamed_the_column() -> None:
+    columns = [("invoice_no", "Invoice No"), ("date",), ("total",), ("customer",)]
+    template, roles = found(columns)
+    assert template == INVOICE_REGISTER.id and roles["number"] == "invoice_no"
+
+
+def test_a_header_matches_whole_and_a_column_fills_one_role() -> None:
+    # "Due Date" is not "date"; "Invoice" names the number and cannot also be another role
+    assert found(["Invoice", "Due Date", "Total", "Customer"])[0] is None
+    template, roles = found(["Invoice", "Date", "Due Date", "Total"])
+    assert template == INVOICE_REGISTER.id and roles["date"] == "Date" and roles["due"] == "Due Date"
+
+
+def test_a_template_bound_to_a_parser_wins_then_the_one_with_more_roles() -> None:
+    generic = Template(
+        name="generic_vouchers",
+        version=1,
+        description="",
+        target="journal_entry",
+        roles=tuple(Role(h, (h,), required=True) for h in ("date", "guid", "narration", "vouchernumber")),
+        fields={"journal_entry": {"narration": "narration"}},
+    )
+    assert found(TALLY, parser="tally", stream="vouchers", templates=[generic, VOUCHERS])[0] == VOUCHERS.id
+    fewer = Template(
+        name="fewer",
+        version=1,
+        description="",
+        target="journal_entry",
+        roles=(Role("date", ("date",), required=True),),
+        fields={"journal_entry": {"narration": "date"}},
+    )
+    assert found(TALLY, templates=[fewer, generic])[0] == generic.id

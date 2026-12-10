@@ -7,11 +7,12 @@ classifier's entity or another one (an answer that no candidate fits sets no tar
 fails when the shipped file is no longer what the corpus says: a changed classifier, label or recorded run.
 ``DCS_UPDATE_GOLDEN=1`` rewrites it; review the diff, as it moves what is accepted without review.
 
-**The mapping step** is then replayed per shape as the worker runs it, without a model: a wide sheet unpivoted,
-classified with the similarity and the calibration, the rule draft, the recorded answer reconciled with it, the dry
-run and the decision at τ_auto's default. A shape the model was not asked about (no rule draft, or the scanner
-stopped the prompt) goes on with the rule draft. The floors are what the step reaches today; they may only rise,
-and no wrong target may be accepted without review.
+**The mapping step** is then replayed per shape as the worker runs it, without a model: a mapping template's
+version for a shape one knows (P2-T10); for the others a wide sheet unpivoted, classified with the similarity and
+the calibration, the rule draft, the recorded answer reconciled with it, the dry run and the decision at τ_auto's
+default. A shape the model was not asked about (no rule draft, or the scanner stopped the prompt) goes on with the
+rule draft. The floors are what the step reaches today; they may only rise, and no wrong target may be accepted
+without review.
 """
 
 from __future__ import annotations
@@ -36,11 +37,12 @@ from mapping_worker import calibration as calibrated
 from mapping_worker import wide
 from mapping_worker.calibration import AGREES, DIFFERS, RULES, SIMILARITY, Calibration, fit
 from mapping_worker.classify import classify
-from mapping_worker.facts import Dataset
+from mapping_worker.facts import Dataset, Locale
 from mapping_worker.prompting import NONE, reconcile
 from mapping_worker.rules import draft
 from mapping_worker.similarity import EntityIndex
-from mapping_worker.spec import choose
+from mapping_worker.spec import Decision, choose, decide
+from mapping_worker.templated import propose
 
 UPDATE = os.environ.get("DCS_UPDATE_GOLDEN") == "1"
 TAU_AUTO = SETTINGS_BY_KEY["fuel_lines.auto_accept_percent"].default / 100
@@ -55,7 +57,8 @@ class Floors:
     auto_wrong: int  # shapes accepted without review with a wrong target, or none fitting
 
 
-STEP = Floors(top1=54, auto_right=1, auto_wrong=0)
+STEP = Floors(top1=55, auto_right=6, auto_wrong=0)
+TEMPLATED = 6  # shapes a mapping template maps: Tally's vouchers and lines, two registers, two customer lists
 
 
 def _load() -> ModuleType:
@@ -153,6 +156,7 @@ class Step:
     auto_right: int = 0
     auto_wrong: list[str] = field(default_factory=list)
     misses: list[str] = field(default_factory=list)
+    templated: list[str] = field(default_factory=list)  # shapes a template mapped
 
 
 def replay(corpus: Corpus, shipped: Calibration) -> Step:
@@ -160,29 +164,21 @@ def replay(corpus: Corpus, shipped: Calibration) -> Step:
     dictionary = field_dictionary()
     for key, table in corpus.tables.items():
         data = replace(table, dataset_id=str(uuid.uuid5(uuid.NAMESPACE_URL, key)))  # a registry id, as stored
-        data = wide.unpivoted(data) or data  # a wide sheet is read as its unpivot (ADR-0066 §5)
         locale, _ = bench.locale(key)
-        classification = classify(data, corpus.entities, corpus.similarity[key], shipped)
-        rules = draft(classification, data, corpus.entities, locale)
-        decision = None
-        if rules is not None:
-            answer = corpus.answer(key)
-            agreed, differed = shipped.with_model(classification.raw_confidence)
-            proposal = (
-                None
-                if answer is None
-                else reconcile(answer, rules, model=MODEL, prompt=PROMPT, agreed=agreed, differed=differed)
-            )
-            decision = choose(
-                proposal,
-                rules,
-                data,
-                version=1,
-                threshold=TAU_AUTO,
-                tenant_id=TENANT,
-                entities=corpus.entities,
-                dictionary=dictionary,
-            )
+        args: dict[str, Any] = {
+            "version": 1,
+            "threshold": TAU_AUTO,
+            "tenant_id": TENANT,
+            "entities": corpus.entities,
+            "dictionary": dictionary,
+        }
+        known = propose(data, corpus.entities, locale)
+        decision = None if known is None else decide(known, data, **args)
+        if decision is not None:
+            step.templated.append(f"{key}: {decision.proposal.proposer}")
+        else:
+            data = wide.unpivoted(data) or data  # a wide sheet is read as its unpivot (ADR-0066 §5)
+            decision = guessed(corpus, shipped, key, data, locale, args)
         target = None if decision is None else str(decision.document["target_entity"])
         right = corpus.right(key, target)
         auto = decision is not None and decision.status == "AUTO_ACCEPTED"
@@ -198,12 +194,31 @@ def replay(corpus: Corpus, shipped: Calibration) -> Step:
     return step
 
 
+def guessed(
+    corpus: Corpus, shipped: Calibration, key: str, data: Dataset, locale: Locale, args: dict[str, Any]
+) -> Decision | None:
+    """The rules' version, or the recorded answer's where it is a valid spec."""
+    classification = classify(data, corpus.entities, corpus.similarity[key], shipped)
+    rules = draft(classification, data, corpus.entities, locale)
+    if rules is None:
+        return None
+    answer = corpus.answer(key)
+    agreed, differed = shipped.with_model(classification.raw_confidence)
+    proposal = (
+        None
+        if answer is None
+        else reconcile(answer, rules, model=MODEL, prompt=PROMPT, agreed=agreed, differed=differed)
+    )
+    return choose(proposal, rules, data, **args)
+
+
 def test_the_mapping_step_on_the_recorded_answers(corpus: Corpus) -> None:
     step = replay(corpus, Calibration.load())
     assert step.labelled == 68  # the corpus's labelled shapes, as test_classification counts them
     assert step.top1 >= STEP.top1, "\n".join(step.misses)
     assert step.auto_right >= STEP.auto_right
     assert len(step.auto_wrong) <= STEP.auto_wrong, "\n".join(step.auto_wrong)
+    assert len(step.templated) >= TEMPLATED, "\n".join(step.templated)
 
 
 def test_a_shape_counts_once() -> None:

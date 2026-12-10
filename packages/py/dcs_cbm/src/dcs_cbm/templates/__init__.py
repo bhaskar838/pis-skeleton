@@ -1,0 +1,10 @@
+"""Mapping templates (P2-T10, ADR-0067): the format and matcher are in ``format``, one module per source."""
+
+from __future__ import annotations
+
+from dcs_cbm.templates import generic, tally
+from dcs_cbm.templates.format import CURRENCY, Dsl, Found, Role, Template, Value, match, normalise
+
+TEMPLATES: tuple[Template, ...] = (*tally.TEMPLATES, *generic.TEMPLATES)
+
+__all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]

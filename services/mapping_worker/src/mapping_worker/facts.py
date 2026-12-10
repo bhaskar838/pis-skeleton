@@ -88,6 +88,7 @@ class Dataset:
     columns: tuple[Column, ...]
     file: str | None = None  # the file the rows came from (an archive's member, else the upload): a hint too
     unpivot: Unpivot | None = None  # the long view of a wide dataset (``wide.unpivoted``)
+    parser: str | None = None  # the parser family it came from (``tally``): templates bound to one read it
 
     @property
     def source_columns(self) -> tuple[str, ...]:

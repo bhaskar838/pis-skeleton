@@ -127,7 +127,7 @@ def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None
             return None
 
 
-def _entity_fields(
+def entity_fields(
     entity: EntityDef,
     matches: tuple[Match, ...],
     dataset: Dataset,
@@ -181,7 +181,7 @@ def _row_key(dataset: Dataset, preferred: list[str]) -> tuple[Expr, float]:
     return call("hash_id", *every), HASHED_KEY
 
 
-def _key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
+def source_key(dataset: Dataset, preferred: list[str]) -> tuple[str, float]:
     """The source key: a row's own, and for an unpivoted dataset the row's (among the columns the unpivot keeps,
     counted as profiled) and its period."""
     u = dataset.unpivot
@@ -222,9 +222,9 @@ def draft(
     notes: list[str] = []
     fit = classification.fits[target]
     fields: dict[str, dict[str, FieldProposal]] = {
-        target: _entity_fields(entities[target], fit.matches, dataset, locale, notes)
+        target: entity_fields(entities[target], fit.matches, dataset, locale, notes)
     }
-    common = _entity_fields(entities[target], fit.common, dataset, locale, notes, MAPPABLE_COMMON)
+    common = entity_fields(entities[target], fit.common, dataset, locale, notes, MAPPABLE_COMMON)
     fields[target].update({k: v for k, v in common.items() if k not in fields[target]})
     for child in classification.children:
         entity = entities[child]
@@ -233,15 +233,13 @@ def draft(
             for f in entity.fields
             if f.type is FieldType.REF and f.spec.ref == target
         }
-        child_fields.update(
-            _entity_fields(entity, classification.fits[child].matches, dataset, locale, notes)
-        )
+        child_fields.update(entity_fields(entity, classification.fits[child].matches, dataset, locale, notes))
         missing = [f.name for f in entity.fields if f.spec.required and f.name not in child_fields]
         if missing:  # a child the rows cannot fill would stop the target loading too
             notes.append(f"{child}: not created, as no column fills its required {', '.join(missing)}")
             continue
         fields[child] = child_fields
-    source_pk, key_confidence = _key(dataset, [m.column for m in fit.matches])
+    source_pk, key_confidence = source_key(dataset, [m.column for m in fit.matches])
     if key_confidence < UNIQUE_KEY:
         notes.append("source key: no filled, unique key-like column; check how rows are told apart")
     if dataset.unpivot is not None:

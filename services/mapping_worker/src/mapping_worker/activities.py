@@ -98,7 +98,7 @@ from dcs_model_gateway import (
 )
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
-from mapping_worker import memory, store, wide
+from mapping_worker import memory, store, templated, wide
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, Recalls, classify
 from mapping_worker.facts import Dataset, Locale
@@ -106,7 +106,7 @@ from mapping_worker.prompting import MODEL_ONLY, TASK, inputs, reconcile, sample
 from mapping_worker.proposal import Proposal
 from mapping_worker.rules import draft
 from mapping_worker.similarity import EntityIndex
-from mapping_worker.spec import choose
+from mapping_worker.spec import Decision, choose, decide
 from mapping_worker.workflows import MAP_ATTEMPTS
 
 log = logging.getLogger(__name__)
@@ -267,31 +267,18 @@ class MappingActivities:
             return _stored(inp.dataset_id, found, created=found.spec_id == str(spec_id))
         if data is None:
             raise refused("the dataset is not committed and profiled")
-        data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
         locale = await self.org.locale(ctx.org_id)
         if locale is None:
             raise refused("no such organisation")
 
-        similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
-        recalled = await self._recall(ctx, data)
-        classification = classify(data, self.entities, similarity, self.calibration, recalled)
-        rules = draft(classification, data, self.entities, locale)
-        if rules is None:
-            return await self._unmapped(ctx, data, [NO_TARGET])
-        asked = await self._ask(ctx, data, classification, locale, rules)
-        rules = replace(rules, notes=(*rules.notes, *asked.notes))
-        decision = choose(
-            asked.proposal,
-            rules,
-            data,
-            version=FIRST_VERSION,
-            threshold=math.inf if asked.review else await self.threshold(),
-            tenant_id=ctx.tenant_id,
-            entities=self.entities,
-            dictionary=self.dictionary,
-        )
+        decision = await self._templated(
+            ctx, data, locale
+        )  # a known export: no classifier, no model (P2-T10)
         if decision is None:
-            return await self._unmapped(ctx, data, [*rules.notes, NO_VALID_SPEC])
+            data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
+            decision, notes = await self._proposed(ctx, data, locale)
+            if decision is None:
+                return await self._unmapped(ctx, data, notes)
 
         async with self.tenant_db(ctx) as conn:
             created = await store.insert(conn, spec_id, decision, cbm_version=CBM_VERSION)
@@ -336,6 +323,46 @@ class MappingActivities:
             },
         )
         return result
+
+    async def _templated(self, ctx: TenantContext, data: Dataset, locale: Locale) -> Decision | None:
+        """The version a mapping template writes (ADR-0067); None when no template knows the dataset, or the one
+        that does writes no valid spec from its columns."""
+        proposal = templated.propose(data, self.entities, locale)
+        if proposal is None:
+            return None
+        return decide(
+            proposal,
+            data,
+            version=FIRST_VERSION,
+            threshold=await self.threshold(),
+            tenant_id=ctx.tenant_id,
+            entities=self.entities,
+            dictionary=self.dictionary,
+        )
+
+    async def _proposed(
+        self, ctx: TenantContext, data: Dataset, locale: Locale
+    ) -> tuple[Decision | None, list[str]]:
+        """The rules' and the model's version, or None with the notes that say why there is none."""
+        similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
+        recalled = await self._recall(ctx, data)
+        classification = classify(data, self.entities, similarity, self.calibration, recalled)
+        rules = draft(classification, data, self.entities, locale)
+        if rules is None:
+            return None, [NO_TARGET]
+        asked = await self._ask(ctx, data, classification, locale, rules)
+        rules = replace(rules, notes=(*rules.notes, *asked.notes))
+        decision = choose(
+            asked.proposal,
+            rules,
+            data,
+            version=FIRST_VERSION,
+            threshold=math.inf if asked.review else await self.threshold(),
+            tenant_id=ctx.tenant_id,
+            entities=self.entities,
+            dictionary=self.dictionary,
+        )
+        return decision, [] if decision is not None else [*rules.notes, NO_VALID_SPEC]
 
     @activity.defn(name=DECIDE_VERSION_ACTIVITY)
     async def decide_version(self, inp: DecideInput) -> str:

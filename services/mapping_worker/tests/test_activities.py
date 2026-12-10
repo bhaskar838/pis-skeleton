@@ -84,6 +84,7 @@ def row_of(dataset: Dataset) -> dict[str, Any]:
         "stream": dataset.stream,
         "name": dataset.name,
         "source_locator": json.dumps({"file": dataset.file, "sheet": dataset.name} if dataset.file else {}),
+        "parser": f"{dataset.parser}/1" if dataset.parser else None,
         "row_count": dataset.row_count,
         "profile": json.dumps({"scanned_rows": dataset.scanned_rows, "counts_over": "scanned_rows"}),
     }
@@ -380,6 +381,32 @@ async def test_the_members_sheet_is_auto_acceptable_through_the_model(
     request = h.provider.requests[0]
     sent = f"{request.system}\n{request.user}"
     assert "a value from the file" not in sent  # the profile's minimum and maximum never reach the model
+
+
+async def test_a_known_export_is_mapped_by_its_template_without_the_model(
+    make: Any, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    vouchers = dataclasses.replace(
+        make(
+            Column("@action", "text", 0, 1, samples=("Create",)),
+            Column("date", "integer", 0, 25),
+            Column("guid", "text", 0, 30),
+            Column("narration", "text", 0, 28),
+            Column("vouchertypename", "text", 0, 4),
+            Column("vouchernumber", "integer", 0, 30),
+            Column("partyledgername", "text", 0, 12),
+            name="vouchers",
+            rows=30,
+        ),
+        parser="tally",
+    )
+    h = harness(vouchers, entities, dictionary)
+    result = await h.run(h.inp(vouchers.dataset_id))
+    assert (result.proposer, result.confidence, result.problems) == ("template:tally_vouchers@1", 0.95, [])
+    assert result.notes[0] == "matched template tally_vouchers@1: Tally day book: vouchers"
+    assert decided(h) == "AUTO_ACCEPTED"
+    assert h.conn.specs[0]["target_entity"] == "journal_entry"
+    assert h.provider.requests == [] and h.meter.calls == []  # neither asked nor metered
 
 
 async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -> None:
