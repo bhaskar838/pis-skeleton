@@ -22,7 +22,16 @@ from control_api.settings import ControlSettings
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import TRANSFORM_REFUSED, EntityLoaded, TransformResult
 from dcs_transform.loader import EntityResult, LoadResult
-from transform_worker.activities import MB, Limits, Parts, TransformActivities, _result, heartbeats, refused
+from transform_worker.activities import (
+    MB,
+    Limits,
+    Parts,
+    TransformActivities,
+    _result,
+    heartbeats,
+    refused,
+    trial_document,
+)
 from transform_worker.worker import build_activities
 from transform_worker.workflows import LOAD_RETRY
 
@@ -227,8 +236,33 @@ async def test_the_worker_reads_panel_values_only(tmp_path: Path) -> None:
     acts = build_activities(settings, tmp_path / "work")
     try:
         assert acts.workdir == tmp_path / "work" and acts.publisher is not None
-        assert acts.all() == [acts.load_dataset, acts.replay_core] and acts.dry_runs() == [acts.dry_run_spec]
+        assert acts.all() == [acts.load_dataset, acts.replay_core]
+        assert acts.dry_runs() == [acts.dry_run_spec, acts.trial]
         with pytest.raises(SecretsUnavailableError):
             await acts.config.secret("electricals.smtp_password")
     finally:
         await acts.db.dispose()
+
+
+def test_a_trial_document_is_the_persons_draft_of_the_dataset() -> None:
+    """What the Workbench sends (ADR-0073), made a whole document: no version, status or provenance of its own."""
+    dataset, user = uuid.uuid4(), uuid.uuid4()
+    written = {
+        "target_entity": "person",
+        "source_pk": 'col("id")',
+        "fields": {"full_name": {"expr": 'col("name")'}},
+        "version": 7,  # not the person's to set: replaced
+        "status": "ACCEPTED",
+        "provenance": {"proposer": "llm:x"},
+    }
+    doc = trial_document(written, dataset, user)
+    assert doc == {
+        "mapping_spec_version": "2.0",
+        "target_entity": "person",
+        "source_pk": 'col("id")',
+        "fields": {"full_name": {"expr": 'col("name")'}},
+        "dataset_id": str(dataset),
+        "version": 1,
+        "status": "DRAFT",
+        "provenance": {"proposer": f"user:{user}"},
+    }

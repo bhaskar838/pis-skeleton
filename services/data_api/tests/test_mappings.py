@@ -1,5 +1,6 @@
 """Mapping Spec version routes against a real tenant DB (P2-T13b1, ADR-0071): the list by status and dataset with a
-cursor, one dataset's Workbench (its columns, versions, the live one and one in full), permissions."""
+cursor, one dataset's Workbench (its columns, versions, the live one and one in full), permissions; a live dry run's
+preview, for the person who asked only (P2-T13b2b, ADR-0073)."""
 
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ async def put_version(
         "target_entity": "person",
         "version": version,
         "status": status,
-        "source_pk": {"expr": 'col("member_id")'},
+        "source_pk": 'col("member_id")',
         "fields": {"full_name": {"expr": 'trim(col("name"))', "confidence": 0.95}},
         "provenance": {"proposer": proposer},
     } | (extra or {})
@@ -118,6 +119,7 @@ async def workspace(control: Any, s3_client: Any) -> dict[str, Any]:
         "notes": notes,
         "empty": empty,
         "versions": versions,
+        "registry": registry,
     }
 
 
@@ -255,3 +257,75 @@ async def test_roles_without_mapping_read_are_refused(
         "/v1/dsl/validate", json={"dataset_id": members, "expr": 'col("name")'}, headers=h
     )
     assert r.status_code == 403, f"{role} /v1/dsl/validate → {r.status_code}"
+
+
+async def put_preview(ws: dict[str, Any], who: str, *, minutes_ago: int = 0) -> str:
+    """A live dry run's preview as the transform worker writes it (``<tenant>_rw``)."""
+    preview, registry = uuid.uuid4(), ws["registry"]
+    rows = [{"row_no": 1, "before": {"name": " Asha "}, "after": {"full_name": "Asha"}, "reasons": []}]
+    async with registry.tenant_db(TenantContext(uuid.UUID(ws["org"]["id"]), ws["org"]["tenant_id"])) as conn:
+        await conn.execute(
+            "INSERT INTO mapping.dry_run_preview (id, dataset_id, requested_by, created_at, summary, rows) "
+            "VALUES ($1, $2, $3, now() - make_interval(mins => $4), $5::jsonb, $6::jsonb)",
+            preview,
+            uuid.UUID(ws["members"].dataset_id),
+            f"user:{who}",
+            minutes_ago,
+            json.dumps({"passed": True, "sample_rows": 2}),
+            json.dumps(rows),
+        )
+    return str(preview)
+
+
+async def invited(control: Any, ws: dict[str, Any], role: str) -> tuple[dict[str, str], str]:
+    token, email = await control.user(mfa=True)
+    r = await control.client.post(
+        f"/v1/orgs/{ws['org']['id']}/invites", json={"email": email, "role": role}, headers=owner(control, ws)
+    )
+    assert r.status_code == 201, r.text
+    invite = re.search(r"/auth/invite/([\w-]+)", control.state.mailer.sent[-1].text)
+    assert invite is not None
+    await control.client.post(f"/v1/invites/{invite.group(1)}/accept", headers=control.auth(token))
+    me = (await control.client.get("/v1/me", headers=control.auth(token))).json()
+    return control.auth(token, ws["org"]["id"]), me["user"]["id"]
+
+
+async def test_a_preview_is_for_the_person_who_asked_and_for_an_hour(
+    control: Any, data: Any, workspace: dict[str, Any]
+) -> None:
+    members = workspace["members"].dataset_id
+    me = (await control.client.get("/v1/me", headers=control.auth(workspace["token"]))).json()["user"]["id"]
+    h = owner(control, workspace)
+    mine = await put_preview(workspace, me)
+    r = await data.client.get(f"/v1/mappings/{members}/previews/{mine}", headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["id"], body["dataset_id"], body["summary"]) == (
+        mine,
+        members,
+        {"passed": True, "sample_rows": 2},
+    )
+    assert body["rows"] == [
+        {"row_no": 1, "before": {"name": " Asha "}, "after": {"full_name": "Asha"}, "reasons": []}
+    ]
+
+    manager, manager_id = await invited(control, workspace, "data_manager")
+    assert (
+        await data.client.get(f"/v1/mappings/{members}/previews/{mine}", headers=manager)
+    ).status_code == 404
+    theirs = await put_preview(workspace, manager_id)
+    assert (
+        await data.client.get(f"/v1/mappings/{members}/previews/{theirs}", headers=manager)
+    ).status_code == 200
+    assert (await data.client.get(f"/v1/mappings/{members}/previews/{theirs}", headers=h)).status_code == 404
+
+    stale = await put_preview(workspace, me, minutes_ago=61)
+    assert (await data.client.get(f"/v1/mappings/{members}/previews/{stale}", headers=h)).status_code == 404
+    other = workspace["notes"].dataset_id  # the preview's own dataset only
+    assert (await data.client.get(f"/v1/mappings/{other}/previews/{mine}", headers=h)).status_code == 404
+    unknown = f"/v1/mappings/{members}/previews/{uuid.uuid4()}"
+    assert (await data.client.get(unknown, headers=h)).status_code == 404
+    viewer, _ = await invited(control, workspace, "viewer")
+    assert (
+        await data.client.get(f"/v1/mappings/{members}/previews/{mine}", headers=viewer)
+    ).status_code == 403

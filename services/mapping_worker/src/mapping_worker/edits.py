@@ -20,17 +20,9 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-SPEC_VERSION = "2.0"  # v2 holds everything v1 does, and unpivot and lookups (ADR-0065)
-EDITABLE = (
-    "target_entity",
-    "also_creates",
-    "row_filters",
-    "unpivot",
-    "lookups",
-    "source_pk",
-    "fields",
-    "child_mappings",
-)
+from dcs_contracts.mapping_spec import EDITABLE, LATEST
+
+SPEC_VERSION = LATEST  # v2 holds everything v1 does, and unpivot and lookups (ADR-0065)
 KEPT = ("expr", "confidence", "decided_by")  # what a field keeps from the base version when it is unchanged
 
 

@@ -56,6 +56,7 @@ class RequestTenant:
     role: str
     permissions: frozenset[str]
     cbm_version: str | None = None
+    user_id: uuid.UUID | None = None  # the person asking (a Control DB user ID)
 
     def require(self, permission: str) -> None:
         if permission not in self.permissions:
@@ -86,7 +87,7 @@ async def tenant_context(
         raise mfa_required()
     context.org_id_var.set(str(org_id))
     context.tenant_id_var.set(m.tenant.tenant_id)
-    return RequestTenant(m.tenant, m.role, state.policy.permissions_for(m.role), m.cbm_version)
+    return RequestTenant(m.tenant, m.role, state.policy.permissions_for(m.role), m.cbm_version, user_id)
 
 
 TenantDep = Annotated[RequestTenant, Depends(tenant_context)]

@@ -166,6 +166,37 @@ class DryRunResult:
     )  # the failed assertions' reasons: names and counts, no values
 
 
+# A live dry run of a mapping a person is editing in the Workbench, not yet a version (P2-T13b2b, ADR-0073):
+# control-api runs it and waits. The transform worker keeps the preview rows in the tenant DB for the person who asked
+# (``mapping.dry_run_preview``), with the summary; only whether it passed, its failed assertions and the preview's
+# ID travel back: amount totals stay out of Temporal's database (ADR-0062).
+MAPPING_TRIAL_WORKFLOW = "MappingTrialWorkflow"
+TRIAL_ACTIVITY = "transform.trial"
+
+
+@dataclass(frozen=True)
+class TrialInput:
+    org_id: str
+    tenant_id: str
+    dataset_id: str
+    spec: dict[str, Any]  # what a person writes (as EditInput.spec): names and DSL, no cell values
+    user_id: str  # the person asking (a Control DB user ID); only they read the preview
+    preview_id: str = ""  # made by the workflow, so a retried activity writes the same preview
+
+
+@dataclass(frozen=True)
+class TrialResult:
+    """``outcome``: ``ran`` (``problems``: the failed assertions' reasons, as ``DryRunResult``'s; the summary and the
+    rows are under ``preview_id``), ``not_found`` (no committed dataset of this tenant) or ``invalid`` (``problems``:
+    spec paths and rules)."""
+
+    outcome: str
+    preview_id: str = ""
+    passed: bool = False
+    sample_rows: int = 0
+    problems: list[str] = field(default_factory=list)
+
+
 # Mapping one profiled dataset onto the CBM: a Mapping Spec version, auto-accepted or a draft (P2-T6a2, ADR-0049,
 # ADR-0050). The mapping worker serves this queue: the only process with the Model Gateway (plan D3). A new version
 # is stored as a draft and dry-run on queue ``transform``; ``mapping.decide_version`` accepts it when the mapping

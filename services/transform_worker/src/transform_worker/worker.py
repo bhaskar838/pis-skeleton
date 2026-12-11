@@ -30,7 +30,7 @@ from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import DRY_RUN_TASK_QUEUE, TRANSFORM_TASK_QUEUE
 from dcs_vault import Vault
 from transform_worker.activities import TransformActivities
-from transform_worker.workflows import WORKFLOWS
+from transform_worker.workflows import DRY_RUN_WORKFLOWS, WORKFLOWS
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ async def main() -> None:
     dry_runs = Worker(
         client,
         task_queue=DRY_RUN_TASK_QUEUE,
+        workflows=DRY_RUN_WORKFLOWS,
         activities=acts.dry_runs(),
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=DRY_RUNS_AT_ONCE,

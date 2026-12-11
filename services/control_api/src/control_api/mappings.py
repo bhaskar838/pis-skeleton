@@ -26,6 +26,12 @@ for the dataset, and then dry-runs it:
 - ``conflict``: 409 with the latest version: someone saved or decided a version since the page was loaded;
 - ``invalid``: 422 with the compiler's problems (spec paths and rules);
 - no answer in time, or no worker: 503. An edit saved just before is the latest version when the page reloads.
+
+A live dry run (P2-T13b2b, ADR-0073) runs ``MappingTrialWorkflow`` on queue ``dry-run``: the transform worker
+compiles what a person is writing, dry-runs it over the dataset's first rows and keeps a preview of them for that
+person in the tenant's database, with its summary. Nothing is saved as a version. The answer holds whether it
+passed, the failed assertions and the preview's ID; data-api serves the summary and the rows
+(``GET /v1/mappings/{dataset_id}/previews/{id}``): 200, 404, 422 with the problems, or 503 as above.
 """
 
 from __future__ import annotations
@@ -42,17 +48,22 @@ from control_api.state import AppState, WorkflowUnavailableError
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
 from dcs_contracts.workflows import (
+    DRY_RUN_TASK_QUEUE,
     MAPPING_DECISION_WORKFLOW,
     MAPPING_EDIT_WORKFLOW,
     MAPPING_TASK_QUEUE,
+    MAPPING_TRIAL_WORKFLOW,
     DecisionInput,
     DecisionResult,
     EditInput,
     EditResult,
+    TrialInput,
+    TrialResult,
 )
 
 DECISION_WAIT = timedelta(seconds=30)
 EDIT_WAIT = timedelta(seconds=30)
+TRIAL_WAIT = timedelta(seconds=30)
 MAX_SPEC_BYTES = (
     256 * 1024
 )  # a spec of 200 fields with long expressions is far smaller; it travels in a workflow
@@ -100,6 +111,20 @@ class EditOut(BaseModel):
     status: Literal["DRAFT"]
 
 
+class TrialIn(BaseModel):
+    spec: EditableSpec
+
+
+class TrialOut(BaseModel):
+    dataset_id: uuid.UUID
+    preview_id: uuid.UUID = Field(
+        description="data-api serves the summary and rows to whoever asked, for an hour."
+    )
+    passed: bool
+    sample_rows: int
+    problems: list[str] = Field(description="The failed assertions' reasons: names and counts, no values.")
+
+
 async def decide(state: AppState, ctx: OrgContext, spec_id: uuid.UUID, body: DecisionIn) -> DecisionOut:
     inp = DecisionInput(str(ctx.org_id), ctx.tenant_id, str(spec_id), body.decision, str(ctx.user.id))
     try:
@@ -142,11 +167,8 @@ async def decide(state: AppState, ctx: OrgContext, spec_id: uuid.UUID, body: Dec
 
 
 async def edit(state: AppState, ctx: OrgContext, dataset_id: uuid.UUID, body: EditIn) -> EditOut:
-    spec = body.spec.model_dump(exclude_none=True)
-    if len(json.dumps(spec, ensure_ascii=False).encode()) > MAX_SPEC_BYTES:
-        raise ProblemError(413, slug="mapping-too-large", detail="The mapping is larger than 256 KiB.")
     inp = EditInput(
-        str(ctx.org_id), ctx.tenant_id, str(dataset_id), body.base_version, spec, str(ctx.user.id)
+        str(ctx.org_id), ctx.tenant_id, str(dataset_id), body.base_version, _spec(body.spec), str(ctx.user.id)
     )
     try:
         result = await state.workflows.execute(
@@ -182,4 +204,49 @@ async def edit(state: AppState, ctx: OrgContext, dataset_id: uuid.UUID, body: Ed
         )
     return EditOut(
         spec_id=uuid.UUID(result.spec_id), dataset_id=dataset_id, version=result.version, status="DRAFT"
+    )
+
+
+def _spec(body: EditableSpec) -> dict[str, Any]:
+    spec = body.model_dump(exclude_none=True)
+    if len(json.dumps(spec, ensure_ascii=False).encode()) > MAX_SPEC_BYTES:
+        raise ProblemError(413, slug="mapping-too-large", detail="The mapping is larger than 256 KiB.")
+    return spec
+
+
+async def trial(state: AppState, ctx: OrgContext, dataset_id: uuid.UUID, body: TrialIn) -> TrialOut:
+    preview_id = uuid.uuid4()
+    inp = TrialInput(
+        str(ctx.org_id), ctx.tenant_id, str(dataset_id), _spec(body.spec), str(ctx.user.id), str(preview_id)
+    )
+    try:
+        result = await state.workflows.execute(
+            MAPPING_TRIAL_WORKFLOW,
+            inp,
+            workflow_id=workflow_id("mapping-trial", ctx.tenant_id, str(preview_id)),
+            task_queue=DRY_RUN_TASK_QUEUE,
+            result_type=TrialResult,
+            execution_timeout=TRIAL_WAIT,
+        )
+    except WorkflowUnavailableError:
+        raise ProblemError(
+            503,
+            slug="dry-run-unavailable",
+            detail="The dry run did not finish just now. Try again in a minute.",
+        ) from None
+    if result.outcome == "not_found":
+        raise not_found()
+    if result.outcome == "invalid":
+        raise ProblemError(
+            422,
+            slug="mapping-invalid",
+            detail="The mapping does not compile for this dataset.",
+            problems=result.problems,
+        )
+    return TrialOut(
+        dataset_id=dataset_id,
+        preview_id=uuid.UUID(result.preview_id),
+        passed=result.passed,
+        sample_rows=result.sample_rows,
+        problems=result.problems,
     )

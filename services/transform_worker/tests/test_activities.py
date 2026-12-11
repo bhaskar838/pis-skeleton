@@ -10,6 +10,7 @@ import base64
 import copy
 import dataclasses
 import json
+import time
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -35,6 +36,8 @@ from dcs_contracts.workflows import (
     DryRunResult,
     ReplayInput,
     TransformInput,
+    TrialInput,
+    TrialResult,
 )
 from dcs_transform.protect import PSEUDONYM, open_sealed, pseudonym
 from dcs_vault import LocalKeyService, Vault
@@ -524,3 +527,96 @@ async def test_employees_load_as_pseudonyms_with_the_tenants_keys(
     assert open_sealed(keys, "employee.full_name", bytes(found)) == "Asha Rao"
     _, other = await control.signup(f"Staff {uuid.uuid4().hex[:8]}", "IN")
     assert (await acts.keys(ctx(other))).pseudonym != keys.pseudonym  # another tenant, other keys
+
+
+async def test_a_live_dry_run_keeps_its_preview_for_the_person(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities, tmp_path: Path
+) -> None:
+    """ADR-0073: what a person is writing runs over the sample; the rows go to ``mapping.dry_run_preview`` for them,
+    the result holds whether it passed and the failed assertions (no values), and nothing is saved or loaded."""
+    org, dataset, _ = await members_org(control, registry, s3_client)
+    written = {k: SPEC[k] for k in ("target_entity", "also_creates", "source_pk", "fields", "child_mappings")}
+    user, preview_id = uuid.uuid4(), str(uuid.uuid4())
+    inp = TrialInput(org["id"], org["tenant_id"], dataset.dataset_id, written, str(user), preview_id)
+
+    result = await ActivityEnvironment().run(acts.trial, inp)
+    assert result == TrialResult("ran", preview_id, False, 4, MEMBERS_FAIL)
+    assert not [v for v in ("asha", "ravi", "meera", "05/08/1990", "2,500.00") if v in repr(result)]
+    assert list(tmp_path.iterdir()) == []
+    async with registry.tenant_db(ctx(org)) as conn:
+        row = await conn.fetchrow(
+            "SELECT * FROM mapping.dry_run_preview WHERE id = $1", uuid.UUID(preview_id)
+        )
+        assert row is not None and row["requested_by"] == f"user:{user}"
+        assert str(row["dataset_id"]) == dataset.dataset_id
+        summary = json.loads(row["summary"])
+        assert (summary["passed"], summary["sample_rows"], summary["pass_percent"]) == (False, 4, 98)
+        rows = json.loads(row["rows"])
+        assert [r["row_no"] for r in rows] == [1, 2, 3, 4]
+        assert rows[0]["before"]["name"] == "  asha rao " and rows[0]["after"]["full_name"] == "Asha Rao"
+        assert rows[0]["reasons"] == [] and rows[1]["reasons"]  # M2's date does not exist
+        assert await conn.fetchval("SELECT count(*) FROM mapping.mapping_spec") == 1  # members_org's only
+        assert await conn.fetchval("SELECT count(*) FROM core.person") == 0
+
+        # a retried attempt finds what it wrote; an hour-old preview is deleted when the next is written
+        assert await ActivityEnvironment().run(acts.trial, inp) == result
+        await conn.execute(
+            "INSERT INTO mapping.dry_run_preview (id, dataset_id, requested_by, created_at, summary, rows) "
+            "VALUES ($1, $2, $3, now() - interval '61 minutes', '{}', '[]')",
+            uuid.uuid4(),
+            uuid.UUID(dataset.dataset_id),
+            f"user:{user}",
+        )
+        again = await ActivityEnvironment().run(
+            acts.trial, dataclasses.replace(inp, preview_id=str(uuid.uuid4()))
+        )
+        assert again.outcome == "ran"
+        assert await conn.fetchval("SELECT count(*) FROM mapping.dry_run_preview") == 2
+
+
+async def test_a_live_dry_run_of_what_cannot_run(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    org, dataset, _ = await members_org(control, registry, s3_client)
+    user = str(uuid.uuid4())
+    broken = {  # a valid document whose key reads a column the dataset does not have
+        "target_entity": "person",
+        "source_pk": 'col("member_no")',
+        "fields": {"full_name": {"expr": 'trim(col("name"))', "confidence": 1.0}},
+    }
+    result = await ActivityEnvironment().run(
+        acts.trial,
+        TrialInput(org["id"], org["tenant_id"], dataset.dataset_id, broken, user, str(uuid.uuid4())),
+    )
+    assert result.outcome == "invalid" and any("/source_pk" in p for p in result.problems)
+    unknown = TrialInput(org["id"], org["tenant_id"], str(uuid.uuid4()), broken, user, str(uuid.uuid4()))
+    assert await ActivityEnvironment().run(acts.trial, unknown) == TrialResult("not_found")
+    async with registry.tenant_db(ctx(org)) as conn:
+        assert await conn.fetchval("SELECT count(*) FROM mapping.dry_run_preview") == 0
+
+
+async def test_a_live_dry_run_of_a_thousand_rows_answers_in_seconds(
+    control: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    """The gate's goal (plan D11): under 3 s for 1,000 rows. The bound here is 3x that, against a blow-up on a busy
+    runner; the measured time is printed (``-s``) for the gate report."""
+    _, org = await control.signup(f"Transform {uuid.uuid4().hex[:8]}", "IN")
+    n = 1000
+    sheet: dict[str, list[str | None]] = {
+        "member_id": [f"M{i}" for i in range(n)],
+        "name": [f" person {i} " for i in range(n)],
+        "dob": [f"{1 + i % 28:02d}/{1 + i % 12:02d}/19{50 + i % 50}" for i in range(n)],
+        "plan": [("Gold", "Silver", "Platinum")[i % 3] for i in range(n)],
+        "fee": [f"{1000 + i}.00" for i in range(n)],
+    }
+    dataset = await seed_dataset(registry, s3_client, org, sheet, profile=False)
+    written = {k: SPEC[k] for k in ("target_entity", "also_creates", "source_pk", "fields", "child_mappings")}
+    inp = TrialInput(
+        org["id"], org["tenant_id"], dataset.dataset_id, written, str(uuid.uuid4()), str(uuid.uuid4())
+    )
+    started = time.perf_counter()
+    result = await ActivityEnvironment().run(acts.trial, inp)
+    took = time.perf_counter() - started
+    print(f"live dry run of {result.sample_rows} rows: {took:.2f} s")
+    assert result.outcome == "ran" and result.sample_rows == n
+    assert took < 9.0

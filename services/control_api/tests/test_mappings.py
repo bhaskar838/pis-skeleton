@@ -1,5 +1,6 @@
-"""``POST /v1/mappings/{spec_id}/decision`` (P2-T8b1, ADR-0063) and ``PUT /v1/mappings/{dataset_id}`` (P2-T13b2,
-ADR-0072): each runs as a workflow the API waits for.
+"""``POST /v1/mappings/{spec_id}/decision`` (P2-T8b1, ADR-0063), ``PUT /v1/mappings/{dataset_id}`` (P2-T13b2,
+ADR-0072) and ``POST /v1/mappings/{dataset_id}/dry-run`` (P2-T13b2b, ADR-0073): each runs as a workflow the API
+waits for.
 
 Temporal stands in as ``InlineWorkflows``: each test gives the workflow its answer. What the mapping worker does
 with the decision or the edit is tested with the worker (``mapping_worker/tests``) and, against another tenant's
@@ -16,13 +17,17 @@ from typing import Any
 import pytest
 
 from dcs_contracts.workflows import (
+    DRY_RUN_TASK_QUEUE,
     MAPPING_DECISION_WORKFLOW,
     MAPPING_EDIT_WORKFLOW,
     MAPPING_TASK_QUEUE,
+    MAPPING_TRIAL_WORKFLOW,
     DecisionInput,
     DecisionResult,
     EditInput,
     EditResult,
+    TrialInput,
+    TrialResult,
 )
 
 pytestmark = pytest.mark.integration
@@ -247,3 +252,102 @@ async def test_only_mapping_writers_edit(
     )
     assert r.status_code == (200 if allowed else 403), r.text
     assert len(edits.asked) == (1 if allowed else 0)
+
+
+class Trials:
+    """The live dry run's stand-in: records what it was asked and answers ``result`` with the asked preview ID."""
+
+    def __init__(self) -> None:
+        self.asked: list[TrialInput] = []
+        self.result: TrialResult | None = None
+
+    async def __call__(self, inp: TrialInput) -> TrialResult:
+        self.asked.append(inp)
+        assert self.result is not None
+        r = self.result
+        preview = inp.preview_id if r.outcome == "ran" else ""
+        return TrialResult(r.outcome, preview, r.passed, r.sample_rows, r.problems)
+
+
+@pytest.fixture
+def trials(control: Any) -> Iterator[Trials]:
+    stand_in = Trials()
+    control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = stand_in
+    yield stand_in
+    control.state.workflows.handlers.pop(MAPPING_TRIAL_WORKFLOW, None)
+
+
+async def dry_run(control: Any, headers: dict[str, str], dataset_id: str, body: dict[str, Any]) -> Any:
+    return await control.client.post(f"/v1/mappings/{dataset_id}/dry-run", json=body, headers=headers)
+
+
+async def test_a_live_dry_run_runs_on_the_dry_run_queue(
+    control: Any, org: dict[str, Any], trials: Trials
+) -> None:
+    dataset_id = str(uuid.uuid4())
+    failed = ["keys_unique: 1 row without a source key"]
+    trials.result = TrialResult("ran", passed=False, sample_rows=4, problems=failed)
+    r = await dry_run(control, org["headers"], dataset_id, {"spec": SPEC})
+    assert r.status_code == 200, r.text
+    (asked,) = trials.asked
+    assert r.json() == {
+        "dataset_id": dataset_id,
+        "preview_id": asked.preview_id,
+        "passed": False,
+        "sample_rows": 4,
+        "problems": failed,
+    }
+    assert asked == TrialInput(
+        org["id"], org["tenant_id"], dataset_id, SPEC, org["user_id"], asked.preview_id
+    )
+    workflow, _, workflow_id, queue = control.state.workflows.started[-1]
+    assert (workflow, queue) == (MAPPING_TRIAL_WORKFLOW, DRY_RUN_TASK_QUEUE)
+    assert workflow_id == f"wf:mapping-trial:{org['tenant_id']}:{asked.preview_id}"
+
+
+@pytest.mark.parametrize(
+    ("result", "code", "slug"),
+    [
+        (TrialResult("not_found"), 404, "not-found"),
+        (TrialResult("invalid", problems=["/source_pk: no column 'member_no'"]), 422, "mapping-invalid"),
+    ],
+)
+async def test_what_does_not_run(
+    control: Any, org: dict[str, Any], trials: Trials, result: TrialResult, code: int, slug: str
+) -> None:
+    trials.result = result
+    r = await dry_run(control, org["headers"], str(uuid.uuid4()), {"spec": SPEC})
+    assert r.status_code == code, r.text
+    assert r.json()["type"].endswith(slug)
+    if result.outcome == "invalid":
+        assert r.json()["problems"] == result.problems
+
+
+async def test_without_a_transform_worker_nothing_runs(
+    control: Any, org: dict[str, Any], trials: Trials
+) -> None:
+    control.state.workflows.handlers.pop(MAPPING_TRIAL_WORKFLOW, None)
+    r = await dry_run(control, org["headers"], str(uuid.uuid4()), {"spec": SPEC})
+    assert r.status_code == 503 and r.json()["type"].endswith("dry-run-unavailable")
+    bad = await dry_run(control, org["headers"], str(uuid.uuid4()), {"spec": SPEC | {"version": 2}})
+    huge = SPEC | {"fields": {f"f{i}": {"expr": "x" * 2000} for i in range(200)}}
+    too_large = await dry_run(control, org["headers"], str(uuid.uuid4()), {"spec": huge})
+    assert (bad.status_code, too_large.status_code) == (422, 413)
+
+
+@pytest.mark.parametrize(("role", "allowed"), [("data_manager", True), ("analyst", False)])
+async def test_only_mapping_writers_dry_run(
+    control: Any, org: dict[str, Any], trials: Trials, role: str, allowed: bool
+) -> None:
+    token, email = await control.user(mfa=True)
+    invited = await control.client.post(
+        f"/v1/orgs/{org['id']}/invites", json={"email": email, "role": role}, headers=org["headers"]
+    )
+    assert invited.status_code == 201, invited.text
+    invite = re.search(r"/auth/invite/([\w-]+)", control.state.mailer.sent[-1].text)
+    assert invite is not None
+    await control.client.post(f"/v1/invites/{invite.group(1)}/accept", headers=control.auth(token))
+    trials.result = TrialResult("ran", passed=True, sample_rows=4)
+    r = await dry_run(control, control.auth(token, org["id"]), str(uuid.uuid4()), {"spec": SPEC})
+    assert r.status_code == (200 if allowed else 403), r.text
+    assert len(trials.asked) == (1 if allowed else 0)

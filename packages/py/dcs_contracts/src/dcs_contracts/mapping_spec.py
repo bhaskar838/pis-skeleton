@@ -29,6 +29,18 @@ MAX_ERRORS = 20
 STATUSES = ("DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED")
 LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # what the transform loads
 ATTRIBUTE = "attributes."
+# What a person writes in the Mapping Workbench (P2-T13b2, ADR-0072): the rest of a document (the dataset, version,
+# status, provenance and confidences) is set by the worker that stores or dry-runs it.
+EDITABLE = (
+    "target_entity",
+    "also_creates",
+    "row_filters",
+    "unpivot",
+    "lookups",
+    "source_pk",
+    "fields",
+    "child_mappings",
+)
 
 
 class MappingSpecError(ValueError):

@@ -1,5 +1,5 @@
 """``TransformWorkflow`` on a real Temporal test server (time-skipping), with stub activities: the result comes back,
-a failed attempt is retried and a refusal is not."""
+a failed attempt is retried and a refusal is not. ``ReplayWorkflow`` and ``MappingTrialWorkflow`` the same way."""
 
 from __future__ import annotations
 
@@ -16,18 +16,22 @@ from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
     LOAD_DATASET_ACTIVITY,
+    MAPPING_TRIAL_WORKFLOW,
     REPLAY_ACTIVITY,
     REPLAY_WORKFLOW,
     TRANSFORM_REFUSED,
     TRANSFORM_WORKFLOW,
+    TRIAL_ACTIVITY,
     EntityLoaded,
     ReplayInput,
     ReplayResult,
     TransformInput,
     TransformResult,
+    TrialInput,
+    TrialResult,
 )
 from transform_worker.activities import refused
-from transform_worker.workflows import WORKFLOWS
+from transform_worker.workflows import DRY_RUN_WORKFLOWS, WORKFLOWS
 
 pytestmark = pytest.mark.integration
 
@@ -106,3 +110,56 @@ async def test_a_replay_returns_what_it_loaded_and_is_retried_whole(env: Workflo
             REPLAY_WORKFLOW, inp, id=f"wf-{uuid.uuid4().hex}", task_queue=queue, result_type=ReplayResult
         )
     assert result == replayed and calls == [inp, inp]
+
+
+async def test_a_trial_keeps_its_preview_id_across_attempts(env: WorkflowEnvironment) -> None:
+    """ADR-0073: the workflow names the preview when control-api did not, so a retried attempt writes the same one;
+    a refusal is not retried."""
+    spec = {"target_entity": "person", "source_pk": 'col("id")', "fields": {}}
+    calls: list[TrialInput] = []
+
+    @activity.defn(name=TRIAL_ACTIVITY)
+    async def trial(given: TrialInput) -> TrialResult:
+        calls.append(given)
+        if given.dataset_id == "refused":
+            raise refused("no such dataset")
+        if len(calls) == 1:
+            raise RuntimeError("the tenant database restarted")
+        return TrialResult("ran", given.preview_id, True, 4)
+
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with Worker(env.client, task_queue=queue, workflows=DRY_RUN_WORKFLOWS, activities=[trial]):
+        inp = TrialInput(INP.org_id, INP.tenant_id, str(uuid.uuid4()), spec, str(uuid.uuid4()))
+        result = await env.client.execute_workflow(
+            MAPPING_TRIAL_WORKFLOW,
+            inp,
+            id=f"wf-{uuid.uuid4().hex}",
+            task_queue=queue,
+            result_type=TrialResult,
+        )
+        assert result.outcome == "ran" and len(calls) == 2
+        assert calls[0].preview_id == calls[1].preview_id == result.preview_id
+        assert uuid.UUID(result.preview_id) and calls[0].spec == spec
+
+        named = TrialInput(
+            INP.org_id, INP.tenant_id, str(uuid.uuid4()), spec, str(uuid.uuid4()), str(uuid.uuid4())
+        )
+        result = await env.client.execute_workflow(
+            MAPPING_TRIAL_WORKFLOW,
+            named,
+            id=f"wf-{uuid.uuid4().hex}",
+            task_queue=queue,
+            result_type=TrialResult,
+        )
+        assert result.preview_id == named.preview_id
+
+        calls.clear()
+        with pytest.raises(WorkflowFailureError) as caught:
+            await env.client.execute_workflow(
+                MAPPING_TRIAL_WORKFLOW,
+                TrialInput(INP.org_id, INP.tenant_id, "refused", spec, str(uuid.uuid4())),
+                id=f"wf-{uuid.uuid4().hex}",
+                task_queue=queue,
+                result_type=TrialResult,
+            )
+    assert isinstance(caught.value.cause, ActivityError) and len(calls) == 1

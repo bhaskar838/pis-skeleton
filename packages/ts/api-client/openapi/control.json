@@ -3629,6 +3629,58 @@
         "title": "TenantRow",
         "type": "object"
       },
+      "TrialIn": {
+        "properties": {
+          "spec": {
+            "$ref": "#/components/schemas/EditableSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "TrialIn",
+        "type": "object"
+      },
+      "TrialOut": {
+        "properties": {
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "preview_id": {
+            "description": "data-api serves the summary and rows to whoever asked, for an hour.",
+            "format": "uuid",
+            "title": "Preview Id",
+            "type": "string"
+          },
+          "problems": {
+            "description": "The failed assertions' reasons: names and counts, no values.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "sample_rows": {
+            "title": "Sample Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "preview_id",
+          "passed",
+          "sample_rows",
+          "problems"
+        ],
+        "title": "TrialOut",
+        "type": "object"
+      },
       "UploadOut": {
         "properties": {
           "channel": {
@@ -7739,6 +7791,131 @@
           }
         },
         "summary": "Save a person's edit as the dataset's next mapping version, a draft",
+        "tags": [
+          "mappings"
+        ]
+      }
+    },
+    "/v1/mappings/{dataset_id}/dry-run": {
+      "post": {
+        "operationId": "trial_v1_mappings__dataset_id__dry_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Dry-run a mapping a person is writing over the dataset's first rows, without saving it",
         "tags": [
           "mappings"
         ]

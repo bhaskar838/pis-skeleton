@@ -10,10 +10,15 @@ Workbench (P2-T13b). Activities are referenced by name; this module imports no I
 ``transform.replay``, which restores the version when it is not the current one, rewinds core and loads every
 dataset of the version in one transaction. A failed attempt wrote nothing and starts again; a refusal (no such
 version or batch, a dataset that cannot load) is not retried.
+
+``MappingTrialWorkflow`` (P2-T13b2b, ADR-0073), on queue ``dry-run``, is the Workbench's live dry run: one activity,
+``transform.trial``, with the preview's ID made here so a retried attempt writes the same preview. control-api waits
+for it.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 
 from temporalio import workflow
@@ -22,18 +27,31 @@ from temporalio.common import RetryPolicy
 with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
         LOAD_DATASET_ACTIVITY,
+        MAPPING_TRIAL_WORKFLOW,
         REPLAY_ACTIVITY,
         REPLAY_WORKFLOW,
         TRANSFORM_REFUSED,
         TRANSFORM_WORKFLOW,
+        TRIAL_ACTIVITY,
         ReplayInput,
         ReplayResult,
         TransformInput,
         TransformResult,
+        TrialInput,
+        TrialResult,
     )
 
 LOAD_TIMEOUT = timedelta(hours=4)
 REPLAY_TIMEOUT = timedelta(hours=12)  # every dataset of the tenant, one after another
+TRIAL_TIMEOUT = timedelta(
+    seconds=25
+)  # control-api waits 30 s; a live dry run of 1,000 rows takes a few seconds
+TRIAL_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    maximum_interval=timedelta(seconds=2),
+    maximum_attempts=2,
+    non_retryable_error_types=[TRANSFORM_REFUSED],
+)
 HEARTBEAT_TIMEOUT = timedelta(minutes=2)
 LOAD_RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=10),
@@ -75,3 +93,21 @@ class ReplayWorkflow:
 
 
 WORKFLOWS = [TransformWorkflow, ReplayWorkflow]
+
+
+@workflow.defn(name=MAPPING_TRIAL_WORKFLOW)
+class MappingTrialWorkflow:
+    @workflow.run
+    async def run(self, inp: TrialInput) -> TrialResult:
+        preview_id = inp.preview_id or str(workflow.uuid4())
+        result: TrialResult = await workflow.execute_activity(
+            TRIAL_ACTIVITY,
+            replace(inp, preview_id=preview_id),
+            result_type=TrialResult,
+            start_to_close_timeout=TRIAL_TIMEOUT,
+            retry_policy=TRIAL_RETRY,
+        )
+        return result
+
+
+DRY_RUN_WORKFLOWS = [MappingTrialWorkflow]

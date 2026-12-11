@@ -4,6 +4,10 @@
 - ``GET /v1/mappings/{dataset_id}``: what the Workbench shows for one dataset: its columns, every version of its
   mapping (newest first), which one is live, and one version in full: the spec document and its dry run (the
   latest version unless ``version`` names another).
+- ``GET /v1/mappings/{dataset_id}/previews/{preview_id}``: a live dry run's rows before and after (P2-T13b2b,
+  ADR-0073), for the person who asked for it (``POST /v1/mappings/{dataset_id}/dry-run`` on control-api) and for an
+  hour; anyone else, or later, gets 404. These are the only cell values this router returns: the sample's own, with
+  secret fields as their hint and an employee's personal fields as pseudonyms, as core would hold them.
 
 A spec holds column names, CBM field names and DSL expressions; a dry run's summary holds counts, reasons and
 column names (ADR-0062): neither holds a cell value. Changes go through control-api (``PUT``, the decision and the
@@ -21,7 +25,7 @@ import base64
 import binascii
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query
@@ -36,6 +40,7 @@ router = APIRouter(prefix="/v1/mappings", tags=["mappings"], responses=PROBLEM_R
 PERMISSION = "mapping:read"
 Status = Literal["DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED"]
 LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # at most one version of a dataset is live (ADR-0044)
+PREVIEW_TTL = timedelta(hours=1)  # as the transform worker's: a preview is for the person editing now
 
 
 class VersionSummary(BaseModel):
@@ -77,6 +82,21 @@ class WorkbenchDataset(BaseModel):
     stream: str
     row_count: int
     columns: list[DatasetColumn]
+
+
+class PreviewRow(BaseModel):
+    row_no: int
+    before: dict[str, str | None] = Field(description="The Bronze columns as read.")
+    after: dict[str, str | None] = Field(description="The target's fields as core would hold them.")
+    reasons: list[str] = Field(description="Quarantine codes; empty when the row would load.")
+
+
+class Preview(BaseModel):
+    id: uuid.UUID
+    dataset_id: uuid.UUID
+    created_at: datetime
+    summary: dict[str, Any] = Field(description="The dry run's summary (ADR-0062), without values.")
+    rows: list[PreviewRow]
 
 
 class Workbench(BaseModel):
@@ -230,4 +250,35 @@ async def get_workbench(
         versions=versions,
         live=live,
         selected=selected,
+    )
+
+
+@router.get(
+    "/{dataset_id}/previews/{preview_id}",
+    response_model=Preview,
+    summary="A live dry run's rows before and after, for the person who asked for it",
+)
+async def get_preview(dataset_id: uuid.UUID, preview_id: uuid.UUID, t: TenantDep, s: StateDep) -> Preview:
+    t.require(PERMISSION)
+    if t.user_id is None:
+        raise not_found()
+    async with s.pools.connect(t.tenant) as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT id, dataset_id, created_at, summary, rows FROM mapping.dry_run_preview "
+                    "WHERE id = :id AND dataset_id = :dataset_id AND requested_by = :who "
+                    "AND created_at >= now() - CAST(:ttl AS interval)"
+                ),
+                {"id": preview_id, "dataset_id": dataset_id, "who": f"user:{t.user_id}", "ttl": PREVIEW_TTL},
+            )
+        ).one_or_none()
+    if row is None:
+        raise not_found()
+    return Preview(
+        id=row.id,
+        dataset_id=row.dataset_id,
+        created_at=row.created_at,
+        summary=_doc(row.summary) or {},
+        rows=[PreviewRow(**r) for r in _doc(row.rows) or []],
     )

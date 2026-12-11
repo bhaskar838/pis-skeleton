@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from dcs_cbm import CBM_VERSION
-from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW, MAPPING_EDIT_WORKFLOW
+from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW, MAPPING_EDIT_WORKFLOW, MAPPING_TRIAL_WORKFLOW
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -106,6 +106,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/sources/{source_id}/runs/{run_id}/retry": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
     "PUT /v1/mappings/{dataset_id}": "tenant",
+    "POST /v1/mappings/{dataset_id}/dry-run": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -128,6 +129,7 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/drp": "tenant",
     "GET /v1/mappings": "tenant",
     "GET /v1/mappings/{dataset_id}": "tenant",
+    "GET /v1/mappings/{dataset_id}/previews/{preview_id}": "tenant",
     "POST /v1/dsl/validate": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
@@ -138,6 +140,9 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "PUT /v1/mappings/{dataset_id}": {
         "base_version": 1,
+        "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
+    },
+    "POST /v1/mappings/{dataset_id}/dry-run": {
         "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
     },
     # data-api: the expression is checked against B's dataset, with B's dataset as a lookup too.
@@ -270,6 +275,46 @@ def edits_in(registry: Any) -> Any:
     return edit
 
 
+async def put_preview(
+    registry: Any, org: dict[str, Any], dataset_id: str, user_id: str, before: dict[str, str]
+) -> str:
+    """A live dry run's preview as the transform worker writes it (ADR-0073), in ``org``'s database."""
+    import json
+
+    from dcs_common.tenant import TenantContext
+
+    preview = uuid.uuid4()
+    async with registry.tenant_db(TenantContext(uuid.UUID(org["id"]), org["tenant_id"])) as conn:
+        await conn.execute(
+            "INSERT INTO mapping.dry_run_preview (id, dataset_id, requested_by, summary, rows) "
+            "VALUES ($1, $2, $3, '{\"passed\": true}', $4::jsonb)",
+            preview,
+            uuid.UUID(dataset_id),
+            f"user:{user_id}",
+            json.dumps([{"row_no": 1, "before": before, "after": {}, "reasons": []}]),
+        )
+    return str(preview)
+
+
+def trials_in(registry: Any) -> Any:
+    """The live dry run as the transform worker answers it, in the database of the organisation the API named: a
+    dataset that is not there is ``not_found``; one that is gets a preview for the person who asked."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import TrialInput, TrialResult
+    from mapping_worker import store
+
+    async def trial(inp: TrialInput) -> TrialResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            if not await store.committed(conn, uuid.UUID(inp.dataset_id)):
+                return TrialResult("not_found")
+        org = {"id": inp.org_id, "tenant_id": inp.tenant_id}
+        preview = await put_preview(registry, org, inp.dataset_id, inp.user_id, {"x": "own"})
+        return TrialResult("ran", preview, True, 1)
+
+    return trial
+
+
 def registry_for(control: Any, s3_client: Any) -> Any:
     from control_api.registry import RegistryActivities
 
@@ -353,6 +398,10 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     spec_b = await seed_spec(registry, org_b, dataset_b)
     control.state.workflows.handlers[MAPPING_DECISION_WORKFLOW] = decisions_in(registry)
     control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = edits_in(registry)
+    control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = trials_in(registry)
+    # A live dry run's preview in B, for B's owner (P2-T13b2b): its row holds B's value.
+    me_b = (await control.client.get("/v1/me", headers=control.auth(owner_b))).json()["user"]["id"]
+    preview_b = await put_preview(registry, org_b, dataset_b.dataset_id, me_b, {"secret": "b-1"})
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -375,6 +424,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "person": person_b,
             "review": review_b,
             "spec": spec_b,
+            "preview": preview_b,
             "document": document_b,
             "token": owner_b,
             "org": org_b,
@@ -452,6 +502,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "record_id": b["person"],
         "review_id": b["review"],
         "spec_id": b["spec"],
+        "preview_id": b["preview"],
         "token": "x" * 43,
         "key": "system.maintenance",
     }
@@ -619,6 +670,7 @@ async def test_data_route_with_b_ids_under_a_org(
         ids["record_id"],
         ids["review_id"],
         ids["spec_id"],
+        ids["preview_id"],
         document.document_id,
         document.text_dataset_id,
         document.batch_id,
@@ -795,3 +847,31 @@ async def test_each_tenant_decides_its_own_mapping_versions_only(
         )
         assert mine.status_code == 200, mine.text
         assert mine.json()["status"] == {"accept": "ACCEPTED", "reject": "REJECTED"}[decision]
+
+
+async def test_each_tenant_dry_runs_and_reads_its_own_previews_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the live dry run (ADR-0073): each owner dry-runs its own dataset and reads the preview;
+    the other's dataset is not found, and so is the other's preview, even under the preview's own dataset."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    body = {"spec": {"target_entity": "person", "source_pk": 'col("x")', "fields": {}}}
+    previews = {}
+    for headers, own, other in ((ha, a, b), (hb, b, a)):
+        mine, theirs = own["dataset"].dataset_id, other["dataset"].dataset_id
+        ran = await control.client.post(f"/v1/mappings/{mine}/dry-run", json=body, headers=headers)
+        assert ran.status_code == 200, ran.text
+        previews[mine] = ran.json()["preview_id"]
+        shown = await data.client.get(f"/v1/mappings/{mine}/previews/{previews[mine]}", headers=headers)
+        assert shown.status_code == 200 and shown.json()["rows"][0]["before"] == {"x": "own"}
+        refused = await control.client.post(f"/v1/mappings/{theirs}/dry-run", json=body, headers=headers)
+        assert refused.status_code == 404, refused.text
+    for headers, other in ((ha, b), (hb, a)):
+        theirs = other["dataset"].dataset_id
+        r = await data.client.get(f"/v1/mappings/{theirs}/previews/{previews[theirs]}", headers=headers)
+        assert r.status_code == 404 and "b-1" not in r.text
+    seeded = await data.client.get(
+        f"/v1/mappings/{b['dataset'].dataset_id}/previews/{b['preview']}", headers=hb
+    )
+    assert seeded.status_code == 200 and seeded.json()["rows"][0]["before"] == {"secret": "b-1"}

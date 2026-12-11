@@ -35,6 +35,13 @@ and why not. The mapping workflow decides with it.
 ``dcs_transform.replay.begin`` (the replay lock, the TPS version restored or recorded, the plan, the rewind), then
 steps 2 to 4 for every planned dataset in order, then the audit event. A dataset that cannot load refuses the
 whole replay, which then wrote nothing. ``core.replayed`` goes to the org's live channel.
+
+``transform.trial`` (queue ``dry-run``; P2-T13b2b, ADR-0073) dry-runs a mapping a person is editing in the Mapping
+Workbench, not yet a version: ``dcs_transform.prepare_document`` compiles it for the dataset, then the dry run above,
+with ``PREVIEW_ROWS`` rows before and after. The rows and the summary go to ``mapping.dry_run_preview`` for the person
+who asked (older previews than ``PREVIEW_TTL`` are deleted then); the result holds whether it passed, the failed
+assertions and the preview's ID, as a dry run's does: never a value or an amount total. A document that does not
+compile, or a dataset too large for the panel's limit, is ``invalid`` with the reasons.
 """
 
 from __future__ import annotations
@@ -46,8 +53,9 @@ import logging
 import re
 import tempfile
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -66,11 +74,13 @@ from dcs_common import context
 from dcs_common.objects import ZoneError, zone_prefix
 from dcs_common.tenant import TenantContext
 from dcs_contracts.drp import DrpError
+from dcs_contracts.mapping_spec import EDITABLE, LATEST
 from dcs_contracts.workflows import (
     DRY_RUN_ACTIVITY,
     LOAD_DATASET_ACTIVITY,
     REPLAY_ACTIVITY,
     TRANSFORM_REFUSED,
+    TRIAL_ACTIVITY,
     DryRunInput,
     DryRunResult,
     EntityLoaded,
@@ -78,6 +88,8 @@ from dcs_contracts.workflows import (
     ReplayResult,
     TransformInput,
     TransformResult,
+    TrialInput,
+    TrialResult,
 )
 from dcs_transform import (
     DryRun,
@@ -90,6 +102,7 @@ from dcs_transform import (
     dry_run,
     load,
     prepare,
+    prepare_document,
     replay,
     rows_in,
     sample,
@@ -111,12 +124,43 @@ SAMPLE_ROWS = "fuel_lines.dry_run_sample_rows"
 PASS_PERCENT = "fuel_lines.dry_run_pass_percent"  # noqa: S105 - a panel key, not a password
 DRY_RUN_MEMORY_MB = 256  # ample for the panel's largest sample (10,000 rows); it runs beside a load
 HEARTBEAT_S = 20.0
+PREVIEW_ROWS = (
+    20  # rows the Workbench shows before and after (a screenful; the summary counts the whole sample)
+)
+# a preview is for the person editing now; older ones are deleted when the next is written (asyncpg sends an interval
+# as a timedelta)
+PREVIEW_TTL = timedelta(hours=1)
 MB = 1024 * 1024
 CURRENCY = re.compile(r"[A-Z]{3}")
 
 
 def refused(message: str) -> ApplicationError:
     return ApplicationError(message, type=TRANSFORM_REFUSED, non_retryable=True)
+
+
+def trial_result(preview_id: str, summary: Mapping[str, Any]) -> TrialResult:
+    """What may travel back from a live dry run: whether it passed and the failed assertions' reasons."""
+    failed = [
+        f"{a['name']}: {reason}"
+        for a in summary.get("assertions", ())
+        if not a["passed"]
+        for reason in a["reasons"]
+    ]
+    return TrialResult(
+        "ran", preview_id, bool(summary.get("passed")), int(summary.get("sample_rows", 0)), failed
+    )
+
+
+def trial_document(spec: Mapping[str, Any], dataset_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, Any]:
+    """What a person writes as a whole Mapping Spec document: a draft of the dataset, theirs (nothing is stored)."""
+    return {
+        "mapping_spec_version": LATEST,
+        **{k: spec[k] for k in EDITABLE if k in spec},
+        "dataset_id": str(dataset_id),
+        "version": 1,
+        "status": "DRAFT",
+        "provenance": {"proposer": f"user:{user_id}"},
+    }
 
 
 @dataclass(frozen=True)
@@ -167,7 +211,7 @@ class TransformActivities:
         return [self.load_dataset, self.replay_core]
 
     def dry_runs(self) -> list[Any]:
-        return [self.dry_run_spec]
+        return [self.dry_run_spec, self.trial]
 
     async def limits(self) -> Limits:
         get = self.config.get_int
@@ -272,7 +316,14 @@ class TransformActivities:
         return files
 
     def _sample_run(
-        self, prepared: Prepared, parts: Parts, work: Path, rows: int, percent: int, keys: Keys
+        self,
+        prepared: Prepared,
+        parts: Parts,
+        work: Path,
+        rows: int,
+        percent: int,
+        keys: Keys,
+        preview: int = 0,
     ) -> DryRun:
         files = self._download(parts.dataset, work / "parts", rows)
         sampled = work / "sample.parquet"
@@ -282,6 +333,7 @@ class TransformActivities:
             sampled,
             work,
             threshold=percent / 100,
+            preview=preview,
             memory_mb=DRY_RUN_MEMORY_MB,
             lookup_files=self._lookup_files(parts, work),
             keys=keys,
@@ -330,6 +382,76 @@ class TransformActivities:
             extra={"spec_id": inp.spec_id, "passed": result.passed, "sample_rows": result.sample_rows},
         )
         return result
+
+    @activity.defn(name=TRIAL_ACTIVITY)
+    async def trial(self, inp: TrialInput) -> TrialResult:
+        """A live dry run of a document a person is editing, with its preview kept for them (ADR-0073)."""
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        dataset_id, preview_id = uuid.UUID(inp.dataset_id), uuid.UUID(inp.preview_id)
+        user_id = uuid.UUID(inp.user_id)
+        rows, percent = await self.config.get_int(SAMPLE_ROWS), await self.config.get_int(PASS_PERCENT)
+        async with heartbeats(), self.tenant_db(ctx) as conn:
+            kept = await conn.fetchval(
+                "SELECT summary FROM mapping.dry_run_preview WHERE id = $1", preview_id
+            )
+            if kept is not None:  # an earlier attempt wrote it
+                return trial_result(inp.preview_id, json.loads(kept) if isinstance(kept, str) else kept)
+            committed = await conn.fetchval(
+                "SELECT 1 FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+                "WHERE d.id = $1 AND b.status = 'committed'",
+                dataset_id,
+            )
+            if committed is None:
+                return TrialResult("not_found")
+            doc = trial_document(inp.spec, dataset_id, user_id)
+            try:
+                prepared = await prepare_document(conn, ctx.tenant_id, dataset_id, doc, trial=True)
+                parts = await asyncio.to_thread(
+                    self._parts, ctx, prepared, (await self.limits()).max_bronze_mb
+                )
+            except TransformError as exc:
+                return TrialResult("invalid", problems=exc.problems)
+            except (
+                ApplicationError
+            ) as exc:  # its Bronze is not there or too large: the reason names the limit
+                return TrialResult("invalid", problems=[exc.message])
+            keys = await self.keys(ctx)
+            with tempfile.TemporaryDirectory(prefix="trial-", dir=self.workdir) as tmp:
+                try:
+                    run = await asyncio.to_thread(
+                        self._sample_run, prepared, parts, Path(tmp), rows, percent, keys, PREVIEW_ROWS
+                    )
+                except TransformError as exc:
+                    return TrialResult("invalid", problems=exc.problems)
+            summary = {**run.summary(), "pass_percent": percent}
+            shown = [
+                {
+                    "row_no": r.row_no,
+                    "before": dict(r.before),
+                    "after": dict(r.after),
+                    "reasons": list(r.reasons),
+                }
+                for r in run.preview
+            ]
+            async with conn.transaction():
+                await conn.execute(
+                    "DELETE FROM mapping.dry_run_preview WHERE created_at < now() - $1::interval", PREVIEW_TTL
+                )
+                await conn.execute(
+                    "INSERT INTO mapping.dry_run_preview (id, dataset_id, requested_by, summary, rows) "
+                    "VALUES ($1, $2, $3, $4::jsonb, $5::jsonb) ON CONFLICT (id) DO NOTHING",
+                    preview_id,
+                    dataset_id,
+                    f"user:{user_id}",
+                    json.dumps(summary),
+                    json.dumps(shown, ensure_ascii=False, default=str),
+                )
+        log.info(
+            "live dry run",
+            extra={"dataset_id": inp.dataset_id, "passed": summary["passed"], "sample_rows": run.sample_rows},
+        )
+        return trial_result(inp.preview_id, summary)
 
     async def _load(
         self,

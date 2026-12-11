@@ -341,7 +341,7 @@ async def test_mapping_specs_tps_versions_and_dsl_helpers(control: Any, cluster:
     rw = await connect(control, cluster, org, "rw")
     ro = await connect(control, cluster, org, "ro")
     try:
-        assert await raw_tables(rw, "mapping") == {"mapping_spec", "tps_version"}
+        assert await raw_tables(rw, "mapping") == {"mapping_spec", "tps_version", "dry_run_preview"}
         dataset = await insert_batch(rw, uuid.uuid4())
         first = await insert_spec(rw, mapping_spec(dataset, 1))
 
@@ -530,6 +530,49 @@ async def test_drp_snapshots_are_append_only(control: Any, cluster: Any) -> None
         await ro.close()
 
 
+async def test_dry_run_previews_are_written_read_and_deleted_never_changed(
+    control: Any, cluster: Any
+) -> None:
+    """Tenant schema 0013 (P2-T13b2b, ADR-0073): the worker role writes a live dry run's rows, reads them and deletes
+    old ones; it never changes one. The data-api reads them as ``ro``."""
+    _, org = await control.signup("Preview Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    add = (
+        "INSERT INTO mapping.dry_run_preview (id, dataset_id, requested_by, summary, rows) "
+        "VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)"
+    )
+    person = f"user:{uuid.uuid4()}"
+    try:
+        dataset = await insert_batch(rw, uuid.uuid4())
+        preview = uuid.uuid4()
+        await rw.execute(add, preview, dataset, person, '{"passed": true}', '[{"row_no": 1}]')
+        assert (
+            await ro.fetchval("SELECT requested_by FROM mapping.dry_run_preview WHERE id = $1", preview)
+            == person
+        )
+        for statement in (
+            "UPDATE mapping.dry_run_preview SET rows = '[]'",
+            "TRUNCATE mapping.dry_run_preview",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await rw.execute(statement)
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute(add, uuid.uuid4(), dataset, person, "{}", "[]")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute("DELETE FROM mapping.dry_run_preview")
+        with pytest.raises(asyncpg.CheckViolationError, match="dry_run_preview_person"):
+            await rw.execute(add, uuid.uuid4(), dataset, "mapping-worker", "{}", "[]")
+        with pytest.raises(asyncpg.CheckViolationError, match="dry_run_preview_rows"):
+            await rw.execute(add, uuid.uuid4(), dataset, person, "{}", "{}")
+        with pytest.raises(asyncpg.ForeignKeyViolationError):
+            await rw.execute(add, uuid.uuid4(), uuid.uuid4(), person, "{}", "[]")
+        assert await rw.execute("DELETE FROM mapping.dry_run_preview WHERE id = $1", preview) == "DELETE 1"
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -581,7 +624,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
             assert await raw_tables(conn) == RAW_TABLES
             assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
             assert await raw_tables(conn, "core") == CORE_TABLES
-            assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version"}
+            assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version", "dry_run_preview"}
             assert await raw_tables(conn, "drp") == {"snapshot"}
         finally:
             await conn.close()

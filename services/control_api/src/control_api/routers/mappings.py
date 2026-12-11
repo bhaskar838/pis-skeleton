@@ -4,6 +4,8 @@
   replaces the dataset's live one.
 - ``PUT /v1/mappings/{dataset_id}``: a person's edit becomes the dataset's next version, a draft, which is then
   dry-run (``mapping:write``; P2-T13b2, ADR-0072).
+- ``POST /v1/mappings/{dataset_id}/dry-run``: a live dry run of what a person is writing, nothing saved
+  (``mapping:write``; P2-T13b2b, ADR-0073); data-api serves its preview.
 
 Reading versions is data-api's (``/v1/reviews``, ``/v1/mappings``).
 """
@@ -17,7 +19,7 @@ from fastapi import APIRouter, Depends
 
 from control_api import mappings
 from control_api.deps import OrgContext, StateDep, require
-from control_api.mappings import DecisionIn, DecisionOut, EditIn, EditOut
+from control_api.mappings import DecisionIn, DecisionOut, EditIn, EditOut, TrialIn, TrialOut
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/mappings", tags=["mappings"], responses=PROBLEM_RESPONSES)
@@ -42,3 +44,12 @@ async def decide(spec_id: uuid.UUID, body: DecisionIn, state: StateDep, ctx: App
 )
 async def edit(dataset_id: uuid.UUID, body: EditIn, state: StateDep, ctx: Editor) -> EditOut:
     return await mappings.edit(state, ctx, dataset_id, body)
+
+
+@router.post(
+    "/{dataset_id}/dry-run",
+    response_model=TrialOut,
+    summary="Dry-run a mapping a person is writing over the dataset's first rows, without saving it",
+)
+async def trial(dataset_id: uuid.UUID, body: TrialIn, state: StateDep, ctx: Editor) -> TrialOut:
+    return await mappings.trial(state, ctx, dataset_id, body)
