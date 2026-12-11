@@ -228,7 +228,7 @@ class _Field:
 class _Value:
     field: StagedField
     sql: str
-    used: tuple[str, ...]  # the Bronze columns it reads
+    used: tuple[str, ...]  # the Bronze columns its value is read from (``values_in``)
 
 
 @dataclass(frozen=True)
@@ -246,6 +246,20 @@ def columns_in(node: Expr) -> Iterator[str]:
             yield first.value
         for arg in node.args:
             yield from columns_in(arg)
+
+
+def values_in(node: Expr) -> Iterator[str]:
+    """The Bronze columns a field's value is read from: ``columns_in``, except a ``to_minor``'s currency, which says
+    how to read the amount, not whether there is one (a failed payment's blank fee next to its currency is no fee)."""
+    if isinstance(node, Call) and node.name == "to_minor" and len(node.args) == 2:
+        yield from values_in(node.args[0])
+        return
+    if isinstance(node, Call):
+        first = node.args[0] if len(node.args) == 1 else None
+        if node.name == "col" and isinstance(first, Literal) and isinstance(first.value, str):
+            yield first.value
+        for arg in node.args:
+            yield from values_in(arg)
 
 
 def _ref_target(node: Expr) -> str | None:
@@ -326,7 +340,7 @@ class _Compiler:
             return _Value(
                 StagedField(f.name, kind, f.protect),
                 self.sql(f.where, f.expr, params, kind),
-                tuple(sorted(set(columns_in(f.expr)))),
+                tuple(sorted(set(values_in(f.expr)))),
             )
         if f.spec.type is not FieldType.REF or f.spec.ref != ref:
             self.problems.append(f"{f.where}: ref({ref}) does not fit this field")

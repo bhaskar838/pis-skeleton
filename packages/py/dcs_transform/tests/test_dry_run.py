@@ -197,3 +197,35 @@ def test_a_draft_runs_and_duckdb_failures_name_no_values(
         dry_run(compiled, broken, tmp_path)
     [problem] = caught.value.problems
     assert problem.startswith("the dry run failed (") and "M1" not in problem
+
+
+def test_a_blank_amount_next_to_its_currency_is_no_amount(bronze: Any, compile_for: Any) -> None:
+    """A failed payment has no fee, while its currency is there: the fee is empty, not unreadable (values_in)."""
+    columns = ["id", "created_at", "amount", "fee", "currency"]
+    spec = {
+        "mapping_spec_version": "1.0",
+        "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+        "target_entity": "payment",
+        "version": 1,
+        "status": "AUTO_ACCEPTED",
+        "source_pk": 'trim(col("id"))',
+        "fields": {
+            "paid_at": {"expr": 'parse_datetime(col("created_at"), "%d/%m/%Y %H:%M", "Asia/Kolkata")'},
+            "currency": {"expr": 'upper(trim(col("currency")))'},
+            "amount_minor": {
+                "expr": 'to_minor(parse_amount(col("amount"), "en_IN"), upper(trim(col("currency"))))'
+            },
+            "fee_minor": {
+                "expr": 'to_minor(parse_amount(col("fee"), "en_IN"), upper(trim(col("currency"))))'
+            },
+        },
+        "provenance": {"proposer": "rules:v1"},
+    }
+    rows = [(f"pay_{i}", "07/01/2025 16:49", "2499.00", "49.98" if i % 2 else "", "INR") for i in range(10)]
+    # a fee that is there and does not parse
+    rows.append(("pay_x", "07/01/2025 16:49", "2499.00", "n/a", "INR"))
+    result = run_on(bronze, compile_for, spec, rows, columns)
+    [payment] = result.entities
+    assert (payment.rows, payment.loaded, payment.reasons) == (11, 10, {"unreadable:fee_minor": 1})
+    fee = next(f for f in payment.fields if f.field == "fee_minor")
+    assert (fee.present, fee.misfits) == (6, 1)  # five fees and "n/a"; the blank ones are not counted

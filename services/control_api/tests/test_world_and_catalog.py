@@ -7,7 +7,14 @@ from typing import Any
 
 import pytest
 
-from control_api.config.catalog import CATALOG, SECTIONS, SETTINGS_BY_KEY, SettingValueError, validate
+from control_api.config.catalog import (
+    CATALOG,
+    DEPLOYMENT_OWNED,
+    SECTIONS,
+    SETTINGS_BY_KEY,
+    SettingValueError,
+    validate,
+)
 from control_api.config.llm_models import DEFAULT_PRICES, MAPPING_MODELS, MODELS_BY_ID, PRICE_KEYS
 from control_api.settings import ControlSettings
 from control_api.world import COUNTRIES, LAUNCH_COUNTRIES, REGIONS
@@ -80,6 +87,24 @@ def test_catalog_is_well_formed() -> None:
         if d.type in ("enum", "set"):
             assert d.choices and len(set(d.choices)) == len(d.choices), d.key
         assert d.write_permission == ("platform:secrets:write" if d.is_secret else "platform:config:write")
+
+
+def test_deployment_values_name_settings_and_no_panel_key() -> None:
+    """Each value the panel lists read-only is a deployment setting the panel does not also own (ADR-0011 §3)."""
+    fields = set(ControlSettings.model_fields)
+    owned = {d.env_attr for d in CATALOG}
+    labels = [v.label for v in DEPLOYMENT_OWNED]
+    assert len(set(labels)) == len(labels)
+    for v in DEPLOYMENT_OWNED:
+        assert v.attr in fields and v.attr not in owned, v.label
+    secrets = {
+        "local_master_key",
+        "keycloak_admin_client_secret",
+        "s3_secret_key",
+        "tus_hook_secret",
+        "llm_api_key",
+    }
+    assert {v.attr for v in DEPLOYMENT_OWNED if not v.reveal} >= secrets
 
 
 def test_env_defaults_satisfy_the_catalog() -> None:

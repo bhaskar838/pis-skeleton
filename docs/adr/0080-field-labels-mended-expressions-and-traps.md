@@ -143,7 +143,7 @@ With v4's answers and the P2-T14b reconciliation:
 - **Floors:** top-1 63, accepted without review 6, F1 0.77.
 
 v4 ships: it gives the same targets as v3 and better fields (recall 0.712 against 0.643, at a precision of 0.850
-against 0.894).
+against 0.894). In the acceptance test (ADR-0081), 37 tables load as proposed against v3's 27.
 
 ## Consequences
 - **Two P2-T14 targets are not met:** top-1 is 82 % against 90 %, and field F1 is 0.775 against 0.85, with v4's

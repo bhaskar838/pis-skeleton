@@ -77,6 +77,13 @@ async def test_config_lists_every_car_section_and_hides_secrets(control: Any, cl
         "value": None,
     }
     assert deployment["Environment"]["value"] == control.settings.env
+    assert deployment["Model provider"]["value"] == control.settings.llm_provider
+    assert deployment["Model endpoint key"]["value"] is None  # never shown, set or not
+    assert deployment["Regions the model endpoint may serve"] == {
+        "label": "Regions the model endpoint may serve",
+        "is_set": bool(control.settings.llm_endpoint_regions),
+        "value": ", ".join(control.settings.llm_endpoint_regions) or None,
+    }
     assert "dcs_control_app" not in r.text  # no connection strings leak
 
 

@@ -5,7 +5,9 @@ not in the books is left out: one the export marks deleted (``ACTION="Delete"``)
 memorandum). The party's ledger name stays in ``attributes``: linking it to a party is entity resolution (P7).
 
 **Ledger entries** become journal lines. Tally writes a debit as a negative amount with ``ISDEEMEDPOSITIVE`` Yes,
-and a credit as a positive amount with No: the line's debit or credit is the amount without its sign. The voucher
+and a credit as a positive amount with No: the line's debit or credit is the amount without its sign, and the other
+side is 0 (version 2, P2-T16: version 1 left it empty, which the dry run counts as an amount that did not parse,
+so every line was quarantined; ADR-0081). The voucher
 and the ledger are references to other streams' records, which a spec cannot write (P7). Nothing in a line tells it
 apart from another line of its voucher, so the rules key it by a hash of its values, and a person checks it.
 
@@ -62,10 +64,11 @@ VOUCHERS = Template(
 )
 
 _UNSIGNED = r'parse_amount(regex_replace(col("amount"), "^\\s*-", ""), "en_IN")'
+_ZERO = "cast(lit(0), decimal)"
 
 LEDGER_ENTRIES = Template(
     name="tally_ledger_entries",
-    version=1,
+    version=2,
     description="Tally day book: the vouchers' ledger entries",
     target="journal_line",
     parser="tally",
@@ -78,8 +81,8 @@ LEDGER_ENTRIES = Template(
     ),
     fields={
         "journal_line": {
-            "debit_minor": Dsl(f"if_({_yes('positive').text}, to_minor({_UNSIGNED}, {CURRENCY}), null)"),
-            "credit_minor": Dsl(f"if_({_yes('positive').text}, null, to_minor({_UNSIGNED}, {CURRENCY}))"),
+            "debit_minor": Dsl(f"to_minor(if_({_yes('positive').text}, {_UNSIGNED}, {_ZERO}), {CURRENCY})"),
+            "credit_minor": Dsl(f"to_minor(if_({_yes('positive').text}, {_ZERO}, {_UNSIGNED}), {CURRENCY})"),
             "currency": Dsl(CURRENCY),
         },
     },

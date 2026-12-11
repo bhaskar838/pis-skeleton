@@ -1,3 +1,5 @@
+import { crc32, deflateRawSync } from "node:zlib";
+
 import { expect, type Page } from "@playwright/test";
 import { TOTP } from "otpauth";
 
@@ -99,6 +101,14 @@ export async function signUpCustomer(page: Page, company: string, emailPrefix: s
   return email;
 }
 
+/** The onboarding's first step with the currency of the books: the mapping writes amounts only in a known currency. */
+export async function setBooksCurrency(page: Page, currency: string): Promise<void> {
+  await page.goto("/onboarding/profile");
+  await page.getByLabel("Currency of your books").selectOption(currency);
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/consent$/, { timeout: 30_000 });
+}
+
 /** Accept the data processing agreement (no file is taken before it). */
 export async function acceptDpa(page: Page): Promise<void> {
   await page.goto("/onboarding/consent");
@@ -116,4 +126,98 @@ export async function chooseFile(page: Page, file: string | string[]): Promise<v
     wait();
   }));
   await input.setInputFiles(file);
+}
+
+/** A ZIP of the given members, deflated, with UTF-8 names (APPNOTE 6.3: local headers, central directory, end). */
+export function zip(entries: { name: string; data: Buffer }[]): Buffer {
+  const DOS_DATE = ((2025 - 1980) << 9) | (1 << 5) | 1; // 2025-01-01, 00:00
+  const parts: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const { name, data } of entries) {
+    const packed = deflateRawSync(data);
+    const path = Buffer.from(name, "utf8");
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4); // version needed: 2.0
+    local.writeUInt16LE(0x0800, 6); // the name is UTF-8
+    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(DOS_DATE, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(path.length, 26);
+    local.writeUInt16LE(0, 28);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(20, 4); // made by: 2.0, MS-DOS
+    entry.writeUInt16LE(20, 6);
+    entry.writeUInt16LE(0x0800, 8);
+    entry.writeUInt16LE(8, 10);
+    entry.writeUInt16LE(0, 12);
+    entry.writeUInt16LE(DOS_DATE, 14);
+    entry.writeUInt32LE(crc, 16);
+    entry.writeUInt32LE(packed.length, 20);
+    entry.writeUInt32LE(data.length, 24);
+    entry.writeUInt16LE(path.length, 28);
+    entry.writeUInt32LE(offset, 42); // the rest (extra, comment, disk, attributes) stays 0
+    parts.push(local, path, packed);
+    central.push(entry, path);
+    offset += local.length + path.length + packed.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, directory, end]);
+}
+
+/**
+ * A one-sheet workbook (SpreadsheetML, ECMA-376): every cell an inline string, as a CSV's cells are text. Enough
+ * for the parse worker, which reads the sheet's cells and its name.
+ */
+export function xlsx(sheet: string, rows: string[][]): Buffer {
+  const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const column = (i: number): string => (i < 26 ? "" : column(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+  const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const xml = (body: string) => Buffer.from(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${body}`, "utf8");
+  const cells = rows
+    .map((row, r) => {
+      const cs = row.map((v, c) => `<c r="${column(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`);
+      return `<row r="${r + 1}">${cs.join("")}</row>`;
+    })
+    .join("");
+  return zip([
+    {
+      name: "[Content_Types].xml",
+      data: xml(
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+          `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+          `<Default Extension="xml" ContentType="application/xml"/>` +
+          `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+          `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+          `</Types>`,
+      ),
+    },
+    {
+      name: "_rels/.rels",
+      data: xml(`<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    },
+    {
+      name: "xl/workbook.xml",
+      data: xml(`<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="${esc(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+    },
+    {
+      name: "xl/_rels/workbook.xml.rels",
+      data: xml(`<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
+    },
+    { name: "xl/worksheets/sheet1.xml", data: xml(`<worksheet xmlns="${MAIN}"><sheetData>${cells}</sheetData></worksheet>`) },
+  ]);
 }

@@ -101,6 +101,8 @@ async def get_config(state: StateDep, ctx: ConfigRead) -> ConfigOut:
         raw: Any = getattr(state.settings, dv.attr)
         if isinstance(raw, SecretStr):
             raw = raw.get_secret_value()
+        if isinstance(raw, list):
+            raw = ", ".join(map(str, raw))
         deployment.append(
             DeploymentValueOut(
                 label=dv.label, is_set=bool(raw), value=str(raw) if dv.reveal and raw else None

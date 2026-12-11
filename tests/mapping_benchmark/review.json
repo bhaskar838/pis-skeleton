@@ -1,0 +1,318 @@
+{
+ "a_northwind_fitness/class_calendar.ics :: events": {
+  "why": "start and end read from the iCalendar times",
+  "fields": {
+   "booking.starts_at": "parse_datetime(split_part(col(\"dtstart\"), \" \", -1), \"%Y%m%dT%H%M%S\", \"Asia/Kolkata\")",
+   "booking.ends_at": "parse_datetime(split_part(col(\"dtend\"), \" \", -1), \"%Y%m%dT%H%M%S\", \"Asia/Kolkata\")",
+   "booking.kind": "lit(\"class\")"
+  }
+ },
+ "a_northwind_fitness/members.xlsx :: HSR Layout": {
+  "why": "the dates of birth are written two ways (day first and ISO), so the profile gives no format and the rules leave them out; the model saw them only as 9999-99-99 and read one way: the person reads both",
+  "fields": {
+   "person.date_of_birth": "coalesce(parse_date(col(\"Member / Date of Birth\"), \"%d/%m/%Y\"), parse_date(col(\"Member / Date of Birth\"), \"%Y-%m-%d\"))"
+  }
+ },
+ "a_northwind_fitness/whatsapp_group_export.txt :: data": {
+  "why": "the time from the message line; continuation lines left out",
+  "fields": {
+   "message.sent_at": "parse_datetime(concat(col(\"column_1\"), \" \", regex_extract(col(\"column_2\"), \"^ *([0-9]{1,2}:[0-9]{2} [ap]m)\", 1)), \"%d/%m/%y %I:%M %p\", \"Asia/Kolkata\")",
+   "message.length": null,
+   "message.channel": "lit(\"whatsapp\")"
+  },
+  "row_filters": [
+   "is_null(col(\"column_2\"))"
+  ]
+ },
+ "b_kesari_naturals/abandoned_carts.feather :: data": {
+  "why": "recovered or not",
+  "fields": {
+   "cart.status": "map_values(col(\"recovered\"), {\"true\": \"recovered\", \"false\": \"abandoned\"}, \"other\")"
+  }
+ },
+ "b_kesari_naturals/amazon_us_payments.csv :: data": {
+  "why": "Amazon's time in Pacific time, amounts in US dollars",
+  "target": "payment",
+  "children": [],
+  "fields": {
+   "payment.paid_at": "parse_datetime(regex_replace(col(\"date/time\"), \" P[SD]T$\", \"\"), \"%b %d, %Y %I:%M:%S %p\", \"America/Los_Angeles\")",
+   "payment.currency": "lit(\"USD\")",
+   "payment.amount_minor": "to_minor(parse_amount(col(\"product sales\"), \"en_US\"), \"USD\")",
+   "payment.fee_minor": "to_minor(parse_amount(col(\"selling fees\"), \"en_US\"), \"USD\")",
+   "payment.direction": "lit(\"received\")"
+  },
+  "source_pk": "hash_id(col(\"settlement id\"), col(\"order id\"), col(\"type\"), col(\"sku\"), col(\"date/time\"))"
+ },
+ "b_kesari_naturals/ga4_events.parquet :: data": {
+  "why": "the event's day (GA4's microsecond timestamps have no DSL reading)",
+  "fields": {
+   "product_event.occurred_at": "parse_datetime(col(\"event_date\"), \"%Y%m%d\", \"Asia/Kolkata\")",
+   "product_event.value_minor": "to_minor(parse_amount(col(\"purchase_revenue\"), \"en_IN\"), \"INR\")"
+  },
+  "source_pk": "hash_id(col(\"event_timestamp\"), col(\"user_pseudo_id\"), col(\"event_name\"))"
+ },
+ "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register (2)": {
+  "why": "monthly total rows left out; the tax is the three GST columns together",
+  "fields": {
+   "invoice.tax_minor": "to_minor(sum_cols(parse_amount(col(\"CGST\"), \"en_IN\"), parse_amount(col(\"SGST\"), \"en_IN\"), parse_amount(col(\"IGST\"), \"en_IN\")), \"INR\")"
+  },
+  "row_filters": [
+   "regex_match(col(\"Invoice No\"), \"^Total\")"
+  ]
+ },
+ "b_kesari_naturals/inventory_google_sheet.xlsx :: Inventory": {
+  "why": "an item per warehouse: the sheet has no date for daily stock levels",
+  "target": "inventory_item",
+  "children": [],
+  "source_pk": "hash_id(col(\"SKU\"), col(\"Warehouse\"))"
+ },
+ "b_kesari_naturals/shopify_orders_export.csv :: data": {
+  "why": "a row per line item, each with its order (one per row, merged by entity resolution); a line's price in minor units, its currency only on the order's first row",
+  "target": "order_line",
+  "children": [
+   "order"
+  ],
+  "fields": {
+   "order.ordered_at": "parse_datetime(col(\"Created at\"), \"%Y-%m-%d %H:%M:%S %z\")",
+   "order.number": "trim(col(\"Name\"))",
+   "order_line.currency": "upper(trim(col(\"Currency\")))",
+   "order_line.unit_price_minor": "to_minor(parse_amount(col(\"Lineitem price\"), \"en_IN\"), coalesce(upper(trim(col(\"Currency\"))), \"INR\"))"
+  },
+  "source_pk": "hash_id(col(\"Name\"), col(\"Financial Status\"), col(\"Lineitem sku\"), col(\"Lineitem name\"))",
+  "quarantined": {
+   "order_line": {
+    "duplicate_key": 2
+   },
+   "order": {
+    "duplicate_key": 2
+   }
+  }
+ },
+ "c_arjun_traders/billing_2016.mdb :: Bills": {
+  "why": "Access's date and time read as the bill's day",
+  "fields": {
+   "invoice.issued_on": "parse_date(regex_extract(col(\"BillDate\"), \"^([0-9]{4}-[0-9]{2}-[0-9]{2})\", 1), \"%Y-%m-%d\")"
+  }
+ },
+ "a_northwind_fitness/checkins_2025-01.csv :: data": {
+  "why": "the Entry column says how a member came in, not a booking's status: status left out, the branch kept",
+  "children": [
+   "location"
+  ],
+  "fields": {
+   "location.name": "trim(col(\"Branch\"))"
+  }
+ },
+ "a_northwind_fitness/front_desk_app.sqlite :: members": {
+  "why": "the membership's start left out: 'joined' is when the person joined, and five of its dates are written another way"
+ },
+ "a_northwind_fitness/front_desk_app.sqlite :: visits": {
+  "why": "a visit is a booking: a member's check-in at a branch",
+  "target": "booking",
+  "children": []
+ },
+ "a_northwind_fitness/razorpay_payments.csv :: data": {
+  "why": "Razorpay's statuses are the payment's, not an order's: the order is named by reference only",
+  "children": [],
+  "fields": {
+   "payment.gateway": "lit(\"razorpay\")"
+  }
+ },
+ "a_northwind_fitness/trainers.csv :: data": {
+  "why": "the year a trainer was certified is not a hiring date: left out"
+ },
+ "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b": {
+  "why": "a GSTR-2B return's suppliers: GSTIN and trade name",
+  "target": "party"
+ },
+ "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b.inv": {
+  "why": "the invoices suppliers issued, as bills; their tax is the three GST columns together",
+  "target": "bill",
+  "fields": {
+   "bill.tax_minor": "to_minor(sum_cols(parse_amount(col(\"igst\"), \"en_IN\"), parse_amount(col(\"cgst\"), \"en_IN\"), parse_amount(col(\"sgst\"), \"en_IN\")), \"INR\")"
+  }
+ },
+ "c_arjun_traders/price_list_hindi.csv :: data": {
+  "why": "a price list in Hindi: each item, its unit, price and GST rate",
+  "target": "product"
+ },
+ "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers": {
+  "why": "FY2023-24's vouchers miss Tally's template (the profile counts 28 distinct GUIDs of 30, so the key does not look unique): the template's fields written by hand",
+  "fields": {
+   "journal_entry.entry_date": "parse_date(col(\"date\"), \"%Y%m%d\")",
+   "journal_entry.voucher_type": "trim(col(\"vouchertypename\"))"
+  }
+ },
+ "d_brightpath_agency/ms_money_2009.qif :: transactions": {
+  "why": "the amount's sign says which way the money went",
+  "fields": {
+   "bank_transaction.direction": "if_(regex_match(col(\"amount\"), \"^-\"), lit(\"debit\"), lit(\"credit\"))"
+  }
+ },
+ "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
+  "why": "an IIF split is a journal line",
+  "target": "journal_line",
+  "children": []
+ },
+ "d_brightpath_agency/quickbooks_export.iif :: transactions": {
+  "why": "an IIF transaction is a journal entry",
+  "target": "journal_entry",
+  "children": []
+ },
+ "f_lookalikes/delivery_challans.csv :: data": {
+  "why": "a delivery challan is goods sent: a shipment",
+  "target": "shipment",
+  "children": []
+ },
+ "b_kesari_naturals/influencer_payments.xlsx :: Payments": {
+  "why": "no column dates the agreements, and bill.issued_on is required (as are an expense's and a payment's dates)",
+  "waits": true
+ },
+ "b_kesari_naturals/products.json :: products.variants": {
+  "why": "a variant's product is a row of another table of the file, named by its row number only: a reference across datasets is entity resolution's (Phase 7)",
+  "waits": true
+ },
+ "b_kesari_naturals/supplier_invoice.eml/invoice_KN-2291.csv :: data": {
+  "why": "the lines' bill is the e-mail they came with, another dataset: a reference across datasets is entity resolution's (Phase 7)",
+  "waits": true
+ },
+ "c_arjun_traders/billing_2016.mdb :: BillItems": {
+  "why": "an item's bill is a row of the Bills table, another dataset: a reference across datasets is entity resolution's (Phase 7)",
+  "waits": true
+ },
+ "b_kesari_naturals/supplier_invoice.eml :: messages": {
+  "why": "the e-mail's Date header",
+  "fields": {
+   "message.sent_at": "parse_datetime(split_part(col(\"date\"), \", \", 2), \"%d %b %Y %H:%M:%S %z\")",
+   "message.channel": "lit(\"email\")",
+   "message.direction": "lit(\"inbound\")"
+  }
+ },
+ "c_arjun_traders/hdfc_mt940_2024-q3.sta :: transactions": {
+  "why": "MT940's dates (YYMMDD, the entry date MMDD) and marks",
+  "fields": {
+   "bank_transaction.posted_on": "parse_date(concat(regex_extract(col(\"value date\"), \"^([0-9]{2})\", 1), col(\"entry date\")), \"%y%m%d\")",
+   "bank_transaction.value_date": "parse_date(col(\"value date\"), \"%y%m%d\")",
+   "bank_transaction.direction": "map_values(col(\"mark\"), {\"C\": \"credit\", \"D\": \"debit\"}, null)",
+   "bank_transaction.amount_minor": "to_minor(parse_amount(col(\"amount\"), \"de_DE\"), \"INR\")"
+  }
+ },
+ "c_arjun_traders/ledger_lakh_grouping.csv :: data": {
+  "why": "opening, total and closing rows left out",
+  "row_filters": [
+   "is_null(col(\"Vch No.\"))"
+  ]
+ },
+ "c_arjun_traders/outstanding_receivables.xlsx :: Bills Receivable": {
+  "why": "party subtotal rows left out",
+  "row_filters": [
+   "is_null(col(\"Bill No\"))"
+  ]
+ },
+ "d_brightpath_agency/barclays_2025-11.ofx :: transactions": {
+  "why": "OFX's posting date",
+  "target": "bank_transaction",
+  "children": [],
+  "fields": {
+   "bank_transaction.posted_on": "parse_date(col(\"DTPOSTED\"), \"%Y%m%d\")"
+  }
+ },
+ "d_brightpath_agency/client_survey_2025.sav :: data": {
+  "why": "the satisfaction score, which every respondent gave",
+  "fields": {
+   "csat_response.score": "cast(col(\"satisfaction\"), int)",
+   "csat_response.kind": "lit(\"csat\")"
+  }
+ },
+ "d_brightpath_agency/clients.csv :: data": {
+  "why": "country names as ISO codes",
+  "fields": {
+   "party.country_code": "map_values(col(\"Country\"), {\"UK\": \"GB\", \"United Kingdom\": \"GB\", \"England\": \"GB\", \"Germany\": \"DE\"}, null)"
+  }
+ },
+ "d_brightpath_agency/finance_inbox.mbox :: messages": {
+  "why": "the e-mail's Date header",
+  "fields": {
+   "message.sent_at": "parse_datetime(split_part(col(\"date\"), \", \", 2), \"%d %b %Y %H:%M:%S %z\")",
+   "message.channel": "lit(\"email\")"
+  }
+ },
+ "d_brightpath_agency/google_ads_campaigns.csv :: data": {
+  "why": "campaigns: the report has no day for daily performance; total rows left out",
+  "target": "campaign",
+  "children": [],
+  "fields": {
+   "campaign.platform": "lit(\"google\")"
+  },
+  "row_filters": [
+   "regex_match(col(\"Campaign\"), \"^Total\")"
+  ]
+ },
+ "d_brightpath_agency/invoices_2025.csv :: data": {
+  "why": "invoice statuses",
+  "fields": {
+   "invoice.status": "map_values(col(\"Status\"), {\"Paid\": \"paid\", \"Sent\": \"issued\", \"Part paid\": \"partially_paid\", \"Overdue\": \"overdue\"}, \"other\")"
+  }
+ },
+ "d_brightpath_agency/jira_issues.csv :: data": {
+  "why": "Jira's dates, statuses and priorities",
+  "fields": {
+   "ticket.opened_at": "parse_datetime(col(\"Created\"), \"%d/%b/%y %I:%M %p\", \"Europe/London\")",
+   "ticket.status": "map_values(col(\"Status\"), {\"Done\": \"solved\", \"To Do\": \"new\", \"In Progress\": \"open\"}, \"other\")",
+   "ticket.priority": "map_values(col(\"Priority\"), {\"High\": \"high\", \"Medium\": \"normal\", \"Low\": \"low\"}, \"other\")"
+  }
+ },
+ "d_brightpath_agency/payroll_summary.csv :: data": {
+  "why": "gross pay per employee; the pound sign was misread",
+  "target": "payroll_line",
+  "children": [],
+  "fields": {
+   "payroll_line.amount_minor": "to_minor(parse_amount(regex_replace(col(\"Gross Pay\"), \"[^0-9.,]\", \"\"), \"en_GB\"), \"GBP\")",
+   "payroll_line.kind": "lit(\"earning\")",
+   "payroll_line.component": "lit(\"gross pay\")",
+   "payroll_line.currency": "lit(\"GBP\")"
+  },
+  "source_pk": "hash_id(col(\"Employee\"))"
+ },
+ "d_brightpath_agency/quickbooks_export.iif :: accounts": {
+  "why": "QuickBooks account types",
+  "fields": {
+   "ledger_account.kind": "map_values(col(\"ACCNTTYPE\"), {\"OCLIAB\": \"liability\", \"INC\": \"income\", \"BANK\": \"asset\", \"EXP\": \"expense\", \"EQUITY\": \"equity\"}, \"other\")"
+  }
+ },
+ "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
+  "why": "ISO 20022 credit and debit marks",
+  "target": "bank_transaction",
+  "children": [],
+  "fields": {
+   "bank_transaction.direction": "map_values(col(\"CdtDbtInd\"), {\"CRDT\": \"credit\", \"DBIT\": \"debit\"}, null)"
+  }
+ },
+ "e_chaos_co/drift_week5.csv :: data": {
+  "why": "the total row left out",
+  "row_filters": [
+   "regex_match(col(\"order_id\"), \"^TOTAL$\")"
+  ]
+ },
+ "e_chaos_co/excel_serial_dates.csv :: data": {
+  "why": "spreadsheet day numbers; the due column holds no dates",
+  "fields": {
+   "invoice.issued_on": "excel_serial_to_date(cast(col(\"Date\"), int))"
+  }
+ },
+ "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: CUSTOMER-RECORD": {
+  "why": "retail and wholesale customers",
+  "target": "party",
+  "children": [],
+  "fields": {
+   "party.type": "map_values(col(\"CUST-TYPE\"), {\"R\": \"b2c\", \"W\": \"b2b\"}, \"other\")"
+  }
+ },
+ "f_lookalikes/vendor_payments.csv :: data": {
+  "why": "payment modes; paid to suppliers",
+  "fields": {
+   "payment.method": "map_values(col(\"Mode\"), {\"NEFT\": \"bank_transfer\", \"RTGS\": \"bank_transfer\", \"Cheque\": \"cheque\"}, \"other\")",
+   "payment.direction": "lit(\"paid\")"
+  }
+ }
+}

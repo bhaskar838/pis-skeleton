@@ -140,8 +140,8 @@ def test_tally_ledger_entries(
     unsigned = 'parse_amount(regex_replace(col("amount"), "^\\\\s*-", ""), "en_IN")'
     yes = 'regex_match(col("isdeemedpositive"), "(?i)^\\\\s*yes\\\\s*$")'
     assert exprs(proposal, "journal_line") == {
-        "debit_minor": f'if_({yes}, to_minor({unsigned}, "INR"), null)',
-        "credit_minor": f'if_({yes}, null, to_minor({unsigned}, "INR"))',
+        "debit_minor": f'to_minor(if_({yes}, {unsigned}, cast(lit(0), decimal)), "INR")',
+        "credit_minor": f'to_minor(if_({yes}, cast(lit(0), decimal), {unsigned}), "INR")',
         "currency": '"INR"',
     }
     assert proposal.source_pk.startswith("hash_id(")  # nothing tells a voucher's lines apart

@@ -927,4 +927,11 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     # The sandbox's limits size its container (ADR-0013 §1), so parse-worker's side changes with it.
     DeploymentValue("Parse sandbox socket", "parse_sandbox_socket", True),
     DeploymentValue("Parse job timeout (s)", "parse_timeout_s", True),
+    # Who answers the Model Gateway is the deployment's: its credentials and network (ADR-0050, ADR-0056). The model,
+    # its prices and the platform switch are panel settings (fuel_lines.*).
+    DeploymentValue("Model provider", "llm_provider", True),
+    DeploymentValue("Model endpoint (OpenAI-compatible)", "llm_base_url", True),
+    DeploymentValue("Regions the model endpoint may serve", "llm_endpoint_regions", True),
+    DeploymentValue("Model endpoint key", "llm_api_key", False),
+    DeploymentValue("Model endpoint run by DCS", "llm_self_hosted", True),
 )

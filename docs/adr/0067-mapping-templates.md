@@ -69,7 +69,7 @@ decision as any other. The benchmark replays the templates too (P2-T4c).
 | Template | Matches | Maps to |
 |---|---|---|
 | `tally_vouchers@1` | parser `tally`, stream `vouchers`: GUID, date, voucher type | `journal_entry`, keyed by the GUID; `parse_date(date, "%Y%m%d")`; vouchers marked deleted (`@action`), cancelled or optional are left out |
-| `tally_ledger_entries@1` | parser `tally`, stream `vouchers / ledger entries` | `journal_line`: the amount without its sign is the debit when `ISDEEMEDPOSITIVE` is Yes, else the credit; in the books' currency; keyed by the rules (a hash: nothing tells a voucher's lines apart, so a person checks it) |
+| `tally_ledger_entries@2` | parser `tally`, stream `vouchers / ledger entries` | `journal_line`: the amount without its sign is the debit when `ISDEEMEDPOSITIVE` is Yes, else the credit, and the other side is 0 (version 1 left it empty, which the dry run quarantines: ADR-0081); in the books' currency; keyed by the rules (a hash: nothing tells a voucher's lines apart, so a person checks it) |
 | `invoice_register@1` | invoice number (unique), date, total and one more role; no payment or item columns | `invoice` |
 | `customer_list@1` | a customer, client, company or party name, and two more roles; no order, invoice or amount columns | `party`, with an `address` and a GSTIN `identifier` when the list has them; keyed by the customer code, else by the name, which must then be unique |
 

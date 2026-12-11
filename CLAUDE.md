@@ -121,6 +121,9 @@ Commit format: conventional commits.
   replays the step on the corpus, its look-alike traps (`f_lookalikes`) included, against
   `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061, ADR-0080): keep its floors; it fails
   when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
+  `test_acceptance.py` (ADR-0081) dry-runs every corpus table's version, or the scripted review in `review.json`
+  (one entry per shape, each saying why; `waits` for what a later phase builds): a table that stops loading, or an
+  entry no table needs, fails it.
   `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
   transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept records the TPS version (ADR-0068) and starts the load. A draft that
   stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload
