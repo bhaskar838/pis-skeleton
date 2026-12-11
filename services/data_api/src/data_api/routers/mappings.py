@@ -12,7 +12,7 @@ replay): data-api never writes.
 Every route resolves the tenant through ``TenantDep`` (the user's active membership) and reads the tenant's own
 database as ``<tenant>_ro``; a dataset or version of another organisation is simply not found.
 
-Permission: ``studio:read`` (owner, admin, data manager, analyst).
+Permission: ``mapping:read`` (owner, admin, data manager, analyst).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from dcs_common.problem import PROBLEM_RESPONSES, ProblemError, not_found
 
 router = APIRouter(prefix="/v1/mappings", tags=["mappings"], responses=PROBLEM_RESPONSES)
 
-PERMISSION = "studio:read"
+PERMISSION = "mapping:read"
 Status = Literal["DRAFT", "AUTO_ACCEPTED", "ACCEPTED", "REJECTED", "SUPERSEDED"]
 LIVE = ("AUTO_ACCEPTED", "ACCEPTED")  # at most one version of a dataset is live (ADR-0044)
 

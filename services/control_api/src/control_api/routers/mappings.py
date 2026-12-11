@@ -1,7 +1,11 @@
-"""Mapping Spec versions: a person's decision (P2-T8b1, ADR-0063; D-03 and D-04 call it).
+"""Mapping Spec versions: a person's decision (P2-T8b1, ADR-0063) and edit (P2-T13b2, ADR-0072), for D-03 and D-04.
 
-- ``POST /v1/mappings/{spec_id}/decision``: accept or reject a version (``mapping:approve``). Reading versions is
-  data-api's (``/v1/reviews``; ``/v1/mappings`` with the Workbench, P2-T13b).
+- ``POST /v1/mappings/{spec_id}/decision``: accept or reject a version (``mapping:approve``); an accepted version
+  replaces the dataset's live one.
+- ``PUT /v1/mappings/{dataset_id}``: a person's edit becomes the dataset's next version, a draft, which is then
+  dry-run (``mapping:write``; P2-T13b2, ADR-0072).
+
+Reading versions is data-api's (``/v1/reviews``, ``/v1/mappings``).
 """
 
 from __future__ import annotations
@@ -13,12 +17,13 @@ from fastapi import APIRouter, Depends
 
 from control_api import mappings
 from control_api.deps import OrgContext, StateDep, require
-from control_api.mappings import DecisionIn, DecisionOut
+from control_api.mappings import DecisionIn, DecisionOut, EditIn, EditOut
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/mappings", tags=["mappings"], responses=PROBLEM_RESPONSES)
 
 Approver = Annotated[OrgContext, Depends(require("mapping:approve"))]
+Editor = Annotated[OrgContext, Depends(require("mapping:write"))]
 
 
 @router.post(
@@ -28,3 +33,12 @@ Approver = Annotated[OrgContext, Depends(require("mapping:approve"))]
 )
 async def decide(spec_id: uuid.UUID, body: DecisionIn, state: StateDep, ctx: Approver) -> DecisionOut:
     return await mappings.decide(state, ctx, spec_id, body)
+
+
+@router.put(
+    "/{dataset_id}",
+    response_model=EditOut,
+    summary="Save a person's edit as the dataset's next mapping version, a draft",
+)
+async def edit(dataset_id: uuid.UUID, body: EditIn, state: StateDep, ctx: Editor) -> EditOut:
+    return await mappings.edit(state, ctx, dataset_id, body)

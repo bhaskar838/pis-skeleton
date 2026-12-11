@@ -35,7 +35,13 @@ that says why (ADR-0063), and ``review.opened`` goes to the live channel.
 ``mapping.record_decision`` records a person's decision (P2-T8b1), which control-api asked for and waits on:
 ``store.record`` (an accepted version records the TPS in the same transaction), then ``mapping.spec_decided`` to
 the live channel. A version that is not in this tenant's
-database is ``not_found``, whatever organisation it belongs to.
+database is ``not_found``, whatever organisation it belongs to. An accepted version replaces the dataset's live one
+(P2-T13b2, ADR-0072).
+
+``mapping.save_edit`` stores a person's edit from the Mapping Workbench (P2-T13b2, ADR-0072): ``edits.edited`` makes
+the document, ``dcs_transform.prepare_document`` compiles it for its dataset exactly as a load will, and
+``store.save`` keeps it as the dataset's next version, a draft, when the person edited the latest one. Then
+``mapping.spec_proposed`` goes to the live channel.
 
 ``mapping.remember`` keeps an accepted version's single-column fields in Mapping Memory (P2-T8b2, ``memory``): the
 columns' metadata and embeddings, in the Control DB under the organisation (``control_api.memory``), unless
@@ -79,9 +85,12 @@ from dcs_contracts.workflows import (
     MAPPING_REFUSED,
     RECORD_DECISION_ACTIVITY,
     REMEMBER_ACTIVITY,
+    SAVE_EDIT_ACTIVITY,
     DecideInput,
     DecisionInput,
     DecisionResult,
+    EditInput,
+    EditResult,
     MapDatasetInput,
     MappingResult,
 )
@@ -98,12 +107,13 @@ from dcs_model_gateway import (
     ProviderUnavailableError,
     Route,
 )
-from dcs_transform import tps
+from dcs_transform import TransformError, prepare_document, tps
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
 from mapping_worker import memory, store, templated, wide
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, Recalls, classify
+from mapping_worker.edits import edited
 from mapping_worker.facts import Dataset, Locale
 from mapping_worker.prompting import MODEL_ONLY, TASK, inputs, reconcile, samples
 from mapping_worker.proposal import Proposal
@@ -236,7 +246,7 @@ class MappingActivities:
     )  # the live mappings' TPS version (ADR-0068)
 
     def all(self) -> list[Any]:
-        return [self.map_dataset, self.decide_version, self.record_decision, self.remember]
+        return [self.map_dataset, self.decide_version, self.record_decision, self.save_edit, self.remember]
 
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -446,7 +456,68 @@ class MappingActivities:
                     "status": done.status,
                 },
             )
-        return DecisionResult(inp.spec_id, done.outcome, done.status, done.dataset_id, done.version)
+        return DecisionResult(
+            inp.spec_id,
+            done.outcome,
+            done.status,
+            done.dataset_id,
+            done.version,
+            done.superseded,
+            done.batch_id,
+        )
+
+    @activity.defn(name=SAVE_EDIT_ACTIVITY)
+    async def save_edit(self, inp: EditInput) -> EditResult:
+        """A person's edit as the dataset's next version, a draft, when it compiles for the dataset."""
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        dataset_id, spec_id = _uuid(inp.dataset_id, "dataset"), _uuid(inp.spec_id, "spec")
+        user_id = _uuid(inp.user_id, "user")
+        if inp.base_version < 0:
+            raise refused("the base version cannot be negative")
+        async with self.tenant_db(ctx) as conn:
+            if not await store.committed(conn, dataset_id):
+                return EditResult(store.NOT_FOUND)
+            latest = await store.latest(conn, dataset_id)
+            if (latest.version if latest is not None else 0) != inp.base_version and (
+                latest is None
+                or latest.spec_id != str(spec_id)  # not this edit, stored by an earlier attempt
+            ):
+                return EditResult(store.CONFLICT, version=latest.version if latest is not None else 0)
+            base = await store.document(conn, dataset_id, inp.base_version) if inp.base_version else None
+            doc = edited(inp.spec, base, dataset_id=dataset_id, version=inp.base_version + 1, user_id=user_id)
+            try:
+                await prepare_document(
+                    conn,
+                    ctx.tenant_id,
+                    dataset_id,
+                    doc,
+                    entities=self.entities,
+                    dictionary=self.dictionary,
+                    trial=True,
+                )
+            except TransformError as exc:
+                return EditResult("invalid", problems=exc.problems)
+            saved = await store.save(
+                conn, spec_id, dataset_id, inp.base_version, doc, user_id, cbm_version=CBM_VERSION
+            )
+        if saved.outcome != store.SAVED:
+            return EditResult(saved.outcome, version=saved.version)
+        log.info("mapping spec edited", extra={"dataset_id": inp.dataset_id, "spec_id": saved.spec_id})
+        await self._publish(
+            ctx,
+            {
+                "type": PROPOSED_EVENT,
+                "dataset_id": inp.dataset_id,
+                "spec_id": saved.spec_id,
+                "version": saved.version,
+                "status": store.DRAFT,
+                "auto_acceptable": False,
+                "confidence": None,
+                "target_entity": doc.get("target_entity"),
+            },
+        )
+        return EditResult(store.SAVED, saved.spec_id, saved.version)
 
     @activity.defn(name=REMEMBER_ACTIVITY)
     async def remember(self, inp: DecideInput) -> int:

@@ -696,6 +696,19 @@
             "title": "Status",
             "type": "string"
           },
+          "superseded": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live version this one replaced; core is rebuilt from the dataset's batch on.",
+            "title": "Superseded"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -801,6 +814,150 @@
           "url"
         ],
         "title": "DpaOut",
+        "type": "object"
+      },
+      "EditIn": {
+        "properties": {
+          "base_version": {
+            "description": "The version the person edited; 0 when the dataset had none.",
+            "minimum": 0.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/EditableSpec"
+          }
+        },
+        "required": [
+          "base_version",
+          "spec"
+        ],
+        "title": "EditIn",
+        "type": "object"
+      },
+      "EditOut": {
+        "properties": {
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "spec_id": {
+            "format": "uuid",
+            "title": "Spec Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "DRAFT",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spec_id",
+          "dataset_id",
+          "version",
+          "status"
+        ],
+        "title": "EditOut",
+        "type": "object"
+      },
+      "EditableSpec": {
+        "additionalProperties": false,
+        "description": "What a person writes in the Workbench (contracts/mapping_spec.v2.json, without the dataset, version, status,\nprovenance and confidences, which the worker sets). The worker checks the rest as the compiler will.",
+        "properties": {
+          "also_creates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Also Creates"
+          },
+          "child_mappings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Child Mappings"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "title": "Fields",
+            "type": "object"
+          },
+          "lookups": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookups"
+          },
+          "row_filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Filters"
+          },
+          "source_pk": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Source Pk",
+            "type": "string"
+          },
+          "target_entity": {
+            "maxLength": 64,
+            "title": "Target Entity",
+            "type": "string"
+          },
+          "unpivot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpivot"
+          }
+        },
+        "required": [
+          "target_entity",
+          "source_pk",
+          "fields"
+        ],
+        "title": "EditableSpec",
         "type": "object"
       },
       "FlagRow": {
@@ -7459,6 +7616,131 @@
         "summary": "Accept an invitation",
         "tags": [
           "team"
+        ]
+      }
+    },
+    "/v1/mappings/{dataset_id}": {
+      "put": {
+        "operationId": "edit_v1_mappings__dataset_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Save a person's edit as the dataset's next mapping version, a draft",
+        "tags": [
+          "mappings"
         ]
       }
     },

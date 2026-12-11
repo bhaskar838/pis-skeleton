@@ -2,7 +2,8 @@
 and decided, an accepted one starts its load, a draft or an earlier version does not, a dry run that cannot run is
 decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried. A person's
 accepted version is loaded once and then remembered, and a failure to remember changes neither; nothing else is
-loaded or remembered."""
+loaded or remembered. One that replaced a live version starts a replay instead of a load (P2-T13b2). A person's edit
+is saved, then dry-run and decided by a workflow the edit does not wait for."""
 
 from __future__ import annotations
 
@@ -26,23 +27,31 @@ from dcs_contracts.workflows import (
     LOAD_DATASET_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_DECISION_WORKFLOW,
+    MAPPING_EDIT_WORKFLOW,
+    MAPPING_TASK_QUEUE,
     MAPPING_WORKFLOW,
     RECORD_DECISION_ACTIVITY,
     REMEMBER_ACTIVITY,
+    REPLAY_ACTIVITY,
+    SAVE_EDIT_ACTIVITY,
     TRANSFORM_TASK_QUEUE,
     DecideInput,
     DecisionInput,
     DecisionResult,
     DryRunInput,
     DryRunResult,
+    EditInput,
+    EditResult,
     MapDatasetInput,
     MappingInput,
     MappingResult,
+    ReplayInput,
+    ReplayResult,
     TransformInput,
     TransformResult,
 )
 from mapping_worker.activities import MODEL_UNAVAILABLE, refused
-from mapping_worker.workflows import REMEMBER_RETRY, WORKFLOWS, transform_id
+from mapping_worker.workflows import REMEMBER_RETRY, WORKFLOWS, check_id, replay_id, transform_id
 from transform_worker.activities import refused as transform_refused
 from transform_worker.workflows import WORKFLOWS as TRANSFORM_WORKFLOWS
 
@@ -72,6 +81,8 @@ class Run:
     decides: list[DecideInput] = field(default_factory=list)
     loads: list[TransformInput] = field(default_factory=list)
     remembers: list[DecideInput] = field(default_factory=list)
+    replays: list[ReplayInput] = field(default_factory=list)
+    saves: list[EditInput] = field(default_factory=list)
 
 
 async def run(
@@ -251,6 +262,11 @@ async def decide_run(
         calls.loads.append(req)
         return TransformResult(req.spec_id, answer.dataset_id, [])
 
+    @activity.defn(name=REPLAY_ACTIVITY)
+    async def replay(req: ReplayInput) -> ReplayResult:
+        calls.replays.append(req)
+        return ReplayResult("1.0.1", None, 4, [])
+
     queue = f"q-{uuid.uuid4().hex[:8]}"
     async with (
         Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[record_decision, remember]),
@@ -258,14 +274,15 @@ async def decide_run(
             env.client,
             task_queue=TRANSFORM_TASK_QUEUE,
             workflows=TRANSFORM_WORKFLOWS,
-            activities=[load_dataset],
+            activities=[load_dataset, replay],
         ),
     ):
         calls.result = await env.client.execute_workflow(
             MAPPING_DECISION_WORKFLOW, inp, id=calls.workflow_id, task_queue=queue, result_type=DecisionResult
         )
         if await children(env, calls.workflow_id):
-            await env.client.get_workflow_handle(transform_id(inp.spec_id)).result()
+            child = replay_id(inp.spec_id) if answer.superseded else transform_id(inp.spec_id)
+            await env.client.get_workflow_handle(child).result()
     return calls
 
 
@@ -281,6 +298,20 @@ async def test_an_accepted_version_is_loaded_once(env: WorkflowEnvironment) -> N
     # is asked again and writes nothing twice (the activity's test).
     again = await decide_run(env, inp, answer)
     assert again.result == answer and again.loads == [] and len(again.remembers) == 1
+
+
+async def test_a_version_that_replaced_a_live_one_rebuilds_core(env: WorkflowEnvironment) -> None:
+    """ADR-0072: not a load over the old version's rows, but a replay from the dataset's batch on, once."""
+    spec_id, batch = str(uuid.uuid4()), str(uuid.uuid4())
+    person = str(uuid.uuid4())
+    inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", spec_id, "accept", person)
+    answer = DecisionResult(spec_id, "decided", "ACCEPTED", str(uuid.uuid4()), 2, str(uuid.uuid4()), batch)
+    first = await decide_run(env, inp, answer)
+    assert first.result == answer and first.loads == []
+    assert first.replays == [ReplayInput(inp.org_id, inp.tenant_id, f"user:{person}", None, batch)]
+    assert first.remembers == [DecideInput(inp.org_id, inp.tenant_id, spec_id)]
+    again = await decide_run(env, inp, answer)  # a retried request: the replay that ran is not run again
+    assert again.replays == [] and again.loads == []
 
 
 async def test_a_failure_to_remember_leaves_the_decision_and_its_load(env: WorkflowEnvironment) -> None:
@@ -305,4 +336,92 @@ async def test_nothing_else_is_loaded(env: WorkflowEnvironment, answer: Decision
     inp = DecisionInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "reject", str(uuid.uuid4()))
     calls = await decide_run(env, inp, answer)
     assert calls.result == answer and calls.loads == [] and calls.remembers == []
+    assert await children(env, calls.workflow_id) == 0
+
+
+async def edit_run(
+    env: WorkflowEnvironment,
+    inp: EditInput,
+    answer: EditResult,
+    *,
+    fail: list[BaseException] | None = None,
+    dry_run: DryRunResult | BaseException = PASSED,
+) -> Run:
+    """``MappingEditWorkflow`` with a stub save that answers ``answer`` (its spec ID is the one the workflow made),
+    then the check it starts, with stub dry run and decision."""
+    calls = Run(None, f"edit-{uuid.uuid4().hex[:8]}")
+    fail = fail or []
+
+    @activity.defn(name=SAVE_EDIT_ACTIVITY)
+    async def save_edit(req: EditInput) -> EditResult:
+        calls.saves.append(req)
+        if fail:
+            raise fail.pop(0)
+        return EditResult(answer.outcome, req.spec_id if answer.outcome == "saved" else "", answer.version)
+
+    @activity.defn(name=DRY_RUN_ACTIVITY)
+    async def dry_run_spec(req: DryRunInput) -> DryRunResult:
+        calls.dry_runs.append(req)
+        if isinstance(dry_run, BaseException):
+            raise dry_run
+        return DryRunResult(req.spec_id, dry_run.passed, dry_run.sample_rows, dry_run.problems)
+
+    @activity.defn(name=DECIDE_VERSION_ACTIVITY)
+    async def decide_version(req: DecideInput) -> str:
+        calls.decides.append(req)
+        return "DRAFT"
+
+    async with (
+        Worker(
+            env.client,
+            task_queue=MAPPING_TASK_QUEUE,
+            workflows=WORKFLOWS,
+            activities=[save_edit, decide_version],
+        ),
+        Worker(env.client, task_queue=DRY_RUN_TASK_QUEUE, activities=[dry_run_spec]),
+    ):
+        calls.result = await env.client.execute_workflow(
+            MAPPING_EDIT_WORKFLOW,
+            inp,
+            id=calls.workflow_id,
+            task_queue=MAPPING_TASK_QUEUE,
+            result_type=EditResult,
+        )
+        if calls.result.outcome == "saved":
+            await env.client.get_workflow_handle(check_id(calls.result.spec_id)).result()
+    return calls
+
+
+def edit_input() -> EditInput:
+    spec = {"target_entity": "person", "source_pk": 'col("id")', "fields": {}}
+    return EditInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), 2, spec, str(uuid.uuid4()))
+
+
+async def test_an_edit_is_saved_then_dry_run_and_decided(env: WorkflowEnvironment) -> None:
+    inp = edit_input()
+    calls = await edit_run(
+        env, inp, EditResult("saved", version=3), fail=[RuntimeError("the database is away")]
+    )
+    [first, retried] = calls.saves
+    assert first.spec_id and retried.spec_id == first.spec_id  # the retry writes the same version
+    assert retried == EditInput(**{**inp.__dict__, "spec_id": first.spec_id})
+    assert calls.result == EditResult("saved", first.spec_id, 3)
+    assert calls.dry_runs == [DryRunInput(inp.org_id, inp.tenant_id, first.spec_id)]
+    assert calls.decides == [DecideInput(inp.org_id, inp.tenant_id, first.spec_id)]
+
+
+async def test_an_edit_whose_dry_run_cannot_run_is_decided_all_the_same(env: WorkflowEnvironment) -> None:
+    calls = await edit_run(
+        env, edit_input(), EditResult("saved", version=3), dry_run=transform_refused("no Bronze part")
+    )
+    assert len(calls.dry_runs) == 1 and len(calls.decides) == 1  # the review item says why
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [EditResult("not_found"), EditResult("conflict", version=5), EditResult("invalid", problems=["/x"])],
+)
+async def test_an_edit_that_is_not_saved_is_not_checked(env: WorkflowEnvironment, answer: EditResult) -> None:
+    calls = await edit_run(env, edit_input(), answer)
+    assert calls.result.outcome == answer.outcome and calls.dry_runs == [] and calls.decides == []
     assert await children(env, calls.workflow_id) == 0

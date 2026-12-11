@@ -1,8 +1,9 @@
-"""``POST /v1/mappings/{spec_id}/decision`` (P2-T8b1, ADR-0063): the decision runs as a workflow the API waits for.
+"""``POST /v1/mappings/{spec_id}/decision`` (P2-T8b1, ADR-0063) and ``PUT /v1/mappings/{dataset_id}`` (P2-T13b2,
+ADR-0072): each runs as a workflow the API waits for.
 
-Temporal stands in as ``InlineWorkflows``: each test gives the decision workflow its answer. What the mapping
-worker does with the decision is tested with the worker (``mapping_worker/tests``) and, against another tenant's
-version, in the isolation suite.
+Temporal stands in as ``InlineWorkflows``: each test gives the workflow its answer. What the mapping worker does
+with the decision or the edit is tested with the worker (``mapping_worker/tests``) and, against another tenant's
+version or dataset, in the isolation suite.
 """
 
 from __future__ import annotations
@@ -16,9 +17,12 @@ import pytest
 
 from dcs_contracts.workflows import (
     MAPPING_DECISION_WORKFLOW,
+    MAPPING_EDIT_WORKFLOW,
     MAPPING_TASK_QUEUE,
     DecisionInput,
     DecisionResult,
+    EditInput,
+    EditResult,
 )
 
 pytestmark = pytest.mark.integration
@@ -34,7 +38,8 @@ class Answers:
     async def __call__(self, inp: DecisionInput) -> DecisionResult:
         self.asked.append(inp)
         assert self.result is not None
-        return DecisionResult(inp.spec_id, self.result.outcome, self.result.status, self.result.dataset_id, 1)
+        r = self.result
+        return DecisionResult(inp.spec_id, r.outcome, r.status, r.dataset_id, 1, r.superseded, r.batch_id)
 
 
 @pytest.fixture
@@ -66,12 +71,27 @@ async def test_a_decision_is_recorded_by_the_workflow(
     answers.result = DecisionResult("", "decided", status, dataset_id)
     r = await decide(control, org["headers"], spec_id, decision)
     assert r.status_code == 200, r.text
-    assert r.json() == {"spec_id": spec_id, "dataset_id": dataset_id, "version": 1, "status": status}
+    assert r.json() == {
+        "spec_id": spec_id,
+        "dataset_id": dataset_id,
+        "version": 1,
+        "status": status,
+        "superseded": None,
+    }
     # The org, tenant and person come from the caller's membership, never from the request.
     assert answers.asked == [DecisionInput(org["id"], org["tenant_id"], spec_id, decision, org["user_id"])]
     workflow, _, workflow_id, queue = control.state.workflows.started[-1]
     assert (workflow, queue) == (MAPPING_DECISION_WORKFLOW, MAPPING_TASK_QUEUE)
     assert workflow_id.startswith(f"wf:mapping-decision:{org['tenant_id']}:{spec_id}.")
+
+
+async def test_an_accepted_version_names_the_one_it_replaced(
+    control: Any, org: dict[str, Any], answers: Answers
+) -> None:
+    live = str(uuid.uuid4())
+    answers.result = DecisionResult("", "decided", "ACCEPTED", str(uuid.uuid4()), 2, live, str(uuid.uuid4()))
+    r = await decide(control, org["headers"], str(uuid.uuid4()))
+    assert r.status_code == 200 and r.json()["superseded"] == live
 
 
 @pytest.mark.parametrize(
@@ -117,3 +137,113 @@ async def test_only_approvers_decide(control: Any, org: dict[str, Any], answers:
     await control.client.post(f"/v1/invites/{invite.group(1)}/accept", headers=control.auth(token))
     r = await decide(control, control.auth(token, org["id"]), str(uuid.uuid4()))
     assert r.status_code == 403 and answers.asked == []
+
+
+SPEC: dict[str, Any] = {
+    "target_entity": "person",
+    "source_pk": 'col("member_id")',
+    "fields": {"full_name": {"expr": 'trim(col("name"))'}},
+}
+
+
+class Edits:
+    """The edit workflow's stand-in: records what it was asked and answers ``result`` (none: unavailable)."""
+
+    def __init__(self) -> None:
+        self.asked: list[EditInput] = []
+        self.result: EditResult | None = None
+
+    async def __call__(self, inp: EditInput) -> EditResult:
+        self.asked.append(inp)
+        assert self.result is not None
+        return self.result
+
+
+@pytest.fixture
+def edits(control: Any) -> Iterator[Edits]:
+    stand_in = Edits()
+    control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = stand_in
+    yield stand_in
+    control.state.workflows.handlers.pop(MAPPING_EDIT_WORKFLOW, None)
+
+
+async def put(control: Any, headers: dict[str, str], dataset_id: str, body: dict[str, Any]) -> Any:
+    return await control.client.put(f"/v1/mappings/{dataset_id}", json=body, headers=headers)
+
+
+async def test_an_edit_is_saved_by_the_workflow(control: Any, org: dict[str, Any], edits: Edits) -> None:
+    dataset_id, spec_id = str(uuid.uuid4()), str(uuid.uuid4())
+    edits.result = EditResult("saved", spec_id, 4)
+    r = await put(control, org["headers"], dataset_id, {"base_version": 3, "spec": SPEC})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"spec_id": spec_id, "dataset_id": dataset_id, "version": 4, "status": "DRAFT"}
+    # The org, tenant and person come from the caller's membership; the spec only as a person writes it.
+    assert edits.asked == [EditInput(org["id"], org["tenant_id"], dataset_id, 3, SPEC, org["user_id"])]
+    workflow, _, workflow_id, queue = control.state.workflows.started[-1]
+    assert (workflow, queue) == (MAPPING_EDIT_WORKFLOW, MAPPING_TASK_QUEUE)
+    assert workflow_id.startswith(f"wf:mapping-edit:{org['tenant_id']}:{dataset_id}.")
+
+
+@pytest.mark.parametrize(
+    ("result", "code", "slug"),
+    [
+        (EditResult("not_found"), 404, "not-found"),
+        (EditResult("conflict", version=5), 409, "mapping-changed"),
+        (EditResult("invalid", problems=["/fields/full_name/expr: no column 'nme'"]), 422, "mapping-invalid"),
+    ],
+)
+async def test_what_is_not_saved(
+    control: Any, org: dict[str, Any], edits: Edits, result: EditResult, code: int, slug: str
+) -> None:
+    edits.result = result
+    r = await put(control, org["headers"], str(uuid.uuid4()), {"base_version": 3, "spec": SPEC})
+    assert r.status_code == code, r.text
+    body = r.json()
+    assert body["type"].endswith(slug)
+    if result.outcome == "conflict":
+        assert body["latest_version"] == 5 and "Version 5 is the latest now" in body["detail"]
+    if result.outcome == "invalid":
+        assert body["problems"] == result.problems
+
+
+async def test_without_a_mapping_worker_nothing_is_saved(control: Any, org: dict[str, Any]) -> None:
+    r = await put(control, org["headers"], str(uuid.uuid4()), {"base_version": 0, "spec": SPEC})
+    assert r.status_code == 503 and r.json()["type"].endswith("edit-unavailable")
+
+
+async def test_the_edit_is_checked_first(control: Any, org: dict[str, Any], edits: Edits) -> None:
+    dataset = str(uuid.uuid4())
+    for path_id, body in (
+        ("not-a-uuid", {"base_version": 0, "spec": SPEC}),
+        (dataset, {"base_version": -1, "spec": SPEC}),
+        (dataset, {"spec": SPEC}),
+        (dataset, {"base_version": 0, "spec": SPEC | {"status": "ACCEPTED"}}),  # not the person's to write
+        (dataset, {"base_version": 0, "spec": SPEC | {"provenance": {"proposer": "rules:x@1"}}}),
+        (dataset, {"base_version": 0, "spec": {"target_entity": "person", "fields": {}}}),  # no key
+    ):
+        r = await put(control, org["headers"], path_id, body)
+        assert r.status_code == 422, (body, r.text)
+    huge = SPEC | {"fields": {f"f{i}": {"expr": "x" * 2000} for i in range(200)}}
+    r = await put(control, org["headers"], dataset, {"base_version": 0, "spec": huge})
+    assert r.status_code == 413 and r.json()["type"].endswith("mapping-too-large")
+    assert edits.asked == []
+
+
+@pytest.mark.parametrize(("role", "allowed"), [("data_manager", True), ("analyst", False), ("viewer", False)])
+async def test_only_mapping_writers_edit(
+    control: Any, org: dict[str, Any], edits: Edits, role: str, allowed: bool
+) -> None:
+    token, email = await control.user(mfa=True)
+    invited = await control.client.post(
+        f"/v1/orgs/{org['id']}/invites", json={"email": email, "role": role}, headers=org["headers"]
+    )
+    assert invited.status_code == 201, invited.text
+    invite = re.search(r"/auth/invite/([\w-]+)", control.state.mailer.sent[-1].text)
+    assert invite is not None
+    await control.client.post(f"/v1/invites/{invite.group(1)}/accept", headers=control.auth(token))
+    edits.result = EditResult("saved", str(uuid.uuid4()), 1)
+    r = await put(
+        control, control.auth(token, org["id"]), str(uuid.uuid4()), {"base_version": 0, "spec": SPEC}
+    )
+    assert r.status_code == (200 if allowed else 403), r.text
+    assert len(edits.asked) == (1 if allowed else 0)

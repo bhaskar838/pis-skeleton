@@ -68,9 +68,9 @@ Commit format: conventional commits.
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.
   - `world.py` + `regions.py` — four-region world map and sign-up country rules (ADR-0012)
-  - `mappings.py` — a person's mapping decision (ADR-0063): the API never opens a tenant DB, so it runs
-    `MappingDecisionWorkflow` on queue `mapping` and waits (`WorkflowStarter.execute`; tests give
-    `InlineWorkflows.handlers` the answer)
+  - `mappings.py` — a person's mapping decision (ADR-0063) and edit (ADR-0072): the API never opens a tenant DB,
+    so it runs `MappingDecisionWorkflow` or `MappingEditWorkflow` on queue `mapping` and waits
+    (`WorkflowStarter.execute`; tests give `InlineWorkflows.handlers` the answer)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension
     as the admin): the mapping worker writes an organisation's accepted fields, metadata only, and recalls the closest:
     its own, and other organisations' only through `mapping_memory_shared` (migration 0012: fields and counts, never
@@ -103,7 +103,10 @@ Commit format: conventional commits.
   `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
   transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept records the TPS version (ADR-0068) and starts the load. A draft that
   stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload
-  without values; ADR-0063); `record_decision` records a person's decision (idempotent per person), and `remember`
+  without values; ADR-0063); `record_decision` records a person's decision (idempotent per person; an accepted
+  version supersedes the live one and the workflow replays core from the dataset's batch instead of loading,
+  ADR-0072), `save_edit` keeps a person's Workbench edit as the next draft (`edits.py` sets who decided each field),
+  and `remember`
   keeps the fields of a version a person accepted in Mapping Memory (`memory`: header and semantic type embedded by the
   same model, a signature without values; never auto-accepted versions). `map_dataset` recalls them for near-identical
   headers (cosine ≥ 0.9), and `classify` reads them as name scores. Control DB login `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs

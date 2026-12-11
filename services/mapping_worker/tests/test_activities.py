@@ -36,6 +36,8 @@ from dcs_contracts.workflows import (
     DecideInput,
     DecisionInput,
     DecisionResult,
+    EditInput,
+    EditResult,
     MapDatasetInput,
     MappingResult,
 )
@@ -43,6 +45,7 @@ from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavail
 from dcs_model_gateway.masking import Masker, scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply
 from dcs_model_gateway.testing import FixedPolicy, ListMeter
+from dcs_transform import TransformError
 from dcs_vault import TenantKey as VaultTenantKey
 from mapping_worker import activities as acts_module
 from mapping_worker import store
@@ -116,6 +119,9 @@ def columns_of(dataset: Dataset) -> list[dict[str, Any]]:
     return out
 
 
+BATCH = uuid.UUID("5b0f8e2a-7c3d-4e1f-9a2b-6c7d8e9f0a1b")  # the dataset's batch
+
+
 class FakeConn:
     """The statements ``store`` sends, over in-memory rows (asyncpg rows read like dicts)."""
 
@@ -128,6 +134,19 @@ class FakeConn:
         self.rival: dict[str, Any] | None = None  # written by someone else just before our insert
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if "JOIN raw_registry.raw_dataset d ON d.id = m.dataset_id WHERE m.id = $1 FOR UPDATE OF m" in sql:
+            found = next((dict(s) for s in self.specs if s["id"] == args[0]), None)
+            return None if found is None else found | {"batch_id": BATCH}
+        if "AND status IN ('AUTO_ACCEPTED', 'ACCEPTED') FOR UPDATE" in sql:  # the live version to supersede
+            live = ("AUTO_ACCEPTED", "ACCEPTED")
+            return next(
+                (
+                    s | {"version": s.get("version", 0)}
+                    for s in self.specs
+                    if s["dataset_id"] == args[0] and s["id"] != args[1] and s["status"] in live
+                ),
+                None,
+            )
         if "FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE" in sql:
             return next((dict(s) for s in self.specs if s["id"] == args[0]), None)  # a snapshot, as a row is
         if "FROM mapping.mapping_spec WHERE id = $1 AND status = $2" in sql:
@@ -143,6 +162,19 @@ class FakeConn:
         return self.columns
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
+        if sql.startswith("SELECT 1 FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b"):
+            return 1 if self.dataset is not None else None  # a person's edit: the dataset is committed
+        if sql.startswith("SELECT spec FROM mapping.mapping_spec WHERE dataset_id = $1 AND version = $2"):
+            found = [s["spec"] for s in self.specs if (s["dataset_id"], s["version"]) == args]
+            return json.dumps(found[0]) if found else None
+        if sql.startswith("SELECT version FROM mapping.mapping_spec WHERE id = $1"):
+            return next((s["version"] for s in self.specs if s["id"] == args[0]), None)
+        if sql.startswith("SELECT max(version) FROM mapping.mapping_spec WHERE dataset_id = $1"):
+            return max((s["version"] for s in self.specs if s["dataset_id"] == args[0]), default=None)
+        if sql.startswith("SELECT target_id FROM audit_local.event"):  # the version an acceptance replaced
+            action, by = args
+            found = [e[4] for e in self.events if e[2] == action and json.loads(e[5]).get("by") == by]
+            return found[-1] if found else None
         if sql.startswith("INSERT INTO raw_registry.review_item"):
             assert "ON CONFLICT (id) DO NOTHING" in sql
             ident, dataset_id, kind, payload = args
@@ -159,6 +191,8 @@ class FakeConn:
         if self.rival is not None:
             self.specs.append(self.rival)
             return None
+        if len(args) == 8:  # a person's edit: never auto-acceptable
+            args = (*args, False)
         spec_id, dataset_id, version, status, target, doc, cbm, proposer, acceptable = args
         self.specs.append(
             {
@@ -168,7 +202,7 @@ class FakeConn:
                 "status": status,
                 "target_entity": target,
                 "spec": json.loads(doc),
-                "confidence": json.loads(doc)["confidence"],
+                "confidence": json.loads(doc).get("confidence"),
                 "cbm_version": cbm,
                 "proposed_by": proposer,
                 "auto_acceptable": acceptable,
@@ -179,6 +213,11 @@ class FakeConn:
         return spec_id
 
     async def execute(self, sql: str, *args: Any) -> str:
+        if sql.startswith("UPDATE mapping.mapping_spec SET status = $2") and len(args) == 2:  # superseded
+            spec_id, status = args
+            [spec] = [s for s in self.specs if s["id"] == spec_id]
+            spec["status"] = status
+            return "UPDATE 1"
         if sql.startswith("UPDATE mapping.mapping_spec SET status = $2"):
             spec_id, status, actor = args
             [spec] = [s for s in self.specs if s["id"] == spec_id]
@@ -876,7 +915,7 @@ async def test_a_persons_acceptance_records_the_pipeline(
 async def test_a_person_decides_a_draft(h: Harness, members: Dataset, decision: str, status: str) -> None:
     spec_id, spec = await drafted(h, members)
     result = await record(h, spec_id, decision)
-    assert result == DecisionResult(spec_id, "decided", status, members.dataset_id, 1)
+    assert result == DecisionResult(spec_id, "decided", status, members.dataset_id, 1, batch_id=str(BATCH))
     actor = f"user:{PERSON}"
     assert (spec["status"], spec["spec"]["status"], spec["decided_by"]) == (status, status, actor)
     assert spec["spec"]["provenance"]["reviewed_by"] == actor
@@ -919,15 +958,37 @@ async def test_an_auto_accepted_version_is_confirmed_not_rejected(h: Harness, me
     assert spec["decided_by"] == f"user:{PERSON}"
 
 
-async def test_a_live_version_keeps_another_from_being_accepted(h: Harness, members: Dataset) -> None:
+async def test_an_accepted_version_replaces_the_live_one(h: Harness, members: Dataset) -> None:
+    """P2-T13b2 (ADR-0072): the live version is superseded in the same transaction, and the answer names it, also
+    when a retry finds the decision made."""
     spec_id, spec = await drafted(h, members)
-    h.conn.specs.append(
-        {"id": uuid.uuid4(), "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED"}
-    )
+    live_id = uuid.uuid4()
+    live = {"id": live_id, "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED", "version": 7}
+    h.conn.specs.append(live)
     result = await record(h, spec_id, "accept")
-    assert (result.outcome, result.status, spec["status"]) == ("live_version", "DRAFT", "DRAFT")
-    assert review_of(h, spec_id)["status"] == "open"
-    assert (await record(h, spec_id, "reject")).status == "REJECTED"  # rejecting it is fine
+    assert result == DecisionResult(
+        spec_id, "decided", "ACCEPTED", members.dataset_id, 1, str(live_id), str(BATCH)
+    )
+    assert (spec["status"], live["status"]) == ("ACCEPTED", "SUPERSEDED")
+    superseded = [e for e in h.conn.events if e[2] == store.SUPERSEDED_ACTION]
+    assert [(e[0], e[1], e[4]) for e in superseded] == [("user", str(PERSON), str(live_id))]
+    assert json.loads(superseded[0][5]) == {
+        "dataset_id": members.dataset_id,
+        "version": 7,
+        "from": "ACCEPTED",
+        "by": spec_id,
+    }
+    assert h.recorded == [(f"mapping spec {spec_id} accepted", f"user:{PERSON}")]  # one TPS version
+    assert await record(h, spec_id, "accept") == result  # a retry: the same answer, nothing written
+    assert len([e for e in h.conn.events if e[2] == store.SUPERSEDED_ACTION]) == 1
+
+
+async def test_a_rejection_leaves_the_live_version(h: Harness, members: Dataset) -> None:
+    spec_id, _ = await drafted(h, members)
+    live = {"id": uuid.uuid4(), "dataset_id": uuid.UUID(members.dataset_id), "status": "ACCEPTED"}
+    h.conn.specs.append(live)
+    result = await record(h, spec_id, "reject")
+    assert (result.status, result.superseded, live["status"]) == ("REJECTED", "", "ACCEPTED")
 
 
 @dataclass
@@ -1288,3 +1349,127 @@ async def test_the_panel_decides_what_is_recalled(
     await h.run(h.inp(odd.dataset_id))
     [spec] = h.conn.specs
     assert kept.asked == [] and "phone_e164" not in spec["spec"]["fields"]
+
+
+# A person's edit from the Workbench (P2-T13b2a, ADR-0072). Compiling it against the dataset is dcs_transform's, tested
+# there and end to end; here a stand-in says whether it compiles.
+EDIT: dict[str, Any] = {
+    "target_entity": "person",
+    "source_pk": 'trim(col("member_id"))',
+    "fields": {"full_name": {"expr": 'title(col("name"))'}},
+}
+
+
+@pytest.fixture
+def compiled(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The documents the activity compiled; one with ``fields.broken`` does not compile."""
+    seen: list[dict[str, Any]] = []
+
+    async def prepare_document(
+        conn: Any, tenant_id: str, dataset_id: uuid.UUID, doc: dict[str, Any], **kw: Any
+    ) -> None:
+        assert tenant_id == TENANT and kw["trial"] is True  # a draft: compiled as a dry run compiles it
+        seen.append(doc)
+        if "broken" in doc["fields"]:
+            raise TransformError(["/fields/broken: no column 'nope'"])
+
+    monkeypatch.setattr(acts_module, "prepare_document", prepare_document)
+    return seen
+
+
+async def save(h: Harness, dataset_id: str, base: int, spec: dict[str, Any], spec_id: str) -> EditResult:
+    result: EditResult = await ActivityEnvironment().run(
+        h.acts.save_edit, EditInput(str(ORG), TENANT, dataset_id, base, spec, str(PERSON), spec_id)
+    )
+    return result
+
+
+async def test_a_persons_edit_is_the_next_version_a_draft(
+    h: Harness, members: Dataset, compiled: list[dict[str, Any]]
+) -> None:
+    spec_id = str(uuid.uuid4())
+    assert await save(h, members.dataset_id, 0, EDIT, spec_id) == EditResult("saved", spec_id, 1)
+    [stored] = h.conn.specs
+    me = f"user:{PERSON}"
+    assert (stored["version"], stored["status"], stored["proposed_by"], stored["auto_acceptable"]) == (
+        1,
+        "DRAFT",
+        me,
+        False,
+    )
+    assert stored["spec"]["provenance"] == {"proposer": me} and stored["cbm_version"] == CBM_VERSION
+    assert stored["spec"]["fields"]["full_name"] == {"expr": 'title(col("name"))', "decided_by": me}
+    assert compiled[0]["version"] == 1
+    (actor_type, actor_id, action, target_type, target_id, details) = h.conn.events[-1]
+    assert (actor_type, actor_id, action, target_type, target_id) == (
+        "user",
+        str(PERSON),
+        store.EDITED_ACTION,
+        "mapping_spec",
+        spec_id,
+    )
+    assert json.loads(details) == {
+        "dataset_id": members.dataset_id,
+        "version": 1,
+        "status": "DRAFT",
+        "base_version": 0,
+    }
+    assert published(h)[-1] == {
+        "type": PROPOSED_EVENT,
+        "dataset_id": members.dataset_id,
+        "spec_id": spec_id,
+        "version": 1,
+        "status": "DRAFT",
+        "auto_acceptable": False,
+        "confidence": None,
+        "target_entity": "person",
+    }
+    # A retried attempt finds its version stored: nothing more is written.
+    events = len(h.conn.events)
+    assert await save(h, members.dataset_id, 0, EDIT, spec_id) == EditResult("saved", spec_id, 1)
+    assert (len(h.conn.specs), len(h.conn.events)) == (1, events)
+
+
+async def test_an_edit_keeps_what_it_did_not_change_from_its_base(
+    h: Harness, members: Dataset, compiled: list[dict[str, Any]]
+) -> None:
+    first = str(uuid.uuid4())
+    await save(h, members.dataset_id, 0, EDIT, first)
+    h.conn.specs[0]["spec"]["fields"]["full_name"]["confidence"] = 0.95  # as if a model had proposed it
+    changed = {**EDIT, "fields": {**EDIT["fields"], "email": {"expr": 'email_norm(col("email"))'}}}
+    second = str(uuid.uuid4())
+    assert await save(h, members.dataset_id, 1, changed, second) == EditResult("saved", second, 2)
+    fields = h.conn.specs[-1]["spec"]["fields"]
+    assert fields["full_name"]["confidence"] == 0.95  # unchanged: kept from version 1
+    assert fields["email"] == {"expr": 'email_norm(col("email"))', "decided_by": f"user:{PERSON}"}
+
+
+async def test_an_edit_of_a_version_that_is_no_longer_the_latest_is_a_conflict(
+    h: Harness, members: Dataset, compiled: list[dict[str, Any]]
+) -> None:
+    await save(h, members.dataset_id, 0, EDIT, str(uuid.uuid4()))
+    assert await save(h, members.dataset_id, 0, EDIT, str(uuid.uuid4())) == EditResult("conflict", version=1)
+    # Someone else's edit takes the next number between our check and our insert.
+    rival = dict(h.conn.specs[0]) | {"id": uuid.uuid4(), "version": 2}
+    h.conn.rival = rival
+    assert await save(h, members.dataset_id, 1, EDIT, str(uuid.uuid4())) == EditResult("conflict", version=2)
+    assert [s["version"] for s in h.conn.specs] == [1, 2]
+
+
+async def test_an_edit_that_does_not_compile_or_has_no_dataset_is_not_saved(
+    members: Dataset,
+    entities: dict[str, EntityDef],
+    dictionary: dict[str, Any],
+    compiled: list[dict[str, Any]],
+) -> None:
+    h = harness(members, entities, dictionary)
+    broken = {**EDIT, "fields": {"broken": {"expr": 'col("nope")'}}}
+    assert await save(h, members.dataset_id, 0, broken, str(uuid.uuid4())) == EditResult(
+        "invalid", problems=["/fields/broken: no column 'nope'"]
+    )
+    assert h.conn.specs == [] and h.conn.events == []
+    gone = harness(None, entities, dictionary)
+    assert await save(gone, str(uuid.uuid4()), 0, EDIT, str(uuid.uuid4())) == EditResult("not_found")
+    with pytest.raises(ApplicationError) as caught:
+        await save(h, members.dataset_id, -1, EDIT, str(uuid.uuid4()))
+    assert caught.value.type == MAPPING_REFUSED and caught.value.non_retryable

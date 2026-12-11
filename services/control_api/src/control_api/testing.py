@@ -665,7 +665,7 @@ async def seed_spec(
         "target_entity": target_entity,
         "version": 1,
         "status": status,
-        "source_pk": {"expr": 'col("id")'},
+        "source_pk": 'col("id")',
         "fields": [],
         "provenance": {"proposer": "rules:seeded@1"},
     }

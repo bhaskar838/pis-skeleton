@@ -40,7 +40,10 @@ from dcs_contracts.workflows import (
     DecisionInput,
     DecisionResult,
     DryRunInput,
+    EditInput,
+    EditResult,
     MapDatasetInput,
+    ReplayInput,
     TransformInput,
 )
 from dcs_model_gateway import ModelGateway
@@ -49,6 +52,7 @@ from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_vault import LocalKeyService, Vault
 from mapping_worker import store
 from mapping_worker.activities import ACCEPTED_EVENT, PROPOSED_EVENT, ControlFacts, MappingActivities
+from mapping_worker.edits import EDITABLE
 from mapping_worker.memory import EMBEDDING_MODEL, column_text
 from mapping_worker.prompting import echo_draft
 from mapping_worker.similarity import EntityIndex
@@ -385,7 +389,9 @@ async def test_a_person_accepts_a_waiting_version(
     assert await ActivityEnvironment().run(mapper.decide_version, decide) == "DRAFT"  # no dry run: it waits
     person = uuid.uuid4()
     accept = DecisionInput(org["id"], org["tenant_id"], inp.spec_id, "accept", str(person))
-    expected = DecisionResult(inp.spec_id, "decided", "ACCEPTED", seeded.dataset_id, 1)
+    expected = DecisionResult(
+        inp.spec_id, "decided", "ACCEPTED", seeded.dataset_id, 1, batch_id=seeded.batch_id
+    )
     assert await ActivityEnvironment().run(mapper.record_decision, accept) == expected
     assert (
         await ActivityEnvironment().run(mapper.record_decision, accept) == expected
@@ -451,3 +457,117 @@ async def test_a_person_accepts_a_waiting_version(
         assert value not in remembered
     async with control.state.db.org_tx(uuid.UUID(other["id"]), None) as s:
         assert (await s.execute(text("SELECT count(*) FROM mapping_memory"))).scalar_one() == 0
+
+
+async def test_a_persons_edit_replaces_the_live_version(
+    control: Any,
+    registry: RegistryActivities,
+    mapper: MappingActivities,
+    loader: TransformActivities,
+    s3_client: Any,
+) -> None:
+    """P2-T13b2 (ADR-0072) on the real tables: a person's edit is compiled and kept as the next version, a draft that
+    waits for a decision; accepting it supersedes the live version, and the replay from the dataset's batch rebuilds
+    core with it."""
+    org = await members_org(control)
+    seeded = await seed_dataset(registry, s3_client, org, MEMBERS, originals=HEADERS)
+    first = MapDatasetInput(org["id"], org["tenant_id"], seeded.dataset_id, str(uuid.uuid4()))
+    await ActivityEnvironment().run(mapper.map_dataset, first)
+    await ActivityEnvironment().run(
+        loader.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], first.spec_id)
+    )
+    live = DecideInput(org["id"], org["tenant_id"], first.spec_id)
+    assert await ActivityEnvironment().run(mapper.decide_version, live) == "AUTO_ACCEPTED"
+    await ActivityEnvironment().run(
+        loader.load_dataset, TransformInput(org["id"], org["tenant_id"], first.spec_id)
+    )
+    async with registry.tenant_db(ctx(org)) as conn:
+        base = json.loads(
+            await conn.fetchval(
+                "SELECT spec FROM mapping.mapping_spec WHERE id = $1", uuid.UUID(first.spec_id)
+            )
+        )
+    assert "full_name" in base["fields"]
+
+    # The edit: one field changed, the rest as the Workbench sends them back.
+    person = uuid.uuid4()
+    spec = {k: base[k] for k in EDITABLE if k in base}
+    spec["fields"] = {**base["fields"], "full_name": {"expr": 'upper(trim(col("name")))', "confidence": 0.99}}
+    edit = EditInput(org["id"], org["tenant_id"], seeded.dataset_id, 1, spec, str(person), str(uuid.uuid4()))
+    saved = await ActivityEnvironment().run(mapper.save_edit, edit)
+    assert saved == EditResult("saved", edit.spec_id, 2)
+    assert await ActivityEnvironment().run(mapper.save_edit, edit) == saved  # a retry finds its version
+    stale = dataclasses.replace(edit, spec_id=str(uuid.uuid4()))  # from version 1 again: 2 is the latest now
+    assert await ActivityEnvironment().run(mapper.save_edit, stale) == EditResult("conflict", version=2)
+    wrong = {**spec["fields"], "email": {"expr": 'col("nope")'}}
+    bad = dataclasses.replace(stale, base_version=2, spec=spec | {"fields": wrong})
+    invalid = await ActivityEnvironment().run(mapper.save_edit, bad)
+    assert invalid.outcome == "invalid" and any("nope" in p for p in invalid.problems), invalid
+    other = await members_org(control)  # another organisation's database has no such dataset
+    stray = dataclasses.replace(
+        edit, org_id=other["id"], tenant_id=other["tenant_id"], spec_id=str(uuid.uuid4())
+    )
+    assert (await ActivityEnvironment().run(mapper.save_edit, stray)).outcome == "not_found"
+    async with registry.tenant_db(ctx(org)) as conn:
+        row = await conn.fetchrow(
+            "SELECT version, status, proposed_by, auto_acceptable, spec FROM mapping.mapping_spec WHERE id = $1",
+            uuid.UUID(edit.spec_id),
+        )
+        audited = await conn.fetch(
+            "SELECT actor_type, actor_id FROM audit_local.event WHERE action = 'mapping.spec_edited' "
+            "AND target_id = $1",
+            edit.spec_id,
+        )
+        versions = await conn.fetchval(
+            "SELECT count(*) FROM mapping.mapping_spec WHERE dataset_id = $1", uuid.UUID(seeded.dataset_id)
+        )
+    doc = json.loads(row["spec"])
+    assert (row["version"], row["status"], row["proposed_by"], row["auto_acceptable"], versions) == (
+        2,
+        "DRAFT",
+        f"user:{person}",
+        False,
+        2,
+    )
+    assert doc["fields"]["full_name"] == {"expr": 'upper(trim(col("name")))', "decided_by": f"user:{person}"}
+    assert doc["fields"]["email"] == base["fields"]["email"]  # unchanged: as the model proposed it
+    assert doc["provenance"] == {"proposer": f"user:{person}"} and "confidence" not in doc
+    assert [(a["actor_type"], a["actor_id"]) for a in audited] == [("user", str(person))]
+
+    # Dry-run and decided like any new version: a person's edit waits for a decision.
+    checked = DecideInput(org["id"], org["tenant_id"], edit.spec_id)
+    ran = await ActivityEnvironment().run(
+        loader.dry_run_spec, DryRunInput(org["id"], org["tenant_id"], edit.spec_id)
+    )
+    assert ran.passed, ran.problems
+    assert await ActivityEnvironment().run(mapper.decide_version, checked) == "DRAFT"
+    async with registry.tenant_db(ctx(org)) as conn:
+        item = await conn.fetchrow(
+            "SELECT status, payload FROM raw_registry.review_item WHERE id = $1",
+            store.review_id(store.SPEC_REVIEW, uuid.UUID(edit.spec_id)),
+        )
+    assert item["status"] == "open" and json.loads(item["payload"])["reasons"] == [store.EDITED]
+
+    # Accepted: it replaces the live version, and the replay rebuilds core with it.
+    accept = DecisionInput(org["id"], org["tenant_id"], edit.spec_id, "accept", str(person))
+    decided = await ActivityEnvironment().run(mapper.record_decision, accept)
+    assert decided == DecisionResult(
+        edit.spec_id, "decided", "ACCEPTED", seeded.dataset_id, 2, first.spec_id, seeded.batch_id
+    )
+    assert (
+        await ActivityEnvironment().run(mapper.record_decision, accept) == decided
+    )  # a retry: the same answer
+    replay = ReplayInput(org["id"], org["tenant_id"], f"user:{person}", from_batch=seeded.batch_id)
+    rebuilt = await ActivityEnvironment().run(loader.replay_core, replay)
+    assert rebuilt.rewound > 0
+    async with registry.tenant_db(ctx(org)) as conn:
+        statuses = await conn.fetch(
+            "SELECT version, status FROM mapping.mapping_spec WHERE dataset_id = $1 ORDER BY version",
+            uuid.UUID(seeded.dataset_id),
+        )
+        names = await conn.fetch("SELECT full_name FROM core.person")
+        tps = await conn.fetchrow("SELECT tps FROM mapping.tps_version WHERE is_current")
+    assert [(s["version"], s["status"]) for s in statuses] == [(1, "SUPERSEDED"), (2, "ACCEPTED")]
+    assert sorted(r["full_name"] for r in names) == sorted(n.upper() for n in MEMBERS["name"] if n)
+    [entry] = json.loads(tps["tps"])["datasets"]
+    assert entry["mapping_spec_id"] == edit.spec_id

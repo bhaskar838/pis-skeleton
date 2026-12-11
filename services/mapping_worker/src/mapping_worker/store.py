@@ -12,8 +12,10 @@
 * ``unmapped``: the review item of a dataset nothing could be proposed for.
 * ``record``: a person's decision (P2-T8b1): the status, who decided and when (also in the document's
   ``provenance``), the version's review item resolved and the audit event, in one transaction. A person accepts a
-  draft or an auto-accepted version and rejects a draft; a live version is undone by restoring an earlier TPS
-  version and replaying (ADR-0068), not here.
+  draft or an auto-accepted version and rejects a draft. An accepted version replaces the dataset's live one, which
+  becomes ``SUPERSEDED`` in the same transaction (P2-T13b2, ADR-0072); a live version is otherwise undone by
+  restoring an earlier TPS version and replaying (ADR-0068).
+* ``save``: a person's edit (P2-T13b2) as a new draft version, after the latest version, with its audit event.
 * ``accepted``: a version a person accepted, with its dataset's facts, for Mapping Memory (P2-T8b2).
 
 A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds
@@ -49,12 +51,19 @@ DECISIONS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "reject": (REJECTED, (DRAFT,), "mapping.spec_rejected"),
 }
 DECIDED, NOT_FOUND, NOT_DECIDABLE = "decided", "not_found", "not_decidable"  # and LIVE_VERSION
+SUPERSEDED = "SUPERSEDED"
+SUPERSEDED_ACTION = (
+    "mapping.spec_superseded"  # details: the dataset, the version and the spec ID that replaced it
+)
+EDITED_ACTION = "mapping.spec_edited"
+SAVED, CONFLICT = "saved", "conflict"  # and NOT_FOUND
 
 # Review items (ADR-0063): their kinds, and why a version waits for a person.
 REVIEW_NAMESPACE = uuid.UUID("8ba44c12-616d-4864-88a9-b45db60d925b")  # never changes: IDs are derived from it
 SPEC_REVIEW = "mapping_spec"  # subject: the version
 UNMAPPED_REVIEW = "dataset_unmapped"  # subject: the dataset
 NOT_AUTO_ACCEPTABLE = "not_auto_acceptable"  # below τ_auto, auto-acceptance off, or the LLM budget spent
+EDITED = "edited"  # a person's edit: it waits for someone who may accept it (P2-T13b2)
 DRY_RUN_FAILED = "dry_run_failed"  # an assertion failed, or the dry run was refused
 DRY_RUN_MISSING = "dry_run_missing"  # the dry run did not finish
 LIVE_VERSION = "live_version"  # another version of the dataset is live
@@ -85,6 +94,15 @@ class Recorded:
     dataset_id: str = ""
     version: int = 0
     changed: bool = False  # this call decided it (False: not decidable, or a retry found its own decision)
+    superseded: str = ""  # the live version the accepted one replaced (a retry finds it again)
+    batch_id: str = ""  # the dataset's batch
+
+
+@dataclass(frozen=True)
+class Saved:
+    outcome: str  # SAVED, NOT_FOUND or CONFLICT
+    spec_id: str = ""
+    version: int = 0  # the new version; for CONFLICT, the latest
 
 
 def review_id(kind: str, subject: uuid.UUID) -> uuid.UUID:
@@ -92,9 +110,11 @@ def review_id(kind: str, subject: uuid.UUID) -> uuid.UUID:
     return uuid.uuid5(REVIEW_NAMESPACE, f"{kind}:{subject}")
 
 
-def review_reasons(auto_acceptable: bool, dry_run: Mapping[str, Any] | None, *, live: bool) -> list[str]:
+def review_reasons(
+    auto_acceptable: bool, dry_run: Mapping[str, Any] | None, *, live: bool, edited: bool = False
+) -> list[str]:
     """Why a draft waits for a person, most decisive first."""
-    reasons = [] if auto_acceptable else [NOT_AUTO_ACCEPTABLE]
+    reasons = [EDITED] if edited else [] if auto_acceptable else [NOT_AUTO_ACCEPTABLE]
     if dry_run is None:
         reasons.append(DRY_RUN_MISSING)
     elif dry_run.get("passed") is not True:
@@ -124,6 +144,28 @@ async def latest(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Stored | No
         return None
     confidence = float(row["confidence"]) if row["confidence"] is not None else 0.0
     return Stored(str(row["id"]), row["version"], row["status"], confidence, row["proposed_by"])
+
+
+async def committed(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> bool:
+    """Whether the dataset is this tenant's and its batch is committed: a person may edit its mapping."""
+    found = await conn.fetchval(
+        "SELECT 1 FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+        "WHERE d.id = $1 AND b.status = 'committed'",
+        dataset_id,
+    )
+    return found is not None
+
+
+async def document(conn: asyncpg.Connection, dataset_id: uuid.UUID, version: int) -> dict[str, Any] | None:
+    """The document of one version of the dataset's mapping."""
+    found = _json(
+        await conn.fetchval(
+            "SELECT spec FROM mapping.mapping_spec WHERE dataset_id = $1 AND version = $2",
+            dataset_id,
+            version,
+        )
+    )
+    return found if isinstance(found, dict) else None
 
 
 async def dataset(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Dataset | None:
@@ -292,7 +334,7 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
     draft that stays one gets its review item, which says why."""
     async with conn.transaction():
         row = await conn.fetchrow(
-            "SELECT dataset_id, version, status, target_entity, auto_acceptable, dry_run, "
+            "SELECT dataset_id, version, status, target_entity, auto_acceptable, dry_run, proposed_by, "
             "spec -> 'confidence' AS confidence FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE",
             spec_id,
         )
@@ -343,30 +385,80 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
                 "version": settled.version,
                 "target_entity": row["target_entity"],
                 "confidence": confidence if isinstance(confidence, int | float) else None,
-                "reasons": review_reasons(row["auto_acceptable"], dry_run, live=live),
+                "reasons": review_reasons(
+                    row["auto_acceptable"], dry_run, live=live, edited=row["proposed_by"].startswith("user:")
+                ),
                 "failed_checks": failed_checks(dry_run),
             },
         )
     return replace(settled, review_id=None if opened is None else str(opened))
 
 
+async def _replaced(conn: asyncpg.Connection, spec_id: uuid.UUID) -> str:
+    """The version that ``spec_id``'s acceptance replaced, from its audit event ("" when none was live)."""
+    found = await conn.fetchval(
+        "SELECT target_id FROM audit_local.event WHERE action = $1 AND details ->> 'by' = $2 ORDER BY id DESC LIMIT 1",
+        SUPERSEDED_ACTION,
+        str(spec_id),
+    )
+    return str(found) if found is not None else ""
+
+
+async def _supersede(
+    conn: asyncpg.Connection, dataset_id: uuid.UUID, spec_id: uuid.UUID, user_id: uuid.UUID
+) -> str:
+    """Retire the dataset's live version, other than ``spec_id``, so that one can be accepted; its spec ID, or ""."""
+    live = await conn.fetchrow(
+        "SELECT id, version, status FROM mapping.mapping_spec WHERE dataset_id = $1 AND id <> $2 "
+        "AND status IN ('AUTO_ACCEPTED', 'ACCEPTED') FOR UPDATE",
+        dataset_id,
+        spec_id,
+    )
+    if live is None:
+        return ""
+    await conn.execute(
+        "UPDATE mapping.mapping_spec SET status = $2, spec = jsonb_set(spec, '{status}', to_jsonb($2::text)) "
+        "WHERE id = $1",
+        live["id"],
+        SUPERSEDED,
+    )
+    details = {
+        "dataset_id": str(dataset_id),
+        "version": live["version"],
+        "from": live["status"],
+        "by": str(spec_id),
+    }
+    await _audit(conn, SUPERSEDED_ACTION, live["id"], details, user_id=user_id)
+    return str(live["id"])
+
+
 async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, user_id: uuid.UUID) -> Recorded:
-    """A person's decision about the version (``accept`` or ``reject``). A retry that finds the same person's same
-    decision changes nothing and reports it decided."""
+    """A person's decision about the version (``accept`` or ``reject``). An accepted version replaces the dataset's
+    live one. A retry that finds the same person's same decision changes nothing and reports it decided, with the
+    version it replaced."""
     status, starts, action = DECISIONS[decision]
     actor = f"user:{user_id}"
     async with conn.transaction():
         row = await conn.fetchrow(
-            "SELECT dataset_id, version, status, decided_by FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE",
+            "SELECT m.dataset_id, m.version, m.status, m.decided_by, d.batch_id FROM mapping.mapping_spec m "
+            "JOIN raw_registry.raw_dataset d ON d.id = m.dataset_id WHERE m.id = $1 FOR UPDATE OF m",
             spec_id,
         )
         if row is None:
             return Recorded(NOT_FOUND)
-        found = Recorded(NOT_DECIDABLE, row["status"], str(row["dataset_id"]), row["version"])
+        found = Recorded(
+            NOT_DECIDABLE,
+            row["status"],
+            str(row["dataset_id"]),
+            row["version"],
+            batch_id=str(row["batch_id"]),
+        )
         if row["status"] == status and row["decided_by"] == actor:
-            return replace(found, outcome=DECIDED)
+            replaced = await _replaced(conn, spec_id) if status == ACCEPTED else ""
+            return replace(found, outcome=DECIDED, superseded=replaced)
         if row["status"] not in starts:
             return found
+        superseded = await _supersede(conn, row["dataset_id"], spec_id, user_id) if status == ACCEPTED else ""
         try:
             async with conn.transaction():  # a savepoint: the live-version rule may refuse it
                 await conn.execute(
@@ -393,7 +485,65 @@ async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, us
             {"dataset_id": found.dataset_id, "version": found.version, "from": row["status"]},
             user_id=user_id,
         )
-    return replace(found, outcome=DECIDED, status=status, changed=True)
+    return replace(found, outcome=DECIDED, status=status, changed=True, superseded=superseded)
+
+
+async def save(
+    conn: asyncpg.Connection,
+    spec_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    base_version: int,
+    doc: Mapping[str, Any],
+    user_id: uuid.UUID,
+    *,
+    cbm_version: str,
+) -> Saved:
+    """A person's edit as the dataset's next version, a draft, when ``base_version`` is still its latest; with its
+    audit event. A retry that finds ``spec_id`` stored reports it saved."""
+    async with conn.transaction():
+        own = await conn.fetchval("SELECT version FROM mapping.mapping_spec WHERE id = $1", spec_id)
+        if own is not None:
+            return Saved(SAVED, str(spec_id), own)
+        latest = await conn.fetchval(
+            "SELECT max(version) FROM mapping.mapping_spec WHERE dataset_id = $1", dataset_id
+        )
+        if (latest or 0) != base_version:
+            return Saved(CONFLICT, version=latest or 0)
+        version = base_version + 1
+        proposer = f"user:{user_id}"
+        stored = {
+            **doc,
+            "dataset_id": str(dataset_id),
+            "version": version,
+            "status": DRAFT,
+            "provenance": {"proposer": proposer},
+        }
+        inserted = await conn.fetchval(
+            "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+            "proposed_by, auto_acceptable) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, false) "
+            "ON CONFLICT DO NOTHING RETURNING id",
+            spec_id,
+            dataset_id,
+            version,
+            DRAFT,
+            stored["target_entity"],
+            json.dumps(stored, ensure_ascii=False),
+            cbm_version,
+            proposer,
+        )
+        if inserted is None:  # another edit took the version number first
+            latest = await conn.fetchval(
+                "SELECT max(version) FROM mapping.mapping_spec WHERE dataset_id = $1", dataset_id
+            )
+            return Saved(CONFLICT, version=latest or 0)
+        details = {
+            "dataset_id": str(dataset_id),
+            "version": version,
+            "status": DRAFT,
+            "base_version": base_version,
+        }
+        await _audit(conn, EDITED_ACTION, spec_id, details, user_id=user_id)
+    return Saved(SAVED, str(spec_id), version)
 
 
 async def accepted(conn: asyncpg.Connection, spec_id: uuid.UUID) -> tuple[dict[str, Any], Dataset] | None:

@@ -79,6 +79,9 @@ class Dataset:
     extracted_at: datetime
 
 
+UNSAVED = uuid.UUID(int=0)  # the spec ID of a document that is not a version yet
+
+
 @dataclass(frozen=True)
 class Prepared:
     spec_id: uuid.UUID
@@ -132,10 +135,35 @@ async def prepare(
     )
     if spec is None:
         raise TransformError(["no such mapping spec"])
-    (dataset,) = await _committed(conn, [spec["dataset_id"]]) or (None,)
+    return await prepare_document(
+        conn,
+        tenant_id,
+        spec["dataset_id"],
+        _json(spec["spec"]),
+        spec_id=spec_id,
+        entities=entities,
+        dictionary=dictionary,
+        trial=trial,
+    )
+
+
+async def prepare_document(
+    conn: asyncpg.Connection,
+    tenant_id: str,
+    dataset_id: uuid.UUID,
+    doc: Mapping[str, Any],
+    *,
+    spec_id: uuid.UUID = UNSAVED,
+    entities: Mapping[str, EntityDef] | None = None,
+    dictionary: Mapping[str, Any] | None = None,
+    trial: bool = False,
+) -> Prepared:
+    """Compile a Mapping Spec document for ``dataset_id``, stored or not: a person's edit is checked, and dry-run,
+    before it is a version (P2-T13b2, ADR-0072). ``TransformError`` with the problems (spec paths, columns, fields
+    and rules) when it cannot load this dataset."""
+    (dataset,) = await _committed(conn, [dataset_id]) or (None,)
     if dataset is None:
         raise TransformError(["the dataset's batch is not committed"])
-    doc = _json(spec["spec"])
     lookups = await _committed(conn, _lookup_ids(doc))
     tps = await conn.fetchval("SELECT version FROM mapping.tps_version WHERE is_current")
     compiled = compile_spec(
@@ -151,7 +179,10 @@ async def prepare(
     )
     found = {str(d.id): d for d in lookups}
     used = tuple(found[i] for i in compiled.lookup_datasets)
-    return Prepared(spec_id, spec["version"], dataset, tps or NO_TPS, compiled, used)
+    version = doc.get("version")
+    return Prepared(
+        spec_id, version if isinstance(version, int) else 0, dataset, tps or NO_TPS, compiled, used
+    )
 
 
 def _lookup_ids(doc: Any) -> list[uuid.UUID]:

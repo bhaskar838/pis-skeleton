@@ -7,6 +7,7 @@ strings so Temporal's JSON converter carries them unchanged between processes.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 INGEST_FILE_WORKFLOW = "IngestFileWorkflow"
 INGEST_TASK_QUEUE = "ingest"
@@ -179,6 +180,12 @@ MAPPING_REFUSED = "MappingRefused"  # error type: this dataset cannot be mapped 
 MAPPING_DECISION_WORKFLOW = "MappingDecisionWorkflow"
 RECORD_DECISION_ACTIVITY = "mapping.record_decision"
 REMEMBER_ACTIVITY = "mapping.remember"
+# A person's edit in the Mapping Workbench (P2-T13b2, ADR-0072): control-api runs it and waits for the answer. The
+# edit is stored as a draft, then ``MappingCheckWorkflow`` (started, not waited for) dry-runs and decides it like any
+# new version, with a DecideInput.
+MAPPING_EDIT_WORKFLOW = "MappingEditWorkflow"
+SAVE_EDIT_ACTIVITY = "mapping.save_edit"
+MAPPING_CHECK_WORKFLOW = "MappingCheckWorkflow"
 
 
 @dataclass(frozen=True)
@@ -234,10 +241,43 @@ class DecisionInput:
 class DecisionResult:
     """``outcome``: ``decided`` (``status`` is the version's new status), ``not_found`` (no such version in this
     tenant), ``not_decidable`` (``status`` is one a person cannot change: only drafts are rejected, and drafts and
-    auto-accepted versions accepted) or ``live_version`` (another version of the dataset is live)."""
+    auto-accepted versions accepted) or ``live_version`` (another version of the dataset is live; workers before
+    P2-T13b2). An accepted version replaces the dataset's live one, which is then ``superseded`` (its spec ID), and
+    core is rebuilt from the dataset's batch (``batch_id``) on (ADR-0072)."""
 
     spec_id: str
     outcome: str
     status: str = ""
     dataset_id: str = ""
     version: int = 0
+    superseded: str = ""  # the spec ID of the version this one replaced; "" when none was live
+    batch_id: str = ""  # the dataset's batch: a replay from it rebuilds what the replaced version loaded
+
+
+@dataclass(frozen=True)
+class EditInput:
+    """A person's edit of a dataset's mapping. ``spec`` holds what a person writes (target, children, row filters,
+    unpivot, lookups, key and fields: names and DSL, no cell values); the worker adds the dataset, the version, the
+    status and the provenance. ``base_version`` is the version the person started from (0: the dataset had none)."""
+
+    org_id: str
+    tenant_id: str
+    dataset_id: str
+    base_version: int
+    spec: dict[str, Any]
+    user_id: str  # the person editing (a Control DB user ID); control-api took it from the token
+    spec_id: str = (
+        ""  # the ID the new version gets, made by the workflow, so a retried activity finds what it wrote
+    )
+
+
+@dataclass(frozen=True)
+class EditResult:
+    """``outcome``: ``saved`` (a new draft, ``spec_id`` and ``version``), ``not_found`` (no committed dataset of
+    this tenant), ``conflict`` (the dataset's latest version is no longer ``base_version``: ``version`` is the
+    latest) or ``invalid`` (``problems``: spec paths and rules, as the compiler reports them)."""
+
+    outcome: str
+    spec_id: str = ""
+    version: int = 0
+    problems: list[str] = field(default_factory=list)

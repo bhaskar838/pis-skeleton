@@ -519,6 +519,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mappings/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a person's edit as the dataset's next mapping version, a draft */
+        put: operations["edit_v1_mappings__dataset_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mappings/{spec_id}/decision": {
         parameters: {
             query?: never;
@@ -1277,6 +1294,11 @@ export interface components {
              * @enum {string}
              */
             status: "ACCEPTED" | "REJECTED";
+            /**
+             * Superseded
+             * @description The live version this one replaced; core is rebuilt from the dataset's batch on.
+             */
+            superseded?: string | null;
             /** Version */
             version: number;
         };
@@ -1316,6 +1338,68 @@ export interface components {
              * @description Panel setting body.dpa_version
              */
             version: string;
+        };
+        /** EditIn */
+        EditIn: {
+            /**
+             * Base Version
+             * @description The version the person edited; 0 when the dataset had none.
+             */
+            base_version: number;
+            spec: components["schemas"]["EditableSpec"];
+        };
+        /** EditOut */
+        EditOut: {
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /**
+             * Spec Id
+             * Format: uuid
+             */
+            spec_id: string;
+            /**
+             * Status
+             * @constant
+             */
+            status: "DRAFT";
+            /** Version */
+            version: number;
+        };
+        /**
+         * EditableSpec
+         * @description What a person writes in the Workbench (contracts/mapping_spec.v2.json, without the dataset, version, status,
+         *     provenance and confidences, which the worker sets). The worker checks the rest as the compiler will.
+         */
+        EditableSpec: {
+            /** Also Creates */
+            also_creates?: string[] | null;
+            /** Child Mappings */
+            child_mappings?: {
+                [key: string]: unknown;
+            } | null;
+            /** Fields */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Lookups */
+            lookups?: {
+                [key: string]: unknown;
+            } | null;
+            /** Row Filters */
+            row_filters?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Source Pk */
+            source_pk: string;
+            /** Target Entity */
+            target_entity: string;
+            /** Unpivot */
+            unpivot?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** FlagRow */
         FlagRow: {
@@ -5154,6 +5238,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipSummary"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    edit_v1_mappings__dataset_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditOut"];
                 };
             };
             /** @description Bad request */

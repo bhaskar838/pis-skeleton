@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 
 from dcs_cbm import CBM_VERSION
-from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW
+from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW, MAPPING_EDIT_WORKFLOW
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -105,6 +105,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/sources/{source_id}/runs/{run_id}": "tenant",
     "POST /v1/sources/{source_id}/runs/{run_id}/retry": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
+    "PUT /v1/mappings/{dataset_id}": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -135,6 +136,10 @@ SELECTORS = {"entity"}
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
+    "PUT /v1/mappings/{dataset_id}": {
+        "base_version": 1,
+        "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
+    },
     # data-api: the expression is checked against B's dataset, with B's dataset as a lookup too.
     "POST /v1/dsl/validate": lambda ids: {
         "dataset_id": ids["dataset_id"],
@@ -246,6 +251,25 @@ def decisions_in(registry: Any) -> Any:
     return decide
 
 
+def edits_in(registry: Any) -> Any:
+    """The edit workflow's first steps as the mapping worker takes them, in the database of the organisation the API
+    named: a dataset that is not there is ``not_found``; one that is answers ``conflict`` (no base version matches),
+    so nothing is written."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import EditInput, EditResult
+    from mapping_worker import store
+
+    async def edit(inp: EditInput) -> EditResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            if not await store.committed(conn, uuid.UUID(inp.dataset_id)):
+                return EditResult(store.NOT_FOUND)
+            latest = await store.latest(conn, uuid.UUID(inp.dataset_id))
+        return EditResult(store.CONFLICT, version=(latest.version if latest else 0) + 100)
+
+    return edit
+
+
 def registry_for(control: Any, s3_client: Any) -> Any:
     from control_api.registry import RegistryActivities
 
@@ -328,6 +352,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     spec_a = await seed_spec(registry, org_a, dataset_a)
     spec_b = await seed_spec(registry, org_b, dataset_b)
     control.state.workflows.handlers[MAPPING_DECISION_WORKFLOW] = decisions_in(registry)
+    control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = edits_in(registry)
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -731,6 +756,26 @@ async def test_each_tenant_reads_its_own_mapping_versions_only(
             headers=headers,
         )
         assert lookup.status_code == 422 and lookup.json()["type"].endswith("dsl-lookup")
+
+
+async def test_each_tenant_edits_its_own_mappings_only(control: Any, tenants: dict[str, Any]) -> None:
+    """Positive control for the edit route: each tenant's own dataset is found (the stand-in then answers a conflict,
+    writing nothing); the other's is not."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    body = {
+        "base_version": 1,
+        "spec": {"target_entity": "person", "source_pk": 'col("x")', "fields": {}},
+    }
+    for headers, own, other in ((ha, a, b), (hb, b, a)):
+        mine = await control.client.put(
+            f"/v1/mappings/{own['dataset'].dataset_id}", json=body, headers=headers
+        )
+        assert mine.status_code == 409 and mine.json()["latest_version"] == 101, mine.text
+        theirs = await control.client.put(
+            f"/v1/mappings/{other['dataset'].dataset_id}", json=body, headers=headers
+        )
+        assert theirs.status_code == 404, theirs.text
 
 
 async def test_each_tenant_decides_its_own_mapping_versions_only(

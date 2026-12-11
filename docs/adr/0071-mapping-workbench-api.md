@@ -1,5 +1,6 @@
 # ADR-0071: The Mapping Workbench API: versions, expression checks and completions
-- Status: Accepted (P2-T13b1). Builds on ADR-0043 and ADR-0064 (the DSL), ADR-0044 (spec versions), ADR-0062 (dry
+- Status: Accepted (P2-T13b1; the routes read with `mapping:read` since P2-T13b2a, held by the same roles as
+  `studio:read`). Builds on ADR-0043 and ADR-0064 (the DSL), ADR-0044 (spec versions), ADR-0062 (dry
   run summaries) and ADR-0063 (review items and decisions)
 - Date: 2026-12-11
 - Spec references: §10 (`GET /v1/mappings`, `GET /v1/mappings/{datasetId}`, `POST /v1/dsl/validate`), §12 D-03 (the
@@ -23,7 +24,7 @@ Three constraints shape this:
 here; the `PUT`, the live dry run and the replay start are control-api's (P2-T13b2).
 
 ## Decision
-### 1. Reading versions (data-api, `studio:read`)
+### 1. Reading versions (data-api, `mapping:read`)
 - **`GET /v1/mappings`** lists the active organisation's versions, newest first.
   - Filters: `status` (one of the five) and `dataset_id`.
   - Paging: a cursor over `(created_at, id)`, at most 200 a page.
@@ -39,7 +40,7 @@ here; the `PUT`, the live dry run and the replay start are control-api's (P2-T13
 Both read the tenant database as `<tenant>_ro` through `TenantContext`. Another organisation's dataset or version is
 not found. The isolation suite attacks both with tenant B's IDs.
 
-### 2. Checking one expression (data-api, `studio:read`)
+### 2. Checking one expression (data-api, `mapping:read`)
 `POST /v1/dsl/validate` takes:
 - `dataset_id`;
 - `expr`, at most 4,000 characters;

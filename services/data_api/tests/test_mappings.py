@@ -233,7 +233,7 @@ async def test_a_dataset_without_versions_and_unknown_ones(
 
 
 @pytest.mark.parametrize("role", ["viewer", "billing"])
-async def test_roles_without_studio_read_are_refused(
+async def test_roles_without_mapping_read_are_refused(
     control: Any, data: Any, workspace: dict[str, Any], role: str
 ) -> None:
     token, email = await control.user(mfa=True)

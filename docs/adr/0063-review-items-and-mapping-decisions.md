@@ -1,6 +1,7 @@
 # ADR-0063: Review items for mappings, and where people read and decide them
 - Status: Accepted. P2-T8a built §1 to §3 (review items and the data-api routes that read them), P2-T8b1 the
-  decisions of §4, P2-T8b2 the writing of Mapping Memory (§5) and P2-T8c its reading back (§5)
+  decisions of §4, P2-T8b2 the writing of Mapping Memory (§5) and P2-T8c its reading back (§5). Amended by ADR-0072:
+  a person's acceptance replaces the dataset's live version instead of being refused (409)
 - Date: 2026-12-09
 - Spec references: §2 P7 (human in the loop by confidence), §6.4 step 5 (decide: else the review queue) and step 7
   (Mapping Memory), §9 D-03 and D-04; Phase 2 plan D8, P2-T8; ADR-0050 (the mapping workflow), ADR-0062 (drafts

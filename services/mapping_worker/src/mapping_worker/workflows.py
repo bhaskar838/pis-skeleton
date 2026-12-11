@@ -19,7 +19,13 @@ The ingest workflow starts one per profiled dataset, with the ID ``mapping-<data
 the answer. ``mapping.record_decision`` writes it; an accepted version is loaded (``TransformWorkflow``, the same ID
 as above, so a load that ran is not run again and one that failed runs again), then ``mapping.remember`` keeps its
 fields in Mapping Memory (P2-T8b2). Remembering comes last and its failure is only logged: neither the decision nor
-the load waits on it.
+the load waits on it. An accepted version that replaced a live one is not loaded over that version's rows: core is
+rebuilt from the dataset's batch on (``ReplayWorkflow``, P2-T13b2, ADR-0072), so nothing the old version wrote and
+the new one would not stays.
+
+``MappingEditWorkflow`` (P2-T13b2, ADR-0072) stores a person's edit from the Mapping Workbench:
+``mapping.save_edit`` keeps it as a draft, and ``MappingCheckWorkflow`` (ID ``mapping-check-<spec_id>``, started and
+not waited for, since control-api waits for the edit) dry-runs it and decides it, as step 2 does for a new version.
 
 ``MappingRefused`` and ``TransformRefused`` are not retried: the dataset, the version or its organisation has to
 change first. While the model is unavailable the mapping activity is retried, and its last attempt uses the rule
@@ -43,11 +49,16 @@ with workflow.unsafe.imports_passed_through():
         DRY_RUN_ACTIVITY,
         DRY_RUN_TASK_QUEUE,
         MAP_DATASET_ACTIVITY,
+        MAPPING_CHECK_WORKFLOW,
         MAPPING_DECISION_WORKFLOW,
+        MAPPING_EDIT_WORKFLOW,
         MAPPING_REFUSED,
+        MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         RECORD_DECISION_ACTIVITY,
         REMEMBER_ACTIVITY,
+        REPLAY_WORKFLOW,
+        SAVE_EDIT_ACTIVITY,
         TRANSFORM_REFUSED,
         TRANSFORM_TASK_QUEUE,
         TRANSFORM_WORKFLOW,
@@ -56,9 +67,12 @@ with workflow.unsafe.imports_passed_through():
         DecisionResult,
         DryRunInput,
         DryRunResult,
+        EditInput,
+        EditResult,
         MapDatasetInput,
         MappingInput,
         MappingResult,
+        ReplayInput,
         TransformInput,
     )
 
@@ -107,6 +121,15 @@ REMEMBER_RETRY = RetryPolicy(
 
 def transform_id(spec_id: str) -> str:
     return f"transform-{spec_id}"
+
+
+def check_id(spec_id: str) -> str:
+    return f"mapping-check-{spec_id}"
+
+
+def replay_id(spec_id: str) -> str:
+    """The replay that rebuilds core after ``spec_id`` replaced a live version: one per accepted version."""
+    return f"replay-after-{spec_id}"
 
 
 def not_run(error: ActivityError) -> str:
@@ -182,14 +205,29 @@ class MappingDecisionWorkflow:
         )
         if result.outcome == "decided" and result.status == "ACCEPTED":
             with contextlib.suppress(WorkflowAlreadyStartedError):  # running, or it ran and did not fail
-                await workflow.start_child_workflow(
-                    TRANSFORM_WORKFLOW,
-                    TransformInput(inp.org_id, inp.tenant_id, inp.spec_id),
-                    id=transform_id(inp.spec_id),
-                    task_queue=TRANSFORM_TASK_QUEUE,
-                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
-                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
-                )
+                if result.superseded:  # rebuild what the replaced version loaded (ADR-0072)
+                    await workflow.start_child_workflow(
+                        REPLAY_WORKFLOW,
+                        ReplayInput(
+                            inp.org_id,
+                            inp.tenant_id,
+                            f"user:{inp.user_id}",
+                            from_batch=result.batch_id or None,
+                        ),
+                        id=replay_id(inp.spec_id),
+                        task_queue=TRANSFORM_TASK_QUEUE,
+                        id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+                        parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                    )
+                else:
+                    await workflow.start_child_workflow(
+                        TRANSFORM_WORKFLOW,
+                        TransformInput(inp.org_id, inp.tenant_id, inp.spec_id),
+                        id=transform_id(inp.spec_id),
+                        task_queue=TRANSFORM_TASK_QUEUE,
+                        id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+                        parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                    )
             try:
                 await workflow.execute_activity(
                     REMEMBER_ACTIVITY,
@@ -203,4 +241,55 @@ class MappingDecisionWorkflow:
         return result
 
 
-WORKFLOWS = [MappingWorkflow, MappingDecisionWorkflow]
+@workflow.defn(name=MAPPING_EDIT_WORKFLOW)
+class MappingEditWorkflow:
+    @workflow.run
+    async def run(self, inp: EditInput) -> EditResult:
+        spec_id = inp.spec_id or str(workflow.uuid4())
+        result: EditResult = await workflow.execute_activity(
+            SAVE_EDIT_ACTIVITY,
+            replace(inp, spec_id=spec_id),
+            result_type=EditResult,
+            start_to_close_timeout=RECORD_TIMEOUT,
+            retry_policy=RECORD_RETRY,
+        )
+        if result.outcome == "saved":
+            with contextlib.suppress(WorkflowAlreadyStartedError):  # a retried edit: checked already
+                await workflow.start_child_workflow(
+                    MAPPING_CHECK_WORKFLOW,
+                    DecideInput(inp.org_id, inp.tenant_id, result.spec_id),
+                    id=check_id(result.spec_id),
+                    task_queue=MAPPING_TASK_QUEUE,
+                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                )
+        return result
+
+
+@workflow.defn(name=MAPPING_CHECK_WORKFLOW)
+class MappingCheckWorkflow:
+    """A stored draft's dry run and decision: it stays a draft, with a review item that says why (a person's edit
+    is never accepted without a person)."""
+
+    @workflow.run
+    async def run(self, inp: DecideInput) -> str:
+        with contextlib.suppress(ActivityError):  # it could not run: the decision says so in the review item
+            await workflow.execute_activity(
+                DRY_RUN_ACTIVITY,
+                DryRunInput(inp.org_id, inp.tenant_id, inp.spec_id),
+                task_queue=DRY_RUN_TASK_QUEUE,
+                result_type=DryRunResult,
+                start_to_close_timeout=DRY_RUN_TIMEOUT,
+                heartbeat_timeout=DRY_RUN_HEARTBEAT,
+                retry_policy=DRY_RUN_RETRY,
+            )
+        status: str = await workflow.execute_activity(
+            DECIDE_VERSION_ACTIVITY,
+            inp,
+            result_type=str,
+            start_to_close_timeout=DECIDE_TIMEOUT,
+            retry_policy=DECIDE_RETRY,
+        )
+        return status
+
+
+WORKFLOWS = [MappingWorkflow, MappingDecisionWorkflow, MappingEditWorkflow, MappingCheckWorkflow]

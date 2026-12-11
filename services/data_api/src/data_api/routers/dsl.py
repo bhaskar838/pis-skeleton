@@ -10,7 +10,7 @@ it is parsed and typed, and the completions only read the text before the cursor
 The datasets are looked up in the tenant's own database as ``<tenant>_ro``; another organisation's dataset is not
 found. The route reads only, so it is a POST for its body's sake.
 
-Permission: ``studio:read``.
+Permission: ``mapping:read``.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from dcs_dsl.catalog import complete
 
 router = APIRouter(prefix="/v1/dsl", tags=["dsl"], responses=PROBLEM_RESPONSES)
 
-PERMISSION = "studio:read"
+PERMISSION = "mapping:read"
 MAX_EXPR = 4000  # characters; an expression a person writes is far shorter
 RESERVED_PREFIX = "__dcs_"  # the loader's own columns (dcs_transform.compiler.RESERVED_PREFIX)
 ALIAS = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
