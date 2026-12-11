@@ -25,6 +25,7 @@ from mapping_worker.prompting import (
     double_quoted,
     echo_draft,
     inputs,
+    quoted_columns,
     reconcile,
     samples,
 )
@@ -46,6 +47,12 @@ def rules(found: Classification, members: Dataset, entities: dict[str, EntityDef
     proposal = draft(found, members, entities, india)
     assert proposal is not None
     return proposal
+
+
+@pytest.fixture
+def seen(members: Dataset, entities: dict[str, EntityDef], india: Locale) -> dict[str, Any]:
+    """What ``reconcile`` checks the answer's expressions against: the dataset, the CBM and the organisation."""
+    return {"dataset": members, "entities": entities, "locale": india}
 
 
 def request_for(values: dict[str, str], shown: dict[str, Samples] | None = None) -> ModelRequest:
@@ -164,22 +171,22 @@ def test_without_a_draft_the_model_sees_every_entity(
     assert values["draft"] == "{}"
 
 
-def test_agreeing_with_the_rules_keeps_their_confidence(rules: Proposal) -> None:
+def test_agreeing_with_the_rules_keeps_their_confidence(rules: Proposal, seen: dict[str, Any]) -> None:
     answer = answer_of(rules)
     answer["fields"]["full_name"] = {"expr": 'title(trim(col("name")))', "confidence": 0.4}  # same column
-    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1")
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1", **seen)
     assert proposal.proposer == "llm:zai.glm-5:map_fields@v1"
     assert proposal.fields["person"]["full_name"].expr == 'title(trim(col("name")))'
     assert proposal.fields["person"]["full_name"].confidence == 1.0
     assert (proposal.confidence, proposal.notes) == (1.0, ())
 
 
-def test_what_only_the_model_saw_is_capped(rules: Proposal) -> None:
+def test_what_only_the_model_saw_is_capped(rules: Proposal, seen: dict[str, Any]) -> None:
     answer = answer_of(rules)
     answer["fields"]["job_title"] = {"expr": 'trim(col("note"))', "confidence": 0.99}
     answer["fields"]["email"] = {"expr": 'email_norm(col("note"))', "confidence": 1.0}  # another column
     answer["source_pk"] = 'hash_id(col("name"), col("email"))'
-    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1")
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1", **seen)
     assert proposal.fields["person"]["job_title"].confidence == MODEL_ONLY
     assert proposal.fields["person"]["email"].confidence == MODEL_ONLY
     assert proposal.key_confidence == MODEL_ONLY
@@ -191,16 +198,20 @@ def test_what_only_the_model_saw_is_capped(rules: Proposal) -> None:
     )
 
 
-def test_other_entities_lower_the_confidence(rules: Proposal) -> None:
+def test_other_entities_lower_the_confidence(rules: Proposal, seen: dict[str, Any]) -> None:
     answer = answer_of(rules)
     del answer["also_creates"], answer["child_mappings"]
-    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1")
-    assert proposal.children == () and proposal.entity_confidence == MODEL_ONLY
-    assert proposal.notes == ("entities: the model chose other entities to create as well",)
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1", **seen)
+    assert proposal.entity_confidence == MODEL_ONLY
+    assert proposal.notes[0] == "entities: the model chose other entities to create as well"
+    # the membership the model left out reads columns nothing else reads: the rules' is kept (P2-T14)
+    assert (
+        proposal.children == ("membership",) and proposal.fields["membership"] == rules.fields["membership"]
+    )
 
     other = {"target_entity": "party", "source_pk": 'trim(col("member_id"))',
              "fields": {"name": {"expr": 'trim(col("name"))', "confidence": 0.95}}}  # fmt: skip
-    proposal = reconcile(other, rules, model=MODEL, prompt="map_fields@v1")
+    proposal = reconcile(other, rules, model=MODEL, prompt="map_fields@v1", **seen)
     assert (proposal.target, proposal.entity_confidence, proposal.key_confidence) == (
         "party",
         MODEL_ONLY,
@@ -209,10 +220,10 @@ def test_other_entities_lower_the_confidence(rules: Proposal) -> None:
     assert proposal.notes[0] == "entities: the model chose party, the rules person"
 
 
-def test_an_answer_without_a_draft(rules: Proposal) -> None:
+def test_an_answer_without_a_draft(rules: Proposal, seen: dict[str, Any]) -> None:
     answer: dict[str, Any] = answer_of(rules)
     answer["child_mappings"]["membership"]["fields"] = "not a mapping"
-    proposal = reconcile(answer, None, model=MODEL, prompt="map_fields@v1")
+    proposal = reconcile(answer, None, model=MODEL, prompt="map_fields@v1", **seen)
     assert proposal.entity_confidence == proposal.key_confidence == MODEL_ONLY
     assert proposal.fields["membership"] == {}
     assert all(p.confidence == MODEL_ONLY for p in proposal.fields["person"].values())
@@ -232,30 +243,37 @@ def test_the_candidates_are_the_classifiers_close_ones(
     assert json.loads(values["dataset"])["file"] == "Members 2025.xlsx"
 
 
-def test_none_fits_sends_the_draft_to_a_person(rules: Proposal) -> None:
+def test_none_fits_sends_the_draft_to_a_person(rules: Proposal, seen: dict[str, Any]) -> None:
     """The model says no candidate is what a row is: the rule draft goes on, its entity in doubt."""
     proposal = reconcile(
-        {"target_entity": NONE, "source_pk": "x", "fields": {}}, rules, model=MODEL, prompt="v3"
+        {"target_entity": NONE, "source_pk": "x", "fields": {}}, rules, model=MODEL, prompt="v3", **seen
     )
     assert proposal.target == rules.target and proposal.fields == rules.fields
     assert proposal.proposer == rules.proposer
     assert proposal.entity_confidence == NO_FIT < rules.entity_confidence
     assert proposal.notes[-1].startswith("entities: the model found that no candidate entity")
     with pytest.raises(ValueError, match="no draft"):
-        reconcile({"target_entity": NONE, "source_pk": "x", "fields": {}}, None, model=MODEL, prompt="v3")
+        reconcile(
+            {"target_entity": NONE, "source_pk": "x", "fields": {}}, None, model=MODEL, prompt="v3", **seen
+        )
 
 
-def test_the_target_confidence_is_the_measured_one(rules: Proposal) -> None:
+def test_the_target_confidence_is_the_measured_one(rules: Proposal, seen: dict[str, Any]) -> None:
     """The caller's calibration (ADR-0061): how often the target was right when the model chose the rules' entity,
     and when it chose another; never above ``MODEL_ONLY`` for another."""
-    same = reconcile(answer_of(rules), rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67)
+    same = reconcile(answer_of(rules), rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67, **seen)
     assert same.entity_confidence == 0.94
     other = {"target_entity": "party", "source_pk": 'trim(col("member_id"))', "fields": {}}
     assert (
-        reconcile(other, rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67).entity_confidence
+        reconcile(
+            other, rules, model=MODEL, prompt="v3", agreed=0.94, differed=0.67, **seen
+        ).entity_confidence
         == 0.67
     )
-    assert reconcile(other, rules, model=MODEL, prompt="v3", differed=0.99).entity_confidence == MODEL_ONLY
+    assert (
+        reconcile(other, rules, model=MODEL, prompt="v3", differed=0.99, **seen).entity_confidence
+        == MODEL_ONLY
+    )
 
 
 @pytest.mark.parametrize(
@@ -275,28 +293,28 @@ def test_text_in_single_quotes_is_double_quoted(written: str, read: str) -> None
     assert double_quoted(written) == read
 
 
-def test_single_quotes_read_the_rules_columns(rules: Proposal) -> None:
+def test_single_quotes_read_the_rules_columns(rules: Proposal, seen: dict[str, Any]) -> None:
     """GLM 5 writes ``col('name')``: the same column as the rules' ``col("name")``, so their confidence stands."""
     answer = answer_of(rules)
     answer["fields"]["full_name"] = {"expr": "title(trim(col('name')))", "confidence": 0.4}
     answer["source_pk"] = answer["source_pk"].replace('"', "'")
-    proposal = reconcile(answer, rules, model=MODEL, prompt="v3")
+    proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
     assert proposal.fields["person"]["full_name"] == FieldProposal('title(trim(col("name")))', 1.0)
     assert (proposal.source_pk, proposal.key_confidence) == (rules.source_pk, rules.key_confidence)
     assert proposal.notes == ()
 
 
-def test_the_model_keeps_the_rules_row_filters(rules: Proposal) -> None:
+def test_the_model_keeps_the_rules_row_filters(rules: Proposal, seen: dict[str, Any]) -> None:
     """The answer's schema has no row filters (map_fields@v3): the draft's stay, whatever the model answers."""
     filtered = dataclasses.replace(rules, row_filters=('regex_match(col("name"), "(?i)^total$")',))
     assert "row_filters" not in answer_of(filtered)  # the prompt shows the draft without them
-    proposal = reconcile(answer_of(filtered), filtered, model=MODEL, prompt="map_fields@v3")
+    proposal = reconcile(answer_of(filtered), filtered, model=MODEL, prompt="map_fields@v3", **seen)
     assert proposal.row_filters == filtered.row_filters
     none = reconcile(
-        {"target_entity": NONE, "source_pk": "x", "fields": {}}, filtered, model=MODEL, prompt="v3"
+        {"target_entity": NONE, "source_pk": "x", "fields": {}}, filtered, model=MODEL, prompt="v3", **seen
     )
     assert none.row_filters == filtered.row_filters
-    assert reconcile(answer_of(rules), None, model=MODEL, prompt="v3").row_filters == ()
+    assert reconcile(answer_of(rules), None, model=MODEL, prompt="v3", **seen).row_filters == ()
 
 
 def branch_sales(make: Any) -> Dataset:
@@ -320,7 +338,126 @@ def test_the_rules_read_the_period_headers(make: Any, entities: dict[str, Entity
     dated = [n for n, f in answer["fields"].items() if "Date" in columns_read(f["expr"])]
     for name in dated:
         answer["fields"][name]["expr"] = 'parse_date(col("Date"), "%d %b-%y")'
-    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v3")
+    proposal = reconcile(
+        answer, rules, model=MODEL, prompt="map_fields@v3", dataset=long, entities=entities, locale=india
+    )
     assert proposal.unpivot == rules.unpivot
     for name in dated:
         assert proposal.fields[rules.target][name].expr == rules.fields[rules.target][name].expr
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("trim(col(name))", 'trim(col("name"))'),
+        ("concat(col(member_id), col(plan))", 'concat(col("member_id"), col("plan"))'),
+        (
+            "to_minor(col(Fee (USD)), USD)",
+            'to_minor(col("Fee (USD)"), USD)',
+        ),  # USD stays: the check refuses it
+        ('concat("col(name)", col(name))', 'concat("col(name)", col("name"))'),  # text in quotes stays
+        ('col("name")', 'col("name")'),
+        ("col(nobody)", "col(nobody)"),  # not a column of the dataset
+        ("xcol(name)", "xcol(name)"),
+        ("col(name", "col(name"),
+    ],
+)
+def test_a_column_name_without_quotes_gets_them(written: str, read: str) -> None:
+    """GLM 5 drops every quote in some answers (``col(Date)``): a dataset column's quotes are put back (P2-T14)."""
+    assert quoted_columns(written, ("member_id", "name", "plan", "Fee (USD)", "")) == read
+
+
+def test_what_does_not_fit_is_mended(rules: Proposal, seen: dict[str, Any]) -> None:
+    """A model expression that does not fit its field: the rules' field for the column the model named, else the
+    model's column written as the rules write it, else nothing. Nothing the model wrote is kept (P2-T14)."""
+    answer = answer_of(rules)
+    person = answer["fields"]
+    person["full_name"] = {
+        "expr": "title(trim(col(name)))",
+        "confidence": 0.9,
+    }  # quoted: fits, the rules' column
+    person["date_of_birth"] = {
+        "expr": "parse_date(col(joined), %d/%m/%Y)",
+        "confidence": 0.9,
+    }  # does not parse
+    person["email"] = {
+        "expr": "col(email) +",
+        "confidence": 1.0,
+    }  # does not parse; the rules read the same column
+    person["job_title"] = {"expr": "upper(", "confidence": 0.9}  # names no column, and the rules have none
+    answer["child_mappings"]["membership"]["fields"]["fee_minor"] = {"expr": 'col("fee")', "confidence": 0.9}
+    proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
+    fields = proposal.fields["person"]
+    assert fields["full_name"] == FieldProposal(
+        'title(trim(col("name")))', rules.fields["person"]["full_name"].confidence
+    )
+    assert fields["date_of_birth"] == FieldProposal('parse_date(col("joined"), "%d/%m/%Y")', MODEL_ONLY)
+    assert fields["email"] == rules.fields["person"]["email"]
+    assert "job_title" not in fields
+    assert (
+        proposal.fields["membership"]["fee_minor"] == rules.fields["membership"]["fee_minor"]
+    )  # text in money
+    assert {
+        "person.date_of_birth: the model's expression does not fit; its column, written as the rules write it",
+        "person.email: the model's expression does not fit; the rules' is used",
+        "person.job_title: the model's expression does not fit and is left out",
+        "membership.fee_minor: the model's expression does not fit; the rules' is used",
+    } <= set(proposal.notes)
+
+
+def test_a_key_that_does_not_fit_is_the_rules(rules: Proposal, seen: dict[str, Any]) -> None:
+    answer = answer_of(rules)
+    answer["source_pk"] = "hash_id(col(member_id), %)"
+    proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
+    assert (proposal.source_pk, proposal.key_confidence) == (rules.source_pk, rules.key_confidence)
+    assert "source key: the model's does not fit; the rules' is used" in proposal.notes
+    answer["source_pk"] = "trim(col(member_id))"  # quoted, it reads the rules' column
+    assert reconcile(answer, rules, model=MODEL, prompt="v3", **seen).source_pk == 'trim(col("member_id"))'
+
+
+def test_what_the_model_left_out_is_kept_from_the_rules(rules: Proposal, seen: dict[str, Any]) -> None:
+    """Leaving a field out gives no reason: the rules' stays, unless the answer reads its column for something else."""
+    answer = answer_of(rules)
+    del answer["fields"]["email"], answer["fields"]["phone_e164"]
+    answer["fields"]["job_title"] = {
+        "expr": 'trim(col("mobile_no"))',
+        "confidence": 0.9,
+    }  # the phone's column
+    proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
+    assert proposal.fields["person"]["email"] == rules.fields["person"]["email"]
+    assert "phone_e164" not in proposal.fields["person"]
+    assert "person.email: the rules', which the model left out" in proposal.notes
+    assert not any(n.startswith("person.phone_e164") for n in proposal.notes)
+
+
+@pytest.mark.parametrize("whose", ["the rules' kept", "the model's"])
+def test_a_reference_to_a_record_not_created_is_left_out(
+    whose: str, make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """A reference links a record of the same mapping: when the model reads the parent's column as something else
+    and so drops the parent the rules found, its reference goes too, whoever wrote it, or the spec cannot compile."""
+    data = make(
+        Column("Date", "date", format="%Y-%m-%d"),
+        Column("Employee", "text", 0, 3),
+        Column("Merchant", "text", 0, 40),
+        Column("Amount", "decimal"),
+        name="expenses",
+    )
+    rules = draft(classify(data, entities), data, entities, india)
+    assert rules is not None and "party" in rules.children
+    answer = answer_of(rules)
+    answer["also_creates"] = [c for c in answer["also_creates"] if c != "party"]
+    del answer["child_mappings"]["party"]
+    answer["fields"]["description"] = {"expr": 'trim(col("Merchant"))', "confidence": 0.9}
+    if whose == "the rules' kept":
+        del answer["fields"]["party_id"]
+    proposal = reconcile(
+        answer, rules, model=MODEL, prompt="v3", dataset=data, entities=entities, locale=india
+    )
+    assert "party" not in proposal.children and "party" not in proposal.fields
+    assert "party_id" not in proposal.fields["expense"]
+    assert proposal.fields["expense"]["employee_id"].expr == "ref(employee)"  # its record is created
+    assert (
+        "expense.party_id: it refers to a record this mapping does not create, and is left out"
+        in proposal.notes
+    )

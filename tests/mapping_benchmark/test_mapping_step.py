@@ -13,6 +13,18 @@ the calibration, the rule draft, the recorded answer reconciled with it, the dry
 default. A shape the model was not asked about (no rule draft, or the scanner stopped the prompt) goes on with the
 rule draft. The floors are what the step reaches today; they may only rise, and no wrong target may be accepted
 without review.
+
+**Fields** (P2-T14): ``labels.json`` gives, for the first table of each labelled shape, the ``entity.field`` values a
+person would accept for each column. The final spec of each shape (before review, whatever its status) is scored
+against them. A predicted field is right when a column it reads lists it; a labelled column is recalled when a
+field it lists reads it. References (``*_id``) are left out on both sides: the transform links them, and fields
+that read no column (a constant currency) say nothing about the columns. F1 is the harmonic mean of the two over
+the corpus; SPEC §13 asks for 0.85.
+
+**Traps** (P2-T14, ADR-0080): the corpus's ``f_lookalikes`` tenant holds ten tables that look like another entity's
+export (supplier bills laid out like a sales register, a staff list like contacts ...) or like one though no entity
+is what a row is (a budget report). They are labelled and scored with the rest; a wrong target accepted without
+review on any of them fails the test like any other.
 """
 
 from __future__ import annotations
@@ -39,6 +51,7 @@ from mapping_worker.calibration import AGREES, DIFFERS, RULES, SIMILARITY, Calib
 from mapping_worker.classify import classify
 from mapping_worker.facts import Dataset, Locale
 from mapping_worker.prompting import NONE, reconcile
+from mapping_worker.proposal import columns_read
 from mapping_worker.rules import draft
 from mapping_worker.similarity import EntityIndex
 from mapping_worker.spec import Decision, choose, decide
@@ -58,7 +71,9 @@ class Floors:
 
 
 STEP = Floors(top1=55, auto_right=6, auto_wrong=0)
+FIELD_F1 = 0.73  # the final specs' fields against the labels (P2-T14)
 TEMPLATED = 6  # shapes a mapping template maps: Tally's vouchers and lines, two registers, two customer lists
+LABELLED_COLUMNS = 462  # columns of the labelled shapes that some CBM field holds
 
 
 def _load() -> ModuleType:
@@ -157,6 +172,49 @@ class Step:
     auto_wrong: list[str] = field(default_factory=list)
     misses: list[str] = field(default_factory=list)
     templated: list[str] = field(default_factory=list)  # shapes a template mapped
+    predicted: int = 0  # fields of the final specs that read a column
+    right: int = 0  # of those, the ones a column they read lists
+    columns: int = 0  # labelled columns
+    recalled: int = 0  # of those, the ones a field they list reads
+
+    @property
+    def precision(self) -> float:
+        return self.right / self.predicted if self.predicted else 0.0
+
+    @property
+    def recall(self) -> float:
+        return self.recalled / self.columns if self.columns else 0.0
+
+    @property
+    def f1(self) -> float:
+        p, r = self.precision, self.recall
+        return round(2 * p * r / (p + r), 4) if p + r else 0.0
+
+
+def fields_read(doc: Mapping[str, Any] | None) -> dict[str, frozenset[str]]:
+    """``entity.field`` -> the columns it reads, for the fields of a spec that read any; references left out."""
+    if doc is None:
+        return {}
+    groups = [(doc["target_entity"], doc["fields"])]
+    groups += [(c, m["fields"]) for c, m in (doc.get("child_mappings") or {}).items()]
+    found: dict[str, frozenset[str]] = {}
+    for entity, fields in groups:
+        for name, item in fields.items():
+            read = columns_read(item["expr"])
+            if read and not name.endswith("_id"):
+                found[f"{entity}.{name}"] = read
+    return found
+
+
+def score(step: Step, doc: Mapping[str, Any] | None, labels: Mapping[str, list[str]]) -> None:
+    predicted = fields_read(doc)
+    step.predicted += len(predicted)
+    step.right += sum(any(f in labels.get(c, ()) for c in read) for f, read in predicted.items())
+    step.columns += len(labels)
+    step.recalled += sum(
+        any(f in accepted and column in predicted[f] for f in predicted)
+        for column, accepted in labels.items()
+    )
 
 
 def replay(corpus: Corpus, shipped: Calibration) -> Step:
@@ -180,6 +238,8 @@ def replay(corpus: Corpus, shipped: Calibration) -> Step:
             data = wide.unpivoted(data) or data  # a wide sheet is read as its unpivot (ADR-0066 §5)
             decision = guessed(corpus, shipped, key, data, locale, args)
         target = None if decision is None else str(decision.document["target_entity"])
+        if "fields" in corpus.labels[key]:
+            score(step, None if decision is None else decision.document, corpus.labels[key]["fields"])
         right = corpus.right(key, target)
         auto = decision is not None and decision.status == "AUTO_ACCEPTED"
         if corpus.labels[key]["target"]:
@@ -207,18 +267,45 @@ def guessed(
     proposal = (
         None
         if answer is None
-        else reconcile(answer, rules, model=MODEL, prompt=PROMPT, agreed=agreed, differed=differed)
+        else reconcile(
+            answer,
+            rules,
+            model=MODEL,
+            prompt=PROMPT,
+            dataset=data,
+            entities=corpus.entities,
+            locale=locale,
+            agreed=agreed,
+            differed=differed,
+        )
     )
     return choose(proposal, rules, data, **args)
 
 
 def test_the_mapping_step_on_the_recorded_answers(corpus: Corpus) -> None:
     step = replay(corpus, Calibration.load())
-    assert step.labelled == 68  # the corpus's labelled shapes, as test_classification counts them
+    assert step.labelled == 77  # the corpus's labelled shapes, as test_classification counts them
     assert step.top1 >= STEP.top1, "\n".join(step.misses)
     assert step.auto_right >= STEP.auto_right
     assert len(step.auto_wrong) <= STEP.auto_wrong, "\n".join(step.auto_wrong)
     assert len(step.templated) >= TEMPLATED, "\n".join(step.templated)
+    assert step.columns == LABELLED_COLUMNS
+    assert step.f1 >= FIELD_F1, (
+        f"field F1 {step.f1}: precision {step.right}/{step.predicted}, recall {step.recalled}/{step.columns}"
+    )
+
+
+def test_every_labelled_shape_has_its_fields(corpus: Corpus, entities: dict[str, EntityDef]) -> None:
+    """The field labels name CBM fields, and never a reference, on the first table of each labelled shape."""
+    known = {f"{e.table}.{f.name}" for e in entities.values() for f in e.fields}
+    for key, table in corpus.tables.items():
+        label = corpus.labels[key]
+        assert ("fields" in label) == bool(label["target"]), key
+        columns = {c.name for c in table.columns}
+        for column, accepted in label.get("fields", {}).items():
+            assert column in columns, f"{key}: no column {column!r}"
+            assert accepted and set(accepted) <= known, f"{key}: {column}: {accepted}"
+            assert not any(a.endswith("_id") for a in accepted), f"{key}: {column}: {accepted}"
 
 
 def test_a_shape_counts_once() -> None:

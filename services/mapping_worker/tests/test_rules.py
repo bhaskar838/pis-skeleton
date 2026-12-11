@@ -405,3 +405,41 @@ def test_an_unpivot_without_a_key_column(make: Any, entities: dict[str, EntityDe
     proposal = rule_draft(long, entities, india)
     assert proposal.source_pk == 'concat(hash_id(col("Campaign")), "|", trim(col("Date")))'
     assert proposal.key_confidence == HASHED_KEY
+
+
+def test_a_row_names_its_parents(make: Any, entities: dict[str, EntityDef], india: Locale) -> None:
+    """P2-T14: a text column that names one of the target's references (by the reference's synonyms: an expense's
+    claimant is an employee, its merchant a party) is that entity's name, one per row, and the reference is a ref."""
+    data = make(
+        Column("Date", "date", format="%Y-%m-%d"),
+        Column("Employee", "text", 0, 3),
+        Column("Merchant", "text", 0, 40),
+        Column("Category", "text", 0, 6, semantic="enum"),
+        Column("Amount", "decimal"),
+        name="expenses",
+    )
+    proposal = rule_draft(data, entities, india)
+    assert proposal.target == "expense"
+    assert {"employee", "party"} <= set(proposal.children)
+    assert exprs(proposal, "employee") == {"full_name": 'trim(col("Employee"))'}
+    assert exprs(proposal, "party") == {"name": 'trim(col("Merchant"))'}
+    assert exprs(proposal, "expense")["employee_id"] == "ref(employee)"
+    assert exprs(proposal, "expense")["party_id"] == "ref(party)"
+    assert any(n.startswith("party: one per row, its name from column 'Merchant'") for n in proposal.notes)
+
+
+def test_a_column_a_field_reads_names_no_parent(
+    make: Any, entities: dict[str, EntityDef], india: Locale
+) -> None:
+    """A bank line's payee is its counterparty field: the same column does not also make a party."""
+    data = make(
+        Column("Date", "date", format="%Y-%m-%d"),
+        Column("Payee", "text", 0, 40),
+        Column("Amount", "decimal"),
+        Column("Narration", "text"),
+        name="bank statement",
+    )
+    proposal = rule_draft(data, entities, india)
+    assert proposal.target == "bank_transaction"
+    assert exprs(proposal, "bank_transaction")["counterparty"] == 'trim(col("Payee"))'
+    assert "party" not in proposal.fields

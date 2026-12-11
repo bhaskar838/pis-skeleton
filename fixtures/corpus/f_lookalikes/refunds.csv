@@ -1,0 +1,41 @@
+Refund ID,Order ID,Refund Date,Amount,Reason,Mode
+RF-400,#1033,12/04/2025,3434.00,Damaged,Store credit
+RF-401,#1138,31/05/2025,1768.00,Damaged,Store credit
+RF-402,#1021,15/05/2025,2845.00,Wrong item,UPI
+RF-403,#1004,01/10/2025,4997.00,Wrong item,Store credit
+RF-404,#1385,06/04/2025,2086.00,Late delivery,Bank transfer
+RF-405,#1218,26/06/2025,4677.00,Late delivery,Store credit
+RF-406,#1365,29/12/2025,4982.00,Late delivery,Bank transfer
+RF-407,#1270,23/07/2025,2510.00,Damaged,Store credit
+RF-408,#1463,13/05/2025,1339.00,Wrong item,Store credit
+RF-409,#1440,07/10/2025,3681.00,Damaged,UPI
+RF-410,#1149,23/06/2025,416.00,Wrong item,Store credit
+RF-411,#1328,04/10/2025,3197.00,Wrong item,Bank transfer
+RF-412,#1341,27/05/2025,1113.00,Wrong item,UPI
+RF-413,#1349,27/06/2025,1631.00,Wrong item,UPI
+RF-414,#1183,09/08/2025,3676.00,Wrong item,Bank transfer
+RF-415,#1326,26/04/2025,4598.00,Wrong item,Bank transfer
+RF-416,#1414,11/07/2025,396.00,Wrong item,Store credit
+RF-417,#1217,20/10/2025,3719.00,Wrong item,Store credit
+RF-418,#1126,24/10/2025,1498.00,Damaged,Bank transfer
+RF-419,#1236,15/12/2025,2952.00,Late delivery,Store credit
+RF-420,#1490,13/10/2025,931.00,Late delivery,Store credit
+RF-421,#1335,23/04/2025,3606.00,Wrong item,Store credit
+RF-422,#1162,19/10/2025,3382.00,Late delivery,Bank transfer
+RF-423,#1088,15/06/2025,3108.00,Late delivery,Store credit
+RF-424,#1156,11/11/2025,1261.00,Damaged,Store credit
+RF-425,#1011,25/10/2025,3732.00,Late delivery,Bank transfer
+RF-426,#1120,28/10/2025,2609.00,Late delivery,Store credit
+RF-427,#1417,13/06/2025,1225.00,Wrong item,Store credit
+RF-428,#1483,20/10/2025,2117.00,Damaged,UPI
+RF-429,#1388,18/12/2025,2215.00,Wrong item,Store credit
+RF-430,#1414,20/11/2025,3915.00,Damaged,Bank transfer
+RF-431,#1234,13/07/2025,3013.00,Damaged,UPI
+RF-432,#1284,28/09/2025,2404.00,Damaged,Store credit
+RF-433,#1241,24/08/2025,902.00,Damaged,Bank transfer
+RF-434,#1192,28/10/2025,3986.00,Late delivery,UPI
+RF-435,#1202,20/09/2025,1274.00,Late delivery,Store credit
+RF-436,#1178,09/07/2025,3338.00,Wrong item,Store credit
+RF-437,#1172,01/09/2025,1467.00,Late delivery,UPI
+RF-438,#1495,10/05/2025,4460.00,Damaged,Store credit
+RF-439,#1188,22/07/2025,1664.00,Wrong item,UPI

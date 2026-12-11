@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Refund ID",
+    "Order ID",
+    "Refund Date",
+    "Amount",
+    "Reason",
+    "Mode"
+   ],
+   "original_columns": [
+    "Refund ID",
+    "Order ID",
+    "Refund Date",
+    "Amount",
+    "Reason",
+    "Mode"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:3b96fa076fa9e135556e4542efd86f430f46393379c7b54aaa810799795c9af5",
+   "head": [
+    [
+     "RF-400",
+     "#1033",
+     "12/04/2025",
+     "3434.00",
+     "Damaged",
+     "Store credit"
+    ],
+    [
+     "RF-401",
+     "#1138",
+     "31/05/2025",
+     "1768.00",
+     "Damaged",
+     "Store credit"
+    ],
+    [
+     "RF-402",
+     "#1021",
+     "15/05/2025",
+     "2845.00",
+     "Wrong item",
+     "UPI"
+    ],
+    [
+     "RF-403",
+     "#1004",
+     "01/10/2025",
+     "4997.00",
+     "Wrong item",
+     "Store credit"
+    ],
+    [
+     "RF-404",
+     "#1385",
+     "06/04/2025",
+     "2086.00",
+     "Late delivery",
+     "Bank transfer"
+    ]
+   ],
+   "rows_sha256": "27c62e7296f6123799ea9844f3376d182391fe2e3e1ee9a57b171236e5c57cf0"
+  }
+ ]
+}

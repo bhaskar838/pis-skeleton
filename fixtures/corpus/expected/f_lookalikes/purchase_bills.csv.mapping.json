@@ -1,0 +1,104 @@
+{
+ "tables": {
+  "f_lookalikes/purchase_bills.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Bill No",
+     "original_name": "Bill No",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "invoice_no"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Bill Date",
+     "original_name": "Bill Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 38,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Vendor",
+     "original_name": "Vendor",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 12,
+     "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Taxable Value",
+     "original_name": "Taxable Value",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "GST",
+     "original_name": "GST",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Bill Amount",
+     "original_name": "Bill Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Due Date",
+     "original_name": "Due Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 37,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

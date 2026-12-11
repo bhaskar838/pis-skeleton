@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Item Code",
+    "Item Name",
+    "MRP",
+    "Dealer Price",
+    "Effective From"
+   ],
+   "original_columns": [
+    "Item Code",
+    "Item Name",
+    "MRP",
+    "Dealer Price",
+    "Effective From"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:700f9e25a38056322137ba8eaf40bf6aa3b07435a71d9a1ea47bd41f458a17d3",
+   "head": [
+    [
+     "SKU-300",
+     "Basmati Rice 25kg",
+     "2980.00",
+     "2682.00",
+     "01/10/2025"
+    ],
+    [
+     "SKU-301",
+     "Toor Dal 30kg",
+     "1648.00",
+     "1483.20",
+     "01/10/2025"
+    ],
+    [
+     "SKU-302",
+     "Sugar 50kg",
+     "3931.00",
+     "3537.90",
+     "01/10/2025"
+    ],
+    [
+     "SKU-303",
+     "Sunflower Oil 15L",
+     "824.00",
+     "741.60",
+     "01/10/2025"
+    ],
+    [
+     "SKU-304",
+     "Atta 10kg",
+     "1835.00",
+     "1651.50",
+     "01/10/2025"
+    ]
+   ],
+   "rows_sha256": "cf84f123471671044b1e8d83756246e84157c96eb7fd261e16024036777d1d17"
+  }
+ ]
+}

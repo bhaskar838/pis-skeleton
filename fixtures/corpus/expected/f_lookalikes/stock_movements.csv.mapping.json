@@ -1,0 +1,91 @@
+{
+ "tables": {
+  "f_lookalikes/stock_movements.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Date",
+     "original_name": "Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item",
+     "original_name": "Item",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 6,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Warehouse",
+     "original_name": "Warehouse",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "In Qty",
+     "original_name": "In Qty",
+     "inferred_type": "integer",
+     "null_count": 23,
+     "distinct_count": 15,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Out Qty",
+     "original_name": "Out Qty",
+     "inferred_type": "integer",
+     "null_count": 17,
+     "distinct_count": 22,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reference",
+     "original_name": "Reference",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

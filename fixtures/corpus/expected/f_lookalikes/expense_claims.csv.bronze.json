@@ -1,0 +1,93 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Claim ID",
+    "Employee",
+    "Date",
+    "Description",
+    "Amount",
+    "Approved By",
+    "Status"
+   ],
+   "original_columns": [
+    "Claim ID",
+    "Employee",
+    "Date",
+    "Description",
+    "Amount",
+    "Approved By",
+    "Status"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:d4fd19c8617beaedb2a72cf43a3e018ebc01646fd7114b11f9600cc7478842ee",
+   "head": [
+    [
+     "EC-200",
+     "Bhavini Nagarajan",
+     "11/07/2025",
+     "Team lunch",
+     "920.00",
+     "Ishanvi Bora",
+     "Pending"
+    ],
+    [
+     "EC-201",
+     "Ishanvi Vig",
+     "13/04/2025",
+     "Cab to client",
+     "772.00",
+     "Yuvraj Sahni",
+     "Pending"
+    ],
+    [
+     "EC-202",
+     "Ishanvi Vig",
+     "08/10/2025",
+     "Courier",
+     "5914.00",
+     "Yuvraj Sahni",
+     "Rejected"
+    ],
+    [
+     "EC-203",
+     "Ishanvi Bora",
+     "25/12/2025",
+     "Hotel, Pune",
+     "1577.00",
+     "Qadim Sabharwal",
+     "Rejected"
+    ],
+    [
+     "EC-204",
+     "Liam Parmer",
+     "02/12/2025",
+     "Cab to client",
+     "7613.00",
+     "Liam Parmer",
+     "Approved"
+    ]
+   ],
+   "rows_sha256": "6fb71e23b568b76e1231160ec1c832eb2f33b8a85824e45f2e3090ffd2582959"
+  }
+ ]
+}

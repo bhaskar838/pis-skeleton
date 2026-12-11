@@ -111,14 +111,16 @@ Commit format: conventional commits.
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. A
   mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
   no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters,
-  children the rows cannot fill left out; `wide`: a sheet with a column per month is read as its unpivot, Mapping
-  Spec v2; ADR-0066), with a local embedding model's similarity as the second signal (`embeddings`,
-  `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make model` fetches it for
-  tests). Then the model through the gateway (`prompting`, metadata only; it breaks the classifier's ties), then
+  children the rows cannot fill left out, the records a row names as parents; `wide`: a sheet with a column per
+  month is read as its unpivot, Mapping Spec v2; ADR-0066), with a local embedding model's similarity as the second
+  signal (`embeddings`, `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make
+  model` fetches it for tests). Then the model through the gateway (`prompting`, metadata only; it breaks the
+  classifier's ties; each field it writes is typed, and mended from the rules when it does not fit, ADR-0080), then
   `spec` compiles and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
-  model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and replays the step
-  on the corpus against `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061): keep its
-  floors; it fails when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
+  model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and field F1 and
+  replays the step on the corpus, its look-alike traps (`f_lookalikes`) included, against
+  `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061, ADR-0080): keep its floors; it fails
+  when `calibration.json` is stale (`DCS_UPDATE_GOLDEN=1`). A new recorded run is billed: ask.
   `activities` stores every new version as a draft (`store`, `auto_acceptable` keeps the decision); after the
   transform worker's dry run, `decide_version` accepts it if it may be, and an auto-accept records the TPS version (ADR-0068) and starts the load. A draft that
   stays one, or an unmapped dataset, gets a review item in the same transaction (ID: UUIDv5 of kind and subject, payload

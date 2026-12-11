@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Challan No",
+    "Date",
+    "Customer",
+    "Item",
+    "Qty",
+    "Vehicle No"
+   ],
+   "original_columns": [
+    "Challan No",
+    "Date",
+    "Customer",
+    "Item",
+    "Qty",
+    "Vehicle No"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:bfd8261aa6cefb2bea004294786072aa9135ec5e536eb796a80adb96f1e89836",
+   "head": [
+    [
+     "DC/500",
+     "07/06/2025",
+     "Savant, Sen and Thakkar",
+     "Atta 10kg",
+     "29",
+     "MP09 AB 2565"
+    ],
+    [
+     "DC/501",
+     "11/04/2025",
+     "Agarwal, Bhardwaj and Verma",
+     "Atta 10kg",
+     "32",
+     "MP09 CE 7301"
+    ],
+    [
+     "DC/502",
+     "06/12/2025",
+     "Bail Inc",
+     "Atta 10kg",
+     "18",
+     "MP09 GA 3165"
+    ],
+    [
+     "DC/503",
+     "19/04/2025",
+     "Agarwal, Bhardwaj and Verma",
+     "Toor Dal 30kg",
+     "38",
+     "MP09 GC 7531"
+    ],
+    [
+     "DC/504",
+     "26/05/2025",
+     "Bail Inc",
+     "Jaggery 5kg",
+     "24",
+     "MP09 GC 8251"
+    ]
+   ],
+   "rows_sha256": "c16e77e82d0e5454f2ce42f261370898e2bec26a382c94460f8964f0405783d8"
+  }
+ ]
+}

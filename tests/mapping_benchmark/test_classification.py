@@ -107,10 +107,10 @@ def test_classification_on_the_corpus(similar: bool, entities: dict[str, EntityD
     report = evaluate(found, bench.labels(), {key: bench.shape(key, data) for key, data in tables.items()})
     floors = WITH_SIMILARITY if similar else RULES
     assert (report.labelled, report.shapes, report.unlabelled) == (
-        90,
-        68,
-        66,
-    )  # the corpus as labelled for P2-T4a
+        99,
+        77,
+        67,
+    )  # the corpus as labelled for P2-T4a, and P2-T14's ten look-alike traps
     assert report.top1 >= floors.top1, "\n".join(report.misses)
     assert report.shapes_top1 >= floors.shapes, "\n".join(report.misses)
     assert len(report.confident_wrong) <= floors.confident_wrong, "\n".join(report.confident_wrong)

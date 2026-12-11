@@ -20,6 +20,12 @@ Each matched column becomes the plainest expression of its field's type:
 A child's reference to the target is ``ref(<target>)``. A child with a required field no column fills is not created
 (P2-T6b1): its columns stay in ``attributes``, a note says so, and the target still loads.
 
+**Parents** (P2-T14): a text column no field reads that names one of the target's references, by the reference's
+name and synonyms (``order.party_id``: customer; ``ticket.assignee_employee_id``: assignee) or as the classifier
+matched the referenced entity's name field, becomes that entity's name (``PARENTS``: a party, an employee, a location,
+a campaign, a ledger account), and the reference is ``ref(<parent>)``. Each source row creates its own parent row,
+keyed like the target's: entity resolution (P7) merges the ones that are one customer.
+
 The source key is a key-like column (its name ends in id, code, no, number or key) that the profile found filled and
 unique; failing that, a hash of every column, which keeps rows apart but cannot follow a row whose values change, so
 it is never sure enough to accept on its own.
@@ -47,9 +53,9 @@ from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
 from dcs_dsl import Expr, Literal, Name, unparse
 from dcs_dsl.formats import AMOUNT_LOCALES
 from mapping_worker import names
-from mapping_worker.classify import Classification, Match, date_format, datetime_format
+from mapping_worker.classify import MIN_SCORE, Classification, Match, date_format, datetime_format
 from mapping_worker.facts import AMOUNT_FORMATS, Column, Dataset, Locale
-from mapping_worker.proposal import FieldProposal, Proposal, call, col, ref
+from mapping_worker.proposal import FieldProposal, Proposal, call, col, columns_read, ref
 
 PROPOSER = "rules:names@1"
 KEY_WORDS = frozenset({"id", "code", "no", "number", "num", "key"})
@@ -62,6 +68,16 @@ NO_ZONE = 0.6  # a timestamp read as UTC because the organisation's country has 
 TOTAL_LABEL = r"(?i)^\s*(grand\s*total|sub\s*-?\s*total|total)\s*:?\s*$"
 TOTAL_TEXT = re.compile(TOTAL_LABEL.removeprefix("(?i)"), re.IGNORECASE)
 MAX_FILTERS = 20  # Mapping Spec: row_filters
+# Dimensions a row names in a text column (a customer, an assignee, a branch), by the field that holds the name: the
+# target's reference to one gets the row's own (P2-T14). Entity resolution (P7) merges the rows that are one.
+PARENTS: dict[str, str] = {
+    "party": "name",
+    "employee": "full_name",
+    "location": "name",
+    "campaign": "name",
+    "ledger_account": "name",
+}
+MAX_CHILDREN = 10  # Mapping Spec: also_creates
 
 
 def remembered(orgs: int) -> str:
@@ -91,7 +107,9 @@ def padded(column: Column) -> Expr:
     return call("concat", *(p for p in (before, call("trim", col(column.name)), after) if p != ""))
 
 
-def _value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
+def value(spec: CbmField, column: Column, locale: Locale, currency: Expr | None) -> Expr | None:
+    """The rules' expression for a field of ``spec`` read from ``column``; None where no rule fits (a money field
+    without a currency, a date column without a format, a phone without the country's region)."""
     c = col(column.name)
     match spec.type:
         case FieldType.TEXT if spec.semantic == "email":
@@ -145,7 +163,7 @@ def entity_fields(
         currency = Literal(locale.currency)
     out: dict[str, FieldProposal] = {}
     for match in matches:
-        expr = _value(specs[match.field], dataset.column(match.column), locale, currency)
+        expr = value(specs[match.field], dataset.column(match.column), locale, currency)
         if expr is None:
             notes.append(f"{entity.table}.{match.field}: no rule for column {match.column!r} in this locale")
             continue
@@ -165,6 +183,37 @@ def entity_fields(
     if has_money and currency is not None and CURRENCY in specs and CURRENCY not in out:
         out[CURRENCY] = FieldProposal(unparse(currency), 1.0)  # the books' currency (business profile)
     return out
+
+
+def parents(
+    target: EntityDef,
+    fields: Mapping[str, Mapping[str, FieldProposal]],
+    classification: Classification,
+    dataset: Dataset,
+) -> dict[str, tuple[str, str, float]]:
+    """parent entity -> (the target's reference field, the column naming it, the score), for each reference to a
+    ``PARENTS`` entity that the draft does not create yet, read from a text column no field reads."""
+    taken = {c for entity in fields.values() for f in entity.values() for c in columns_read(f.expr)}
+    texts = [c for c in dataset.columns if c.inferred_type == "text" and c.name not in taken]
+    found: dict[str, tuple[str, str, float]] = {}
+    for f in target.fields:
+        parent = f.spec.ref
+        if f.type is not FieldType.REF or parent not in PARENTS or parent in fields or parent in found:
+            continue
+        if len(fields) + len(found) > MAX_CHILDREN:
+            break
+        own = classification.fits.get(parent)
+        matched = {m.column: m.score for m in own.matches if m.field == PARENTS[parent]} if own else {}
+        said = (f.name.removesuffix("_id"), *f.spec.synonyms)
+        best: tuple[float, str] | None = None
+        for column in texts:
+            score = max(names.score(column.names, said), matched.get(column.name, 0.0))
+            if score >= MIN_SCORE and (best is None or score > best[0]):
+                best = (score, column.name)
+        if best is not None:
+            found[parent] = (f.name, best[1], best[0])
+            texts = [c for c in texts if c.name != best[1]]
+    return found
 
 
 def _row_key(dataset: Dataset, preferred: list[str]) -> tuple[Expr, float]:
@@ -239,6 +288,14 @@ def draft(
             notes.append(f"{child}: not created, as no column fills its required {', '.join(missing)}")
             continue
         fields[child] = child_fields
+    for parent, (link, column, score) in parents(entities[target], fields, classification, dataset).items():
+        name = PARENTS[parent]
+        fields[parent] = {name: FieldProposal(unparse(call("trim", col(column))), score)}
+        fields[target][link] = FieldProposal(unparse(ref(parent)), score)
+        notes.append(
+            f"{parent}: one per row, its {name} from column {column!r}, for {target}.{link}; rows that are one "
+            f"{parent} are merged by entity resolution"
+        )
     source_pk, key_confidence = source_key(dataset, [m.column for m in fit.matches])
     if key_confidence < UNIQUE_KEY:
         notes.append("source key: no filled, unique key-like column; check how rows are told apart")
@@ -254,7 +311,7 @@ def draft(
     return Proposal(
         proposer=PROPOSER,
         target=target,
-        children=tuple(c for c in classification.children if c in fields),
+        children=tuple(e for e in fields if e != target)[:MAX_CHILDREN],
         source_pk=source_pk,
         key_confidence=key_confidence,
         entity_confidence=classification.confidence,

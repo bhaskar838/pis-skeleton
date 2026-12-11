@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Payment Date",
+    "Vendor",
+    "Reference",
+    "Amount Paid",
+    "Mode",
+    "Bill No"
+   ],
+   "original_columns": [
+    "Payment Date",
+    "Vendor",
+    "Reference",
+    "Amount Paid",
+    "Mode",
+    "Bill No"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:6069d5445cdf305f79d8b90fedba43201ff1af4fbf3d117f64889cfc375dc2bc",
+   "head": [
+    [
+     "13/05/2025",
+     "Sachar-Nigam",
+     "UTR581229758467",
+     "2,53,364.00",
+     "RTGS",
+     "PB/1016"
+    ],
+    [
+     "08/10/2025",
+     "Kala and Sons",
+     "UTR344825961913",
+     "1,69,015.00",
+     "Cheque",
+     "PB/1019"
+    ],
+    [
+     "15/08/2025",
+     "Dayal, Sandhu and Agarwal",
+     "UTR773891268806",
+     "1,46,388.00",
+     "NEFT",
+     "PB/1038"
+    ],
+    [
+     "05/08/2025",
+     "Kala and Sons",
+     "UTR154410726167",
+     "61,419.00",
+     "RTGS",
+     "PB/1038"
+    ],
+    [
+     "18/12/2025",
+     "Dayal, Sandhu and Agarwal",
+     "UTR379462797159",
+     "80,651.00",
+     "Cheque",
+     "PB/1015"
+    ]
+   ],
+   "rows_sha256": "1d24fa06609077f21ff6ca8d515d89b99ecc798972202dddde3ef1723f1dff47"
+  }
+ ]
+}

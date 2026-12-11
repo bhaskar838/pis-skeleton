@@ -1,0 +1,102 @@
+{
+ "tables": {
+  "f_lookalikes/event_leads.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Email",
+     "original_name": "Email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Phone",
+     "original_name": "Phone",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Company",
+     "original_name": "Company",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 11,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Event",
+     "original_name": "Event",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Interested In",
+     "original_name": "Interested In",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

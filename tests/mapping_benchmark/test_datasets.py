@@ -63,6 +63,6 @@ def test_every_table_has_a_label_and_every_label_a_table() -> None:
 def test_labels_name_cbm_entities() -> None:
     known = set(CBM.tables)
     for key, label in bench.labels().items():
-        assert set(label) <= {"target", "children", "note"}, key
+        assert set(label) <= {"target", "children", "note", "fields"}, key
         assert set(label["target"]) <= known and set(label.get("children", [])) <= known, key
         assert len(set(label["target"])) == len(label["target"]), key

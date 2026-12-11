@@ -1,0 +1,100 @@
+{
+ "tables": {
+  "f_lookalikes/employee_contacts.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Name",
+     "original_name": "Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Designation",
+     "original_name": "Designation",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 4,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Department",
+     "original_name": "Department",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Mobile",
+     "original_name": "Mobile",
+     "inferred_type": "integer",
+     "null_count": 0,
+     "distinct_count": 38,
+     "stats": {
+      "semantic": {
+       "type": "phone"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Email",
+     "original_name": "Email",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "semantic": {
+       "type": "email"
+      },
+      "pii": {
+       "class": "pii"
+      }
+     }
+    },
+    {
+     "name": "Joining Date",
+     "original_name": "Joining Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

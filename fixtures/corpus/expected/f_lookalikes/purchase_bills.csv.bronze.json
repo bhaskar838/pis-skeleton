@@ -1,0 +1,93 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Bill No",
+    "Bill Date",
+    "Vendor",
+    "Taxable Value",
+    "GST",
+    "Bill Amount",
+    "Due Date"
+   ],
+   "original_columns": [
+    "Bill No",
+    "Bill Date",
+    "Vendor",
+    "Taxable Value",
+    "GST",
+    "Bill Amount",
+    "Due Date"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:8cb8a8f77bb8396d61ec80fb78f22bd48424fa1bfe9361488e42513c3cf8a802",
+   "head": [
+    [
+     "PB/1000",
+     "29/04/2025",
+     "Ramachandran Inc",
+     "3,54,317.00",
+     "63,777.06",
+     "4,18,094.06",
+     "09/11/2025"
+    ],
+    [
+     "PB/1001",
+     "27/09/2025",
+     "Sethi-Gade",
+     "2,43,085.00",
+     "43,755.30",
+     "2,86,840.30",
+     "30/11/2025"
+    ],
+    [
+     "PB/1002",
+     "18/11/2025",
+     "Sethi-Gade",
+     "3,54,988.00",
+     "63,897.84",
+     "4,18,885.84",
+     "02/07/2025"
+    ],
+    [
+     "PB/1003",
+     "02/09/2025",
+     "Bhalla, Patil and Saraf",
+     "3,98,826.00",
+     "71,788.68",
+     "4,70,614.68",
+     "18/09/2025"
+    ],
+    [
+     "PB/1004",
+     "29/10/2025",
+     "Ramachandran Inc",
+     "55,949.00",
+     "10,070.82",
+     "66,019.82",
+     "17/10/2025"
+    ]
+   ],
+   "rows_sha256": "e9b632012eb1fbb850ec74a05999292d96962c8408bf5e30f36f87cc16967686"
+  }
+ ]
+}

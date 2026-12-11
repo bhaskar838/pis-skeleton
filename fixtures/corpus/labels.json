@@ -1,6 +1,6 @@
 {
- "version": 1,
- "about": "What each corpus table is in the CBM (P2-T4): 'target' lists the entities a person would accept as what one row is, best first; an empty list means no CBM entity fits, and the classification should find no target or say it is unsure. 'children' are entities the rows also create. P2-T14 adds the field of every column.",
+ "version": 2,
+ "about": "What each corpus table is in the CBM (P2-T4): 'target' lists the entities a person would accept as what one row is, best first; an empty list means no CBM entity fits, and the classification should find no target or say it is unsure. 'children' are entities the rows also create. 'fields' (P2-T14) is on the first table of each labelled shape: the 'entity.field' values a person would accept for each column, a column no CBM field holds left out. References between entities (fields ending in _id) are not labelled: the transform links them.",
  "tables": {
   "a_northwind_fitness/branch_targets.tsv :: data": {
    "target": [],
@@ -10,7 +10,25 @@
    "target": [
     "booking"
    ],
-   "note": "check-ins are bookings (ADR-0057)"
+   "note": "check-ins are bookings (ADR-0057)",
+   "fields": {
+    "Date": [
+     "booking.starts_at"
+    ],
+    "Time": [
+     "booking.starts_at"
+    ],
+    "Member ID": [
+     "membership.member_code",
+     "person.code"
+    ],
+    "Branch": [
+     "location.name"
+    ],
+    "Entry": [
+     "booking.channel"
+    ]
+   }
   },
   "a_northwind_fitness/checkins_2025-02.csv :: data": {
    "target": [
@@ -82,19 +100,36 @@
    "target": [],
    "note": "calendar metadata"
   },
-  "a_northwind_fitness/class_calendar.ics :: time zones": {
-   "target": [],
-   "note": "calendar metadata"
+  "a_northwind_fitness/class_calendar.ics :: events": {
+   "target": [
+    "booking"
+   ],
+   "note": "class sessions",
+   "fields": {
+    "dtstart": [
+     "booking.starts_at"
+    ],
+    "dtend": [
+     "booking.ends_at"
+    ],
+    "uid": [
+     "booking.code"
+    ],
+    "location": [
+     "location.name"
+    ],
+    "summary": [
+     "booking.service"
+    ]
+   }
   },
   "a_northwind_fitness/class_calendar.ics :: standard time": {
    "target": [],
    "note": "calendar metadata"
   },
-  "a_northwind_fitness/class_calendar.ics :: events": {
-   "target": [
-    "booking"
-   ],
-   "note": "class sessions"
+  "a_northwind_fitness/class_calendar.ics :: time zones": {
+   "target": [],
+   "note": "calendar metadata"
   },
   "a_northwind_fitness/class_schedule.xlsx :: Week": {
    "target": [],
@@ -106,29 +141,89 @@
    ],
    "children": [
     "membership"
-   ]
-  },
-  "a_northwind_fitness/front_desk_app.sqlite :: visits": {
-   "target": [
-    "booking"
    ],
-   "note": "check-ins"
+   "fields": {
+    "id": [
+     "person.code",
+     "membership.member_code"
+    ],
+    "name": [
+     "person.full_name"
+    ],
+    "phone": [
+     "person.phone_e164"
+    ],
+    "plan": [
+     "membership.plan_name"
+    ],
+    "joined": [
+     "membership.start_date"
+    ]
+   }
   },
   "a_northwind_fitness/front_desk_app.sqlite :: sqlite_schema": {
    "target": [],
    "note": "database metadata"
   },
+  "a_northwind_fitness/front_desk_app.sqlite :: visits": {
+   "target": [
+    "booking"
+   ],
+   "note": "check-ins",
+   "fields": {
+    "id": [
+     "booking.code"
+    ],
+    "member_id": [
+     "membership.member_code",
+     "person.code"
+    ],
+    "at": [
+     "booking.starts_at"
+    ],
+    "branch": [
+     "location.name"
+    ]
+   }
+  },
   "a_northwind_fitness/member_measurements.json :: data": {
    "target": [],
    "note": "body measurements: no CBM entity"
   },
-  "a_northwind_fitness/members.xlsx :: Koramangala": {
+  "a_northwind_fitness/members.xlsx :: HSR Layout": {
    "target": [
     "person"
    ],
    "children": [
     "membership"
-   ]
+   ],
+   "fields": {
+    "Member / Name": [
+     "person.full_name"
+    ],
+    "Member / Member ID": [
+     "person.code",
+     "membership.member_code"
+    ],
+    "Member / Date of Birth": [
+     "person.date_of_birth"
+    ],
+    "Membership / Plan": [
+     "membership.plan_name"
+    ],
+    "Membership / Start": [
+     "membership.start_date"
+    ],
+    "Membership / End": [
+     "membership.end_date"
+    ],
+    "Contact / Phone": [
+     "person.phone_e164"
+    ],
+    "Contact / Email": [
+     "person.email"
+    ]
+   }
   },
   "a_northwind_fitness/members.xlsx :: Indiranagar": {
    "target": [
@@ -138,7 +233,7 @@
     "membership"
    ]
   },
-  "a_northwind_fitness/members.xlsx :: HSR Layout": {
+  "a_northwind_fitness/members.xlsx :: Koramangala": {
    "target": [
     "person"
    ],
@@ -152,25 +247,130 @@
   "a_northwind_fitness/meta_leads.csv :: data": {
    "target": [
     "lead"
-   ]
+   ],
+   "fields": {
+    "id": [
+     "lead.code"
+    ],
+    "ad_name": [
+     "lead.interest"
+    ],
+    "campaign_name": [
+     "campaign.name"
+    ],
+    "platform": [
+     "lead.source"
+    ],
+    "full_name": [
+     "lead.full_name",
+     "person.full_name"
+    ],
+    "phone_number": [
+     "lead.phone_e164",
+     "person.phone_e164"
+    ],
+    "email": [
+     "lead.email",
+     "person.email"
+    ],
+    "lead_status": [
+     "lead.status"
+    ]
+   }
   },
   "a_northwind_fitness/razorpay_payments.csv :: data": {
    "target": [
     "payment"
-   ]
+   ],
+   "fields": {
+    "id": [
+     "payment.code"
+    ],
+    "amount": [
+     "payment.amount_minor"
+    ],
+    "currency": [
+     "payment.currency",
+     "order.currency"
+    ],
+    "status": [
+     "payment.status",
+     "order.payment_status"
+    ],
+    "order_id": [
+     "payment.reference",
+     "order.number"
+    ],
+    "method": [
+     "payment.method"
+    ],
+    "email": [
+     "person.email",
+     "party.email"
+    ],
+    "contact": [
+     "person.phone_e164",
+     "party.phone_e164"
+    ],
+    "fee": [
+     "payment.fee_minor"
+    ],
+    "tax": [
+     "payment.tax_on_fee_minor"
+    ],
+    "created_at": [
+     "payment.paid_at"
+    ]
+   }
   },
   "a_northwind_fitness/trainer_contacts.vcf :: contacts": {
    "target": [
     "employee",
     "person"
    ],
-   "note": "staff contact cards"
+   "note": "staff contact cards",
+   "fields": {
+    "n": [
+     "employee.full_name",
+     "person.full_name",
+     "person.first_name",
+     "person.last_name"
+    ],
+    "fn": [
+     "employee.full_name",
+     "person.full_name"
+    ],
+    "tel": [
+     "employee.phone_e164",
+     "person.phone_e164"
+    ],
+    "email": [
+     "employee.email",
+     "person.email"
+    ]
+   }
   },
   "a_northwind_fitness/trainers.csv :: data": {
    "target": [
     "employee",
     "person"
-   ]
+   ],
+   "fields": {
+    "Trainer": [
+     "employee.full_name",
+     "person.full_name"
+    ],
+    "Speciality": [
+     "person.job_title"
+    ],
+    "Branch": [
+     "location.name"
+    ],
+    "Phone": [
+     "employee.phone_e164",
+     "person.phone_e164"
+    ]
+   }
   },
   "a_northwind_fitness/us_franchise_members.csv :: data": {
    "target": [
@@ -178,25 +378,104 @@
    ],
    "children": [
     "membership"
-   ]
+   ],
+   "fields": {
+    "Member Name": [
+     "person.full_name"
+    ],
+    "Join Date": [
+     "membership.start_date"
+    ],
+    "Phone": [
+     "person.phone_e164"
+    ],
+    "Plan": [
+     "membership.plan_name"
+    ],
+    "Monthly Fee (USD)": [
+     "membership.fee_minor"
+    ]
+   }
   },
   "a_northwind_fitness/whatsapp_group_export.txt :: data": {
    "target": [
     "message"
    ],
-   "note": "unnamed columns"
+   "note": "unnamed columns",
+   "fields": {
+    "column_1": [
+     "message.sent_at"
+    ],
+    "column_2": [
+     "message.sent_at",
+     "message.length"
+    ]
+   }
   },
   "b_kesari_naturals/abandoned_carts.feather :: data": {
    "target": [
     "cart"
-   ]
+   ],
+   "fields": {
+    "cart_id": [
+     "cart.code"
+    ],
+    "created_at": [
+     "cart.abandoned_at"
+    ],
+    "value": [
+     "cart.total_minor"
+    ],
+    "items": [
+     "cart.items"
+    ],
+    "recovered": [
+     "cart.status"
+    ]
+   }
   },
   "b_kesari_naturals/amazon_us_payments.csv :: data": {
    "target": [
     "payment",
     "settlement"
    ],
-   "note": "settlement report lines"
+   "note": "settlement report lines",
+   "fields": {
+    "date/time": [
+     "payment.paid_at",
+     "settlement.settled_on"
+    ],
+    "settlement id": [
+     "settlement.code"
+    ],
+    "order id": [
+     "payment.reference",
+     "order.number"
+    ],
+    "marketplace": [
+     "payment.gateway",
+     "settlement.gateway"
+    ],
+    "product sales": [
+     "payment.amount_minor",
+     "settlement.gross_minor"
+    ],
+    "selling fees": [
+     "payment.fee_minor",
+     "settlement.fee_minor"
+    ],
+    "fba fees": [
+     "payment.fee_minor",
+     "settlement.fee_minor"
+    ],
+    "other": [
+     "settlement.adjustments_minor"
+    ],
+    "total": [
+     "payment.amount_minor",
+     "settlement.net_minor"
+    ]
+   }
   },
   "b_kesari_naturals/amazon_us_payments.csv :: quarantined rows": {
    "target": [],
@@ -211,7 +490,31 @@
     "person",
     "party"
    ],
-   "note": "shop customers"
+   "note": "shop customers",
+   "fields": {
+    "customer_id": [
+     "party.code",
+     "person.code"
+    ],
+    "name": [
+     "party.name",
+     "person.full_name"
+    ],
+    "email": [
+     "party.email",
+     "person.email"
+    ],
+    "phone": [
+     "party.phone_e164",
+     "person.phone_e164"
+    ],
+    "city": [
+     "address.city"
+    ],
+    "accepts_marketing": [
+     "person.marketing_opt_in"
+    ]
+   }
   },
   "b_kesari_naturals/customers.jsonl :: tags": {
    "target": []
@@ -219,7 +522,24 @@
   "b_kesari_naturals/ga4_events.parquet :: data": {
    "target": [
     "product_event"
-   ]
+   ],
+   "fields": {
+    "event_date": [
+     "product_event.occurred_at"
+    ],
+    "event_timestamp": [
+     "product_event.occurred_at"
+    ],
+    "event_name": [
+     "product_event.event_name"
+    ],
+    "user_pseudo_id": [
+     "product_event.visitor_key"
+    ],
+    "purchase_revenue": [
+     "product_event.value_minor"
+    ]
+   }
   },
   "b_kesari_naturals/ga4_events.parquet :: items": {
    "target": [],
@@ -232,7 +552,39 @@
   "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register (2)": {
    "target": [
     "invoice"
-   ]
+   ],
+   "fields": {
+    "Invoice No": [
+     "invoice.number"
+    ],
+    "Invoice Date": [
+     "invoice.issued_on"
+    ],
+    "Customer GSTIN": [
+     "party.code"
+    ],
+    "Place of Supply": [
+     "invoice.place_of_supply"
+    ],
+    "HSN": [
+     "invoice_line.hsn_code"
+    ],
+    "Taxable Value": [
+     "invoice.subtotal_minor"
+    ],
+    "CGST": [
+     "invoice.tax_minor"
+    ],
+    "SGST": [
+     "invoice.tax_minor"
+    ],
+    "IGST": [
+     "invoice.tax_minor"
+    ],
+    "Invoice Total": [
+     "invoice.total_minor"
+    ]
+   }
   },
   "b_kesari_naturals/influencer_payments.xlsx :: Payments": {
    "target": [
@@ -240,13 +592,57 @@
     "expense",
     "payment"
    ],
-   "note": "payouts owed to influencers"
+   "note": "payouts owed to influencers",
+   "fields": {
+    "Influencer": [
+     "party.name"
+    ],
+    "Agreed (INR)": [
+     "bill.total_minor",
+     "expense.amount_minor"
+    ],
+    "Paid": [
+     "payment.amount_minor"
+    ],
+    "Balance": [
+     "bill.balance_due_minor"
+    ],
+    "TDS 10%": [
+     "bill.tax_minor",
+     "expense.tax_minor"
+    ],
+    "Status": [
+     "bill.status",
+     "expense.status",
+     "payment.status"
+    ]
+   }
   },
   "b_kesari_naturals/inventory_google_sheet.xlsx :: Inventory": {
    "target": [
     "inventory_item",
     "stock_level_daily"
-   ]
+   ],
+   "fields": {
+    "SKU": [
+     "inventory_item.sku"
+    ],
+    "Product": [
+     "inventory_item.name"
+    ],
+    "Warehouse": [
+     "location.name"
+    ],
+    "On hand": [
+     "stock_level_daily.on_hand"
+    ],
+    "Reserved": [
+     "stock_level_daily.reserved"
+    ],
+    "Reorder level": [
+     "inventory_item.reorder_level"
+    ]
+   }
   },
   "b_kesari_naturals/inventory_google_sheet.xlsx :: cells outside tables": {
    "target": []
@@ -255,12 +651,50 @@
    "target": [
     "ad_performance_daily",
     "campaign"
-   ]
+   ],
+   "fields": {
+    "Campaign name": [
+     "campaign.name"
+    ],
+    "Ad set name": [
+     "ad_group.name"
+    ],
+    "Reporting starts": [
+     "ad_performance_daily.date",
+     "campaign.starts_on"
+    ],
+    "Reporting ends": [
+     "campaign.ends_on"
+    ],
+    "Amount spent (INR)": [
+     "ad_performance_daily.spend_minor"
+    ],
+    "Impressions": [
+     "ad_performance_daily.impressions"
+    ],
+    "Link clicks": [
+     "ad_performance_daily.clicks"
+    ],
+    "Purchases": [
+     "ad_performance_daily.conversions"
+    ]
+   }
   },
   "b_kesari_naturals/products.json :: products": {
    "target": [
     "product"
-   ]
+   ],
+   "fields": {
+    "id": [
+     "product.code"
+    ],
+    "title": [
+     "product.name"
+    ],
+    "vendor": [
+     "product.brand"
+    ]
+   }
   },
   "b_kesari_naturals/products.json :: products.tags": {
    "target": []
@@ -268,23 +702,151 @@
   "b_kesari_naturals/products.json :: products.variants": {
    "target": [
     "product_variant"
-   ]
+   ],
+   "fields": {
+    "sku": [
+     "product_variant.sku"
+    ],
+    "price": [
+     "product_variant.price_minor"
+    ],
+    "weight_grams": [
+     "product_variant.weight_grams"
+    ]
+   }
   },
   "b_kesari_naturals/razorpay_settlements.csv :: data": {
    "target": [
     "settlement",
     "payment"
-   ]
+   ],
+   "fields": {
+    "settlement_id": [
+     "settlement.code"
+    ],
+    "settled_at": [
+     "settlement.settled_on"
+    ],
+    "entity_id": [
+     "payment.code"
+    ],
+    "debit": [
+     "settlement.adjustments_minor"
+    ],
+    "credit": [
+     "settlement.gross_minor",
+     "payment.amount_minor"
+    ],
+    "amount": [
+     "settlement.net_minor",
+     "payment.amount_minor"
+    ],
+    "currency": [
+     "settlement.currency",
+     "payment.currency"
+    ],
+    "fee": [
+     "settlement.fee_minor",
+     "payment.fee_minor"
+    ],
+    "tax": [
+     "settlement.tax_minor",
+     "payment.tax_on_fee_minor"
+    ],
+    "on_hold": [
+     "settlement.status"
+    ],
+    "settled": [
+     "settlement.status"
+    ]
+   }
   },
   "b_kesari_naturals/returns.csv :: data": {
    "target": [
     "return"
-   ]
+   ],
+   "fields": {
+    "Return ID": [
+     "return.number"
+    ],
+    "Order ID": [
+     "order.number"
+    ],
+    "Reason": [
+     "return.reason"
+    ],
+    "Refund Mode": [
+     "return.resolution"
+    ],
+    "Refund Amount": [
+     "return.refund_minor"
+    ],
+    "Requested On": [
+     "return.requested_at"
+    ]
+   }
   },
   "b_kesari_naturals/shiprocket_orders_2025-07.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "Order ID": [
+     "order.number"
+    ],
+    "Channel": [
+     "order.channel"
+    ],
+    "Order Date": [
+     "order.ordered_at"
+    ],
+    "Customer Name": [
+     "party.name",
+     "person.full_name"
+    ],
+    "Customer Phone": [
+     "party.phone_e164",
+     "person.phone_e164"
+    ],
+    "Address": [
+     "address.full_address",
+     "address.line1"
+    ],
+    "Pincode": [
+     "address.postal_code"
+    ],
+    "State": [
+     "order.ship_state",
+     "shipment.destination_state",
+     "address.state"
+    ],
+    "Product Name": [
+     "order_line.description"
+    ],
+    "SKU": [
+     "order_line.sku"
+    ],
+    "Quantity": [
+     "order_line.quantity"
+    ],
+    "Order Total": [
+     "order.total_minor"
+    ],
+    "Payment Method": [
+     "order.payment_method",
+     "shipment.payment_mode"
+    ],
+    "Status": [
+     "order.status",
+     "shipment.status"
+    ],
+    "AWB": [
+     "shipment.tracking_number"
+    ],
+    "Courier": [
+     "shipment.carrier"
+    ]
+   }
   },
   "b_kesari_naturals/shiprocket_orders_2025-08.csv :: data": {
    "target": [
@@ -316,71 +878,326 @@
     "order",
     "order_line"
    ],
-   "note": "one row per line item"
+   "note": "one row per line item",
+   "fields": {
+    "Name": [
+     "order.number"
+    ],
+    "Email": [
+     "party.email",
+     "person.email"
+    ],
+    "Financial Status": [
+     "order.payment_status"
+    ],
+    "Fulfillment Status": [
+     "order.status",
+     "shipment.status"
+    ],
+    "Currency": [
+     "order.currency",
+     "order_line.currency"
+    ],
+    "Subtotal": [
+     "order.subtotal_minor"
+    ],
+    "Shipping": [
+     "order.shipping_minor"
+    ],
+    "Taxes": [
+     "order.tax_minor"
+    ],
+    "Total": [
+     "order.total_minor"
+    ],
+    "Discount Code": [
+     "order.coupon_code"
+    ],
+    "Discount Amount": [
+     "order.discount_minor"
+    ],
+    "Created at": [
+     "order.ordered_at"
+    ],
+    "Lineitem quantity": [
+     "order_line.quantity"
+    ],
+    "Lineitem name": [
+     "order_line.description"
+    ],
+    "Lineitem price": [
+     "order_line.unit_price_minor"
+    ],
+    "Lineitem sku": [
+     "order_line.sku"
+    ],
+    "Billing Name": [
+     "party.name",
+     "person.full_name"
+    ],
+    "Shipping City": [
+     "order.ship_city"
+    ],
+    "Shipping Zip": [
+     "address.postal_code"
+    ],
+    "Shipping Country": [
+     "order.ship_country_code"
+    ],
+    "Payment Method": [
+     "order.payment_method"
+    ]
+   }
   },
   "b_kesari_naturals/supplier_invoice.eml :: messages": {
    "target": [
     "message",
     "conversation"
    ],
-   "note": "e-mail headers"
+   "note": "e-mail headers",
+   "fields": {
+    "message_id": [
+     "conversation.code"
+    ],
+    "date": [
+     "message.sent_at",
+     "conversation.started_at"
+    ],
+    "subject": [
+     "conversation.subject"
+    ],
+    "attachments": [
+     "message.attachments"
+    ]
+   }
   },
   "b_kesari_naturals/supplier_invoice.eml/invoice_KN-2291.csv :: data": {
    "target": [
     "bill_line",
     "invoice_line"
    ],
-   "note": "a supplier's invoice lines"
+   "note": "a supplier's invoice lines",
+   "fields": {
+    "Item": [
+     "bill_line.description",
+     "invoice_line.description"
+    ],
+    "HSN": [
+     "invoice_line.hsn_code"
+    ],
+    "Qty": [
+     "bill_line.quantity",
+     "invoice_line.quantity",
+     "invoice_line.unit"
+    ],
+    "Rate": [
+     "bill_line.unit_price_minor",
+     "invoice_line.unit_price_minor"
+    ],
+    "Amount": [
+     "bill_line.total_minor",
+     "invoice_line.total_minor"
+    ]
+   }
   },
   "b_kesari_naturals/zoho_books_invoices.csv :: data": {
    "target": [
     "invoice",
     "invoice_line"
    ],
-   "note": "one row per item"
-  },
-  "c_arjun_traders/billing_2016.mdb :: Parties": {
-   "target": [
-    "party"
-   ]
-  },
-  "c_arjun_traders/billing_2016.mdb :: Bills": {
-   "target": [
-    "invoice"
-   ]
+   "note": "one row per item",
+   "fields": {
+    "Invoice Date": [
+     "invoice.issued_on"
+    ],
+    "Invoice Number": [
+     "invoice.number"
+    ],
+    "Customer Name": [
+     "party.name"
+    ],
+    "Item Name": [
+     "invoice_line.description"
+    ],
+    "Quantity": [
+     "invoice_line.quantity"
+    ],
+    "Item Price": [
+     "invoice_line.unit_price_minor"
+    ],
+    "Item Tax %": [
+     "invoice_line.tax_rate"
+    ],
+    "Item Total": [
+     "invoice_line.total_minor"
+    ],
+    "Currency Code": [
+     "invoice.currency",
+     "invoice_line.currency"
+    ],
+    "Invoice Status": [
+     "invoice.status"
+    ]
+   }
   },
   "c_arjun_traders/billing_2016.mdb :: BillItems": {
    "target": [
     "invoice_line"
-   ]
+   ],
+   "fields": {
+    "ItemID": [
+     "invoice_line.line_no"
+    ],
+    "BillNo": [
+     "invoice.number"
+    ],
+    "Item": [
+     "invoice_line.description"
+    ],
+    "Qty": [
+     "invoice_line.quantity"
+    ],
+    "Unit": [
+     "invoice_line.unit"
+    ],
+    "Rate": [
+     "invoice_line.unit_price_minor"
+    ]
+   }
   },
-  "c_arjun_traders/foxpro_backup.zip/DATA/PARTIES.DBF :: data": {
+  "c_arjun_traders/billing_2016.mdb :: Bills": {
    "target": [
-    "party",
-    "ledger_account"
-   ]
+    "invoice"
+   ],
+   "fields": {
+    "BillNo": [
+     "invoice.number"
+    ],
+    "BillDate": [
+     "invoice.issued_on"
+    ],
+    "PartyID": [
+     "party.code"
+    ],
+    "Amount": [
+     "invoice.total_minor"
+    ]
+   }
+  },
+  "c_arjun_traders/billing_2016.mdb :: Parties": {
+   "target": [
+    "party"
+   ],
+   "fields": {
+    "PartyID": [
+     "party.code"
+    ],
+    "PartyName": [
+     "party.name"
+    ],
+    "Town": [
+     "address.city"
+    ],
+    "Phone": [
+     "party.phone_e164"
+    ],
+    "OpeningBalance": [
+     "ledger_account.opening_balance_minor"
+    ]
+   }
   },
   "c_arjun_traders/foxpro_backup.zip/DATA/LEDGER.DBF :: data": {
    "target": [
     "journal_line",
     "journal_entry"
-   ]
+   ],
+   "fields": {
+    "DATE": [
+     "journal_line.entry_date",
+     "journal_entry.entry_date"
+    ],
+    "PARTY": [
+     "party.code"
+    ],
+    "DEBIT": [
+     "journal_line.debit_minor",
+     "journal_entry.amount_minor"
+    ],
+    "CREDIT": [
+     "journal_line.credit_minor",
+     "journal_entry.amount_minor"
+    ]
+   }
   },
-  "c_arjun_traders/gstr2b_purchases.json :: document": {
-   "target": [],
-   "note": "return metadata"
+  "c_arjun_traders/foxpro_backup.zip/DATA/PARTIES.DBF :: data": {
+   "target": [
+    "party",
+    "ledger_account"
+   ],
+   "fields": {
+    "CODE": [
+     "party.code",
+     "ledger_account.code"
+    ],
+    "NAME": [
+     "party.name",
+     "ledger_account.name"
+    ],
+    "CITY": [
+     "address.city"
+    ],
+    "BALANCE": [
+     "ledger_account.opening_balance_minor"
+    ]
+   }
   },
   "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b": {
    "target": [
     "party"
    ],
-   "note": "suppliers"
+   "note": "suppliers",
+   "fields": {
+    "ctin": [
+     "party.code"
+    ],
+    "trdnm": [
+     "party.name",
+     "party.legal_name"
+    ]
+   }
   },
   "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b.inv": {
    "target": [
     "bill"
    ],
-   "note": "purchase invoices: the org's bills"
+   "note": "purchase invoices: the org's bills",
+   "fields": {
+    "inum": [
+     "bill.number"
+    ],
+    "dt": [
+     "bill.issued_on"
+    ],
+    "val": [
+     "bill.total_minor"
+    ],
+    "txval": [
+     "bill.subtotal_minor"
+    ],
+    "igst": [
+     "bill.tax_minor"
+    ],
+    "cgst": [
+     "bill.tax_minor"
+    ],
+    "sgst": [
+     "bill.tax_minor"
+    ]
+   }
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: document": {
+   "target": [],
+   "note": "return metadata"
   },
   "c_arjun_traders/hdfc_mt940_2024-q3.sta :: statements": {
    "target": [],
@@ -389,18 +1206,91 @@
   "c_arjun_traders/hdfc_mt940_2024-q3.sta :: transactions": {
    "target": [
     "bank_transaction"
-   ]
+   ],
+   "fields": {
+    "value date": [
+     "bank_transaction.value_date"
+    ],
+    "entry date": [
+     "bank_transaction.posted_on"
+    ],
+    "mark": [
+     "bank_transaction.direction"
+    ],
+    "amount": [
+     "bank_transaction.amount_minor"
+    ],
+    "transaction type": [
+     "bank_transaction.category"
+    ],
+    "reference": [
+     "bank_transaction.reference"
+    ],
+    "bank reference": [
+     "bank_transaction.reference"
+    ],
+    "supplementary details": [
+     "bank_transaction.description"
+    ],
+    "information": [
+     "bank_transaction.description",
+     "bank_transaction.counterparty"
+    ]
+   }
   },
   "c_arjun_traders/ledger_lakh_grouping.csv :: data": {
    "target": [
     "journal_line",
     "journal_entry"
-   ]
+   ],
+   "fields": {
+    "Date": [
+     "journal_line.entry_date",
+     "journal_entry.entry_date"
+    ],
+    "Particulars": [
+     "party.name",
+     "ledger_account.name"
+    ],
+    "Vch Type": [
+     "journal_entry.voucher_type"
+    ],
+    "Vch No.": [
+     "journal_entry.number"
+    ],
+    "Debit": [
+     "journal_line.debit_minor"
+    ],
+    "Credit": [
+     "journal_line.credit_minor"
+    ],
+    "Balance": [
+     "journal_line.balance_minor"
+    ]
+   }
   },
   "c_arjun_traders/outstanding_receivables.xlsx :: Bills Receivable": {
    "target": [
     "invoice"
-   ]
+   ],
+   "fields": {
+    "Party": [
+     "party.name"
+    ],
+    "Bill No": [
+     "invoice.number"
+    ],
+    "Bill Date": [
+     "invoice.issued_on"
+    ],
+    "Due Date": [
+     "invoice.due_on"
+    ],
+    "Amount": [
+     "invoice.balance_due_minor",
+     "invoice.total_minor"
+    ]
+   }
   },
   "c_arjun_traders/outstanding_receivables.xlsx :: cells outside tables": {
    "target": []
@@ -410,23 +1300,92 @@
     "product",
     "price_list"
    ],
-   "note": "Hindi headers"
+   "note": "Hindi headers",
+   "fields": {
+    "\u0935\u0938\u094d\u0924\u0941": [
+     "product.name"
+    ],
+    "\u0907\u0915\u093e\u0908": [
+     "product.unit"
+    ],
+    "\u0926\u0930 (\u20b9)": [
+     "product.price_minor",
+     "price_list.price_minor"
+    ],
+    "\u091c\u0940\u090f\u0938\u091f\u0940 %": [
+     "product.tax_rate"
+    ]
+   }
   },
   "c_arjun_traders/stock.dbf :: data": {
    "target": [
     "stock_level_daily",
     "inventory_item"
-   ]
+   ],
+   "fields": {
+    "ITEM": [
+     "inventory_item.name"
+    ],
+    "UNIT": [
+     "inventory_item.unit"
+    ],
+    "QTY": [
+     "stock_level_daily.on_hand"
+    ],
+    "RATE": [
+     "inventory_item.unit_cost_minor"
+    ],
+    "GODOWN": [
+     "location.name"
+    ]
+   }
   },
   "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers": {
    "target": [
     "journal_entry"
-   ]
+   ],
+   "fields": {
+    "@vchtype": [
+     "journal_entry.voucher_type"
+    ],
+    "date": [
+     "journal_entry.entry_date"
+    ],
+    "guid": [
+     "journal_entry.reference"
+    ],
+    "narration": [
+     "journal_entry.narration"
+    ],
+    "vouchertypename": [
+     "journal_entry.voucher_type"
+    ],
+    "vouchernumber": [
+     "journal_entry.number"
+    ],
+    "partyledgername": [
+     "party.name"
+    ]
+   }
   },
   "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers / ledger entries": {
    "target": [
     "journal_line"
-   ]
+   ],
+   "fields": {
+    "ledgername": [
+     "ledger_account.name",
+     "party.name"
+    ],
+    "isdeemedpositive": [
+     "journal_line.debit_minor",
+     "journal_line.credit_minor"
+    ],
+    "amount": [
+     "journal_line.debit_minor",
+     "journal_line.credit_minor"
+    ]
+   }
   },
   "c_arjun_traders/tally_daybook_fy2023-24.xml :: vouchers": {
    "target": [
@@ -451,7 +1410,22 @@
   "c_arjun_traders/tally_masters.xml :: ledgers": {
    "target": [
     "ledger_account"
-   ]
+   ],
+   "fields": {
+    "@name": [
+     "ledger_account.name"
+    ],
+    "parent": [
+     "ledger_account.group_name"
+    ],
+    "openingbalance": [
+     "ledger_account.opening_balance_minor"
+    ]
+   }
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: sign-on": {
+   "target": [],
+   "note": "statement and sign-on headers"
   },
   "d_brightpath_agency/barclays_2025-11.ofx :: statements": {
    "target": [],
@@ -460,54 +1434,205 @@
   "d_brightpath_agency/barclays_2025-11.ofx :: transactions": {
    "target": [
     "bank_transaction"
-   ]
-  },
-  "d_brightpath_agency/barclays_2025-11.ofx :: sign-on": {
-   "target": [],
-   "note": "statement and sign-on headers"
+   ],
+   "fields": {
+    "TRNTYPE": [
+     "bank_transaction.direction"
+    ],
+    "DTPOSTED": [
+     "bank_transaction.posted_on"
+    ],
+    "TRNAMT": [
+     "bank_transaction.amount_minor"
+    ],
+    "FITID": [
+     "bank_transaction.reference"
+    ],
+    "NAME": [
+     "bank_transaction.counterparty",
+     "bank_transaction.description"
+    ],
+    "MEMO": [
+     "bank_transaction.description"
+    ]
+   }
   },
   "d_brightpath_agency/client_survey_2025.sav :: data": {
    "target": [
     "csat_response"
-   ]
+   ],
+   "fields": {
+    "client": [
+     "party.name"
+    ],
+    "sector": [
+     "party.industry"
+    ],
+    "nps": [
+     "csat_response.score"
+    ],
+    "satisfaction": [
+     "csat_response.score"
+    ],
+    "would_recommend": [
+     "csat_response.score"
+    ],
+    "comment": [
+     "csat_response.comment"
+    ]
+   }
   },
-  "d_brightpath_agency/client_survey_2025.sav :: variables": {
+  "d_brightpath_agency/client_survey_2025.sav :: value labels": {
    "target": [],
    "note": "survey metadata"
   },
-  "d_brightpath_agency/client_survey_2025.sav :: value labels": {
+  "d_brightpath_agency/client_survey_2025.sav :: variables": {
    "target": [],
    "note": "survey metadata"
   },
   "d_brightpath_agency/clients.csv :: data": {
    "target": [
     "party"
-   ]
+   ],
+   "fields": {
+    "Company": [
+     "party.name",
+     "party.legal_name"
+    ],
+    "Company number": [
+     "party.code"
+    ],
+    "Address": [
+     "address.full_address",
+     "address.line1"
+    ],
+    "Postcode": [
+     "address.postal_code"
+    ],
+    "Main contact": [
+     "person.full_name"
+    ],
+    "Phone": [
+     "party.phone_e164",
+     "person.phone_e164"
+    ],
+    "Country": [
+     "party.country_code",
+     "address.country_code"
+    ]
+   }
   },
   "d_brightpath_agency/expenses_2025.xlsx :: Expenses": {
    "target": [
     "expense"
-   ]
+   ],
+   "fields": {
+    "Date": [
+     "expense.incurred_on"
+    ],
+    "Employee": [
+     "employee.full_name"
+    ],
+    "Category": [
+     "expense.category"
+    ],
+    "Merchant": [
+     "party.name",
+     "expense.description"
+    ],
+    "Amount": [
+     "expense.amount_minor"
+    ],
+    "Currency": [
+     "expense.currency"
+    ],
+    "FX rate to GBP": [
+     "expense.exchange_rate"
+    ],
+    "Amount (GBP)": [
+     "expense.amount_minor"
+    ]
+   }
   },
   "d_brightpath_agency/finance_inbox.mbox :: messages": {
    "target": [
     "message",
     "conversation"
    ],
-   "note": "e-mail headers"
+   "note": "e-mail headers",
+   "fields": {
+    "message_id": [
+     "conversation.code"
+    ],
+    "date": [
+     "message.sent_at",
+     "conversation.started_at"
+    ],
+    "subject": [
+     "conversation.subject"
+    ],
+    "attachments": [
+     "message.attachments"
+    ]
+   }
   },
   "d_brightpath_agency/finance_inbox.mbox/message 1/receipts_2025-10.csv :: data": {
    "target": [
     "bill",
     "expense"
    ],
-   "note": "receipts from suppliers"
+   "note": "receipts from suppliers",
+   "fields": {
+    "Date": [
+     "bill.issued_on",
+     "expense.incurred_on"
+    ],
+    "Supplier": [
+     "party.name"
+    ],
+    "Net": [
+     "bill.subtotal_minor",
+     "expense.amount_minor"
+    ],
+    "VAT": [
+     "bill.tax_minor",
+     "expense.tax_minor"
+    ],
+    "Gross": [
+     "bill.total_minor",
+     "expense.amount_minor"
+    ]
+   }
   },
   "d_brightpath_agency/google_ads_campaigns.csv :: data": {
    "target": [
     "ad_performance_daily",
     "campaign"
-   ]
+   ],
+   "fields": {
+    "Campaign": [
+     "campaign.name"
+    ],
+    "Campaign type": [
+     "campaign.objective"
+    ],
+    "Clicks": [
+     "ad_performance_daily.clicks"
+    ],
+    "Impr.": [
+     "ad_performance_daily.impressions"
+    ],
+    "Currency code": [
+     "ad_performance_daily.currency",
+     "campaign.currency"
+    ],
+    "Cost": [
+     "ad_performance_daily.spend_minor"
+    ],
+    "Conversions": [
+     "ad_performance_daily.conversions"
+    ]
+   }
   },
   "d_brightpath_agency/google_ads_campaigns.csv :: quarantined rows": {
    "target": [],
@@ -516,24 +1641,119 @@
   "d_brightpath_agency/hubspot_deals.csv :: data": {
    "target": [
     "opportunity"
-   ]
+   ],
+   "fields": {
+    "Deal Name": [
+     "opportunity.name"
+    ],
+    "Amount": [
+     "opportunity.amount_minor"
+    ],
+    "Close Date": [
+     "opportunity.expected_close",
+     "opportunity.won_at"
+    ],
+    "Deal owner": [
+     "employee.full_name"
+    ],
+    "Associated Company": [
+     "party.name"
+    ]
+   }
   },
   "d_brightpath_agency/invoices_2025.csv :: data": {
    "target": [
     "invoice"
-   ]
+   ],
+   "fields": {
+    "Invoice No": [
+     "invoice.number"
+    ],
+    "Client": [
+     "party.name"
+    ],
+    "Issue Date": [
+     "invoice.issued_on"
+    ],
+    "Due Date": [
+     "invoice.due_on"
+    ],
+    "Currency": [
+     "invoice.currency"
+    ],
+    "Net": [
+     "invoice.subtotal_minor"
+    ],
+    "VAT": [
+     "invoice.tax_minor"
+    ],
+    "Gross": [
+     "invoice.total_minor"
+    ],
+    "Status": [
+     "invoice.status"
+    ]
+   }
   },
   "d_brightpath_agency/jira_issues.csv :: data": {
    "target": [
     "ticket"
    ],
-   "note": "issues tracked like tickets"
+   "note": "issues tracked like tickets",
+   "fields": {
+    "Summary": [
+     "ticket.subject"
+    ],
+    "Issue key": [
+     "ticket.number"
+    ],
+    "Issue Type": [
+     "ticket.category"
+    ],
+    "Status": [
+     "ticket.status"
+    ],
+    "Priority": [
+     "ticket.priority"
+    ],
+    "Assignee": [
+     "employee.full_name"
+    ],
+    "Created": [
+     "ticket.opened_at"
+    ]
+   }
   },
   "d_brightpath_agency/linkedin_ads.csv :: data": {
    "target": [
     "ad_performance_daily",
     "campaign"
-   ]
+   ],
+   "fields": {
+    "Campaign Name": [
+     "campaign.name"
+    ],
+    "Start Date (in UTC)": [
+     "ad_performance_daily.date",
+     "campaign.starts_on"
+    ],
+    "Total Spent": [
+     "ad_performance_daily.spend_minor"
+    ],
+    "Impressions": [
+     "ad_performance_daily.impressions"
+    ],
+    "Clicks": [
+     "ad_performance_daily.clicks"
+    ],
+    "Leads": [
+     "ad_performance_daily.conversions"
+    ],
+    "Currency": [
+     "ad_performance_daily.currency",
+     "campaign.currency"
+    ]
+   }
   },
   "d_brightpath_agency/linkedin_ads.csv :: quarantined rows": {
    "target": [],
@@ -543,29 +1763,69 @@
    "target": [],
    "note": "research panel: no CBM entity"
   },
-  "d_brightpath_agency/market_research_panel.dta :: variables": {
-   "target": [],
-   "note": "research panel: no CBM entity"
-  },
   "d_brightpath_agency/market_research_panel.dta :: value labels": {
    "target": [],
    "note": "research panel: no CBM entity"
   },
-  "d_brightpath_agency/ms_money_2009.qif :: transactions": {
-   "target": [
-    "bank_transaction"
-   ]
+  "d_brightpath_agency/market_research_panel.dta :: variables": {
+   "target": [],
+   "note": "research panel: no CBM entity"
   },
   "d_brightpath_agency/ms_money_2009.qif :: transaction splits": {
    "target": [],
    "note": "category splits"
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transactions": {
+   "target": [
+    "bank_transaction"
+   ],
+   "fields": {
+    "date": [
+     "bank_transaction.posted_on"
+    ],
+    "amount": [
+     "bank_transaction.amount_minor"
+    ],
+    "payee": [
+     "bank_transaction.counterparty",
+     "party.name"
+    ],
+    "category": [
+     "bank_transaction.category"
+    ]
+   }
   },
   "d_brightpath_agency/payroll_summary.csv :: data": {
    "target": [
     "payroll_line",
     "payroll_run"
    ],
-   "note": "pay per employee, components across"
+   "note": "pay per employee, components across",
+   "fields": {
+    "Employee": [
+     "employee.full_name"
+    ],
+    "Gross Pay": [
+     "payroll_line.amount_minor",
+     "payroll_run.gross_minor"
+    ],
+    "PAYE": [
+     "payroll_line.amount_minor",
+     "payroll_run.deductions_minor"
+    ],
+    "Employee NI": [
+     "payroll_line.amount_minor",
+     "payroll_run.deductions_minor"
+    ],
+    "Pension": [
+     "payroll_line.amount_minor",
+     "payroll_run.deductions_minor"
+    ],
+    "Net Pay": [
+     "payroll_line.amount_minor",
+     "payroll_run.net_minor"
+    ]
+   }
   },
   "d_brightpath_agency/pipeline_forecast.json :: document": {
    "target": [],
@@ -578,29 +1838,111 @@
   "d_brightpath_agency/quickbooks_export.iif :: accounts": {
    "target": [
     "ledger_account"
-   ]
+   ],
+   "fields": {
+    "NAME": [
+     "ledger_account.name"
+    ],
+    "ACCNTTYPE": [
+     "ledger_account.kind"
+    ]
+   }
   },
   "d_brightpath_agency/quickbooks_export.iif :: customers": {
    "target": [
     "party"
-   ]
+   ],
+   "fields": {
+    "NAME": [
+     "party.name"
+    ],
+    "BADDR1": [
+     "address.line1",
+     "address.full_address"
+    ],
+    "BADDR2": [
+     "address.line2",
+     "address.postal_code"
+    ],
+    "EMAIL": [
+     "party.email"
+    ]
+   }
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
+   "target": [
+    "journal_line"
+   ],
+   "fields": {
+    "SPLID": [
+     "journal_line.line_no"
+    ],
+    "TRNSTYPE": [
+     "journal_entry.voucher_type"
+    ],
+    "DATE": [
+     "journal_line.entry_date"
+    ],
+    "ACCNT": [
+     "ledger_account.name"
+    ],
+    "NAME": [
+     "party.name"
+    ],
+    "AMOUNT": [
+     "journal_line.debit_minor",
+     "journal_line.credit_minor"
+    ],
+    "DOCNUM": [
+     "journal_entry.number",
+     "journal_entry.reference"
+    ],
+    "MEMO": [
+     "journal_line.narration"
+    ]
+   }
   },
   "d_brightpath_agency/quickbooks_export.iif :: transactions": {
    "target": [
     "journal_entry",
     "invoice"
-   ]
+   ],
+   "fields": {
+    "TRNSID": [
+     "journal_entry.reference"
+    ],
+    "TRNSTYPE": [
+     "journal_entry.voucher_type"
+    ],
+    "DATE": [
+     "journal_entry.entry_date",
+     "invoice.issued_on"
+    ],
+    "ACCNT": [
+     "ledger_account.name"
+    ],
+    "NAME": [
+     "party.name"
+    ],
+    "AMOUNT": [
+     "journal_entry.amount_minor",
+     "invoice.total_minor"
+    ],
+    "DOCNUM": [
+     "journal_entry.number",
+     "journal_entry.reference",
+     "invoice.number"
+    ],
+    "MEMO": [
+     "journal_entry.narration"
+    ]
+   }
   },
-  "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
-   "target": [
-    "journal_line"
-   ]
-  },
-  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Elliot": {
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Amelia": {
    "target": [],
    "note": "timesheets: no CBM entity"
   },
-  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Amelia": {
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Elliot": {
    "target": [],
    "note": "timesheets: no CBM entity"
   },
@@ -612,26 +1954,58 @@
    "target": [],
    "note": "a return's boxes"
   },
-  "d_brightpath_agency/wise_eur_2025-11.xml :: statements": {
-   "target": [],
-   "note": "statement parts"
-  },
   "d_brightpath_agency/wise_eur_2025-11.xml :: balances": {
-   "target": [],
-   "note": "statement parts"
-  },
-  "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
-   "target": [
-    "bank_transaction"
-   ]
-  },
-  "d_brightpath_agency/wise_eur_2025-11.xml :: transaction details": {
    "target": [],
    "note": "statement parts"
   },
   "d_brightpath_agency/wise_eur_2025-11.xml :: group header": {
    "target": [],
    "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: statements": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transaction details": {
+   "target": [],
+   "note": "statement parts"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
+   "target": [
+    "bank_transaction"
+   ],
+   "fields": {
+    "NtryRef": [
+     "bank_transaction.reference"
+    ],
+    "Amt/@Ccy": [
+     "bank_transaction.currency"
+    ],
+    "Amt": [
+     "bank_transaction.amount_minor"
+    ],
+    "CdtDbtInd": [
+     "bank_transaction.direction"
+    ],
+    "BookgDt/Dt": [
+     "bank_transaction.posted_on"
+    ],
+    "ValDt/Dt": [
+     "bank_transaction.value_date"
+    ],
+    "AcctSvcrRef": [
+     "bank_transaction.reference"
+    ],
+    "BkTxCd/Domn/Cd": [
+     "bank_transaction.category"
+    ],
+    "BkTxCd/Domn/Fmly/Cd": [
+     "bank_transaction.category"
+    ],
+    "BkTxCd/Domn/Fmly/SubFmlyCd": [
+     "bank_transaction.category"
+    ]
+   }
   },
   "e_chaos_co/csv_formula_injection.csv :: data": {
    "target": [],
@@ -644,27 +2018,111 @@
   "e_chaos_co/drift_week1.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "order_id": [
+     "order.number"
+    ],
+    "date": [
+     "order.ordered_at"
+    ],
+    "customer": [
+     "party.name",
+     "person.full_name"
+    ],
+    "amount": [
+     "order.total_minor"
+    ]
+   }
   },
   "e_chaos_co/drift_week2.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "order_id": [
+     "order.number"
+    ],
+    "date": [
+     "order.ordered_at"
+    ],
+    "customer": [
+     "party.name",
+     "person.full_name"
+    ],
+    "amount": [
+     "order.total_minor"
+    ],
+    "channel": [
+     "order.channel"
+    ]
+   }
   },
   "e_chaos_co/drift_week3.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "order_id": [
+     "order.number"
+    ],
+    "order_date": [
+     "order.ordered_at"
+    ],
+    "customer": [
+     "party.name",
+     "person.full_name"
+    ],
+    "amount": [
+     "order.total_minor"
+    ],
+    "channel": [
+     "order.channel"
+    ]
+   }
   },
   "e_chaos_co/drift_week4.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "order_id": [
+     "order.number"
+    ],
+    "customer": [
+     "party.name",
+     "person.full_name"
+    ],
+    "order_date": [
+     "order.ordered_at"
+    ],
+    "channel": [
+     "order.channel"
+    ],
+    "amount": [
+     "order.total_minor"
+    ]
+   }
   },
   "e_chaos_co/drift_week5.csv :: data": {
    "target": [
     "order"
-   ]
+   ],
+   "fields": {
+    "order_id": [
+     "order.number"
+    ],
+    "customer": [
+     "party.name",
+     "person.full_name"
+    ],
+    "order_date": [
+     "order.ordered_at"
+    ],
+    "amount": [
+     "order.total_minor"
+    ]
+   }
   },
   "e_chaos_co/emoji_rtl_zero_width.csv :: data": {
    "target": [],
@@ -673,13 +2131,20 @@
   "e_chaos_co/excel_serial_dates.csv :: data": {
    "target": [
     "invoice"
-   ]
+   ],
+   "fields": {
+    "Invoice": [
+     "invoice.number"
+    ],
+    "Date": [
+     "invoice.issued_on"
+    ],
+    "Due": [
+     "invoice.due_on"
+    ]
+   }
   },
   "e_chaos_co/far_from_a1.xlsx :: Report": {
-   "target": [],
-   "note": "nothing says what the rows are"
-  },
-  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Visible": {
    "target": [],
    "note": "nothing says what the rows are"
   },
@@ -688,6 +2153,10 @@
    "note": "nothing says what the rows are"
   },
   "e_chaos_co/hidden_rows_and_sheets.xlsx :: VeryHidden": {
+   "target": [],
+   "note": "nothing says what the rows are"
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Visible": {
    "target": [],
    "note": "nothing says what the rows are"
   },
@@ -706,7 +2175,26 @@
   "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: CUSTOMER-RECORD": {
    "target": [
     "party"
-   ]
+   ],
+   "fields": {
+    "CUST-ID": [
+     "party.code"
+    ],
+    "CUST-NAME": [
+     "party.name",
+     "person.full_name"
+    ],
+    "CUST-TYPE": [
+     "party.type",
+     "party.segment"
+    ],
+    "OPENED-DATE": [
+     "party.first_seen_at"
+    ],
+    "BRANCH-CODE": [
+     "location.code"
+    ]
+   }
   },
   "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: quarantined rows": {
    "target": [],
@@ -779,6 +2267,258 @@
   "e_chaos_co/zip_traversal.zip/ok/fine.csv :: data": {
    "target": [],
    "note": "nothing says what the rows are"
+  },
+  "f_lookalikes/budget_vs_actual.csv :: data": {
+   "target": [],
+   "note": "budgets per account and month: no CBM entity"
+  },
+  "f_lookalikes/delivery_challans.csv :: data": {
+   "target": [
+    "shipment"
+   ],
+   "note": "goods sent, not invoices",
+   "fields": {
+    "Challan No": [
+     "shipment.tracking_number"
+    ],
+    "Date": [
+     "shipment.shipped_at"
+    ],
+    "Customer": [
+     "party.name"
+    ],
+    "Item": [
+     "product.name"
+    ]
+   }
+  },
+  "f_lookalikes/employee_contacts.csv :: data": {
+   "target": [
+    "employee"
+   ],
+   "children": [
+    "role",
+    "department"
+   ],
+   "note": "the staff list, not contacts",
+   "fields": {
+    "Name": [
+     "employee.full_name"
+    ],
+    "Designation": [
+     "role.name"
+    ],
+    "Department": [
+     "department.name"
+    ],
+    "Mobile": [
+     "employee.phone_e164"
+    ],
+    "Email": [
+     "employee.email"
+    ],
+    "Joining Date": [
+     "employee.hired_on"
+    ]
+   }
+  },
+  "f_lookalikes/event_leads.csv :: data": {
+   "target": [
+    "lead"
+   ],
+   "note": "people met at a fair: leads, not a contact list",
+   "fields": {
+    "Name": [
+     "lead.full_name",
+     "person.full_name"
+    ],
+    "Email": [
+     "lead.email",
+     "person.email"
+    ],
+    "Phone": [
+     "lead.phone_e164",
+     "person.phone_e164"
+    ],
+    "Company": [
+     "lead.company_name",
+     "party.name"
+    ],
+    "Event": [
+     "lead.source",
+     "campaign.name"
+    ],
+    "Interested In": [
+     "lead.interest"
+    ]
+   }
+  },
+  "f_lookalikes/expense_claims.csv :: data": {
+   "target": [
+    "expense"
+   ],
+   "children": [
+    "employee"
+   ],
+   "note": "claims, not payments",
+   "fields": {
+    "Employee": [
+     "employee.full_name"
+    ],
+    "Date": [
+     "expense.incurred_on"
+    ],
+    "Description": [
+     "expense.description"
+    ],
+    "Amount": [
+     "expense.amount_minor"
+    ],
+    "Status": [
+     "expense.status"
+    ]
+   }
+  },
+  "f_lookalikes/price_list.csv :: data": {
+   "target": [
+    "price_list",
+    "product"
+   ],
+   "children": [
+    "product"
+   ],
+   "note": "prices, no orders",
+   "fields": {
+    "Item Code": [
+     "product.code"
+    ],
+    "Item Name": [
+     "product.name"
+    ],
+    "MRP": [
+     "product.price_minor",
+     "price_list.price_minor"
+    ],
+    "Dealer Price": [
+     "price_list.price_minor"
+    ],
+    "Effective From": [
+     "price_list.effective_from"
+    ]
+   }
+  },
+  "f_lookalikes/purchase_bills.csv :: data": {
+   "target": [
+    "bill"
+   ],
+   "children": [
+    "party"
+   ],
+   "note": "supplier bills, not sales invoices",
+   "fields": {
+    "Bill No": [
+     "bill.number"
+    ],
+    "Bill Date": [
+     "bill.issued_on"
+    ],
+    "Vendor": [
+     "party.name"
+    ],
+    "Taxable Value": [
+     "bill.subtotal_minor"
+    ],
+    "GST": [
+     "bill.tax_minor"
+    ],
+    "Bill Amount": [
+     "bill.total_minor"
+    ],
+    "Due Date": [
+     "bill.due_on"
+    ]
+   }
+  },
+  "f_lookalikes/refunds.csv :: data": {
+   "target": [
+    "refund",
+    "return"
+   ],
+   "note": "money back against orders, not payments in",
+   "fields": {
+    "Refund ID": [
+     "refund.code",
+     "return.number"
+    ],
+    "Refund Date": [
+     "refund.refunded_at",
+     "return.requested_at"
+    ],
+    "Amount": [
+     "refund.amount_minor",
+     "return.refund_minor"
+    ],
+    "Reason": [
+     "refund.reason",
+     "return.reason"
+    ]
+   }
+  },
+  "f_lookalikes/stock_movements.csv :: data": {
+   "target": [
+    "stock_movement"
+   ],
+   "children": [
+    "inventory_item",
+    "location"
+   ],
+   "note": "goods moved between godowns, not order lines",
+   "fields": {
+    "Date": [
+     "stock_movement.moved_at"
+    ],
+    "Item": [
+     "inventory_item.name"
+    ],
+    "Warehouse": [
+     "location.name"
+    ],
+    "In Qty": [
+     "stock_movement.quantity"
+    ],
+    "Out Qty": [
+     "stock_movement.quantity"
+    ],
+    "Reference": [
+     "stock_movement.reference"
+    ]
+   }
+  },
+  "f_lookalikes/vendor_payments.csv :: data": {
+   "target": [
+    "payment"
+   ],
+   "children": [
+    "party"
+   ],
+   "note": "payments out, to suppliers",
+   "fields": {
+    "Payment Date": [
+     "payment.paid_at"
+    ],
+    "Vendor": [
+     "party.name"
+    ],
+    "Reference": [
+     "payment.reference"
+    ],
+    "Amount Paid": [
+     "payment.amount_minor"
+    ],
+    "Mode": [
+     "payment.method"
+    ]
+   }
   }
  }
 }

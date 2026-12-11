@@ -1,0 +1,91 @@
+{
+ "tables": {
+  "f_lookalikes/refunds.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Refund ID",
+     "original_name": "Refund ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Order ID",
+     "original_name": "Order ID",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Refund Date",
+     "original_name": "Refund Date",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 39,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Amount",
+     "original_name": "Amount",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Reason",
+     "original_name": "Reason",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Mode",
+     "original_name": "Mode",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 3,
+     "stats": {
+      "semantic": {
+       "type": "enum"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

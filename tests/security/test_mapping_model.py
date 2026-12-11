@@ -45,7 +45,7 @@ from dcs_model_gateway.masking import scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply, tool_reply
 from dcs_model_gateway.testing import FixedPolicy, ListMeter
 from dcs_model_gateway.types import Ask, ModelRequest, Price, Route
-from dcs_transform.compiler import TransformError, compile_spec
+from dcs_transform.compiler import compile_spec
 from dcs_transform.loader import field_dictionary
 from mapping_worker import embeddings, wide
 from mapping_worker.classify import classify
@@ -371,7 +371,16 @@ def members(entities: dict[str, EntityDef], index: EntityIndex) -> tuple[Dataset
 
 
 def _decide(answer: dict[str, Any], data: Dataset, rules: Proposal, entities: dict[str, EntityDef]) -> Any:
-    proposal = reconcile(answer, rules, model="zai.glm-5", prompt="map_fields@v3")
+    locale, _ = bench.locale(MEMBERS)
+    proposal = reconcile(
+        answer,
+        rules,
+        model="zai.glm-5",
+        prompt="map_fields@v3",
+        dataset=data,
+        entities=entities,
+        locale=locale,
+    )
     args = {"version": 1, "threshold": TAU_AUTO, "tenant_id": TENANT, "entities": entities}
     return choose(proposal, rules, data, dictionary=field_dictionary(), **args)
 
@@ -406,9 +415,11 @@ HOSTILE_EXPRESSIONS = (
 
 
 @pytest.mark.parametrize("expr", HOSTILE_EXPRESSIONS)
-def test_an_expression_outside_the_dsl_never_compiles(
+def test_an_expression_outside_the_dsl_never_reaches_the_spec(
     expr: str, members: tuple[Dataset, Proposal], entities: dict[str, EntityDef]
 ) -> None:
+    """The DSL and the field's type refuse it before any spec exists (P2-T14): the rules' field takes its place, the
+    version waits for a person, and nothing of what the model wrote is in the document."""
     data, rules = members
     good = answer_of(rules)
     name = next(iter(good["fields"]))
@@ -416,16 +427,20 @@ def test_an_expression_outside_the_dsl_never_compiles(
         {**good, "fields": {**good["fields"], name: {"expr": expr, "confidence": 1}}}, data, rules, entities
     )
     assert decision is not None and decision.status == "DRAFT"  # never accepted without a person
-    with pytest.raises(TransformError):
-        compile_spec(
-            {**decision.document, "status": "AUTO_ACCEPTED"},
-            columns=list(data.source_columns),
-            entities=entities,
-            dictionary=field_dictionary(),
-            tenant_id=TENANT,
-            source_id=data.source_id,
-            stream=data.stream,
-        )
+    assert decision.document["fields"][name]["expr"] == rules.fields[rules.target][name].expr
+    assert expr not in json.dumps(decision.document)
+    assert any(
+        n.startswith(f"{rules.target}.{name}: the model's expression does not fit") for n in decision.notes
+    )
+    compile_spec(  # what is left is the rules' and compiles
+        {**decision.document, "status": "AUTO_ACCEPTED"},
+        columns=list(data.source_columns),
+        entities=entities,
+        dictionary=field_dictionary(),
+        tenant_id=TENANT,
+        source_id=data.source_id,
+        stream=data.stream,
+    )
 
 
 def test_the_dsl_names_its_own_functions_only() -> None:

@@ -1,0 +1,41 @@
+Claim ID,Employee,Date,Description,Amount,Approved By,Status
+EC-200,Bhavini Nagarajan,11/07/2025,Team lunch,920.00,Ishanvi Bora,Pending
+EC-201,Ishanvi Vig,13/04/2025,Cab to client,772.00,Yuvraj Sahni,Pending
+EC-202,Ishanvi Vig,08/10/2025,Courier,5914.00,Yuvraj Sahni,Rejected
+EC-203,Ishanvi Bora,25/12/2025,"Hotel, Pune",1577.00,Qadim Sabharwal,Rejected
+EC-204,Liam Parmer,02/12/2025,Cab to client,7613.00,Liam Parmer,Approved
+EC-205,Sachi Devan,04/05/2025,"Hotel, Pune",7660.00,Qadim Sabharwal,Rejected
+EC-206,Ishanvi Bora,18/12/2025,"Hotel, Pune",8525.00,Liam Parmer,Approved
+EC-207,Sachi Devan,11/12/2025,"Hotel, Pune",3243.00,Qadim Sabharwal,Rejected
+EC-208,Mahika Sharma,15/07/2025,Team lunch,1688.00,Ishanvi Vig,Approved
+EC-209,Ishanvi Bora,29/09/2025,Courier,3930.00,Sachi Devan,Rejected
+EC-210,Qadim Sabharwal,24/09/2025,Courier,7877.00,Liam Parmer,Pending
+EC-211,Sachi Devan,03/12/2025,Courier,8461.00,Liam Parmer,Approved
+EC-212,Mahika Sharma,13/12/2025,Courier,7937.00,Ishanvi Bora,Rejected
+EC-213,Ishanvi Vig,20/11/2025,"Hotel, Pune",4541.00,Mahika Sharma,Pending
+EC-214,Yuvraj Sahni,16/10/2025,Cab to client,8969.00,Qadim Sabharwal,Approved
+EC-215,Yuvraj Sahni,10/10/2025,Team lunch,2559.00,Yuvraj Sahni,Rejected
+EC-216,Mahika Sharma,09/06/2025,Cab to client,362.00,Qadim Sabharwal,Approved
+EC-217,Qadim Sabharwal,29/10/2025,Team lunch,3680.00,Ishanvi Bora,Rejected
+EC-218,Qadim Sabharwal,15/09/2025,"Hotel, Pune",1452.00,Mahika Sharma,Approved
+EC-219,Ishanvi Bora,24/11/2025,Team lunch,7552.00,Sachi Devan,Approved
+EC-220,Yuvraj Sahni,25/11/2025,Cab to client,1577.00,Ishanvi Vig,Rejected
+EC-221,Ishanvi Vig,09/06/2025,Courier,7165.00,Yuvraj Sahni,Pending
+EC-222,Bhavini Nagarajan,07/09/2025,Cab to client,2651.00,Mahika Sharma,Approved
+EC-223,Yuvraj Sahni,11/10/2025,"Hotel, Pune",376.00,Yuvraj Sahni,Approved
+EC-224,Liam Parmer,14/12/2025,Cab to client,4092.00,Mahika Sharma,Rejected
+EC-225,Liam Parmer,12/12/2025,Team lunch,5471.00,Mahika Sharma,Approved
+EC-226,Qadim Sabharwal,05/05/2025,Team lunch,1129.00,Ishanvi Vig,Rejected
+EC-227,Qadim Sabharwal,22/11/2025,"Hotel, Pune",7410.00,Bhavini Nagarajan,Pending
+EC-228,Liam Parmer,13/10/2025,"Hotel, Pune",5475.00,Bhavini Nagarajan,Pending
+EC-229,Mahika Sharma,10/10/2025,"Hotel, Pune",3400.00,Yuvraj Sahni,Pending
+EC-230,Ishanvi Bora,28/04/2025,"Hotel, Pune",347.00,Liam Parmer,Pending
+EC-231,Yuvraj Sahni,23/04/2025,Cab to client,6790.00,Liam Parmer,Approved
+EC-232,Sachi Devan,24/12/2025,"Hotel, Pune",7960.00,Ishanvi Vig,Rejected
+EC-233,Sachi Devan,05/09/2025,Cab to client,4440.00,Qadim Sabharwal,Pending
+EC-234,Mahika Sharma,06/04/2025,Courier,6055.00,Yuvraj Sahni,Rejected
+EC-235,Qadim Sabharwal,16/08/2025,Courier,4598.00,Ishanvi Vig,Pending
+EC-236,Mahika Sharma,08/04/2025,Courier,4352.00,Liam Parmer,Approved
+EC-237,Ishanvi Vig,03/07/2025,Team lunch,7343.00,Liam Parmer,Pending
+EC-238,Bhavini Nagarajan,09/09/2025,Courier,8356.00,Bhavini Nagarajan,Rejected
+EC-239,Mahika Sharma,05/07/2025,"Hotel, Pune",7963.00,Mahika Sharma,Pending

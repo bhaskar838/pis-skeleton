@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Date",
+    "Item",
+    "Warehouse",
+    "In Qty",
+    "Out Qty",
+    "Reference"
+   ],
+   "original_columns": [
+    "Date",
+    "Item",
+    "Warehouse",
+    "In Qty",
+    "Out Qty",
+    "Reference"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:97816c4c21637530bdfe2918485da853e418b294681b7a12ff9b350c6cc35ecb",
+   "head": [
+    [
+     "06/08/2025",
+     "Sunflower Oil 15L",
+     "Indore Depot",
+     "",
+     "64",
+     "GIN-9531"
+    ],
+    [
+     "26/12/2025",
+     "Sunflower Oil 15L",
+     "Ujjain Store",
+     "",
+     "47",
+     "GIN-2534"
+    ],
+    [
+     "02/09/2025",
+     "Sunflower Oil 15L",
+     "Indore Depot",
+     "",
+     "31",
+     "GIN-8443"
+    ],
+    [
+     "17/11/2025",
+     "Basmati Rice 25kg",
+     "Indore Depot",
+     "",
+     "43",
+     "GIN-1550"
+    ],
+    [
+     "12/04/2025",
+     "Sugar 50kg",
+     "Ujjain Store",
+     "59",
+     "",
+     "GRN-6775"
+    ]
+   ],
+   "rows_sha256": "d8a7e47fbce40fae6cd58e771abc7834ac8bbd2624f77ec54c48c5d4d2284bdb"
+  }
+ ]
+}

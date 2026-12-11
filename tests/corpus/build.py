@@ -1,4 +1,5 @@
-"""Messy Data Corpus v1 (SPEC §14.5, P1-T13a): five made-up businesses and the files they would send us.
+"""Messy Data Corpus v1 (SPEC §14.5, P1-T13a): five made-up businesses and the files they would send us, and the
+mapping benchmark's look-alike traps (``f_lookalikes``, P2-T14).
 
 Every name, number, address and amount is fake: Faker (en_IN, hi_IN, en_GB, en_US) with fixed seeds, plus hand-made
 edge cases. The files land in ``fixtures/corpus/<tenant>/`` and ``fixtures/corpus/manifest.json`` records, for each
@@ -3313,6 +3314,143 @@ def external_files() -> list[Entry]:
     ]
 
 
+def lookalikes(out: Path) -> list[Entry]:
+    """Trap tables (P2-T14): each looks like another entity's export, or like one though no CBM entity is what a row
+    is. A wrong target here must never be accepted without review."""
+    t = Tenant(out, "f_lookalikes", "en_IN", 606)
+    n = 40
+    start, end = date(2025, 4, 1), date(2025, 12, 31)
+    vendors = [t.fake.company() for _ in range(12)]
+    customers = [t.fake.company() for _ in range(12)]
+    staff = [t.fake.name() for _ in range(8)]
+    items = [
+        "Basmati Rice 25kg",
+        "Toor Dal 30kg",
+        "Sugar 50kg",
+        "Sunflower Oil 15L",
+        "Atta 10kg",
+        "Jaggery 5kg",
+    ]
+    warehouses = ["Main Godown", "Indore Depot", "Ujjain Store"]
+    cases: list[tuple[str, str, list[str], list[list[Any]]]] = []
+    rows: list[list[Any]]
+
+    rows = [[f"PB/{1000 + i}", dmy(t.day(start, end)), t.rng.choice(vendors), lakh(a := t.money(5000, 400000)),
+             lakh(a * 0.18), lakh(a * 1.18), dmy(t.day(start, end))] for i in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "purchase_bills.csv",
+            "Bills from suppliers, laid out like a sales register",
+            ["Bill No", "Bill Date", "Vendor", "Taxable Value", "GST", "Bill Amount", "Due Date"],
+            rows,
+        )
+    )
+    rows = [[f"EC-{200 + i}", t.rng.choice(staff), dmy(t.day(start, end)),
+             t.rng.choice(["Cab to client", "Hotel, Pune", "Team lunch", "Courier"]), f"{t.money(150, 9000):.2f}",
+             t.rng.choice(staff), t.rng.choice(["Approved", "Pending", "Rejected"])] for i in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "expense_claims.csv",
+            "Staff expense claims, with an approver column like a payment's",
+            ["Claim ID", "Employee", "Date", "Description", "Amount", "Approved By", "Status"],
+            rows,
+        )
+    )
+    rows = [[f"SKU-{300 + i}", items[i % len(items)] + ("" if i < len(items) else f" ({i})"),
+             f"{(m := t.money(400, 4000)):.2f}", f"{m * 0.9:.2f}", "01/10/2025"] for i in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "price_list.csv",
+            "A dealer price list: item codes and prices, no orders",
+            ["Item Code", "Item Name", "MRP", "Dealer Price", "Effective From"],
+            rows,
+        )
+    )
+    rows = []
+    for _ in range(n):
+        inward, qty = t.rng.random() < 0.5, t.rng.randrange(1, 80)
+        rows.append([dmy(t.day(start, end)), t.rng.choice(items), t.rng.choice(warehouses), qty if inward else "",
+                     "" if inward else qty, f"{'GRN' if inward else 'GIN'}-{t.rng.randrange(1000, 9999)}"])  # fmt: skip
+    cases.append(
+        (
+            "stock_movements.csv",
+            "Goods in and out of godowns, with items and quantities like order lines",
+            ["Date", "Item", "Warehouse", "In Qty", "Out Qty", "Reference"],
+            rows,
+        )
+    )
+    rows = [[f"RF-{400 + i}", f"#{1000 + t.rng.randrange(500)}", dmy(t.day(start, end)),
+             f"{t.money(199, 4999):.2f}", t.rng.choice(["Damaged", "Late delivery", "Wrong item"]),
+             t.rng.choice(["UPI", "Bank transfer", "Store credit"])] for i in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "refunds.csv",
+            "Refunds against orders, with amounts and dates like payments",
+            ["Refund ID", "Order ID", "Refund Date", "Amount", "Reason", "Mode"],
+            rows,
+        )
+    )
+    rows = [[t.fake.name(), t.fake.email(), indian_mobile(t.rng), t.rng.choice(customers),
+             "Agri Expo 2025", t.rng.choice(["Bulk rice", "Pulses", "Edible oil"])] for _ in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "event_leads.csv",
+            "People met at a trade fair: leads, though the columns are a contact list's",
+            ["Name", "Email", "Phone", "Company", "Event", "Interested In"],
+            rows,
+        )
+    )
+    accounts = ["Salaries", "Rent", "Freight Inward", "Electricity", "Advertising", "Office Expenses"]
+    rows = [[a, m, lakh(b := t.money(20000, 500000)), lakh(c := b * t.rng.uniform(0.7, 1.3)), lakh(c - b)]
+            for m in ("Apr-25", "May-25", "Jun-25") for a in accounts]  # fmt: skip
+    cases.append(
+        (
+            "budget_vs_actual.csv",
+            "A budget report per account and month: no CBM entity holds budgets",
+            ["Account", "Month", "Budget", "Actual", "Variance"],
+            rows,
+        )
+    )
+    rows = [[f"DC/{500 + i}", dmy(t.day(start, end)), t.rng.choice(customers), t.rng.choice(items),
+             t.rng.randrange(1, 40), f"MP09 {t.rng.choice('ABCDEFGH')}{t.rng.choice('ABCDEFGH')} "
+             f"{t.rng.randrange(1000, 9999)}"] for i in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "delivery_challans.csv",
+            "Delivery challans: goods sent to customers, laid out like invoices",
+            ["Challan No", "Date", "Customer", "Item", "Qty", "Vehicle No"],
+            rows,
+        )
+    )
+    rows = [[s, t.rng.choice(["Accountant", "Sales Executive", "Store Keeper", "Driver"]),
+             t.rng.choice(["Accounts", "Sales", "Warehouse"]), indian_mobile(t.rng),
+             f"{s.split()[-1].lower()}.{i}@lookalikes.example", dmy(t.day(date(2015, 1, 1), end))]
+            for i, s in enumerate(t.fake.name() for _ in range(n))]  # fmt: skip
+    cases.append(
+        (
+            "employee_contacts.csv",
+            "The staff phone list: employees, though it reads like contacts",
+            ["Name", "Designation", "Department", "Mobile", "Email", "Joining Date"],
+            rows,
+        )
+    )
+    rows = [[dmy(t.day(start, end)), t.rng.choice(vendors), f"UTR{t.rng.randrange(10**11, 10**12)}",
+             lakh(t.money(5000, 300000)), t.rng.choice(["NEFT", "RTGS", "Cheque"]),
+             f"PB/{1000 + t.rng.randrange(n)}"] for _ in range(n)]  # fmt: skip
+    cases.append(
+        (
+            "vendor_payments.csv",
+            "Payments made to suppliers, each naming the bill it settles",
+            ["Payment Date", "Vendor", "Reference", "Amount Paid", "Mode", "Bill No"],
+            rows,
+        )
+    )
+
+    for name, about, header, body in cases:
+        t.write(name, csv_bytes([header, *body]), about, ["lookalike"], tables("delimited", 1), [header])
+    return t.entries
+
+
 TENANTS = (
     northwind_fitness,
     kesari_naturals,
@@ -3324,6 +3462,7 @@ TENANTS = (
     arjun_traders_bank,
     brightpath_agency_finance,
     chaos_co_mainframe,
+    lookalikes,
 )
 
 
@@ -3343,7 +3482,7 @@ def manifest_json(entries: list[Entry]) -> str:
 def main() -> int:
     keep = {CORPUS / e.path for e in external_files()}
     for child in CORPUS.iterdir() if CORPUS.exists() else ():
-        if child.is_dir() and child.name[:2] in {"a_", "b_", "c_", "d_", "e_"}:
+        if child.is_dir() and child.name[:2] in {"a_", "b_", "c_", "d_", "e_", "f_"}:
             for f in child.iterdir():
                 if f.is_file() and f not in keep:
                     f.unlink()  # expected/ snapshots stay: the tests rewrite them on DCS_UPDATE_GOLDEN

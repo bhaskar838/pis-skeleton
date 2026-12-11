@@ -27,7 +27,14 @@ ROOT = HERE.parents[1]
 CORPUS = ROOT / "fixtures" / "corpus"
 EXPECTED = CORPUS / "expected"
 UPDATE = os.environ.get("DCS_UPDATE_GOLDEN") == "1"
-TENANTS = ("a_northwind_fitness", "b_kesari_naturals", "c_arjun_traders", "d_brightpath_agency", "e_chaos_co")
+TENANTS = (
+    "a_northwind_fitness",
+    "b_kesari_naturals",
+    "c_arjun_traders",
+    "d_brightpath_agency",
+    "e_chaos_co",
+    "f_lookalikes",
+)
 
 
 def _load(name: str) -> ModuleType:

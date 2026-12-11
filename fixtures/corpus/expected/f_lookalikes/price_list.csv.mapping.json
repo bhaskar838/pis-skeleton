@@ -1,0 +1,77 @@
+{
+ "tables": {
+  "f_lookalikes/price_list.csv :: data": {
+   "name": "data",
+   "stream": "t001_data",
+   "row_count": 40,
+   "scanned_rows": 40,
+   "columns": [
+    {
+     "name": "Item Code",
+     "original_name": "Item Code",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "semantic": {
+       "type": "sku"
+      },
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Item Name",
+     "original_name": "Item Name",
+     "inferred_type": "text",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "MRP",
+     "original_name": "MRP",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 40,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Dealer Price",
+     "original_name": "Dealer Price",
+     "inferred_type": "decimal",
+     "null_count": 0,
+     "distinct_count": 41,
+     "stats": {
+      "pii": {
+       "class": "none"
+      }
+     }
+    },
+    {
+     "name": "Effective From",
+     "original_name": "Effective From",
+     "inferred_type": "date",
+     "null_count": 0,
+     "distinct_count": 1,
+     "stats": {
+      "format": "%d/%m/%Y",
+      "ambiguous": true,
+      "pii": {
+       "class": "none"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

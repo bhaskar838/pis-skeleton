@@ -3086,6 +3086,256 @@
    "headers": null,
    "reproducible": true,
    "built_by": null
+  },
+  {
+   "path": "f_lookalikes/budget_vs_actual.csv",
+   "tenant": "f_lookalikes",
+   "about": "A budget report per account and month: no CBM entity holds budgets",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Account",
+     "Month",
+     "Budget",
+     "Actual",
+     "Variance"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/delivery_challans.csv",
+   "tenant": "f_lookalikes",
+   "about": "Delivery challans: goods sent to customers, laid out like invoices",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Challan No",
+     "Date",
+     "Customer",
+     "Item",
+     "Qty",
+     "Vehicle No"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/employee_contacts.csv",
+   "tenant": "f_lookalikes",
+   "about": "The staff phone list: employees, though it reads like contacts",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "Designation",
+     "Department",
+     "Mobile",
+     "Email",
+     "Joining Date"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/event_leads.csv",
+   "tenant": "f_lookalikes",
+   "about": "People met at a trade fair: leads, though the columns are a contact list's",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Name",
+     "Email",
+     "Phone",
+     "Company",
+     "Event",
+     "Interested In"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/expense_claims.csv",
+   "tenant": "f_lookalikes",
+   "about": "Staff expense claims, with an approver column like a payment's",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Claim ID",
+     "Employee",
+     "Date",
+     "Description",
+     "Amount",
+     "Approved By",
+     "Status"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/price_list.csv",
+   "tenant": "f_lookalikes",
+   "about": "A dealer price list: item codes and prices, no orders",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Item Code",
+     "Item Name",
+     "MRP",
+     "Dealer Price",
+     "Effective From"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/purchase_bills.csv",
+   "tenant": "f_lookalikes",
+   "about": "Bills from suppliers, laid out like a sales register",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Bill No",
+     "Bill Date",
+     "Vendor",
+     "Taxable Value",
+     "GST",
+     "Bill Amount",
+     "Due Date"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/refunds.csv",
+   "tenant": "f_lookalikes",
+   "about": "Refunds against orders, with amounts and dates like payments",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Refund ID",
+     "Order ID",
+     "Refund Date",
+     "Amount",
+     "Reason",
+     "Mode"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/stock_movements.csv",
+   "tenant": "f_lookalikes",
+   "about": "Goods in and out of godowns, with items and quantities like order lines",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Date",
+     "Item",
+     "Warehouse",
+     "In Qty",
+     "Out Qty",
+     "Reference"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
+  },
+  {
+   "path": "f_lookalikes/vendor_payments.csv",
+   "tenant": "f_lookalikes",
+   "about": "Payments made to suppliers, each naming the bill it settles",
+   "edge_cases": [
+    "lookalike"
+   ],
+   "expect": {
+    "outcome": "tables",
+    "parser": "delimited",
+    "tables": 1
+   },
+   "headers": [
+    [
+     "Payment Date",
+     "Vendor",
+     "Reference",
+     "Amount Paid",
+     "Mode",
+     "Bill No"
+    ]
+   ],
+   "reproducible": true,
+   "built_by": null
   }
  ]
 }

@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Name",
+    "Designation",
+    "Department",
+    "Mobile",
+    "Email",
+    "Joining Date"
+   ],
+   "original_columns": [
+    "Name",
+    "Designation",
+    "Department",
+    "Mobile",
+    "Email",
+    "Joining Date"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:e205e6be852cf692608cf2b248336ea6430f93da1ed3ff520f7dab8012429a77",
+   "head": [
+    [
+     "Upkaar Prakash",
+     "Accountant",
+     "Warehouse",
+     "7719674437",
+     "prakash.0@lookalikes.example",
+     "13/10/2025"
+    ],
+    [
+     "Krishna Mishra",
+     "Sales Executive",
+     "Warehouse",
+     "7667516815",
+     "mishra.1@lookalikes.example",
+     "11/03/2018"
+    ],
+    [
+     "Raksha Chahal",
+     "Driver",
+     "Accounts",
+     "6479147574",
+     "chahal.2@lookalikes.example",
+     "12/09/2020"
+    ],
+    [
+     "Ojas Taneja",
+     "Accountant",
+     "Sales",
+     "8438323704",
+     "taneja.3@lookalikes.example",
+     "29/05/2023"
+    ],
+    [
+     "Riya Raval",
+     "Accountant",
+     "Sales",
+     "6855861073",
+     "raval.4@lookalikes.example",
+     "05/02/2019"
+    ]
+   ],
+   "rows_sha256": "2018505877207396dcdb95dd32cacc906dfe47c3ba69b5b048970fe6dca9b954"
+  }
+ ]
+}

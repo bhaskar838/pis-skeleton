@@ -1,5 +1,6 @@
 # ADR-0066: Rule proposals: timestamps, subtotal rows, children the rows cannot fill, wide period columns
-- Status: Accepted (P2-T6b1, P2-T6b2). Extends ADR-0049 (mapping proposals) and ADR-0059 (classification)
+- Status: Accepted (P2-T6b1, P2-T6b2). Extends ADR-0049 (mapping proposals) and ADR-0059 (classification).
+  Extended by ADR-0080 §4 (P2-T14a: the records a row names)
 - Date: 2026-12-10
 - Spec references: §6.4 (field proposals, row-level rules); Phase 2 plan P2-T6b; ADR-0052 (profiles), ADR-0061
   (calibration), ADR-0062 (dry runs), ADR-0064 (`parse_datetime`, the regex subset)

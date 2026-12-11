@@ -1,0 +1,79 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Account",
+    "Month",
+    "Budget",
+    "Actual",
+    "Variance"
+   ],
+   "original_columns": [
+    "Account",
+    "Month",
+    "Budget",
+    "Actual",
+    "Variance"
+   ],
+   "row_count": 18,
+   "warnings": [],
+   "schema_hash": "sha256:7b50439ec846e5fb18c976bb873fc05671930dc7918bb0662729cee498e5d17d",
+   "head": [
+    [
+     "Salaries",
+     "Apr-25",
+     "3,13,018.00",
+     "3,08,465.63",
+     "-4,552.37"
+    ],
+    [
+     "Rent",
+     "Apr-25",
+     "4,72,120.00",
+     "5,06,931.68",
+     "34,811.68"
+    ],
+    [
+     "Freight Inward",
+     "Apr-25",
+     "4,02,292.00",
+     "5,10,231.78",
+     "1,07,939.78"
+    ],
+    [
+     "Electricity",
+     "Apr-25",
+     "4,89,944.00",
+     "6,19,683.56",
+     "1,29,739.56"
+    ],
+    [
+     "Advertising",
+     "Apr-25",
+     "2,54,086.00",
+     "3,10,885.23",
+     "56,799.23"
+    ]
+   ],
+   "rows_sha256": "379e1e6bb4bf05a7c02b17de4028935f1b15dcddce6d2712fcfdb846d905240e"
+  }
+ ]
+}

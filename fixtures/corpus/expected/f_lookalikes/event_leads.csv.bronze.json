@@ -1,0 +1,86 @@
+{
+ "sniff": {
+  "format": "text",
+  "encoding": null,
+  "flags": []
+ },
+ "route": {
+  "parser": "delimited",
+  "queue": null,
+  "reason": null
+ },
+ "outcome": "tables",
+ "tables": [
+  {
+   "name": "data",
+   "locator": {
+    "encoding": "utf-8",
+    "delimiter": ",",
+    "quote": "\"",
+    "header_line": 1
+   },
+   "columns": [
+    "Name",
+    "Email",
+    "Phone",
+    "Company",
+    "Event",
+    "Interested In"
+   ],
+   "original_columns": [
+    "Name",
+    "Email",
+    "Phone",
+    "Company",
+    "Event",
+    "Interested In"
+   ],
+   "row_count": 40,
+   "warnings": [],
+   "schema_hash": "sha256:c5806d3b06acfd98aad061eed62568aa2fba70cb2c6a485e57633ac2eb9156cc",
+   "head": [
+    [
+     "Nachiket Naik",
+     "arin00@example.org",
+     "6616213339",
+     "Agarwal, Bhardwaj and Verma",
+     "Agri Expo 2025",
+     "Edible oil"
+    ],
+    [
+     "Devansh Hora",
+     "dbhagat@example.net",
+     "7598237979",
+     "Nayar-Bajwa",
+     "Agri Expo 2025",
+     "Pulses"
+    ],
+    [
+     "Zarna Choudhary",
+     "thakkarradha@example.org",
+     "9960348753",
+     "Savant, Sen and Thakkar",
+     "Agri Expo 2025",
+     "Pulses"
+    ],
+    [
+     "Vidhi Balay",
+     "edhitha86@example.net",
+     "6345035312",
+     "Nayar-Bajwa",
+     "Agri Expo 2025",
+     "Edible oil"
+    ],
+    [
+     "Neha Kar",
+     "vkhalsa@example.org",
+     "9807605811",
+     "Choudhary-Patla",
+     "Agri Expo 2025",
+     "Edible oil"
+    ]
+   ],
+   "rows_sha256": "71902aba855ac38e27e323c291c5fd557b9932150e91605c95d6d097449e28d5"
+  }
+ ]
+}

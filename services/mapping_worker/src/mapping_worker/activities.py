@@ -653,6 +653,9 @@ class MappingActivities:
                 rules,
                 model=answer.model,
                 prompt=answer.prompt_version,
+                dataset=data,
+                entities=self.entities,
+                locale=locale,
                 agreed=agreed,
                 differed=differed,
             )

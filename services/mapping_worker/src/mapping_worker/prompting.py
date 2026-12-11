@@ -28,23 +28,27 @@ column for the same field as the rules, the rules' expression stands, as only it
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+import re
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 from typing import Any
 
-from dcs_cbm.model import EntityDef
+from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
+from dcs_dsl import Call, DslError, DslType, Expr, Literal, Name, check, for_field, parse, unparse
 from dcs_model_gateway import ModelReply, ModelRequest, Samples
 from dcs_model_gateway.providers.fake import tool_reply
 from dcs_model_gateway.types import Pii
 from mapping_worker.classify import Classification
 from mapping_worker.facts import Dataset, Locale
-from mapping_worker.proposal import FieldProposal, Proposal, columns_read
+from mapping_worker.proposal import FieldProposal, Proposal, col, columns_read
+from mapping_worker.rules import CURRENCY, value
 
 TASK = "map_fields"
 MODEL_ONLY = 0.85
 MAX_COLUMNS = 200  # Mapping Spec v1: fields per entity
 RIVALS = 3  # entities beyond the target and its children that the model also sees
 NONE = "none"  # the model's answer when no candidate entity is what a row is
+UNFIT = "does not fit"  # in the note on each model expression the DSL or its field refuses
 NO_FIT = 0.5  # the most the rule draft's entity confidence can be when the model says none fits
 MAX_SYNONYMS = 8
 DRAFT_OPEN, DRAFT_CLOSE = "<draft>", "</draft>"
@@ -202,6 +206,189 @@ def double_quoted(expr: str) -> str:
     return "".join(out)
 
 
+def quoted_columns(expr: str, columns: Collection[str]) -> str:
+    """``expr`` with ``col(Name)`` written ``col("Name")`` where Name is exactly one of the dataset's columns. Some
+    answers drop every quote (GLM 5 in 30 of 107 on the corpus: ``col(Date)``); a column's name is known, so its
+    quotes can be put back. Text in quotes stays as it is, and so does anything else without quotes (a format, a
+    constant): the field's check then refuses it (``_fits``)."""
+    names = sorted((c for c in columns if c), key=len, reverse=True)
+    out: list[str] = []
+    i, n = 0, len(expr)
+    while i < n:
+        if expr[i] == '"':  # text: copied to its closing quote
+            j = i + 1
+            while j < n and expr[j] != '"':
+                j += 2 if expr[j] == "\\" else 1
+            out.append(expr[i : j + 1])
+            i = j + 1
+            continue
+        if expr.startswith("col(", i) and (i == 0 or not (expr[i - 1].isalnum() or expr[i - 1] == "_")):
+            rest = expr[i + 4 :]
+            name = next((c for c in names if rest.startswith(c + ")")), None)
+            if name is not None:
+                out.append(unparse(col(name)))
+                i += len("col(") + len(name) + 1
+                continue
+        out.append(expr[i])
+        i += 1
+    return "".join(out)
+
+
+def _spec(entity: EntityDef | None, name: str) -> CbmField | None:
+    if name in MAPPABLE_COMMON:
+        return MAPPABLE_COMMON[name]
+    found = None if entity is None else next((f for f in entity.fields if f.name == name), None)
+    return None if found is None else found.spec
+
+
+def _fits(expr: str, spec: CbmField | None, columns: Mapping[str, DslType]) -> bool:
+    """Whether ``expr`` can fill a field of ``spec`` from these columns, as the compiler checks it (every column is
+    text there). A field the entity does not have is not judged here: the dry run reports it."""
+    if spec is None:
+        return True
+    try:
+        tree = parse(expr)
+    except DslError:
+        return False
+    if isinstance(tree, Call) and tree.name == "ref":
+        return (
+            spec.type is FieldType.REF
+            and len(tree.args) == 1
+            and isinstance(tree.args[0], Name)
+            and tree.args[0].name == spec.ref
+        )
+    return _typed(expr, columns, for_field(spec.type))
+
+
+def _typed(expr: str, columns: Mapping[str, DslType], target: DslType) -> bool:
+    try:
+        check(expr, columns, target)
+    except DslError:
+        return False
+    return True
+
+
+_NAMED = re.compile(r'col\(\s*("(?:[^"\\]|\\.)*")\s*\)')
+
+
+def _named(expr: str, columns: Collection[str]) -> str | None:
+    """The one dataset column an expression names, read leniently (it need not parse); None for none or several."""
+    found: set[str] = set()
+    for m in _NAMED.finditer(expr):
+        try:
+            name = json.loads(m.group(1))
+        except ValueError:
+            continue
+        if name in columns:
+            found.add(name)
+    return found.pop() if len(found) == 1 else None
+
+
+def _currency(
+    ours: Mapping[str, FieldProposal], theirs: Mapping[str, str], typed: Mapping[str, DslType], locale: Locale
+) -> Expr | None:
+    """What an entity's money fields are in: the rules' currency field, else the model's if it fits, else the
+    books' currency (``rules.entity_fields`` does the same)."""
+    for expr in (ours[CURRENCY].expr if CURRENCY in ours else None, theirs.get(CURRENCY)):
+        if expr is not None and _typed(expr, typed, DslType.TEXT):
+            return parse(expr)
+    return Literal(locale.currency) if locale.currency else None
+
+
+def _mended(
+    expr: str,
+    spec: CbmField,
+    rule: FieldProposal | None,
+    dataset: Dataset,
+    locale: Locale,
+    currency: Expr | None,
+    typed: Mapping[str, DslType],
+) -> FieldProposal | None:
+    """For a model expression that does not fit its field: the rules' field where it reads the column the model
+    named (or the model named none, or several); else the model's one column, written as the rules write it; else
+    the rules' field; else nothing. The model chose the column, the rules write how it is read: nothing the model
+    wrote is kept."""
+    named = _named(expr, typed)
+    if rule is not None and (named is None or columns_read(rule.expr) == {named}):
+        return rule
+    if named is not None:
+        written = value(spec, dataset.column(named), locale, currency)
+        if written is not None and _fits(unparse(written), spec, typed):
+            return FieldProposal(unparse(written), MODEL_ONLY)
+    return rule
+
+
+def _kept_from_rules(
+    answer: Mapping[str, Any],
+    draft: Proposal,
+    fields: dict[str, dict[str, FieldProposal]],
+    children: tuple[str, ...],
+    notes: list[str],
+) -> tuple[str, ...]:
+    """What the rules found and the model left out, kept where nothing in the answer reads its column: a field, or a
+    child with a column of its own (such as a parent the rules found, P2-T14). The model sees the draft and breaks its
+    ties; leaving a field out gives no reason. Returns the children, any kept one added."""
+    used = {c for e in fields.values() for f in e.values() for c in columns_read(f.expr)}
+    for entity, rules_fields in draft.fields.items():
+        new = entity != draft.target and entity not in children
+        asked = _model_fields(answer, entity, draft.target)
+        kept: dict[str, FieldProposal] = {
+            name: rule
+            for name, rule in rules_fields.items()
+            if name not in fields.get(entity, {}) and name not in asked and not columns_read(rule.expr) & used
+        }
+        if new and not any(columns_read(r.expr) for r in kept.values()):
+            continue
+        if new:
+            children = (*children, entity)
+            kept = dict(rules_fields)
+        out = fields.setdefault(entity, {})
+        for name, rule in kept.items():
+            out[name] = rule
+            used |= columns_read(rule.expr)
+            notes.append(f"{entity}.{name}: the rules', which the model left out")
+    return children
+
+
+def _referred(expr: str) -> str | None:
+    """The entity ``ref(<entity>)`` names; None for any other expression."""
+    try:
+        tree = parse(expr)
+    except DslError:
+        return None
+    if (
+        isinstance(tree, Call)
+        and tree.name == "ref"
+        and len(tree.args) == 1
+        and isinstance(tree.args[0], Name)
+    ):
+        return tree.args[0].name
+    return None
+
+
+def _without_dangling_refs(
+    target: str, children: tuple[str, ...], fields: dict[str, dict[str, FieldProposal]], notes: list[str]
+) -> tuple[str, ...]:
+    """References only to records the mapping creates: a reference is linked to a record of the same spec, so
+    ``ref(party)`` where no party is mapped cannot compile. Such a field is left out (the model's, or the rules' kept
+    when the model mapped the parent's column to something else), and a child this leaves with no field goes too."""
+    created = {target, *children}
+    emptied: set[str] = set()
+    for entity, found in fields.items():
+        dangling = [n for n, f in found.items() if (e := _referred(f.expr)) is not None and e not in created]
+        for name in dangling:
+            del found[name]
+            notes.append(
+                f"{entity}.{name}: it refers to a record this mapping does not create, and is left out"
+            )
+        if dangling and not found:
+            emptied.add(entity)
+    empty = emptied & set(children)
+    for entity in empty:
+        fields.pop(entity, None)
+    return tuple(e for e in children if e not in empty)
+
+
 def _model_fields(answer: Mapping[str, Any], entity: str, target: str) -> Mapping[str, Any]:
     if entity == target:
         found = answer.get("fields", {})
@@ -216,11 +403,15 @@ def reconcile(
     *,
     model: str,
     prompt: str,
+    dataset: Dataset,
+    entities: Mapping[str, EntityDef],
+    locale: Locale,
     agreed: float | None = None,
     differed: float = MODEL_ONLY,
 ) -> Proposal:
-    """The model's answer as a proposal, its confidence checked against the rule draft. ``agreed``: the target's
-    confidence when the model chose the draft's entity (None: the draft's); ``differed``: when it chose another."""
+    """The model's answer as a proposal, its confidence checked against the rule draft. ``dataset``: as the model saw
+    it; ``agreed``: the target's confidence when the model chose the draft's entity (None: the draft's);
+    ``differed``: when it chose another."""
     target = str(answer["target_entity"])
     if target == NONE:
         if draft is None:
@@ -241,13 +432,33 @@ def reconcile(
         notes.append(f"entities: the model chose {target}, the rules {draft.target}")
 
     period = draft.unpivot.name if draft is not None and draft.unpivot is not None else None
+    columns = [c.name for c in dataset.columns]
+    typed = dict.fromkeys(columns, DslType.TEXT)
     fields: dict[str, dict[str, FieldProposal]] = {}
     for entity in (target, *children):
         ours = draft.fields.get(entity, {}) if draft is not None else {}
+        theirs = {
+            name: quoted_columns(double_quoted(str(item["expr"])), columns)
+            for name, item in _model_fields(answer, entity, target).items()
+        }
+        currency = _currency(ours, theirs, typed, locale)
         out: dict[str, FieldProposal] = {}
         for name, item in _model_fields(answer, entity, target).items():
-            expr = double_quoted(str(item["expr"]))
-            rule = ours.get(name)
+            expr, rule, spec = theirs[name], ours.get(name), _spec(entities.get(entity), name)
+            if spec is not None and not _fits(expr, spec, typed):
+                mended = _mended(expr, spec, rule, dataset, locale, currency, typed)
+                if mended is None:
+                    notes.append(f"{entity}.{name}: the model's expression does not fit and is left out")
+                elif mended is rule:
+                    out[name] = rule
+                    notes.append(f"{entity}.{name}: the model's expression does not fit; the rules' is used")
+                else:
+                    out[name] = FieldProposal(mended.expr, min(float(item["confidence"]), MODEL_ONLY))
+                    notes.append(
+                        f"{entity}.{name}: the model's expression does not fit; "
+                        "its column, written as the rules write it"
+                    )
+                continue
             if rule is not None and columns_read(rule.expr) == columns_read(expr):
                 kept = rule.expr if period in columns_read(expr) else expr
                 out[name] = FieldProposal(kept, rule.confidence)
@@ -256,12 +467,23 @@ def reconcile(
                 notes.append(f"{entity}.{name}: proposed by the model only")
         fields[entity] = out
 
-    source_pk = double_quoted(str(answer["source_pk"]))
+    if draft is not None and same_target:
+        children = _kept_from_rules(answer, draft, fields, children, notes)
+    children = _without_dangling_refs(target, children, fields, notes)
+
+    source_pk = quoted_columns(double_quoted(str(answer["source_pk"])), columns)
     key_confidence = MODEL_ONLY
-    if draft is not None and columns_read(draft.source_pk) == columns_read(source_pk):
+    if draft is not None and not _typed(source_pk, typed, DslType.TEXT):
+        source_pk, key_confidence = draft.source_pk, draft.key_confidence
+        notes.append("source key: the model's does not fit; the rules' is used")
+    elif draft is not None and columns_read(draft.source_pk) == columns_read(source_pk):
         key_confidence = draft.key_confidence
     else:
         notes.append("source key: proposed by the model only")
+    if any(
+        UNFIT in n for n in notes
+    ):  # an answer with what the DSL or the field refuses is never accepted alone
+        entity_confidence = min(entity_confidence, MODEL_ONLY)
     if draft is not None:
         notes = [*draft.notes, *notes]
     return Proposal(

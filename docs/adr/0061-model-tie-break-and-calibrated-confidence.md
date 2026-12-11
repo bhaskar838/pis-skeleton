@@ -1,5 +1,6 @@
 # ADR-0061: The model breaks ties, and confidence is calibrated on the corpus
-- Status: Accepted (P2-T4c)
+- Status: Accepted (P2-T4c). Amended by ADR-0080 §6 (P2-T14a: refitted with the traps, the similarity table's top
+  band reaches τ_auto)
 - Date: 2026-12-09
 - Spec references: §6.4 steps 2 to 5 (classification, proposal, dry run, decision), §13 P2 (mapping accuracy);
   Phase 2 plan D3, P2-T4c, P2-T8, P2-T14; ADR-0048 (gateway), ADR-0055 (masked values), ADR-0059 (the benchmark),

@@ -1,5 +1,5 @@
 # ADR-0059: A classification benchmark on the corpus
-- Status: Accepted (P2-T4a)
+- Status: Accepted (P2-T4a). Extended by ADR-0080 (P2-T14a: field labels and F1, look-alike traps)
 - Date: 2026-12-09
 - Spec references: §6.4 step 2 (classification), §13 P2 (mapping accuracy on the corpus), §14.5 (the Messy Data
   Corpus); Phase 2 plan P2-T4 and P2-T14; ADR-0049 (rule classification), ADR-0052 and ADR-0053 (profiles),
