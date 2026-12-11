@@ -38,10 +38,10 @@
      "distinct_count": 1,
      "stats": {
       "semantic": {
-       "type": "enum"
+       "type": "party_name"
       },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     }

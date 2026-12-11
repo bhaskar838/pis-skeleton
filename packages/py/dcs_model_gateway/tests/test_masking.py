@@ -55,6 +55,8 @@ def test_tokens_are_the_tenants_own() -> None:
     assert masker.token("email", "asha.patel@gmail.com") == token  # the same value, the same token
     assert Masker(OTHER).token("email", "asha.patel@gmail.com") != token  # another tenant's key, another
     assert masker.token("person_name", "Asha Patel").startswith("name_")
+    # a party's name (ADR-0079) is a person's token: one name, one token, in a "Name" or a "Customer" column
+    assert masker.token("party_name", "Asha Patel") == masker.token("person_name", "Asha Patel")
     assert masker.token("address", "12 MG Road").startswith("address_")
     assert masker.token("gstin", "27ABCPD1234E1Z5").startswith("gstin_")
     assert masker.token("ip_address", "10.0.0.12").startswith("ip_")

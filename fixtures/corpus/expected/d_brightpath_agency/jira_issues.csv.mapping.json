@@ -86,10 +86,10 @@
      "distinct_count": 3,
      "stats": {
       "semantic": {
-       "type": "enum"
+       "type": "party_name"
       },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },
@@ -172,8 +172,11 @@
      "null_count": 0,
      "distinct_count": 25,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },
@@ -184,8 +187,11 @@
      "null_count": 0,
      "distinct_count": 25,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },

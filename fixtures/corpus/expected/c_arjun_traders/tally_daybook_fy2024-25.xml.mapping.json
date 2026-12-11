@@ -125,10 +125,10 @@
      "distinct_count": 15,
      "stats": {
       "semantic": {
-       "type": "enum"
+       "type": "party_name"
       },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     }
@@ -175,10 +175,10 @@
      "distinct_count": 18,
      "stats": {
       "semantic": {
-       "type": "enum"
+       "type": "party_name"
       },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },

@@ -200,10 +200,10 @@
      "distinct_count": 6,
      "stats": {
       "semantic": {
-       "type": "person_name"
+       "type": "enum"
       },
       "pii": {
-       "class": "pii"
+       "class": "none"
       }
      }
     },

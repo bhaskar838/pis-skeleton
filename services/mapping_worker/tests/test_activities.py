@@ -489,11 +489,10 @@ async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -
     assert shown["name"] == [masker.token("person_name", v) for v in ("Asha Patel", "Ravi Kumar", "Name")]
     assert shown["email"][0] == masker.token("email", "asha.patel@gmail.com")
     assert shown["mobile_no"][0].startswith("XXXXXX") and shown["mobile_no"][1].startswith("+91 XXXXX X")
-    assert shown["note"] == [
-        f"Renewal: call {masker.token('person_name', 'Asha Patel')} on {masker.phone('98765 43210')}",
-        "PAN [pan] given",
-        f"paid by {masker.token('email', 'ravi.k@yahoo.co.in')}",
-    ]
+    # notes may name people (ADR-0079): each is a token; personal data inside a `none` column's values is masked
+    # where it stands (test_masking)
+    note = next(c for c in members.columns if c.name == "note")
+    assert shown["note"] == [masker.token("free_text", v) for v in note.samples]
     assert shown["plan"] == ["Gold", "Silver", "Platinum", "Basic"]  # not personal: as the file has them
 
 
@@ -547,7 +546,13 @@ async def test_the_profile_is_read_as_facts(
 
     monkeypatch.setattr(acts_module, "classify", spy)
     await h.run(h.inp(members.dataset_id))
-    assert seen == [members]  # names, types, counts, the date format: as the profiler wrote them
+    # names, types, counts, the date format: as the profiler wrote them; the notes as today's header rules read
+    # them (ADR-0079 §5)
+    read = tuple(
+        dataclasses.replace(c, semantic="free_text", pii="pii") if c.name == "note" else c
+        for c in members.columns
+    )
+    assert seen == [dataclasses.replace(members, columns=read)]
 
 
 async def test_an_ambiguous_date_keeps_its_flag(
@@ -1282,6 +1287,34 @@ def test_a_profile_without_a_pii_class_withholds_its_values() -> None:
     column = store.profiled_column({**row, "stats": json.dumps({"top_values": top})})
     assert (column.pii, column.samples, column.semantic) == ("sensitive_pii", ("ABCPD1234E",), None)
     assert store.profiled_column({**row, "stats": "{}"}).pii == "none"
+
+
+def test_a_stored_profile_follows_the_header_rules_of_today() -> None:
+    """ADR-0079 §5: a profile made before party columns and notes were personal is masked as one made now."""
+    row = {"original_name": None, "inferred_type": "text", "null_count": 0, "distinct_count": 2}
+    names = json.dumps(
+        {
+            "semantic": {"type": "enum"},
+            "pii": {"class": "none"},
+            "top_values": [{"value": "Asha Patel", "count": 3}],
+        }
+    )
+    customer = store.profiled_column({**row, "name": "Customer", "stats": names})
+    assert (customer.semantic, customer.pii, customer.samples) == ("party_name", "pii", ("Asha Patel",))
+    memo = store.profiled_column({**row, "name": "Memo", "stats": json.dumps({"pii": {"class": "none"}})})
+    assert (memo.semantic, memo.pii) == ("free_text", "pii")
+    fixed = store.profiled_column(
+        {**row, "name": "Memo", "stats": names}
+    )  # a few fixed values stay as they are
+    assert (fixed.semantic, fixed.pii) == ("enum", "none")
+    email = json.dumps({"semantic": {"type": "email"}, "pii": {"class": "pii"}})
+    assert store.profiled_column({**row, "name": "Contact", "stats": email}).semantic == "email"
+    pan = json.dumps({"semantic": {"type": "pan"}, "pii": {"class": "sensitive_pii"}})
+    assert (
+        store.profiled_column({**row, "name": "Customer", "stats": pan}).pii == "sensitive_pii"
+    )  # never lowered
+    status = json.dumps({"semantic": {"type": "enum"}, "pii": {"class": "none"}})
+    assert store.profiled_column({**row, "name": "Status", "stats": status}).pii == "none"
 
 
 class FakeResult:

@@ -223,6 +223,7 @@ export const SEMANTIC_LABELS: Record<string, string> = {
   enum: "A few fixed values",
   free_text: "Free text",
   person_name: "Person's name",
+  party_name: "Customer, supplier or other party",
   address: "Address",
   date_of_birth: "Date of birth",
   sensitive_identifier: "Identity number",

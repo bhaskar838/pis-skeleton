@@ -718,7 +718,7 @@ def _jobs(
             stats["uniqueness"] = round(int(values[0] or 0) / rows, 6)
 
         jobs.append(_Job([f"count(DISTINCT {v})"], unique))
-    words = semantics.header_words(col.profile.original_name, col.profile.name)
+    words = semantics.hint_words(col.profile.original_name, col.profile.name)
     shares: dict[str, float] = {}
     found[col.profile.name] = (words, shares)
     exprs = [f"count_if({d.predicate(v)})" for d in detectors]

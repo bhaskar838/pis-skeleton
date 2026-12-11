@@ -110,7 +110,7 @@ D-07, with the fake model); B to D widen it. One commit per task, after the full
 | P2-T13d2 | M-07 CBM and templates: CBM and tenant schema versions, the field dictionary, mapping templates, Mapping Memory counts | `control_api/routers/model_admin.py`, `apps/admin/` | ✅ 2026-12-11 (ADR-0077) |
 | P2-T13d3 | M-08 concierge queue: the P1 cases and mapping escalations (a person asks the DCS team from D-03), status and assignee, audited in the tenant's chain | `control_api/concierge.py`, `routers/concierge_admin.py`, `mapping_worker`, `apps/web/`, `apps/admin/` | ✅ 2026-12-11 (ADR-0078) |
 | P2-T14 | Mapping accuracy benchmark: ground-truth labels (entity, field per column) for the corpus + "trap" datasets with look-alike columns; targets: classification top-1 ≥ 90 %, field F1 ≥ 0.85 before review, 0 wrong auto-accepts on traps; one real-model run (budget, question 2) and recorded responses for CI | `tests/mapping_benchmark/`, `fixtures/corpus/` | ⬜ |
-| P2-T15 | Privacy and prompt-injection suites: no raw PII in any logged prompt; cells with instructions change nothing beyond the schema; the DSL never executes code | `tests/security/` | ⬜ |
+| P2-T15 | Privacy and prompt-injection suites: no raw PII in any logged prompt; cells with instructions change nothing beyond the schema; the DSL never executes code | `tests/security/` | ✅ 2026-12-11 (ADR-0079) |
 | P2-T16 | E2E (customer xlsx → auto-mapped → one field to review → owner accepts in D-03 → rows in D-07), demo script, ADRs, PROGRESS, gate report (median LLM cost and latency per dataset) | `tests/e2e/`, `docs/` | ⬜ |
 
 ## 4. Tests required (from §13 Phase 2)

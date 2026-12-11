@@ -50,7 +50,9 @@ Commit format: conventional commits.
   when it changes. No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
   Bronze, and the tenant's `Keys`)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
-  transform and data path; a package added to that path goes into the contract in `pyproject.toml`
+  transform and data path; a package added to that path goes into the contract in `pyproject.toml`.
+  `tests/security/test_mapping_model.py` (ADR-0079): no personal value of the corpus reaches a prompt, log or meter
+  row; cells with instructions, hostile answers and non-DSL expressions change nothing beyond a draft
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
   Bedrock Converse (in-region only), OpenAI-compatible (the regions the deployment names, https only) and fake
   providers, `prompts/<task>@vN.yaml` (a released prompt never changes: new wording, new version), answers checked
@@ -63,7 +65,9 @@ Commit format: conventional commits.
 - `services/control_api` — FastAPI control plane + Control DB migrations + provisioning workflows (`control` task queue)
   - `profiling.py` + `semantics.py` — dataset profiles in a locked DuckDB (ADR-0021, ADR-0052, ADR-0053): types,
     statistics, semantic types and the PII class that masking reads, keys, time. Detectors are SQL over `{v}` with a
-    test case each in `test_semantics.py`. `inclusion.py` (ADR-0054): column samples and key filters, links between
+    test case each in `test_semantics.py`. A party's column (*Customer*, *Payee* ...) and notes are personal
+    (ADR-0079); the mapping worker reads stored profiles through `semantics.from_header`, so a new header rule
+    applies to old profiles too. `inclusion.py` (ADR-0054): column samples and key filters, links between
     a tenant's datasets
   - `config/` — control panel (ADR-0011): settings catalog + `ConfigRegistry` (panel > env > default, sealed
     secrets, history, audit). **Every new operator-owned value goes into `config/catalog.py`**, not env/constants.

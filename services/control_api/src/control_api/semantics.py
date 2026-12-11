@@ -7,7 +7,11 @@ other columns share (six digits, nine to eighteen digits, codes) count only when
 
 **Header hints** come from the column's name as the file had it: words such as *name*, *address*, *date of birth*,
 *Aadhaar* or *diagnosis* mark personal or sensitive data whatever the values look like. Names are metadata: they are
-matched as whole words, never as parts of words (*pan* is not in *company*).
+matched as whole words, never as parts of words (*pan* is not in *company*). A text column named by a party alone
+(*Customer*, *Client*, *Employee*, *Payee* ...) holds that party's name, a person's as often as a business's, so it
+is personal too (ADR-0079); a party's attribute (*Customer ID*, *Client Type*) is not. Headers in other scripts
+(*名前*, *नाम*) are read by ``hint_words``. Notes (*Narration*, *Memo*, *Remarks* ...) may name people however short
+they are, so they are free text unless the profile finds a few fixed values.
 
 **The PII class** (``dcs_cbm.model.Pii``) is the strictest of what the semantic type, the header and the text say.
 It decides masking before any prompt (plan D6, P2-T3b): ``pii`` values are sent as format-preserving tokens,
@@ -18,6 +22,7 @@ It decides masking before any prompt (plan D6, P2-T3b): ``pii`` values are sent 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -97,6 +102,17 @@ def header_words(*names: str | None) -> tuple[str, ...]:
     return tuple(words)
 
 
+def hint_words(*names: str | None) -> tuple[str, ...]:
+    """``header_words``, then each run of letters with a letter outside ASCII (*名前*, *नाम*, *prénom*), lower case:
+    what the header hints read. ``header_words`` alone stays ASCII, as the stored column signatures have it."""
+    extra: list[str] = []
+    for name in names:
+        if name:  # letters and their marks (Devanagari's vowel signs are marks): anything else splits words
+            word = "".join(c if unicodedata.category(c)[0] in "LM" else " " for c in name.lower())
+            extra += [w for w in word.split() if not w.isascii()]
+    return header_words(*names) + tuple(extra)
+
+
 def has(words: Sequence[str], hints: Iterable[str]) -> bool:
     """A hint of one or more words is there as consecutive whole words."""
     for hint in hints:
@@ -110,8 +126,11 @@ def has(words: Sequence[str], hints: Iterable[str]) -> bool:
 NAME_HINTS = (
     "name", "surname", "fullname", "firstname", "lastname", "middlename", "customername", "membername",
     "clientname", "partyname", "studentname", "patientname", "employeename", "contactname", "fathername",
-    "mothername", "contact person",
+    "mothername", "contact person", "nm", "naam", "nombre", "nom", "prenom", "prénom", "vorname", "nachname",
+    "名前", "氏名", "姓名", "名字", "이름", "नाम", "имя", "фамилия", "اسم", "الاسم",
 )  # fmt: skip
+# a vCard's formatted and structured names, as the whole header ("n" in "Y/N" is not one)
+EXACT_NAME_HEADERS = (frozenset({"fn"}), frozenset({"n"}))
 # "name" with one of these words names a thing, not a person.
 NOT_A_PERSON = (
     "company", "firm", "business", "shop", "store", "product", "item", "plan", "package", "branch", "bank",
@@ -120,14 +139,44 @@ NOT_A_PERSON = (
     "hospital", "hotel", "venue", "tag", "model", "variant", "style", "colour", "color", "size", "unit", "tax",
     "service", "field", "column", "table", "host", "domain", "team", "department", "dept", "designation", "role",
     "title", "trade", "entity", "stock", "warehouse", "location", "route", "zone",
-    "region", "area", "street", "building", "society", "village", "town",
+    "region", "area", "street", "building", "society", "village", "town", "lineitem", "line item",
+)  # fmt: skip
+# A party alone names it (ADR-0079): its name, a person's as often as a business's.
+PARTY_HINTS = (
+    "customer", "customers", "client", "clients", "party", "member", "employee", "staff", "payee", "payer",
+    "supplier", "vendor", "contact", "owner", "guest", "student", "patient", "buyer", "seller", "consignee",
+    "consignor", "debtor", "creditor", "dbtr", "cdtr", "beneficiary", "agent", "salesperson", "sales person",
+    "salesman", "sales rep", "bill to", "ship to", "sold to", "particulars", "partyledgername", "ledgername",
+    "trdnm", "kunde", "kunden", "cliente", "顧客", "客户", "ग्राहक",
+    # people by their role
+    "assignee", "reporter", "assigned to", "created by", "updated by", "modified by", "approved by", "prepared by",
+    "entered by", "handled by", "attended by", "trainer", "coach", "instructor", "doctor", "teacher", "manager",
+    "watcher", "watchers", "influencer",
+)  # fmt: skip
+# Notes may name people ("owner: Ramesh ji", a bank memo's payer) unless they are a few fixed values (ADR-0079).
+NOTE_HINTS = (
+    "narration", "memo", "note", "notes", "remark", "remarks", "comment", "comments", "description", "desc",
+    "details", "summary", "subject", "message", "ustrd", "remittance", "feedback", "review", "instructions",
+    "observation", "observations", "टिप्पणी", "bemerkung", "notiz", "commentaire", "nota", "notas", "comentario",
+)  # fmt: skip
+NOT_NOTES = ("id", "code", "no", "number", "type", "category", "status", "date", "time", "count", "length")
+# ... unless the header names one of the party's attributes, or a business.
+NOT_A_PARTY_NAME = (
+    *NOT_A_PERSON,
+    "id", "code", "no", "number", "num", "nr", "ref", "key", "uuid", "type", "class", "segment", "tier", "status",
+    "stage", "level", "since", "date", "time", "year", "month", "day", "count", "total", "amount", "balance",
+    "value", "price", "rate", "qty", "quantity", "share", "score", "rating", "phone", "mobile", "tel", "email",
+    "mail", "gstin", "gst", "pan", "vat", "address", "pin", "pincode", "zip", "postcode", "age", "gender", "sex",
+    "dob", "note", "notes", "remark", "remarks", "comment", "comments", "feedback", "source", "channel",
+    "currency", "terms", "limit", "discount", "percent", "pct", "flag", "active", "url", "web", "website",
+    "account", "acct", "a", "c", "ni",
 )  # fmt: skip
 ADDRESS_HINTS = ("address", "addr", "street", "locality", "landmark", "house no", "flat no", "door no")
 NOT_POSTAL = ("email", "mail", "ip", "web", "url", "mac", "wallet")  # "e-mail address", "IP address"
 DOB_HINTS = ("dob", "date of birth", "birth date", "birthdate", "birthday", "d o b")
 SENSITIVE_ID_HINTS = (
     "aadhaar", "aadhar", "adhaar", "aadhaar no", "uidai", "passport", "voter id", "epic no", "driving licence",
-    "driving license", "pan", "pan no", "pan number", "pan card", "ssn", "national insurance", "nino",
+    "driving license", "pan", "pan no", "pan number", "pan card", "ssn", "national insurance", "nino", "ni",
 )  # fmt: skip
 BANK_ACCOUNT_HINTS = (
     "account number", "account no", "acc no", "acct no", "acno", "accno", "accountno", "a c no", "a c number",
@@ -149,7 +198,11 @@ SKU_HINTS = (
 
 
 def _person_name(words: Sequence[str]) -> bool:
-    return has(words, NAME_HINTS) and not has(words, NOT_A_PERSON)
+    return (has(words, NAME_HINTS) and not has(words, NOT_A_PERSON)) or frozenset(words) in EXACT_NAME_HEADERS
+
+
+def _party_name(words: Sequence[str]) -> bool:
+    return has(words, PARTY_HINTS) and not has(words, NOT_A_PARTY_NAME)
 
 
 def _postal_address(words: Sequence[str]) -> bool:
@@ -161,6 +214,10 @@ class HeaderHint:
     semantic: str
     pii: Pii
     matches: Callable[[Sequence[str]], bool]
+    types: frozenset[str] | None = None  # the profile types it names; None: any
+
+
+TEXT = frozenset({"text"})
 
 
 HEADER_HINTS: tuple[HeaderHint, ...] = (
@@ -170,11 +227,14 @@ HEADER_HINTS: tuple[HeaderHint, ...] = (
     HeaderHint("date_of_birth", Pii.PII, lambda w: has(w, DOB_HINTS)),
     HeaderHint("address", Pii.PII, _postal_address),
     HeaderHint("person_name", Pii.PII, _person_name),
+    HeaderHint("party_name", Pii.PII, _party_name, TEXT),  # a "Customer" of numbers holds the customers' IDs
 )
 
 
-def header_hint(words: Sequence[str]) -> HeaderHint | None:
-    return next((h for h in HEADER_HINTS if h.matches(words)), None)
+def header_hint(words: Sequence[str], inferred_type: str = "text") -> HeaderHint | None:
+    return next(
+        (h for h in HEADER_HINTS if (h.types is None or inferred_type in h.types) and h.matches(words)), None
+    )
 
 
 # ------------------------------------------------------------------------------------------------ values
@@ -293,7 +353,7 @@ def decide(
     if found is not None:
         semantic = {"type": found.semantic, "by": "values", "share": round(shares[found.semantic], 4)}
         pii, because = found.pii, f"values: {found.semantic}"
-    hint = header_hint(words)
+    hint = header_hint(words, inferred_type)
     if hint is not None:
         if semantic is None:
             semantic = {"type": hint.semantic, "by": "header"}
@@ -301,11 +361,28 @@ def decide(
             pii, because = hint.pii, f"header: {hint.semantic}"
     if semantic is None and inferred_type == "text" and present:
         semantic = _enum_or_free_text(stats, present, distinct)
+        if semantic is None and has(words, NOTE_HINTS) and not has(words, NOT_NOTES):
+            semantic = {
+                "type": "free_text",
+                "by": "header",
+            }  # notes, short or long, unless a few fixed values
         if semantic is not None and semantic["type"] == "free_text" and _ORDER[pii] < _ORDER[Pii.PII]:
             pii, because = Pii.PII, "free text may name people"
     if inferred_type == "text" and present and contains >= CONTAINS_SHARE and _ORDER[pii] < _ORDER[Pii.PII]:
         pii, because = Pii.PII, "values contain e-mail addresses or phone numbers"
     return Semantics(semantic, {"class": pii.value, "because": because})
+
+
+def from_header(inferred_type: str, words: Sequence[str], semantic: str | None) -> tuple[str, Pii] | None:
+    """What a header alone says about a profiled column whose semantic type is ``semantic``: a hint's semantic type
+    and class, or free text for notes that are not a few fixed values. The mapping worker reads every stored profile
+    through it (ADR-0079), so a header rule added after a profile was made applies to that profile too."""
+    hint = header_hint(words, inferred_type)
+    if hint is not None:
+        return hint.semantic, hint.pii
+    if inferred_type == "text" and semantic is None and has(words, NOTE_HINTS) and not has(words, NOT_NOTES):
+        return "free_text", Pii.PII
+    return None
 
 
 def _enum_or_free_text(stats: dict[str, Any], present: int, distinct: int) -> dict[str, Any] | None:

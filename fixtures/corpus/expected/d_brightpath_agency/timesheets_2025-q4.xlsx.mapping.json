@@ -26,8 +26,11 @@
      "null_count": 0,
      "distinct_count": 11,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },
@@ -110,8 +113,11 @@
      "null_count": 0,
      "distinct_count": 7,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },
@@ -194,8 +200,11 @@
      "null_count": 0,
      "distinct_count": 7,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },

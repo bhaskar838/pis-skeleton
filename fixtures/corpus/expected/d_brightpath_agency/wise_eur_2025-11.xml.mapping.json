@@ -68,8 +68,11 @@
      "null_count": 0,
      "distinct_count": 1,
      "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     }
@@ -357,10 +360,10 @@
      "distinct_count": 3,
      "stats": {
       "semantic": {
-       "type": "enum"
+       "type": "person_name"
       },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },
@@ -386,8 +389,11 @@
      "null_count": 9,
      "distinct_count": 3,
      "stats": {
+      "semantic": {
+       "type": "person_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     }

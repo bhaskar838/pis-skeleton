@@ -342,8 +342,11 @@
      "null_count": 0,
      "distinct_count": 5,
      "stats": {
+      "semantic": {
+       "type": "free_text"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     },

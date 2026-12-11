@@ -69,8 +69,11 @@
      "null_count": 0,
      "distinct_count": 5,
      "stats": {
+      "semantic": {
+       "type": "party_name"
+      },
       "pii": {
-       "class": "none"
+       "class": "pii"
       }
      }
     }

@@ -43,6 +43,8 @@ MIN_KNOWN = 3  # values of personal columns this long are also replaced in other
 MIN_SCANNED = 4  # and this long are looked for in the whole prompt
 WITHHELD = "withheld: sensitive personal data"
 STAND_IN_DOMAIN = "example.invalid"  # RFC 2606: never a real address
+# A party's name (a "Customer" column, ADR-0079) is tokenised as a person's, so one name is one token in both
+SAME_AS = {"party_name": "person_name"}
 KEY_BYTES = 16
 
 # ------------------------------------------------------------------------------------------------ patterns
@@ -127,7 +129,7 @@ class Masker:
     def token(self, semantic: str | None, value: str) -> str:
         """A whole value of a personal column."""
         value = value.strip()
-        kind = semantic or "text"
+        kind = SAME_AS.get(semantic or "text", semantic or "text")
         if kind == "email":
             return f"email_{self.tag(kind, value)}@{STAND_IN_DOMAIN}"
         if kind in ("phone", "date_of_birth") and not re.search(r"[^\W\d_]", value):  # digits and marks only

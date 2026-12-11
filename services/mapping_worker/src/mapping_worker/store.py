@@ -38,6 +38,8 @@ from typing import Any
 
 import asyncpg
 
+from control_api import semantics
+from dcs_cbm.model import Pii
 from mapping_worker.facts import Column, Dataset
 from mapping_worker.spec import Decision
 
@@ -236,8 +238,18 @@ def profiled_column(row: Any) -> Column:
     stats = _json(row["stats"]) or {}
     fmt = stats.get("format")
     semantic = (stats.get("semantic") or {}).get("type")
+    semantic = semantic if isinstance(semantic, str) else None
     pii = (stats.get("pii") or {}).get("class")
     top = [t.get("value") for t in stats.get("top_values") or [] if isinstance(t, dict)]
+    # a profile from before full-2 has no class: its values are withheld as if sensitive
+    pii = pii if pii in PII_CLASSES else ("sensitive_pii" if top else "none")
+    # the header rules as they are now (ADR-0079 §5): a profile made before a rule was added follows it too
+    words = semantics.hint_words(row["original_name"], row["name"])
+    said = semantics.from_header(row["inferred_type"], words, semantic)
+    if said is not None:
+        if semantic in (None, "enum", "free_text"):
+            semantic = said[0]
+        pii = semantics.stricter(Pii(pii), said[1]).value
     return Column(
         name=row["name"],
         inferred_type=row["inferred_type"],
@@ -246,9 +258,8 @@ def profiled_column(row: Any) -> Column:
         original_name=row["original_name"],
         format=fmt if isinstance(fmt, str) else None,
         ambiguous=stats.get("ambiguous") is True,
-        semantic=semantic if isinstance(semantic, str) else None,
-        # a profile from before full-2 has no class: its values are withheld as if sensitive
-        pii=pii if pii in PII_CLASSES else ("sensitive_pii" if top else "none"),
+        semantic=semantic,
+        pii=pii,
         samples=tuple(str(v) for v in top if v is not None),
     )
 

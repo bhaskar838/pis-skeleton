@@ -133,7 +133,9 @@ def test_header_words_and_hints() -> None:
 
     assert hint("Customer Name") == "person_name" and hint("NAME") == "person_name"
     assert hint("Father's Name") == "person_name" and hint("fullname") == "person_name"
-    assert [hint(h) for h in ("Product Name", "Plan Name", "Branch Name", "Company")] == [None] * 4
+    assert [hint(h) for h in ("Product Name", "Plan Name", "Branch Name", "Company", "Lineitem name")] == [
+        None
+    ] * 5
     assert hint("DOB") == "date_of_birth" and hint("Date of Birth") == "date_of_birth"
     assert hint("Address Line 1") == "address"
     assert hint("E-mail Address") is None and hint("IP Address") is None  # not postal addresses
@@ -141,6 +143,78 @@ def test_header_words_and_hints() -> None:
     assert hint("Japan Office") is None and hint("Company PAN") == "sensitive_identifier"  # whole words only
     assert hint("Bank A/C No") == "bank_account" and hint("Account Number") == "bank_account"
     assert hint("Medical Conditions") == "health"
+    assert hint("Employee NI") == "sensitive_identifier" and hint("NI Number") == "sensitive_identifier"
+
+
+def test_a_party_alone_is_personal() -> None:
+    """ADR-0079: a text column named by a party holds its name, a person's as often as a business's."""
+
+    def hint(header: str, kind: str = "text") -> str | None:
+        found = sem.header_hint(sem.hint_words(header), kind)
+        return found.semantic if found else None
+
+    parties = (
+        "Customer",
+        "Client",
+        "Party",
+        "payee",
+        "Supplier",
+        "Deal owner",
+        "Main contact",
+        "Employee",
+        "Bill To",
+    )
+    assert [hint(h) for h in parties] == ["party_name"] * len(parties)
+    assert hint("partyledgername") == "party_name" and hint("RltdPties/Dbtr/Nm") == "person_name"
+    assert hint("Kunde") == "party_name" and hint("ग्राहक") == "party_name"
+    attributes = (
+        "Customer ID",
+        "Client Type",
+        "Member Since",
+        "Customer GSTIN",
+        "Supplier Phone",
+        "Party A/C",
+    )
+    assert [hint(h) for h in attributes] == [None] * len(attributes)
+    assert hint("Customer Company") is None and hint("Associated Company") is None  # a business
+    assert hint("Customer", "integer") is None  # the customers' numbers
+    assert hint("Customer Name", "integer") == "person_name"  # a name hint names any type, as before
+
+
+def test_names_in_other_spellings_and_scripts() -> None:
+    assert sem.hint_words("名前 👤") == ("名前",)
+    assert sem.hint_words("Prénom") == ("pr", "nom", "prénom")
+    assert sem.hint_words("Customer Name") == sem.header_words("Customer Name")  # ASCII: as before
+
+    def hint(header: str) -> str | None:
+        found = sem.header_hint(sem.hint_words(header))
+        return found.semantic if found else None
+
+    names = ("名前 👤", "氏名", "नाम", "Cust Nm", "Naam", "Vorname", "Nombre", "Prénom", "이름")
+    assert [hint(h) for h in names] == ["person_name"] * len(names)
+    assert hint("Product Nm") is None and hint("Nom du produit") == "person_name"  # "produit" is not English
+    assert hint("FN") == "person_name" and hint("الاسم") == "person_name"  # a vCard's name; Arabic "the name"
+    assert (
+        hint("Active (Y/N)") is None and hint("Assignee") == "party_name" and hint("Watchers") == "party_name"
+    )
+
+
+def test_notes_may_name_people_unless_a_few_fixed_values() -> None:
+    """ADR-0079: "Credit limit 2 lakh; owner: Ramesh ji" is short, but it names a person."""
+    short = {"avg_length": 18.0, "top_values": [{"value": "x", "count": 1}]}
+    for header in ("Notes", "Memo", "Narration", "RmtInf/Ustrd", "Description", "टिप्पणी"):
+        assert decide("text", header, stats=short, distinct=90) == (
+            "free_text",
+            "pii",
+            "free text may name people",
+        )
+    fixed = {"top_values": [{"value": "Retainer", "count": 60}, {"value": "VAT 20%", "count": 40}]}
+    assert decide("text", "Memo", stats=fixed, distinct=2) == ("enum", "none", "no personal data found")
+    assert decide("text", "Note Type", stats=short, distinct=90)[:2] == (
+        None,
+        "none",
+    )  # an attribute of notes
+    assert decide("decimal", "Notes")[:2] == (None, "none")
 
 
 def test_detectors_by_type_and_header() -> None:
@@ -159,7 +233,7 @@ def decide(kind: str, header: str, shares: dict[str, float] | None = None, **kw:
     stats = kw.pop("stats", {})
     out = sem.decide(
         kind,
-        sem.header_words(header),
+        sem.hint_words(header),  # as the profiler reads a header
         stats,
         kw.pop("present", 100),
         kw.pop("distinct", 50),
@@ -171,11 +245,12 @@ def decide(kind: str, header: str, shares: dict[str, float] | None = None, **kw:
 
 def test_the_semantic_type_and_the_pii_class() -> None:
     assert decide("text", "Email", {"email": 0.95}) == ("email", "pii", "values: email")
-    assert decide("text", "Contact", {"email": 0.85}) == (
+    assert decide("text", "Info", {"email": 0.85}) == (
         None,
         "none",
         "no personal data found",
     )  # below 90 %
+    assert decide("text", "Contact", {"email": 0.85}) == ("party_name", "pii", "header: party_name")
     assert decide("text", "Customer PAN", {"pan": 1.0})[:2] == ("pan", "sensitive_pii")
     assert decide("integer", "Mobile", {"phone": 1.0, "aadhaar": 0.0})[:2] == ("phone", "pii")
     # The header raises the class, never lowers it; a value type stays the semantic type.
@@ -200,8 +275,12 @@ def test_the_semantic_type_and_the_pii_class() -> None:
         "pii",
         "free text may name people",
     )
-    assert decide("text", "Remarks", stats={"avg_length": 12.0}, contains=0.02)[1:] == (
+    assert decide("text", "Comms", stats={"avg_length": 12.0}, contains=0.02)[1:] == (
         "pii",
         "values contain e-mail addresses or phone numbers",
     )
+    assert decide("text", "Remarks", stats={"avg_length": 12.0}, contains=0.02)[:2] == (
+        "free_text",
+        "pii",
+    )  # notes
     assert decide("decimal", "Amount") == (None, "none", "no personal data found")

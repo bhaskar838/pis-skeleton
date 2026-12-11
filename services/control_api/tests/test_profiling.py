@@ -341,7 +341,10 @@ def test_semantic_types_and_personal_data() -> None:
     assert got("order_no") == ("invoice_no", "none")
     assert got("status") == ("enum", "none")
     assert got("notes") == ("free_text", "pii")
-    assert got("remarks") == (None, "pii") and "phone numbers" in c["remarks"].stats["pii"]["because"]
+    assert got("remarks") == (
+        "free_text",
+        "pii",
+    )  # notes may name people (ADR-0079), and these hold phone numbers
     assert (
         got("customer_name") == ("person_name", "pii")
         and c["customer_name"].stats["semantic"]["by"] == "header"
