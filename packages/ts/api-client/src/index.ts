@@ -88,6 +88,10 @@ export type MappingEditOut = Schemas["EditOut"];
 export type MappingTrialOut = Schemas["TrialOut"];
 export type MappingDecisionOut = Schemas["DecisionOut"];
 export type ReplayOut = Schemas["ReplayOut"];
+/** The review queue (D-04, ADR-0063) and the Data Readiness Profile (D-09, ADR-0070). */
+export type ReviewItem = DataSchemas["ReviewItem"];
+export type ReviewList = DataSchemas["ReviewList"];
+export type DrpSnapshot = DataSchemas["DrpSnapshot"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

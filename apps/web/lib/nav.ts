@@ -42,6 +42,8 @@ export const NAV: NavItem[] = [
       { id: "studio-documents", href: "/studio/documents", label: "nav.studio.documents", permission: "studio:read" },
       { id: "studio-model", href: "/studio/model", label: "nav.studio.model", permission: "studio:read" },
       { id: "studio-mapping", href: "/studio/mapping", label: "nav.studio.mapping", permission: "mapping:read" },
+      { id: "studio-reviews", href: "/studio/reviews", label: "nav.studio.reviews", permission: "studio:read" },
+      { id: "studio-readiness", href: "/studio/readiness", label: "nav.studio.readiness", permission: "studio:read" },
     ],
   },
   { id: "toolkit", href: "/toolkit/recommendation", label: "nav.toolkit", icon: "toolkit", permission: "tools:read", soon: true },
@@ -115,4 +117,6 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/studio/documents": "studio:read",
   "/studio/model": "studio:read",
   "/studio/mapping": "mapping:read",
+  "/studio/reviews": "studio:read",
+  "/studio/readiness": "studio:read",
 };

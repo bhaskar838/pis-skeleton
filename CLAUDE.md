@@ -123,7 +123,9 @@ Commit format: conventional commits.
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. The web app's Mapping
   Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
-  `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins)
+  `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins).
+  D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version
+  route; D-09 `studio/readiness` reads the DRP with `lib/readiness.ts` (ADR-0075)
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

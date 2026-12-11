@@ -32,15 +32,15 @@ describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
       "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping",
-      "toolkit", "insights", "billing", "settings",
+      "studio-reviews", "studio-readiness", "toolkit", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
   });
 
   it("analyst sees a limited nav (no sources, billing, team, audit)", () => {
     expect(ids(visibleNav(perms("analyst")))).toEqual([
-      "home", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping", "toolkit", "insights", "settings", "settings-org",
-      "settings-notifications",
+      "home", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping", "studio-reviews", "studio-readiness",
+      "toolkit", "insights", "settings", "settings-org", "settings-notifications",
     ]);
   });
 
