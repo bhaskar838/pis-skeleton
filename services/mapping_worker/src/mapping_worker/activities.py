@@ -43,6 +43,10 @@ the document, ``dcs_transform.prepare_document`` compiles it for its dataset exa
 ``store.save`` keeps it as the dataset's next version, a draft, when the person edited the latest one. Then
 ``mapping.spec_proposed`` goes to the live channel.
 
+``mapping.help_subject`` answers control-api when a person asks the DCS team about a dataset (P2-T13d3,
+ADR-0078): ``not_found`` unless the dataset is this tenant's and committed, else ``store.subject``'s counts, CBM
+names and reason codes, which go into the concierge case staff see.
+
 ``mapping.remember`` keeps an accepted version's single-column fields in Mapping Memory (P2-T8b2, ``memory``): the
 columns' metadata and embeddings, in the Control DB under the organisation (``control_api.memory``), unless
 ``fuel_lines.mapping_memory`` is off. Only a version a person accepted is remembered.
@@ -81,6 +85,7 @@ from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
 from dcs_contracts.workflows import (
     DECIDE_VERSION_ACTIVITY,
+    HELP_SUBJECT_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_REFUSED,
     RECORD_DECISION_ACTIVITY,
@@ -91,6 +96,8 @@ from dcs_contracts.workflows import (
     DecisionResult,
     EditInput,
     EditResult,
+    HelpInput,
+    HelpSubject,
     MapDatasetInput,
     MappingResult,
 )
@@ -246,7 +253,14 @@ class MappingActivities:
     )  # the live mappings' TPS version (ADR-0068)
 
     def all(self) -> list[Any]:
-        return [self.map_dataset, self.decide_version, self.record_decision, self.save_edit, self.remember]
+        return [
+            self.map_dataset,
+            self.decide_version,
+            self.record_decision,
+            self.save_edit,
+            self.help_subject,
+            self.remember,
+        ]
 
     @contextlib.asynccontextmanager
     async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
@@ -518,6 +532,26 @@ class MappingActivities:
             },
         )
         return EditResult(store.SAVED, saved.spec_id, saved.version)
+
+    @activity.defn(name=HELP_SUBJECT_ACTIVITY)
+    async def help_subject(self, inp: HelpInput) -> HelpSubject:
+        """What DCS staff may see of a dataset a person asks them about; ``not_found`` unless it is this tenant's."""
+        ctx = TenantContext(_uuid(inp.org_id, "organisation"), inp.tenant_id)
+        context.tenant_id_var.set(ctx.tenant_id)
+        async with self.tenant_db(ctx) as conn:
+            found = await store.subject(conn, _uuid(inp.dataset_id, "dataset"))
+        if found is None:
+            return HelpSubject(store.NOT_FOUND)
+        return HelpSubject(
+            "found",
+            rows=found.rows,
+            columns=found.columns,
+            version=found.version,
+            status=found.status,
+            target=found.target,
+            confidence=found.confidence,
+            reasons=list(found.reasons),
+        )
 
     @activity.defn(name=REMEMBER_ACTIVITY)
     async def remember(self, inp: DecideInput) -> int:

@@ -49,6 +49,7 @@ ALL_PLATFORM = {
     "platform:tenants:read",
     "platform:tenants:write",
     "platform:tenants:deprovision",
+    "platform:concierge:write",
     "platform:flags:read",
     "platform:flags:write",
     "platform:audit:read",
@@ -100,6 +101,7 @@ EXPECTED: dict[str, set[str]] = {
     "staff_support": {
         "platform:dashboard:read",
         "platform:tenants:read",
+        "platform:concierge:write",
         "platform:audit:read",
         "platform:breakglass:request",
         "platform:config:read",
@@ -108,6 +110,7 @@ EXPECTED: dict[str, set[str]] = {
         "platform:dashboard:read",
         "platform:tenants:read",
         "platform:tenants:write",
+        "platform:concierge:write",
         "platform:flags:read",
         "platform:flags:write",
         "platform:audit:read",

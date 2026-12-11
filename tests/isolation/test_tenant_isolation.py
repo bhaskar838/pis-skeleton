@@ -18,7 +18,12 @@ from typing import Any
 import pytest
 
 from dcs_cbm import CBM_VERSION
-from dcs_contracts.workflows import MAPPING_DECISION_WORKFLOW, MAPPING_EDIT_WORKFLOW, MAPPING_TRIAL_WORKFLOW
+from dcs_contracts.workflows import (
+    MAPPING_DECISION_WORKFLOW,
+    MAPPING_EDIT_WORKFLOW,
+    MAPPING_HELP_WORKFLOW,
+    MAPPING_TRIAL_WORKFLOW,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -74,6 +79,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/admin/llm": "staff",
     "GET /v1/admin/model": "staff",
     "GET /v1/admin/model/entities/{name}": "staff",
+    # M-08 concierge queue (ADR-0078)
+    "GET /v1/admin/concierge": "staff",
+    "GET /v1/admin/concierge/{case_id}": "staff",
+    "PATCH /v1/admin/concierge/{case_id}": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)
@@ -112,6 +121,9 @@ CONTROL_ROUTES: dict[str, str] = {
     "PUT /v1/mappings/{dataset_id}": "tenant",
     "POST /v1/mappings/{dataset_id}/dry-run": "tenant",
     "POST /v1/tps/replay": "tenant",
+    # asking the DCS team about a dataset's mapping (P2-T13d3, ADR-0078)
+    "POST /v1/mappings/{dataset_id}/help": "tenant",
+    "GET /v1/mappings/{dataset_id}/help": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -145,6 +157,8 @@ SELECTORS = {"entity"}
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
+    "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
+    "PATCH /v1/admin/concierge/{case_id}": {"status": "closed"},
     "PUT /v1/mappings/{dataset_id}": {
         "base_version": 1,
         "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
@@ -324,6 +338,24 @@ def trials_in(registry: Any) -> Any:
     return trial
 
 
+def helps_in(registry: Any) -> Any:
+    """The help workflow as the mapping worker answers it, in the database of the organisation the API named: a
+    dataset that is not there is ``not_found``."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import HelpInput, HelpSubject
+    from mapping_worker import store
+
+    async def ask(inp: HelpInput) -> HelpSubject:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            found = await store.subject(conn, uuid.UUID(inp.dataset_id))
+        if found is None:
+            return HelpSubject("not_found")
+        return HelpSubject("found", rows=found.rows, columns=found.columns, reasons=list(found.reasons))
+
+    return ask
+
+
 B_TPS = "7.3.9"
 
 
@@ -440,6 +472,12 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     control.state.workflows.handlers[MAPPING_DECISION_WORKFLOW] = decisions_in(registry)
     control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = edits_in(registry)
     control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = trials_in(registry)
+    control.state.workflows.handlers[MAPPING_HELP_WORKFLOW] = helps_in(registry)
+    # B asked the DCS team about its dataset (P2-T13d3): an open concierge case in B's organisation.
+    help_b = await control.client.post(
+        f"/v1/mappings/{dataset_b.dataset_id}/help", json={"reason": "fields"}, headers=hb
+    )
+    assert help_b.status_code == 200 and help_b.json()["created"] is True, help_b.text
     # A TPS version in each tenant (P2-T13b2c): B's has a version number A does not have, and a hash of its own.
     await put_tps(registry, org_a, "1.0.0", dataset_a)
     tps_b = await put_tps(registry, org_b, B_TPS, dataset_b)
@@ -469,6 +507,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "review": review_b,
             "spec": spec_b,
             "preview": preview_b,
+            "help": help_b.json(),
             "tps": tps_b,
             "document": document_b,
             "token": owner_b,
@@ -548,6 +587,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "review_id": b["review"],
         "spec_id": b["spec"],
         "preview_id": b["preview"],
+        "case_id": b["help"]["id"],
         "version": B_TPS,
         "token": "x" * 43,
         "key": "system.maintenance",
@@ -655,6 +695,8 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
         await control.client.get(f"/v1/sources/{b['upload']['source_id']}/runs/{b['run']}", headers=hb)
     ).json()
     assert run["status"] == "failed" and run["retryable"] is True, "B's run was retried"
+    case = (await control.client.get(f"/v1/mappings/{b['dataset'].dataset_id}/help", headers=hb)).json()
+    assert (case["id"], case["status"]) == (b["help"]["id"], "open"), "B's concierge case changed"
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:
@@ -875,6 +917,26 @@ async def test_each_tenant_edits_its_own_mappings_only(control: Any, tenants: di
             f"/v1/mappings/{other['dataset'].dataset_id}", json=body, headers=headers
         )
         assert theirs.status_code == 404, theirs.text
+
+
+async def test_each_tenant_asks_about_its_own_datasets_only(control: Any, tenants: dict[str, Any]) -> None:
+    """Positive control for the help route: each tenant asks about its own dataset; the other's is not found, opens
+    nothing and its request is not readable."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    for headers, own, other in ((ha, a, b), (hb, b, a)):
+        theirs = await control.client.post(
+            f"/v1/mappings/{other['dataset'].dataset_id}/help", json={"reason": "other"}, headers=headers
+        )
+        assert theirs.status_code == 404, theirs.text
+        read = await control.client.get(f"/v1/mappings/{other['dataset'].dataset_id}/help", headers=headers)
+        assert read.status_code == 404, read.text
+        mine = await control.client.post(
+            f"/v1/mappings/{own['dataset'].dataset_id}/help", json={"reason": "other"}, headers=headers
+        )
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["created"] is (own is a)  # B's request was open already: the same case comes back
+    assert mine.json()["id"] == b["help"]["id"]
 
 
 async def test_each_tenant_decides_its_own_mapping_versions_only(

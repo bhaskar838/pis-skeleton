@@ -76,6 +76,9 @@ Commit format: conventional commits.
     staff, figures counted by Postgres (ADR-0076)
   - `routers/model_admin.py` — M-07's `GET /v1/admin/model`: the CBM, schema revisions, templates this release
     carries, tenants by CBM version, and Mapping Memory as counts only, never headers (ADR-0077)
+  - `concierge.py` + `routers/concierge_admin.py` — concierge cases (ADR-0078): a person asks the DCS team about a
+    dataset (`POST /v1/mappings/{id}/help`, a reason from a fixed list; `MappingHelpWorkflow` checks the dataset and
+    returns counts and CBM names only), and M-08's staff queue; every change audited in the tenant's chain
   - `pipeline.py` — `POST /v1/tps/replay` starts `ReplayWorkflow` (a replay, or a restore and a replay) for the
     caller's tenant and answers 202 without waiting; the request is audited (ADR-0074)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension

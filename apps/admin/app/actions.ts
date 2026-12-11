@@ -86,3 +86,23 @@ export async function setMaintenance(form: FormData): Promise<void> {
   revalidatePath("/settings");
   redirect("/settings");
 }
+
+const caseSchema = z.object({
+  case_id: z.string().uuid(),
+  status: z.enum(["", "open", "in_progress", "waiting_tenant", "resolved", "closed"]).default(""),
+  assign: z.enum(["", "me", "nobody"]).default(""),
+});
+
+/** M-08: change a concierge case's status or take it (ADR-0078); the API audits it in the tenant's chain. */
+export async function updateConciergeCase(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = caseSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Invalid request." };
+  const { case_id, status, assign } = parsed.data;
+  const body = { ...(status ? { status } : {}), ...(assign ? { assign } : {}) };
+  if (!Object.keys(body).length) return { error: "Choose a status or an assignment." };
+  const result = await call(`/v1/admin/concierge/${case_id}`, { method: "PATCH", body });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(`/concierge/${case_id}`);
+  revalidatePath("/concierge");
+  return { ok: true, message: "Saved. The change is in the tenant's audit log." };
+}

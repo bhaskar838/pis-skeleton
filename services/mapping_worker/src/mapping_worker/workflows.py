@@ -27,6 +27,9 @@ the new one would not stays.
 ``mapping.save_edit`` keeps it as a draft, and ``MappingCheckWorkflow`` (ID ``mapping-check-<spec_id>``, started and
 not waited for, since control-api waits for the edit) dry-runs it and decides it, as step 2 does for a new version.
 
+``MappingHelpWorkflow`` (P2-T13d3, ADR-0078): control-api starts it and waits when a person asks the DCS team about
+a dataset; ``mapping.help_subject`` says whether the dataset is the tenant's and what staff may see of it.
+
 ``MappingRefused`` and ``TransformRefused`` are not retried: the dataset, the version or its organisation has to
 change first. While the model is unavailable the mapping activity is retried, and its last attempt uses the rule
 draft. Runs that started before the dry run existed (``DRY_RUN_PATCH``), or before a failed dry run was decided
@@ -48,10 +51,12 @@ with workflow.unsafe.imports_passed_through():
         DECIDE_VERSION_ACTIVITY,
         DRY_RUN_ACTIVITY,
         DRY_RUN_TASK_QUEUE,
+        HELP_SUBJECT_ACTIVITY,
         MAP_DATASET_ACTIVITY,
         MAPPING_CHECK_WORKFLOW,
         MAPPING_DECISION_WORKFLOW,
         MAPPING_EDIT_WORKFLOW,
+        MAPPING_HELP_WORKFLOW,
         MAPPING_REFUSED,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
@@ -69,6 +74,8 @@ with workflow.unsafe.imports_passed_through():
         DryRunResult,
         EditInput,
         EditResult,
+        HelpInput,
+        HelpSubject,
         MapDatasetInput,
         MappingInput,
         MappingResult,
@@ -292,4 +299,24 @@ class MappingCheckWorkflow:
         return status
 
 
-WORKFLOWS = [MappingWorkflow, MappingDecisionWorkflow, MappingEditWorkflow, MappingCheckWorkflow]
+@workflow.defn(name=MAPPING_HELP_WORKFLOW)
+class MappingHelpWorkflow:
+    @workflow.run
+    async def run(self, inp: HelpInput) -> HelpSubject:
+        found: HelpSubject = await workflow.execute_activity(
+            HELP_SUBJECT_ACTIVITY,
+            inp,
+            result_type=HelpSubject,
+            start_to_close_timeout=RECORD_TIMEOUT,
+            retry_policy=RECORD_RETRY,
+        )
+        return found
+
+
+WORKFLOWS = [
+    MappingWorkflow,
+    MappingDecisionWorkflow,
+    MappingEditWorkflow,
+    MappingCheckWorkflow,
+    MappingHelpWorkflow,
+]

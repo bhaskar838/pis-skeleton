@@ -43,6 +43,7 @@ permissions:
   platform:tenants:read: View tenant metadata
   platform:tenants:write: Change tenant metadata (plan, status)
   platform:tenants:deprovision: Deprovision a tenant
+  platform:concierge:write: Take concierge cases and change their status (M-08)
   platform:flags:read: View feature flags and system settings
   platform:flags:write: Change feature flags and system settings
   platform:config:read: View control-panel settings, regions and countries
@@ -113,6 +114,7 @@ roles:
     permissions:
       - platform:dashboard:read
       - platform:tenants:read
+      - platform:concierge:write
       - platform:audit:read
       - platform:breakglass:request
       - platform:config:read
@@ -123,6 +125,7 @@ roles:
       - platform:dashboard:read
       - platform:tenants:read
       - platform:tenants:write
+      - platform:concierge:write
       - platform:flags:read
       - platform:flags:write
       - platform:audit:read

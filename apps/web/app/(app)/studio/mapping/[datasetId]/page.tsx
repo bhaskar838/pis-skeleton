@@ -1,16 +1,17 @@
-import type { MappingWorkbench, TpsList } from "@dcs/api-client";
+import type { ConciergeCase, MappingWorkbench, TpsList } from "@dcs/api-client";
 import { ForbiddenState, PageHeader } from "@dcs/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ApiState } from "@/components/api-state";
+import { AskTeam } from "@/components/mapping/ask-team";
 import { Workbench } from "@/components/mapping/workbench";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 
-import { decide, dryRun, replay, saveEdit, validateExpr } from "../actions";
+import { askTeam, decide, dryRun, replay, saveEdit, validateExpr } from "../actions";
 
 export const metadata: Metadata = { title: "Mapping Workbench" };
 
@@ -34,7 +35,10 @@ export default async function WorkbenchPage({
   const returnTo = `/studio/mapping/${datasetId}`;
   const bench = await call<MappingWorkbench>(`/v1/mappings/${datasetId}${chosen}`, { org, service: "data" });
   if (!bench.ok) return <ApiState result={bench} returnTo={returnTo} />;
-  const pipeline = can(membership, "pipeline:read") ? await call<TpsList>("/v1/tps?limit=20", { org, service: "data" }) : null;
+  const [pipeline, help] = await Promise.all([
+    can(membership, "pipeline:read") ? call<TpsList>("/v1/tps?limit=20", { org, service: "data" }) : null,
+    call<ConciergeCase>(`/v1/mappings/${datasetId}/help`, { org }), // 404: nobody has asked
+  ]);
   const { dataset, versions, live, selected } = bench.data;
 
   return (
@@ -62,6 +66,9 @@ export default async function WorkbenchPage({
         }}
         actions={{ validateExpr, saveEdit, dryRun, decide, replay }}
       />
+      <div className="mt-6 max-w-xl">
+        <AskTeam datasetId={dataset.id} latest={help.ok ? help.data : null} canAsk={can(membership, "mapping:write")} askTeam={askTeam} />
+      </div>
     </>
   );
 }

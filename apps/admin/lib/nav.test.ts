@@ -39,6 +39,7 @@ describe("admin nav (car layout, ADR-0011)", () => {
     expect(ADMIN_NAV.filter((i) => !i.soon).map((i) => i.href)).toEqual([
       "/",
       "/tenants",
+      "/concierge",
       "/chassis",
       "/body",
       "/electricals",

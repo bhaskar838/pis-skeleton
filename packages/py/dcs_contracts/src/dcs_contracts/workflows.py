@@ -217,6 +217,11 @@ REMEMBER_ACTIVITY = "mapping.remember"
 MAPPING_EDIT_WORKFLOW = "MappingEditWorkflow"
 SAVE_EDIT_ACTIVITY = "mapping.save_edit"
 MAPPING_CHECK_WORKFLOW = "MappingCheckWorkflow"
+# A person asks the DCS team about a dataset's mapping (P2-T13d3, ADR-0078). control-api cannot open the tenant
+# database, so it runs ``MappingHelpWorkflow`` on queue ``mapping`` and waits: the dataset must be the tenant's, and
+# the answer is what DCS staff may see of it (counts and CBM names, never a header, a value or a file name).
+MAPPING_HELP_WORKFLOW = "MappingHelpWorkflow"
+HELP_SUBJECT_ACTIVITY = "mapping.help_subject"
 
 
 @dataclass(frozen=True)
@@ -312,3 +317,26 @@ class EditResult:
     spec_id: str = ""
     version: int = 0
     problems: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class HelpInput:
+    org_id: str
+    tenant_id: str
+    dataset_id: str
+
+
+@dataclass(frozen=True)
+class HelpSubject:
+    """What DCS staff may see of a dataset a person asked about. ``outcome``: ``found``, or ``not_found`` (no
+    committed dataset of this tenant). Counts, the newest version's number, status, CBM target and confidence, and
+    the reasons its open review items give; never a header, a value or a file name."""
+
+    outcome: str
+    rows: int = 0
+    columns: int = 0
+    version: int = 0  # the newest mapping version (0: none)
+    status: str = ""
+    target: str = ""  # a CBM entity
+    confidence: float = 0.0
+    reasons: list[str] = field(default_factory=list)  # the open review items' reasons, most decisive first

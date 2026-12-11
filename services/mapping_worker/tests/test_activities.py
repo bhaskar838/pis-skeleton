@@ -38,6 +38,8 @@ from dcs_contracts.workflows import (
     DecisionResult,
     EditInput,
     EditResult,
+    HelpInput,
+    HelpSubject,
     MapDatasetInput,
     MappingResult,
 )
@@ -153,15 +155,33 @@ class FakeConn:
             return next((dict(s) for s in self.specs if (s["id"], s["status"]) == args), None)
         if "FROM mapping.mapping_spec" in sql:
             mine = [s for s in self.specs if s["dataset_id"] == args[0]]
-            return max(mine, key=lambda s: s["version"]) if mine else None
+            newest = max(mine, key=lambda s: s["version"]) if mine else None
+            if (
+                newest is not None and "target_entity AS target" in sql
+            ):  # what DCS staff may see (help_subject)
+                confidence = newest["confidence"]
+                return newest | {
+                    "target": newest["target_entity"],
+                    "confidence": None if confidence is None else str(confidence),
+                }
+            return newest
         assert "FROM raw_registry.raw_dataset" in sql and "b.status = 'committed'" in sql
         return self.dataset
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        if "FROM raw_registry.review_item WHERE dataset_id = $1 AND status = 'open'" in sql:
+            mine = [r for r in self.reviews.values() if r["dataset_id"] == args[0] and r["status"] == "open"]
+            return [{"kind": r["kind"], "payload": json.dumps(r["payload"])} for r in reversed(mine)]
         assert "ORDER BY ordinal" in sql
         return self.columns
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
+        if sql.startswith(
+            "SELECT d.row_count FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b"
+        ):
+            return None if self.dataset is None else self.dataset["row_count"]
+        if sql.startswith("SELECT count(*) FROM raw_registry.column_profile WHERE dataset_id = $1"):
+            return len(self.columns)
         if sql.startswith("SELECT 1 FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b"):
             return 1 if self.dataset is not None else None  # a person's edit: the dataset is committed
         if sql.startswith("SELECT spec FROM mapping.mapping_spec WHERE dataset_id = $1 AND version = $2"):
@@ -1473,3 +1493,60 @@ async def test_an_edit_that_does_not_compile_or_has_no_dataset_is_not_saved(
     with pytest.raises(ApplicationError) as caught:
         await save(h, members.dataset_id, -1, EDIT, str(uuid.uuid4()))
     assert caught.value.type == MAPPING_REFUSED and caught.value.non_retryable
+
+
+async def ask(h: Harness, dataset_id: str) -> HelpSubject:
+    found: HelpSubject = await ActivityEnvironment().run(
+        h.acts.help_subject, HelpInput(str(ORG), TENANT, dataset_id)
+    )
+    return found
+
+
+async def test_staff_see_counts_and_cbm_names_of_a_dataset_a_person_asks_about(
+    h: Harness, members: Dataset
+) -> None:
+    """Before any version: counts only. Then the newest version and its open review item's reason codes."""
+    assert await ask(h, members.dataset_id) == HelpSubject(
+        "found", rows=members.row_count, columns=len(members.columns)
+    )
+    inp = h.inp(members.dataset_id)
+    await h.run(inp)
+    h.conn.specs[0] |= {"auto_acceptable": False, "dry_run": {"passed": False, "assertions": []}}
+    assert await decide(h, inp.spec_id) == "DRAFT"
+    found = await ask(h, members.dataset_id)
+    assert found == HelpSubject(
+        "found",
+        rows=members.row_count,
+        columns=len(members.columns),
+        version=1,
+        status="DRAFT",
+        target="person",
+        confidence=1.0,
+        reasons=[store.NOT_AUTO_ACCEPTABLE, store.DRY_RUN_FAILED],
+    )
+    assert members.name not in repr(found) and all(c.name not in repr(found) for c in members.columns)
+
+
+async def test_an_unmapped_datasets_notes_are_not_shown(h: Harness, members: Dataset) -> None:
+    """The mapping's notes may name columns: an unmapped dataset is reported by its kind alone."""
+    note = f"no entity fits column {members.columns[0].name}"
+    await store.unmapped(h.conn, uuid.UUID(members.dataset_id), [note, store.LIVE_VERSION])  # type: ignore[arg-type]
+    h.conn.reviews[store.review_id(store.SPEC_REVIEW, uuid.uuid4())] = {
+        "dataset_id": uuid.UUID(members.dataset_id),
+        "kind": store.SPEC_REVIEW,
+        "status": "resolved",
+        "payload": {"reasons": [store.EDITED]},
+    }
+    found = await ask(h, members.dataset_id)
+    assert found.reasons == [store.UNMAPPED_REVIEW] and found.version == 0
+    assert note not in repr(found)
+
+
+async def test_a_dataset_that_is_not_the_tenants_is_not_found(
+    entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    gone = harness(None, entities, dictionary)
+    assert await ask(gone, str(uuid.uuid4())) == HelpSubject("not_found")
+    with pytest.raises(ApplicationError) as caught:
+        await ask(gone, "not-a-uuid")
+    assert caught.value.type == MAPPING_REFUSED

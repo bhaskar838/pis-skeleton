@@ -3,7 +3,8 @@ and decided, an accepted one starts its load, a draft or an earlier version does
 decided all the same and leaves a draft, the version ID survives a retry, a refusal is not retried. A person's
 accepted version is loaded once and then remembered, and a failure to remember changes neither; nothing else is
 loaded or remembered. One that replaced a live version starts a replay instead of a load (P2-T13b2). A person's edit
-is saved, then dry-run and decided by a workflow the edit does not wait for."""
+is saved, then dry-run and decided by a workflow the edit does not wait for. A request for the DCS team's help gets
+what staff may see of the dataset, and the activity is retried while the database is away (P2-T13d3)."""
 
 from __future__ import annotations
 
@@ -24,10 +25,12 @@ from dcs_contracts.workflows import (
     DECIDE_VERSION_ACTIVITY,
     DRY_RUN_ACTIVITY,
     DRY_RUN_TASK_QUEUE,
+    HELP_SUBJECT_ACTIVITY,
     LOAD_DATASET_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_DECISION_WORKFLOW,
     MAPPING_EDIT_WORKFLOW,
+    MAPPING_HELP_WORKFLOW,
     MAPPING_TASK_QUEUE,
     MAPPING_WORKFLOW,
     RECORD_DECISION_ACTIVITY,
@@ -42,6 +45,8 @@ from dcs_contracts.workflows import (
     DryRunResult,
     EditInput,
     EditResult,
+    HelpInput,
+    HelpSubject,
     MapDatasetInput,
     MappingInput,
     MappingResult,
@@ -425,3 +430,30 @@ async def test_an_edit_that_is_not_saved_is_not_checked(env: WorkflowEnvironment
     calls = await edit_run(env, edit_input(), answer)
     assert calls.result.outcome == answer.outcome and calls.dry_runs == [] and calls.decides == []
     assert await children(env, calls.workflow_id) == 0
+
+
+async def test_a_request_for_help_gets_what_staff_may_see(env: WorkflowEnvironment) -> None:
+    inp = HelpInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))
+    asked: list[HelpInput] = []
+    answer = HelpSubject(
+        "found", rows=12, columns=3, version=2, status="DRAFT", target="person", reasons=["edited"]
+    )
+
+    @activity.defn(name=HELP_SUBJECT_ACTIVITY)
+    async def help_subject(req: HelpInput) -> HelpSubject:
+        asked.append(req)
+        if len(asked) == 1:
+            raise RuntimeError("the database is away")
+        return answer
+
+    async with Worker(
+        env.client, task_queue=MAPPING_TASK_QUEUE, workflows=WORKFLOWS, activities=[help_subject]
+    ):
+        result = await env.client.execute_workflow(
+            MAPPING_HELP_WORKFLOW,
+            inp,
+            id=f"help-{uuid.uuid4().hex[:8]}",
+            task_queue=MAPPING_TASK_QUEUE,
+            result_type=HelpSubject,
+        )
+    assert result == answer and asked == [inp, inp]

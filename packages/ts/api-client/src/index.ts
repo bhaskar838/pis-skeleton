@@ -92,6 +92,9 @@ export type ReplayOut = Schemas["ReplayOut"];
 export type ReviewItem = DataSchemas["ReviewItem"];
 export type ReviewList = DataSchemas["ReviewList"];
 export type DrpSnapshot = DataSchemas["DrpSnapshot"];
+/** A request to the DCS team about a dataset's mapping (a concierge case, ADR-0078). */
+export type ConciergeCase = Schemas["CaseOut"];
+export type ConciergeHelp = Schemas["HelpOut"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

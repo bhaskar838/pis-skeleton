@@ -27,7 +27,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     hint: "The customers on board",
     items: [
       { href: "/tenants", label: "Tenants", permission: "platform:tenants:read" },
-      { href: "/concierge", label: "Concierge queue", permission: "platform:tenants:read", soon: "P2" },
+      { href: "/concierge", label: "Concierge queue", permission: "platform:tenants:read" },
     ],
   },
   {

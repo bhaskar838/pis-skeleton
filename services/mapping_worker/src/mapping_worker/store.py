@@ -17,6 +17,8 @@
   restoring an earlier TPS version and replaying (ADR-0068).
 * ``save``: a person's edit (P2-T13b2) as a new draft version, after the latest version, with its audit event.
 * ``accepted``: a version a person accepted, with its dataset's facts, for Mapping Memory (P2-T8b2).
+* ``subject``: what DCS staff may see of a dataset a person asks them about (P2-T13d3, ADR-0078): counts, the
+  newest version's number, status, target and confidence, and the open review items' reason codes.
 
 A review item's ID is a UUIDv5 over its kind and subject (the version, or the dataset), so a retried activity finds
 the item it opened instead of opening a second. Its payload names the version, entity, reasons and failed checks,
@@ -96,6 +98,17 @@ class Recorded:
     changed: bool = False  # this call decided it (False: not decidable, or a retry found its own decision)
     superseded: str = ""  # the live version the accepted one replaced (a retry finds it again)
     batch_id: str = ""  # the dataset's batch
+
+
+@dataclass(frozen=True)
+class Subject:
+    rows: int
+    columns: int
+    version: int = 0  # 0: the dataset has no version
+    status: str = ""
+    target: str = ""
+    confidence: float = 0.0
+    reasons: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -559,3 +572,54 @@ async def accepted(conn: asyncpg.Connection, spec_id: uuid.UUID) -> tuple[dict[s
     if facts is None or not isinstance(document, dict):
         return None
     return document, facts
+
+
+# The reason codes a review item may give (``review_reasons``); an unmapped dataset's item gives the mapping's notes,
+# which may name columns, so it is reported by its kind alone.
+REASON_CODES = (EDITED, NOT_AUTO_ACCEPTABLE, DRY_RUN_FAILED, DRY_RUN_MISSING, LIVE_VERSION)
+
+
+async def subject(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Subject | None:
+    """What DCS staff may see of a committed dataset of this tenant; None when there is none. Never its name, a
+    header or a value."""
+    rows = await conn.fetchval(
+        "SELECT d.row_count FROM raw_registry.raw_dataset d JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
+        "WHERE d.id = $1 AND b.status = 'committed'",
+        dataset_id,
+    )
+    if rows is None:
+        return None
+    columns = await conn.fetchval(
+        "SELECT count(*) FROM raw_registry.column_profile WHERE dataset_id = $1", dataset_id
+    )
+    items = await conn.fetch(
+        "SELECT kind, payload FROM raw_registry.review_item WHERE dataset_id = $1 AND status = 'open' "
+        "ORDER BY created_at DESC",
+        dataset_id,
+    )
+    reasons: list[str] = []
+    for item in items:
+        given = (
+            [UNMAPPED_REVIEW]
+            if item["kind"] == UNMAPPED_REVIEW
+            else (_json(item["payload"]) or {}).get("reasons")
+        )
+        for reason in given if isinstance(given, list) else []:
+            if reason in (UNMAPPED_REVIEW, *REASON_CODES) and reason not in reasons:
+                reasons.append(reason)
+    found = Subject(rows=rows, columns=columns, reasons=tuple(reasons))
+    newest = await conn.fetchrow(
+        "SELECT version, status, target_entity AS target, spec ->> 'confidence' AS confidence "
+        "FROM mapping.mapping_spec WHERE dataset_id = $1 ORDER BY version DESC LIMIT 1",
+        dataset_id,
+    )
+    if newest is None:
+        return found
+    confidence = float(newest["confidence"]) if newest["confidence"] is not None else 0.0
+    return replace(
+        found,
+        version=newest["version"],
+        status=newest["status"],
+        target=newest["target"] or "",
+        confidence=confidence,
+    )

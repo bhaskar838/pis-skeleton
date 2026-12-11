@@ -8,9 +8,12 @@
  * - saveEdit: the person's mapping becomes the dataset's next version, a draft (control-api `PUT /v1/mappings/{id}`);
  * - dryRun: a live dry run of what the person is writing, then its preview (control-api, then data-api);
  * - decide: accept or reject a version (control-api `POST /v1/mappings/{spec_id}/decision`);
- * - replay: rebuild core with the current pipeline, or restore an older one first (control-api `POST /v1/tps/replay`).
+ * - replay: rebuild core with the current pipeline, or restore an older one first (control-api `POST /v1/tps/replay`);
+ * - askTeam: ask the DCS team about the dataset's mapping, a concierge case (control-api `POST /v1/mappings/{id}/help`,
+ *   ADR-0078).
  */
 import type {
+  ConciergeHelp,
   DryRunPreview,
   DslValidateIn,
   DslValidateOut,
@@ -25,6 +28,7 @@ import { z } from "zod";
 
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
+import { isHelpReason } from "@/lib/concierge";
 import type { EditableSpec } from "@/lib/mapping";
 import { problemMessage } from "@/lib/problem";
 
@@ -34,6 +38,7 @@ export type SaveResult = { ok: true; saved: MappingEditOut } | Failure;
 export type DryRunResult = { ok: true; trial: MappingTrialOut; preview: DryRunPreview | null } | Failure;
 export type DecideResult = { ok: true; decided: MappingDecisionOut } | Failure;
 export type ReplayResult = { ok: true; started: ReplayOut } | Failure;
+export type AskResult = { ok: true; asked: ConciergeHelp } | Failure;
 
 const id = z.string().uuid();
 const semver = z.string().regex(/^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$/);
@@ -113,4 +118,17 @@ export async function replay(tpsVersion: string | null): Promise<ReplayResult> {
   });
   if (!result.ok) return failure(result.problem);
   return { ok: true, started: result.data };
+}
+
+export async function askTeam(datasetId: string, reason: string): Promise<AskResult> {
+  const { membership } = await requireContext();
+  if (!id.safeParse(datasetId).success || !isHelpReason(reason)) return { ok: false, error: "Invalid request." };
+  const result = await call<ConciergeHelp>(`/v1/mappings/${datasetId}/help`, {
+    method: "POST",
+    org: membership.org_id,
+    body: { reason },
+  });
+  if (!result.ok) return failure(result.problem);
+  revalidatePath(`/studio/mapping/${datasetId}`);
+  return { ok: true, asked: result.data };
 }
