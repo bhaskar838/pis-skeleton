@@ -2,7 +2,8 @@
 
 ``compile_spec`` turns a spec into one DuckDB query per entity (ADR-0046), ``prepare`` and ``load`` write the result
 into ``core`` and ``core_quarantine``, ``dry_run`` runs it over ``sample`` rows and checks the result (ADR-0062), and
-``core_id`` is the deterministic ID of a source record (ADR-0045). ``tps`` keeps the tenant's Tenant Pipeline
+``core_id`` is the deterministic ID of a source record (ADR-0045). ``drp`` builds the Data Readiness Profile from core
+and keeps its snapshots (ADR-0070). ``tps`` keeps the tenant's Tenant Pipeline
 Spec versions and ``replay`` rebuilds core from Bronze with one (ADR-0068). ``protect`` encrypts secret fields and
 pseudonymises employees with the tenant's ``Keys`` (§8.6, ADR-0069). Nothing here calls a model (plan D4:
 import-linter keeps it so).

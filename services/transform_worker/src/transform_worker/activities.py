@@ -14,6 +14,10 @@
 5. ``core.dataset_loaded`` goes to the org's live channel with the counts. The audit event is in the tenant DB,
    written by the load itself.
 
+After every load and replay the worker takes a Data Readiness Profile snapshot (``dcs_transform.drp``, ADR-0070),
+outside the load's transaction; a new one (it says something the latest did not) goes to the live channel as
+``drp.updated``. A document the contract refuses is a bug: it is logged by its paths, and the load still counts.
+
 Both load and dry run get the tenant's keys for core (``dcs_transform.derive_keys``, from its tenant key: §8.6,
 ADR-0069), which encrypt secret fields and pseudonymise employees. They stay in this process.
 
@@ -61,6 +65,7 @@ from control_api.tenant_rw import CredentialError, TenantRw
 from dcs_common import context
 from dcs_common.objects import ZoneError, zone_prefix
 from dcs_common.tenant import TenantContext
+from dcs_contracts.drp import DrpError
 from dcs_contracts.workflows import (
     DRY_RUN_ACTIVITY,
     LOAD_DATASET_ACTIVITY,
@@ -81,6 +86,7 @@ from dcs_transform import (
     Prepared,
     TransformError,
     derive_keys,
+    drp,
     dry_run,
     load,
     prepare,
@@ -99,6 +105,7 @@ log = logging.getLogger(__name__)
 
 LOADED_EVENT = "core.dataset_loaded"
 REPLAYED_EVENT = "core.replayed"
+DRP_EVENT = "drp.updated"
 ACTOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")  # the Mapping Spec's rule for who decided
 SAMPLE_ROWS = "fuel_lines.dry_run_sample_rows"
 PASS_PERCENT = "fuel_lines.dry_run_pass_percent"  # noqa: S105 - a panel key, not a password
@@ -186,6 +193,24 @@ class TransformActivities:
                 yield conn
         except CredentialError as exc:
             raise refused(str(exc)) from None
+
+    async def snapshot(self, ctx: TenantContext, conn: asyncpg.Connection) -> drp.Snapshot | None:
+        """The tenant's DRP after a load or replay, kept when it says something new (ADR-0070)."""
+        try:
+            taken = await drp.snapshot(conn, ctx.tenant_id)
+        except DrpError as exc:  # a bug in the generator: the paths say where, never a value
+            log.error("drp refused by its contract", extra={"errors": exc.errors})
+            return None
+        if taken.written and self.publisher is not None:
+            await self.publisher.publish(
+                org_channel(ctx.tenant_id),
+                {
+                    "type": DRP_EVENT,
+                    "content_hash": taken.content_hash,
+                    "tps_version": taken.drp["tps_version"],
+                },
+            )
+        return taken
 
     async def keys(self, ctx: TenantContext) -> Keys:
         """The tenant's keys for core, derived from its own key (they never leave this process). Call it with the
@@ -355,6 +380,7 @@ class TransformActivities:
             prepared, loaded = await self._load(
                 ctx, conn, uuid.UUID(inp.spec_id), limits, base_currency, keys
             )
+            await self.snapshot(ctx, conn)
         result = _result(loaded)
         log.info(
             "dataset loaded",
@@ -397,20 +423,24 @@ class TransformActivities:
         limits = await self.limits()
         base_currency = await self.base_currency(ctx.org_id)
         loaded: list[LoadResult] = []
-        async with heartbeats(), self.tenant_db(ctx) as conn, conn.transaction():
+        async with heartbeats(), self.tenant_db(ctx) as conn:
             keys = await self.keys(ctx)
-            try:
-                begun = await replay.begin(
-                    conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
-                )
-            except TransformError as exc:
-                raise refused("; ".join(exc.problems)) from None
-            for item in begun.plan:
+            async with conn.transaction():
                 try:
-                    loaded.append((await self._load(ctx, conn, item.spec_id, limits, base_currency, keys))[1])
-                except ApplicationError as exc:  # the whole replay rolls back
-                    raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
-            await replay.finish(conn, begun, loaded, actor=inp.actor)
+                    begun = await replay.begin(
+                        conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
+                    )
+                except TransformError as exc:
+                    raise refused("; ".join(exc.problems)) from None
+                for item in begun.plan:
+                    try:
+                        loaded.append(
+                            (await self._load(ctx, conn, item.spec_id, limits, base_currency, keys))[1]
+                        )
+                    except ApplicationError as exc:  # the whole replay rolls back
+                        raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
+                await replay.finish(conn, begun, loaded, actor=inp.actor)
+            await self.snapshot(ctx, conn)
         result = ReplayResult(
             begun.tps.tps_version, begun.restored, begun.rewound, [_result(x) for x in loaded]
         )

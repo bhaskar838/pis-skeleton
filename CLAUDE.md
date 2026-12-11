@@ -46,7 +46,8 @@ Commit format: conventional commits.
   loads (ADR-0068). `protect` (ADR-0069): a secret field fills `_enc` (AES-GCM with a keyed nonce, so the
   same value writes the same bytes), `_hmac` and `_hint`; an employee's personal fields, attributes and
   source key become pseudonyms whose values go to `core.pii_vault` (insert-only for workers), and its IDs
-  are keyed. No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
+  are keyed. `drp` (ADR-0070) builds the Data Readiness Profile from core and keeps it in `drp.snapshot`
+  when it changes. No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
   Bronze, and the tenant's `Keys`)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
@@ -76,11 +77,13 @@ Commit format: conventional commits.
     headers or organisations, at least two organisations) (ADR-0063 §5)
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
-  parameters. `/v1/reviews` lists review items (ADR-0063); data-api never writes: decisions go through control-api
+  parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
+  (ADR-0070); data-api never writes: decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068);
-  queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
+  queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). After
+  each load and replay it snapshots the DRP and publishes `drp.updated` (ADR-0070). Its
   Control DB login `dcs_control_transform` reads tenant keys (it derives the keys that protect core from them),
   panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway

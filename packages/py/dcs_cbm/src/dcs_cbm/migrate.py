@@ -22,6 +22,7 @@ SCHEMA_VERSIONS: dict[str, str] = {
     "0009": "0.8",  # spec versions keep their dry run and whether they may be accepted without review (ADR-0062)
     "0010": "0.9",  # the DSL helpers of parse_datetime, excel_serial_to_date, gstin_norm and sum_cols (ADR-0064)
     "0011": "0.10",  # core.pii_vault: the values behind employee pseudonyms, insert-only for workers (ADR-0069)
+    "0012": "0.11",  # drp.snapshot: Data Readiness Profile v1 documents, append-only (ADR-0070)
 }
 HEAD_REVISION = max(SCHEMA_VERSIONS)
 CBM_VERSION = SCHEMA_VERSIONS[HEAD_REVISION]

@@ -582,6 +582,67 @@ async def seed_review(
     return str(item)
 
 
+# --------------------------------------------------------------------------------- DRP snapshots (P2-T12)
+DRP_DOMAINS = (
+    "party",
+    "sales",
+    "commerce",
+    "finance",
+    "marketing",
+    "web",
+    "support",
+    "people",
+    "operations",
+    "communication",
+    "generic",
+)
+
+
+async def seed_drp(
+    registry: Any, org: dict[str, Any], *, generated_at: Any = None, locations: int = 0
+) -> dict[str, Any]:
+    """A Data Readiness Profile snapshot as the transform worker keeps one (ADR-0070), as ``<tenant>_rw``: a valid
+    v1 document of a tenant whose core is empty but for ``locations``."""
+    import hashlib
+    import json
+    from datetime import UTC, datetime
+
+    from dcs_cbm import CBM_VERSION
+    from dcs_common.tenant import TenantContext
+
+    at = generated_at or datetime.now(UTC)
+    doc: dict[str, Any] = {
+        "drp_version": "1.0",
+        "tenant_id": org["tenant_id"],
+        "generated_at": at.isoformat().replace("+00:00", "Z"),
+        "tps_version": "0.0.0",
+        "cbm_version": CBM_VERSION,
+        "business_signals": {
+            "revenue_model": [],
+            "b2c_ratio": None,
+            "locations": locations,
+            "currencies": [],
+            "channels": [],
+        },
+        "entities": {"invoice": {"present": False}},
+        "domains": dict.fromkeys(DRP_DOMAINS, "MISSING"),
+    }
+    digest = (
+        "sha256:" + hashlib.sha256(json.dumps(doc["business_signals"], sort_keys=True).encode()).hexdigest()
+    )
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        await conn.execute(
+            "INSERT INTO drp.snapshot (generated_at, drp_version, tps_version, cbm_version, content_hash, drp) "
+            "VALUES ($1, '1.0', '0.0.0', $2, $3, $4::jsonb)",
+            at,
+            CBM_VERSION,
+            digest,
+            json.dumps(doc),
+        )
+    return doc
+
+
 # --------------------------------------------------------------------------------- mapping specs (P2-T8b1)
 async def seed_spec(
     registry: Any,

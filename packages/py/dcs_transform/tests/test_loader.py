@@ -8,7 +8,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,8 @@ import asyncpg
 import duckdb
 import pytest
 
-from dcs_transform import Keys, TransformError, core_id, load, prepare
+from dcs_cbm.entities import CBM
+from dcs_transform import Keys, TransformError, core_id, drp, load, prepare
 from dcs_transform.ids import keyed_pk
 from dcs_transform.protect import PSEUDONYM, matching, open_sealed, pseudonym
 
@@ -602,3 +603,72 @@ async def test_secret_fields_are_encrypted_matched_and_hinted(
     # The same bytes again: nothing changed, nothing is rewritten
     again = await run_load(tenant, spec_id, work, files, keys=keys)
     assert (again["identifier"].inserted, again["identifier"].corrected) == (0, 0)
+
+
+async def test_the_drp_says_what_core_holds(
+    tenant: Tenant, members: Any, members_spec: dict[str, Any], bronze: Any, write_parts: Any, tmp_path: Path
+) -> None:
+    """P2-T12, ADR-0070: counts, history, completeness, sources and signals read from core; a snapshot is kept only
+    when what it says changes."""
+    dataset = await register(tenant, members, T1)
+    work, files = bronze(members.columns, members.rows)
+    await run_load(tenant, await add_spec(tenant, members_spec, dataset), work, files, base_currency="INR")
+    invoices = dataclasses.replace(members, columns=INVOICE_COLUMNS, stream="t002_invoices")
+    rows_ = [
+        ("INV-1", "05/09/2026", "Acme", "1,180.00", "INR", "Issued"),
+        ("INV-2", "06/11/2026", "Globex", "50.00", "USD", "Paid"),
+        ("INV-3", "07/11/2026", "Initech", "200.00", "INR", None),
+    ]
+    second = await register(tenant, invoices, T2)
+    work2 = tmp_path / "invoices"
+    files2 = write_parts(work2 / "parts", INVOICE_COLUMNS, rows_)
+    await run_load(tenant, await add_spec(tenant, INVOICE_SPEC, second), work2, files2, base_currency="INR")
+
+    at = T2 + timedelta(hours=5)
+    taken = await drp.snapshot(tenant.rw, tenant.id, generated_at=at)
+    doc = taken.drp
+    assert taken.written and taken.content_hash.startswith("sha256:")
+    assert (doc["drp_version"], doc["tenant_id"], doc["tps_version"]) == ("1.0", tenant.id, "0.0.0")
+    assert set(doc["entities"]) == {e.table for e in CBM.entities}  # every entity, present or not
+    assert doc["entities"]["bill"] == {"present": False}
+    invoice = doc["entities"]["invoice"]
+    assert (invoice["rows"], invoice["parties"]) == (3, 0)  # no invoice names its party yet
+    assert invoice["history"] == {
+        "field": "issued_on",
+        "first": "2026-09-05",
+        "last": "2026-11-07",
+        "months": 3,
+        "gap_months": 1,  # nothing in October
+    }
+    assert invoice["completeness"]["issued_on"] == 1.0 and invoice["completeness"]["party_id"] == 0.0
+    assert invoice["base_amounts"] == round(2 / 3, 4)  # the USD invoice waits for a rate (D12)
+    assert (invoice["sources"], invoice["freshness_hours"], invoice["dq_score"]) == (
+        [members.source],
+        5.0,
+        None,
+    )
+    person = doc["entities"]["person"]
+    assert person["rows"] == 1 and person["history"] is None  # a person has no dated field tools need
+    assert doc["entities"]["membership"]["freshness_hours"] == 7 * 24 + 5.0
+    assert doc["business_signals"] == {
+        "revenue_model": ["subscription", "transactional"],
+        "b2c_ratio": None,
+        "locations": 0,
+        "currencies": ["INR", "USD"],
+        "channels": [],
+    }
+    assert doc["domains"]["finance"] in ("READY", "PARTIAL") and doc["domains"]["web"] == "MISSING"
+    text = json.dumps(doc)
+    for value in ("Asha", "Acme", "Globex", "INV-1", "Silver", "98123"):
+        assert value not in text, value
+
+    # The clock alone changes nothing that is kept
+    later = await drp.snapshot(tenant.rw, tenant.id, generated_at=at + timedelta(days=1))
+    assert not later.written and later.content_hash == taken.content_hash
+    assert await tenant.rw.fetchval("SELECT count(*) FROM drp.snapshot") == 1
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # the history is never rewritten
+        await tenant.rw.execute("DELETE FROM drp.snapshot")
+    await tenant.rw.execute("UPDATE core.person SET is_deleted = true")
+    changed = await drp.snapshot(tenant.rw, tenant.id, generated_at=at + timedelta(days=2))
+    assert changed.written and changed.drp["entities"]["person"] == {"present": False}
+    assert await tenant.rw.fetchval("SELECT count(*) FROM drp.snapshot") == 2

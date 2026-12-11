@@ -124,6 +124,7 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/core/{entity}/{record_id}": "tenant",
     "GET /v1/reviews": "tenant",
     "GET /v1/reviews/{review_id}": "tenant",
+    "GET /v1/drp": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
 SELECTORS = {"entity"}
@@ -244,7 +245,7 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 @pytest.fixture(scope="module")
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
-    from control_api.testing import seed_core, seed_dataset, seed_document, seed_review, seed_spec
+    from control_api.testing import seed_core, seed_dataset, seed_document, seed_drp, seed_review, seed_spec
 
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
@@ -310,6 +311,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     review_b = await seed_review(
         registry, org_b, dataset_b, payload={"target_entity": "person", "reasons": ["not_auto_acceptable"]}
     )
+    # A Data Readiness Profile in each tenant (P2-T12): B's counts four locations, A's one.
+    await seed_drp(registry, org_a, locations=1)
+    await seed_drp(registry, org_b, locations=4)
     # A mapping version in each tenant, decided the way the mapping worker decides (P2-T8b1).
     spec_a = await seed_spec(registry, org_a, dataset_a)
     spec_b = await seed_spec(registry, org_b, dataset_b)
@@ -671,6 +675,16 @@ async def test_each_tenant_sees_its_own_review_items_only(
         assert mine.status_code == 200 and mine.json()["dataset_id"] == own["dataset"].dataset_id
         theirs = await data.client.get(f"/v1/reviews/{other['review']}", headers=headers)
         assert theirs.status_code == 404
+
+
+async def test_each_tenant_reads_its_own_drp_only(control: Any, data: Any, tenants: dict[str, Any]) -> None:
+    """Positive control for the DRP route: each tenant reads its own profile, never the other's."""
+    a, b = tenants["a"], tenants["b"]
+    for t, locations in ((a, 1), (b, 4)):
+        r = await data.client.get("/v1/drp", headers=control.auth(t["token"], t["org"]["id"]))
+        assert r.status_code == 200, r.text
+        assert r.json()["drp"]["tenant_id"] == t["org"]["tenant_id"]
+        assert r.json()["drp"]["business_signals"]["locations"] == locations
 
 
 async def test_each_tenant_decides_its_own_mapping_versions_only(

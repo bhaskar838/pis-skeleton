@@ -494,6 +494,42 @@ async def test_the_pii_vault_is_insert_only(control: Any, cluster: Any) -> None:
         await ro.close()
 
 
+async def test_drp_snapshots_are_append_only(control: Any, cluster: Any) -> None:
+    """Tenant schema 0012 (P2-T12, ADR-0070): the worker role adds Data Readiness Profile snapshots and reads them;
+    it never changes or deletes one. The data-api reads them as ``ro``."""
+    _, org = await control.signup("Snapshot Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    add = (
+        "INSERT INTO drp.snapshot (generated_at, drp_version, tps_version, cbm_version, content_hash, drp) "
+        "VALUES (now(), '1.0', '0.0.0', '0.11', $1, $2::jsonb) RETURNING id"
+    )
+    digest = "sha256:" + "0" * 64
+    try:
+        assert await raw_tables(rw, "drp") == {"snapshot"}
+        snapshot = await rw.fetchval(add, digest, '{"drp_version": "1.0"}')
+        assert await rw.fetchval("SELECT count(*) FROM drp.snapshot") == 1
+        assert (
+            await ro.fetchval("SELECT drp->>'drp_version' FROM drp.snapshot WHERE id = $1", snapshot) == "1.0"
+        )
+        for statement in (
+            "UPDATE drp.snapshot SET drp_version = '2.0'",
+            "DELETE FROM drp.snapshot",
+            "TRUNCATE drp.snapshot",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await rw.execute(statement)
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.fetchval(add, digest, "{}")
+        with pytest.raises(asyncpg.CheckViolationError, match="snapshot_content_hash"):
+            await rw.fetchval(add, "md5:abc", "{}")
+        with pytest.raises(asyncpg.CheckViolationError, match="snapshot_drp_object"):
+            await rw.fetchval(add, digest, "[]")
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -546,6 +582,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
             assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
             assert await raw_tables(conn, "core") == CORE_TABLES
             assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version"}
+            assert await raw_tables(conn, "drp") == {"snapshot"}
         finally:
             await conn.close()
         async with control.state.db.platform_tx() as s:

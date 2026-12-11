@@ -38,7 +38,7 @@ from dcs_contracts.workflows import (
 )
 from dcs_transform.protect import PSEUDONYM, open_sealed, pseudonym
 from dcs_vault import LocalKeyService, Vault
-from transform_worker.activities import LOADED_EVENT, REPLAYED_EVENT, TransformActivities
+from transform_worker.activities import DRP_EVENT, LOADED_EVENT, REPLAYED_EVENT, TransformActivities
 
 pytestmark = pytest.mark.integration
 
@@ -183,14 +183,20 @@ async def test_an_accepted_spec_loads_its_dataset(
     assert counts == {"person": (4, 2, 2, 0, 0), "membership": (3, 2, 1, 0, 0)}
     assert beats
     assert list(tmp_path.iterdir()) == []  # the work directory is gone
-    ((channel, event),) = events.events
+    (readiness, (channel, event)) = events.events  # a new DRP snapshot first (ADR-0070), then the load
     assert channel == org_channel(org["tenant_id"]) and event["type"] == LOADED_EVENT
     assert event["dataset_id"] == dataset.dataset_id and event["spec_version"] == 1
     assert event["entities"]["membership"] == {"inserted": 1, "versioned": 0, "quarantined": 2}
+    assert readiness[0] == channel and readiness[1]["type"] == DRP_EVENT
 
     async with registry.tenant_db(ctx(org)) as conn:
         names = [r[0] for r in await conn.fetch("SELECT full_name FROM core.person ORDER BY full_name")]
         assert names == ["Asha Rao", "Meera"]
+        snapshot = await conn.fetchrow("SELECT content_hash, drp FROM drp.snapshot")
+        drp_doc = json.loads(snapshot["drp"])
+        assert snapshot["content_hash"] == readiness[1]["content_hash"]
+        assert drp_doc["tenant_id"] == org["tenant_id"] and drp_doc["entities"]["person"]["rows"] == 2
+        assert drp_doc["business_signals"]["currencies"] == ["INR"]
         # The fee is in the org's base currency, so its base amount is a copy at rate 1 (plan D12)
         fee = await conn.fetchrow("SELECT fee_minor, fee_base_minor, fx_rate_to_base FROM core.membership")
         assert tuple(fee) == (250_000, 250_000, 1)
@@ -204,6 +210,8 @@ async def test_an_accepted_spec_loads_its_dataset(
         "person": (0, 0, 0),
         "membership": (0, 0, 0),
     }
+    # ... and the DRP says the same, so no snapshot is added
+    assert [e["type"] for _, e in events.events] == [DRP_EVENT, LOADED_EVENT, LOADED_EVENT]
 
 
 async def test_what_the_worker_refuses(
