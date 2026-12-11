@@ -156,7 +156,7 @@ def fit(spec: CbmField, column: Column) -> float:
             return date_format(column)[1]
         case FieldType.TIMESTAMP:
             return datetime_format(column)[1]
-        case _:  # refs (set by the spec), secrets (P2-T9c)
+        case _:  # refs (set by the spec), secrets (a person maps them; they load encrypted, ADR-0069)
             return 0.0
 
 

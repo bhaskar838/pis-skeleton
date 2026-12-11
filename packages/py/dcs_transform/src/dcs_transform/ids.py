@@ -8,6 +8,10 @@ row the same source record created in that entity.
 ``core_id`` is the reference. The loader computes the same UUID in DuckDB, where it stages rows: ``hash_sql`` once per
 row and entity, then ``uuid_sql`` over that column. SHA-256 is in both DuckDB and Postgres without extensions, which is
 why this is not a version 5 UUID (SHA-1, which Postgres has only through pgcrypto).
+
+A protected entity's ID (a pseudonymous one, or one whose source key reads a secret field's column; ADR-0069) is
+made from ``keyed_pk`` instead of the source key: SHA-256 (hex) of the tenant's identity key (hex) and the key. Its
+ID then says nothing about an employee code to someone without the key.
 """
 
 from __future__ import annotations
@@ -24,6 +28,16 @@ def core_id(tenant_id: str, entity: str, source_id: str, stream: str, source_pk:
     raw[6] = (raw[6] & 0x0F) | 0x80  # version 8
     raw[8] = (raw[8] & 0x3F) | 0x80  # variant 10
     return uuid.UUID(bytes=bytes(raw))
+
+
+def keyed_pk(key: bytes, source_pk: str) -> str:
+    """The source key a protected entity's ID is made from (``core_id``'s ``source_pk``)."""
+    return hashlib.sha256(f"{key.hex()}{SEPARATOR}{source_pk}".encode()).hexdigest()
+
+
+def keyed_sql(key: str, source_pk: str) -> str:
+    """DuckDB SQL: ``keyed_pk`` over SQL expressions of text (the key in hex); null when ``source_pk`` is null."""
+    return f"CASE WHEN {source_pk} IS NULL THEN NULL ELSE sha256(concat({key}, chr(31), {source_pk})) END"
 
 
 def hash_sql(tenant: str, entity: str, source: str, stream: str, source_pk: str) -> str:

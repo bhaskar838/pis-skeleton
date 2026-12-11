@@ -16,7 +16,11 @@ in one transaction, as the tenant's worker role (``<tenant>_rw``):
    written from a newer batch (an older export loaded late changes nothing).
 5. Money (plan D12): where a row's ``currency`` is the organisation's base currency, ``<x>_base_minor`` is the amount
    itself and ``fx_rate_to_base`` is 1. Other currencies wait for a rate source (P2-Q1) and stay empty.
-6. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
+6. Protected values (§8.6, ADR-0069) are protected as the stage rows go from DuckDB to Postgres, with the tenant's
+   keys (``dcs_transform.protect``): a secret field fills its ``_enc``, ``_hmac`` and ``_hint`` columns, and a
+   pseudonymous entity's values hold pseudonyms whose values are sealed into ``core.pii_vault`` (the worker role may
+   only add to it). Only those plans' rows pass through Python.
+7. ``mapping_spec.compiled`` records the queries, and ``audit_local.event`` the load.
 
 A lock per dataset keeps two loads of one dataset from running at once, and each load shares the replay lock, so
 no load runs while a replay rebuilds core (ADR-0068). Any failure rolls the whole load back.
@@ -38,9 +42,10 @@ import asyncpg
 import duckdb
 
 from dcs_cbm.entities import CBM
-from dcs_cbm.model import EntityDef, EntityKind, FieldType, qi
+from dcs_cbm.model import SECRET_SUFFIXES, EntityDef, EntityKind, FieldType, qi
 from dcs_transform import duck
-from dcs_transform.compiler import CompiledSpec, EntityPlan, TransformError, compile_spec
+from dcs_transform.compiler import CompiledSpec, EntityPlan, Protect, TransformError, compile_spec
+from dcs_transform.protect import Keys, hint, matching, pseudonym, seal
 
 AUDIT_ACTION = "core.dataset_loaded"
 NO_TPS = "0.0.0"  # before the tenant's first Tenant Pipeline Spec version (ADR-0068)
@@ -223,6 +228,16 @@ class _Writer:
         v = f's."v_{name}"'
         return f"coalesce({v}, false)" if name == "is_deleted" else v
 
+    def staged(self) -> list[tuple[str, str]]:
+        """Each core column the staged fields fill, with its stage value (a secret field fills three)."""
+        pairs: list[tuple[str, str]] = []
+        for f in self.plan.fields:
+            if f.protect is Protect.SECRET:
+                pairs += [(qi(f.name + s), f's."{f.stage}{s}"') for s in SECRET_SUFFIXES]
+            else:
+                pairs.append((qi(f.name), self.value(f.name)))
+        return pairs
+
     @property
     def attributes(self) -> str:
         return "coalesce(jsonb_strip_nulls(jsonb_object($1::text[], s.attr_values)), '{}'::jsonb)"
@@ -248,16 +263,13 @@ class _Writer:
         return [*values, self.base_currency] if self.money else list(values)
 
     def changed(self, param: int) -> str:
-        names = [f.name for f in self.plan.fields]
-        derived = self.derived(param)
-        old = ", ".join([*(f"c.{qi(n)}" for n in names), *(f"c.{col}" for col, _ in derived), "c.attributes"])
-        new = ", ".join([*(self.value(n) for n in names), *(expr for _, expr in derived), self.attributes])
+        pairs = [*self.staged(), *self.derived(param)]
+        old = ", ".join([*(f"c.{col}" for col, _ in pairs), "c.attributes"])
+        new = ", ".join([*(expr for _, expr in pairs), self.attributes])
         return f"ROW({old}) IS DISTINCT FROM ROW({new})"
 
     def sets(self, param: int) -> str:
-        names = [f.name for f in self.plan.fields]
-        pairs = [*((qi(n), self.value(n)) for n in names), *self.derived(param)]
-        return "".join(f"{col} = {expr}, " for col, expr in pairs)
+        return "".join(f"{col} = {expr}, " for col, expr in [*self.staged(), *self.derived(param)])
 
     async def quarantine(self) -> int:
         d = self.p.dataset
@@ -312,16 +324,12 @@ class _Writer:
     def row(self, *, source: int, stream: int, base: int) -> tuple[str, str]:
         """A new row's columns and values up to ``source_refs``, with the parameter numbers of its source, stream
         and base currency."""
-        names = [f.name for f in self.plan.fields]
-        derived = self.derived(base)
-        columns = ", ".join(
-            ["id", *(qi(n) for n in names), *(c for c, _ in derived), "attributes", "source_refs"]
-        )
+        pairs = [*self.staged(), *self.derived(base)]
+        columns = ", ".join(["id", *(c for c, _ in pairs), "attributes", "source_refs"])
         values = ", ".join(
             [
                 "s.id",
-                *(self.value(n) for n in names),
-                *(e for _, e in derived),
+                *(e for _, e in pairs),
                 self.attributes,
                 f"jsonb_build_array(jsonb_build_object('source_id', ${source}::text, 'stream', ${stream}::text, "
                 "'source_pk', s.source_pk))",
@@ -351,6 +359,50 @@ class _Writer:
         return _count(inserted), _count(updated)
 
 
+class _Protector:
+    """Protects one plan's stage rows on their way to Postgres, and keeps the values its pseudonyms stand for."""
+
+    def __init__(self, plan: EntityPlan, keys: Keys) -> None:
+        self.plan = plan
+        self.keys = keys
+        self.sealed: dict[str, tuple[str, str, bytes]] = {}  # pseudonym -> entity, field, sealed value
+
+    def pseudonym(self, field: str, value: str | None) -> str | None:
+        if value is None:
+            return None
+        where = f"{self.plan.table}.{field}"
+        stand_in = pseudonym(self.keys, where, value)
+        if stand_in not in self.sealed:
+            self.sealed[stand_in] = (self.plan.table, field, seal(self.keys, where, value))
+        return stand_in
+
+    def secret(self, field: str, value: str | None) -> list[Any]:
+        if value is None:
+            return [None, None, None]
+        return [seal(self.keys, f"{self.plan.table}.{field}", value), matching(self.keys, value), hint(value)]
+
+    def row(self, row: Sequence[Any]) -> tuple[Any, ...]:
+        head = len(STAGE_HEAD)
+        id_, source_pk, row_no, locator, reasons, shown, attr_values = row[:head]
+        p = self.plan
+        if p.protect_key:
+            source_pk = self.pseudonym("source_pk", source_pk)
+        if p.protect_attributes and attr_values:
+            attr_values = [
+                self.pseudonym(f"attributes.{k}", v)
+                for k, v in zip(p.attribute_keys, attr_values, strict=True)
+            ]
+        out: list[Any] = [id_, source_pk, row_no, locator, reasons, shown, attr_values]
+        for f, value in zip(p.fields, row[head:], strict=True):
+            if f.protect is Protect.SECRET:
+                out += self.secret(f.name, value)
+            elif f.protect is Protect.PSEUDONYM:
+                out.append(self.pseudonym(f.name, value))
+            else:
+                out.append(value)
+        return tuple(out)
+
+
 async def _stage(
     conn: asyncpg.Connection,
     con: duckdb.DuckDBPyConnection,
@@ -358,16 +410,41 @@ async def _stage(
     stage: str,
     files: Sequence[str],
     batch_rows: int,
-) -> int:
-    columns = [*STAGE_HEAD, *((f.stage, f.pg_type) for f in plan.fields)]
+    keys: Keys | None,
+) -> tuple[int, _Protector | None]:
+    columns = [*STAGE_HEAD, *(c for f in plan.fields for c in f.columns)]
     body = ", ".join(f'"{name}" {kind}' for name, kind in columns)
     await conn.execute(f"CREATE TEMP TABLE {stage} ({body}) ON COMMIT DROP")
-    cursor = await asyncio.to_thread(con.execute, plan.sql, [*plan.params, list(files)])
+    protector = None
+    if plan.protected:
+        if keys is None:
+            raise TransformError([f"{plan.table}: protects values (§8.6): the tenant's keys are needed"])
+        protector = _Protector(plan, keys)
+    cursor = await asyncio.to_thread(con.execute, plan.sql, plan.arguments(files, keys))
     staged = 0
     while rows := await asyncio.to_thread(cursor.fetchmany, batch_rows):
-        await conn.copy_records_to_table(stage, records=rows, columns=[name for name, _ in columns])
+        records = rows if protector is None else [protector.row(r) for r in rows]
+        await conn.copy_records_to_table(stage, records=records, columns=[name for name, _ in columns])
         staged += len(rows)
-    return staged
+    return staged, protector
+
+
+async def _seal(conn: asyncpg.Connection, protectors: Sequence[_Protector]) -> int:
+    """Add the values the pseudonyms stand for to ``core.pii_vault`` (insert only: the worker role reads none)."""
+    records = [(p, *found) for protector in protectors for p, found in protector.sealed.items()]
+    if not records:
+        return 0
+    await conn.execute(
+        "CREATE TEMP TABLE dcs_pii_stage (pseudonym text, entity text, field text, sealed bytea) ON COMMIT DROP"
+    )
+    await conn.copy_records_to_table("dcs_pii_stage", records=records)
+    status = await conn.execute(
+        "INSERT INTO core.pii_vault (pseudonym, entity, field, sealed) "
+        "SELECT DISTINCT ON (pseudonym) pseudonym, entity, field, sealed FROM dcs_pii_stage ORDER BY pseudonym "
+        "ON CONFLICT DO NOTHING"
+    )
+    await conn.execute("DROP TABLE dcs_pii_stage")  # a replay's next load seals again in the same transaction
+    return _count(status)
 
 
 async def load(
@@ -381,15 +458,17 @@ async def load(
     batch_rows: int = 10_000,
     base_currency: str | None = None,
     lookup_files: Mapping[str, Sequence[Path]] | None = None,
+    keys: Keys | None = None,
 ) -> LoadResult:
     """Stage the local Bronze ``files`` (inside ``workdir``) and write core, all in one transaction.
     ``base_currency`` is the organisation's (D12); without it no base amount is filled. ``lookup_files``: the local
-    Bronze parts of each lookup's dataset, by dataset ID."""
+    Bronze parts of each lookup's dataset, by dataset ID. ``keys``: the tenant's, for a spec that protects values."""
     paths = [f.resolve().as_posix() for f in files]
     if not paths:
         raise TransformError(["no Bronze parts"])
     con = duck.connect(workdir, threads=threads, memory_mb=memory_mb)
     results: list[EntityResult] = []
+    protectors: list[_Protector] = []
     try:
         prepared.compiled.stage_lookups(con, local_paths(lookup_files))
         async with conn.transaction():
@@ -398,7 +477,8 @@ async def load(
             await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", f"transform:{d.id}")
             for i, plan in enumerate(prepared.compiled.entities):
                 stage = f"dcs_stage_{i}"
-                staged = await _stage(conn, con, plan, stage, paths, batch_rows)
+                staged, protector = await _stage(conn, con, plan, stage, paths, batch_rows, keys)
+                protectors += [protector] if protector is not None else []
                 writer = _Writer(conn, prepared, plan, stage, base_currency)
                 quarantined = await writer.quarantine()
                 if plan.entity.meta.kind is EntityKind.DIMENSION:
@@ -408,6 +488,7 @@ async def load(
                 results.append(EntityResult(plan.table, staged, quarantined, inserted, versioned, corrected))
                 # A replay runs every load in one transaction (ADR-0068): the next load stages under this name again.
                 await conn.execute(f"DROP TABLE {stage}")
+            await _seal(conn, protectors)
             document = json.dumps(prepared.compiled.document(), sort_keys=True)
             await conn.execute(
                 "UPDATE mapping.mapping_spec SET compiled = $2::jsonb WHERE id = $1 "

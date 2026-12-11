@@ -8,6 +8,7 @@ dependencies = [
   "dcs-dsl",
   "dcs-contracts",
   "asyncpg>=0.30",
+  "cryptography>=43",  # AES-256-GCM for secret fields and the PII vault (Apache-2.0 / BSD)
   "duckdb>=1.4",  # stages mapped rows from local copies of Bronze parts (MIT)
   "pyarrow>=18",
 ]

@@ -1069,6 +1069,7 @@ version = "0.0.1"
 source = { editable = "packages/py/dcs_transform" }
 dependencies = [
     { name = "asyncpg" },
+    { name = "cryptography" },
     { name = "dcs-cbm" },
     { name = "dcs-contracts" },
     { name = "dcs-dsl" },
@@ -1079,6 +1080,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "asyncpg", specifier = ">=0.30" },
+    { name = "cryptography", specifier = ">=43" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },

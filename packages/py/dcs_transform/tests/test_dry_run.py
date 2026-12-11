@@ -135,6 +135,41 @@ def test_the_summary_carries_no_values(
     assert [p.row_no for p in result.preview] == [1, 2, 3]
 
 
+def test_the_preview_shows_protected_fields_as_core_would_hold_them(
+    bronze: Any, compile_for: Any, members: Any, keys: Any
+) -> None:
+    """§8.6, ADR-0069: a secret's last characters and an employee's pseudonyms; keyed IDs need the keys."""
+    from dcs_transform.protect import pseudonym
+
+    spec = {
+        "mapping_spec_version": "1.0",
+        "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+        "target_entity": "employee",
+        "version": 1,
+        "status": "AUTO_ACCEPTED",
+        "source_pk": 'trim(col("Member ID"))',
+        "fields": {
+            "full_name": {"expr": 'title(trim(col("Name")))'},
+            "hired_on": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
+        },
+        "provenance": {"proposer": "rules:v1"},
+    }
+    with pytest.raises(TransformError, match="its IDs are keyed"):
+        run_on(bronze, compile_for, spec, members.rows, members.columns, preview=1)
+    result = run_on(bronze, compile_for, spec, members.rows, members.columns, preview=1, keys=keys)
+    assert result.preview[0].after == {
+        "full_name": pseudonym(keys, "employee.full_name", "Asha Rao"),
+        "hired_on": "1990-08-05",
+    }
+    assert "asha" not in json.dumps(result.summary()).lower()
+    secret = spec | {
+        "target_entity": "identifier",
+        "fields": {"scheme": {"expr": '"bank_account"'}, "secret_value": {"expr": 'col("Mobile No")'}},
+    }
+    result = run_on(bronze, compile_for, secret, members.rows, members.columns, preview=1)
+    assert result.preview[0].after == {"scheme": "bank_account", "secret_value": "5678"}
+
+
 def test_the_sample_is_the_first_rows_in_order(tmp_path: Path, write_parts: Any, members: Any) -> None:
     rows = [member(f"M{i}", "1") for i in range(1, 11)]
     parts = write_parts(tmp_path / "parts", members.columns, rows, parts=3)

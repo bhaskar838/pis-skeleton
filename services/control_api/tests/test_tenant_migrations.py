@@ -1,5 +1,6 @@
 """Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e), 0004 (first CBM entities,
-P2-T2a) and 0005 (mapping, P2-T9a), and their rollout to existing tenants, against real Postgres."""
+P2-T2a), 0005 (mapping, P2-T9a) and 0011 (the PII vault, P2-T9c), and their rollout to existing tenants, against real
+Postgres."""
 
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ RAW_TABLES = {
     "inclusion_dependency",
 }
 DOCUMENT_TABLES = {"document", "chunk"}
+CORE_TABLES = {*CBM.tables, "pii_vault"}  # the CBM's tables and the values behind pseudonyms (ADR-0069)
 
 
 async def connect(control: Any, cluster: Any, org: dict[str, Any], kind: str) -> asyncpg.Connection:
@@ -198,7 +200,7 @@ async def test_the_cbm_tables_quarantine_and_engine_views(control: Any, cluster:
     lock = cg.read_lock()
     assert lock is not None
     try:
-        assert await raw_tables(rw, "core") == set(CBM.tables)
+        assert await raw_tables(rw, "core") == CORE_TABLES
         assert await raw_tables(rw, "core_quarantine") == set(CBM.tables)
         views = await ro.fetch("SELECT viewname FROM pg_views WHERE schemaname = 'engine_api_v1'")
         assert {v["viewname"] for v in views} == set(CBM.tables)
@@ -459,6 +461,39 @@ async def test_spec_versions_keep_their_dry_run(control: Any, cluster: Any) -> N
         await rw.close()
 
 
+async def test_the_pii_vault_is_insert_only(control: Any, cluster: Any) -> None:
+    """Tenant schema 0011 (P2-T9c, ADR-0069): the worker role adds sealed values behind pseudonyms and can do nothing
+    else with them; no other tenant role can touch them."""
+    _, org = await control.signup("Vault Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    add = "INSERT INTO core.pii_vault (pseudonym, entity, field, sealed) VALUES ($1, 'employee', 'full_name', $2)"
+    sealed = bytes([1]) + bytes(36)
+    try:
+        await rw.execute(add, "p_" + "a" * 26, sealed)
+        status = await rw.execute(add + " ON CONFLICT DO NOTHING", "p_" + "a" * 26, sealed)
+        assert status == "INSERT 0 0"  # the loader adds a value again without reading it
+        for statement in (
+            "SELECT * FROM core.pii_vault",
+            "UPDATE core.pii_vault SET field = 'email'",
+            "DELETE FROM core.pii_vault",
+            "TRUNCATE core.pii_vault",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await rw.execute(statement)
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.fetch("SELECT * FROM core.pii_vault")
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute(add, "p_" + "b" * 26, sealed)
+        with pytest.raises(asyncpg.CheckViolationError, match="pii_vault_pseudonym"):
+            await rw.execute(add, "Asha Rao", sealed)
+        with pytest.raises(asyncpg.CheckViolationError, match="pii_vault_sealed"):
+            await rw.execute(add, "p_" + "c" * 26, b"short")
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -509,7 +544,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
         try:
             assert await raw_tables(conn) == RAW_TABLES
             assert await raw_tables(conn, "documents") == DOCUMENT_TABLES
-            assert await raw_tables(conn, "core") == set(CBM.tables)
+            assert await raw_tables(conn, "core") == CORE_TABLES
             assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version"}
         finally:
             await conn.close()

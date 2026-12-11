@@ -1,7 +1,8 @@
 """People/HR domain (SPEC §6.3): staff, their departments and roles, attendance and pay.
 
-Employees are pseudonymous by default (§8.6). The loader refuses ``employee`` until it pseudonymises names and IDs
-(P2-T9c); attendance and pay rows point at an employee by ID only, and pay is aggregated by default.
+Employees are pseudonymous by default (§8.6): the loader replaces their personal fields, attributes and source keys
+with keyed pseudonyms and keys their IDs (ADR-0069); attendance and pay rows point at an employee by ID only, and pay
+is aggregated by default.
 """
 
 from __future__ import annotations

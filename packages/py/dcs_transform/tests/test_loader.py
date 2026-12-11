@@ -16,7 +16,9 @@ import asyncpg
 import duckdb
 import pytest
 
-from dcs_transform import TransformError, core_id, load, prepare
+from dcs_transform import Keys, TransformError, core_id, load, prepare
+from dcs_transform.ids import keyed_pk
+from dcs_transform.protect import PSEUDONYM, matching, open_sealed, pseudonym
 
 pytestmark = pytest.mark.integration
 
@@ -93,11 +95,24 @@ async def add_spec(
 
 
 async def run_load(
-    t: Tenant, spec_id: uuid.UUID, work: Path, files: Sequence[Path], base_currency: str | None = None
+    t: Tenant,
+    spec_id: uuid.UUID,
+    work: Path,
+    files: Sequence[Path],
+    base_currency: str | None = None,
+    keys: Keys | None = None,
 ) -> dict[str, Any]:
     prepared = await prepare(t.rw, t.id, spec_id)
     result = await load(
-        t.rw, prepared, files, work, threads=1, memory_mb=256, batch_rows=2, base_currency=base_currency
+        t.rw,
+        prepared,
+        files,
+        work,
+        threads=1,
+        memory_mb=256,
+        batch_rows=2,
+        base_currency=base_currency,
+        keys=keys,
     )  # several COPY batches
     return {r.entity: r for r in result.entities}
 
@@ -455,3 +470,135 @@ async def test_an_unpivoted_sheet_with_a_lookup_loads(
         await tenant.rw.fetchval("SELECT compiled FROM mapping.mapping_spec WHERE id = $1", spec_id)
     )
     assert [lk["dataset_id"] for lk in compiled["lookups"]] == [str(lookup), str(lookup)]
+
+
+EMPLOYEES: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "employee",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("Member ID"))',
+    "row_filters": [{"exclude": 'cast(col("Hidden"), bool)'}],
+    "fields": {
+        "employee_code": {"expr": 'trim(col("Member ID"))'},
+        "full_name": {"expr": 'title(trim(col("Name")))'},
+        "phone_e164": {"expr": 'phone_e164(col("Mobile No"), "IN")'},
+        "status": {"expr": '"active"'},
+        "attributes.branch": {"expr": 'col("Branch")'},
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+SECRETS: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "identifier",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("Member ID"))',
+    "row_filters": [{"exclude": 'cast(col("Hidden"), bool)'}],
+    "fields": {"scheme": {"expr": '"bank_account"'}, "secret_value": {"expr": 'col("Mobile No")'}},
+    "provenance": {"proposer": "rules:v1"},
+}
+
+
+def as_json(value: Any) -> Any:
+    return json.loads(value) if isinstance(value, str) else value
+
+
+async def admin_of(cluster: Any, t: Tenant) -> asyncpg.Connection:
+    return await asyncpg.connect(cluster.admin_url.rsplit("/", 1)[0] + f"/{t.id}")
+
+
+async def test_employees_load_as_pseudonyms(
+    tenant: Tenant, cluster: Any, members: Any, bronze: Any, keys: Keys
+) -> None:
+    """§8.6, ADR-0069: an employee's personal fields, attributes and source key are pseudonyms in core; what they
+    stand for is sealed in core.pii_vault, which the worker role may add to and nothing may read."""
+    keys = dataclasses.replace(keys, tenant_id=tenant.id)
+    dataset = await register(tenant, members, T1)
+    spec_id = await add_spec(tenant, EMPLOYEES, dataset)
+    work, files = bronze(members.columns, members.rows)
+    with pytest.raises(TransformError, match="the tenant's keys are needed"):
+        await run_load(tenant, spec_id, work, files)
+    out = await run_load(tenant, spec_id, work, files, keys=keys)
+    e = out["employee"]
+    # M1 twice (the first is quarantined), M2, a row without a key, M4; the total row is filtered out
+    assert (e.staged, e.quarantined, e.inserted) == (5, 2, 3)
+
+    loaded = await rows(tenant, "core.employee")
+    quarantined = [dict(r) for r in await tenant.rw.fetch("SELECT * FROM core_quarantine.employee")]
+    text = json.dumps([*loaded, *quarantined], default=str)
+    for clear in ("asha", "Asha", "98123", "M1", "M2", "North", "Silver", "1990"):
+        assert clear not in text, clear
+    by_key = {as_json(r["source_refs"])[0]["source_pk"]: r for r in loaded}
+    m1 = by_key[pseudonym(keys, "employee.source_pk", "M1")]
+    assert m1["id"] == core_id(
+        tenant.id, "employee", members.source, members.stream, keyed_pk(keys.identity, "M1")
+    )
+    assert m1["full_name"] == pseudonym(keys, "employee.full_name", "Asha R") and m1["status"] == "active"
+    assert m1["employee_code"] == pseudonym(keys, "employee.employee_code", "M1")
+    attributes = as_json(m1["attributes"])
+    # Every column no expression reads is kept too, as a pseudonym
+    assert set(attributes) == {"branch", "DOB", "Plan", "Fee"}
+    assert attributes["branch"] == pseudonym(keys, "employee.attributes.branch", "North")
+    assert all(PSEUDONYM.fullmatch(v) for v in attributes.values())
+    m2 = by_key[pseudonym(keys, "employee.source_pk", "M2")]
+    assert m2["phone_e164"] is None  # N/A is no phone
+    assert all(q["field_values"] in ({}, "{}") for q in quarantined)  # nothing of an employee is shown
+
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await tenant.rw.fetch("SELECT * FROM core.pii_vault")
+    admin = await admin_of(cluster, tenant)
+    try:
+        vault = {r["pseudonym"]: r for r in await admin.fetch("SELECT * FROM core.pii_vault")}
+    finally:
+        await admin.close()
+    for value, field in (
+        ("Asha R", "full_name"),
+        ("M1", "employee_code"),
+        ("M1", "source_pk"),
+        ("North", "attributes.branch"),
+        ("+919812345678", "phone_e164"),
+    ):
+        found = vault[pseudonym(keys, f"employee.{field}", value)]
+        assert (found["entity"], found["field"]) == ("employee", field)
+        assert open_sealed(keys, f"employee.{field}", bytes(found["sealed"])) == value
+
+    # A replay runs its loads in one transaction (ADR-0068): each stages and seals under the same names again.
+    async with tenant.rw.transaction():
+        again = await run_load(tenant, spec_id, work, files, keys=keys)
+        await run_load(tenant, spec_id, work, files, keys=keys)
+    assert (again["employee"].inserted, again["employee"].corrected, again["employee"].versioned) == (0, 0, 0)
+    admin = await admin_of(cluster, tenant)
+    try:
+        assert await admin.fetchval("SELECT count(*) FROM core.pii_vault") == len(vault)
+    finally:
+        await admin.close()
+
+
+async def test_secret_fields_are_encrypted_matched_and_hinted(
+    tenant: Tenant, members: Any, bronze: Any, keys: Keys
+) -> None:
+    keys = dataclasses.replace(keys, tenant_id=tenant.id)
+    dataset = await register(tenant, members, T1)
+    spec_id = await add_spec(tenant, SECRETS, dataset)
+    work, files = bronze(members.columns, members.rows)
+    out = await run_load(tenant, spec_id, work, files, keys=keys)
+    assert (out["identifier"].staged, out["identifier"].inserted) == (5, 3)
+    found = {
+        r["source_pk"]: r
+        for r in await tenant.rw.fetch(
+            "SELECT source_refs->0->>'source_pk' AS source_pk, secret_value_enc, secret_value_hmac, "
+            "secret_value_hint FROM core.identifier"
+        )
+    }
+    m1, m2 = found["M1"], found["M2"]  # the key does not read the secret column: it stays as it is
+    assert b"98123" not in bytes(m1["secret_value_enc"])
+    assert open_sealed(keys, "identifier.secret_value", bytes(m1["secret_value_enc"])) == "98123 45678"
+    assert m1["secret_value_hmac"] == matching(keys, "9812345678") and m1["secret_value_hint"] == "5678"
+    assert open_sealed(keys, "identifier.secret_value", bytes(m2["secret_value_enc"])) == "N/A"
+    assert m2["secret_value_hint"] is None  # too short to show any of it
+    # The same bytes again: nothing changed, nothing is rewritten
+    again = await run_load(tenant, spec_id, work, files, keys=keys)
+    assert (again["identifier"].inserted, again["identifier"].corrected) == (0, 0)

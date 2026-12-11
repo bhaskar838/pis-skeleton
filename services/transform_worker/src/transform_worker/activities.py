@@ -14,6 +14,9 @@
 5. ``core.dataset_loaded`` goes to the org's live channel with the counts. The audit event is in the tenant DB,
    written by the load itself.
 
+Both load and dry run get the tenant's keys for core (``dcs_transform.derive_keys``, from its tenant key: §8.6,
+ADR-0069), which encrypt secret fields and pseudonymise employees. They stay in this process.
+
 The activity heartbeats while it runs. If its worker dies, the load (one transaction) starts again from the
 beginning on another worker. Failure messages name spec paths, settings and error classes, never cell values.
 
@@ -73,9 +76,11 @@ from dcs_contracts.workflows import (
 )
 from dcs_transform import (
     DryRun,
+    Keys,
     LoadResult,
     Prepared,
     TransformError,
+    derive_keys,
     dry_run,
     load,
     prepare,
@@ -83,7 +88,7 @@ from dcs_transform import (
     rows_in,
     sample,
 )
-from dcs_vault import Vault
+from dcs_vault import Vault, VaultIntegrityError
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -182,6 +187,17 @@ class TransformActivities:
         except CredentialError as exc:
             raise refused(str(exc)) from None
 
+    async def keys(self, ctx: TenantContext) -> Keys:
+        """The tenant's keys for core, derived from its own key (they never leave this process). Call it with the
+        tenant's database open: opening it is what checks that the organisation and the tenant belong together."""
+        try:
+            tkey = await TenantRw(self.settings, self.db, self.vault).tenant_key(ctx)
+            return await derive_keys(ctx.tenant_id, lambda purpose: self.vault.derive(tkey, purpose))
+        except CredentialError as exc:
+            raise refused(str(exc)) from None
+        except VaultIntegrityError:  # bound to another tenant, or damaged: no retry opens it
+            raise refused("the tenant key does not open for this tenant") from None
+
     def _bronze(self, ctx: TenantContext, uri: str, what: str) -> list[tuple[str, int]]:
         bucket = self.settings.s3_bucket
         try:
@@ -230,7 +246,9 @@ class TransformActivities:
                     break
         return files
 
-    def _sample_run(self, prepared: Prepared, parts: Parts, work: Path, rows: int, percent: int) -> DryRun:
+    def _sample_run(
+        self, prepared: Prepared, parts: Parts, work: Path, rows: int, percent: int, keys: Keys
+    ) -> DryRun:
         files = self._download(parts.dataset, work / "parts", rows)
         sampled = work / "sample.parquet"
         sample(files, sampled, rows)
@@ -241,6 +259,7 @@ class TransformActivities:
             threshold=percent / 100,
             memory_mb=DRY_RUN_MEMORY_MB,
             lookup_files=self._lookup_files(parts, work),
+            keys=keys,
         )
 
     async def _run(
@@ -251,9 +270,12 @@ class TransformActivities:
         except TransformError as exc:
             raise refused("; ".join(exc.problems)) from None
         parts = await asyncio.to_thread(self._parts, ctx, prepared, (await self.limits()).max_bronze_mb)
+        keys = await self.keys(ctx)
         with tempfile.TemporaryDirectory(prefix="dry-run-", dir=self.workdir) as tmp:
             try:
-                return await asyncio.to_thread(self._sample_run, prepared, parts, Path(tmp), rows, percent)
+                return await asyncio.to_thread(
+                    self._sample_run, prepared, parts, Path(tmp), rows, percent, keys
+                )
             except TransformError as exc:  # the same rows fail the same way on any worker
                 raise refused("; ".join(exc.problems)) from None
 
@@ -291,6 +313,7 @@ class TransformActivities:
         spec_id: uuid.UUID,
         limits: Limits,
         base_currency: str | None,
+        keys: Keys,
     ) -> tuple[Prepared, LoadResult]:
         """Steps 2 to 4 for one accepted spec, inside the connection's transaction when it has one (a replay)."""
         try:
@@ -313,6 +336,7 @@ class TransformActivities:
                     batch_rows=limits.batch_rows,
                     base_currency=base_currency,
                     lookup_files=lookup_files,
+                    keys=keys,
                 )
             except TransformError as exc:
                 raise refused("; ".join(exc.problems)) from None
@@ -327,7 +351,10 @@ class TransformActivities:
         limits = await self.limits()
         base_currency = await self.base_currency(ctx.org_id)
         async with heartbeats(), self.tenant_db(ctx) as conn:
-            prepared, loaded = await self._load(ctx, conn, uuid.UUID(inp.spec_id), limits, base_currency)
+            keys = await self.keys(ctx)
+            prepared, loaded = await self._load(
+                ctx, conn, uuid.UUID(inp.spec_id), limits, base_currency, keys
+            )
         result = _result(loaded)
         log.info(
             "dataset loaded",
@@ -371,6 +398,7 @@ class TransformActivities:
         base_currency = await self.base_currency(ctx.org_id)
         loaded: list[LoadResult] = []
         async with heartbeats(), self.tenant_db(ctx) as conn, conn.transaction():
+            keys = await self.keys(ctx)
             try:
                 begun = await replay.begin(
                     conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
@@ -379,7 +407,7 @@ class TransformActivities:
                 raise refused("; ".join(exc.problems)) from None
             for item in begun.plan:
                 try:
-                    loaded.append((await self._load(ctx, conn, item.spec_id, limits, base_currency))[1])
+                    loaded.append((await self._load(ctx, conn, item.spec_id, limits, base_currency, keys))[1])
                 except ApplicationError as exc:  # the whole replay rolls back
                     raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
             await replay.finish(conn, begun, loaded, actor=inp.actor)

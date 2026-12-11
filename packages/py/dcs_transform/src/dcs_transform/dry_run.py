@@ -16,6 +16,8 @@ the stage rows are counted and checked.
 
 ``DryRun.summary`` is what may travel and be stored (counts, field names, results). ``preview`` rows hold the sample's
 values before and after the mapping, for the Mapping Workbench only (D11): they never go into a workflow's history.
+After the mapping, a protected field (§8.6, ADR-0069) shows what core would hold: a secret's last characters, a
+pseudonym. A spec whose IDs are keyed needs the tenant's ``keys`` to run at all.
 """
 
 from __future__ import annotations
@@ -32,7 +34,16 @@ import pyarrow.parquet as pq
 from dcs_cbm.model import FieldType
 from dcs_dsl import DslType
 from dcs_transform import duck
-from dcs_transform.compiler import LOCATOR, PARSED, ROW_NUMBER, CompiledSpec, EntityPlan, TransformError
+from dcs_transform.compiler import (
+    LOCATOR,
+    PARSED,
+    ROW_NUMBER,
+    CompiledSpec,
+    EntityPlan,
+    Protect,
+    TransformError,
+)
+from dcs_transform.protect import Keys, hint, pseudonym
 
 SAMPLE_ROWS = 1000  # SPEC §6.4; the panel's default (fuel_lines.dry_run_sample_rows)
 THRESHOLD = 0.98  # the panel's default (fuel_lines.dry_run_pass_percent)
@@ -162,8 +173,10 @@ def _rows(n: int) -> str:
     return "1 row" if n == 1 else f"{n} rows"
 
 
-def _stage(con: duckdb.DuckDBPyConnection, plan: EntityPlan, files: list[str], table: str) -> None:
-    con.execute(f"CREATE TEMP TABLE {table} AS {plan.sql}", [*plan.params, files])
+def _stage(
+    con: duckdb.DuckDBPyConnection, plan: EntityPlan, files: list[str], table: str, keys: Keys | None
+) -> None:
+    con.execute(f"CREATE TEMP TABLE {table} AS {plan.sql}", plan.arguments(files, keys))
 
 
 def _entity_run(con: duckdb.DuckDBPyConnection, plan: EntityPlan, table: str) -> EntityRun:
@@ -253,8 +266,25 @@ def _assertions(sampled: int, runs: Sequence[EntityRun], threshold: float) -> tu
     )
 
 
+def _shown(plan: EntityPlan, keys: Keys | None, values: Sequence[Any]) -> dict[str, Any]:
+    """The target's fields of one stage row as core would hold them."""
+    out: dict[str, Any] = {}
+    for f, v in zip(plan.fields, values, strict=True):
+        if v is not None and f.protect is Protect.SECRET:
+            v = hint(v)
+        elif v is not None and f.protect is Protect.PSEUDONYM:
+            v = None if keys is None else pseudonym(keys, f"{plan.table}.{f.name}", v)
+        out[f.name] = v
+    return out
+
+
 def _preview(
-    con: duckdb.DuckDBPyConnection, plan: EntityPlan, table: str, files: list[str], rows: int
+    con: duckdb.DuckDBPyConnection,
+    plan: EntityPlan,
+    table: str,
+    files: list[str],
+    rows: int,
+    keys: Keys | None,
 ) -> tuple[PreviewRow, ...]:
     source = con.execute(f'SELECT * FROM read_parquet(?) ORDER BY "{ROW_NUMBER}" LIMIT ?', [files, rows])
     names = [d[0] for d in source.description or ()]
@@ -274,9 +304,8 @@ def _preview(
     ).fetchall()
     after: dict[int, tuple[tuple[str, ...], dict[str, Any]]] = {}
     for r in found:  # an unpivoted source row has several: the first is shown
-        after.setdefault(
-            int(r[0]), (tuple(r[1]), dict(zip((f.name for f in plan.fields), r[2:], strict=True)))
-        )
+        if int(r[0]) not in after:
+            after[int(r[0])] = (tuple(r[1]), _shown(plan, keys, r[2:]))
     return tuple(
         PreviewRow(n, values, after.get(n, ((), {}))[1], after.get(n, ((), {}))[0])
         for n, values in before.items()
@@ -293,10 +322,12 @@ def dry_run(
     threads: int = 1,
     memory_mb: int = 512,
     lookup_files: Mapping[str, Sequence[Path]] | None = None,
+    keys: Keys | None = None,
 ) -> DryRun:
     """Run ``compiled`` over ``sample_file`` (``sample``'s output, inside ``workdir``) and check the result.
     ``preview``: how many rows to show before and after (0: none, for anything that is passed on). ``lookup_files``:
-    the whole Bronze of each lookup's dataset, by dataset ID (a lookup reads all of it, not a sample).
+    the whole Bronze of each lookup's dataset, by dataset ID (a lookup reads all of it, not a sample). ``keys``: the
+    tenant's (``dcs_transform.protect``), for keyed IDs and pseudonyms in the preview.
     ``TransformError`` when DuckDB cannot run it: the same rows would fail the same way again."""
     files = [sample_file.resolve().as_posix()]
     con = duck.connect(workdir, threads=threads, memory_mb=memory_mb)
@@ -307,9 +338,9 @@ def dry_run(
         (count,) = con.execute("SELECT count(*) FROM read_parquet(?)", [files]).fetchone() or (0,)
         runs: list[EntityRun] = []
         for i, plan in enumerate(compiled.entities):
-            _stage(con, plan, files, f"stage_{i}")
+            _stage(con, plan, files, f"stage_{i}", keys)
             runs.append(_entity_run(con, plan, f"stage_{i}"))
-        shown = _preview(con, compiled.entities[0], "stage_0", files, preview) if preview else ()
+        shown = _preview(con, compiled.entities[0], "stage_0", files, preview, keys) if preview else ()
     except duckdb.Error as exc:  # its message may quote a value: only the class is passed on
         raise TransformError([f"the dry run failed ({type(exc).__name__})"]) from None
     finally:

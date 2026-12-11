@@ -23,6 +23,14 @@ source key must read ``name``, and the locator gets ``,column="<header>"``. Its 
 tenant: each lookup is a table made from the dataset's Bronze (``CompiledSpec.stage_lookups``, before the entity
 queries), and its value a column computed once per row before the expressions read it (``dcs_dsl.with_lookups``).
 
+Protected values (§8.6, ADR-0069) are staged as read and protected by the loader (``dcs_transform.protect``) before
+they reach Postgres, and are never ``shown``: a secret field, and every personal field, attribute and source key of a
+pseudonymous entity (``PSEUDONYMOUS``; nothing of its rows is shown). The entities of one spec share the source key,
+so it is protected for all of them when the spec creates a pseudonymous entity or the key reads a column that a
+secret field reads. Their IDs (and so their ``ref`` values) are then made from a keyed source key (``ids.keyed_pk``):
+the query's last parameter is the tenant's identity key, which ``EntityPlan.arguments`` adds and ``document`` never
+holds. Any other field that reads a secret field's column is refused, as it would store the value in clear.
+
 Quarantine codes: ``missing_key`` (the source key is empty), ``duplicate_key`` (a later row has the same key; the
 last row wins), ``unreadable:<field>`` (a source value is there but a typed field came out empty: a date, number or
 yes/no that does not parse), ``not_allowed:<field>`` (not one of an enum's values, not an ISO country or currency
@@ -36,9 +44,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from dcs_cbm.model import MAPPABLE_COMMON, CbmField, EntityDef, FieldType
+from dcs_cbm.model import MAPPABLE_COMMON, SECRET_SUFFIXES, CbmField, EntityDef, FieldType, Pii
 from dcs_contracts.mapping_spec import ATTRIBUTE, LIVE, mapping_spec_errors
 from dcs_dsl import (
     DUCKDB,
@@ -58,17 +67,21 @@ from dcs_dsl import (
     with_lookups,
 )
 from dcs_dsl.sql import quote_ident, quote_text
-from dcs_transform.ids import hash_sql, uuid_sql
+from dcs_transform.ids import hash_sql, keyed_sql, uuid_sql
 
 if TYPE_CHECKING:
     import duckdb
+
+    from dcs_transform.protect import Keys
 
 ROW_NUMBER = "__dcs_row_number"
 LOCATOR = "__dcs_source_locator"
 POSITION = "__dcs_unpivot_position"  # which of the unpivot's columns a row came from, 1 to n
 RESERVED_PREFIX = "__dcs_"
 COMPILER_VERSION = "dcs_transform/1"
-PSEUDONYMOUS = frozenset({"employee"})  # §8.6: refused until the loader pseudonymises names and IDs (P2-T9c)
+PSEUDONYMOUS = frozenset(
+    {"employee"}
+)  # §8.6: personal fields, attributes and keys become pseudonyms (ADR-0069)
 PK = quote_ident("__dcs_pk")
 DUP = quote_ident("__dcs_dup")
 
@@ -95,10 +108,16 @@ class TransformError(ValueError):
         self.problems = problems
 
 
+class Protect(StrEnum):
+    SECRET = "secret"  # noqa: S105 - a kind of field: encrypted, matched by a keyed hash, shown by its last characters
+    PSEUDONYM = "pseudonym"  # a keyed pseudonym; the value goes to core.pii_vault
+
+
 @dataclass(frozen=True)
 class StagedField:
     name: str  # the core column: a business field or a mappable common column
     type: DslType
+    protect: Protect | None = None
 
     @property
     def stage(self) -> str:
@@ -108,18 +127,45 @@ class StagedField:
     def pg_type(self) -> str:
         return PG_TYPES[self.type]
 
+    @property
+    def columns(self) -> tuple[tuple[str, str], ...]:
+        """The Postgres stage columns it fills, with their types: a secret field fills one per core column."""
+        if self.protect is Protect.SECRET:
+            return tuple(
+                (self.stage + s, t) for s, t in zip(SECRET_SUFFIXES, ("bytea", "text", "text"), strict=True)
+            )
+        return ((self.stage, self.pg_type),)
+
 
 @dataclass(frozen=True)
 class EntityPlan:
     entity: EntityDef
     fields: tuple[StagedField, ...]  # also the order of the ``shown`` array
     attribute_keys: tuple[str, ...]
-    sql: str  # parameters $1..$n are ``params``; $n+1 is the list of local Parquet files
+    sql: str  # parameters $1..$n are ``params``; $n+1 is the list of local Parquet files; $n+2 the identity key
     params: tuple[Any, ...]
+    keyed: bool = False  # the query reads the identity key: an ID made from a keyed source key
+    protect_key: bool = False  # the source key becomes a pseudonym
+    protect_attributes: bool = False  # so does every attribute value (a pseudonymous entity)
 
     @property
     def table(self) -> str:
         return self.entity.table
+
+    @property
+    def protected(self) -> bool:
+        """The loader protects something of its rows (``dcs_transform.protect``): it needs the tenant's keys."""
+        return (
+            self.keyed or self.protect_key or self.protect_attributes or any(f.protect for f in self.fields)
+        )
+
+    def arguments(self, files: Sequence[str], keys: Keys | None = None) -> list[Any]:
+        """The query's arguments over the local Parquet ``files``."""
+        if not self.keyed:
+            return [*self.params, list(files)]
+        if keys is None:
+            raise TransformError([f"{self.table}: its IDs are keyed (§8.6): the tenant's keys are needed"])
+        return [*self.params, list(files), keys.identity.hex()]
 
 
 @dataclass(frozen=True)
@@ -175,6 +221,7 @@ class _Field:
     spec: CbmField
     expr: Expr
     where: str
+    protect: Protect | None = None
 
 
 @dataclass(frozen=True)
@@ -251,6 +298,7 @@ class _Compiler:
     ) -> None:
         self.columns = {c: DslType.TEXT for c in columns if not c.startswith(RESERVED_PREFIX)}
         self.keys = keys  # tenant, source, stream
+        self.protect_keys = False  # the shared source key becomes a pseudonym, and the IDs are keyed
         self.entities = entities
         self.unpivot = unpivot
         self.lookups = lookups or {}  # alias -> the dataset's columns
@@ -276,7 +324,7 @@ class _Compiler:
         ref = _ref_target(f.expr)
         if ref is None:
             return _Value(
-                StagedField(f.name, kind),
+                StagedField(f.name, kind, f.protect),
                 self.sql(f.where, f.expr, params, kind),
                 tuple(sorted(set(columns_in(f.expr)))),
             )
@@ -315,9 +363,9 @@ class _Compiler:
         rows, order = self.rows(params)
         tenant, source, stream = (params.add(v, DslType.TEXT) for v in self.keys)
         files = len(params.values) + 1
-
+        key = keyed_sql(f"CAST(${files + 1} AS VARCHAR)", PK) if self.protect_keys else PK
         hashes = ", ".join(
-            f"{hash_sql(tenant, quote_text(e), source, stream, PK)} AS {_hash_column(e)}" for e in links
+            f"{hash_sql(tenant, quote_text(e), source, stream, key)} AS {_hash_column(e)}" for e in links
         )
         cols = [f"{v.sql} AS {quote_ident(v.field.stage)}" for v in values]
         cols += [
@@ -353,8 +401,11 @@ class _Compiler:
                 unread = f" AND NOT {present}" if parsed else ""
                 reasons.append(f"CASE WHEN {val} IS NULL{unread} THEN {_code('required', name)} END")
 
+        hidden = entity.table in PSEUDONYMOUS
         shown = [
-            f"coalesce(CAST({quote_ident(v.field.stage)} AS VARCHAR), {quote_ident('r_' + v.field.name)})"
+            "CAST(NULL AS VARCHAR)"
+            if hidden or v.field.protect
+            else f"coalesce(CAST({quote_ident(v.field.stage)} AS VARCHAR), {quote_ident('r_' + v.field.name)})"
             if v.used
             else f"CAST({quote_ident(v.field.stage)} AS VARCHAR)"
             for v in values
@@ -385,7 +436,16 @@ class _Compiler:
             f"FROM checked{where}\nORDER BY {', '.join(['row_no', *order[1:]])}"
         )
         keys = tuple(k for k, _ in attributes) + tuple(kept)
-        return EntityPlan(entity, tuple(v.field for v in values), keys, sql, tuple(params.values))
+        return EntityPlan(
+            entity,
+            tuple(v.field for v in values),
+            keys,
+            sql,
+            tuple(params.values),
+            keyed=self.protect_keys,
+            protect_key=self.protect_keys,
+            protect_attributes=hidden,
+        )
 
     def rows(self, params: Params) -> tuple[list[tuple[str, str]], list[str]]:
         """The CTEs that turn ``src`` into the rows the expressions read (none without an unpivot), and the columns
@@ -412,6 +472,37 @@ def _field_spec(entity: EntityDef, name: str) -> CbmField:
     if name in MAPPABLE_COMMON:
         return MAPPABLE_COMMON[name]
     return entity.field(name).spec
+
+
+def _protection(entity: str, spec: CbmField) -> Protect | None:
+    if spec.type is FieldType.SECRET:
+        return Protect.SECRET
+    if entity in PSEUDONYMOUS and spec.pii is not Pii.NONE:
+        return Protect.PSEUDONYM
+    return None
+
+
+def _clear_reads(
+    parsed: Mapping[str, tuple[list[_Field], list[tuple[str, Expr]]]], prefixes: Mapping[str, str]
+) -> tuple[set[str], list[str]]:
+    """The columns secret fields read, and the fields that would store one of them in clear."""
+    secret = {
+        c
+        for fields, _ in parsed.values()
+        for f in fields
+        if f.protect is Protect.SECRET
+        for c in columns_in(f.expr)
+    }
+    problems: list[str] = []
+    for n, (fields, attributes) in parsed.items():
+        reads = [(f.where, f.expr) for f in fields if f.protect is not Protect.SECRET]
+        reads += [(f"{prefixes[n]}/fields/{ATTRIBUTE}{k}", e) for k, e in attributes]
+        for where, expr in reads:
+            for c in sorted(secret & set(columns_in(expr))):
+                problems.append(
+                    f"{where}: reads {c!r}, which a secret field reads: it would be stored in clear"
+                )
+    return secret, problems
 
 
 def _reserved(name: str) -> bool:
@@ -483,14 +574,9 @@ def compile_spec(
     if missing:
         raise TransformError([f"{n}: not an entity of this CBM version" for n in missing])
     chosen = {n: entities[n] for n in names}
-    problems = [
-        f"{n}: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)"
-        for n in chosen
-        if n in PSEUDONYMOUS
-    ]
-    unpivot, rows, found = _unpivot(doc.get("unpivot"), [x for x in columns if not _reserved(x)])
+    unpivot, rows, problems = _unpivot(doc.get("unpivot"), [x for x in columns if not _reserved(x)])
     aliases, missing_datasets = _lookup_columns(doc.get("lookups", {}), lookups or {})
-    problems += found + missing_datasets
+    problems += missing_datasets
     c = _Compiler(rows, (tenant_id, source_id, stream), chosen, unpivot, aliases)
     pk = c.parse("/source_pk", doc["source_pk"])
     if unpivot is not None and pk is not None and unpivot.name not in set(columns_in(pk)):
@@ -506,8 +592,9 @@ def compile_spec(
         if node is not None:
             used.update(columns_in(node))
     parsed: dict[str, tuple[list[_Field], list[tuple[str, Expr]]]] = {}
+    prefixes = {n: "" if n == target else f"/child_mappings/{n}" for n in names}
     for n in names:
-        prefix = "" if n == target else f"/child_mappings/{n}"
+        prefix = prefixes[n]
         mapping = doc["fields"] if n == target else doc["child_mappings"][n]["fields"]
         fields: list[_Field] = []
         attributes: list[tuple[str, Expr]] = []
@@ -519,13 +606,15 @@ def compile_spec(
             used.update(columns_in(node))
             if name.startswith(ATTRIBUTE):
                 attributes.append((name[len(ATTRIBUTE) :], node))
-            elif (spec := _field_spec(chosen[n], name)).type is FieldType.SECRET:
-                problems.append(f"{where}: secret fields are not loaded yet (field encryption)")
             else:
-                fields.append(_Field(name, spec, node, where))
+                spec = _field_spec(chosen[n], name)
+                fields.append(_Field(name, spec, node, where, _protection(n, spec)))
         parsed[n] = (fields, attributes)
+    secret, clear = _clear_reads(parsed, prefixes)
+    problems += clear
     if problems or c.problems or pk is None or None in filters:
         raise TransformError(_unique(problems + c.problems))
+    c.protect_keys = bool(secret & set(columns_in(pk))) or any(n in PSEUDONYMOUS for n in names)
 
     kept = [x for x in c.columns if x not in used]
     valid = [f for f in filters if f is not None]

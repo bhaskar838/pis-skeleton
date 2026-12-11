@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from dcs_transform.compiler import COMPILER_VERSION, TransformError
-from dcs_transform.ids import core_id
+from dcs_transform.compiler import COMPILER_VERSION, Protect, TransformError
+from dcs_transform.ids import core_id, keyed_pk
 
 
 def by_pk(rows: list[dict[str, Any]]) -> dict[Any, list[dict[str, Any]]]:
@@ -232,21 +232,120 @@ def test_specs_that_do_not_compile(
     assert len(caught.value.problems) == len(set(caught.value.problems))
 
 
-def test_secret_fields_and_unknown_entities_are_refused(
-    compile_for: Any, members_spec: dict[str, Any]
+SECRETS: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "identifier",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'col("Member ID")',
+    "fields": {"scheme": {"expr": '"pan"'}, "secret_value": {"expr": 'col("Mobile No")'}},
+    "provenance": {"proposer": "rules:v1"},
+}
+EMPLOYEES: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
+    "target_entity": "employee",
+    "also_creates": ["employment_event"],
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("Member ID"))',
+    "row_filters": [{"exclude": 'cast(col("Hidden"), bool)'}],
+    "fields": {
+        "employee_code": {"expr": 'trim(col("Member ID"))'},
+        "full_name": {"expr": 'title(trim(col("Name")))'},
+        "phone_e164": {"expr": 'phone_e164(col("Mobile No"), "IN")'},
+        "hired_on": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
+        "attributes.branch": {"expr": 'col("Branch")'},
+    },
+    "child_mappings": {
+        "employment_event": {
+            "fields": {
+                "employee_id": {"expr": "ref(employee)"},
+                "event_type": {"expr": '"hired"'},
+                "occurred_on": {"expr": 'parse_date(col("DOB"), "%d/%m/%Y")'},
+            }
+        }
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+
+
+def test_a_secret_field_is_staged_for_the_loader_to_protect(
+    members: Any, bronze: Any, compile_for: Any, run: Any, keys: Any
 ) -> None:
-    spec = {
-        "mapping_spec_version": "1.0",
-        "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
-        "target_entity": "identifier",
-        "version": 1,
-        "status": "AUTO_ACCEPTED",
-        "source_pk": 'col("Member ID")',
-        "fields": {"scheme": {"expr": '"pan"'}, "secret_value": {"expr": 'col("Name")'}},
-        "provenance": {"proposer": "rules:v1"},
+    (plan,) = compile_for(SECRETS).entities
+    secret = {f.name: f for f in plan.fields}["secret_value"]
+    assert secret.protect is Protect.SECRET and {f.name: f.protect for f in plan.fields}["scheme"] is None
+    # The loader fills the core columns from the value as staged (ADR-0069)
+    assert [c for c, _ in secret.columns] == [
+        "v_secret_value_enc",
+        "v_secret_value_hmac",
+        "v_secret_value_hint",
+    ]
+    assert plan.protected and not (plan.keyed or plan.protect_key or plan.protect_attributes)
+    workdir, files = bronze(members.columns, members.rows)
+    rows = {r["source_pk"]: r for r in run(plan, workdir, files)}
+    assert rows["M1"]["v_secret_value"] == "98123 45678"  # still in DuckDB, in this process
+    assert rows["M1"]["id"] == core_id(members.tenant, "identifier", members.source, members.stream, "M1")
+    assert rows[None]["reasons"] == ["missing_key"] and rows[None]["shown"] == ["pan", None]  # never shown
+
+
+def test_a_secret_columns_value_goes_nowhere_else_in_clear(
+    members: Any, bronze: Any, compile_for: Any, run: Any, keys: Any
+) -> None:
+    copied = SECRETS | {
+        "fields": SECRETS["fields"]
+        | {"value": {"expr": 'trim(col("Mobile No"))'}, "attributes.note": {"expr": 'col("Mobile No")'}}
     }
-    with pytest.raises(TransformError, match="secret fields are not loaded yet"):
-        compile_for(spec)
+    with pytest.raises(TransformError) as caught:
+        compile_for(copied)
+    assert caught.value.problems == [
+        "/fields/value: reads 'Mobile No', which a secret field reads: it would be stored in clear",
+        "/fields/attributes.note: reads 'Mobile No', which a secret field reads: it would be stored in clear",
+    ]
+    # A key that reads it is protected instead: a pseudonym, and IDs from a keyed key
+    (plan,) = compile_for(SECRETS | {"source_pk": 'col("Mobile No")'}).entities
+    assert plan.keyed and plan.protect_key and not plan.protect_attributes
+    workdir, files = bronze(members.columns, members.rows)
+    with pytest.raises(TransformError, match="its IDs are keyed"):
+        run(plan, workdir, files)
+    rows = run(plan, workdir, files, keys=keys)
+    keyed = keyed_pk(keys.identity, "98123 45678")
+    assert rows[0]["id"] == core_id(members.tenant, "identifier", members.source, members.stream, keyed)
+
+
+def test_employees_are_pseudonymous(members: Any, bronze: Any, compile_for: Any, run: Any, keys: Any) -> None:
+    compiled = compile_for(EMPLOYEES)
+    employee, event = compiled.entities
+    assert {f.name: f.protect for f in employee.fields} == {
+        "employee_code": Protect.PSEUDONYM,
+        "full_name": Protect.PSEUDONYM,
+        "phone_e164": Protect.PSEUDONYM,
+        "hired_on": None,
+    }
+    # Every column no expression reads is still kept, as a pseudonym like every attribute value
+    assert employee.attribute_keys == ("branch", "Plan", "Fee", "Remarks")
+    assert employee.keyed and employee.protect_key and employee.protect_attributes
+    # The child shares the source key, so its key and ID are protected too; its own fields are not personal
+    assert event.keyed and event.protect_key and not event.protect_attributes
+    assert all(f.protect is None for f in event.fields)
+
+    workdir, files = bronze(members.columns, members.rows)
+    rows = {r["source_pk"]: r for r in run(employee, workdir, files, keys=keys)}
+    eid = core_id(members.tenant, "employee", members.source, members.stream, keyed_pk(keys.identity, "M2"))
+    assert rows["M2"]["id"] == eid and eid != core_id(
+        members.tenant, "employee", members.source, members.stream, "M2"
+    )
+    assert (
+        rows["M2"]["reasons"] == ["unreadable:hired_on"] and rows["M2"]["shown"] == [None] * 4
+    )  # nothing shown
+    events = {r["source_pk"]: r for r in run(event, workdir, files, keys=keys)}
+    assert events["M1"]["v_employee_id"] == rows["M1"]["id"]
+    assert keys.identity.hex() not in json.dumps(compiled.document())  # the key is an argument, never kept
+
+
+def test_unknown_entities_are_refused(compile_for: Any, members_spec: dict[str, Any]) -> None:
     from dcs_cbm.entities import CBM
     from dcs_transform.compiler import compile_spec
     from dcs_transform.loader import field_dictionary
@@ -263,22 +362,15 @@ def test_secret_fields_and_unknown_entities_are_refused(
         )
 
 
-def test_employees_wait_for_pseudonymisation_and_facts_compile(compile_for: Any) -> None:
+def test_facts_compile(compile_for: Any) -> None:
     spec = {
         "mapping_spec_version": "1.0",
         "dataset_id": "0b9e6c1a-4f2d-4c1e-9a7b-3d5e8f1a2b3c",
-        "target_entity": "employee",
         "version": 1,
         "status": "AUTO_ACCEPTED",
         "source_pk": 'col("Member ID")',
-        "fields": {"full_name": {"expr": 'col("Name")'}},
         "provenance": {"proposer": "rules:v1"},
     }
-    with pytest.raises(TransformError) as caught:
-        compile_for(spec)
-    assert caught.value.problems == [
-        "employee: loads once employee names and IDs are pseudonymised (P2-T9c, §8.6)"
-    ]
     invoice = spec | {
         "target_entity": "invoice",
         "fields": {

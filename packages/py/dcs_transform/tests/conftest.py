@@ -17,6 +17,7 @@ from dcs_cbm.entities import CBM
 from dcs_transform import duck
 from dcs_transform.compiler import CompiledSpec, EntityPlan, compile_spec
 from dcs_transform.loader import field_dictionary
+from dcs_transform.protect import Keys
 
 ENTITIES = {e.table: e for e in CBM.entities}
 DICTIONARY = field_dictionary()
@@ -207,6 +208,12 @@ def ad_spend() -> AdSpend:
     return AdSpend()
 
 
+@pytest.fixture
+def keys() -> Keys:
+    """Made-up keys of the test tenant (``dcs_transform.protect``)."""
+    return Keys(TENANT, *(bytes([i]) * 32 for i in range(1, 6)))
+
+
 Run = Callable[..., list[dict[str, Any]]]
 
 
@@ -225,12 +232,13 @@ def run() -> Run:
         files: list[Path],
         compiled: CompiledSpec | None = None,
         lookups: dict[str, list[Path]] | None = None,
+        keys: Keys | None = None,
     ) -> list[dict[str, Any]]:
         con = duck.connect(workdir, threads=1, memory_mb=256)
         try:
             if compiled is not None:
                 compiled.stage_lookups(con, {k: _paths(v) for k, v in (lookups or {}).items()})
-            cur = con.execute(plan.sql, [*plan.params, _paths(files)])
+            cur = con.execute(plan.sql, plan.arguments(_paths(files), keys))
             names = [d[0] for d in cur.description or []]
             return [dict(zip(names, row, strict=True)) for row in cur.fetchall()]
         finally:

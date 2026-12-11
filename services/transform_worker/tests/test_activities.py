@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 import pytest
 from pydantic import SecretStr
 from temporalio.exceptions import ApplicationError
@@ -35,6 +36,7 @@ from dcs_contracts.workflows import (
     ReplayInput,
     TransformInput,
 )
+from dcs_transform.protect import PSEUDONYM, open_sealed, pseudonym
 from dcs_vault import LocalKeyService, Vault
 from transform_worker.activities import LOADED_EVENT, REPLAYED_EVENT, TransformActivities
 
@@ -107,9 +109,14 @@ async def add_spec(
     dataset_id: str,
     version: int = 1,
     status: str = "AUTO_ACCEPTED",
+    base: dict[str, Any] | None = None,
     **changes: Any,
 ) -> str:
-    doc = copy.deepcopy(SPEC) | {"dataset_id": dataset_id, "version": version, "status": status} | changes
+    doc = (
+        copy.deepcopy(base or SPEC)
+        | {"dataset_id": dataset_id, "version": version, "status": status}
+        | changes
+    )
     spec_id = uuid.uuid4()
     decided = status != "DRAFT"
     async with registry.tenant_db(ctx(org)) as conn:
@@ -378,7 +385,7 @@ async def test_a_lookup_reads_another_dataset_of_the_tenant(
         profile=False,
     )
     fields = {**SPEC["fields"], "attributes.tier": {"expr": 'lookup(plans, "plan", col("plan"), "tier")'}}
-    changes = {
+    changes: dict[str, Any] = {
         "mapping_spec_version": "2.0",
         "lookups": {"plans": {"dataset_id": plans.dataset_id}},
         "fields": fields,
@@ -457,3 +464,55 @@ async def test_a_replay_rebuilds_the_core_from_bronze(
     assert await refused_with(from_batch="batch-1") == "from_batch must be a batch ID"
     assert await refused_with(from_batch=str(uuid.uuid4())) == "no such batch"
     assert await refused_with(tps_version="7.0.0") == "no TPS version 7.0.0"
+    _, other = await control.signup(f"Other {uuid.uuid4().hex[:8]}", "IN")
+    assert await refused_with(org_id=other["id"]) == "the organisation and the tenant do not match"
+
+
+EMPLOYEES: dict[str, Any] = {
+    "mapping_spec_version": "1.0",
+    "target_entity": "employee",
+    "version": 1,
+    "status": "AUTO_ACCEPTED",
+    "source_pk": 'trim(col("member_id"))',
+    "fields": {
+        "employee_code": {"expr": 'trim(col("member_id"))'},
+        "full_name": {"expr": 'title(trim(col("name")))'},
+        "status": {"expr": '"active"'},
+    },
+    "provenance": {"proposer": "rules:v1"},
+}
+
+
+async def test_employees_load_as_pseudonyms_with_the_tenants_keys(
+    control: Any, cluster: Any, registry: RegistryActivities, s3_client: Any, acts: TransformActivities
+) -> None:
+    """§8.6, ADR-0069: the worker derives the tenant's keys from its tenant key; core holds pseudonyms and the PII
+    vault what they stand for, sealed with a key only this tenant's data key gives."""
+    _, org = await control.signup(f"Staff {uuid.uuid4().hex[:8]}", "IN")
+    dataset = await seed_dataset(registry, s3_client, org, MEMBERS, profile=False)
+    spec_id = await add_spec(registry, org, dataset.dataset_id, base=EMPLOYEES)
+    result = await ActivityEnvironment().run(
+        acts.load_dataset, TransformInput(org["id"], org["tenant_id"], spec_id)
+    )
+    ((entity, staged, quarantined, inserted),) = [
+        (e.entity, e.staged, e.quarantined, e.inserted) for e in result.entities
+    ]
+    assert (entity, staged, quarantined, inserted) == ("employee", 4, 1, 3)  # one row has no key
+
+    keys = await acts.keys(ctx(org))
+    assert keys == await acts.keys(ctx(org))  # derived, the same every time
+    async with registry.tenant_db(ctx(org)) as conn:
+        names = {r[0] for r in await conn.fetch("SELECT full_name FROM core.employee")}
+    assert names == {pseudonym(keys, "employee.full_name", n) for n in ("Asha Rao", "Ravi", "Meera")}
+    assert all(PSEUDONYM.fullmatch(n) for n in names)
+    admin = await asyncpg.connect(cluster.admin_url.rsplit("/", 1)[0] + f"/{org['tenant_id']}")
+    try:
+        found = await admin.fetchval(
+            "SELECT sealed FROM core.pii_vault WHERE pseudonym = $1",
+            pseudonym(keys, "employee.full_name", "Asha Rao"),
+        )
+    finally:
+        await admin.close()
+    assert open_sealed(keys, "employee.full_name", bytes(found)) == "Asha Rao"
+    _, other = await control.signup(f"Staff {uuid.uuid4().hex[:8]}", "IN")
+    assert (await acts.keys(ctx(other))).pseudonym != keys.pseudonym  # another tenant, other keys

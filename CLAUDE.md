@@ -43,8 +43,11 @@ Commit format: conventional commits.
   `tps` keeps the tenant's Tenant Pipeline Spec versions (`mapping.tps_version`: a semver and a hash of what
   the live specs compute; a new version whenever they change, in the same transaction; `restore` writes
   forward), and `replay` rebuilds core from Bronze with one, in one transaction: a rewind, then the ordinary
-  loads (ADR-0068). No Temporal, S3 or settings code here: the transform worker brings those (and each
-  lookup's Bronze)
+  loads (ADR-0068). `protect` (ADR-0069): a secret field fills `_enc` (AES-GCM with a keyed nonce, so the
+  same value writes the same bytes), `_hmac` and `_hint`; an employee's personal fields, attributes and
+  source key become pseudonyms whose values go to `core.pii_vault` (insert-only for workers), and its IDs
+  are keyed. No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
+  Bronze, and the tenant's `Keys`)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
@@ -78,7 +81,8 @@ Commit format: conventional commits.
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068);
   queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062). Its
-  Control DB login `dcs_control_transform` reads tenant keys, panel values, `rw` credentials and the org's base
+  Control DB login `dcs_control_transform` reads tenant keys (it derives the keys that protect core from them),
+  panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
 - `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. A
   mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
