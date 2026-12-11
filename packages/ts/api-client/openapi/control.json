@@ -2142,6 +2142,64 @@
         "title": "RegionUpdate",
         "type": "object"
       },
+      "ReplayIn": {
+        "additionalProperties": false,
+        "properties": {
+          "from_batch": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rebuild from this batch on, leaving earlier batches' rows as they are; none: every batch.",
+            "title": "From Batch"
+          },
+          "tps_version": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An older version to restore first; none: the current version.",
+            "title": "Tps Version"
+          }
+        },
+        "title": "ReplayIn",
+        "type": "object"
+      },
+      "ReplayOut": {
+        "properties": {
+          "tps_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tps Version"
+          },
+          "workflow_id": {
+            "title": "Workflow Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "tps_version"
+        ],
+        "title": "ReplayOut",
+        "type": "object"
+      },
       "RunDetailOut": {
         "description": "S-09: what each step found. Counts and verdicts only: never the file's content.",
         "properties": {
@@ -10744,6 +10802,121 @@
         "summary": "Run a stored file again after a passing failure",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/v1/tps/replay": {
+      "post": {
+        "operationId": "replay_v1_tps_replay_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Rebuild core from Bronze, with the current pipeline or an older one restored first",
+        "tags": [
+          "tps"
         ]
       }
     },

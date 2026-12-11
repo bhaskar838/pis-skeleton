@@ -72,6 +72,8 @@ Commit format: conventional commits.
     so it runs `MappingDecisionWorkflow` or `MappingEditWorkflow` on queue `mapping` and waits
     (`WorkflowStarter.execute`; tests give `InlineWorkflows.handlers` the answer); the Workbench's live dry run is
     `MappingTrialWorkflow` on queue `dry-run` (ADR-0073)
+  - `pipeline.py` — `POST /v1/tps/replay` starts `ReplayWorkflow` (a replay, or a restore and a replay) for the
+    caller's tenant and answers 202 without waiting; the request is audited (ADR-0074)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension
     as the admin): the mapping worker writes an organisation's accepted fields, metadata only, and recalls the closest:
     its own, and other organisations' only through `mapping_memory_shared` (migration 0012: fields and counts, never
@@ -81,11 +83,13 @@ Commit format: conventional commits.
   parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
   (ADR-0070); `/v1/mappings` reads spec versions and `/v1/dsl/validate` types one expression with `dcs_dsl.check`
   and offers completions from `dcs_dsl.catalog` (ADR-0071; a new DSL function needs a `CATALOG` entry); a live dry
-  run's preview (`mapping.dry_run_preview`) is served to the person who asked, for an hour (ADR-0073); data-api
+  run's preview (`mapping.dry_run_preview`) is served to the person who asked, for an hour (ADR-0073); `/v1/tps`
+  reads TPS versions (ADR-0074); data-api
   never writes: edits and decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
-  at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068);
+  at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
+  a refusal sends `core.replay_refused`, ADR-0074);
   queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062), and runs
   `MappingTrialWorkflow`, the Workbench's dry run of an unsaved spec, whose rows and summary go to
   `mapping.dry_run_preview`, never through the workflow (ADR-0073). After

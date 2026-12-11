@@ -41,7 +41,13 @@ from dcs_contracts.workflows import (
 )
 from dcs_transform.protect import PSEUDONYM, open_sealed, pseudonym
 from dcs_vault import LocalKeyService, Vault
-from transform_worker.activities import DRP_EVENT, LOADED_EVENT, REPLAYED_EVENT, TransformActivities
+from transform_worker.activities import (
+    DRP_EVENT,
+    LOADED_EVENT,
+    REPLAY_REFUSED_EVENT,
+    REPLAYED_EVENT,
+    TransformActivities,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -475,6 +481,17 @@ async def test_a_replay_rebuilds_the_core_from_bronze(
     assert await refused_with(from_batch="batch-1") == "from_batch must be a batch ID"
     assert await refused_with(from_batch=str(uuid.uuid4())) == "no such batch"
     assert await refused_with(tps_version="7.0.0") == "no TPS version 7.0.0"
+    # once the tenant's database is open, a refusal is told to the org's live channel (ADR-0074)
+    assert events.events[-2:] == [
+        (
+            org_channel(org["tenant_id"]),
+            {"type": REPLAY_REFUSED_EVENT, "tps_version": None, "reason": "no such batch"},
+        ),
+        (
+            org_channel(org["tenant_id"]),
+            {"type": REPLAY_REFUSED_EVENT, "tps_version": "7.0.0", "reason": "no TPS version 7.0.0"},
+        ),
+    ]
     _, other = await control.signup(f"Other {uuid.uuid4().hex[:8]}", "IN")
     assert await refused_with(org_id=other["id"]) == "the organisation and the tenant do not match"
 

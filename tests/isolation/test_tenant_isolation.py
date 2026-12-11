@@ -107,6 +107,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/mappings/{spec_id}/decision": "tenant",
     "PUT /v1/mappings/{dataset_id}": "tenant",
     "POST /v1/mappings/{dataset_id}/dry-run": "tenant",
+    "POST /v1/tps/replay": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -130,6 +131,8 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/mappings": "tenant",
     "GET /v1/mappings/{dataset_id}": "tenant",
     "GET /v1/mappings/{dataset_id}/previews/{preview_id}": "tenant",
+    "GET /v1/tps": "tenant",
+    "GET /v1/tps/{version}": "tenant",
     "POST /v1/dsl/validate": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
@@ -145,6 +148,8 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{dataset_id}/dry-run": {
         "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
     },
+    # B's TPS version and batch: the replay is started for A's tenant, whose worker finds neither.
+    "POST /v1/tps/replay": lambda ids: {"tps_version": ids["version"], "from_batch": ids["batch_id"]},
     # data-api: the expression is checked against B's dataset, with B's dataset as a lookup too.
     "POST /v1/dsl/validate": lambda ids: {
         "dataset_id": ids["dataset_id"],
@@ -315,6 +320,38 @@ def trials_in(registry: Any) -> Any:
     return trial
 
 
+B_TPS = "7.3.9"
+
+
+async def put_tps(registry: Any, org: dict[str, Any], version: str, dataset: Any) -> str:
+    """A current TPS version naming ``dataset``, as the mapping worker records one (ADR-0068); returns its hash."""
+    from dcs_cbm import CBM_VERSION
+    from dcs_cbm.tps import TpsDataset, document
+    from dcs_common.tenant import TenantContext
+
+    item = TpsDataset(
+        dataset_id=uuid.UUID(dataset.dataset_id),
+        batch_id=uuid.UUID(dataset.batch_id),
+        source_id=dataset.source_id,
+        stream=dataset.stream,
+        target_entity="person",
+        mapping_spec_id=uuid.uuid4(),
+        mapping_spec_version=1,
+        spec_hash="sha256:" + uuid.uuid4().hex * 2,
+    )
+    doc = document(version, CBM_VERSION, [item])
+    async with registry.tenant_db(TenantContext(uuid.UUID(org["id"]), org["tenant_id"])) as conn:
+        await conn.execute(
+            "INSERT INTO mapping.tps_version (version, hash, cbm_version, tps, reason, created_by, is_current) "
+            "VALUES ($1, $2, $3, $4::jsonb, 'seeded', 'system', true)",
+            version,
+            doc.hash,
+            CBM_VERSION,
+            doc.model_dump_json(),
+        )
+    return doc.hash
+
+
 def registry_for(control: Any, s3_client: Any) -> Any:
     from control_api.registry import RegistryActivities
 
@@ -399,6 +436,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     control.state.workflows.handlers[MAPPING_DECISION_WORKFLOW] = decisions_in(registry)
     control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = edits_in(registry)
     control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = trials_in(registry)
+    # A TPS version in each tenant (P2-T13b2c): B's has a version number A does not have, and a hash of its own.
+    await put_tps(registry, org_a, "1.0.0", dataset_a)
+    tps_b = await put_tps(registry, org_b, B_TPS, dataset_b)
     # A live dry run's preview in B, for B's owner (P2-T13b2b): its row holds B's value.
     me_b = (await control.client.get("/v1/me", headers=control.auth(owner_b))).json()["user"]["id"]
     preview_b = await put_preview(registry, org_b, dataset_b.dataset_id, me_b, {"secret": "b-1"})
@@ -425,6 +465,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "review": review_b,
             "spec": spec_b,
             "preview": preview_b,
+            "tps": tps_b,
             "document": document_b,
             "token": owner_b,
             "org": org_b,
@@ -503,6 +544,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "review_id": b["review"],
         "spec_id": b["spec"],
         "preview_id": b["preview"],
+        "version": B_TPS,
         "token": "x" * 43,
         "key": "system.maintenance",
     }
@@ -671,6 +713,7 @@ async def test_data_route_with_b_ids_under_a_org(
         ids["review_id"],
         ids["spec_id"],
         ids["preview_id"],
+        tenants["b"]["tps"],
         document.document_id,
         document.text_dataset_id,
         document.batch_id,
@@ -875,3 +918,43 @@ async def test_each_tenant_dry_runs_and_reads_its_own_previews_only(
         f"/v1/mappings/{b['dataset'].dataset_id}/previews/{b['preview']}", headers=hb
     )
     assert seeded.status_code == 200 and seeded.json()["rows"][0]["before"] == {"secret": "b-1"}
+
+
+async def test_each_tenant_reads_its_own_pipeline_and_replays_it_only(
+    control: Any, data: Any, s3_client: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the TPS routes (ADR-0074): each tenant lists and opens its own version only; a replay
+    naming B's version and batch is started for A's tenant, whose database has neither, so the worker refuses it."""
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import REPLAY_WORKFLOW
+    from dcs_transform import TransformError, replay
+
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    for headers, own, other in ((ha, "1.0.0", B_TPS), (hb, B_TPS, "1.0.0")):
+        page = (await data.client.get("/v1/tps", headers=headers)).json()
+        assert [i["version"] for i in page["items"]] == [own]
+        assert (await data.client.get(f"/v1/tps/{own}", headers=headers)).status_code == 200
+        assert (await data.client.get(f"/v1/tps/{other}", headers=headers)).status_code == 404
+    shown = (await data.client.get(f"/v1/tps/{B_TPS}", headers=hb)).json()
+    assert shown["hash"] == b["tps"] and shown["tps"]["datasets"][0]["dataset_id"] == b["dataset"].dataset_id
+
+    body = {"tps_version": B_TPS, "from_batch": b["dataset"].batch_id}
+    r = await control.client.post("/v1/tps/replay", json=body, headers=ha)
+    assert r.status_code == 202, r.text
+    workflow, arg, _, _ = control.state.workflows.started[-1]
+    assert workflow == REPLAY_WORKFLOW and (arg.org_id, arg.tenant_id) == (
+        a["org"]["id"],
+        a["org"]["tenant_id"],
+    )
+    ctx = TenantContext(uuid.UUID(arg.org_id), arg.tenant_id)
+    async with registry_for(control, s3_client).tenant_db(
+        ctx
+    ) as conn:  # what the worker's replay finds there
+        for version, batch in ((None, b["dataset"].batch_id), (B_TPS, None)):
+            with pytest.raises(TransformError) as refused:
+                async with conn.transaction():
+                    await replay.begin(
+                        conn, actor=arg.actor, version=version, from_batch=uuid.UUID(batch) if batch else None
+                    )
+            assert refused.value.problems in (["no such batch"], [f"no TPS version {B_TPS}"])

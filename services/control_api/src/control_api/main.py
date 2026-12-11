@@ -18,6 +18,7 @@ from control_api.routers import (
     onboarding,
     orgs,
     panel,
+    pipeline,
     public,
     sftp,
     sources,
@@ -83,6 +84,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         onboarding.router,
         sources.router,
         mappings.router,
+        pipeline.router,
     ):
         app.include_router(router)
     return app

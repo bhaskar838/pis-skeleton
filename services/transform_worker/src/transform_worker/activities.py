@@ -34,7 +34,8 @@ and why not. The mapping workflow decides with it.
 ``transform.replay`` (P2-T11, ADR-0068) rebuilds the tenant's core from Bronze in one transaction of the tenant DB:
 ``dcs_transform.replay.begin`` (the replay lock, the TPS version restored or recorded, the plan, the rewind), then
 steps 2 to 4 for every planned dataset in order, then the audit event. A dataset that cannot load refuses the
-whole replay, which then wrote nothing. ``core.replayed`` goes to the org's live channel.
+whole replay, which then wrote nothing. ``core.replayed`` goes to the org's live channel; a refused replay sends
+``core.replay_refused`` with the reason instead (P2-T13b2c, ADR-0074).
 
 ``transform.trial`` (queue ``dry-run``; P2-T13b2b, ADR-0073) dry-runs a mapping a person is editing in the Mapping
 Workbench, not yet a version: ``dcs_transform.prepare_document`` compiles it for the dataset, then the dry run above,
@@ -118,6 +119,8 @@ log = logging.getLogger(__name__)
 
 LOADED_EVENT = "core.dataset_loaded"
 REPLAYED_EVENT = "core.replayed"
+# A refused replay's event carries the reason: spec paths, dataset IDs and rules, never a value.
+REPLAY_REFUSED_EVENT = "core.replay_refused"
 DRP_EVENT = "drp.updated"
 ACTOR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")  # the Mapping Spec's rule for who decided
 SAMPLE_ROWS = "fuel_lines.dry_run_sample_rows"
@@ -547,21 +550,31 @@ class TransformActivities:
         loaded: list[LoadResult] = []
         async with heartbeats(), self.tenant_db(ctx) as conn:
             keys = await self.keys(ctx)
-            async with conn.transaction():
-                try:
-                    begun = await replay.begin(
-                        conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
-                    )
-                except TransformError as exc:
-                    raise refused("; ".join(exc.problems)) from None
-                for item in begun.plan:
+            try:
+                async with conn.transaction():
                     try:
-                        loaded.append(
-                            (await self._load(ctx, conn, item.spec_id, limits, base_currency, keys))[1]
+                        begun = await replay.begin(
+                            conn, actor=inp.actor, version=inp.tps_version, from_batch=from_batch
                         )
-                    except ApplicationError as exc:  # the whole replay rolls back
-                        raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
-                await replay.finish(conn, begun, loaded, actor=inp.actor)
+                    except TransformError as exc:
+                        raise refused("; ".join(exc.problems)) from None
+                    for item in begun.plan:
+                        try:
+                            loaded.append(
+                                (await self._load(ctx, conn, item.spec_id, limits, base_currency, keys))[1]
+                            )
+                        except ApplicationError as exc:  # the whole replay rolls back
+                            raise refused(f"dataset {item.dataset_id}: {exc.message}") from None
+                    await replay.finish(conn, begun, loaded, actor=inp.actor)
+            except (
+                ApplicationError
+            ) as exc:  # refused, nothing written: the person who asked is told why (ADR-0074)
+                if self.publisher is not None:
+                    await self.publisher.publish(
+                        org_channel(ctx.tenant_id),
+                        {"type": REPLAY_REFUSED_EVENT, "tps_version": inp.tps_version, "reason": exc.message},
+                    )
+                raise
             await self.snapshot(ctx, conn)
         result = ReplayResult(
             begun.tps.tps_version, begun.restored, begun.rewound, [_result(x) for x in loaded]
