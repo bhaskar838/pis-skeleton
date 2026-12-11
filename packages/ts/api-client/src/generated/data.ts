@@ -208,6 +208,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dsl/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Type-check an expression and offer completions */
+        post: operations["validate_v1_dsl_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mapping Spec versions of the active organisation, newest first */
+        get: operations["list_versions_v1_mappings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mappings/{dataset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A dataset's columns and its mapping versions */
+        get: operations["get_workbench_v1_mappings__dataset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews": {
         parameters: {
             query?: never;
@@ -326,6 +377,27 @@ export interface components {
             stats: {
                 [key: string]: unknown;
             };
+        };
+        /** CompletionOut */
+        CompletionOut: {
+            /** Detail */
+            detail: string;
+            /** Insert */
+            insert: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "function" | "keyword" | "column" | "lookup" | "type" | "locale" | "region" | "zone" | "unit";
+            /** Label */
+            label: string;
+        };
+        /** CompletionsOut */
+        CompletionsOut: {
+            /** Items */
+            items: components["schemas"]["CompletionOut"][];
+            /** Start */
+            start: number;
         };
         /** CoreColumn */
         CoreColumn: {
@@ -497,6 +569,15 @@ export interface components {
             valid_from: string;
             /** Valid To */
             valid_to: string | null;
+        };
+        /** DatasetColumn */
+        DatasetColumn: {
+            /** Name */
+            name: string;
+            /** Original */
+            original: string | null;
+            /** Type */
+            type: string | null;
         };
         /** DatasetDetail */
         DatasetDetail: {
@@ -787,6 +868,15 @@ export interface components {
              */
             generated_at: string;
         };
+        /** ExprProblem */
+        ExprProblem: {
+            /** Column */
+            column: number;
+            /** Line */
+            line: number;
+            /** Message */
+            message: string;
+        };
         /**
          * Problem
          * @description Problem details object. Extra members are allowed (RFC 9457 §3.2).
@@ -960,6 +1050,192 @@ export interface components {
             schemas: string[];
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** UnpivotIn */
+        UnpivotIn: {
+            /** Columns */
+            columns: string[];
+            /** Name */
+            name: string;
+            /** Value */
+            value: string;
+        };
+        /** ValidateIn */
+        ValidateIn: {
+            /**
+             * At
+             * @description The cursor, in UTF-16 units: completions.
+             */
+            at?: number | null;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /**
+             * Entity
+             * @description The CBM entity the field belongs to (the target or a child).
+             */
+            entity?: string | null;
+            /** Expr */
+            expr: string;
+            /**
+             * Field
+             * @description The field it fills: a CBM field, attributes.<key> or source_pk.
+             */
+            field?: string | null;
+            /** Lookups */
+            lookups?: {
+                [key: string]: string;
+            };
+            unpivot?: components["schemas"]["UnpivotIn"] | null;
+        };
+        /** ValidateOut */
+        ValidateOut: {
+            completions: components["schemas"]["CompletionsOut"] | null;
+            /** Expected */
+            expected: string | null;
+            /** Max Weight */
+            max_weight: number;
+            problem: components["schemas"]["ExprProblem"] | null;
+            /** Type */
+            type: string | null;
+            /** Valid */
+            valid: boolean;
+            /** Weight */
+            weight: number | null;
+        };
+        /** Version */
+        Version: {
+            /** Also Creates */
+            also_creates: string[];
+            /** Auto Acceptable */
+            auto_acceptable: boolean;
+            /** Confidence */
+            confidence: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /**
+             * Dry Run
+             * @description The dry run's summary (ADR-0062), without values.
+             */
+            dry_run: {
+                [key: string]: unknown;
+            } | null;
+            /** Dry Run Passed */
+            dry_run_passed: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Proposed By */
+            proposed_by: string;
+            /**
+             * Spec
+             * @description The Mapping Spec document (contracts/mapping_spec.v1/v2.json).
+             */
+            spec: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "AUTO_ACCEPTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED";
+            /** Target Entity */
+            target_entity: string;
+            /** Version */
+            version: number;
+        };
+        /** VersionList */
+        VersionList: {
+            /** Items */
+            items: components["schemas"]["VersionSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** VersionSummary */
+        VersionSummary: {
+            /** Also Creates */
+            also_creates: string[];
+            /** Auto Acceptable */
+            auto_acceptable: boolean;
+            /** Confidence */
+            confidence: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Dataset Id
+             * Format: uuid
+             */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Dry Run Passed */
+            dry_run_passed: boolean | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Proposed By */
+            proposed_by: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "AUTO_ACCEPTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED";
+            /** Target Entity */
+            target_entity: string;
+            /** Version */
+            version: number;
+        };
+        /** Workbench */
+        Workbench: {
+            dataset: components["schemas"]["WorkbenchDataset"];
+            /** Live */
+            live: string | null;
+            selected: components["schemas"]["Version"] | null;
+            /** Versions */
+            versions: components["schemas"]["VersionSummary"][];
+        };
+        /** WorkbenchDataset */
+        WorkbenchDataset: {
+            /** Columns */
+            columns: components["schemas"]["DatasetColumn"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Row Count */
+            row_count: number;
+            /** Stream */
+            stream: string;
         };
     };
     responses: never;
@@ -1935,6 +2211,265 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrpSnapshot"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    validate_v1_dsl_validate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_versions_v1_mappings_get: {
+        parameters: {
+            query?: {
+                status?: ("DRAFT" | "AUTO_ACCEPTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED") | null;
+                dataset_id?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_workbench_v1_mappings__dataset_id__get: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workbench"];
                 };
             };
             /** @description Bad request */

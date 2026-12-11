@@ -7,6 +7,7 @@ dependencies = [
   "dcs-common",
   "dcs-authz",
   "dcs-cbm",  # the business model the Model explorer reads (P2-T13a)
+  "dcs-dsl",  # the Workbench's expression check and completions (P2-T13b1)
   "dcs-vault[aws]",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",

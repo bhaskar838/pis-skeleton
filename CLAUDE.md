@@ -78,7 +78,9 @@ Commit format: conventional commits.
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
-  (ADR-0070); data-api never writes: decisions go through control-api
+  (ADR-0070); `/v1/mappings` reads spec versions and `/v1/dsl/validate` types one expression with `dcs_dsl.check`
+  and offers completions from `dcs_dsl.catalog` (ADR-0071; a new DSL function needs a `CATALOG` entry); data-api
+  never writes: edits and decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068);

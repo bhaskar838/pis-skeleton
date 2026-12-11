@@ -125,6 +125,9 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/reviews": "tenant",
     "GET /v1/reviews/{review_id}": "tenant",
     "GET /v1/drp": "tenant",
+    "GET /v1/mappings": "tenant",
+    "GET /v1/mappings/{dataset_id}": "tenant",
+    "POST /v1/dsl/validate": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
 SELECTORS = {"entity"}
@@ -132,6 +135,13 @@ SELECTORS = {"entity"}
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
+    # data-api: the expression is checked against B's dataset, with B's dataset as a lookup too.
+    "POST /v1/dsl/validate": lambda ids: {
+        "dataset_id": ids["dataset_id"],
+        "expr": 'lookup(theirs, "secret", col("secret"), "secret")',
+        "lookups": {"theirs": ids["dataset_id"]},
+        "at": 4,
+    },
     "PATCH /v1/orgs/{org_id}/profile": {"name": "pwned"},
     "POST /v1/orgs/{org_id}/invites": {"email": "intruder@example.test", "role": "viewer"},
     "PATCH /v1/memberships/{membership_id}": {"role": "viewer"},
@@ -547,10 +557,12 @@ async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str,
 async def test_data_route_with_b_ids_under_a_org(
     control: Any, data: Any, tenants: dict[str, Any], route: str
 ) -> None:
-    """data-api: A's token, A's org header, B's dataset and batch IDs → never B's data."""
+    """data-api: A's token, A's org header, B's dataset and batch IDs (in the path, the query or the body) → never
+    B's data."""
     a, ids = tenants["a"], b_ids(tenants)
     method, path = route.split(" ", 1)
-    reads_an_object = bool(set(re.findall(r"\{(\w+)\}", path)) - SELECTORS)
+    body = BODIES.get(route)
+    reads_an_object = bool(set(re.findall(r"\{(\w+)\}", path)) - SELECTORS) or body is not None
     query = (
         {
             "batch_id": ids["batch_id"],
@@ -562,7 +574,11 @@ async def test_data_route_with_b_ids_under_a_org(
         else {}
     )
     r = await data.client.request(
-        method, fill(path, ids), params=query, headers=control.auth(a["token"], a["org"]["id"])
+        method,
+        fill(path, ids),
+        params=query,
+        json=body(ids) if callable(body) else body,
+        headers=control.auth(a["token"], a["org"]["id"]),
     )
     if reads_an_object:
         assert r.status_code in (403, 404), f"{route} → {r.status_code} {r.text[:200]}"
@@ -577,6 +593,7 @@ async def test_data_route_with_b_ids_under_a_org(
         ids["batch_id"],
         ids["record_id"],
         ids["review_id"],
+        ids["spec_id"],
         document.document_id,
         document.text_dataset_id,
         document.batch_id,
@@ -685,6 +702,35 @@ async def test_each_tenant_reads_its_own_drp_only(control: Any, data: Any, tenan
         assert r.status_code == 200, r.text
         assert r.json()["drp"]["tenant_id"] == t["org"]["tenant_id"]
         assert r.json()["drp"]["business_signals"]["locations"] == locations
+
+
+async def test_each_tenant_reads_its_own_mapping_versions_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the Workbench routes: each tenant lists and opens its own version and types expressions
+    against its own dataset; the other's dataset is not found, as a subject or as a lookup."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    for headers, own, other, column in ((ha, a, b, "item"), (hb, b, a, "secret")):
+        mine, theirs = own["dataset"].dataset_id, other["dataset"].dataset_id
+        page = (await data.client.get("/v1/mappings", headers=headers)).json()
+        assert [i["id"] for i in page["items"]] == [own["spec"]]
+        filtered = await data.client.get("/v1/mappings", params={"dataset_id": theirs}, headers=headers)
+        assert filtered.status_code == 200 and filtered.json()["items"] == []
+        bench = await data.client.get(f"/v1/mappings/{mine}", headers=headers)
+        assert bench.status_code == 200 and bench.json()["selected"]["id"] == own["spec"]
+        assert [c["name"] for c in bench.json()["dataset"]["columns"]] == [column]
+        assert (await data.client.get(f"/v1/mappings/{theirs}", headers=headers)).status_code == 404
+        typed = await data.client.post(
+            "/v1/dsl/validate", json={"dataset_id": mine, "expr": f'col("{column}")'}, headers=headers
+        )
+        assert typed.status_code == 200 and typed.json()["valid"] is True
+        lookup = await data.client.post(
+            "/v1/dsl/validate",
+            json={"dataset_id": mine, "expr": f'col("{column}")', "lookups": {"theirs": theirs}},
+            headers=headers,
+        )
+        assert lookup.status_code == 422 and lookup.json()["type"].endswith("dsl-lookup")
 
 
 async def test_each_tenant_decides_its_own_mapping_versions_only(
