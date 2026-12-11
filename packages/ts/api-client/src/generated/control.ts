@@ -210,6 +210,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Gateway settings, routes and usage (M-11) */
+        get: operations["overview_v1_admin_llm_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/me": {
         parameters: {
             query?: never;
@@ -1435,6 +1452,37 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** FailedCall */
+        FailedCall: {
+            /** Attempt */
+            attempt: number;
+            /** Error */
+            error: string | null;
+            /** Model */
+            model: string;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Provider */
+            provider: string;
+            /** Region */
+            region: string;
+            /** Status */
+            status: string;
+            /** Task */
+            task: string;
+            /** Tenant Id */
+            tenant_id: string | null;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+        };
         /** FlagRow */
         FlagRow: {
             /** Key */
@@ -1605,6 +1653,37 @@ export interface components {
              */
             status: "pending" | "expired";
         };
+        /** LlmOverview */
+        LlmOverview: {
+            /** By Provider */
+            by_provider: components["schemas"]["ProviderUsage"][];
+            /** By Task */
+            by_task: components["schemas"]["TaskUsage"][];
+            /** By Tenant */
+            by_tenant: components["schemas"]["TenantUsage"][];
+            /** Cache Days */
+            cache_days: number;
+            /** Days */
+            days: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Mapping Model */
+            mapping_model: string;
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+            /** Monthly Budget Usd */
+            monthly_budget_usd: number;
+            /** Recent Failures */
+            recent_failures: components["schemas"]["FailedCall"][];
+            /** Routes */
+            routes: components["schemas"]["RouteOut"][];
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            totals: components["schemas"]["Usage"];
+        };
         /** MeOut */
         MeOut: {
             /** Email Verified */
@@ -1683,6 +1762,17 @@ export interface components {
             role: "owner" | "admin" | "data_manager" | "analyst" | "viewer" | "billing";
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** ModelOut */
+        ModelOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Regions */
+            regions: string[];
+            /** Selected */
+            selected: boolean;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -1842,6 +1932,35 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** ProviderUsage */
+        ProviderUsage: {
+            /** Calls */
+            calls: number;
+            /** Cost Micros */
+            cost_micros: number;
+            /** Errors */
+            errors: number;
+            /** Invalid */
+            invalid: number;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P95 Ms */
+            latency_p95_ms: number | null;
+            /** Model */
+            model: string;
+            /** Ok */
+            ok: number;
+            /** Provider */
+            provider: string;
+            /** Refused */
+            refused: number;
+            /** Region */
+            region: string;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
         /** PublicBrandOut */
         PublicBrandOut: {
             /** Privacy Url */
@@ -1925,6 +2044,23 @@ export interface components {
             tps_version: string | null;
             /** Workflow Id */
             workflow_id: string;
+        };
+        /** RouteOut */
+        RouteOut: {
+            /** Input Per Mtok */
+            input_per_mtok: string | null;
+            /** Model */
+            model: string;
+            /** Output Per Mtok */
+            output_per_mtok: string | null;
+            /** Problem */
+            problem: string | null;
+            /** Region */
+            region: string;
+            /** Region Name */
+            region_name: string;
+            /** Region Status */
+            region_status: string;
         };
         /**
          * RunDetailOut
@@ -2413,6 +2549,43 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** TaskUsage */
+        TaskUsage: {
+            /** Calls */
+            calls: number;
+            /** Cost Micros */
+            cost_micros: number;
+            /** Errors */
+            errors: number;
+            /**
+             * First At
+             * Format: date-time
+             */
+            first_at: string;
+            /** Invalid */
+            invalid: number;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P95 Ms */
+            latency_p95_ms: number | null;
+            /** Ok */
+            ok: number;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Refused */
+            refused: number;
+            /** Task */
+            task: string;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+        };
         /** TeamOut */
         TeamOut: {
             /** Invites */
@@ -2471,6 +2644,42 @@ export interface components {
             status: string;
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** TenantUsage */
+        TenantUsage: {
+            /** Calls */
+            calls: number;
+            /** Cost Micros */
+            cost_micros: number;
+            /** Errors */
+            errors: number;
+            /** Invalid */
+            invalid: number;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P95 Ms */
+            latency_p95_ms: number | null;
+            /** Month Cost Micros */
+            month_cost_micros: number;
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: number;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Refused */
+            refused: number;
+            /** Region */
+            region: string;
+            /** Tenant Id */
+            tenant_id: string | null;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
         };
         /** TrialIn */
         TrialIn: {
@@ -2584,6 +2793,29 @@ export interface components {
              */
             tus_url: string;
             upload: components["schemas"]["UploadOut"];
+        };
+        /** Usage */
+        Usage: {
+            /** Calls */
+            calls: number;
+            /** Cost Micros */
+            cost_micros: number;
+            /** Errors */
+            errors: number;
+            /** Invalid */
+            invalid: number;
+            /** Latency P50 Ms */
+            latency_p50_ms: number | null;
+            /** Latency P95 Ms */
+            latency_p95_ms: number | null;
+            /** Ok */
+            ok: number;
+            /** Refused */
+            refused: number;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
         };
         /** UserOut */
         UserOut: {
@@ -3740,6 +3972,88 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    overview_v1_admin_llm_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmOverview"];
+                };
             };
             /** @description Bad request */
             400: {

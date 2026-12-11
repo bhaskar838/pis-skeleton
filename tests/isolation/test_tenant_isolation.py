@@ -70,6 +70,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "PATCH /v1/admin/regions/{code}": "staff",
     "GET /v1/admin/countries": "staff",
     "PATCH /v1/admin/countries/{code}": "staff",
+    # Phase 2 consoles: M-11 (ADR-0076)
+    "GET /v1/admin/llm": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)

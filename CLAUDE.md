@@ -72,6 +72,8 @@ Commit format: conventional commits.
     so it runs `MappingDecisionWorkflow` or `MappingEditWorkflow` on queue `mapping` and waits
     (`WorkflowStarter.execute`; tests give `InlineWorkflows.handlers` the answer); the Workbench's live dry run is
     `MappingTrialWorkflow` on queue `dry-run` (ADR-0073)
+  - `routers/model_gateway.py` — M-11's `GET /v1/admin/llm`: the gateway's settings, routes and metered usage for
+    staff, figures counted by Postgres (ADR-0076)
   - `pipeline.py` — `POST /v1/tps/replay` starts `ReplayWorkflow` (a replay, or a restore and a replay) for the
     caller's tenant and answers 202 without waiting; the request is audited (ADR-0074)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension

@@ -69,7 +69,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { href: "/fuel-lines", label: "Shaping", permission: "platform:config:read" },
       { href: "/model", label: "CBM & templates", permission: "platform:tenants:read", soon: "P2" },
-      { href: "/llm", label: "Model gateway", permission: "platform:dashboard:read", soon: "P2" },
+      { href: "/llm", label: "Model gateway", permission: "platform:dashboard:read" },
     ],
   },
   {
