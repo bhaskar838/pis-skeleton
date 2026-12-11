@@ -45,6 +45,7 @@ describe("admin nav (car layout, ADR-0011)", () => {
       "/trims",
       "/wheels",
       "/fuel-lines",
+      "/model",
       "/llm",
       "/engine-bay",
       "/settings",

@@ -960,6 +960,121 @@
         "title": "EditableSpec",
         "type": "object"
       },
+      "EntityOut": {
+        "properties": {
+          "common_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            },
+            "title": "Common Fields",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "domain",
+          "kind",
+          "description",
+          "synonyms",
+          "fields",
+          "common_fields"
+        ],
+        "title": "EntityOut",
+        "type": "object"
+      },
+      "EntitySummary": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "fields": {
+            "title": "Fields",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
+          "pii": {
+            "title": "Pii",
+            "type": "integer"
+          },
+          "required": {
+            "title": "Required",
+            "type": "integer"
+          },
+          "sensitive": {
+            "title": "Sensitive",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "domain",
+          "kind",
+          "description",
+          "fields",
+          "needed",
+          "required",
+          "pii",
+          "sensitive"
+        ],
+        "title": "EntitySummary",
+        "type": "object"
+      },
       "FailedCall": {
         "properties": {
           "attempt": {
@@ -1037,6 +1152,113 @@
           "error"
         ],
         "title": "FailedCall",
+        "type": "object"
+      },
+      "FieldCount": {
+        "properties": {
+          "entity": {
+            "title": "Entity",
+            "type": "string"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "organisations": {
+            "title": "Organisations",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "field",
+          "rows",
+          "organisations"
+        ],
+        "title": "FieldCount",
+        "type": "object"
+      },
+      "FieldOut": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "boolean"
+          },
+          "pii": {
+            "title": "Pii",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "synonyms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Synonyms",
+            "type": "array"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "description",
+          "synonyms",
+          "pii",
+          "needed",
+          "required",
+          "columns"
+        ],
+        "title": "FieldOut",
         "type": "object"
       },
       "FlagRow": {
@@ -1685,6 +1907,68 @@
         "title": "MembershipSummary",
         "type": "object"
       },
+      "MemoryStats": {
+        "properties": {
+          "fields": {
+            "title": "Fields",
+            "type": "integer"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "organisations": {
+            "title": "Organisations",
+            "type": "integer"
+          },
+          "shared_fields": {
+            "title": "Shared Fields",
+            "type": "integer"
+          },
+          "shared_min_orgs": {
+            "title": "Shared Min Orgs",
+            "type": "integer"
+          },
+          "top_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldCount"
+            },
+            "title": "Top Fields",
+            "type": "array"
+          },
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields",
+          "organisations",
+          "versions",
+          "models",
+          "last_at",
+          "shared_min_orgs",
+          "shared_fields",
+          "top_fields"
+        ],
+        "title": "MemoryStats",
+        "type": "object"
+      },
       "ModelOut": {
         "properties": {
           "id": {
@@ -1714,6 +1998,70 @@
           "selected"
         ],
         "title": "ModelOut",
+        "type": "object"
+      },
+      "ModelOverview": {
+        "properties": {
+          "dictionary_version": {
+            "title": "Dictionary Version",
+            "type": "string"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/EntitySummary"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryStats"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/SchemaRevision"
+            },
+            "title": "Revisions",
+            "type": "array"
+          },
+          "schema_revision": {
+            "title": "Schema Revision",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          },
+          "tenants_by_version": {
+            "items": {
+              "$ref": "#/components/schemas/VersionCount"
+            },
+            "title": "Tenants By Version",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model_version",
+          "schema_version",
+          "schema_revision",
+          "dictionary_version",
+          "revisions",
+          "tenants_by_version",
+          "entities",
+          "templates",
+          "memory"
+        ],
+        "title": "ModelOverview",
         "type": "object"
       },
       "NotificationOut": {
@@ -3078,6 +3426,24 @@
         "title": "RunOut",
         "type": "object"
       },
+      "SchemaRevision": {
+        "properties": {
+          "cbm_version": {
+            "title": "Cbm Version",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "cbm_version"
+        ],
+        "title": "SchemaRevision",
+        "type": "object"
+      },
       "SecretUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -3988,6 +4354,84 @@
         "title": "TeamOut",
         "type": "object"
       },
+      "TemplateOut": {
+        "properties": {
+          "children": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "min_roles": {
+            "title": "Min Roles",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parser"
+          },
+          "required_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Roles",
+            "type": "array"
+          },
+          "roles": {
+            "title": "Roles",
+            "type": "integer"
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stream"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "description",
+          "target",
+          "children",
+          "roles",
+          "required_roles",
+          "min_roles",
+          "parser",
+          "stream"
+        ],
+        "title": "TemplateOut",
+        "type": "object"
+      },
       "TenantDetail": {
         "properties": {
           "db": {
@@ -4722,6 +5166,31 @@
           "reason"
         ],
         "title": "VerificationRunOut",
+        "type": "object"
+      },
+      "VersionCount": {
+        "properties": {
+          "cbm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbm Version"
+          },
+          "tenants": {
+            "title": "Tenants",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cbm_version",
+          "tenants"
+        ],
+        "title": "VersionCount",
         "type": "object"
       },
       "WorkflowStarted": {
@@ -6419,6 +6888,192 @@
         "summary": "Current staff identity, roles and permissions",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/model": {
+      "get": {
+        "operationId": "overview_v1_admin_model_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelOverview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "CBM versions, entities, templates and Mapping Memory (M-07)",
+        "tags": [
+          "admin: CBM and templates"
+        ]
+      }
+    },
+    "/v1/admin/model/entities/{name}": {
+      "get": {
+        "operationId": "entity_v1_admin_model_entities__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,62}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "One CBM entity's fields (M-07)",
+        "tags": [
+          "admin: CBM and templates"
         ]
       }
     },

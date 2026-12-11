@@ -244,6 +244,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** CBM versions, entities, templates and Mapping Memory (M-07) */
+        get: operations["overview_v1_admin_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/model/entities/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One CBM entity's fields (M-07) */
+        get: operations["entity_v1_admin_model_entities__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/regions": {
         parameters: {
             query?: never;
@@ -1452,6 +1486,48 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** EntityOut */
+        EntityOut: {
+            /** Common Fields */
+            common_fields: components["schemas"]["FieldOut"][];
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /** Fields */
+            fields: components["schemas"]["FieldOut"][];
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Synonyms */
+            synonyms: string[];
+        };
+        /** EntitySummary */
+        EntitySummary: {
+            /** Description */
+            description: string;
+            /** Domain */
+            domain: string;
+            /** Fields */
+            fields: number;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Name */
+            name: string;
+            /** Needed */
+            needed: number;
+            /** Pii */
+            pii: number;
+            /** Required */
+            required: number;
+            /** Sensitive */
+            sensitive: number;
+        };
         /** FailedCall */
         FailedCall: {
             /** Attempt */
@@ -1482,6 +1558,40 @@ export interface components {
              * Format: date-time
              */
             ts: string;
+        };
+        /** FieldCount */
+        FieldCount: {
+            /** Entity */
+            entity: string;
+            /** Field */
+            field: string;
+            /** Organisations */
+            organisations: number;
+            /** Rows */
+            rows: number;
+        };
+        /** FieldOut */
+        FieldOut: {
+            /** Columns */
+            columns: string[];
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Needed */
+            needed: boolean;
+            /** Pii */
+            pii: string;
+            /** Ref */
+            ref?: string | null;
+            /** Required */
+            required: boolean;
+            /** Synonyms */
+            synonyms: string[];
+            /** Type */
+            type: string;
+            /** Values */
+            values?: string[] | null;
         };
         /** FlagRow */
         FlagRow: {
@@ -1763,6 +1873,25 @@ export interface components {
             /** Tenant Id */
             tenant_id: string;
         };
+        /** MemoryStats */
+        MemoryStats: {
+            /** Fields */
+            fields: number;
+            /** Last At */
+            last_at: string | null;
+            /** Models */
+            models: string[];
+            /** Organisations */
+            organisations: number;
+            /** Shared Fields */
+            shared_fields: number;
+            /** Shared Min Orgs */
+            shared_min_orgs: number;
+            /** Top Fields */
+            top_fields: components["schemas"]["FieldCount"][];
+            /** Versions */
+            versions: number;
+        };
         /** ModelOut */
         ModelOut: {
             /** Id */
@@ -1773,6 +1902,26 @@ export interface components {
             regions: string[];
             /** Selected */
             selected: boolean;
+        };
+        /** ModelOverview */
+        ModelOverview: {
+            /** Dictionary Version */
+            dictionary_version: string;
+            /** Entities */
+            entities: components["schemas"]["EntitySummary"][];
+            memory: components["schemas"]["MemoryStats"];
+            /** Model Version */
+            model_version: string;
+            /** Revisions */
+            revisions: components["schemas"]["SchemaRevision"][];
+            /** Schema Revision */
+            schema_revision: string;
+            /** Schema Version */
+            schema_version: string;
+            /** Templates */
+            templates: components["schemas"]["TemplateOut"][];
+            /** Tenants By Version */
+            tenants_by_version: components["schemas"]["VersionCount"][];
         };
         /** NotificationOut */
         NotificationOut: {
@@ -2236,6 +2385,13 @@ export interface components {
             /** Upload Id */
             upload_id: string | null;
         };
+        /** SchemaRevision */
+        SchemaRevision: {
+            /** Cbm Version */
+            cbm_version: string;
+            /** Revision */
+            revision: string;
+        };
         /** SecretUpdate */
         SecretUpdate: {
             /** Value */
@@ -2593,6 +2749,29 @@ export interface components {
             /** Members */
             members: components["schemas"]["MemberOut"][];
         };
+        /** TemplateOut */
+        TemplateOut: {
+            /** Children */
+            children: string[];
+            /** Description */
+            description: string;
+            /** Min Roles */
+            min_roles: number;
+            /** Name */
+            name: string;
+            /** Parser */
+            parser: string | null;
+            /** Required Roles */
+            required_roles: string[];
+            /** Roles */
+            roles: number;
+            /** Stream */
+            stream: string | null;
+            /** Target */
+            target: string;
+            /** Version */
+            version: number;
+        };
         /** TenantDetail */
         TenantDetail: {
             /** Db */
@@ -2862,6 +3041,13 @@ export interface components {
             ran_at: string;
             /** Reason */
             reason: string | null;
+        };
+        /** VersionCount */
+        VersionCount: {
+            /** Cbm Version */
+            cbm_version: string | null;
+            /** Tenants */
+            tenants: number;
         };
         /** WorkflowStarted */
         WorkflowStarted: {
@@ -4133,6 +4319,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffMeOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    overview_v1_admin_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelOverview"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    entity_v1_admin_model_entities__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityOut"];
                 };
             };
             /** @description Bad request */

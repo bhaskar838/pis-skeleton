@@ -74,6 +74,8 @@ Commit format: conventional commits.
     `MappingTrialWorkflow` on queue `dry-run` (ADR-0073)
   - `routers/model_gateway.py` — M-11's `GET /v1/admin/llm`: the gateway's settings, routes and metered usage for
     staff, figures counted by Postgres (ADR-0076)
+  - `routers/model_admin.py` — M-07's `GET /v1/admin/model`: the CBM, schema revisions, templates this release
+    carries, tenants by CBM version, and Mapping Memory as counts only, never headers (ADR-0077)
   - `pipeline.py` — `POST /v1/tps/replay` starts `ReplayWorkflow` (a replay, or a restore and a replay) for the
     caller's tenant and answers 202 without waiting; the request is audited (ADR-0074)
   - `memory.py` — Mapping Memory's table `mapping_memory` (pgvector, migration 0011; `bootstrap` creates the extension
