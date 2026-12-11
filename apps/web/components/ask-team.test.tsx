@@ -41,11 +41,14 @@ describe("AskTeam", () => {
   });
 
   it("shows the API's refusal and keeps the form", async () => {
-    panel({ askTeam: vi.fn(async () => ({ ok: false as const, error: "The request could not be sent just now." })) });
+    panel({
+      askTeam: vi.fn(async () => ({ ok: false as const, error: "The request could not be sent just now." })),
+    });
     fireEvent.click(screen.getByRole("button", { name: "Ask the DCS team" }));
     fireEvent.click(screen.getByRole("button", { name: "Send to the DCS team" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("could not be sent"));
-    expect(screen.getByRole("button", { name: "Send to the DCS team" })).toBeEnabled();
+    // the refusal shows as soon as the request returns; the button reads "Sending…" until the transition ends
+    expect(await screen.findByRole("button", { name: "Send to the DCS team" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Ask the DCS team" })).toBeInTheDocument();
   });
