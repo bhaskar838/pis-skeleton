@@ -12,6 +12,7 @@ COPY packages/ts/ui/package.json packages/ts/ui/package.json
 COPY packages/ts/api-client/package.json packages/ts/api-client/package.json
 COPY packages/ts/config/package.json packages/ts/config/package.json
 COPY packages/ts/auth/package.json packages/ts/auth/package.json
+COPY packages/ts/cbm/package.json packages/ts/cbm/package.json
 COPY tests/e2e/package.json tests/e2e/package.json
 COPY tests/perf/package.json tests/perf/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile

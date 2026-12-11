@@ -121,7 +121,9 @@ Commit format: conventional commits.
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
-  Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`.
+  Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. The web app's Mapping
+  Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
+  `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins)
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

@@ -71,6 +71,23 @@ export type CoreRecordPage = DataSchemas["CoreRecordPage"];
 export type CoreRecord = DataSchemas["CoreRecord"];
 export type CoreSourceRef = DataSchemas["SourceRef"];
 export type CoreVersion = DataSchemas["CoreVersion"];
+/** The Mapping Workbench (D-03; P2-T13b, ADR-0071 to ADR-0074). */
+export type MappingVersionSummary = DataSchemas["VersionSummary"];
+export type MappingVersionList = DataSchemas["VersionList"];
+export type MappingVersion = DataSchemas["Version"];
+export type MappingWorkbench = DataSchemas["Workbench"];
+export type WorkbenchColumn = DataSchemas["DatasetColumn"];
+export type DslValidateIn = DataSchemas["ValidateIn"];
+export type DslValidateOut = DataSchemas["ValidateOut"];
+export type DslCompletion = DataSchemas["CompletionOut"];
+export type DryRunPreview = DataSchemas["Preview"];
+export type DryRunPreviewRow = DataSchemas["PreviewRow"];
+export type TpsSummary = DataSchemas["TpsSummary"];
+export type TpsList = DataSchemas["TpsList"];
+export type MappingEditOut = Schemas["EditOut"];
+export type MappingTrialOut = Schemas["TrialOut"];
+export type MappingDecisionOut = Schemas["DecisionOut"];
+export type ReplayOut = Schemas["ReplayOut"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

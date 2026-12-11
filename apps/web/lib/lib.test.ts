@@ -12,7 +12,8 @@ import { outcomeOf, problemMessage, toProblem } from "./problem";
 // Permission sets as returned by GET /v1/me (mirrors packages/py/dcs_authz/policies.yaml).
 const PERMS: Record<string, string[]> = {
   owner: ["org:read", "org:write", "members:read", "members:invite", "members:manage", "security:read", "audit:read",
-    "notifications:read", "flags:read", "billing:read", "sources:read", "studio:read", "tools:read", "insights:read"],
+    "notifications:read", "flags:read", "billing:read", "sources:read", "studio:read", "mapping:read", "tools:read",
+    "insights:read"],
   analyst: ["org:read", "notifications:read", "flags:read", "studio:read", "mapping:read", "pipeline:read", "tools:read",
     "tools:run", "insights:read", "actions:approve_basic"],
   viewer: ["org:read", "notifications:read", "flags:read", "insights:read"],
@@ -30,14 +31,15 @@ function ids(items: ReturnType<typeof visibleNav>): string[] {
 describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
-      "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "studio-model", "toolkit", "insights", "billing", "settings",
+      "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping",
+      "toolkit", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
   });
 
   it("analyst sees a limited nav (no sources, billing, team, audit)", () => {
     expect(ids(visibleNav(perms("analyst")))).toEqual([
-      "home", "studio", "studio-datasets", "studio-documents", "studio-model", "toolkit", "insights", "settings", "settings-org",
+      "home", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping", "toolkit", "insights", "settings", "settings-org",
       "settings-notifications",
     ]);
   });
