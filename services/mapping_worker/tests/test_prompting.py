@@ -106,7 +106,7 @@ def test_the_prompt_sees_metadata_only(
 
 def test_every_answer_shape_fits_the_prompt_schema(rules: Proposal) -> None:
     prompt = builtin().get(TASK)
-    assert prompt.id == "map_fields@v3" and prompt.max_output_tokens == 8000
+    assert prompt.id == "map_fields@v4" and prompt.max_output_tokens == 8000
     assert not list(prompt.validator.iter_errors({"target_entity": NONE, "source_pk": "x", "fields": {}}))
     assert not list(prompt.validator.iter_errors(answer_of(rules)))
     without_children = dataclasses.replace(rules, children=(), fields={"person": rules.fields["person"]})
@@ -173,11 +173,11 @@ def test_without_a_draft_the_model_sees_every_entity(
 
 def test_agreeing_with_the_rules_keeps_their_confidence(rules: Proposal, seen: dict[str, Any]) -> None:
     answer = answer_of(rules)
-    answer["fields"]["full_name"] = {"expr": 'title(trim(col("name")))', "confidence": 0.4}  # same column
+    answer["fields"]["code"] = {"expr": 'upper(trim(col("member_id")))', "confidence": 0.4}  # same column
     proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v1", **seen)
     assert proposal.proposer == "llm:zai.glm-5:map_fields@v1"
-    assert proposal.fields["person"]["full_name"].expr == 'title(trim(col("name")))'
-    assert proposal.fields["person"]["full_name"].confidence == 1.0
+    assert proposal.fields["person"]["code"].expr == 'upper(trim(col("member_id")))'
+    assert proposal.fields["person"]["code"].confidence == rules.fields["person"]["code"].confidence
     assert (proposal.confidence, proposal.notes) == (1.0, ())
 
 
@@ -225,8 +225,55 @@ def test_an_answer_without_a_draft(rules: Proposal, seen: dict[str, Any]) -> Non
     answer["child_mappings"]["membership"]["fields"] = "not a mapping"
     proposal = reconcile(answer, None, model=MODEL, prompt="map_fields@v1", **seen)
     assert proposal.entity_confidence == proposal.key_confidence == MODEL_ONLY
-    assert proposal.fields["membership"] == {}
+    # nothing to create a membership from
+    assert "membership" not in proposal.children and "membership" not in proposal.fields
+    assert "membership: no field of it is left, so this mapping does not create it" in proposal.notes
     assert all(p.confidence == MODEL_ONLY for p in proposal.fields["person"].values())
+
+
+def test_a_personal_column_is_read_as_the_rules_read_it(rules: Proposal, seen: dict[str, Any]) -> None:
+    """The model saw a personal column's values as tokens, the rules its profile: where both read that column, the
+    rules' expression is kept (a date of birth shown as 9999-99-99 is not ISO). Elsewhere the model's stays."""
+    answer = answer_of(rules)
+    answer["fields"]["email"] = {"expr": 'lower(trim(col("email")))', "confidence": 1}
+    answer["child_mappings"]["membership"]["fields"]["plan_name"] = {
+        "expr": 'upper(col("plan"))',
+        "confidence": 1,
+    }
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v4", **seen)
+    assert proposal.fields["person"]["email"].expr == 'email_norm(col("email"))'
+    assert proposal.fields["membership"]["plan_name"].expr == 'upper(col("plan"))'
+
+
+def test_a_field_the_entity_does_not_have_is_left_out(rules: Proposal, seen: dict[str, Any]) -> None:
+    """A misnamed field (``phone`` for ``phone_e164``) is dropped alone: the rest of the answer stays, and the
+    version waits for a person (ADR-0080)."""
+    answer = answer_of(rules)
+    answer["fields"]["phone"] = {"expr": 'col("member_id")', "confidence": 1}
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v4", **seen)
+    assert proposal.fields["person"].keys() == rules.fields["person"].keys()
+    assert proposal.children == rules.children
+    assert "person.phone: person has no such field, so the model's expression does not fit" in proposal.notes
+    assert proposal.entity_confidence <= MODEL_ONLY
+
+
+def test_a_child_left_without_a_field_goes_with_its_references(rules: Proposal, seen: dict[str, Any]) -> None:
+    """A child whose only field is misnamed cannot be created: it is dropped, with every reference to it, instead
+    of the whole answer failing the spec's check."""
+    answer = answer_of(rules)
+    answer["also_creates"] = [*answer["also_creates"], "party"]
+    answer["child_mappings"]["party"] = {
+        "fields": {"display_name": {"expr": 'col("member_id")', "confidence": 1}}
+    }
+    answer["fields"]["party_id"] = {"expr": "ref(party)", "confidence": 1}
+    proposal = reconcile(answer, rules, model=MODEL, prompt="map_fields@v4", **seen)
+    assert "party" not in proposal.children and "party" not in proposal.fields
+    assert "party_id" not in proposal.fields["person"]
+    assert {
+        "party.display_name: party has no such field, so the model's expression does not fit",
+        "party: no field of it is left, so this mapping does not create it",
+        "person.party_id: it refers to a record this mapping does not create, and is left out",
+    } <= set(proposal.notes)
 
 
 def test_the_candidates_are_the_classifiers_close_ones(
@@ -294,12 +341,15 @@ def test_text_in_single_quotes_is_double_quoted(written: str, read: str) -> None
 
 
 def test_single_quotes_read_the_rules_columns(rules: Proposal, seen: dict[str, Any]) -> None:
-    """GLM 5 writes ``col('name')``: the same column as the rules' ``col("name")``, so their confidence stands."""
+    """GLM 5 writes ``col('member_id')``: the same column as the rules' ``col("member_id")``, so their confidence
+    stands."""
     answer = answer_of(rules)
-    answer["fields"]["full_name"] = {"expr": "title(trim(col('name')))", "confidence": 0.4}
+    answer["fields"]["code"] = {"expr": "upper(trim(col('member_id')))", "confidence": 0.4}
     answer["source_pk"] = answer["source_pk"].replace('"', "'")
     proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
-    assert proposal.fields["person"]["full_name"] == FieldProposal('title(trim(col("name")))', 1.0)
+    assert proposal.fields["person"]["code"] == FieldProposal(
+        'upper(trim(col("member_id")))', rules.fields["person"]["code"].confidence
+    )
     assert (proposal.source_pk, proposal.key_confidence) == (rules.source_pk, rules.key_confidence)
     assert proposal.notes == ()
 
@@ -372,24 +422,18 @@ def test_what_does_not_fit_is_mended(rules: Proposal, seen: dict[str, Any]) -> N
     model's column written as the rules write it, else nothing. Nothing the model wrote is kept (P2-T14)."""
     answer = answer_of(rules)
     person = answer["fields"]
-    person["full_name"] = {
-        "expr": "title(trim(col(name)))",
-        "confidence": 0.9,
-    }  # quoted: fits, the rules' column
-    person["date_of_birth"] = {
-        "expr": "parse_date(col(joined), %d/%m/%Y)",
-        "confidence": 0.9,
-    }  # does not parse
-    person["email"] = {
-        "expr": "col(email) +",
-        "confidence": 1.0,
-    }  # does not parse; the rules read the same column
+    # quoted, it fits, and reads the rules' column
+    person["code"] = {"expr": "upper(trim(col(member_id)))", "confidence": 0.9}
+    # does not parse
+    person["date_of_birth"] = {"expr": "parse_date(col(joined), %d/%m/%Y)", "confidence": 0.9}
+    # does not parse; the rules read the same column
+    person["email"] = {"expr": "col(email) +", "confidence": 1.0}
     person["job_title"] = {"expr": "upper(", "confidence": 0.9}  # names no column, and the rules have none
     answer["child_mappings"]["membership"]["fields"]["fee_minor"] = {"expr": 'col("fee")', "confidence": 0.9}
     proposal = reconcile(answer, rules, model=MODEL, prompt="v3", **seen)
     fields = proposal.fields["person"]
-    assert fields["full_name"] == FieldProposal(
-        'title(trim(col("name")))', rules.fields["person"]["full_name"].confidence
+    assert fields["code"] == FieldProposal(
+        'upper(trim(col("member_id")))', rules.fields["person"]["code"].confidence
     )
     assert fields["date_of_birth"] == FieldProposal('parse_date(col("joined"), "%d/%m/%Y")', MODEL_ONLY)
     assert fields["email"] == rules.fields["person"]["email"]

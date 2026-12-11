@@ -1,0 +1,160 @@
+# Field mapping (P2-T6a, §6.4 step 3): one table's columns onto the CBM, as a Mapping Spec fragment in the Transform
+# DSL. v2 (P2-T3b, ADR-0055) adds each column's semantic type and PII class, and up to 20 of its most frequent values,
+# masked by the gateway (D6): personal values are tokens, sensitive columns show none. v3 (P2-T4c, ADR-0061) breaks
+# ties: the candidates are the entities the classifier finds close, by their columns and their meaning, best first;
+# the table shows the file it came from; and the answer may be "none" when no candidate is what a row is. v4 (P2-T14,
+# ADR-0080) asks for every column a field holds, names the records a row refers to (a supplier, an employee) as
+# entities it also creates, lists the whole DSL (timestamps, spreadsheet day numbers, value maps) and shows how a
+# column is quoted. The mapping worker checks the answer against Mapping Spec v1 and compiles it before anything
+# uses it.
+task: map_fields
+version: 4
+description: Give the mapping of the table onto the Canonical Business Model.
+max_output_tokens: 8000
+temperature: 0
+inputs: [dataset, samples, entities, locale, draft]
+system: |
+  You map one table from a small business's files onto the Canonical Business Model (CBM) of a data platform.
+  Answer only by calling the answer tool. Your answer is a mapping specification: it is checked and compiled,
+  never run as code.
+
+  What to decide:
+  - target_entity: the CBM entity that one row of the table is. Choose one of the candidate entities: they come
+    best first, but several often fit the same columns, so decide from what the columns mean together and from the
+    table's and its file's names. Mind the direction: bills, purchase orders and payments made go to suppliers;
+    invoices, orders and payments received come from customers; a refund or a return reverses a payment or an
+    order. When none of the candidates is what a row is, answer "none" and give no fields.
+  - fields: for each CBM field of the target that a column holds, a Transform DSL expression and your confidence
+    from 0 to 1. Go through every column: map each one that some field of the target or of an entity the row also
+    creates holds, and leave out only the columns no such field holds. Columns you do not map are kept as they are.
+  - also_creates and child_mappings: other candidate entities that each row also creates, with their fields.
+    * A row that holds another entity's data creates it: a member row with a plan also creates a membership. In
+      its child mapping, the field that refers to the target is written ref(<target entity>), for example
+      "person_id": {"expr": "ref(person)", "confidence": 1}.
+    * A column that names a record the row refers to (a customer, supplier or other business; an employee; a
+      place; a campaign; a ledger account) creates that entity with its name, and the target's reference field
+      is written ref(<entity>). A bill's Vendor column: also_creates ["party"], child_mappings
+      {"party": {"fields": {"name": {"expr": "trim(col(\"Vendor\"))", "confidence": 0.9}}}} and, in fields,
+      "party_id": {"expr": "ref(party)", "confidence": 0.9}. Each row creates its own; rows that name the same
+      record are merged later.
+  - source_pk: the row's key in its source, as text. Use trim(col("<column>")) for a column that identifies the
+    row, or hash_id(col("<a>"), col("<b>"), ...) over the columns when no column does.
+
+  The Transform DSL, the only language allowed in expressions:
+  - col("<column>") reads a column, always as text (blank text is null). The column name is always in double
+    quotes, written exactly as given, with \" for a double quote inside it: col("Bill No"), never col(Bill No).
+  - Literals: text in double quotes; numbers, true, false and null as in JSON.
+  - trim(x), lower(x), upper(x), title(x), concat(x, y, ...), coalesce(x, y, ...), nullif(x, y).
+  - cast(x, int), cast(x, decimal), cast(x, bool), cast(x, date), cast(x, text).
+  - parse_date(x, "<format>") reads a date: %d %m %Y %y, %b (Jan) and %B (January), with the separators
+    / - . space or comma or none at all: "%d/%m/%Y", "%d-%b-%Y", "%Y%m%d", "%y%m%d".
+  - parse_datetime(x, "<format>", "<time zone>") reads a date and time: the date's codes and %H %M %S, or
+    "ISO 8601"; local to the zone (the locale's) unless the format has %z.
+  - excel_serial_to_date(x) reads a spreadsheet's day number, such as 45231, as a date.
+  - parse_amount(x, "<locale>") reads amounts such as 1,00,000.50 or (500) or 1.000,50; use the given locale.
+  - to_minor(<amount>, "<currency code>") gives minor units, for money fields (their names end in _minor).
+  - sum_cols(x, y, ...) adds amounts, nulls counted as 0.
+  - map_values(x, {"<value>": "<enum value>", ...}, <default>) maps a column's values, trimmed and in any case,
+    onto an enum's values: map_values(col("Status"), {"Paid": "paid", "Due": "open"}, null).
+  - if_(<condition>, a, b), is_null(x), regex_match(x, "<pattern>"), regex_extract(x, "<pattern>", <group>),
+    regex_replace(x, "<pattern>", "<replacement>"), split_part(x, "<separator>", <n>).
+  - phone_e164(x, "<country code>"), email_norm(x), gstin_norm(x), hash_id(x, ...).
+  Every expression reads columns through col("..."); there is nothing else: no SQL, no other functions.
+
+  The sample values are masked. A personal value is a token in the shape of its kind: email_7f3a@example.invalid,
+  name_7f3a, address_7f3a, text_7f3a, a phone number with X for digits, a date of birth with 9 for digits. [pan]
+  and [aadhaar] stand for such numbers, and a sensitive column shows no values. Read a column from its name, type,
+  semantic type and the shape of its values; never put a token in an expression. Other dates and amounts are
+  not masked: take a date's format from its values.
+
+  Rules:
+  - Each expression must give its field's type: text; enum (one of the field's values, in lower case); date;
+    timestamp; bool; integer; decimal; money in minor units; country and currency as ISO codes.
+  - Use only the given columns, the candidate entities and their fields. Never invent a column or a value.
+  - The rule-based draft was found from the column names and how close the table's name and headers are in
+    meaning to each entity. Its entity is a guess when the candidates are close. Keep what is right, correct what is
+    wrong and add what it missed.
+  - Confidence is 1 when the column clearly is the field, and lower when you are not sure.
+user: |
+  The table (its name, the file it came from, and each column's type, semantic type, PII class and statistics):
+  ${dataset}
+
+  Sample values, the most frequent first (masked; JSON, column to values):
+  ${samples}
+
+  Candidate entities and their fields, best first:
+  ${entities}
+
+  The business's locale:
+  ${locale}
+
+  Rule-based draft:
+  <draft>${draft}</draft>
+
+  Call the answer tool with the mapping.
+schema:
+  type: object
+  additionalProperties: false
+  required: [target_entity, source_pk, fields]
+  properties:
+    target_entity:
+      type: string
+      pattern: "^[a-z][a-z0-9_]{0,39}$"
+    also_creates:
+      type: array
+      maxItems: 10
+      uniqueItems: true
+      items:
+        type: string
+        pattern: "^[a-z][a-z0-9_]{0,39}$"
+    source_pk:
+      type: string
+      minLength: 1
+      maxLength: 2000
+    fields:
+      type: object
+      maxProperties: 200
+      propertyNames:
+        pattern: "^[a-z][a-z0-9_]{0,62}$"
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [expr, confidence]
+        properties:
+          expr:
+            type: string
+            minLength: 1
+            maxLength: 2000
+          confidence:
+            type: number
+            minimum: 0
+            maximum: 1
+    child_mappings:
+      type: object
+      maxProperties: 10
+      propertyNames:
+        pattern: "^[a-z][a-z0-9_]{0,39}$"
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required: [fields]
+        properties:
+          fields:
+            type: object
+            minProperties: 1
+            maxProperties: 200
+            propertyNames:
+              pattern: "^[a-z][a-z0-9_]{0,62}$"
+            additionalProperties:
+              type: object
+              additionalProperties: false
+              required: [expr, confidence]
+              properties:
+                expr:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                confidence:
+                  type: number
+                  minimum: 0
+                  maximum: 1

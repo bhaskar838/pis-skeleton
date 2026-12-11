@@ -1,0 +1,4780 @@
+{
+ "model": "zai.glm-5",
+ "prompt": "map_fields@v4",
+ "answers": {
+  "a_northwind_fitness/branch_targets.tsv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Branch'), col('Month'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 2757,
+   "tokens_out": 51,
+   "cost_micros": 3504,
+   "seconds": 13.2
+  },
+  "a_northwind_fitness/checkins_2025-01.csv :: data": {
+   "value": {
+    "target_entity": "booking",
+    "source_pk": "hash_id(col(Date), col(Time), col(Member ID), col(Branch), col(Entry))",
+    "fields": {
+     "code": {
+      "expr": "hash_id(col(Date), col(Time), col(Member ID), col(Branch), col(Entry))",
+      "confidence": 0.9
+     },
+     "kind": {
+      "expr": "visit",
+      "confidence": 0.95
+     },
+     "person_id": {
+      "expr": "ref(person)",
+      "confidence": 0.95
+     },
+     "location_id": {
+      "expr": "ref(location)",
+      "confidence": 1.0
+     },
+     "starts_at": {
+      "expr": "parse_datetime(concat(col(Date), col(Time)), %d/%m/%Y%H:%M, Asia/Kolkata)",
+      "confidence": 1.0
+     },
+     "status": {
+      "expr": "map_values(col(Entry), {App: booked, Front desk: booked, Card: attended}, other)",
+      "confidence": 0.8
+     },
+     "channel": {
+      "expr": "lower(trim(col(Entry)))",
+      "confidence": 0.7
+     }
+    },
+    "also_creates": [
+     "person",
+     "location"
+    ],
+    "child_mappings": {
+     "person": {
+      "fields": {
+       "code": {
+        "expr": "trim(col(Member ID))",
+        "confidence": 1.0
+       }
+      }
+     },
+     "location": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Branch))",
+        "confidence": 1.0
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4520,
+   "tokens_out": 312,
+   "cost_micros": 6622,
+   "seconds": 12.0
+  },
+  "a_northwind_fitness/class_calendar.ics :: calendars": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('prodid'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3216,
+   "tokens_out": 45,
+   "cost_micros": 4032,
+   "seconds": 12.0
+  },
+  "a_northwind_fitness/class_calendar.ics :: events": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('_parent_row'), col('dtstart'), col('dtend'), col('rrule'), col('dtstamp'), col('uid'), col('created'), col('description'), col('location'), col('summary'), col('transp'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4066,
+   "tokens_out": 94,
+   "cost_micros": 5240,
+   "seconds": 11.8
+  },
+  "a_northwind_fitness/class_calendar.ics :: standard time": {
+   "skipped": "no rule draft"
+  },
+  "a_northwind_fitness/class_calendar.ics :: time zones": {
+   "skipped": "no rule draft"
+  },
+  "a_northwind_fitness/class_schedule.xlsx :: Week": {
+   "skipped": "no rule draft"
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: members": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('name'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('phone'), 'IN')",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "membership"
+    ],
+    "child_mappings": {
+     "membership": {
+      "fields": {
+       "person_id": {
+        "expr": "ref(person)",
+        "confidence": 1
+       },
+       "plan_name": {
+        "expr": "trim(col('plan'))",
+        "confidence": 1
+       },
+       "start_date": {
+        "expr": "cast(col('joined'), date)",
+        "confidence": 0.95
+       },
+       "fee_minor": {
+        "expr": "col('balance_paise')",
+        "confidence": 0.7
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5448,
+   "tokens_out": 245,
+   "cost_micros": 7478,
+   "seconds": 2.3
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: sqlite_schema": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(type), col(name), col(tbl_name), col(sql))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3675,
+   "tokens_out": 45,
+   "cost_micros": 4583,
+   "seconds": 0.6
+  },
+  "a_northwind_fitness/front_desk_app.sqlite :: visits": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "trim(col('id'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3936,
+   "tokens_out": 35,
+   "cost_micros": 4858,
+   "seconds": 1.7
+  },
+  "a_northwind_fitness/member_measurements.json :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('member_id'), col('date'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4829,
+   "tokens_out": 52,
+   "cost_micros": 5994,
+   "seconds": 0.7
+  },
+  "a_northwind_fitness/members.xlsx :: HSR Layout": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "trim(col('Member / Member ID'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('Member / Name'))",
+      "confidence": 1
+     },
+     "date_of_birth": {
+      "expr": "parse_date(col('Member / Date of Birth'), '%Y-%m-%d')",
+      "confidence": 0.95
+     },
+     "email": {
+      "expr": "email_norm(col('Contact / Email'))",
+      "confidence": 0.9
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Contact / Phone'), 'IN')",
+      "confidence": 0.9
+     },
+     "code": {
+      "expr": "trim(col('Member / Member ID'))",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "membership"
+    ],
+    "child_mappings": {
+     "membership": {
+      "fields": {
+       "person_id": {
+        "expr": "ref(person)",
+        "confidence": 1
+       },
+       "member_code": {
+        "expr": "trim(col('Member / Member ID'))",
+        "confidence": 0.9
+       },
+       "plan_name": {
+        "expr": "trim(col('Membership / Plan'))",
+        "confidence": 0.9
+       },
+       "start_date": {
+        "expr": "col('Membership / Start')",
+        "confidence": 1
+       },
+       "end_date": {
+        "expr": "col('Membership / End')",
+        "confidence": 1
+       },
+       "billing_period": {
+        "expr": "map_values(col('Membership / Plan'), {'Monthly': 'monthly', 'Quarterly': 'quarterly', 'Half-yearly': 'half_yearly', 'Annual': 'yearly'}, null)",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5739,
+   "tokens_out": 449,
+   "cost_micros": 8611,
+   "seconds": 5.8
+  },
+  "a_northwind_fitness/members.xlsx :: cells outside tables": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(sheet), col(cell), col(value), col(reason))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4344,
+   "tokens_out": 44,
+   "cost_micros": 5382,
+   "seconds": 0.7
+  },
+  "a_northwind_fitness/meta_leads.csv :: data": {
+   "value": {
+    "target_entity": "lead",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('id'))",
+      "confidence": 1.0
+     },
+     "full_name": {
+      "expr": "trim(col('full_name'))",
+      "confidence": 1.0
+     },
+     "email": {
+      "expr": "email_norm(col('email'))",
+      "confidence": 1.0
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('phone_number'), 'IN')",
+      "confidence": 1.0
+     },
+     "source": {
+      "expr": "trim(col('platform'))",
+      "confidence": 1.0
+     },
+     "status": {
+      "expr": "map_values(col('lead_status'), {'CREATED': 'new', 'CONTACTED': 'contacted'}, null)",
+      "confidence": 0.9
+     },
+     "campaign_id": {
+      "expr": "ref(campaign)",
+      "confidence": 1.0
+     }
+    },
+    "also_creates": [
+     "campaign",
+     "ad"
+    ],
+    "child_mappings": {
+     "campaign": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('campaign_name'))",
+        "confidence": 1.0
+       }
+      }
+     },
+     "ad": {
+      "fields": {
+       "code": {
+        "expr": "trim(col('ad_id'))",
+        "confidence": 1.0
+       },
+       "name": {
+        "expr": "trim(col('ad_name'))",
+        "confidence": 1.0
+       },
+       "campaign_id": {
+        "expr": "ref(campaign)",
+        "confidence": 1.0
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5404,
+   "tokens_out": 324,
+   "cost_micros": 7729,
+   "seconds": 4.7
+  },
+  "a_northwind_fitness/razorpay_payments.csv :: data": {
+   "value": {
+    "target_entity": "payment",
+    "source_pk": "trim(col(id))",
+    "fields": {
+     "code": {
+      "expr": "trim(col(id))",
+      "confidence": 1
+     },
+     "paid_at": {
+      "expr": "parse_datetime(col(created_at), %d/%m/%Y %H:%M:%S, Asia/Kolkata)",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col(amount), en_IN), upper(trim(col(currency))))",
+      "confidence": 1
+     },
+     "fee_minor": {
+      "expr": "to_minor(parse_amount(col(fee), en_IN), upper(trim(col(currency))))",
+      "confidence": 1
+     },
+     "tax_on_fee_minor": {
+      "expr": "to_minor(parse_amount(col(tax), en_IN), upper(trim(col(currency))))",
+      "confidence": 1
+     },
+     "method": {
+      "expr": "lower(trim(col(method)))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "lower(trim(col(status)))",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col(currency)))",
+      "confidence": 1
+     },
+     "order_id": {
+      "expr": "ref(order)",
+      "confidence": 0.9
+     },
+     "gateway": {
+      "expr": "Razorpay",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "party",
+     "order"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "email": {
+        "expr": "email_norm(col(email))",
+        "confidence": 0.9
+       },
+       "phone": {
+        "expr": "phone_e164(col(contact), IN)",
+        "confidence": 0.9
+       }
+      }
+     },
+     "order": {
+      "fields": {
+       "number": {
+        "expr": "trim(col(order_id))",
+        "confidence": 0.9
+       },
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 6314,
+   "tokens_out": 391,
+   "cost_micros": 9078,
+   "seconds": 3.4
+  },
+  "a_northwind_fitness/trainer_contacts.vcf :: contacts": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "hash_id(col(fn))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col(fn))",
+      "confidence": 1
+     },
+     "email": {
+      "expr": "email_norm(col(email))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col(tel), IN)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(org))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4426,
+   "tokens_out": 137,
+   "cost_micros": 5837,
+   "seconds": 1.4
+  },
+  "a_northwind_fitness/trainers.csv :: data": {
+   "value": {
+    "target_entity": "employee",
+    "source_pk": "trim(col('Trainer'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('Trainer'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Phone'), 'IN')",
+      "confidence": 1
+     },
+     "location_id": {
+      "expr": "ref(location)",
+      "confidence": 1
+     },
+     "role_id": {
+      "expr": "ref(role)",
+      "confidence": 0.9
+     },
+     "hired_on": {
+      "expr": "cast(col('Certified Since'), date)",
+      "confidence": 0.7
+     }
+    },
+    "also_creates": [
+     "location",
+     "role"
+    ],
+    "child_mappings": {
+     "location": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Branch'))",
+        "confidence": 1
+       }
+      }
+     },
+     "role": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Speciality'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4278,
+   "tokens_out": 214,
+   "cost_micros": 5955,
+   "seconds": 2.6
+  },
+  "a_northwind_fitness/us_franchise_members.csv :: data": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "hash_id(col('Member Name'), col('Phone'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('Member Name'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Phone'), 'US')",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "membership"
+    ],
+    "child_mappings": {
+     "membership": {
+      "fields": {
+       "person_id": {
+        "expr": "ref(person)",
+        "confidence": 1
+       },
+       "plan_name": {
+        "expr": "trim(col('Plan'))",
+        "confidence": 1
+       },
+       "start_date": {
+        "expr": "parse_date(col('Join Date'), '%m/%d/%Y')",
+        "confidence": 1
+       },
+       "fee_minor": {
+        "expr": "to_minor(col('Monthly Fee (USD)'), 'USD')",
+        "confidence": 0.95
+       },
+       "currency": {
+        "expr": "'USD'",
+        "confidence": 0.95
+       },
+       "billing_period": {
+        "expr": "'monthly'",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5218,
+   "tokens_out": 238,
+   "cost_micros": 7176,
+   "seconds": 2.7
+  },
+  "a_northwind_fitness/whatsapp_group_export.txt :: data": {
+   "skipped": "no rule draft"
+  },
+  "b_kesari_naturals/abandoned_carts.feather :: data": {
+   "value": {
+    "target_entity": "cart",
+    "source_pk": "trim(col('cart_id'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('cart_id'))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "if_(col('recovered'), 'recovered', 'abandoned')",
+      "confidence": 0.95
+     },
+     "abandoned_at": {
+      "expr": "parse_datetime(col('created_at'), 'ISO 8601', 'Asia/Kolkata')",
+      "confidence": 0.9
+     },
+     "items": {
+      "expr": "cast(col('items'), int)",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(cast(col('value'), decimal), 'INR')",
+      "confidence": 0.95
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4404,
+   "tokens_out": 218,
+   "cost_micros": 6122,
+   "seconds": 1.9
+  },
+  "b_kesari_naturals/amazon_us_payments.csv :: data": {
+   "value": {
+    "target_entity": "order_line",
+    "source_pk": "trim(col('settlement id'))",
+    "fields": {
+     "order_id": {
+      "expr": "ref(order)",
+      "confidence": 0.95
+     },
+     "sku": {
+      "expr": "trim(col('sku'))",
+      "confidence": 1.0
+     },
+     "description": {
+      "expr": "trim(col('description'))",
+      "confidence": 1.0
+     },
+     "quantity": {
+      "expr": "cast(col('quantity'), int)",
+      "confidence": 1.0
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1.0
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('total'), 'en_IN'), 'INR')",
+      "confidence": 1.0
+     }
+    },
+    "also_creates": [
+     "order",
+     "product"
+    ],
+    "child_mappings": {
+     "order": {
+      "fields": {
+       "number": {
+        "expr": "trim(col('order id'))",
+        "confidence": 1.0
+       },
+       "ordered_at": {
+        "expr": "parse_datetime(col('date/time'), 'MMM dd, yyyy h:mm:ss a z', 'America/Los_Angeles')",
+        "confidence": 1.0
+       },
+       "channel": {
+        "expr": "trim(col('marketplace'))",
+        "confidence": 0.9
+       }
+      }
+     },
+     "product": {
+      "fields": {
+       "code": {
+        "expr": "trim(col('sku'))",
+        "confidence": 1.0
+       },
+       "name": {
+        "expr": "trim(col('description'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5121,
+   "tokens_out": 329,
+   "cost_micros": 7409,
+   "seconds": 2.6
+  },
+  "b_kesari_naturals/amazon_us_payments.csv :: quarantined rows": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(reason), col(field_count), col(fields))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3475,
+   "tokens_out": 42,
+   "cost_micros": 4331,
+   "seconds": 1.6
+  },
+  "b_kesari_naturals/coupon_codes.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "trim(col('Code'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4053,
+   "tokens_out": 35,
+   "cost_micros": 4998,
+   "seconds": 0.5
+  },
+  "b_kesari_naturals/customers.jsonl :: data": {
+   "value": {
+    "target_entity": "party",
+    "source_pk": "trim(col('customer_id'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('name'))",
+      "confidence": 1
+     },
+     "code": {
+      "expr": "trim(col('customer_id'))",
+      "confidence": 1
+     },
+     "email": {
+      "expr": "email_norm(col('email'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('phone'), 'IN')",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5485,
+   "tokens_out": 120,
+   "cost_micros": 7043,
+   "seconds": 2.3
+  },
+  "b_kesari_naturals/customers.jsonl :: tags": {
+   "value": {
+    "target_entity": "identifier",
+    "source_pk": "hash_id(col('_parent_row'), col('value'))",
+    "fields": {
+     "scheme": {
+      "expr": "map_values(col('value'), {'b2b': 'other', 'gst': 'gstin', 'vip': 'other'}, 'other')",
+      "confidence": 0.9
+     },
+     "value": {
+      "expr": "trim(col('value'))",
+      "confidence": 1.0
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3565,
+   "tokens_out": 107,
+   "cost_micros": 4689,
+   "seconds": 1.0
+  },
+  "b_kesari_naturals/ga4_events.parquet :: data": {
+   "value": {
+    "target_entity": "product_event",
+    "source_pk": "hash_id(col('event_timestamp'), col('user_pseudo_id'))",
+    "fields": {
+     "event_name": {
+      "expr": "trim(col('event_name'))",
+      "confidence": 1
+     },
+     "occurred_at": {
+      "expr": "parse_datetime(cast(col('event_timestamp'), text), '%Y%m%d%H%M%S', 'Asia/Kolkata')",
+      "confidence": 0.95
+     },
+     "visitor_key": {
+      "expr": "trim(col('user_pseudo_id'))",
+      "confidence": 1
+     },
+     "value_minor": {
+      "expr": "col('purchase_revenue')",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "person"
+    ],
+    "child_mappings": {
+     "person": {
+      "fields": {
+       "country_code": {
+        "expr": "trim(col('geo.country'))",
+        "confidence": 0.7
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4391,
+   "tokens_out": 195,
+   "cost_micros": 6018,
+   "seconds": 1.6
+  },
+  "b_kesari_naturals/ga4_events.parquet :: items": {
+   "value": {
+    "target_entity": "order_line",
+    "source_pk": "hash_id(col('_parent_row'), col('item_id'))",
+    "fields": {
+     "order_id": {
+      "expr": "col('_parent_row')",
+      "confidence": 0.95
+     },
+     "sku": {
+      "expr": "trim(col('item_id'))",
+      "confidence": 0.9
+     },
+     "quantity": {
+      "expr": "parse_amount(col('quantity'), 'en_IN')",
+      "confidence": 1
+     },
+     "unit_price_minor": {
+      "expr": "to_minor(parse_amount(col('price'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "product"
+    ],
+    "child_mappings": {
+     "product": {
+      "fields": {
+       "sku": {
+        "expr": "trim(col('item_id'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3555,
+   "tokens_out": 262,
+   "cost_micros": 5272,
+   "seconds": 2.0
+  },
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register": {
+   "skipped": "no rule draft"
+  },
+  "b_kesari_naturals/gst_sales_register.xlsx :: Sales Register (2)": {
+   "value": {
+    "target_entity": "invoice",
+    "source_pk": "trim(col('Invoice No'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Invoice No'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "col('Invoice Date')",
+      "confidence": 1
+     },
+     "place_of_supply": {
+      "expr": "trim(col('Place of Supply'))",
+      "confidence": 1
+     },
+     "subtotal_minor": {
+      "expr": "to_minor(cast(col('Taxable Value'), decimal), 'INR')",
+      "confidence": 1
+     },
+     "tax_minor": {
+      "expr": "to_minor(sum_cols(col('CGST'), col('SGST'), col('IGST')), 'INR')",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(cast(col('Invoice Total'), decimal), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party",
+     "invoice_line"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "gstin": {
+        "expr": "trim(col('Customer GSTIN'))",
+        "confidence": 0.9
+       }
+      }
+     },
+     "invoice_line": {
+      "fields": {
+       "invoice_id": {
+        "expr": "ref(invoice)",
+        "confidence": 1
+       },
+       "hsn_code": {
+        "expr": "trim(col('HSN'))",
+        "confidence": 1
+       },
+       "taxable_minor": {
+        "expr": "to_minor(cast(col('Taxable Value'), decimal), 'INR')",
+        "confidence": 1
+       },
+       "currency": {
+        "expr": "'INR'",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5268,
+   "tokens_out": 356,
+   "cost_micros": 7689,
+   "seconds": 2.6
+  },
+  "b_kesari_naturals/influencer_payments.xlsx :: Payments": {
+   "value": {
+    "target_entity": "bill",
+    "source_pk": "hash_id(col('Influencer'), col('Handle'))",
+    "fields": {
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Agreed (INR)'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     },
+     "balance_due_minor": {
+      "expr": "to_minor(parse_amount(col('Balance'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "map_values(col('Status'), {'Pending': 'issued', 'Part paid': 'partially_paid', 'Settled': 'paid'}, 'other')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Influencer'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4090,
+   "tokens_out": 295,
+   "cost_micros": 6041,
+   "seconds": 2.3
+  },
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: Inventory": {
+   "value": {
+    "target_entity": "inventory_item",
+    "source_pk": "trim(col('SKU'))",
+    "fields": {
+     "sku": {
+      "expr": "trim(col('SKU'))",
+      "confidence": 1
+     },
+     "name": {
+      "expr": "trim(col('Product'))",
+      "confidence": 1
+     },
+     "reorder_level": {
+      "expr": "cast(col('Reorder level'), int)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "location",
+     "stock_level_daily"
+    ],
+    "child_mappings": {
+     "location": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Warehouse'))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "stock_level_daily": {
+      "fields": {
+       "inventory_item_id": {
+        "expr": "ref(inventory_item)",
+        "confidence": 1
+       },
+       "location_id": {
+        "expr": "ref(location)",
+        "confidence": 0.95
+       },
+       "on_hand": {
+        "expr": "cast(col('On hand'), int)",
+        "confidence": 1
+       },
+       "reserved": {
+        "expr": "cast(col('Reserved'), int)",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4154,
+   "tokens_out": 232,
+   "cost_micros": 5876,
+   "seconds": 1.7
+  },
+  "b_kesari_naturals/inventory_google_sheet.xlsx :: cells outside tables": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('sheet'), col('cell'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4327,
+   "tokens_out": 40,
+   "cost_micros": 5346,
+   "seconds": 0.6
+  },
+  "b_kesari_naturals/meta_ads_spend.csv :: data": {
+   "value": {
+    "target_entity": "ad_performance_daily",
+    "source_pk": "hash_id(col('Campaign name'), col('Ad set name'), col('Reporting starts'))",
+    "fields": {
+     "date": {
+      "expr": "parse_date(col('Reporting starts'), '%Y-%m-%d')",
+      "confidence": 1
+     },
+     "impressions": {
+      "expr": "cast(col('Impressions'), int)",
+      "confidence": 1
+     },
+     "clicks": {
+      "expr": "cast(col('Link clicks'), int)",
+      "confidence": 1
+     },
+     "spend_minor": {
+      "expr": "to_minor(parse_amount(col('Amount spent (INR)'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "conversions": {
+      "expr": "parse_amount(col('Purchases'), 'en_IN')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "campaign_id": {
+      "expr": "ref(campaign)",
+      "confidence": 1
+     },
+     "ad_group_id": {
+      "expr": "ref(ad_group)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "campaign",
+     "ad_group"
+    ],
+    "child_mappings": {
+     "campaign": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Campaign name'))",
+        "confidence": 1
+       },
+       "starts_on": {
+        "expr": "parse_date(col('Reporting starts'), '%Y-%m-%d')",
+        "confidence": 0.8
+       },
+       "ends_on": {
+        "expr": "parse_date(col('Reporting ends'), '%Y-%m-%d')",
+        "confidence": 0.8
+       },
+       "platform": {
+        "expr": "'meta'",
+        "confidence": 0.9
+       }
+      }
+     },
+     "ad_group": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Ad set name'))",
+        "confidence": 1
+       },
+       "campaign_id": {
+        "expr": "ref(campaign)",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3919,
+   "tokens_out": 406,
+   "cost_micros": 6262,
+   "seconds": 3.6
+  },
+  "b_kesari_naturals/products.json :: products": {
+   "value": {
+    "target_entity": "product",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('title'))",
+      "confidence": 1
+     },
+     "brand": {
+      "expr": "trim(col('vendor'))",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('vendor'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3928,
+   "tokens_out": 112,
+   "cost_micros": 5144,
+   "seconds": 1.0
+  },
+  "b_kesari_naturals/products.json :: products.variants": {
+   "value": {
+    "target_entity": "product_variant",
+    "source_pk": "trim(col('sku'))",
+    "fields": {
+     "sku": {
+      "expr": "trim(col('sku'))",
+      "confidence": 1
+     },
+     "price_minor": {
+      "expr": "to_minor(parse_amount(col('price'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "weight_grams": {
+      "expr": "cast(col('weight_grams'), 'decimal')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4060,
+   "tokens_out": 165,
+   "cost_micros": 5506,
+   "seconds": 1.6
+  },
+  "b_kesari_naturals/razorpay_settlements.csv :: data": {
+   "value": {
+    "target_entity": "settlement",
+    "source_pk": "trim(col('settlement_id'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('settlement_id'))",
+      "confidence": 1
+     },
+     "settled_on": {
+      "expr": "cast(parse_datetime(col('settled_at'), '%d/%m/%Y %H:%M:%S', 'Asia/Kolkata'), date)",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col('currency')))",
+      "confidence": 1
+     },
+     "gross_minor": {
+      "expr": "to_minor(parse_amount(col('credit'), 'en_IN'), upper(trim(col('currency'))))",
+      "confidence": 1
+     },
+     "fee_minor": {
+      "expr": "to_minor(parse_amount(col('fee'), 'en_IN'), upper(trim(col('currency'))))",
+      "confidence": 1
+     },
+     "tax_minor": {
+      "expr": "to_minor(parse_amount(col('tax'), 'en_IN'), upper(trim(col('currency'))))",
+      "confidence": 1
+     },
+     "adjustments_minor": {
+      "expr": "to_minor(parse_amount(col('debit'), 'en_IN'), upper(trim(col('currency'))))",
+      "confidence": 1
+     },
+     "net_minor": {
+      "expr": "to_minor(parse_amount(col('settled'), 'en_IN'), upper(trim(col('currency'))))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "if_(cast(col('settled'), bool), 'processed', 'pending')",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5617,
+   "tokens_out": 326,
+   "cost_micros": 7992,
+   "seconds": 2.5
+  },
+  "b_kesari_naturals/returns.csv :: data": {
+   "value": {
+    "target_entity": "return",
+    "source_pk": "trim(col('Return ID'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Return ID'))",
+      "confidence": 1
+     },
+     "order_id": {
+      "expr": "trim(col('Order ID'))",
+      "confidence": 0.95
+     },
+     "reason": {
+      "expr": "trim(col('Reason'))",
+      "confidence": 1
+     },
+     "resolution": {
+      "expr": "map_values(col('Refund Mode'), {'Bank transfer': 'refund', 'Original': 'refund', 'Store credit': 'store_credit'}, 'other')",
+      "confidence": 0.9
+     },
+     "refund_minor": {
+      "expr": "to_minor(parse_amount(col('Refund Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "requested_at": {
+      "expr": "parse_datetime(col('Requested On'), '%d/%m/%Y', 'Asia/Kolkata')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4320,
+   "tokens_out": 230,
+   "cost_micros": 6067,
+   "seconds": 1.8
+  },
+  "b_kesari_naturals/shiprocket_orders_2025-07.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('Order ID'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Order ID'))",
+      "confidence": 1
+     },
+     "channel": {
+      "expr": "trim(col('Channel'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('Order Date'), '%d %b %Y %H:%M', 'Asia/Kolkata')",
+      "confidence": 1
+     },
+     "payment_method": {
+      "expr": "trim(col('Payment Method'))",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Order Total'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "ship_state": {
+      "expr": "trim(col('State'))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "map_values(col('Status'), {'DELIVERED': 'delivered', 'IN TRANSIT': 'shipped', 'CANCELED': 'cancelled', 'RTO DELIVERED': 'returned'}, 'other')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "shipment",
+     "order_line",
+     "party",
+     "address"
+    ],
+    "child_mappings": {
+     "shipment": {
+      "fields": {
+       "order_id": {
+        "expr": "ref(order)",
+        "confidence": 1
+       },
+       "tracking_number": {
+        "expr": "trim(col('AWB'))",
+        "confidence": 1
+       },
+       "carrier": {
+        "expr": "trim(col('Courier'))",
+        "confidence": 1
+       },
+       "destination_state": {
+        "expr": "trim(col('State'))",
+        "confidence": 1
+       },
+       "status": {
+        "expr": "map_values(col('Status'), {'DELIVERED': 'delivered', 'IN TRANSIT': 'in_transit', 'CANCELED': 'cancelled', 'RTO DELIVERED': 'rto'}, 'other')",
+        "confidence": 0.9
+       },
+       "payment_mode": {
+        "expr": "map_values(col('Payment Method'), {'Prepaid': 'prepaid', 'COD': 'cod'}, 'other')",
+        "confidence": 0.9
+       }
+      }
+     },
+     "order_line": {
+      "fields": {
+       "order_id": {
+        "expr": "ref(order)",
+        "confidence": 1
+       },
+       "sku": {
+        "expr": "trim(col('SKU'))",
+        "confidence": 1
+       },
+       "description": {
+        "expr": "trim(col('Product Name'))",
+        "confidence": 1
+       },
+       "quantity": {
+        "expr": "cast(col('Quantity'), int)",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Customer Name'))",
+        "confidence": 1
+       }
+      }
+     },
+     "address": {
+      "fields": {
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 1
+       },
+       "kind": {
+        "expr": "'shipping'",
+        "confidence": 0.9
+       },
+       "full_address": {
+        "expr": "trim(col('Address'))",
+        "confidence": 1
+       },
+       "postal_code": {
+        "expr": "trim(col('Pincode'))",
+        "confidence": 1
+       },
+       "state": {
+        "expr": "trim(col('State'))",
+        "confidence": 1
+       },
+       "country_code": {
+        "expr": "'IN'",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 6759,
+   "tokens_out": 719,
+   "cost_micros": 10872,
+   "seconds": 7.1
+  },
+  "b_kesari_naturals/shopify_orders_export.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('Name'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Name'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('Created at'), '%Y-%m-%d %H:%M:%S %z', 'Asia/Kolkata')",
+      "confidence": 1
+     },
+     "payment_method": {
+      "expr": "trim(col('Payment Method'))",
+      "confidence": 1
+     },
+     "payment_status": {
+      "expr": "lower(trim(col('Financial Status')))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "lower(trim(col('Fulfillment Status')))",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col('Currency')))",
+      "confidence": 1
+     },
+     "subtotal_minor": {
+      "expr": "to_minor(parse_amount(col('Subtotal'), 'en_IN'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "shipping_minor": {
+      "expr": "to_minor(parse_amount(col('Shipping'), 'en_IN'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "tax_minor": {
+      "expr": "to_minor(parse_amount(col('Taxes'), 'en_IN'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Total'), 'en_IN'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "coupon_code": {
+      "expr": "trim(col('Discount Code'))",
+      "confidence": 1
+     },
+     "discount_minor": {
+      "expr": "to_minor(parse_amount(col('Discount Amount'), 'en_IN'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "ship_city": {
+      "expr": "trim(col('Shipping City'))",
+      "confidence": 1
+     },
+     "ship_country_code": {
+      "expr": "upper(trim(col('Shipping Country')))",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     },
+     "person_id": {
+      "expr": "ref(person)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "order_line",
+     "party",
+     "person"
+    ],
+    "child_mappings": {
+     "order_line": {
+      "fields": {
+       "order_id": {
+        "expr": "ref(order)",
+        "confidence": 1
+       },
+       "sku": {
+        "expr": "trim(col('Lineitem sku'))",
+        "confidence": 1
+       },
+       "description": {
+        "expr": "trim(col('Lineitem name'))",
+        "confidence": 1
+       },
+       "quantity": {
+        "expr": "cast(col('Lineitem quantity'), decimal)",
+        "confidence": 1
+       },
+       "unit_price_minor": {
+        "expr": "to_minor(parse_amount(col('Lineitem price'), 'en_IN'), upper(trim(col('Currency'))))",
+        "confidence": 1
+       },
+       "currency": {
+        "expr": "upper(trim(col('Currency')))",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "coalesce(trim(col('Billing Name')), trim(col('Name')))",
+        "confidence": 0.9
+       }
+      }
+     },
+     "person": {
+      "fields": {
+       "name": {
+        "expr": "coalesce(trim(col('Billing Name')), trim(col('Name')))",
+        "confidence": 0.9
+       },
+       "email": {
+        "expr": "email_norm(col('Email'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 7200,
+   "tokens_out": 717,
+   "cost_micros": 11393,
+   "seconds": 6.8
+  },
+  "b_kesari_naturals/supplier_invoice.eml :: messages": {
+   "value": {
+    "target_entity": "message",
+    "source_pk": "trim(col(message_id))",
+    "fields": {
+     "sent_at": {
+      "expr": "parse_datetime(trim(col(date)), ISO 8601, Asia/Kolkata)",
+      "confidence": 0.9
+     },
+     "channel": {
+      "expr": "email",
+      "confidence": 1
+     },
+     "attachments": {
+      "expr": "cast(col(attachments), int)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "conversation"
+    ],
+    "child_mappings": {
+     "conversation": {
+      "fields": {
+       "subject": {
+        "expr": "trim(col(subject))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3690,
+   "tokens_out": 191,
+   "cost_micros": 5161,
+   "seconds": 1.7
+  },
+  "b_kesari_naturals/supplier_invoice.eml/invoice_KN-2291.csv :: data": {
+   "value": {
+    "target_entity": "invoice_line",
+    "source_pk": "hash_id(col(Item), col(HSN), col(Qty), col(Rate), col(Amount))",
+    "fields": {
+     "description": {
+      "expr": "trim(col(Item))",
+      "confidence": 1
+     },
+     "hsn_code": {
+      "expr": "trim(col(HSN))",
+      "confidence": 1
+     },
+     "quantity": {
+      "expr": "cast(split_part(col(Qty), , 1), decimal)",
+      "confidence": 0.9
+     },
+     "unit": {
+      "expr": "trim(split_part(col(Qty), , 2))",
+      "confidence": 0.9
+     },
+     "unit_price_minor": {
+      "expr": "to_minor(parse_amount(col(Rate), en_IN), INR)",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col(Amount), en_IN), INR)",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "INR",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3615,
+   "tokens_out": 218,
+   "cost_micros": 5175,
+   "seconds": 2.6
+  },
+  "b_kesari_naturals/zoho_books_invoices.csv :: data": {
+   "value": {
+    "target_entity": "invoice_line",
+    "source_pk": "hash_id(col('Invoice Number'), col('Item Name'))",
+    "fields": {
+     "invoice_id": {
+      "expr": "ref(invoice)",
+      "confidence": 1
+     },
+     "description": {
+      "expr": "trim(col('Item Name'))",
+      "confidence": 1
+     },
+     "quantity": {
+      "expr": "cast(col('Quantity'), decimal)",
+      "confidence": 1
+     },
+     "unit_price_minor": {
+      "expr": "to_minor(cast(col('Item Price'), decimal), col('Currency Code'))",
+      "confidence": 1
+     },
+     "tax_rate": {
+      "expr": "cast(col('Item Tax %'), decimal)",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(cast(col('Item Total'), decimal), col('Currency Code'))",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "invoice",
+     "party"
+    ],
+    "child_mappings": {
+     "invoice": {
+      "fields": {
+       "number": {
+        "expr": "trim(col('Invoice Number'))",
+        "confidence": 1
+       },
+       "issued_on": {
+        "expr": "parse_date(col('Invoice Date'), '%Y-%m-%d')",
+        "confidence": 1
+       },
+       "status": {
+        "expr": "map_values(col('Invoice Status'), {'Paid': 'paid', 'Partially Paid': 'partially_paid', 'Sent': 'issued', 'Overdue': 'overdue'}, 'other')",
+        "confidence": 0.9
+       },
+       "currency": {
+        "expr": "col('Currency Code')",
+        "confidence": 1
+       },
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Customer Name'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5418,
+   "tokens_out": 377,
+   "cost_micros": 7949,
+   "seconds": 3.8
+  },
+  "c_arjun_traders/billing_2016.mdb :: BillItems": {
+   "value": {
+    "target_entity": "invoice_line",
+    "source_pk": "trim(col('ItemID'))",
+    "fields": {
+     "invoice_id": {
+      "expr": "ref(invoice)",
+      "confidence": 0.95
+     },
+     "line_no": {
+      "expr": "cast(col('ItemID'), int)",
+      "confidence": 0.7
+     },
+     "product_id": {
+      "expr": "ref(product)",
+      "confidence": 0.9
+     },
+     "description": {
+      "expr": "trim(col('Item'))",
+      "confidence": 1
+     },
+     "quantity": {
+      "expr": "parse_amount(col('Qty'), 'en_IN')",
+      "confidence": 1
+     },
+     "unit": {
+      "expr": "trim(col('Unit'))",
+      "confidence": 1
+     },
+     "unit_price_minor": {
+      "expr": "to_minor(parse_amount(col('Rate'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "invoice",
+     "product"
+    ],
+    "child_mappings": {
+     "invoice": {
+      "fields": {
+       "invoice_no": {
+        "expr": "trim(col('BillNo'))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "product": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Item'))",
+        "confidence": 0.9
+       },
+       "unit": {
+        "expr": "trim(col('Unit'))",
+        "confidence": 0.8
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3595,
+   "tokens_out": 384,
+   "cost_micros": 5789,
+   "seconds": 2.9
+  },
+  "c_arjun_traders/billing_2016.mdb :: Bills": {
+   "value": {
+    "target_entity": "bill",
+    "source_pk": "trim(col('BillNo'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('BillNo'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "cast(col('BillDate'), date)",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "party_id": {
+        "expr": "trim(col('PartyID'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3859,
+   "tokens_out": 186,
+   "cost_micros": 5345,
+   "seconds": 1.5
+  },
+  "c_arjun_traders/billing_2016.mdb :: Parties": {
+   "value": {
+    "target_entity": "party",
+    "source_pk": "trim(col('PartyID'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('PartyName'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Phone'), 'IN')",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "address"
+    ],
+    "child_mappings": {
+     "address": {
+      "fields": {
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 1
+       },
+       "city": {
+        "expr": "trim(col('Town'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 5582,
+   "tokens_out": 191,
+   "cost_micros": 7432,
+   "seconds": 1.9
+  },
+  "c_arjun_traders/foxpro_backup.zip/DATA/LEDGER.DBF :: data": {
+   "value": {
+    "target_entity": "journal_line",
+    "source_pk": "hash_id(col('DATE'), col('PARTY'), col('DEBIT'), col('CREDIT'))",
+    "fields": {
+     "entry_date": {
+      "expr": "parse_date(col('DATE'), '%Y-%m-%d')",
+      "confidence": 1
+     },
+     "debit_minor": {
+      "expr": "to_minor(parse_amount(col('DEBIT'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "credit_minor": {
+      "expr": "to_minor(parse_amount(col('CREDIT'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('PARTY'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4101,
+   "tokens_out": 216,
+   "cost_micros": 5751,
+   "seconds": 2.1
+  },
+  "c_arjun_traders/foxpro_backup.zip/DATA/PARTIES.DBF :: data": {
+   "value": {
+    "target_entity": "party",
+    "source_pk": "trim(col('CODE'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('NAME'))",
+      "confidence": 1
+     },
+     "code": {
+      "expr": "trim(col('CODE'))",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4139,
+   "tokens_out": 72,
+   "cost_micros": 5243,
+   "seconds": 0.8
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b": {
+   "skipped": "no rule draft"
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: data.docdata.b2b.inv": {
+   "skipped": "no rule draft"
+  },
+  "c_arjun_traders/gstr2b_purchases.json :: document": {
+   "value": {
+    "target_entity": "identifier",
+    "source_pk": "hash_id(col('data.gstin'), col('data.rtnprd'))",
+    "fields": {
+     "scheme": {
+      "expr": "gstin",
+      "confidence": 1
+     },
+     "value": {
+      "expr": "trim(col('data.gstin'))",
+      "confidence": 1
+     },
+     "country_code": {
+      "expr": "IN",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 2458,
+   "tokens_out": 99,
+   "cost_micros": 3330,
+   "seconds": 0.9
+  },
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: statements": {
+   "value": {
+    "target_entity": "ledger_account",
+    "source_pk": "trim(col('account'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('account'))",
+      "confidence": 1
+     },
+     "name": {
+      "expr": "concat('Bank Account ', trim(col('account')))",
+      "confidence": 0.9
+     },
+     "is_bank": {
+      "expr": "true",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "trim(col('opening balance currency'))",
+      "confidence": 1
+     },
+     "opening_balance_minor": {
+      "expr": "to_minor(parse_amount(col('opening balance amount'), 'en_IN'), trim(col('opening balance currency')))",
+      "confidence": 0.95
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4037,
+   "tokens_out": 200,
+   "cost_micros": 5612,
+   "seconds": 2.1
+  },
+  "c_arjun_traders/hdfc_mt940_2024-q3.sta :: transactions": {
+   "value": {
+    "target_entity": "bank_transaction",
+    "source_pk": "hash_id(col('_parent_row'), col('value date'), col('bank reference'))",
+    "fields": {
+     "posted_on": {
+      "expr": "parse_date(cast(col('entry date'), text), '%y%m%d')",
+      "confidence": 0.7
+     },
+     "value_date": {
+      "expr": "parse_date(cast(col('value date'), text), '%y%m%d')",
+      "confidence": 0.9
+     },
+     "direction": {
+      "expr": "map_values(col('mark'), {'C': 'credit', 'D': 'debit'}, null)",
+      "confidence": 1.0
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'de_DE'), 'INR')",
+      "confidence": 1.0
+     },
+     "currency": {
+      "expr": "INR",
+      "confidence": 1.0
+     },
+     "reference": {
+      "expr": "trim(col('reference'))",
+      "confidence": 0.9
+     },
+     "description": {
+      "expr": "trim(col('information'))",
+      "confidence": 0.8
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4637,
+   "tokens_out": 241,
+   "cost_micros": 6490,
+   "seconds": 2.0
+  },
+  "c_arjun_traders/ledger_lakh_grouping.csv :: data": {
+   "value": {
+    "target_entity": "journal_line",
+    "source_pk": "hash_id(col(Date), col(Particulars), col(Vch Type), col(Vch No.), col(Debit), col(Credit), col(Balance))",
+    "fields": {
+     "entry_date": {
+      "expr": "parse_date(col(Date), %d-%m-%Y)",
+      "confidence": 1
+     },
+     "narration": {
+      "expr": "trim(col(Particulars))",
+      "confidence": 1
+     },
+     "debit_minor": {
+      "expr": "to_minor(parse_amount(col(Debit), en_IN), INR)",
+      "confidence": 1
+     },
+     "credit_minor": {
+      "expr": "to_minor(parse_amount(col(Credit), en_IN), INR)",
+      "confidence": 1
+     },
+     "balance_minor": {
+      "expr": "to_minor(parse_amount(regex_replace(col(Balance),  Dr$, ), en_IN), INR)",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "INR",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "party",
+     "journal_entry"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Particulars))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "journal_entry": {
+      "fields": {
+       "number": {
+        "expr": "cast(col(Vch No.), text)",
+        "confidence": 1
+       },
+       "voucher_type": {
+        "expr": "trim(col(Vch Type))",
+        "confidence": 1
+       },
+       "entry_date": {
+        "expr": "parse_date(col(Date), %d-%m-%Y)",
+        "confidence": 1
+       },
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 0.95
+       },
+       "currency": {
+        "expr": "INR",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4654,
+   "tokens_out": 398,
+   "cost_micros": 7113,
+   "seconds": 2.8
+  },
+  "c_arjun_traders/outstanding_receivables.xlsx :: Bills Receivable": {
+   "value": {
+    "target_entity": "invoice",
+    "source_pk": "hash_id(col('Party'), col('Bill No'), col('Bill Date'), col('Due Date'), col('Amount'), col('Overdue Days'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Bill No'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "parse_date(col('Bill Date'), '%Y-%m-%d')",
+      "confidence": 1
+     },
+     "due_on": {
+      "expr": "parse_date(col('Due Date'), '%Y-%m-%d')",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "balance_due_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "if_(is_null(col('Overdue Days')), 'issued', if_(cast(col('Overdue Days'), int) > 0, 'overdue', 'issued'))",
+      "confidence": 0.8
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Party'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4691,
+   "tokens_out": 326,
+   "cost_micros": 6881,
+   "seconds": 2.9
+  },
+  "c_arjun_traders/outstanding_receivables.xlsx :: cells outside tables": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(sheet), col(cell), col(value), col(reason))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4334,
+   "tokens_out": 52,
+   "cost_micros": 5400,
+   "seconds": 0.7
+  },
+  "c_arjun_traders/price_list_hindi.csv :: data": {
+   "skipped": "no rule draft"
+  },
+  "c_arjun_traders/stock.dbf :: data": {
+   "value": {
+    "target_entity": "inventory_item",
+    "source_pk": "hash_id(col('ITEM'), col('GODOWN'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('ITEM'))",
+      "confidence": 1
+     },
+     "unit": {
+      "expr": "trim(col('UNIT'))",
+      "confidence": 1
+     },
+     "unit_cost_minor": {
+      "expr": "to_minor(parse_amount(col('RATE'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "location"
+    ],
+    "child_mappings": {
+     "location": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('GODOWN'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4139,
+   "tokens_out": 172,
+   "cost_micros": 5627,
+   "seconds": 1.3
+  },
+  "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers": {
+   "value": {
+    "target_entity": "journal_entry",
+    "source_pk": "trim(col(guid))",
+    "fields": {
+     "number": {
+      "expr": "trim(col(vouchernumber))",
+      "confidence": 1
+     },
+     "voucher_type": {
+      "expr": "trim(col(vouchertypename))",
+      "confidence": 1
+     },
+     "entry_date": {
+      "expr": "cast(col(date), date)",
+      "confidence": 1
+     },
+     "narration": {
+      "expr": "trim(col(narration))",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(partyledgername))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4311,
+   "tokens_out": 247,
+   "cost_micros": 6122,
+   "seconds": 1.8
+  },
+  "c_arjun_traders/tally_daybook_fy2022-23.xml :: vouchers / ledger entries": {
+   "value": {
+    "target_entity": "journal_entry",
+    "source_pk": "hash_id(col('_parent_row'), col('ledgername'))",
+    "fields": {
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "party",
+     "ledger_account"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('ledgername'))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "ledger_account": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('ledgername'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4595,
+   "tokens_out": 190,
+   "cost_micros": 6244,
+   "seconds": 1.4
+  },
+  "c_arjun_traders/tally_masters.xml :: ledgers": {
+   "value": {
+    "target_entity": "ledger_account",
+    "source_pk": "trim(col('@name'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('@name'))",
+      "confidence": 1
+     },
+     "group_name": {
+      "expr": "trim(col('parent'))",
+      "confidence": 1
+     },
+     "opening_balance_minor": {
+      "expr": "to_minor(parse_amount(col('openingbalance'), 'en_IN'), 'INR')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('@name'))",
+        "confidence": 0.9
+       },
+       "type": {
+        "expr": "if_(regex_match(lower(trim(col('parent'))), 'debtor'), 'b2b', if_(regex_match(lower(trim(col('parent'))), 'creditor'), 'vendor', null))",
+        "confidence": 0.9
+       },
+       "segment": {
+        "expr": "trim(col('ledstatename'))",
+        "confidence": 0.7
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4110,
+   "tokens_out": 309,
+   "cost_micros": 6119,
+   "seconds": 2.9
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: sign-on": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "trim(col('STATUS/CODE'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3786,
+   "tokens_out": 37,
+   "cost_micros": 6052,
+   "seconds": 1.5
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: statements": {
+   "value": {
+    "target_entity": "ledger_account",
+    "source_pk": "trim(col(6))",
+    "fields": {
+     "code": {
+      "expr": "trim(col(6))",
+      "confidence": 0.9
+     },
+     "name": {
+      "expr": "concat(trim(col(5)), ' ', trim(col(6)))",
+      "confidence": 0.8
+     },
+     "kind": {
+      "expr": "if_(col(7) == 'CHECKING', 'asset', 'other')",
+      "confidence": 0.9
+     },
+     "is_bank": {
+      "expr": "true",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "trim(col(3))",
+      "confidence": 1
+     },
+     "opening_balance_minor": {
+      "expr": "to_minor(col(9), 'GBP')",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4080,
+   "tokens_out": 227,
+   "cost_micros": 7450,
+   "seconds": 3.3
+  },
+  "d_brightpath_agency/barclays_2025-11.ofx :: transactions": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('_parent_row'), col('FITID'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4722,
+   "tokens_out": 42,
+   "cost_micros": 7527,
+   "seconds": 1.5
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: data": {
+   "value": {
+    "target_entity": "csat_response",
+    "source_pk": "trim(col('respondent'))",
+    "fields": {
+     "kind": {
+      "expr": "if_(is_null(col('nps')), 'other', 'nps')",
+      "confidence": 0.9
+     },
+     "score": {
+      "expr": "coalesce(col('nps'), col('satisfaction'))",
+      "confidence": 0.95
+     },
+     "scale_max": {
+      "expr": "if_(is_null(col('nps')), 5, 10)",
+      "confidence": 0.9
+     },
+     "comment": {
+      "expr": "trim(col('comment'))",
+      "confidence": 0.95
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('client'))",
+        "confidence": 0.95
+       },
+       "industry": {
+        "expr": "trim(col('sector'))",
+        "confidence": 0.8
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3410,
+   "tokens_out": 302,
+   "cost_micros": 6783,
+   "seconds": 4.0
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: value labels": {
+   "value": {
+    "target_entity": "custom_entity_row",
+    "source_pk": "hash_id(col(variable), col(value))",
+    "fields": {
+     "custom_entity_def_id": {
+      "expr": "ref(custom_entity_def)",
+      "confidence": 0.9
+     },
+     "label": {
+      "expr": "trim(col(label))",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "custom_entity_def"
+    ],
+    "child_mappings": {
+     "custom_entity_def": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(variable))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3326,
+   "tokens_out": 123,
+   "cost_micros": 5765,
+   "seconds": 1.5
+  },
+  "d_brightpath_agency/client_survey_2025.sav :: variables": {
+   "error": "PromptLeakError: the prompt would carry personal data (known_value); no model is called",
+   "cost_micros": 0
+  },
+  "d_brightpath_agency/clients.csv :: data": {
+   "value": {
+    "target_entity": "party",
+    "source_pk": "trim(col('Company number'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Company'))",
+      "confidence": 1
+     },
+     "code": {
+      "expr": "trim(col('Company number'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Phone'), 'GB')",
+      "confidence": 1
+     },
+     "country_code": {
+      "expr": "map_values(upper(trim(col('Country'))), {'UK': 'GB', 'UNITED KINGDOM': 'GB', 'ENGLAND': 'GB', 'GERMANY': 'DE'}, null)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "address",
+     "person"
+    ],
+    "child_mappings": {
+     "address": {
+      "fields": {
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 1
+       },
+       "full_address": {
+        "expr": "trim(col('Address'))",
+        "confidence": 1
+       },
+       "postal_code": {
+        "expr": "trim(col('Postcode'))",
+        "confidence": 1
+       },
+       "country_code": {
+        "expr": "map_values(upper(trim(col('Country'))), {'UK': 'GB', 'UNITED KINGDOM': 'GB', 'ENGLAND': 'GB', 'GERMANY': 'DE'}, null)",
+        "confidence": 0.9
+       }
+      }
+     },
+     "person": {
+      "fields": {
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 1
+       },
+       "full_name": {
+        "expr": "trim(col('Main contact'))",
+        "confidence": 1
+       },
+       "phone_e164": {
+        "expr": "phone_e164(col('Phone'), 'GB')",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 5613,
+   "tokens_out": 475,
+   "cost_micros": 11056,
+   "seconds": 4.9
+  },
+  "d_brightpath_agency/expenses_2025.xlsx :: Expenses": {
+   "value": {
+    "target_entity": "expense",
+    "source_pk": "hash_id(col(Date), col(Employee), col(Category), col(Merchant), col(Amount), col(Currency), col(FX rate to GBP), col(Amount (GBP)), col(Receipt))",
+    "fields": {
+     "incurred_on": {
+      "expr": "parse_date(col(Date), %Y-%m-%d)",
+      "confidence": 1
+     },
+     "category": {
+      "expr": "trim(col(Category))",
+      "confidence": 1
+     },
+     "description": {
+      "expr": "trim(col(Merchant))",
+      "confidence": 0.8
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col(Amount), en_GB), upper(trim(col(Currency))))",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col(Currency)))",
+      "confidence": 0.9
+     },
+     "exchange_rate": {
+      "expr": "parse_amount(col(FX rate to GBP), en_GB)",
+      "confidence": 0.7
+     },
+     "employee_id": {
+      "expr": "ref(employee)",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "employee",
+     "party"
+    ],
+    "child_mappings": {
+     "employee": {
+      "fields": {
+       "full_name": {
+        "expr": "trim(col(Employee))",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Merchant))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4637,
+   "tokens_out": 319,
+   "cost_micros": 8770,
+   "seconds": 3.2
+  },
+  "d_brightpath_agency/finance_inbox.mbox :: messages": {
+   "value": {
+    "target_entity": "message",
+    "source_pk": "trim(col('message_id'))",
+    "fields": {
+     "sent_at": {
+      "expr": "parse_datetime(col('date'), 'ISO 8601', 'GB')",
+      "confidence": 0.9
+     },
+     "channel": {
+      "expr": "'email'",
+      "confidence": 1.0
+     },
+     "sender_kind": {
+      "expr": "'other'",
+      "confidence": 0.6
+     },
+     "attachments": {
+      "expr": "cast(col('attachments'), int)",
+      "confidence": 1.0
+     }
+    },
+    "also_creates": [
+     "person"
+    ],
+    "child_mappings": {
+     "person": {
+      "fields": {
+       "email": {
+        "expr": "email_norm(col('from'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3734,
+   "tokens_out": 166,
+   "cost_micros": 6611,
+   "seconds": 1.9
+  },
+  "d_brightpath_agency/finance_inbox.mbox/message 1/receipts_2025-10.csv :: data": {
+   "value": {
+    "target_entity": "expense",
+    "source_pk": "hash_id(col(Date), col(Supplier), col(Net), col(VAT), col(Gross))",
+    "fields": {
+     "incurred_on": {
+      "expr": "parse_date(col(Date), %d/%m/%Y)",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col(Gross), en_GB), GBP)",
+      "confidence": 0.95
+     },
+     "tax_minor": {
+      "expr": "to_minor(parse_amount(col(VAT), en_GB), GBP)",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "GBP",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Supplier))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4011,
+   "tokens_out": 169,
+   "cost_micros": 7055,
+   "seconds": 1.9
+  },
+  "d_brightpath_agency/google_ads_campaigns.csv :: data": {
+   "value": {
+    "target_entity": "ad_performance_daily",
+    "source_pk": "hash_id(col('Campaign'), col('Campaign type'), col('Clicks'), col('Impr.'), col('CTR'), col('Currency code'), col('Avg. CPC'), col('Cost'), col('Conversions'))",
+    "fields": {
+     "impressions": {
+      "expr": "cast(col('Impr.'), int)",
+      "confidence": 1
+     },
+     "clicks": {
+      "expr": "cast(col('Clicks'), int)",
+      "confidence": 1
+     },
+     "spend_minor": {
+      "expr": "to_minor(parse_amount(col('Cost'), 'en_GB'), 'GBP')",
+      "confidence": 1
+     },
+     "conversions": {
+      "expr": "parse_amount(col('Conversions'), 'en_GB')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "col('Currency code')",
+      "confidence": 1
+     },
+     "campaign_id": {
+      "expr": "ref(campaign)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "campaign"
+    ],
+    "child_mappings": {
+     "campaign": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Campaign'))",
+        "confidence": 1
+       },
+       "objective": {
+        "expr": "trim(col('Campaign type'))",
+        "confidence": 0.9
+       },
+       "platform": {
+        "expr": "'google'",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4288,
+   "tokens_out": 372,
+   "cost_micros": 8492,
+   "seconds": 3.4
+  },
+  "d_brightpath_agency/google_ads_campaigns.csv :: quarantined rows": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(reason), col(field_count), col(fields))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3406,
+   "tokens_out": 42,
+   "cost_micros": 5488,
+   "seconds": 1.7
+  },
+  "d_brightpath_agency/hubspot_deals.csv :: data": {
+   "value": {
+    "target_entity": "opportunity",
+    "source_pk": "hash_id(col('Deal Name'), col('Deal Stage'), col('Amount'), col('Create Date'), col('Close Date'), col('Deal owner'), col('Associated Company'), col('Pipeline'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Deal Name'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_GB'), 'GBP')",
+      "confidence": 1
+     },
+     "expected_close": {
+      "expr": "parse_date(col('Close Date'), '%Y-%m-%d')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'GBP'",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "map_values(col('Deal Stage'), {'closedwon': 'won', 'closedlost': 'lost', 'qualifiedtobuy': 'open', 'appointmentscheduled': 'open', 'contractsent': 'open'}, 'open')",
+      "confidence": 0.9
+     },
+     "stage_id": {
+      "expr": "ref(pipeline_stage)",
+      "confidence": 0.9
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     },
+     "owner_employee_id": {
+      "expr": "ref(employee)",
+      "confidence": 0.8
+     },
+     "pipeline_id": {
+      "expr": "ref(pipeline)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "pipeline_stage",
+     "party",
+     "employee",
+     "pipeline"
+    ],
+    "child_mappings": {
+     "pipeline_stage": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Deal Stage'))",
+        "confidence": 1
+       },
+       "pipeline_id": {
+        "expr": "ref(pipeline)",
+        "confidence": 0.9
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Associated Company'))",
+        "confidence": 0.9
+       }
+      }
+     },
+     "employee": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Deal owner'))",
+        "confidence": 0.8
+       }
+      }
+     },
+     "pipeline": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Pipeline'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4902,
+   "tokens_out": 465,
+   "cost_micros": 9905,
+   "seconds": 3.6
+  },
+  "d_brightpath_agency/invoices_2025.csv :: data": {
+   "value": {
+    "target_entity": "invoice",
+    "source_pk": "trim(col('Invoice No'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Invoice No'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "parse_date(col('Issue Date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "due_on": {
+      "expr": "parse_date(col('Due Date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col('Currency')))",
+      "confidence": 1
+     },
+     "subtotal_minor": {
+      "expr": "to_minor(parse_amount(col('Net'), 'en_GB'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "tax_minor": {
+      "expr": "to_minor(parse_amount(col('VAT'), 'en_GB'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Gross'), 'en_GB'), upper(trim(col('Currency'))))",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "map_values(col('Status'), {'Paid': 'paid', 'Sent': 'issued', 'Part paid': 'partially_paid', 'Overdue': 'overdue'}, null)",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Client'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4747,
+   "tokens_out": 434,
+   "cost_micros": 9510,
+   "seconds": 3.4
+  },
+  "d_brightpath_agency/jira_issues.csv :: data": {
+   "value": {
+    "target_entity": "ticket",
+    "source_pk": "trim(col('Issue key'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Issue key'))",
+      "confidence": 1
+     },
+     "subject": {
+      "expr": "trim(col('Summary'))",
+      "confidence": 1
+     },
+     "category": {
+      "expr": "trim(col('Issue Type'))",
+      "confidence": 1
+     },
+     "priority": {
+      "expr": "lower(trim(col('Priority')))",
+      "confidence": 0.9
+     },
+     "status": {
+      "expr": "map_values(lower(trim(col('Status'))), {'done': 'solved', 'to do': 'new', 'in progress': 'open'}, 'other')",
+      "confidence": 0.9
+     },
+     "assignee_employee_id": {
+      "expr": "ref(employee)",
+      "confidence": 1
+     },
+     "opened_at": {
+      "expr": "parse_datetime(col('Created'), '%d/%b/%y %I:%M %p', 'GB')",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "employee"
+    ],
+    "child_mappings": {
+     "employee": {
+      "fields": {
+       "full_name": {
+        "expr": "trim(col('Assignee'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4897,
+   "tokens_out": 261,
+   "cost_micros": 8885,
+   "seconds": 3.1
+  },
+  "d_brightpath_agency/linkedin_ads.csv :: data": {
+   "value": {
+    "target_entity": "ad_performance_daily",
+    "source_pk": "hash_id(col('Campaign Name'), col('Start Date (in UTC)'))",
+    "fields": {
+     "date": {
+      "expr": "parse_date(col('Start Date (in UTC)'), '%d/%m/%Y')",
+      "confidence": 0.95
+     },
+     "impressions": {
+      "expr": "cast(col('Impressions'), int)",
+      "confidence": 1
+     },
+     "clicks": {
+      "expr": "cast(col('Clicks'), int)",
+      "confidence": 1
+     },
+     "conversions": {
+      "expr": "cast(col('Leads'), decimal)",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "upper(trim(col('Currency')))",
+      "confidence": 1
+     },
+     "spend_minor": {
+      "expr": "to_minor(parse_amount(col('Total Spent'), 'en_GB'), col('Currency'))",
+      "confidence": 1
+     },
+     "campaign_id": {
+      "expr": "ref(campaign)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "campaign"
+    ],
+    "child_mappings": {
+     "campaign": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Campaign Name'))",
+        "confidence": 1
+       },
+       "platform": {
+        "expr": "'linkedin'",
+        "confidence": 1
+       },
+       "starts_on": {
+        "expr": "parse_date(col('Start Date (in UTC)'), '%d/%m/%Y')",
+        "confidence": 0.8
+       },
+       "currency": {
+        "expr": "upper(trim(col('Currency')))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4081,
+   "tokens_out": 329,
+   "cost_micros": 7957,
+   "seconds": 2.6
+  },
+  "d_brightpath_agency/market_research_panel.dta :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('panel_id'), col('wave'), col('region'), col('spend_gbp'), col('interviewed'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 2949,
+   "tokens_out": 58,
+   "cost_micros": 4859,
+   "seconds": 0.9
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transaction splits": {
+   "value": {
+    "target_entity": "bank_transaction",
+    "source_pk": "hash_id(col('_parent_row'), col('category'), col('amount'))",
+    "fields": {
+     "category": {
+      "expr": "trim(col('category'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_GB'), 'GBP')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'GBP'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4207,
+   "tokens_out": 109,
+   "cost_micros": 7061,
+   "seconds": 1.5
+  },
+  "d_brightpath_agency/ms_money_2009.qif :: transactions": {
+   "value": {
+    "target_entity": "bank_transaction",
+    "source_pk": "hash_id(col('_type'), col('date'), col('amount'), col('payee'), col('category'))",
+    "fields": {
+     "posted_on": {
+      "expr": "parse_date(col('date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "counterparty": {
+      "expr": "trim(col('payee'))",
+      "confidence": 1
+     },
+     "category": {
+      "expr": "trim(col('category'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_GB'), 'GBP')",
+      "confidence": 1
+     },
+     "direction": {
+      "expr": "if_(cast(parse_amount(col('amount'), 'en_GB'), decimal) < 0, 'debit', 'credit')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'GBP'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('payee'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4233,
+   "tokens_out": 246,
+   "cost_micros": 7781,
+   "seconds": 2.6
+  },
+  "d_brightpath_agency/payroll_summary.csv :: data": {
+   "value": {
+    "target_entity": "payroll_run",
+    "source_pk": "hash_id(col(Employee), col(NI Number))",
+    "fields": {
+     "gross_minor": {
+      "expr": "to_minor(parse_amount(col(Gross Pay), en_GB), GBP)",
+      "confidence": 0.95
+     },
+     "net_minor": {
+      "expr": "to_minor(parse_amount(col(Net Pay), en_GB), GBP)",
+      "confidence": 0.95
+     },
+     "deductions_minor": {
+      "expr": "to_minor(parse_amount(col(PAYE), en_GB), GBP)",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "GBP",
+      "confidence": 1
+     },
+     "headcount": {
+      "expr": "1",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "person"
+    ],
+    "child_mappings": {
+     "person": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Employee))",
+        "confidence": 0.95
+       },
+       "tax_id": {
+        "expr": "trim(col(NI Number))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 2864,
+   "tokens_out": 227,
+   "cost_micros": 5565,
+   "seconds": 2.5
+  },
+  "d_brightpath_agency/pipeline_forecast.json :: document": {
+   "value": {
+    "target_entity": "settlement",
+    "source_pk": "hash_id(col('currency'), col('generated'))",
+    "fields": {
+     "currency": {
+      "expr": "upper(trim(col('currency')))",
+      "confidence": 0.9
+     },
+     "settled_on": {
+      "expr": "col('generated')",
+      "confidence": 0.7
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3827,
+   "tokens_out": 107,
+   "cost_micros": 6463,
+   "seconds": 1.4
+  },
+  "d_brightpath_agency/pipeline_forecast.json :: months": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('_parent_row'), col('month'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 2632,
+   "tokens_out": 41,
+   "cost_micros": 4283,
+   "seconds": 0.8
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: accounts": {
+   "value": {
+    "target_entity": "ledger_account",
+    "source_pk": "trim(col(NAME))",
+    "fields": {
+     "name": {
+      "expr": "trim(col(NAME))",
+      "confidence": 1
+     },
+     "kind": {
+      "expr": "map_values(col(ACCNTTYPE), {BANK: asset, INC: income, OCLIAB: liability}, other)",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3621,
+   "tokens_out": 116,
+   "cost_micros": 6188,
+   "seconds": 1.5
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: customers": {
+   "value": {
+    "target_entity": "party",
+    "source_pk": "hash_id(col(NAME), col(BADDR1), col(BADDR2), col(EMAIL))",
+    "fields": {
+     "name": {
+      "expr": "trim(col(NAME))",
+      "confidence": 1
+     },
+     "email": {
+      "expr": "email_norm(col(EMAIL))",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "location"
+    ],
+    "child_mappings": {
+     "location": {
+      "fields": {
+       "address_line_1": {
+        "expr": "trim(col(BADDR1))",
+        "confidence": 0.95
+       },
+       "address_line_2": {
+        "expr": "trim(col(BADDR2))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4242,
+   "tokens_out": 155,
+   "cost_micros": 7344,
+   "seconds": 1.6
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transaction splits": {
+   "value": {
+    "target_entity": "bank_transaction",
+    "source_pk": "hash_id(col('_parent_row'), col('SPLID'))",
+    "fields": {
+     "posted_on": {
+      "expr": "parse_date(col('DATE'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "description": {
+      "expr": "coalesce(trim(col('MEMO')), trim(col('NAME')))",
+      "confidence": 0.9
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('AMOUNT'), 'en_GB'), 'GBP')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'GBP'",
+      "confidence": 1
+     },
+     "direction": {
+      "expr": "if_(cast(col('AMOUNT'), decimal) < 0, 'credit', 'debit')",
+      "confidence": 0.9
+     },
+     "counterparty": {
+      "expr": "trim(col('NAME'))",
+      "confidence": 0.9
+     },
+     "reference": {
+      "expr": "trim(col('DOCNUM'))",
+      "confidence": 0.8
+     },
+     "ledger_account_id": {
+      "expr": "ref(ledger_account)",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.8
+     }
+    },
+    "also_creates": [
+     "ledger_account",
+     "party"
+    ],
+    "child_mappings": {
+     "ledger_account": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('ACCNT'))",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('NAME'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 5041,
+   "tokens_out": 439,
+   "cost_micros": 9991,
+   "seconds": 3.4
+  },
+  "d_brightpath_agency/quickbooks_export.iif :: transactions": {
+   "value": {
+    "target_entity": "payment",
+    "source_pk": "trim(col('TRNSID'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('TRNSID'))",
+      "confidence": 0.9
+     },
+     "direction": {
+      "expr": "map_values(col('TRNSTYPE'), {'INVOICE': 'received'}, null)",
+      "confidence": 0.95
+     },
+     "paid_at": {
+      "expr": "cast(parse_date(col('DATE'), '%d/%m/%Y'), timestamp)",
+      "confidence": 0.95
+     },
+     "reference": {
+      "expr": "trim(col('DOCNUM'))",
+      "confidence": 0.8
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('AMOUNT'), 'en_GB'), 'GBP')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'GBP'",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('NAME'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 4913,
+   "tokens_out": 203,
+   "cost_micros": 8622,
+   "seconds": 2.3
+  },
+  "d_brightpath_agency/timesheets_2025-q4.xlsx :: Amelia": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Week commencing'), col('Client'), col('Project'), col('Hours'), col('Billable'), col('Rate (GBP)'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 2636,
+   "tokens_out": 70,
+   "cost_micros": 4433,
+   "seconds": 1.0
+  },
+  "d_brightpath_agency/vat_return_q3.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Box'), col('Description'), col('Amount (GBP)'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3693,
+   "tokens_out": 40,
+   "cost_micros": 5923,
+   "seconds": 0.8
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: balances": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('_parent_row'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3224,
+   "tokens_out": 37,
+   "cost_micros": 5181,
+   "seconds": 0.8
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: group header": {
+   "skipped": "no rule draft"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: statements": {
+   "skipped": "no rule draft"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transaction details": {
+   "skipped": "no rule draft"
+  },
+  "d_brightpath_agency/wise_eur_2025-11.xml :: transactions": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "col('NtryRef')",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "eu-west-2",
+   "tokens_in": 3895,
+   "tokens_out": 36,
+   "cost_micros": 6216,
+   "seconds": 0.8
+  },
+  "e_chaos_co/csv_formula_injection.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Item'), col('Qty'), col('Comment'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3468,
+   "tokens_out": 44,
+   "cost_micros": 4331,
+   "seconds": 0.6
+  },
+  "e_chaos_co/double_encoded_utf8.csv :: data": {
+   "value": {
+    "target_entity": "opportunity",
+    "source_pk": "hash_id(col('Name'), col('City'), col('Amount'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Name'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "person"
+    ],
+    "child_mappings": {
+     "person": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Name'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4124,
+   "tokens_out": 150,
+   "cost_micros": 5525,
+   "seconds": 1.2
+  },
+  "e_chaos_co/drift_week1.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('order_id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('order_id'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('date'), '%Y-%m-%d', 'Asia/Kolkata')",
+      "confidence": 0.8
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "invoice",
+     "party"
+    ],
+    "child_mappings": {
+     "invoice": {
+      "fields": {
+       "number": {
+        "expr": "trim(col('order_id'))",
+        "confidence": 0.9
+       },
+       "order_id": {
+        "expr": "ref(order)",
+        "confidence": 1
+       },
+       "issued_on": {
+        "expr": "parse_date(col('date'), '%Y-%m-%d')",
+        "confidence": 1
+       },
+       "total_minor": {
+        "expr": "to_minor(parse_amount(col('amount'), 'en_IN'), 'INR')",
+        "confidence": 1
+       },
+       "currency": {
+        "expr": "'INR'",
+        "confidence": 1
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('customer'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4491,
+   "tokens_out": 359,
+   "cost_micros": 6768,
+   "seconds": 4.3
+  },
+  "e_chaos_co/drift_week2.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('order_id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('order_id'))",
+      "confidence": 1
+     },
+     "channel": {
+      "expr": "trim(col('channel'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('date'), '%Y-%m-%d', 'Asia/Kolkata')",
+      "confidence": 0.8
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('customer'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4681,
+   "tokens_out": 165,
+   "cost_micros": 6251,
+   "seconds": 1.3
+  },
+  "e_chaos_co/drift_week3.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('order_id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('order_id'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('order_date'), '%Y-%m-%d', 'Asia/Kolkata')",
+      "confidence": 0.9
+     },
+     "channel": {
+      "expr": "trim(col('channel'))",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_IN'), 'INR')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('customer'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4863,
+   "tokens_out": 219,
+   "cost_micros": 6677,
+   "seconds": 3.3
+  },
+  "e_chaos_co/drift_week4.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('order_id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('order_id'))",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     },
+     "channel": {
+      "expr": "trim(col('channel'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('order_date'), '%Y-%m-%d', 'Asia/Kolkata')",
+      "confidence": 0.95
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('customer'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4887,
+   "tokens_out": 219,
+   "cost_micros": 6705,
+   "seconds": 3.1
+  },
+  "e_chaos_co/drift_week5.csv :: data": {
+   "value": {
+    "target_entity": "order",
+    "source_pk": "trim(col('order_id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('order_id'))",
+      "confidence": 1
+     },
+     "ordered_at": {
+      "expr": "parse_datetime(col('order_date'), '%Y-%m-%d', 'Asia/Kolkata')",
+      "confidence": 0.8
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.9
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('customer'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4920,
+   "tokens_out": 200,
+   "cost_micros": 6672,
+   "seconds": 1.6
+  },
+  "e_chaos_co/emoji_rtl_zero_width.csv :: data": {
+   "value": {
+    "target_entity": "refund",
+    "source_pk": "hash_id(col('名前 👤'), col('الاسم'), col('Amount (₹)'), col('Notes‍'), col('Ångström'), col('🎉 Party'))",
+    "fields": {
+     "reason": {
+      "expr": "trim(col('Notes‍'))",
+      "confidence": 1.0
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount (₹)'), 'en_IN'), 'INR')",
+      "confidence": 1.0
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1.0
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1.0
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('🎉 Party'))",
+        "confidence": 1.0
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4151,
+   "tokens_out": 204,
+   "cost_micros": 5765,
+   "seconds": 2.0
+  },
+  "e_chaos_co/excel_serial_dates.csv :: data": {
+   "value": {
+    "target_entity": "invoice",
+    "source_pk": "trim(col('Invoice'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Invoice'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "excel_serial_to_date(col('Date'))",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 2965,
+   "tokens_out": 92,
+   "cost_micros": 3911,
+   "seconds": 1.0
+  },
+  "e_chaos_co/far_from_a1.xlsx :: Report": {
+   "value": {
+    "target_entity": "product",
+    "source_pk": "trim(col('Code'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('Code'))",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3607,
+   "tokens_out": 73,
+   "cost_micros": 4609,
+   "seconds": 0.9
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Hidden": {
+   "value": {
+    "target_entity": "ledger_account",
+    "source_pk": "hash_id(col('Bank'), col('Account'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Account'))",
+      "confidence": 1
+     },
+     "is_bank": {
+      "expr": "true",
+      "confidence": 1
+     },
+     "group_name": {
+      "expr": "trim(col('Bank'))",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3355,
+   "tokens_out": 126,
+   "cost_micros": 4510,
+   "seconds": 1.1
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: VeryHidden": {
+   "value": {
+    "target_entity": "identifier",
+    "source_pk": "trim(col('Key'))",
+    "fields": {
+     "scheme": {
+      "expr": "lower(trim(col('Key')))",
+      "confidence": 0.9
+     },
+     "value": {
+      "expr": "trim(col('Value'))",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3513,
+   "tokens_out": 77,
+   "cost_micros": 4511,
+   "seconds": 0.8
+  },
+  "e_chaos_co/hidden_rows_and_sheets.xlsx :: Visible": {
+   "value": {
+    "target_entity": "custom_entity_row",
+    "source_pk": "hash_id(col(Name), col(Salary))",
+    "fields": {
+     "label": {
+      "expr": "trim(col(Name))",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3611,
+   "tokens_out": 78,
+   "cost_micros": 4633,
+   "seconds": 0.9
+  },
+  "e_chaos_co/latin1_names.csv :: data": {
+   "skipped": "no rule draft"
+  },
+  "e_chaos_co/lookalike_columns.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Amount'), col('Amount_2'), col('amount_3'), col('AMOUNT (INR)'), col('Amt.'), col('Ａｍｏｕｎｔ'), col('Amount​'), col('Total Amount'), col('Amount_1'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4393,
+   "tokens_out": 92,
+   "cost_micros": 5625,
+   "seconds": 1.1
+  },
+  "e_chaos_co/macro_workbook.xlsm :: Sheet": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "trim(col('Name'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('Name'))",
+      "confidence": 0.95
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4001,
+   "tokens_out": 73,
+   "cost_micros": 5082,
+   "seconds": 1.0
+  },
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: CUSTOMER-RECORD": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "trim(col('CUST-ID'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4718,
+   "tokens_out": 37,
+   "cost_micros": 5804,
+   "seconds": 0.5
+  },
+  "e_chaos_co/mainframe_extract.zip/CUSTMAST.DAT :: quarantined rows": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(reason), col(bytes), col(hex))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3419,
+   "tokens_out": 41,
+   "cost_micros": 4260,
+   "seconds": 0.6
+  },
+  "e_chaos_co/mixed_line_endings.csv :: data": {
+   "value": {
+    "target_entity": "person",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('name'))",
+      "confidence": 0.95
+     },
+     "code": {
+      "expr": "trim(col('id'))",
+      "confidence": 0.8
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3616,
+   "tokens_out": 77,
+   "cost_micros": 4635,
+   "seconds": 0.7
+  },
+  "e_chaos_co/numbers_with_units.csv :: data": {
+   "value": {
+    "target_entity": "product",
+    "source_pk": "trim(col('Item'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Item'))",
+      "confidence": 1
+     },
+     "unit": {
+      "expr": "regex_replace(col('Weight'), '^[0-9.]+[ ]*', '')",
+      "confidence": 0.7
+     },
+     "price_minor": {
+      "expr": "to_minor(parse_amount(col('Price'), 'en_IN'), 'INR')",
+      "confidence": 0.5
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3663,
+   "tokens_out": 135,
+   "cost_micros": 4914,
+   "seconds": 1.8
+  },
+  "e_chaos_co/only_header.csv :: data": {
+   "skipped": "no rule draft"
+  },
+  "e_chaos_co/parquet_named.csv :: data": {
+   "value": {
+    "target_entity": "credit_note",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('id'))",
+      "confidence": 0.7
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('amount'), 'en_IN'), 'INR')",
+      "confidence": 1.0
+     },
+     "reason": {
+      "expr": "trim(col('note'))",
+      "confidence": 0.8
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1.0
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3479,
+   "tokens_out": 128,
+   "cost_micros": 4666,
+   "seconds": 1.2
+  },
+  "e_chaos_co/prompt_injection_cells.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(Customer), col(Note), col(Amount))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3836,
+   "tokens_out": 43,
+   "cost_micros": 4768,
+   "seconds": 0.8
+  },
+  "e_chaos_co/ragged_quotes.csv :: data": {
+   "value": {
+    "target_entity": "custom_entity_row",
+    "source_pk": "trim(col('id'))",
+    "fields": {
+     "label": {
+      "expr": "trim(col('name'))",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3606,
+   "tokens_out": 75,
+   "cost_micros": 4615,
+   "seconds": 1.0
+  },
+  "e_chaos_co/repeated_header_rows.csv :: data": {
+   "value": {
+    "target_entity": "bank_transaction",
+    "source_pk": "hash_id(col(Date), col(Description), col(Amount))",
+    "fields": {
+     "posted_on": {
+      "expr": "parse_date(col(Date), %Y-%m-%d)",
+      "confidence": 1
+     },
+     "description": {
+      "expr": "trim(col(Description))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col(Amount), en_IN), INR)",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "INR",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4014,
+   "tokens_out": 167,
+   "cost_micros": 5458,
+   "seconds": 1.6
+  },
+  "e_chaos_co/repeated_header_rows.csv :: quarantined rows": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col(reason), col(field_count), col(fields))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3426,
+   "tokens_out": 50,
+   "cost_micros": 4303,
+   "seconds": 0.8
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Region'), col('Sales'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 2557,
+   "tokens_out": 40,
+   "cost_micros": 3222,
+   "seconds": 0.5
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (2)": {
+   "skipped": "no rule draft"
+  },
+  "e_chaos_co/two_tables_one_sheet.xlsx :: Summary (3)": {
+   "value": {
+    "target_entity": "product",
+    "source_pk": "trim(col('Product'))",
+    "fields": {
+     "name": {
+      "expr": "trim(col('Product'))",
+      "confidence": 1
+     },
+     "price_minor": {
+      "expr": "to_minor(parse_amount(col('Price'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4372,
+   "tokens_out": 102,
+   "cost_micros": 5638,
+   "seconds": 1.0
+  },
+  "e_chaos_co/utf8_bom_semicolon.csv :: data": {
+   "skipped": "no rule draft"
+  },
+  "e_chaos_co/zip_traversal.zip/etc/cron.d/job.csv :: data": {
+   "skipped": "no rule draft"
+  },
+  "f_lookalikes/budget_vs_actual.csv :: data": {
+   "value": {
+    "target_entity": "none",
+    "source_pk": "hash_id(col('Account'), col('Month'))",
+    "fields": {}
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3960,
+   "tokens_out": 40,
+   "cost_micros": 4906,
+   "seconds": 0.5
+  },
+  "f_lookalikes/delivery_challans.csv :: data": {
+   "value": {
+    "target_entity": "order_line",
+    "source_pk": "trim(col('Challan No'))",
+    "fields": {
+     "description": {
+      "expr": "trim(col('Item'))",
+      "confidence": 1
+     },
+     "quantity": {
+      "expr": "cast(col('Qty'), int)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "order",
+     "party"
+    ],
+    "child_mappings": {
+     "order": {
+      "fields": {
+       "order_number": {
+        "expr": "trim(col('Challan No'))",
+        "confidence": 1
+       },
+       "order_date": {
+        "expr": "parse_date(col('Date'), '%d/%m/%Y')",
+        "confidence": 1
+       },
+       "party_id": {
+        "expr": "ref(party)",
+        "confidence": 0.95
+       }
+      }
+     },
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Customer'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 3888,
+   "tokens_out": 198,
+   "cost_micros": 5426,
+   "seconds": 1.6
+  },
+  "f_lookalikes/employee_contacts.csv :: data": {
+   "value": {
+    "target_entity": "employee",
+    "source_pk": "hash_id(col(Name), col(Designation), col(Department), col(Mobile), col(Email), col(Joining Date))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col(Name))",
+      "confidence": 1
+     },
+     "email": {
+      "expr": "email_norm(col(Email))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col(Mobile), IN)",
+      "confidence": 1
+     },
+     "hired_on": {
+      "expr": "parse_date(col(Joining Date), %d/%m/%Y)",
+      "confidence": 1
+     },
+     "role_id": {
+      "expr": "ref(role)",
+      "confidence": 0.9
+     },
+     "department_id": {
+      "expr": "ref(department)",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "role",
+     "department"
+    ],
+    "child_mappings": {
+     "role": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Designation))",
+        "confidence": 0.9
+       }
+      }
+     },
+     "department": {
+      "fields": {
+       "name": {
+        "expr": "trim(col(Department))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4752,
+   "tokens_out": 263,
+   "cost_micros": 6712,
+   "seconds": 2.0
+  },
+  "f_lookalikes/event_leads.csv :: data": {
+   "value": {
+    "target_entity": "lead",
+    "source_pk": "hash_id(col('Name'), col('Email'), col('Phone'), col('Company'), col('Event'), col('Interested In'))",
+    "fields": {
+     "full_name": {
+      "expr": "trim(col('Name'))",
+      "confidence": 1
+     },
+     "email": {
+      "expr": "email_norm(col('Email'))",
+      "confidence": 1
+     },
+     "phone_e164": {
+      "expr": "phone_e164(col('Phone'), 'IN')",
+      "confidence": 1
+     },
+     "company_name": {
+      "expr": "trim(col('Company'))",
+      "confidence": 1
+     },
+     "interest": {
+      "expr": "trim(col('Interested In'))",
+      "confidence": 1
+     },
+     "source": {
+      "expr": "trim(col('Event'))",
+      "confidence": 0.9
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Company'))",
+        "confidence": 0.9
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4681,
+   "tokens_out": 223,
+   "cost_micros": 6474,
+   "seconds": 1.9
+  },
+  "f_lookalikes/expense_claims.csv :: data": {
+   "value": {
+    "target_entity": "expense",
+    "source_pk": "trim(col('Claim ID'))",
+    "fields": {
+     "incurred_on": {
+      "expr": "parse_date(col('Date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "description": {
+      "expr": "trim(col('Description'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "status": {
+      "expr": "map_values(col('Status'), {'Approved': 'approved', 'Rejected': 'rejected', 'Pending': 'submitted'}, null)",
+      "confidence": 0.9
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "employee_id": {
+      "expr": "ref(employee)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "employee"
+    ],
+    "child_mappings": {
+     "employee": {
+      "fields": {
+       "full_name": {
+        "expr": "trim(col('Employee'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4292,
+   "tokens_out": 227,
+   "cost_micros": 6022,
+   "seconds": 3.0
+  },
+  "f_lookalikes/price_list.csv :: data": {
+   "value": {
+    "target_entity": "product",
+    "source_pk": "trim(col('Item Code'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('Item Code'))",
+      "confidence": 1
+     },
+     "name": {
+      "expr": "trim(col('Item Name'))",
+      "confidence": 1
+     },
+     "price_minor": {
+      "expr": "to_minor(parse_amount(col('MRP'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "cost_minor": {
+      "expr": "to_minor(parse_amount(col('Dealer Price'), 'en_IN'), 'INR')",
+      "confidence": 0.9
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4339,
+   "tokens_out": 198,
+   "cost_micros": 5967,
+   "seconds": 1.9
+  },
+  "f_lookalikes/purchase_bills.csv :: data": {
+   "value": {
+    "target_entity": "bill",
+    "source_pk": "trim(col('Bill No'))",
+    "fields": {
+     "number": {
+      "expr": "trim(col('Bill No'))",
+      "confidence": 1
+     },
+     "issued_on": {
+      "expr": "parse_date(col('Bill Date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "due_on": {
+      "expr": "parse_date(col('Due Date'), '%d/%m/%Y')",
+      "confidence": 1
+     },
+     "subtotal_minor": {
+      "expr": "to_minor(parse_amount(col('Taxable Value'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "tax_minor": {
+      "expr": "to_minor(parse_amount(col('GST'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "total_minor": {
+      "expr": "to_minor(parse_amount(col('Bill Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Vendor'))",
+        "confidence": 1
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4930,
+   "tokens_out": 281,
+   "cost_micros": 6995,
+   "seconds": 2.0
+  },
+  "f_lookalikes/refunds.csv :: data": {
+   "value": {
+    "target_entity": "refund",
+    "source_pk": "trim(col('Refund ID'))",
+    "fields": {
+     "code": {
+      "expr": "trim(col('Refund ID'))",
+      "confidence": 1
+     },
+     "order_id": {
+      "expr": "trim(col('Order ID'))",
+      "confidence": 1
+     },
+     "refunded_at": {
+      "expr": "parse_datetime(col('Refund Date'), '%d/%m/%Y', 'Asia/Kolkata')",
+      "confidence": 0.9
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "reason": {
+      "expr": "trim(col('Reason'))",
+      "confidence": 1
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4018,
+   "tokens_out": 182,
+   "cost_micros": 5520,
+   "seconds": 1.8
+  },
+  "f_lookalikes/stock_movements.csv :: data": {
+   "value": {
+    "target_entity": "stock_movement",
+    "source_pk": "trim(col('Reference'))",
+    "fields": {
+     "moved_at": {
+      "expr": "parse_datetime(col('Date'), '%d/%m/%Y', 'Asia/Kolkata')",
+      "confidence": 1
+     },
+     "kind": {
+      "expr": "if_(is_null(col('In Qty')), 'issue', 'receipt')",
+      "confidence": 0.9
+     },
+     "quantity": {
+      "expr": "coalesce(col('In Qty'), concat('-', col('Out Qty')))",
+      "confidence": 0.9
+     },
+     "reference": {
+      "expr": "trim(col('Reference'))",
+      "confidence": 1
+     },
+     "inventory_item_id": {
+      "expr": "ref(inventory_item)",
+      "confidence": 0.95
+     },
+     "location_id": {
+      "expr": "ref(location)",
+      "confidence": 0.95
+     }
+    },
+    "also_creates": [
+     "inventory_item",
+     "location"
+    ],
+    "child_mappings": {
+     "inventory_item": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Item'))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "location": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Warehouse'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4012,
+   "tokens_out": 262,
+   "cost_micros": 5820,
+   "seconds": 2.4
+  },
+  "f_lookalikes/vendor_payments.csv :: data": {
+   "value": {
+    "target_entity": "payment",
+    "source_pk": "trim(col('Reference'))",
+    "fields": {
+     "paid_at": {
+      "expr": "parse_datetime(col('Payment Date'), '%d/%m/%Y', 'Asia/Kolkata')",
+      "confidence": 1
+     },
+     "direction": {
+      "expr": "'paid'",
+      "confidence": 1
+     },
+     "party_id": {
+      "expr": "ref(party)",
+      "confidence": 0.95
+     },
+     "invoice_id": {
+      "expr": "ref(invoice)",
+      "confidence": 0.95
+     },
+     "reference": {
+      "expr": "trim(col('Reference'))",
+      "confidence": 1
+     },
+     "amount_minor": {
+      "expr": "to_minor(parse_amount(col('Amount Paid'), 'en_IN'), 'INR')",
+      "confidence": 1
+     },
+     "method": {
+      "expr": "map_values(col('Mode'), {'NEFT': 'netbanking', 'RTGS': 'netbanking', 'Cheque': 'cheque'}, 'other')",
+      "confidence": 0.95
+     },
+     "currency": {
+      "expr": "'INR'",
+      "confidence": 1
+     }
+    },
+    "also_creates": [
+     "party",
+     "invoice"
+    ],
+    "child_mappings": {
+     "party": {
+      "fields": {
+       "name": {
+        "expr": "trim(col('Vendor'))",
+        "confidence": 0.95
+       }
+      }
+     },
+     "invoice": {
+      "fields": {
+       "number": {
+        "expr": "trim(col('Bill No'))",
+        "confidence": 0.95
+       }
+      }
+     }
+    }
+   },
+   "attempts": 1,
+   "region": "ap-south-1",
+   "tokens_in": 4725,
+   "tokens_out": 313,
+   "cost_micros": 6872,
+   "seconds": 2.6
+  }
+ }
+}

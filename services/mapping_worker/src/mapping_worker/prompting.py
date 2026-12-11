@@ -1,12 +1,12 @@
 """The ``map_fields`` prompt: what the model is shown, and how its answer becomes a proposal.
 
-**Inputs are metadata** (``map_fields@v3``, ADR-0055, ADR-0061): the table's name and its file's; column names, the
-profiled type and date format, the semantic type and PII class, the share of missing values and the distinct
-estimate; the candidate entities' fields from the field dictionary; the organisation's country and currency; the rule
-draft. The candidates are the draft's target and children, then the classifier's next ``RIVALS``, best first: the
-model breaks the ties the rules and the similarity leave. **Cell values** are a column's most frequent ones, up to
-the panel's ``fuel_lines.prompt_sample_values`` and ``SAMPLE_CHARS`` in all (``samples``); they go to the gateway as
-``Ask.samples``, which masks them with the tenant's key (D6). No minimum or maximum is sent.
+**Inputs are metadata** (``map_fields@v4``, ADR-0055, ADR-0061, ADR-0080): the table's name and its file's; column
+names, the profiled type and date format, the semantic type and PII class, the share of missing values and the
+distinct estimate; the candidate entities' fields from the field dictionary; the organisation's country and currency;
+the rule draft. The candidates are the draft's target and children, then the classifier's next ``RIVALS``, best
+first: the model breaks the ties the rules and the similarity leave. **Cell values** are a column's most frequent
+ones, up to the panel's ``fuel_lines.prompt_sample_values`` and ``SAMPLE_CHARS`` in all (``samples``); they go to the
+gateway as ``Ask.samples``, which masks them with the tenant's key (D6). No minimum or maximum is sent.
 
 **The answer is checked twice.** The gateway checks it against the prompt's schema (ADR-0048); ``spec.dry_run``
 then checks it against Mapping Spec v1, the CBM and this dataset's columns, and compiles it.
@@ -367,26 +367,35 @@ def _referred(expr: str) -> str | None:
 
 
 def _without_dangling_refs(
-    target: str, children: tuple[str, ...], fields: dict[str, dict[str, FieldProposal]], notes: list[str]
+    target: str,
+    children: tuple[str, ...],
+    fields: dict[str, dict[str, FieldProposal]],
+    notes: list[str],
+    known: Collection[str],
 ) -> tuple[str, ...]:
-    """References only to records the mapping creates: a reference is linked to a record of the same spec, so
-    ``ref(party)`` where no party is mapped cannot compile. Such a field is left out (the model's, or the rules' kept
-    when the model mapped the parent's column to something else), and a child this leaves with no field goes too."""
+    """References only to records the mapping creates, and no child without a field. A reference is linked to a
+    record of the same spec, so ``ref(party)`` where no party is mapped cannot compile: such a field is left out (the
+    model's, or the rules' kept when the model mapped the parent's column to something else). A CBM child with no
+    field left (the model gave it none, or its only field did not fit) cannot be created: it goes, and so do the
+    references to it. A child outside the CBM (``known``) stays, so the answer falls back to the rule draft."""
     created = {target, *children}
-    emptied: set[str] = set()
-    for entity, found in fields.items():
-        dangling = [n for n, f in found.items() if (e := _referred(f.expr)) is not None and e not in created]
-        for name in dangling:
-            del found[name]
-            notes.append(
-                f"{entity}.{name}: it refers to a record this mapping does not create, and is left out"
-            )
-        if dangling and not found:
-            emptied.add(entity)
-    empty = emptied & set(children)
-    for entity in empty:
-        fields.pop(entity, None)
-    return tuple(e for e in children if e not in empty)
+    while True:
+        for entity, found in fields.items():
+            dangling = [
+                n for n, f in found.items() if (e := _referred(f.expr)) is not None and e not in created
+            ]
+            for name in dangling:
+                del found[name]
+                notes.append(
+                    f"{entity}.{name}: it refers to a record this mapping does not create, and is left out"
+                )
+        empty = {e for e in created - {target} if e in known and not fields.get(e)}
+        if not empty:
+            return tuple(e for e in children if e in created)
+        for entity in sorted(empty):
+            fields.pop(entity, None)
+            notes.append(f"{entity}: no field of it is left, so this mapping does not create it")
+        created -= empty
 
 
 def _model_fields(answer: Mapping[str, Any], entity: str, target: str) -> Mapping[str, Any]:
@@ -434,6 +443,7 @@ def reconcile(
     period = draft.unpivot.name if draft is not None and draft.unpivot is not None else None
     columns = [c.name for c in dataset.columns]
     typed = dict.fromkeys(columns, DslType.TEXT)
+    personal = {c.name: c.pii for c in dataset.columns}
     fields: dict[str, dict[str, FieldProposal]] = {}
     for entity in (target, *children):
         ours = draft.fields.get(entity, {}) if draft is not None else {}
@@ -445,6 +455,12 @@ def reconcile(
         out: dict[str, FieldProposal] = {}
         for name, item in _model_fields(answer, entity, target).items():
             expr, rule, spec = theirs[name], ours.get(name), _spec(entities.get(entity), name)
+            # a field the entity does not have (phone for phone_e164): only it is dropped
+            if spec is None and entity in entities:
+                notes.append(
+                    f"{entity}.{name}: {entity} has no such field, so the model's expression {UNFIT}"
+                )
+                continue
             if spec is not None and not _fits(expr, spec, typed):
                 mended = _mended(expr, spec, rule, dataset, locale, currency, typed)
                 if mended is None:
@@ -460,7 +476,11 @@ def reconcile(
                     )
                 continue
             if rule is not None and columns_read(rule.expr) == columns_read(expr):
-                kept = rule.expr if period in columns_read(expr) else expr
+                read = columns_read(expr)
+                # the model saw a personal column's values as tokens (a date of birth as 9999-99-99), the rules its
+                # profile: how such a column is read is the rules'
+                masked = any(personal.get(c, "none") != "none" for c in read)
+                kept = rule.expr if period in read or masked else expr
                 out[name] = FieldProposal(kept, rule.confidence)
             else:
                 out[name] = FieldProposal(expr, min(float(item["confidence"]), MODEL_ONLY))
@@ -469,7 +489,7 @@ def reconcile(
 
     if draft is not None and same_target:
         children = _kept_from_rules(answer, draft, fields, children, notes)
-    children = _without_dangling_refs(target, children, fields, notes)
+    children = _without_dangling_refs(target, children, fields, notes, entities.keys())
 
     source_pk = quoted_columns(double_quoted(str(answer["source_pk"])), columns)
     key_confidence = MODEL_ONLY

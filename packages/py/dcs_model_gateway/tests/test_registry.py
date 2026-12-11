@@ -150,5 +150,6 @@ RELEASED = {
     "map_fields@v1.yaml": "73a0b2966d7dc5a8",
     "map_fields@v2.yaml": "4505f97e76404f4e",
     "map_fields@v3.yaml": "28ddd80f6b6eaf23",
+    "map_fields@v4.yaml": "73ef29ed30fc6299",
     "ping@v1.yaml": "7c24e7c057aa7f3f",
 }

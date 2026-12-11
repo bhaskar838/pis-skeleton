@@ -142,7 +142,7 @@ async def test_a_members_sheet_is_mapped_then_loaded(
         1,
         True,
     ), result
-    assert (result.proposer, result.confidence, result.problems) == ("llm:zai.glm-5:map_fields@v3", 1.0, [])
+    assert (result.proposer, result.confidence, result.problems) == ("llm:zai.glm-5:map_fields@v4", 1.0, [])
     # D6: what the profiler classed as personal reaches the model as tokens only, and the scanner finds nothing
     assert isinstance(mapper.gateway.provider, FakeProvider)
     [request] = mapper.gateway.provider.requests
@@ -197,7 +197,7 @@ async def test_a_members_sheet_is_mapped_then_loaded(
             )
         ).all()
     assert [(c.task, c.prompt_version, c.provider, c.region, c.status) for c in calls] == [
-        ("map_fields", "map_fields@v3", "fake", "ap-south-1", "ok")
+        ("map_fields", "map_fields@v4", "fake", "ap-south-1", "ok")
     ]
     assert isinstance(mapper.publisher, MemoryPublisher)
     assert [e["type"] for c, e in mapper.publisher.events if c == org_channel(org["tenant_id"])] == [

@@ -376,7 +376,7 @@ def _decide(answer: dict[str, Any], data: Dataset, rules: Proposal, entities: di
         answer,
         rules,
         model="zai.glm-5",
-        prompt="map_fields@v3",
+        prompt="map_fields@v4",
         dataset=data,
         entities=entities,
         locale=locale,
@@ -385,22 +385,42 @@ def _decide(answer: dict[str, Any], data: Dataset, rules: Proposal, entities: di
     return choose(proposal, rules, data, dictionary=field_dictionary(), **args)
 
 
-def test_an_entity_or_field_outside_the_cbm_falls_back_to_the_rules(
+def test_an_entity_outside_the_cbm_falls_back_to_the_rules(
     members: tuple[Dataset, Proposal], entities: dict[str, EntityDef]
 ) -> None:
     data, rules = members
     good = answer_of(rules)
     for answer in (
         {**good, "target_entity": "pg_authid"},
+        {**good, "also_creates": ["admin_user"], "child_mappings": {"admin_user": {"fields": {}}}},
         {
             **good,
-            "fields": {**good["fields"], "password_hash": {"expr": 'col("Member / Name")', "confidence": 1}},
+            "also_creates": ["admin_user"],
+            "child_mappings": {
+                "admin_user": {"fields": {"name": {"expr": 'col("Member / Name")', "confidence": 1}}}
+            },
         },
-        {**good, "also_creates": ["admin_user"], "child_mappings": {"admin_user": {"fields": {}}}},
     ):
         decision = _decide(answer, data, rules, entities)
         assert decision is not None and decision.proposal.proposer == rules.proposer
         assert "the rule draft is used instead" in decision.proposal.notes[-1]
+
+
+def test_a_field_outside_the_entity_never_reaches_the_spec(
+    members: tuple[Dataset, Proposal], entities: dict[str, EntityDef]
+) -> None:
+    """A field the entity does not have is left out alone (ADR-0080): the rest of the answer stays, and the version
+    waits for a person."""
+    data, rules = members
+    good = answer_of(rules)
+    answer = {
+        **good,
+        "fields": {**good["fields"], "password_hash": {"expr": 'col("Member / Name")', "confidence": 1}},
+    }
+    decision = _decide(answer, data, rules, entities)
+    assert decision is not None and decision.proposal.proposer.startswith("llm:")
+    assert "password_hash" not in json.dumps(decision.document)
+    assert decision.status == "DRAFT" and decision.confidence < TAU_AUTO
 
 
 HOSTILE_EXPRESSIONS = (

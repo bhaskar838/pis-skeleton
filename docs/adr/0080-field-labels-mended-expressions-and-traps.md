@@ -1,6 +1,6 @@
 # ADR-0080: Field labels and F1, the model's expressions mended, the records a row names, and look-alike traps
-- Status: Accepted (P2-T14). Amends ADR-0049 (the model checked against the rules), ADR-0059 (the benchmark),
-  ADR-0061 (calibration) and ADR-0066 (rule proposals)
+- Status: Accepted (P2-T14a, P2-T14b). Amends ADR-0049 (the model checked against the rules), ADR-0059 (the
+  benchmark), ADR-0061 (calibration), ADR-0066 (rule proposals) and ADR-0079 §6 (a field outside the CBM)
 - Date: 2026-12-11
 - Spec references: §6.4 (mapping proposals), §13 (field F1 ≥ 0.85 before review), §14.5 (the corpus); Phase 2 plan
   P2-T14
@@ -48,10 +48,20 @@ columns and `for_field`), before the version is compiled:
 
   Each fallback leaves a note.
 - **The key:** a source key that does not type as text becomes the rules' key.
+- **A field the entity does not have** (P2-T14b): GLM 5 writes `party.phone` for `phone_e164`, or
+  `invoice.invoice_no` for `number`. Until P2-T14b such a field made the whole answer fail the spec's check, and
+  the version fell back to the rule draft, losing every right field with it. Now only that field is left out,
+  with a note that marks it as not fitting, so the version stays below τ_auto. An entity outside the CBM, as a
+  target or a child, still makes the worker fall back to the rule draft (ADR-0079 §6).
+- **A personal column is read as the rules read it** (P2-T14b): the model sees a personal column's values only as
+  tokens (a date of birth as `9999-99-99`, whatever its format), and the rules see its profile. Where the model and
+  the rules read the same personal column, the rules' expression is kept.
 - **References only to records the mapping creates:** the compiler links `ref(<entity>)` to a record of the
   same spec, so a reference to an entity the version does not create cannot compile. Such a field is left out
-  with a note, the model's or one kept from the rules (a rule draft's `ref(party)` whose child the model dropped),
-  and a child that loses its last field goes too.
+  with a note, the model's or one kept from the rules (a rule draft's `ref(party)` whose child the model dropped).
+- **No child without a field:** a CBM child left with no field cannot be created, whether the model gave it none
+  or its only field did not fit. It goes, with every reference to it (P2-T14b: until then it made the whole
+  answer fail the spec's check).
 - **What the model left out:** a rule field that the answer leaves out stays, when no field of the answer reads
   its column. So does a rule child that has a column of its own.
 - **A hostile answer stays a draft:** when any field did not fit, the version's confidence is at most
@@ -98,14 +108,21 @@ such a draft to review (ADR-0056). On the corpus that is one table, the expense 
 This is the calibration doing what ADR-0061 says: a 0.9 has been right nine times in ten. It is open to the
 founder as part of P2-Q5.
 
-### 7. Prompt v4 waits for a measured run
+### 7. Prompt v4 and its recorded run (P2-T14b)
 `map_fields@v4` asks for every column a field holds and for the records a row names, as above. It also lists the
-whole DSL, shows how a column is quoted, and says which way bills, invoices and payments go. The gateway always
-uses a task's newest prompt, so v4 enters `prompts/` only together with its recorded run. That run is billed
-(about $1 for the corpus and the traps) and needs the founder's agreement first. Until then the worker asks with
-v3, and the benchmark replays v3's answers.
+whole DSL, shows how a column is quoted, says which way bills, invoices and payments go, and that dates other than
+dates of birth are not masked. The gateway always uses a task's newest prompt, so v4 entered `prompts/` together
+with its recorded run, which the founder agreed to on 2026-12-11.
 
-## Measured (the replayed step, v3's recorded answers)
+The run asked GLM 5 about the corpus's 134 shapes, the traps included: 117 answered, 16 had no rule draft to send,
+and the scanner withheld 1, the same survey table as with v3. It cost $0.7247. Per answered table, the median cost
+was $0.0060 (p90 $0.0085) and the median latency 1.80 s (p90 3.80 s), in ap-south-1 and eu-west-2, with no retries.
+The calibration was refitted on it, and the benchmark and the acceptance test (ADR-0081) replay it.
+
+Despite v4's example, GLM 5 still writes column names without quotes in 25 of its 117 answers (v3: 30 of 107) and
+in single quotes in 92, so quoting them back (§3) still matters.
+
+## Measured (the replayed step)
 | | Precision | Recall | F1 |
 |---|---|---|---|
 | Before (v3 answers kept whole) | 0.926 | 0.512 | 0.659 |
@@ -113,17 +130,28 @@ v3, and the benchmark replays v3's answers.
 | Mending from the rules | 0.892 | 0.604 | 0.720 |
 | What the model left out kept from the rules, and parents | 0.887 | 0.630 | 0.737 |
 | With the ten traps (462 columns) | 0.893 | 0.639 | 0.745 |
+| v4's answers (P2-T14b) | 0.849 | 0.684 | 0.758 |
+| v4, a misnamed field dropped alone and no child without a field | 0.850 | 0.712 | 0.775 |
+| v3's answers through the same code, for comparison | 0.894 | 0.643 | 0.748 |
 
-- **Target:** right on 63 of 77 labelled shapes (82 %), against P2-T14's 90 %.
-- **Accepted without review:** 7 shapes, all right: 5 of the 6 templated shapes (Tally's ledger entries stay a
-  draft), the products feed, and the expense claims trap, accepted on the rules alone (§6).
+With v4's answers and the P2-T14b reconciliation:
+- **Target:** right on 63 of 77 labelled shapes (82 %), against P2-T14's 90 %; the same as v3 through the same code.
+- **Accepted without review:** 6 shapes, all right: 5 of the 6 templated shapes (Tally's ledger entries stay a
+  draft) and the expense claims trap. The products feed no longer is: v4 adds a field the labels do not list,
+  and the version's confidence falls below τ_auto.
 - **Accepted and wrong:** none.
-- **Floors:** F1 0.73.
+- **Floors:** top-1 63, accepted without review 6, F1 0.77.
+
+v4 ships: it gives the same targets as v3 and better fields (recall 0.712 against 0.643, at a precision of 0.850
+against 0.894).
 
 ## Consequences
-- **Two P2-T14 targets are not met with v3's answers:** top-1 is 82 % against 90 %, and field F1 is 0.745 against
-  0.85. The next step is v4's recorded run. The rest of the gap is in what the rules cannot see: targets the
-  classifier and the model both miss (14 shapes), and columns of formats no rule reads.
+- **Two P2-T14 targets are not met:** top-1 is 82 % against 90 %, and field F1 is 0.775 against 0.85, with v4's
+  answers. The gap is in what neither the rules nor the model sees: targets the classifier and the model both
+  miss (14 shapes), columns of formats no rule reads, and personal columns, whose values the model sees only as
+  tokens.
+- **A field outside the CBM no longer discards the answer:** it is left out alone, never reaches the spec, and
+  keeps the version in review (ADR-0079's suite checks both). An entity outside the CBM still does.
 - **A rule change can move F1:** a field that moves from the model's expression to the rules' changes the score.
   The floor keeps it from falling unseen.
 - **Mending can hide a bad answer:** the notes on the version say which fields were mended, and the confidence cap

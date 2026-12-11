@@ -401,7 +401,7 @@ async def test_the_members_sheet_is_auto_acceptable_through_the_model(
     inp = h.inp(members.dataset_id)
     result = await h.run(inp)
     assert result == MappingResult(
-        members.dataset_id, "DRAFT", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v3", True, [], []
+        members.dataset_id, "DRAFT", inp.spec_id, 1, 1.0, f"llm:{MODEL}:map_fields@v4", True, [], []
     )
     assert decided(h) == "AUTO_ACCEPTED"
     [spec] = h.conn.specs

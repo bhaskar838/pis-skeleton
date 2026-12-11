@@ -59,19 +59,19 @@ from mapping_worker.templated import propose
 
 UPDATE = os.environ.get("DCS_UPDATE_GOLDEN") == "1"
 TAU_AUTO = SETTINGS_BY_KEY["fuel_lines.auto_accept_percent"].default / 100
-MODEL, PROMPT = "zai.glm-5", "map_fields@v3"  # the recorded run the calibration is fitted on
+MODEL, PROMPT = "zai.glm-5", "map_fields@v4"  # the recorded run the calibration is fitted on
 TENANT = str(uuid.UUID(int=1))
 
 
 @dataclass(frozen=True)
 class Floors:
-    top1: int  # of the 68 labelled shapes, the final target is right
+    top1: int  # of the 77 labelled shapes, the final target is right
     auto_right: int  # labelled shapes accepted without review, with the right target
     auto_wrong: int  # shapes accepted without review with a wrong target, or none fitting
 
 
-STEP = Floors(top1=55, auto_right=6, auto_wrong=0)
-FIELD_F1 = 0.73  # the final specs' fields against the labels (P2-T14)
+STEP = Floors(top1=63, auto_right=6, auto_wrong=0)
+FIELD_F1 = 0.77  # the final specs' fields against the labels (P2-T14)
 TEMPLATED = 6  # shapes a mapping template maps: Tally's vouchers and lines, two registers, two customer lists
 LABELLED_COLUMNS = 462  # columns of the labelled shapes that some CBM field holds
 
