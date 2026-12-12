@@ -1,6 +1,6 @@
 """Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e), 0004 (first CBM entities,
-P2-T2a), 0005 (mapping, P2-T9a) and 0011 (the PII vault, P2-T9c), and their rollout to existing tenants, against real
-Postgres."""
+P2-T2a), 0005 (mapping, P2-T9a), 0011 (the PII vault, P2-T9c) and 0014 (tool results, P3-T7b1), and their rollout to
+existing tenants, against real Postgres."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ RAW_TABLES = {
 }
 DOCUMENT_TABLES = {"document", "chunk"}
 CORE_TABLES = {*CBM.tables, "pii_vault"}  # the CBM's tables and the values behind pseudonyms (ADR-0069)
+RESULTS_TABLES = {"tool_run", "insight", "artifact", "action_proposal", "action_decision"}  # ADR-0087
 
 
 async def connect(control: Any, cluster: Any, org: dict[str, Any], kind: str) -> asyncpg.Connection:
@@ -573,6 +574,95 @@ async def test_dry_run_previews_are_written_read_and_deleted_never_changed(
         await ro.close()
 
 
+async def test_tool_results_are_kept_by_the_runner_and_read_by_the_api_never_by_a_tool(
+    control: Any, cluster: Any
+) -> None:
+    """Tenant schema 0014 (P3-T7b1, ADR-0087): the tool runner records a run, its insights, artifacts and action
+    proposals as ``rw``; a decision is never changed or removed; the data-api reads them as ``ro``; ``engine_ro``, and
+    so every run's login, reads none of them."""
+    _, org = await control.signup("Results Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    ro = await connect(control, cluster, org, "ro")
+    run = "run_" + uuid.uuid4().hex
+    add_run = (
+        "INSERT INTO results.tool_run (id, tool_id, tool_version, image_digest, trigger_type, triggered_by, limits) "
+        "VALUES ($1, 'ref.echo', '1.0.0', $2, 'manual', 'user:x', '{\"cpu\": 1}'::jsonb)"
+    )
+    add_insight = (
+        "INSERT INTO results.insight (run_id, key, position, tool_id, title, importance, body) "
+        "VALUES ($1, $2, 0, 'ref.echo', 'Echo', 'low', '{}'::jsonb)"
+    )
+    try:
+        assert await raw_tables(rw, "results") == RESULTS_TABLES
+        await rw.execute(add_run, run, "sha256:" + "a" * 64)
+        await rw.execute(
+            "UPDATE results.tool_run SET status = 'succeeded', result_status = 'ok', finished_at = now() WHERE id = $1",
+            run,
+        )
+        await rw.execute(add_insight, run, "i1")
+        with pytest.raises(asyncpg.UniqueViolationError, match="insight_once"):
+            await rw.execute(add_insight, run, "i1")
+        await rw.execute(
+            "INSERT INTO results.artifact (run_id, key, kind, file, bytes, sha256) "
+            "VALUES ($1, 'a1', 'csv', 'echo.csv', 3, $2)",
+            run,
+            "b" * 64,
+        )
+        proposal = await rw.fetchval(
+            "INSERT INTO results.action_proposal (run_id, key, tool_id, title, governance_level, body) "
+            "VALUES ($1, 'p1', 'ref.echo', 'Call them', 2, '{}'::jsonb) RETURNING id",
+            run,
+        )
+        await rw.execute(
+            "INSERT INTO results.action_decision (proposal_id, decided_by, decision) VALUES ($1, 'user:x', 'approve')",
+            proposal,
+        )
+        await rw.execute(
+            "UPDATE results.action_proposal SET status = 'approved', decided_at = now() WHERE id = $1",
+            proposal,
+        )
+        for statement in (
+            "UPDATE results.action_decision SET decision = 'reject'",
+            "DELETE FROM results.action_decision",
+            "TRUNCATE results.action_decision",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await rw.execute(statement)
+
+        assert await ro.fetchval("SELECT status FROM results.tool_run WHERE id = $1", run) == "succeeded"
+        assert await ro.fetchval("SELECT count(*) FROM results.action_decision") == 1
+        for statement in ("UPDATE results.tool_run SET status = 'failed'", "DELETE FROM results.insight"):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await ro.execute(statement)
+
+        engine_ro = f"{org['tenant_id']}_engine_ro"
+        assert await rw.fetchval("SELECT has_schema_privilege($1, 'results', 'USAGE')", engine_ro) is False
+        for table in RESULTS_TABLES:
+            assert (
+                await rw.fetchval(
+                    "SELECT has_table_privilege($1, 'results.' || $2, 'SELECT')", engine_ro, table
+                )
+                is False
+            )
+
+        with pytest.raises(asyncpg.CheckViolationError, match="tool_run_id"):
+            await rw.execute(add_run, "run-1", "sha256:" + "a" * 64)
+        with pytest.raises(
+            asyncpg.CheckViolationError, match="tool_run_failure"
+        ):  # a reason code, never words
+            await rw.execute(
+                "UPDATE results.tool_run SET failure = 'Traceback (most recent call last)' WHERE id = $1", run
+            )
+        with pytest.raises(asyncpg.CheckViolationError, match="artifact_file"):
+            await rw.execute(
+                "INSERT INTO results.artifact (run_id, key, kind, file) VALUES ($1, 'a2', 'csv', '../etc/passwd')",
+                run,
+            )
+    finally:
+        await rw.close()
+        await ro.close()
+
+
 @pytest.fixture
 async def canary_percent(control: Any) -> AsyncIterator[None]:
     actor = Actor.system("test")
@@ -626,6 +716,7 @@ async def test_existing_tenants_are_upgraded_canary_first(
             assert await raw_tables(conn, "core") == CORE_TABLES
             assert await raw_tables(conn, "mapping") == {"mapping_spec", "tps_version", "dry_run_preview"}
             assert await raw_tables(conn, "drp") == {"snapshot"}
+            assert await raw_tables(conn, "results") == RESULTS_TABLES
         finally:
             await conn.close()
         async with control.state.db.platform_tx() as s:

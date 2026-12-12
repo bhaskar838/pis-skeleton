@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import asyncpg
 
+from control_api.bootstrap import ENGINE_RUNS_ROLE, grant_engine_ro_sql
 from control_api.infra.scram import scram_sha256_verifier
 from dcs_cbm import upgrade_tenant
 from dcs_common.ids import is_tenant_id
@@ -47,6 +49,9 @@ async def create_database(admin_url: str, tenant_id: str, passwords: dict[str, s
         engine = role_name(tenant_id, "engine_ro")
         if not await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", engine):
             await conn.execute(f"CREATE ROLE {ident(engine)} NOLOGIN")
+        # The tool runner's login makes each run's own login in this role (ADR-0087).
+        if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", ENGINE_RUNS_ROLE):
+            await conn.execute(grant_engine_ro_sql(engine))
         owner = role_name(tenant_id, "owner")
         # The cluster admin must be a member of the owner role to create a DB owned by it (non-superuser admins).
         await conn.execute(f"GRANT {ident(owner)} TO CURRENT_USER")
@@ -98,6 +103,14 @@ async def drop_database(admin_url: str, tenant_id: str) -> None:
                 tenant_id,
             )
             await conn.execute(f"DROP DATABASE IF EXISTS {ident(tenant_id)} WITH (FORCE)")
+        # Run logins a runner did not get to drop (ADR-0087). An admin without ADMIN OPTION on them (they are made by
+        # dcs_engine_runs) leaves them to the runner's sweep, which drops each once its time has passed.
+        runs = await conn.fetch(
+            "SELECT rolname FROM pg_roles WHERE rolname ~ $1", f"^{tenant_id}_run_[0-9a-f]{{32}}$"
+        )
+        for row in runs:
+            with contextlib.suppress(asyncpg.InsufficientPrivilegeError):
+                await conn.execute(f"DROP ROLE {ident(row['rolname'])}")
         for kind in ("engine_ro", "ro", "rw", "owner"):
             role = role_name(tenant_id, kind)
             if await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role):

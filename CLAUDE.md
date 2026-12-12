@@ -121,6 +121,11 @@ Commit format: conventional commits.
   bodies (tests read them field by field); `sidecar.py` is a stdlib script that holds the run's tmpfs volumes, relays
   the one DB port as `db` and prints `ready`. Imports `dcs_common` and `dcs_contracts` only (import-linter). Its tests
   use a fake daemon (`conftest.FakeDaemon`); `test_sandbox_docker.py` runs a hostile tool on a real daemon
+- `services/tool_runner` — runs a tool (queue `tools`, P3-T7b2). `credentials.py` (ADR-0087): each run's own Postgres
+  login `<tenant>_run_<key>`, which inherits `engine_ro` without SET, two connections, until the deadline; made,
+  ended and swept by the cluster login `dcs_engine_runs` (CREATEROLE, every `engine_ro` WITH ADMIN OPTION but
+  neither INHERIT nor SET; bootstrap makes it, provisioning grants each new tenant's). Results live in the tenant
+  schema `results` (migration 0014): written as `rw`, decisions append-only, read as `ro`, nothing for `engine_ro`
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

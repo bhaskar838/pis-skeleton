@@ -29,6 +29,7 @@ members = [
     "dcs-restore-runner",
     "dcs-sandbox-launcher",
     "dcs-sftp-gateway",
+    "dcs-tool-runner",
     "dcs-tool-sdk",
     "dcs-transform",
     "dcs-transform-worker",
@@ -936,6 +937,7 @@ dependencies = [
     { name = "dcs-restore-runner" },
     { name = "dcs-sandbox-launcher" },
     { name = "dcs-sftp-gateway" },
+    { name = "dcs-tool-runner" },
     { name = "dcs-tool-sdk" },
     { name = "dcs-transform" },
     { name = "dcs-transform-worker" },
@@ -986,6 +988,7 @@ requires-dist = [
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
     { name = "dcs-sandbox-launcher", editable = "services/sandbox_launcher" },
     { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
+    { name = "dcs-tool-runner", editable = "services/tool_runner" },
     { name = "dcs-tool-sdk", editable = "packages/py/dcs_tool_sdk" },
     { name = "dcs-transform", editable = "packages/py/dcs_transform" },
     { name = "dcs-transform-worker", editable = "services/transform_worker" },
@@ -1106,6 +1109,25 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "httpx", specifier = ">=0.27" },
+]
+
+[[package]]
+name = "dcs-tool-runner"
+version = "0.0.1"
+source = { editable = "services/tool_runner" }
+dependencies = [
+    { name = "asyncpg" },
+    { name = "dcs-common" },
+    { name = "dcs-contracts" },
+    { name = "dcs-control-api" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncpg", specifier = ">=0.30" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-control-api", editable = "services/control_api" },
 ]
 
 [[package]]

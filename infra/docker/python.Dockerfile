@@ -31,6 +31,7 @@ COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
 COPY services/transform_worker/pyproject.toml services/transform_worker/pyproject.toml
 COPY services/mapping_worker/pyproject.toml services/mapping_worker/pyproject.toml
 COPY services/sandbox_launcher/pyproject.toml services/sandbox_launcher/pyproject.toml
+COPY services/tool_runner/pyproject.toml services/tool_runner/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -47,6 +48,7 @@ COPY services/sftp_gateway services/sftp_gateway
 COPY services/transform_worker services/transform_worker
 COPY services/mapping_worker services/mapping_worker
 COPY services/sandbox_launcher services/sandbox_launcher
+COPY services/tool_runner services/tool_runner
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

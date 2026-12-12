@@ -10,9 +10,13 @@ Creates the Control DB roles and database if missing, then applies Alembic migra
 * ``dcs_control_mapping`` mapping-worker (what the transform worker reads, plus the org's locale, its LLM consent
   and the ``llm_call`` meter, ADR-0050).
 
-Usage: ``python -m control_api.bootstrap`` with ``DCS_TENANT_ADMIN_URL`` and the five role passwords in
+And one cluster login outside the Control DB, ``dcs_engine_runs`` (ADR-0087): the tool runner makes and drops each
+run's own database login with it. CREATEROLE, and every tenant's ``engine_ro`` WITH ADMIN OPTION but neither INHERIT
+nor SET, so it reads no tenant data; provisioning grants a new tenant's, and this grants those already there.
+
+Usage: ``python -m control_api.bootstrap`` with ``DCS_TENANT_ADMIN_URL`` and the role passwords in
 ``DCS_CONTROL_OWNER_PASSWORD`` / ``DCS_CONTROL_APP_PASSWORD`` / ``DCS_CONTROL_READER_PASSWORD`` /
-``DCS_CONTROL_TRANSFORM_PASSWORD`` / ``DCS_CONTROL_MAPPING_PASSWORD``.
+``DCS_CONTROL_TRANSFORM_PASSWORD`` / ``DCS_CONTROL_MAPPING_PASSWORD`` / ``DCS_ENGINE_RUNS_PASSWORD``.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import asyncpg
 from alembic import command
 from alembic.config import Config
 
+from control_api.infra.scram import scram_sha256_verifier
 from dcs_common.sqlident import ident
 from dcs_common.sqlident import literal as sql_literal
 
@@ -38,6 +43,15 @@ ROLES = (
     "dcs_control_transform",
     "dcs_control_mapping",
 )
+ENGINE_RUNS_ROLE = "dcs_engine_runs"
+ENGINE_RO = r"^t_[a-z0-9]{10}_engine_ro$"
+
+
+def grant_engine_ro_sql(engine_ro: str) -> str:
+    """Lets ``dcs_engine_runs`` make run logins in ``engine_ro`` without reading what it reads."""
+    return (
+        f"GRANT {ident(engine_ro)} TO {ident(ENGINE_RUNS_ROLE)} WITH ADMIN OPTION, INHERIT FALSE, SET FALSE"
+    )
 
 
 def _with_db(
@@ -77,6 +91,22 @@ async def ensure_roles_and_db(admin_url: str, passwords: dict[str, str]) -> None
         await control.execute(f"CREATE EXTENSION IF NOT EXISTS {ident(VECTOR_EXTENSION)}")
     finally:
         await control.close()
+
+
+async def ensure_engine_runs_role(admin_url: str, password: str) -> None:
+    """``dcs_engine_runs`` (ADR-0087), and the ``engine_ro`` of every tenant already there."""
+    conn = await asyncpg.connect(_with_db(admin_url, "postgres"))
+    try:
+        exists = await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", ENGINE_RUNS_ROLE)
+        verb = "ALTER" if exists else "CREATE"
+        await conn.execute(
+            f"{verb} ROLE {ident(ENGINE_RUNS_ROLE)} LOGIN NOINHERIT CREATEROLE NOSUPERUSER NOCREATEDB NOREPLICATION "
+            f"NOBYPASSRLS CONNECTION LIMIT 20 PASSWORD {sql_literal(scram_sha256_verifier(password))}"
+        )
+        for row in await conn.fetch("SELECT rolname FROM pg_roles WHERE rolname ~ $1", ENGINE_RO):
+            await conn.execute(grant_engine_ro_sql(row["rolname"]))
+    finally:
+        await conn.close()
 
 
 def alembic_config(migrator_sync_url: str) -> Config:
@@ -125,6 +155,7 @@ def main() -> None:
         "dcs_control_mapping": os.environ["DCS_CONTROL_MAPPING_PASSWORD"],
     }
     asyncio.run(ensure_roles_and_db(admin_url, passwords))
+    asyncio.run(ensure_engine_runs_role(admin_url, os.environ["DCS_ENGINE_RUNS_PASSWORD"]))
     migrate(admin_url, passwords["dcs_control_owner"])
     if os.environ.get("DCS_ENV", "local") in ("local", "ci"):
         ensure_dev_bucket()

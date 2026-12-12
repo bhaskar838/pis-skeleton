@@ -16,7 +16,14 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from control_api.bootstrap import CONTROL_DB, ROLES, ensure_roles_and_db, migrate
+from control_api.bootstrap import (
+    CONTROL_DB,
+    ENGINE_RUNS_ROLE,
+    ROLES,
+    ensure_engine_runs_role,
+    ensure_roles_and_db,
+    migrate,
+)
 from control_api.db import Database
 from control_api.infra.keycloak import NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore
@@ -97,10 +104,15 @@ class ClusterUrls:
     def control(self, role: str, driver: str = "asyncpg") -> str:
         return f"postgresql+{driver}://{role}:{self.passwords[role]}@{self.host}:{self.port}/{CONTROL_DB}"
 
+    def engine_runs(self) -> str:
+        """The tool runner's ``dcs_engine_runs`` login, on the ``postgres`` database (ADR-0087)."""
+        return f"postgresql://{ENGINE_RUNS_ROLE}:{self.passwords[ENGINE_RUNS_ROLE]}@{self.host}:{self.port}/postgres"
+
 
 async def bootstrap_cluster(admin_url: str, host: str, port: int) -> ClusterUrls:
-    passwords = {r: secrets.token_urlsafe(16) for r in ROLES}
+    passwords = {r: secrets.token_urlsafe(16) for r in (*ROLES, ENGINE_RUNS_ROLE)}
     await ensure_roles_and_db(admin_url, passwords)
+    await ensure_engine_runs_role(admin_url, passwords[ENGINE_RUNS_ROLE])
     await asyncio.to_thread(migrate, admin_url, passwords["dcs_control_owner"])
     return ClusterUrls(admin_url, host, port, passwords)
 
