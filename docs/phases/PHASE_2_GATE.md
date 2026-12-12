@@ -1,5 +1,5 @@
 # Phase 2 Gate — Floor 2a: Profiling, CBM, LLM Mapping, Transform
-Date: 2026-12-12 | Commits: 032d77e (P2-T2a) to the P2-T16 commit | Tag: v0.2.0 (after GO) | Reviewer: founder
+Date: 2026-12-12 | Commits: 032d77e (P2-T2a) to 4bc6eba (P2-T16) | Tag: v0.2.0 | Reviewer: founder
 
 Plan: `docs/phases/PHASE_2_PLAN.md` (approved 2026-12-08: GLM 5 on Bedrock, the same model in every region; benchmark
 cap $70). Decisions: ADR-0041 to ADR-0081. Environment: the dev stack on the build server (Oracle ARM64, 2 cores,
@@ -32,7 +32,7 @@ which echoes the rule draft. The benchmark and the acceptance test replay one re
 | Determinism: same TPS version + same Bronze → byte-identical core rows | `dcs_transform` `test_a_replay_rebuilds_the_same_core` (a digest of every core row, before and after two replays), `test_ids.py` (golden UUIDv8 IDs, ADR-0045) | ✅ |
 | Replay: change a mapping → replay → core updated; the old version can be restored | `test_a_changed_mapping_is_replayed_and_the_old_one_restored`, `test_a_restore_makes_the_older_mappings_live_again`, control-api `test_pipeline.py` | ✅ |
 | Isolation: every new data-api route classified and attacked with tenant B's IDs | `tests/isolation`: data-api's `/v1/core`, `/v1/reviews`, `/v1/drp`, `/v1/mappings`, `/v1/dsl/validate`, the dry-run preview and `/v1/tps`; control-api's decision, edit, trial, help and replay routes, and the staff routes M-07, M-08 and M-11 | ✅ 231 passed (Phase 1: 163) |
-| E2E: upload a customer xlsx → auto-mapped → one field needs review → owner accepts in the Workbench → rows in D-07 | `tests/e2e/specs/phase2.spec.ts`: a new customer keeps its books in rupees and uploads the corpus's returns as a sheet; D-04 lists the draft, D-03 shows `requested_at` at 80 % and every other field at 100 %, the owner accepts, and D-07 counts 30 returns, one of which shows the file's reason and refund, its source key and the columns no field holds | ✅ 5 passed in 37 s (build server's stack) |
+| E2E: upload a customer xlsx → auto-mapped → one field needs review → owner accepts in the Workbench → rows in D-07 | `tests/e2e/specs/phase2.spec.ts`: a new customer keeps its books in rupees and uploads the corpus's returns as a sheet; D-04 lists the draft, D-03 shows `requested_at` at 80 % and every other field at 100 %, the owner accepts, and D-07 counts 30 returns, one of which shows the file's reason and refund, its source key and the columns no field holds | ✅ 5 passed in 37 s (build server's stack); CI run 48936117112 |
 
 ## Test summary
 
@@ -56,7 +56,10 @@ run: median 1.29 s)
 static: ruff clean; import-linter's contracts kept; `mypy --strict` clean (324 files); `tsc --noEmit` and eslint
 clean in web and admin; `dcs_cbm.codegen --check` clean (the generated migrations, views, dictionary and types match
 the entities)
-CI on GitHub: runs after the push
+CI on GitHub: run 48936117112 on 4bc6eba (all of Phase 2) green in all 8 jobs: security, python-quality,
+python-unit, python-integration, web, keycloak-theme, images, and e2e-smoke (every journey, Phase 0 to 2, on a fresh
+stack with the heavy profile). On the first attempt e2e-smoke stopped in its install step (`pnpm install` and
+Playwright's browser, 21 s, before any test); the founder re-ran it unchanged and it passed (attempt 2)
 
 ## Demo script result
 
@@ -101,3 +104,15 @@ Gateway, CBM and concierge consoles; data-api core, reviews, mappings, DSL valid
 | The web app shows times in UTC | No page passes the organisation's time zone (the business profile's) to `formatDateTime`, so a request dated 20/12/2025, read as midnight in India, shows in D-07 as 19 Dec 2025, 18:30. The stored value is right. Every page that shows a time needs the tenant's locale: one change across the app, with the next UI task |
 | Open questions still "proposed" | P2-Q1 (FX rates), P2-Q2 (CBM field lists), P2-Q4 (provider keys), P2-Q5 (τ_auto without a model answer), P2-Q6 (memory as few-shot examples), P2-Q7 (DSL weight limit), P2-Q8 (pinned lookups), P2-Q9 (invoices and payments from Tally vouchers), P2-Q10 (the 4 waiting tables). Each runs on its documented interim answer |
 | Dev stack: Object-Locked test data | 195 object versions on the build server's stack (Phases 1 and 2: perf, E2E and demo customers) stay locked until 2027-01-10 at the latest (30-day compliance lock); the S3 volume holds 8.0 GB. `make reset` cannot remove them before then |
+
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-12 ("close phase 2", given in the build chat after green CI: run 48936117112 on 4bc6eba; recorded by the builder)
+
+Builder's assessment: five of the six acceptance criteria are met with test evidence; the first is met for 95 of the
+99 corpus tables that name a CBM entity, and the 4 others wait for Phase 7's references or a date from the customer
+(P2-Q10). Every test §13 asks for exists and passes on the build server and in CI, except two accuracy targets that
+are measured and not met: classification top-1 82 % against 90 %, and field F1 0.775 against 0.85 (P2-T14). Nothing
+was accepted wrongly without review, on the corpus or on the traps. Loading the corpus found two defects (a blank
+amount beside its currency, the Tally ledger template's other side), both fixed with tests in P2-T16.
+
+At GO: the CI run is green (above). The 4 waiting tables, the two accuracy targets and the nine proposed questions
+(P2-Q1, Q2, Q4 to Q10) carry over as open items (`docs/OPEN_QUESTIONS.md`).
