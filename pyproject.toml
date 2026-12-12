@@ -12,6 +12,7 @@ dependencies = [
   "dcs-transform",
   "dcs-model-gateway",
   "dcs-contracts",
+  "dcs-tool-sdk",
   "dcs-control-api",
   "dcs-data-api",
   "dcs-realtime-gw",
@@ -38,6 +39,7 @@ members = [
   "packages/py/dcs_transform",
   "packages/py/dcs_model_gateway",
   "packages/py/dcs_contracts",
+  "packages/py/dcs_tool_sdk",
   "services/control_api",
   "services/data_api",
   "services/realtime_gw",
@@ -60,6 +62,7 @@ dcs-dsl = { workspace = true }
 dcs-transform = { workspace = true }
 dcs-model-gateway = { workspace = true }
 dcs-contracts = { workspace = true }
+dcs-tool-sdk = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
@@ -119,7 +122,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -144,7 +147,7 @@ warn_required_dynamic_aliases = false
 # Every first-party package is a root, so an import of a forbidden module through another one of ours is caught too.
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
-  "dcs_contracts", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
+  "dcs_contracts", "dcs_tool_sdk", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
   "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 include_external_packages = true
 
@@ -162,9 +165,19 @@ forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 [[tool.importlinter.contracts]]
 name = "Only the mapping worker uses the Model Gateway (D3)"
 type = "forbidden"
-source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "control_api", "realtime_gw",
-  "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
+source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "dcs_tool_sdk", "control_api",
+  "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
 forbidden_modules = ["dcs_model_gateway"]
+
+# Plan D12 (ADR-0083): the Tool SDK goes into every tool image, built by the engine team. It stands on the contracts
+# alone, so no image carries the exoskeleton's services, keys or LLM clients.
+[[tool.importlinter.contracts]]
+name = "The Tool SDK depends on the contracts only (D12)"
+type = "forbidden"
+source_modules = ["dcs_tool_sdk"]
+forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
+  "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
+  "sftp_gateway", "transform_worker", "mapping_worker", "anthropic", "openai", "boto3"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

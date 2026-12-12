@@ -12,13 +12,13 @@ Errors name the JSON path and the rule, never the value.
 from __future__ import annotations
 
 from collections.abc import Collection, Iterator
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Final, Literal, NotRequired, TypedDict
 
 from dcs_contracts._contract import ContractError, finish, load, schema_errors
 
 SCHEMA_FILE = "insight_result.v1.json"
 SCHEMA_ID = "urn:dcs-pis:contract:insight_result:v1"
-ERI_VERSION = "1.0"
+ERI_VERSION: Final = "1.0"
 ARTIFACTS_DIR = "artifacts"
 
 

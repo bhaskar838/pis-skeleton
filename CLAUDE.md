@@ -53,6 +53,13 @@ Commit format: conventional commits.
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`.
   `tests/security/test_mapping_model.py` (ADR-0079): no personal value of the corpus reaches a prompt, log or meter
   row; cells with instructions, hostile answers and non-DSL expressions change nothing beyond a draft
+- `packages/py/dcs_tool_sdk` — the Tool SDK (§7.8, ADR-0083), the engine team's whole interface: a tool module marks
+  its handler `@run`, and its image (`FROM` the base in `infra/docker/tool.Dockerfile`) runs `python -m dcs_tool_sdk
+  <module>`. `ctx.db` reads `engine_api_v1` only; `ctx.emit` checks the InsightResult and writes `/dcs/out/result.json`;
+  exit codes 0 / 10 (`InsufficientData`) / 20 (params) / 1. stdout carries protocol lines only (`print` goes to
+  stderr) and failures are logged by type and place, never message. `testing.Sandbox` runs a handler in a temporary
+  sandbox layout. It imports nothing first-party but `dcs_contracts` (import-linter), where the ERI's paths, exit
+  codes and stdout-line parser live (`tool_run_request`)
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
   Bedrock Converse (in-region only), OpenAI-compatible (the regions the deployment names, https only) and fake
   providers, `prompts/<task>@vN.yaml` (a released prompt never changes: new wording, new version), answers checked

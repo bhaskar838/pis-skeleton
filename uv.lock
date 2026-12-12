@@ -27,6 +27,7 @@ members = [
     "dcs-realtime-gw",
     "dcs-restore-runner",
     "dcs-sftp-gateway",
+    "dcs-tool-sdk",
     "dcs-transform",
     "dcs-transform-worker",
     "dcs-vault",
@@ -932,6 +933,7 @@ dependencies = [
     { name = "dcs-realtime-gw" },
     { name = "dcs-restore-runner" },
     { name = "dcs-sftp-gateway" },
+    { name = "dcs-tool-sdk" },
     { name = "dcs-transform" },
     { name = "dcs-transform-worker" },
     { name = "dcs-vault" },
@@ -979,6 +981,7 @@ requires-dist = [
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
     { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
+    { name = "dcs-tool-sdk", editable = "packages/py/dcs_tool_sdk" },
     { name = "dcs-transform", editable = "packages/py/dcs_transform" },
     { name = "dcs-transform-worker", editable = "services/transform_worker" },
     { name = "dcs-vault", editable = "packages/py/dcs_vault" },
@@ -1063,6 +1066,23 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "httpx", specifier = ">=0.27" },
+]
+
+[[package]]
+name = "dcs-tool-sdk"
+version = "0.0.1"
+source = { editable = "packages/py/dcs_tool_sdk" }
+dependencies = [
+    { name = "dcs-contracts" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "sqlalchemy", specifier = ">=2.0.36" },
 ]
 
 [[package]]
