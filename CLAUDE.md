@@ -106,6 +106,10 @@ Commit format: conventional commits.
     `/dcs/manifest.json` from the image's layers over the Distribution API (every blob hashed, sizes capped, nothing
     runs); the manifest must keep to the contract, the CBM and ERI 1.0, and a version never changes. Tests build
     images in memory with `oci_testing`; `make tools` pushes the reference tools to compose's `registry`
+  - `assessment/` — §7.3 by rules alone (ADR-0091; import-linter D7: no model, no I/O): `conditions` evaluates
+    requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
+    and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
+    and the plan's top K; `explain` templates the words from the manifest, the profile's titles and the DRP's counts
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting

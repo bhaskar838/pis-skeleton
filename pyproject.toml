@@ -210,6 +210,15 @@ source_modules = ["tool_runner"]
 forbidden_modules = ["sandbox_launcher", "docker", "transform_worker", "mapping_worker", "parse_worker",
   "parse_sandbox", "restore_runner", "dcs_tool_sdk", "ref_tools"]
 
+# Plan D7 (ADR-0091): assessment is rules over the manifest, the Business Profile and the DRP. No model ranks a tool
+# or writes its explanation, and the functions do no I/O: the AssessmentWorkflow (P3-T5b) reads and writes around them.
+[[tool.importlinter.contracts]]
+name = "Assessment decides by rules alone (D7)"
+type = "forbidden"
+source_modules = ["control_api.assessment"]
+forbidden_modules = ["dcs_model_gateway", "anthropic", "openai", "boto3", "httpx", "sqlalchemy", "asyncpg", "redis",
+  "temporalio"]
+
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra --strict-markers"
