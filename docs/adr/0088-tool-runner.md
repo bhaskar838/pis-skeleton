@@ -1,5 +1,5 @@
 # ADR-0088: The tool runner: one run, its attempts, and what it keeps
-- Status: Accepted (P3-T7b2a)
+- Status: Accepted (P3-T7b2a; §7, compose and the run end to end, P3-T7b2b)
 - Date: 2026-12-12
 - Spec references: §7.5, §7.6, §11.2; Phase 3 plan D4, D6, D9, P3-T7b2
 
@@ -124,7 +124,28 @@ keeps it nowhere.
 - **Integration, the workflow on Temporal's time-skipping server with stub activities:** which attempts follow
   which, what Temporal retries, and when the run is abandoned.
 
-P3-T7b2b runs the worker in compose against the real launcher and the reference tools' images.
+### 7. In compose, and a run end to end (P3-T7b2b)
+Compose's `tool-runner` runs `python -m tool_runner.worker` from the Python image as its user `dcs`, with group 10001
+added: the launcher's socket directory is `root:10001`, mode 0750, so the runner reaches the socket and no other
+service does. It mounts the key volume and the launcher's socket volume, and it has neither the Docker socket nor a
+port. It starts after the Control DB migrations, Temporal and a healthy launcher. The launcher's allowlist names
+`postgres` on `dcs-pis_default`, which is what the runner puts in each spec (`DCS_TENANT_DB_HOST`).
+
+`test_runs_docker.py` runs tools end to end wherever there is a Docker daemon (the build server, CI):
+
+1. `scripts/push_tools.sh` (`make tools`) builds the reference tools and pushes them to a real registry;
+2. control-api's registry route imports them by digest;
+3. the runner's activities run them through the real launcher against a real tenant database, which the run's
+   sidecar reaches by name on a network of its own;
+4. `ref.revenue_by_month` reads the invoices seeded in the tenant's core through the run's own login and stores its
+   total; on a tenant without data it ends `needs_data`; `ref.echo` runs without a database;
+5. after each run, no container, network, volume or login is left.
+
+Its first run found that a real tool could not write its result: Docker copies an image's directory (its files,
+owner and mode) into an empty named volume mounted over it, and the tool base image's `/dcs/out` is
+root-owned. The launcher now mounts every volume with `NoCopy` (ADR-0086, amended), so nothing of the image
+reaches the run's volumes; the hostile-tool test's image now carries a root-owned `/dcs/out` with a planted
+file and checks the tool sees neither. `seed_core` writes facts as the loader does (one row, no SCD columns).
 
 ## Alternatives considered
 - **Give a run that asks for too much what the cap allows.** It would run short of what it was built for and fail in

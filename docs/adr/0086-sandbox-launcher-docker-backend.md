@@ -115,3 +115,6 @@ The test then checks that a tool past its timeout is killed, and that every run 
   `DCS_TEST_LAUNCHER_RUNTIME=runsc`) and the Kubernetes backend behind the same request shape.
 - The model store is a stub until the engine team brings one; the path and its read-only mount are fixed now.
 - A daemon older than API 1.45 (Docker 26) is refused at start: older ones forward DNS from internal networks.
+- Amended by P3-T7b2b: every volume mount is `NoCopy`. Without it Docker copied an image's `/dcs/out` (files,
+  owner and mode) into the empty output volume, so an image could fill it before its tool ran, and the tool
+  base image's root-owned directory left it unwritable for uid 10001 (ADR-0088 §7).

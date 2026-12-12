@@ -1,0 +1,287 @@
+"""Tool runs end to end on a real Docker daemon (P3-T7b2b, ADR-0088).
+
+The reference tools are built from ``engine/reference_tools`` and pushed to a real registry (``scripts/push_tools.sh``),
+imported by digest through control-api's registry route (M-09), and run by the tool runner's activities through the
+real launcher (in process, over ASGI) against a real tenant database. The run's sidecar reaches that database on a
+Docker network of its own, as compose's ``postgres``; the tool itself has no network.
+
+Needs the Docker CLI and the daemon's Unix socket (the build server, CI); runs ``runc`` unless
+``DCS_TEST_LAUNCHER_RUNTIME=runsc`` (gVisor, P3-T7e).
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Any
+
+import asyncpg
+import httpx
+import pytest
+from pydantic import SecretStr
+from temporalio.testing import ActivityEnvironment
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.registry import RegistryActivities
+from control_api.tenant_rw import TenantRw
+from control_api.testing import seed_core
+from dcs_contracts.workflows import AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
+from dcs_vault import LocalKeyService, Vault
+from sandbox_launcher.app import create_app
+from sandbox_launcher.docker import Docker
+from sandbox_launcher.settings import LauncherSettings
+from tool_runner.activities import ToolActivities
+from tool_runner.credentials import RunLogins, run_role
+from tool_runner.launcher import Launcher
+
+pytestmark = pytest.mark.integration
+
+SOCKET = os.environ.get("DOCKER_HOST", "unix:///var/run/docker.sock").removeprefix("unix://")
+REGISTRY_IMAGE = os.environ.get("DCS_TEST_REGISTRY_IMAGE", "registry:2")
+SIDECAR = "python:3.12-slim-bookworm"
+RUNTIME = os.environ.get("DCS_TEST_LAUNCHER_RUNTIME", "runc")
+TAG = uuid.uuid4().hex[:8]
+DB_NET, DB_ALIAS = f"dcs-it-runs-{TAG}", f"pg-{TAG}"  # what compose calls dcs-pis_default and postgres
+ROOT = Path(__file__).resolve().parents[3]
+REGISTRY_ROUTE = "/v1/admin/registry/tools"
+INVOICES = (
+    ("INV-1", dt.date(2026, 10, 5), 400000),
+    ("INV-2", dt.date(2026, 11, 9), 250000),
+    ("INV-3", dt.date(2026, 11, 20), 250000),
+)
+
+if shutil.which("docker") is None or not Path(SOCKET).exists():  # pragma: no cover - not on this machine
+    pytest.skip("needs the Docker CLI and the daemon's Unix socket", allow_module_level=True)
+
+
+def docker(*args: str, check: bool = True) -> str:
+    done = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=900, check=False)  # noqa: S603, S607
+    if check and done.returncode != 0:
+        raise AssertionError(f"docker {args[0]} failed: {done.stderr[-2000:]}")
+    return done.stdout.strip()
+
+
+@pytest.fixture(scope="module")
+def registry() -> Iterator[str]:
+    from testcontainers.core.container import DockerContainer
+    from testcontainers.core.waiting_utils import wait_for_logs
+
+    container = DockerContainer(REGISTRY_IMAGE).with_exposed_ports(5000)
+    with container:
+        wait_for_logs(container, "listening on", timeout=60)
+        if container.get_container_host_ip() not in ("localhost", "127.0.0.1"):  # pragma: no cover
+            pytest.skip("the registry is not on this host's loopback, where the daemon pulls from")
+        yield f"127.0.0.1:{container.get_exposed_port(5000)}"
+
+
+@pytest.fixture(scope="module")
+def images(registry: str) -> dict[str, str]:
+    """Every reference tool, built and pushed as ``make tools`` does: repository → digest."""
+    done = subprocess.run(  # noqa: S603
+        ["bash", str(ROOT / "scripts" / "push_tools.sh"), registry],  # noqa: S607
+        capture_output=True,
+        text=True,
+        timeout=1800,
+        check=False,
+        cwd=ROOT,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    pushed = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    return {p["repository"]: p["digest"] for p in pushed}
+
+
+@pytest.fixture(scope="module")
+def db_network(pg_container: Any) -> Iterator[str]:
+    """The test cluster on a network of its own under a name, as compose's ``postgres`` is on ``dcs-pis_default``."""
+    container = pg_container.get_wrapped_container().id
+    docker("network", "create", DB_NET)
+    docker("network", "connect", "--alias", DB_ALIAS, DB_NET, container)
+    try:
+        yield DB_NET
+    finally:
+        docker("network", "disconnect", "-f", DB_NET, container, check=False)
+        docker("network", "rm", DB_NET, check=False)
+
+
+@pytest.fixture
+async def launcher(registry: str, db_network: str) -> AsyncIterator[Any]:
+    settings = LauncherSettings(
+        registry=registry,
+        runtime=RUNTIME,  # type: ignore[arg-type]
+        db_network=db_network,
+        db_hosts=[DB_ALIAS],
+        db_ports=[5432],
+        sidecar_image=SIDECAR,
+        instance=f"it-runs-{TAG}",
+    )
+    app = create_app(settings, Docker.over_socket(SOCKET))
+    async with app.router.lifespan_context(app):
+        yield app
+
+
+class ToRegistry(httpx.AsyncBaseTransport):
+    """control-api's registry client, sent to the test registry instead of its configured one."""
+
+    def __init__(self, registry: str) -> None:
+        self.host, port = registry.split(":")
+        self.port = int(port)
+        self.inner = httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        request.url = request.url.copy_with(scheme="http", host=self.host, port=self.port)
+        return await self.inner.handle_async_request(request)
+
+
+@pytest.fixture
+async def imported(
+    control: Any, registry: str, images: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> dict[str, Any]:
+    """The reference tools imported by digest, as staff do in M-09: tool ID → the stored version."""
+    monkeypatch.setattr(control.state, "tool_registry_transport", ToRegistry(registry))
+    staff = control.auth(control.tokens.staff("staff_ops-e2e", ["staff_ops"], mfa=True))
+    versions: dict[str, Any] = {}
+    for repository, digest in images.items():
+        r = await control.client.post(
+            REGISTRY_ROUTE, json={"repository": repository, "digest": digest}, headers=staff
+        )
+        assert r.status_code in (200, 201), r.text
+        body = r.json()
+        assert body["image_digest"] == digest and body["status"] == "imported"
+        versions[body["manifest"]["id"]] = body
+    return versions
+
+
+@pytest.fixture
+async def acts(control: Any, cluster: Any, launcher: Any) -> AsyncIterator[ToolActivities]:
+    url = cluster.control("dcs_control_tools")
+    here = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    # The spec names the database as the sandbox's sidecar reaches it; this process reaches it through the test port.
+    for_runs = here.model_copy(update={"tenant_db_host": DB_ALIAS, "tenant_db_port": 5432})
+    db = Database(url, pool_size=2)
+    keys = LocalKeyService(
+        base64.b64decode(here.local_master_key.get_secret_value()), Path(here.local_key_dir)
+    )
+    yield ToolActivities(
+        for_runs,
+        db,
+        TenantRw(here, db, Vault(keys)),
+        ConfigRegistry(db, here, lambda: None, values_only=True),
+        RunLogins(cluster.engine_runs()),
+        Launcher("/unused.sock", transport=httpx.ASGITransport(app=launcher)),
+    )
+    await db.dispose()
+
+
+async def run_once(acts: ToolActivities, run: ToolRunInput) -> tuple[PreparedRun, ToolRunResult]:
+    env = ActivityEnvironment()
+    prepared: PreparedRun = await env.run(acts.prepare, run)
+    assert prepared.status == "queued", prepared
+    result: ToolRunResult = await env.run(acts.attempt, AttemptInput(run, 1))
+    return prepared, result
+
+
+def run_of(org: dict[str, Any], tool_id: str, version: dict[str, Any], **params: Any) -> ToolRunInput:
+    return ToolRunInput(
+        org["id"],
+        org["tenant_id"],
+        "run_" + uuid.uuid4().hex,
+        tool_id,
+        version["version"],
+        params,
+        trigger="manual",
+        triggered_by="user:e2e",
+    )
+
+
+async def stored(control: Any, cluster: Any, org: dict[str, Any], run_id: str) -> tuple[Any, list[Any]]:
+    pw = await control.state.workflows.activities.role_password(org["id"], org["tenant_id"], "rw")
+    conn = await asyncpg.connect(
+        host=cluster.host,
+        port=cluster.port,
+        user=f"{org['tenant_id']}_rw",
+        password=pw,
+        database=org["tenant_id"],
+    )
+    try:
+        row = await conn.fetchrow("SELECT * FROM results.tool_run WHERE id = $1", run_id)
+        insights = await conn.fetch(
+            "SELECT * FROM results.insight WHERE run_id = $1 ORDER BY position", run_id
+        )
+        return row, list(insights)
+    finally:
+        await conn.close()
+
+
+async def nothing_left(launcher: Any, cluster: Any, org: dict[str, Any], run_id: str) -> None:
+    await launcher.state.launcher.drain()
+    for kind in ("containers", "networks", "volumes"):
+        assert await launcher.state.launcher.docker.labelled(kind, f"dcs.launcher=it-runs-{TAG}") == [], kind
+    conn = await asyncpg.connect(cluster.admin_url)
+    try:
+        role = run_role(org["tenant_id"], run_id)
+        assert await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role) is None
+    finally:
+        await conn.close()
+
+
+async def test_revenue_by_month_reads_the_tenants_invoices_through_its_own_login(
+    control: Any, cluster: Any, s3_client: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs End To End", "IN")
+    registry = RegistryActivities(
+        control.settings, s3_client, control.state.workflows.activities.role_password
+    )
+    for number, day, amount in INVOICES:
+        values = {"number": number, "issued_on": day, "status": "issued", "currency": "INR"}
+        values |= {"total_minor": amount, "total_base_minor": amount}
+        await seed_core(registry, org, "invoice", values, source_pk=number)
+    run = run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+
+    prepared, result = await run_once(acts, run)
+    assert (prepared.attempts, prepared.timeout_s) == (2, 300)
+    assert result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
+
+    row, insights = await stored(control, cluster, org, run.run_id)
+    assert (row["status"], row["result_status"], row["progress_pct"]) == ("succeeded", "ok", 100)
+    assert row["rejected_lines"] == 0
+    assert row["image_digest"] == imported["ref.revenue_by_month"]["image_digest"]
+    [insight] = insights
+    body = json.loads(insight["body"])
+    assert insight["title"] == "Revenue by month" and insight["tool_id"] == "ref.revenue_by_month"
+    total = body["blocks"][0]
+    assert total["value"] == 900000  # computed by the tool from the tenant's rows, in its sandbox
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_a_tenant_without_invoices_or_payments_needs_data(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Without Data", "IN")
+    run = run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+    _, result = await run_once(acts, run)
+    assert (result.status, result.failure, result.exit_code) == ("needs_data", None, 10)
+    row, insights = await stored(control, cluster, org, run.run_id)
+    assert (row["result_status"], insights) == ("insufficient_data", [])
+    assert row["result_message"] == "Needs at least one month of invoices or of payments received."
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_echo_reads_nothing_and_runs_without_a_database(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Echo", "IN")
+    run = run_of(org, "ref.echo", imported["ref.echo"], note="from the end-to-end test")
+    prepared, result = await run_once(acts, run)
+    assert prepared.attempts == 1 and result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
+    row, insights = await stored(control, cluster, org, run.run_id)
+    assert row["status"] == "succeeded" and len(insights) >= 1
+    assert "from the end-to-end test" in insights[0]["body"]
+    await nothing_left(launcher, cluster, org, run.run_id)

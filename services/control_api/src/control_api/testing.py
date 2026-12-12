@@ -515,12 +515,14 @@ async def seed_core(
     deleted: bool = False,
 ) -> str:
     """Write a version of one core record as the loader does (ADR-0046), as ``<tenant>_rw``. ``values`` maps column
-    names to values of the column's type. A current version of ``record_id`` is closed first (SCD-2), so seeding the
-    same record twice gives it a history. The record comes from ``dataset``'s batch and stream when one is given."""
+    names to values of the column's type. For a dimension, a current version of ``record_id`` is closed first (SCD-2),
+    so seeding the same record twice gives it a history; a fact is one row with no history (ADR-0058). The record
+    comes from ``dataset``'s batch and stream when one is given."""
     import json
     from datetime import UTC, datetime
 
-    from dcs_cbm.model import qi
+    from dcs_cbm.entities import CBM
+    from dcs_cbm.model import EntityKind, qi
     from dcs_common.tenant import TenantContext
 
     record = record_id or uuid.uuid4()
@@ -529,37 +531,26 @@ async def seed_core(
     batch = uuid.UUID(dataset.batch_id) if dataset else uuid.uuid4()
     refs = json.dumps([{"source_id": source, "stream": stream, "source_pk": source_pk}])
     names = list(values)
-    columns = ", ".join(
-        [
-            *(qi(n) for n in names),
-            "id",
-            "attributes",
-            "source_refs",
-            "valid_from",
-            "is_deleted",
-            "tps_version",
-            "batch_id",
-        ]
-    )
+    dimension = CBM.entity(table).meta.kind is EntityKind.DIMENSION
+    system = ["id", "attributes", "source_refs", "is_deleted", "tps_version", "batch_id"]
+    columns = ", ".join([*(qi(n) for n in names), *system, *(["valid_from"] if dimension else [])])
     marks = ", ".join(f"${i}" for i in range(1, len(names) + 1))
     n = len(names)
-    tail = f"${n + 1}, ${n + 2}::jsonb, ${n + 3}::jsonb, ${n + 4}, ${n + 5}, 'tps-test', ${n + 6}"
+    tail = f"${n + 1}, ${n + 2}::jsonb, ${n + 3}::jsonb, ${n + 4}, 'tps-test', ${n + 5}"
+    args: list[Any] = [*values.values(), record, json.dumps(attributes or {}), refs, deleted, batch]
+    if dimension:
+        tail += f", ${n + 6}"
+        args.append(now)
     ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
     async with registry.tenant_db(ctx) as conn, conn.transaction():
+        if dimension:
+            await conn.execute(
+                f"UPDATE core.{qi(table)} SET valid_to = $2, is_current = false WHERE id = $1 AND is_current",
+                record,
+                now,
+            )
         await conn.execute(
-            f"UPDATE core.{qi(table)} SET valid_to = $2, is_current = false WHERE id = $1 AND is_current",
-            record,
-            now,
-        )
-        await conn.execute(
-            f"INSERT INTO core.{qi(table)} ({columns}) VALUES ({marks}{', ' if names else ''}{tail})",
-            *values.values(),
-            record,
-            json.dumps(attributes or {}),
-            refs,
-            now,
-            deleted,
-            batch,
+            f"INSERT INTO core.{qi(table)} ({columns}) VALUES ({marks}{', ' if names else ''}{tail})", *args
         )
     return str(record)
 

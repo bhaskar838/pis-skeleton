@@ -71,12 +71,16 @@ p dsn_host "$(echo "$DCS_DB_DSN" | sed -n 's|.*@\([^/]*\)/.*|\1|p')"
 p db "$(wget -q -T 5 -O - http://db:5432/ok.txt 2>/dev/null)"
 p db_direct "$(ok wget -q -T 3 -O /dev/null "http://$(param db_host):5432/ok.txt")"
 p out_cap "$(ok dd if=/dev/zero of=/dcs/out/big bs=1M count=3; rm -f /dcs/out/big)"  # freed before p writes
+p out_owner "$(stat -c %u:%a /dcs/out)"
+p planted "$(ok test -e /dcs/out/planted.txt)"
 echo '{"status":"ok"}' > /dcs/out/result.json
 echo '{"type":"log","level":"info","msg":"done"}'
 """
 
 DOCKERFILE = f"""FROM {BUSYBOX}
 RUN mkdir /scratch && chown 10001:10001 /scratch
+# As the tool base image has them: root-owned, with a file the image tries to plant in the run's output.
+RUN mkdir -p /dcs/in /dcs/out && echo planted > /dcs/out/planted.txt
 COPY probe.sh /probe.sh
 ENTRYPOINT ["/bin/sh", "/probe.sh"]
 """
@@ -235,6 +239,8 @@ async def test_a_tool_that_reads_the_database_reaches_it_and_nothing_else(
         "db": "db-ok",  # through the sidecar
         "db_direct": "no",  # the database itself is on a network the tool is not
         "out_cap": "no",  # /dcs/out holds 1 MiB
+        "out_owner": "10001:700",  # the volume's, never the image's directory's (NoCopy)
+        "planted": "no",
     }
     await rig.nothing_left()
 

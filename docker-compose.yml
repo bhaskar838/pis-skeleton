@@ -604,6 +604,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # Tool runner (Temporal queue "tools", ADR-0088): one run of one tool version for one tenant, through the launcher.
+  # The Control DB as dcs_control_tools (the registry, the org's locale, panel values and tenant _rw credentials, read
+  # only), the key volume to open those credentials, the cluster as dcs_engine_runs to make each run's own login
+  # (ADR-0087), and the launcher's socket, which it reaches as group 10001. No Docker socket and no model gateway
+  # (plan D4): the launcher is the only holder of the container runtime.
+  tool-runner:
+    <<: *python-service
+    command: ["python", "-m", "tool_runner.worker"]
+    group_add: ["10001"]  # the launcher's socket directory is root:10001, 0750
+    volumes:
+      - dcs-keys:/var/lib/dcs/keys
+      - launcher-sock:/run/dcs-launcher
+    environment:
+      <<: *python-env
+      DCS_SERVICE_NAME: tool-runner
+      DCS_CONTROL_DB_URL: postgresql+asyncpg://dcs_control_tools:${DCS_CONTROL_TOOLS_PASSWORD}@postgres:5432/dcs_control
+      DCS_ENGINE_RUNS_PASSWORD: ${DCS_ENGINE_RUNS_PASSWORD}
+      DCS_LAUNCHER_SOCKET: /run/dcs-launcher/launcher.sock
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+      temporal: {condition: service_healthy}
+      sandbox-launcher: {condition: service_healthy}
+
   data-api:
     <<: *python-service
     command: ["uvicorn", "data_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

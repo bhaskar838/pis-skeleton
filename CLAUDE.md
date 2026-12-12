@@ -131,7 +131,9 @@ Commit format: conventional commits.
   view, sends the RunSpec over the launcher's socket (`launcher.py`), reads `/dcs/out` (`outputs.py`), always removes
   the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
   `plan.py`; `tools.abandon` ends a run whose attempt never got through. Control DB login `dcs_control_tools`.
-  Tests use `testing.FakeLauncher`; import-linter keeps the container runtime and the Tool SDK out
+  Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real
+  launcher (built and pushed by `scripts/push_tools.sh`, imported by digest). In compose it runs as `dcs` with group
+  10001, the launcher's socket and no Docker socket; import-linter keeps the container runtime and the Tool SDK out
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

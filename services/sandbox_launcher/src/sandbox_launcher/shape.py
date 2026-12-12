@@ -4,7 +4,9 @@ them field by field.
 A run is two containers, a network and two volumes, all labelled with the launcher instance and the run:
 
 - ``dcs-run-<key>-in`` and ``-out``: tmpfs volumes, size-capped (``out`` at the request's ``out_mib``), owned by uid
-  10001. The tool sees ``/dcs/in`` read-only and ``/dcs/out`` writable.
+  10001. The tool sees ``/dcs/in`` read-only and ``/dcs/out`` writable. Every mount is ``NoCopy``: Docker would
+  otherwise copy an image's ``/dcs/out`` (its files, owner and mode) into the empty volume, so an image could fill
+  it before the tool runs, and the tool base image's root-owned directory would leave it unwritable.
 - ``dcs-run-<key>-side``, the sidecar: holds both volumes for the run's whole life (``/dcs/in`` is written through it
   before the tool starts, ``/dcs/out`` read through it after the tool ends), and, when the run reads the tenant
   database, relays one TCP port to that one database. It runs the launcher's own stdlib script.
@@ -105,7 +107,13 @@ def network(settings: LauncherSettings, key: str) -> dict[str, Any]:
 
 
 def _mount(source: str, target: str, *, read_only: bool) -> dict[str, Any]:
-    return {"Type": "volume", "Source": source, "Target": target, "ReadOnly": read_only}
+    return {
+        "Type": "volume",
+        "Source": source,
+        "Target": target,
+        "ReadOnly": read_only,
+        "VolumeOptions": {"NoCopy": True},  # nothing of the image's reaches the volume
+    }
 
 
 def _locked_down(memory: int, pids: int) -> dict[str, Any]:

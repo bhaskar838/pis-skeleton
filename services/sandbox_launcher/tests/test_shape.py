@@ -35,8 +35,20 @@ def test_the_tool_runs_its_image_by_digest_locked_down(settings: LauncherSetting
     assert host["IpcMode"] == "private" and host["ShmSize"] == 16 * MIB
     assert host["Tmpfs"] == {"/tmp": "rw,nosuid,nodev,noexec,size=64m,mode=1777"}  # noqa: S108
     assert host["Mounts"] == [
-        {"Type": "volume", "Source": f"dcs-run-{s.key}-in", "Target": "/dcs/in", "ReadOnly": True},
-        {"Type": "volume", "Source": f"dcs-run-{s.key}-out", "Target": "/dcs/out", "ReadOnly": False},
+        {
+            "Type": "volume",
+            "Source": f"dcs-run-{s.key}-in",
+            "Target": "/dcs/in",
+            "ReadOnly": True,
+            "VolumeOptions": {"NoCopy": True},
+        },
+        {
+            "Type": "volume",
+            "Source": f"dcs-run-{s.key}-out",
+            "Target": "/dcs/out",
+            "ReadOnly": False,
+            "VolumeOptions": {"NoCopy": True},
+        },
         {
             "Type": "tmpfs",
             "Target": "/dcs/models/ref.echo/0.1.0",  # the request's tool: its own models only
@@ -120,8 +132,20 @@ def test_the_sidecar_relays_one_database_and_answers_as_db(
     assert body["NetworkingConfig"] == {"EndpointsConfig": {f"dcs-run-{s.key}": {"Aliases": ["db"]}}}
     assert host["ReadonlyRootfs"] is True and host["CapDrop"] == ["ALL"] and host["Memory"] == 64 * MIB
     assert host["Mounts"] == [
-        {"Type": "volume", "Source": f"dcs-run-{s.key}-in", "Target": "/run/dcs/in", "ReadOnly": False},
-        {"Type": "volume", "Source": f"dcs-run-{s.key}-out", "Target": "/run/dcs/out", "ReadOnly": True},
+        {
+            "Type": "volume",
+            "Source": f"dcs-run-{s.key}-in",
+            "Target": "/run/dcs/in",
+            "ReadOnly": False,
+            "VolumeOptions": {"NoCopy": True},
+        },
+        {
+            "Type": "volume",
+            "Source": f"dcs-run-{s.key}-out",
+            "Target": "/run/dcs/out",
+            "ReadOnly": True,
+            "VolumeOptions": {"NoCopy": True},
+        },
     ]
     assert "p@ss" not in str(body)  # the password goes to the tool only
 
