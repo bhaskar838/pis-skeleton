@@ -125,7 +125,13 @@ Commit format: conventional commits.
   login `<tenant>_run_<key>`, which inherits `engine_ro` without SET, two connections, until the deadline; made,
   ended and swept by the cluster login `dcs_engine_runs` (CREATEROLE, every `engine_ro` WITH ADMIN OPTION but
   neither INHERIT nor SET; bootstrap makes it, provisioning grants each new tenant's). Results live in the tenant
-  schema `results` (migration 0014): written as `rw`, decisions append-only, read as `ro`, nothing for `engine_ro`
+  schema `results` (migration 0014): written as `rw`, decisions append-only, read as `ro`, nothing for `engine_ro`.
+  `ToolRunWorkflow` (ADR-0088): `tools.prepare` records the run once (a manifest above the Engine bay caps is
+  refused, never cut down; `params_schema` checked), `tools.attempt` grants the login only when the manifest reads a
+  view, sends the RunSpec over the launcher's socket (`launcher.py`), reads `/dcs/out` (`outputs.py`), always removes
+  the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
+  `plan.py`; `tools.abandon` ends a run whose attempt never got through. Control DB login `dcs_control_tools`.
+  Tests use `testing.FakeLauncher`; import-linter keeps the container runtime and the Tool SDK out
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

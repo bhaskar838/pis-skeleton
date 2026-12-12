@@ -1,0 +1,427 @@
+"""``tools.prepare``, ``tools.attempt`` and ``tools.abandon``: one tool version runs for one tenant (P3-T7b2,
+ADR-0088).
+
+The tool runner's Control DB login, ``dcs_control_tools``, reads the tool registry, the organisation's country and
+business profile, panel values, and the org's tenant key and ``tenant_db_role:rw`` credential (``TenantRw``). It
+writes nothing there. As ``<tenant>_rw`` it keeps the run in ``results`` (tenant schema 0014).
+
+``prepare`` finds the version (imported or published: P3-T2b publishes, P3-T6 checks entitlements), checks the
+parameters against the manifest's ``params_schema`` and its compute against the panel's caps (``plan.limits``), and
+records the run with the tenant's latest DRP snapshot: ``queued``, or ``invalid_params`` / ``failed`` with a reason
+code when it cannot start. A version that cannot run at all is refused without a row (the API checks first, P3-T8a).
+
+``attempt`` runs the run once:
+
+1. the run's own database login (``RunLogins.grant``, ADR-0087), valid until the deadline and a little more, when
+   the manifest reads any ``engine_api_v1`` view; a tool that reads none gets no login;
+2. the RunSpec to the launcher: the image by digest, the limits, the ToolRunRequest (locale from the profile,
+   ``plan.locale``), the DRP snapshot and the login;
+3. the events: progress lines update the run's row, at most every ``PROGRESS_EVERY_S``; the rest is the tool's and
+   is not kept or logged here (P3-T7c streams logs);
+4. after ``exit``, ``/dcs/out`` (``outputs``): the result file checked against the contract, the run, the tool, the
+   manifest's outputs and the files it wrote;
+5. always, whatever happened: the sandbox removed, then the login dropped, so no connection outlives the run;
+6. the run's status from the exit (``plan.outcome``), and when it kept its result, its insights, artifacts and action
+   proposals (``store.finish``).
+
+The launcher busy (409, 429), out of reach or failing, and the tenant DB out of reach are errors Temporal retries;
+the run's row says ``running`` meanwhile. ``abandon`` records it as ``failed`` (``sandbox_unavailable``) when every
+retry failed. The activity heartbeats; if its worker dies, the next try finds the attempt ended (and changes nothing)
+or starts it again under the same run ID, after the launcher removed what was left.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import tempfile
+import time
+import uuid
+from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Final
+
+import asyncpg
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from sqlalchemy import select
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from control_api.db import Database
+from control_api.models import Org, ToolVersion
+from control_api.settings import ControlSettings
+from control_api.tenant_rw import CredentialError, TenantRw
+from dcs_common import context
+from dcs_common.tenant import TenantContext
+from dcs_contracts.tool_run_request import DSN_ENV, ENGINE_SCHEMA, ERI_VERSION, parse_line
+from dcs_contracts.workflows import (
+    ABANDON_RUN_ACTIVITY,
+    PREPARE_RUN_ACTIVITY,
+    RUN_ATTEMPT_ACTIVITY,
+    TOOL_RUN_REFUSED,
+    AttemptInput,
+    PreparedRun,
+    ToolRunInput,
+    ToolRunResult,
+)
+from tool_runner import outputs, plan, store
+from tool_runner.credentials import RunLogin, RunLogins
+from tool_runner.launcher import Launcher, LauncherBusy, LauncherError, LauncherRefused
+
+if TYPE_CHECKING:
+    from control_api.config import ConfigRegistry
+
+log = logging.getLogger(__name__)
+
+RUNNABLE: Final = frozenset({"imported", "published"})
+CAPS: Final = {
+    "cpu_millis": "engine_bay.max_cpu_millis",
+    "memory_mib": "engine_bay.max_memory_mib",
+    "timeout_s": "engine_bay.max_timeout_s",
+    "out_mib": "engine_bay.out_mib",
+    "retries": "engine_bay.max_retries",
+}
+START_MARGIN_S: Final = 300  # the image pulled and the sandbox made, before the tool's own clock starts
+LOGIN_GRACE: Final = timedelta(minutes=2)  # the sandbox's removal after the deadline
+PROGRESS_EVERY_S: Final = 2.0
+HEARTBEAT_S: Final = 10.0
+SPOOL_BYTES: Final = 8 * 1024 * 1024  # /dcs/out stays in memory up to this, then goes to a temporary file
+MIB: Final = 1024 * 1024
+
+
+def refused(message: str) -> ApplicationError:
+    return ApplicationError(message, type=TOOL_RUN_REFUSED, non_retryable=True)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+@contextlib.asynccontextmanager
+async def heartbeats(every_s: float = HEARTBEAT_S) -> AsyncIterator[None]:
+    async def beat() -> None:
+        while True:
+            activity.heartbeat()
+            await asyncio.sleep(every_s)
+
+    task = asyncio.create_task(beat())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+@dataclass(frozen=True)
+class Version:
+    repository: str
+    image_digest: str
+    manifest: dict[str, Any]
+    status: str
+
+
+def params_problem(schema: Mapping[str, Any], params: Mapping[str, Any]) -> bool:
+    """Whether ``params`` break the manifest's ``params_schema`` (a schema that is not one breaks every run)."""
+    try:
+        return any(True for _ in Draft202012Validator(schema).iter_errors(params))
+    except (SchemaError, TypeError, RecursionError):
+        return True
+
+
+@dataclass
+class ToolActivities:
+    settings: ControlSettings
+    db: Database  # the Control DB as dcs_control_tools
+    tenants: TenantRw
+    config: ConfigRegistry
+    logins: RunLogins
+    launcher: Launcher
+    clock: Callable[[], datetime] = field(default=_now)
+
+    def all(self) -> list[Callable[..., Any]]:
+        return [self.prepare, self.attempt, self.abandon]
+
+    async def caps(self) -> plan.Caps:
+        values = {name: await self.config.get_int(key) for name, key in CAPS.items()}
+        return plan.Caps(**values)
+
+    async def version(self, org_id: uuid.UUID, tool_id: str, version: str) -> Version | None:
+        async with self.db.org_tx(org_id, None) as s:
+            row = (
+                await s.execute(
+                    select(
+                        ToolVersion.repository,
+                        ToolVersion.image_digest,
+                        ToolVersion.manifest,
+                        ToolVersion.status,
+                    ).where(ToolVersion.tool_id == tool_id, ToolVersion.version == version)
+                )
+            ).one_or_none()
+        return Version(row.repository, row.image_digest, dict(row.manifest), row.status) if row else None
+
+    async def org(self, org_id: uuid.UUID) -> tuple[str, dict[str, Any]]:
+        async with self.db.org_tx(org_id, None) as s:
+            row = (
+                await s.execute(select(Org.country, Org.business_profile).where(Org.id == org_id))
+            ).one_or_none()
+        if row is None:
+            raise refused("no such organisation")
+        return row.country, dict(row.business_profile or {})
+
+    @contextlib.asynccontextmanager
+    async def tenant_db(self, ctx: TenantContext) -> AsyncIterator[asyncpg.Connection]:
+        try:
+            async with self.tenants.connect(ctx) as conn:
+                yield conn
+        except CredentialError as e:
+            raise refused(str(e)) from None
+
+    async def runnable(self, ctx: TenantContext, run: ToolRunInput) -> Version:
+        found = await self.version(ctx.org_id, run.tool_id, run.version)
+        if found is None or found.status not in RUNNABLE:
+            raise refused("no runnable version of this tool")
+        return found
+
+    # ---------------------------------------------------------------- prepare
+
+    @activity.defn(name=PREPARE_RUN_ACTIVITY)
+    async def prepare(self, run: ToolRunInput) -> PreparedRun:
+        ctx = _ctx(run)
+        found = await self.runnable(ctx, run)
+        manifest = found.manifest
+        status, failure, limits = "queued", None, None
+        try:
+            limits = plan.limits(manifest.get("compute", {}), await self.caps())
+            if params_problem(manifest.get("params_schema", {}), run.params):
+                raise plan.Refused("invalid_params", "invalid_params")
+        except plan.Refused as e:
+            status, failure = e.status, e.failure
+        async with self.tenant_db(ctx) as conn:
+            row = await store.create(
+                conn,
+                run,
+                image_digest=found.image_digest,
+                limits=limits.spec() if limits else {},
+                drp_snapshot_id=await store.latest_drp(conn),
+                status=status,
+                failure=failure,
+            )
+        log.info("tool run prepared", extra=_facts(run, row.status, row.failure))
+        if row.status != "queued" or limits is None:
+            return PreparedRun(run.run_id, row.status, row.failure)
+        return PreparedRun(run.run_id, "queued", None, limits.attempts, limits.timeout_s)
+
+    # ---------------------------------------------------------------- attempt
+
+    @activity.defn(name=RUN_ATTEMPT_ACTIVITY)
+    async def attempt(self, inp: AttemptInput) -> ToolRunResult:
+        run, number = inp.run, inp.attempt
+        ctx = _ctx(run)
+        found = await self.runnable(ctx, run)
+        country, profile = await self.org(ctx.org_id)
+        async with heartbeats(), self.tenant_db(ctx) as conn:
+            row = await store.get(conn, run.run_id)
+            if row is None:
+                raise refused("the run was never prepared")
+            if row.ended and row.attempt >= number:  # this attempt ended before its activity could say so
+                return _result(run.run_id, row)
+            await store.begin(conn, run.run_id, number)
+            try:
+                limits = plan.limits(found.manifest.get("compute", {}), await self.caps())
+            except plan.Refused as e:  # the panel's caps changed since the run was prepared
+                return await self._end(conn, run, number, plan.Outcome(e.status, e.failure), None, None, {})
+            drp = await store.drp_document(conn, row.drp_snapshot_id) if row.drp_snapshot_id else None
+            deadline = self.clock() + timedelta(seconds=limits.timeout_s + START_MARGIN_S)
+            request = {
+                "eri_version": ERI_VERSION,
+                "run_id": run.run_id,
+                "tenant_id": run.tenant_id,
+                "tool": {"id": run.tool_id, "version": run.version},
+                "params": run.params,
+                "drp_snapshot_version": store.drp_version(row.drp_snapshot_id)
+                if row.drp_snapshot_id and drp is not None
+                else None,
+                "db": {"dsn_env": DSN_ENV, "schema": ENGINE_SCHEMA},
+                "locale": plan.locale(country, profile),
+                "trigger": {"type": run.trigger, "by": run.triggered_by},
+                "deadline": plan.deadline(deadline),
+            }
+            login = None
+            if found.manifest.get("reads"):
+                login = await self.logins.grant(run.tenant_id, run.run_id, valid_until=deadline + LOGIN_GRACE)
+            spec = {
+                "run_id": run.run_id,
+                "image": {"repository": found.repository, "digest": found.image_digest},
+                "limits": limits.spec(),
+                "request": request,
+                "drp": drp if request["drp_snapshot_version"] else None,
+                "db": self._db(login),
+            }
+            outcome, last, doc, files = await self._sandbox(conn, run, found, limits, spec, login)
+            return await self._end(conn, run, number, outcome, last, doc, files)
+
+    def _db(self, login: RunLogin | None) -> dict[str, Any] | None:
+        if login is None:
+            return None
+        return {
+            "host": self.settings.tenant_db_host,
+            "port": self.settings.tenant_db_port,
+            "dbname": login.dbname,
+            "user": login.user,
+            "password": login.password,
+        }
+
+    async def _sandbox(
+        self,
+        conn: asyncpg.Connection,
+        run: ToolRunInput,
+        found: Version,
+        limits: plan.Limits,
+        spec: dict[str, Any],
+        login: RunLogin | None,
+    ) -> tuple[plan.Outcome, dict[str, Any] | None, dict[str, Any] | None, dict[str, outputs.FileFact]]:
+        """Launches, watches and reads the run; whatever happens, removes its sandbox and then its login."""
+        last: dict[str, Any] | None = None
+        doc: dict[str, Any] | None = None
+        files: dict[str, outputs.FileFact] = {}
+        placed = False  # the launcher may hold something of this run: remove it
+        try:
+            try:
+                placed, last = await self._watch(conn, run.run_id, spec, limits)
+            except LauncherBusy as e:
+                placed = e.status == 409  # an earlier attempt's sandbox is still there
+                raise
+            except LauncherRefused as e:
+                log.warning(
+                    "launcher refused the run",
+                    extra=_facts(run, "failed", "sandbox_refused")
+                    | {
+                        "problems": e.problems  # path: rule strings, without values
+                    },
+                )
+                return plan.Outcome("failed", "sandbox_refused"), None, None, files
+            problem: str | None = None
+            if last is not None and last.get("event") == "exit":
+                with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES) as tar:
+                    try:
+                        await self.launcher.out(
+                            run.run_id, tar, max_bytes=limits.out_mib * MIB + outputs.TAR_SLACK
+                        )
+                        out = outputs.read_out(tar)
+                    except (LauncherError, outputs.Unreadable):
+                        problem = "output_unreadable"
+                    else:
+                        files = out.artifacts
+                        doc, problem = outputs.result(
+                            out,
+                            run_id=run.run_id,
+                            tool_id=run.tool_id,
+                            outputs=found.manifest.get("outputs", []),
+                        )
+            return plan.outcome(last, problem), last, doc, files
+        finally:
+            if placed:
+                try:
+                    await self.launcher.remove(run.run_id)
+                except LauncherError:  # its sweep removes what it keeps longer than keep_s
+                    log.warning("sandbox not removed", extra={"run_id": run.run_id})
+            if login is not None:
+                await self.logins.revoke(run.tenant_id, run.run_id)
+
+    async def _watch(
+        self, conn: asyncpg.Connection, run_id: str, spec: dict[str, Any], limits: plan.Limits
+    ) -> tuple[bool, dict[str, Any] | None]:
+        """Follows the run's events until ``exit`` or ``error``; returns whether the launcher took it, and that
+        event (``None``: the stream ended without one)."""
+        placed, shown = False, 0.0
+        read_timeout = float(limits.timeout_s + START_MARGIN_S)
+        events = self.launcher.events(spec, read_timeout_s=read_timeout)
+        async with contextlib.aclosing(events):
+            async for event in events:
+                placed = True
+                kind = event.get("event")
+                if kind in ("exit", "error"):
+                    return placed, event
+                if kind == "line" and isinstance(event.get("line"), dict):
+                    line = event["line"]
+                    if line.get("type") == "progress" and time.monotonic() - shown >= PROGRESS_EVERY_S:
+                        checked = parse_line(_progress_text(line))  # the contract's own check, again
+                        if checked is not None and checked["type"] == "progress":
+                            await store.progress(
+                                conn, run_id, int(checked["pct"]), str(checked.get("msg", ""))
+                            )
+                            shown = time.monotonic()
+        return placed, None
+
+    async def _end(
+        self,
+        conn: asyncpg.Connection,
+        run: ToolRunInput,
+        number: int,
+        outcome: plan.Outcome,
+        last: Mapping[str, Any] | None,
+        doc: Mapping[str, Any] | None,
+        files: Mapping[str, outputs.FileFact],
+    ) -> ToolRunResult:
+        await store.finish(conn, run.run_id, number, outcome, last, doc, files)
+        log.info(
+            "tool run attempt ended", extra=_facts(run, outcome.status, outcome.failure) | {"attempt": number}
+        )
+        code = last.get("code") if last is not None and last.get("event") == "exit" else None
+        return ToolRunResult(
+            run.run_id, outcome.status, number, outcome.failure, code if isinstance(code, int) else None,
+            outcome.retryable,
+        )  # fmt: skip
+
+    # ---------------------------------------------------------------- abandon
+
+    @activity.defn(name=ABANDON_RUN_ACTIVITY)
+    async def abandon(self, run: ToolRunInput) -> ToolRunResult:
+        ctx = _ctx(run)
+        async with self.tenant_db(ctx) as conn:
+            row = await store.get(conn, run.run_id)
+            if row is None:
+                raise refused("the run was never prepared")
+            if not row.ended:
+                await store.finish(
+                    conn,
+                    run.run_id,
+                    row.attempt,
+                    plan.Outcome("failed", "sandbox_unavailable"),
+                    None,
+                    None,
+                    {},
+                )
+                row = await store.get(conn, run.run_id) or row
+        log.warning("tool run abandoned", extra=_facts(run, row.status, row.failure))
+        return _result(run.run_id, row)
+
+
+def _ctx(run: ToolRunInput) -> TenantContext:
+    ctx = TenantContext(uuid.UUID(run.org_id), run.tenant_id)
+    context.tenant_id_var.set(ctx.tenant_id)
+    return ctx
+
+
+def _result(run_id: str, row: store.RunRow) -> ToolRunResult:
+    return ToolRunResult(run_id, row.status, row.attempt, row.failure, row.exit_code, retryable=False)
+
+
+def _progress_text(line: Mapping[str, Any]) -> str:
+    return json.dumps(line, ensure_ascii=False, separators=(",", ":"))
+
+
+def _facts(run: ToolRunInput, status: str, failure: str | None) -> dict[str, Any]:
+    """What the logs say of a run: IDs, the tool, its status and reason code; never the tool's words."""
+    return {
+        "run_id": run.run_id,
+        "tool_id": run.tool_id,
+        "tool_version": run.version,
+        "status": status,
+        "failure": failure,
+    }

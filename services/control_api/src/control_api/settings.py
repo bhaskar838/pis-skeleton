@@ -104,6 +104,12 @@ class ControlSettings(DcsSettings):
     # which an import checks (tool_registry.registry_client).
     tool_registry_url: str = "http://localhost:5000"
 
+    # --- tool runner (P3-T7b2, ADR-0088): the sandbox launcher's Unix socket (ADR-0086), and the password of the
+    # cluster login that makes each run's own database login (dcs_engine_runs, ADR-0087), which only the tool runner
+    # and bootstrap hold.
+    launcher_socket: str = "/run/dcs-launcher/launcher.sock"
+    engine_runs_password: SecretStr | None = None
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

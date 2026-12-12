@@ -340,3 +340,61 @@ class HelpSubject:
     target: str = ""  # a CBM entity
     confidence: float = 0.0
     reasons: list[str] = field(default_factory=list)  # the open review items' reasons, most decisive first
+
+
+# Running one tool version for one tenant (P3-T7b2, plan D4, ADR-0088), by the tool runner on queue ``tools``: the
+# worker that holds the tenant DB's worker credentials and makes each run's own login, never the container runtime
+# (the sandbox launcher holds that) nor a model gateway. ``tools.prepare`` checks the version, the parameters and the
+# panel's caps and records the run as queued; ``tools.attempt`` runs it once in the sandbox and stores what it gave.
+# Tenant data never travels through the workflow: the request, the DRP and the results stay in the activities.
+TOOLS_TASK_QUEUE = "tools"
+TOOL_RUN_WORKFLOW = "ToolRunWorkflow"
+PREPARE_RUN_ACTIVITY = "tools.prepare"
+RUN_ATTEMPT_ACTIVITY = "tools.attempt"
+# an attempt the activity could not finish (the launcher or the tenant DB out of reach through every retry): the run
+# is recorded as failed, so no row stays running
+ABANDON_RUN_ACTIVITY = "tools.abandon"
+TOOL_RUN_REFUSED = "ToolRunRefused"  # error type: this run cannot happen as asked; retrying cannot help
+
+
+@dataclass(frozen=True)
+class ToolRunInput:
+    org_id: str
+    tenant_id: str
+    run_id: str  # run_<32 hex>: names the run's row, its sandbox and its database login
+    tool_id: str
+    version: str
+    params: dict[str, Any] = field(default_factory=dict)
+    trigger: str = "manual"  # schedule | manual | event | contract_test
+    triggered_by: str | None = None  # user:<id> for a manual run
+
+
+@dataclass(frozen=True)
+class PreparedRun:
+    """``status`` is ``queued`` when the run may start; otherwise its final status (``invalid_params``, ``failed``)
+    with ``failure``, a reason code. ``attempts``: one plus the manifest's retries, capped by the panel."""
+
+    run_id: str
+    status: str
+    failure: str | None = None
+    attempts: int = 1
+    timeout_s: int = 0
+
+
+@dataclass(frozen=True)
+class AttemptInput:
+    run: ToolRunInput
+    attempt: int  # from 1
+
+
+@dataclass(frozen=True)
+class ToolRunResult:
+    """A run's status after an attempt (``results.tool_run.status``), its reason code when it failed, the tool's exit
+    code and whether another attempt may help. Never a word the tool wrote."""
+
+    run_id: str
+    status: str
+    attempt: int
+    failure: str | None = None
+    exit_code: int | None = None
+    retryable: bool = False

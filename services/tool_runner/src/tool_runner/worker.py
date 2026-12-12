@@ -1,0 +1,94 @@
+"""tool-runner: runs tools on task queue ``tools`` (P3-T7b2, plan D4, ADR-0088).
+
+Least privilege: the Control DB as ``dcs_control_tools`` (the registry, the org's locale, panel values, tenant keys and
+tenant ``_rw`` credentials, read only), the key service to open those credentials, the cluster as ``dcs_engine_runs``
+(each run's own login, ADR-0087), the sandbox launcher's socket (ADR-0086), Temporal. No container runtime and no
+model gateway (import-linter, plan D4). ``RUNS_AT_ONCE`` runs at a time, the launcher's slots in compose; a run the
+launcher has no slot for waits in its activity's retry. Every ``SWEEP_EVERY_S`` it drops run logins whose time has
+passed (a runner that died mid-run leaves at most those).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+import asyncpg
+from temporalio.contrib.opentelemetry import TracingInterceptor
+from temporalio.worker import Worker
+
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.settings import ControlSettings, get_settings
+from control_api.state import build_key_service
+from control_api.temporal import connect
+from control_api.tenant_rw import TenantRw
+from dcs_common.logging import configure_logging
+from dcs_common.telemetry import setup_telemetry
+from dcs_contracts.workflows import TOOLS_TASK_QUEUE
+from dcs_vault import Vault
+from tool_runner.activities import ToolActivities
+from tool_runner.credentials import RunLogins
+from tool_runner.launcher import Launcher
+from tool_runner.workflows import WORKFLOWS
+
+log = logging.getLogger(__name__)
+
+RUNS_AT_ONCE = 4
+SWEEP_EVERY_S = 300.0
+
+
+def build_activities(settings: ControlSettings) -> ToolActivities:
+    if settings.engine_runs_password is None:
+        raise RuntimeError("DCS_ENGINE_RUNS_PASSWORD is not set: the tool runner cannot make run logins")
+    db = Database(settings.control_db_url.get_secret_value(), pool_size=2)
+    # Panel values only: this role cannot read sealed platform secrets, and the runner needs none.
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    logins = RunLogins.at(
+        settings.tenant_db_host, settings.tenant_db_port, settings.engine_runs_password.get_secret_value()
+    )
+    tenants = TenantRw(settings, db, Vault(build_key_service(settings)))
+    return ToolActivities(settings, db, tenants, config, logins, Launcher(settings.launcher_socket))
+
+
+async def sweep(logins: RunLogins) -> None:
+    """One sweep of expired run logins; a failure is logged by its type and left for the next."""
+    try:
+        dropped = await logins.sweep()
+    except (OSError, asyncpg.PostgresError) as e:
+        log.warning("run login sweep failed", extra={"error": type(e).__name__})
+        return
+    if dropped:
+        log.info("run logins swept", extra={"count": len(dropped)})
+
+
+async def sweep_forever(logins: RunLogins, every_s: float = SWEEP_EVERY_S) -> None:
+    while True:
+        await sweep(logins)
+        await asyncio.sleep(every_s)
+
+
+async def main() -> None:
+    settings = get_settings()
+    configure_logging("tool-runner", settings.log_level)
+    setup_telemetry(settings, "tool-runner")
+    acts = build_activities(settings)
+    client = await connect(settings)
+    worker = Worker(
+        client,
+        task_queue=TOOLS_TASK_QUEUE,
+        workflows=WORKFLOWS,
+        activities=acts.all(),
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=RUNS_AT_ONCE,
+    )
+    log.info("tool-runner started", extra={"task_queue": TOOLS_TASK_QUEUE})
+    await asyncio.gather(worker.run(), sweep_forever(acts.logins))
+
+
+def run() -> None:
+    asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run()

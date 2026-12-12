@@ -1120,6 +1120,12 @@ dependencies = [
     { name = "dcs-common" },
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
+    { name = "dcs-dsl" },
+    { name = "dcs-vault" },
+    { name = "httpx" },
+    { name = "jsonschema" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "temporalio" },
 ]
 
 [package.metadata]
@@ -1128,6 +1134,12 @@ requires-dist = [
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
+    { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
+    { name = "dcs-vault", editable = "packages/py/dcs_vault" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "temporalio", specifier = ">=1.8" },
 ]
 
 [[package]]

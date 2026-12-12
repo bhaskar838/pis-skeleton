@@ -874,6 +874,70 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=1_048_576,
         used_from="P2",
     ),
+    # ---- Engine bay: what one tool run may use (tool runner, P3-T7b2, ADR-0088). The sandbox launcher's own
+    # ceilings (DCS_LAUNCHER_*, ADR-0086) sit above these; a cap set higher than its ceiling makes runs refused.
+    SettingDef(
+        "engine_bay.max_cpu_millis",
+        "engine_bay",
+        "Most CPU a run may ask for (thousandths of a CPU)",
+        "A tool's manifest says how much CPU one run needs (compute.cpu: 500m is 500). A run whose manifest asks for "
+        "more than this is refused, never given less: a tool short of what it asked for fails in ways nobody can "
+        "read. 2000 is two CPUs.",
+        "int",
+        2000,
+        min=100,
+        max=64000,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.max_memory_mib",
+        "engine_bay",
+        "Most memory a run may ask for (MiB)",
+        "A run whose manifest asks for more memory than this (compute.memory) is refused. The sandbox kills a tool "
+        "that uses more than it asked for.",
+        "int",
+        4096,
+        min=128,
+        max=262144,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.max_timeout_s",
+        "engine_bay",
+        "Longest a run may take (seconds)",
+        "A run whose manifest asks for more time than this (compute.timeout_s) is refused. A tool still running at "
+        "its own timeout is stopped and the run ends as timed out.",
+        "int",
+        900,
+        min=10,
+        max=21600,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.out_mib",
+        "engine_bay",
+        "Output space per run (MiB)",
+        "The room a run has for its result and artifacts (/dcs/out). Writing more fails inside the sandbox, and the "
+        "runner reads no more than this back.",
+        "int",
+        200,
+        min=1,
+        max=4096,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.max_retries",
+        "engine_bay",
+        "Most retries of a failed run",
+        "A tool's manifest says how often a failed run is tried again (compute.retries); this caps it. Only failures "
+        "another try may fix are retried: never a run that needs more data, had invalid parameters, ran out of "
+        "time or memory, or broke the result contract.",
+        "int",
+        2,
+        min=0,
+        max=5,
+        used_from="P3",
+    ),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}
@@ -936,4 +1000,8 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Model endpoint run by DCS", "llm_self_hosted", True),
     # Where tool images come from is the deployment's: its registry and network (ADR-0085).
     DeploymentValue("Tool registry (OCI)", "tool_registry_url", True),
+    # The sandbox's ceilings are the launcher's (DCS_LAUNCHER_*, ADR-0086), above the Engine bay's caps; the login
+    # that makes run logins is a cluster role (ADR-0087).
+    DeploymentValue("Sandbox launcher socket", "launcher_socket", True),
+    DeploymentValue("Run login maker password (dcs_engine_runs)", "engine_runs_password", False),
 )

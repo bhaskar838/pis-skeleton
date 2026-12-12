@@ -1,9 +1,10 @@
 """A worker's connection to a tenant DB as ``<tenant>_rw``, for workers with a narrow Control DB role (ADR-0047).
 
-The transform worker (``dcs_control_transform``) and the mapping worker (``dcs_control_mapping``) read, in the org's
-scope, the org's tenant key and its sealed ``tenant_db_role:rw`` credential; a restrictive policy keeps every other
-kind of credential out of their reach. The credential must be sealed for the tenant asked for (its AAD names it),
-the key service opens it, and the connection passes the TenantContext guard (``current_database()``).
+The transform worker (``dcs_control_transform``), the mapping worker (``dcs_control_mapping``) and the tool runner
+(``dcs_control_tools``) read, in the org's scope, the org's tenant key and its sealed ``tenant_db_role:rw``
+credential; a restrictive policy keeps every other kind of credential out of their reach. The credential must be
+sealed for the tenant asked for (its AAD names it), the key service opens it, and the connection passes the
+TenantContext guard (``current_database()``).
 
 ``CredentialError`` messages say what is missing or wrong, never a value; each worker turns it into its own
 non-retryable refusal.

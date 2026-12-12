@@ -7,8 +7,17 @@ dependencies = [
   "dcs-common",
   "dcs-contracts",
   "dcs-control-api",
+  "dcs-dsl",  # the country's number format, as the mapping worker reads amounts (plan.locale)
+  "dcs-vault",
+  "temporalio>=1.8",
+  "sqlalchemy[asyncio]>=2.0.36",
   "asyncpg>=0.30",
+  "httpx>=0.27",
+  "jsonschema>=4.23",
 ]
+
+[project.scripts]
+dcs-tool-runner = "tool_runner.worker:run"
 
 [build-system]
 requires = ["hatchling>=1.25"]

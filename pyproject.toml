@@ -201,6 +201,15 @@ forbidden_modules = ["dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transf
   "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "tool_runner", "sqlalchemy", "asyncpg", "psycopg",
   "boto3", "anthropic", "openai"]
 
+# The tool runner reaches containers only through the launcher's socket (plan D4, ADR-0088): no Docker client, no
+# launcher code, no other worker.
+[[tool.importlinter.contracts]]
+name = "The tool runner never holds the container runtime (D4)"
+type = "forbidden"
+source_modules = ["tool_runner"]
+forbidden_modules = ["sandbox_launcher", "docker", "transform_worker", "mapping_worker", "parse_worker",
+  "parse_sandbox", "restore_runner", "dcs_tool_sdk", "ref_tools"]
+
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -ra --strict-markers"

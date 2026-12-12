@@ -1,0 +1,103 @@
+"""``ToolRunWorkflow`` (P3-T7b2, ADR-0088): one run of one tool version for one tenant, on queue ``tools``.
+
+``tools.prepare`` records the run; a run that cannot start (``invalid_params``, a compute above the panel's caps)
+ends there. Then up to ``attempts`` attempts (one plus the manifest's retries, capped by the panel), each one
+``tools.attempt``: another follows only when the last one failed in a way another may fix (the tool's own error, the
+sandbox lost), after ``BACKOFF`` times the attempt's number. ``needs_data``, ``invalid_params``, a timeout, running
+out of memory and a result that breaks the contract are never retried.
+
+An attempt's activity is retried by Temporal on its own when the launcher is busy or out of reach (those do not count
+as attempts); when every try failed, ``tools.abandon`` records the run as failed, so no row stays ``running``. A
+refusal (no runnable version, no credentials) is not retried. Whoever starts the workflow uses the run ID as the
+workflow ID (P3-T8a). Activities are referenced by name; this module imports no I/O code.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
+
+with workflow.unsafe.imports_passed_through():
+    from dcs_contracts.workflows import (
+        ABANDON_RUN_ACTIVITY,
+        PREPARE_RUN_ACTIVITY,
+        RUN_ATTEMPT_ACTIVITY,
+        TOOL_RUN_REFUSED,
+        TOOL_RUN_WORKFLOW,
+        AttemptInput,
+        PreparedRun,
+        ToolRunInput,
+        ToolRunResult,
+    )
+
+PREPARE_TIMEOUT = timedelta(minutes=2)
+ABANDON_TIMEOUT = timedelta(minutes=1)
+ATTEMPT_MARGIN = timedelta(minutes=10)  # pulling the image, making and removing the sandbox, reading /dcs/out
+HEARTBEAT_TIMEOUT = timedelta(minutes=1)
+BACKOFF = timedelta(seconds=30)  # times the attempt's number, between attempts
+STEP_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=1),
+    maximum_attempts=5,
+    non_retryable_error_types=[TOOL_RUN_REFUSED],
+)
+ATTEMPT_RETRY = RetryPolicy(  # the launcher busy or out of reach; not an attempt of the tool's
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=6,
+    non_retryable_error_types=[TOOL_RUN_REFUSED],
+)
+ABANDON_RETRY = RetryPolicy(  # until the tenant DB answers: the row must not stay running
+    initial_interval=timedelta(seconds=5),
+    maximum_interval=timedelta(minutes=5),
+    maximum_attempts=0,
+    non_retryable_error_types=[TOOL_RUN_REFUSED],
+)
+
+
+@workflow.defn(name=TOOL_RUN_WORKFLOW)
+class ToolRunWorkflow:
+    @workflow.run
+    async def run(self, inp: ToolRunInput) -> ToolRunResult:
+        prepared: PreparedRun = await workflow.execute_activity(
+            PREPARE_RUN_ACTIVITY,
+            inp,
+            result_type=PreparedRun,
+            start_to_close_timeout=PREPARE_TIMEOUT,
+            retry_policy=STEP_RETRY,
+        )
+        if prepared.status != "queued":
+            return ToolRunResult(inp.run_id, prepared.status, 0, prepared.failure)
+        result = ToolRunResult(inp.run_id, "queued", 0)
+        for number in range(1, prepared.attempts + 1):
+            if number > 1:
+                await workflow.sleep(BACKOFF * (number - 1))
+            try:
+                result = await workflow.execute_activity(
+                    RUN_ATTEMPT_ACTIVITY,
+                    AttemptInput(inp, number),
+                    result_type=ToolRunResult,
+                    start_to_close_timeout=timedelta(seconds=prepared.timeout_s) + ATTEMPT_MARGIN,
+                    heartbeat_timeout=HEARTBEAT_TIMEOUT,
+                    retry_policy=ATTEMPT_RETRY,
+                )
+            except ActivityError:
+                abandoned: ToolRunResult = await workflow.execute_activity(
+                    ABANDON_RUN_ACTIVITY,
+                    inp,
+                    result_type=ToolRunResult,
+                    start_to_close_timeout=ABANDON_TIMEOUT,
+                    retry_policy=ABANDON_RETRY,
+                )
+                return abandoned
+            if not result.retryable:
+                break
+        return result
+
+
+WORKFLOWS = [ToolRunWorkflow]

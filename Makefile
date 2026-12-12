@@ -72,6 +72,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) packages/py/dcs_model_gateway -q --cov=dcs_model_gateway --cov-branch --cov-fail-under=95
 	$(PYTEST) services/mapping_worker -q -m "not integration" --cov=mapping_worker --cov-branch --cov-fail-under=95
 	$(PYTEST) services/sandbox_launcher -q -m "not integration" --cov=sandbox_launcher --cov-branch --cov-fail-under=95
+	$(PYTEST) services/tool_runner -q -m "not integration" --cov=tool_runner.plan --cov=tool_runner.outputs --cov=tool_runner.launcher --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 	$(PYTEST) tests/corpus -q
 	$(PYTEST) tests/mapping_benchmark -q

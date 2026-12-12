@@ -65,6 +65,7 @@ jobs:
           uv run pytest packages/py/dcs_model_gateway -q --cov=dcs_model_gateway --cov-branch --cov-fail-under=95
           uv run pytest services/mapping_worker -q -m "not integration" --cov=mapping_worker --cov-branch --cov-fail-under=95
           uv run pytest services/sandbox_launcher -q -m "not integration" --cov=sandbox_launcher --cov-branch --cov-fail-under=95
+          uv run pytest services/tool_runner -q -m "not integration" --cov=tool_runner.plan --cov=tool_runner.outputs --cov=tool_runner.launcher --cov-branch --cov-fail-under=95
       - run: uv run pytest services -q -m "not integration"
       - name: Messy Data Corpus (SPEC §14.5)
         run: uv run pytest tests/corpus -q

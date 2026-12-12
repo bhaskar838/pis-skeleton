@@ -12,7 +12,6 @@ export default function EngineBayPage() {
       fittings={[
         { label: "Tool registry", phase: "P3", detail: "import tools by digest, contract tests, rollout and retire (M-09)" },
         { label: "Assignment thresholds", phase: "P3", detail: "readiness scores that make a tool Primary, Secondary or Locked" },
-        { label: "Sandbox limits", phase: "P3", detail: "CPU, memory and time per tool run" },
       ]}
     />
   );

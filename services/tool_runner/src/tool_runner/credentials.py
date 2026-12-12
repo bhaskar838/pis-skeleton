@@ -20,9 +20,11 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final
+from urllib.parse import quote
 
 import asyncpg
 
+from control_api.bootstrap import ENGINE_RUNS_ROLE
 from control_api.infra.scram import scram_sha256_verifier
 from dcs_common.ids import is_tenant_id
 from dcs_common.sqlident import ident, literal
@@ -55,6 +57,11 @@ class RunLogins:
     """Run logins through ``dsn``: ``dcs_engine_runs`` on the cluster's ``postgres`` database."""
 
     dsn: str = field(repr=False)
+
+    @classmethod
+    def at(cls, host: str, port: int, password: str) -> RunLogins:
+        """``dcs_engine_runs`` on the cluster at ``host``:``port``."""
+        return cls(f"postgresql://{ENGINE_RUNS_ROLE}:{quote(password, safe='')}@{host}:{port}/postgres")
 
     async def grant(self, tenant_id: str, run_id: str, *, valid_until: datetime) -> RunLogin:
         """A new login for the run (a retry's earlier one is dropped first)."""
