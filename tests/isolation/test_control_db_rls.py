@@ -21,6 +21,7 @@ from control_api.models import (
     SftpKey,
     Source,
     SyncRun,
+    Tool,
     Upload,
 )
 
@@ -137,3 +138,36 @@ async def test_org_scope_cannot_touch_another_orgs_upload(control: Any, two_orgs
         assert hit.rowcount == 0  # type: ignore[attr-defined]
     async with control.state.db.platform_tx() as s:
         assert (await s.get(Upload, victim)).status == "ticketed"  # type: ignore[union-attr]
+
+
+async def _plant_tool(control: Any, as_org: uuid.UUID, tool_id: str) -> None:
+    async with control.state.db.org_tx(as_org, None) as s:
+        s.add(Tool(id=tool_id, name="planted", category="test"))
+        await s.flush()
+
+
+async def _delete_versions(control: Any, tool_id: str) -> None:
+    async with control.state.db.platform_tx() as s:
+        await s.execute(text("DELETE FROM tool_version WHERE tool_id = :id"), {"id": tool_id})
+
+
+async def test_the_tool_registry_is_read_by_every_scope_and_written_by_staff_only(
+    control: Any, two_orgs: dict[str, Any]
+) -> None:
+    """``tool`` and ``tool_version`` (ADR-0085): the marketplace reads them for organisations; only platform scope
+    (staff imports) writes them, and no role deletes a version."""
+    tool_id = f"t{uuid.uuid4().hex[:10]}.rls"
+    async with control.state.db.platform_tx() as s:
+        s.add(Tool(id=tool_id, name="RLS", category="test"))
+        await s.flush()
+    async with control.state.db.org_tx(two_orgs["a"], None) as s:
+        assert await s.scalar(select(Tool.name).where(Tool.id == tool_id)) == "RLS"
+    with pytest.raises(DBAPIError, match="row-level security"):
+        await _plant_tool(control, two_orgs["a"], f"{tool_id}x")
+    async with control.state.db.org_tx(two_orgs["a"], None) as s:
+        hit = await s.execute(text("UPDATE tool SET name = 'renamed' WHERE id = :id"), {"id": tool_id})
+        assert hit.rowcount == 0  # type: ignore[attr-defined]
+    with pytest.raises(DBAPIError, match="permission denied"):
+        await _delete_versions(control, tool_id)
+    async with control.state.db.platform_tx() as s:
+        assert await s.scalar(select(Tool.name).where(Tool.id == tool_id)) == "RLS"

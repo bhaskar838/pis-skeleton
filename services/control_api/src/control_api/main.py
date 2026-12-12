@@ -26,6 +26,7 @@ from control_api.routers import (
     sftp,
     sources,
     team,
+    tool_registry,
     uploads,
 )
 from control_api.settings import ControlSettings, get_settings
@@ -91,6 +92,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         sources.router,
         mappings.router,
         pipeline.router,
+        tool_registry.router,
     ):
         app.include_router(router)
     return app

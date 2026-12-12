@@ -934,4 +934,6 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Regions the model endpoint may serve", "llm_endpoint_regions", True),
     DeploymentValue("Model endpoint key", "llm_api_key", False),
     DeploymentValue("Model endpoint run by DCS", "llm_self_hosted", True),
+    # Where tool images come from is the deployment's: its registry and network (ADR-0085).
+    DeploymentValue("Tool registry (OCI)", "tool_registry_url", True),
 )

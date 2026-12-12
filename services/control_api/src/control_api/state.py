@@ -18,6 +18,7 @@ from dcs_common.auth import JwksCache, TokenValidator
 from dcs_vault import AwsKmsKeyService, KeyService, LocalKeyService, Vault
 
 if TYPE_CHECKING:
+    import httpx
     from temporalio.client import Client
 
 T = TypeVar("T")
@@ -127,6 +128,8 @@ class AppState:
     mailer: Mailer
     policy: Policy = field(default_factory=default_policy)
     vault: Vault | None = None
+    # how the tool registry is reached (ADR-0085): None is the network; tests give an in-memory registry
+    tool_registry_transport: httpx.AsyncBaseTransport | None = None
     config: ConfigRegistry = field(init=False)
 
     def __post_init__(self) -> None:

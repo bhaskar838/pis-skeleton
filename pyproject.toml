@@ -198,7 +198,7 @@ filterwarnings = ["ignore::DeprecationWarning:testcontainers.*"]
 [tool.coverage.run]
 branch = true
 concurrency = ["thread", "greenlet"]  # SQLAlchemy async runs DB calls in greenlets
-omit = ["**/tests/**", "**/migrations/**", "**/control_api/testing.py"]
+omit = ["**/tests/**", "**/migrations/**", "**/control_api/testing.py", "**/control_api/oci_testing.py"]
 
 [tool.coverage.report]
 show_missing = true

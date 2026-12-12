@@ -9,7 +9,7 @@ PNPM ?= pnpm
 COMPOSE ?= docker compose
 PYTEST := $(UV) run pytest -p no:cacheprovider
 
-.PHONY: help env install dev up down reset seed logs ps test test-unit test-integration test-isolation test-e2e test-perf \
+.PHONY: help env install dev up down reset seed tools logs ps test test-unit test-integration test-isolation test-e2e test-perf \
         test-web lint fmt typecheck codegen gate sbom scan model
 
 help: ## Show targets
@@ -43,6 +43,9 @@ reset: ## Stop the stack and DELETE all local data volumes
 
 seed: ## Seed local data (feature flags, demo staff note)
 	$(COMPOSE) run --rm control-api python -m control_api.seed
+
+tools: ## Build the reference tools, push them to the dev registry and print their digests for M-09 (ADR-0085)
+	bash scripts/push_tools.sh
 
 logs: ## Tail service logs
 	$(COMPOSE) logs -f --tail=100

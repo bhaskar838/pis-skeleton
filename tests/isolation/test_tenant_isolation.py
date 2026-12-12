@@ -83,6 +83,11 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/admin/concierge": "staff",
     "GET /v1/admin/concierge/{case_id}": "staff",
     "PATCH /v1/admin/concierge/{case_id}": "staff",
+    # M-09 tool registry (ADR-0085)
+    "POST /v1/admin/registry/tools": "staff",
+    "GET /v1/admin/registry/tools": "staff",
+    "GET /v1/admin/registry/tools/{tool_id}": "staff",
+    "GET /v1/admin/registry/tools/{tool_id}/versions/{version}": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)
@@ -159,6 +164,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
     "PATCH /v1/admin/concierge/{case_id}": {"status": "closed"},
+    "POST /v1/admin/registry/tools": {"repository": "tools/ref.echo", "digest": "sha256:" + "0" * 64},
     "PUT /v1/mappings/{dataset_id}": {
         "base_version": 1,
         "spec": {"target_entity": "person", "source_pk": 'col("secret")', "fields": {}},
@@ -591,6 +597,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "version": B_TPS,
         "token": "x" * 43,
         "key": "system.maintenance",
+        "tool_id": "ref.revenue_by_month",
     }
 
 

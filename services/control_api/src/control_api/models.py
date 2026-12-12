@@ -1,4 +1,4 @@
-"""Control DB ORM models (SPEC §11.1): P0 core, P0.5 control panel, P1 sources and files, P2 LLM metering."""
+"""Control DB ORM models (SPEC §11.1): P0 core, P0.5 control panel, P1 sources and files, P2 LLM, P3 tools."""
 
 from __future__ import annotations
 
@@ -437,3 +437,42 @@ class LlmResponseRecord(Base):
     model: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[Any] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = _created()
+
+
+class Tool(Base):
+    """A tool in the registry (SPEC §11.1, ADR-0085): one row per tool ID, named from its newest version imported."""
+
+    __tablename__ = "tool"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)  # the manifest's id: finance.revenue_by_month
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    latest_version: Mapped[str | None] = mapped_column(Text)  # the newest published version (P3-T2b)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | retired
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ToolVersion(Base):
+    """One version of a tool, imported by image digest (ADR-0085); immutable but for its status."""
+
+    __tablename__ = "tool_version"
+    __table_args__ = (UniqueConstraint("tool_id", "version"),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tool_id: Mapped[str] = mapped_column(ForeignKey("tool.id"), nullable=False)
+    version: Mapped[str] = mapped_column(Text, nullable=False)
+    major: Mapped[int] = mapped_column(Integer, nullable=False)
+    minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    patch: Mapped[int] = mapped_column(Integer, nullable=False)
+    prerelease: Mapped[str | None] = mapped_column(Text)
+    repository: Mapped[str] = mapped_column(Text, nullable=False)
+    image_digest: Mapped[str] = mapped_column(Text, unique=True, nullable=False)  # what was imported and runs
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    eri_version: Mapped[str] = mapped_column(Text, nullable=False)
+    image: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)  # oci.Image.facts(): no env values
+    contract_test: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # imported | published | rejected | retired
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="imported")
+    imported_by: Mapped[str] = mapped_column(Text, nullable=False)
+    imported_at: Mapped[datetime] = _created()
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

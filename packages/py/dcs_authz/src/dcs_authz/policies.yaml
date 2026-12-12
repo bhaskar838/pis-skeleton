@@ -44,6 +44,8 @@ permissions:
   platform:tenants:write: Change tenant metadata (plan, status)
   platform:tenants:deprovision: Deprovision a tenant
   platform:concierge:write: Take concierge cases and change their status (M-08)
+  platform:tools:read: View the tool registry, its versions and manifests (M-09)
+  platform:tools:write: Import tool versions by image digest (M-09)
   platform:flags:read: View feature flags and system settings
   platform:flags:write: Change feature flags and system settings
   platform:config:read: View control-panel settings, regions and countries
@@ -115,6 +117,7 @@ roles:
       - platform:dashboard:read
       - platform:tenants:read
       - platform:concierge:write
+      - platform:tools:read
       - platform:audit:read
       - platform:breakglass:request
       - platform:config:read
@@ -126,6 +129,8 @@ roles:
       - platform:tenants:read
       - platform:tenants:write
       - platform:concierge:write
+      - platform:tools:read
+      - platform:tools:write
       - platform:flags:read
       - platform:flags:write
       - platform:audit:read

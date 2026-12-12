@@ -99,6 +99,11 @@ class ControlSettings(DcsSettings):
     llm_api_key: SecretStr | None = None
     llm_self_hosted: bool = False
 
+    # --- tool registry (P3-T2a, ADR-0085): the OCI registry tools are imported from, by digest. Dev and CI run the
+    # CNCF Distribution registry in compose (127.0.0.1:5000); staging and production use ECR (P9): https only,
+    # which an import checks (tool_registry.registry_client).
+    tool_registry_url: str = "http://localhost:5000"
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"

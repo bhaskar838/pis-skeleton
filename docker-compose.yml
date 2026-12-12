@@ -1,7 +1,7 @@
 # DCS-PIS local stack (SPEC §15 "local"). `make dev` boots everything; `make reset` wipes volumes.
 # Secrets come from .env (generate with `make env`). Ports: web 3000 · admin 3001 · control-api 8001 ·
 # data-api 8002 · realtime-gw 8003 · Keycloak 8080 · Temporal UI 8088 · Mailpit 8025 · Grafana 3002 · S3 9000 ·
-# tusd (browser uploads) 1080.
+# tusd (browser uploads) 1080 · tool registry 5000 (127.0.0.1 only).
 
 name: dcs-pis
 
@@ -51,6 +51,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Tool images (ADR-0085): the CNCF Distribution registry (Apache-2.0), on this machine only. `make tools` pushes
+  # the reference tools to it; M-09 imports them by digest. Staging and production use ECR (P9).
+  registry:
+    image: registry:2
+    ports: ["127.0.0.1:5000:5000"]
+    volumes:
+      - registry-data:/var/lib/registry
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5000/v2/"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
   # MinIO no longer publishes community images; RustFS (Apache-2.0) is an S3-compatible drop-in for dev.
   s3:
@@ -208,6 +221,7 @@ services:
       DCS_TUS_HOOK_SECRET: ${DCS_TUS_HOOK_SECRET:?run make env}
       DCS_MAIL_HOOK_SECRET: ${DCS_MAIL_HOOK_SECRET:?run make env}
       DCS_SFTP_HOOK_SECRET: ${DCS_SFTP_HOOK_SECRET:?run make env}
+      DCS_TOOL_REGISTRY_URL: http://registry:5000
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}
@@ -690,6 +704,7 @@ services:
 volumes:
   pg-data:
   s3-data:
+  registry-data:  # tool images pushed by `make tools` (ADR-0085)
   dcs-keys:
   parse-sock:     # the sandbox's Unix socket, shared with parse-worker only
   parse-scratch:  # received files and Bronze output while a job runs (disk, not memory: files reach 20 GB)

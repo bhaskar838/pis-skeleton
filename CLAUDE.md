@@ -101,6 +101,11 @@ Commit format: conventional commits.
     as the admin): the mapping worker writes an organisation's accepted fields, metadata only, and recalls the closest:
     its own, and other organisations' only through `mapping_memory_shared` (migration 0012: fields and counts, never
     headers or organisations, at least two organisations) (ADR-0063 §5)
+  - `tool_registry.py` + `oci.py` — the tool registry (ADR-0085, migration 0013): staff import a version by
+    repository and digest, never a tag (`/v1/admin/registry/tools`, M-09). `oci.read_image` reads
+    `/dcs/manifest.json` from the image's layers over the Distribution API (every blob hashed, sizes capped, nothing
+    runs); the manifest must keep to the contract, the CBM and ERI 1.0, and a version never changes. Tests build
+    images in memory with `oci_testing`; `make tools` pushes the reference tools to compose's `registry`
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
