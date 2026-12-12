@@ -59,3 +59,14 @@ def validate_drp(doc: Any) -> None:
     errors = drp_errors(doc)
     if errors:
         raise DrpError(errors)
+
+
+def drp_path_types(path: str) -> frozenset[str] | None:
+    """The JSON types a dotted DRP path (``entities.invoice.history.months``) can hold, or None when no DRP has it.
+
+    Tool manifests name these paths in their requirements (ADR-0082); an entity's name is any key the contract allows,
+    so the registry also checks it against the CBM.
+    """
+    from dcs_contracts._contract import path_types
+
+    return path_types(schema(), path)

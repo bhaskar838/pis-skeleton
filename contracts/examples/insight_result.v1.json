@@ -1,0 +1,120 @@
+{
+  "eri_version": "1.0",
+  "run_id": "run_0193a5c2d1e07c3b9f2a4d6e8b0c1f23",
+  "tool_id": "ref.revenue_by_month",
+  "status": "ok",
+  "generated_at": "2026-11-05T12:01:10Z",
+  "insights": [
+    {
+      "id": "ins_1",
+      "title": "Invoiced revenue, last 12 months",
+      "summary": "Revenue grew 12% year-on-year.",
+      "importance": "medium",
+      "blocks": [
+        { "type": "kpi", "label": "Total (12m)", "value": 48230000, "unit": "INR_minor", "delta": { "value": 0.12, "period": "yoy" } },
+        {
+          "type": "kpi_group",
+          "title": "This month",
+          "items": [
+            { "label": "Invoices", "value": 312, "unit": "count", "delta": { "value": -0.04, "period": "mom" } },
+            { "label": "Average invoice", "value": 125600, "unit": "INR_minor" },
+            { "label": "Days to pay", "value": 18, "unit": "days", "delta": { "value": 0.1, "period": "mom", "good": "down" } }
+          ]
+        },
+        {
+          "type": "timeseries",
+          "title": "Revenue by month",
+          "unit": "INR_minor",
+          "interval": "month",
+          "series": [
+            {
+              "name": "Invoiced",
+              "points": [
+                { "t": "2025-10", "v": 3610000 },
+                { "t": "2025-11", "v": 3750000 },
+                { "t": "2025-12", "v": 3920000 }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "chart",
+          "title": "Revenue by month",
+          "spec": {
+            "$schema": "vega-lite-v5",
+            "mark": { "type": "line", "point": true },
+            "data": { "values": [{ "month": "2025-11", "revenue": 3750000 }, { "month": "2025-12", "revenue": 3920000 }] },
+            "encoding": {
+              "x": { "field": "month", "type": "temporal", "timeUnit": "yearmonth", "title": "Month" },
+              "y": { "field": "revenue", "type": "quantitative", "title": "Revenue (paise)" },
+              "tooltip": [{ "field": "month", "type": "temporal", "timeUnit": "yearmonth" }, { "field": "revenue", "type": "quantitative" }]
+            }
+          }
+        },
+        {
+          "type": "table",
+          "title": "Largest customers",
+          "columns": [
+            { "key": "customer", "label": "Customer", "kind": "record", "entity": "party" },
+            { "key": "name", "label": "Name", "kind": "text" },
+            { "key": "revenue", "label": "Revenue", "kind": "money", "unit": "INR_minor" },
+            { "key": "share", "label": "Share", "kind": "percent" }
+          ],
+          "rows": [
+            { "customer": "0193a5c2-d1e0-7c3b-9f2a-4d6e8b0c1f23", "name": "Sharma Traders", "revenue": 5120000, "share": 0.106 },
+            { "customer": "0193a5c2-d1e0-7c3b-9f2a-4d6e8b0c1f24", "name": "Gupta Stores", "revenue": 3980000, "share": 0.083 }
+          ],
+          "total_rows": 1240
+        },
+        {
+          "type": "segment_list",
+          "title": "Customer segments",
+          "segments": [
+            { "id": "seg_loyal", "name": "Loyal", "size": 210, "share": 0.17, "description": "Bought every month for a year.", "metrics": [{ "label": "Revenue", "value": 21400000, "unit": "INR_minor" }] },
+            { "id": "seg_new", "name": "New", "size": 96, "share": 0.08 }
+          ]
+        },
+        {
+          "type": "forecast",
+          "title": "Next three months",
+          "unit": "INR_minor",
+          "interval": "month",
+          "history": [{ "t": "2025-11", "v": 3750000 }, { "t": "2025-12", "v": 3920000 }],
+          "forecast": [
+            { "t": "2026-01", "v": 4010000, "lower": 3700000, "upper": 4300000 },
+            { "t": "2026-02", "v": 4090000, "lower": 3650000, "upper": 4500000 }
+          ],
+          "interval_level": 0.8
+        },
+        {
+          "type": "anomaly_list",
+          "title": "Unusual days",
+          "unit": "INR_minor",
+          "anomalies": [
+            { "t": "2025-12-25", "label": "Sales far below a usual Thursday", "value": 21000, "expected": 140000, "severity": "medium", "explanation": "A holiday." }
+          ]
+        },
+        { "type": "recommendation", "title": "Chase the overdue invoices", "text": "23 invoices are over 30 days overdue.", "priority": "high", "impact": "₹4.1 lakh to collect" },
+        { "type": "narrative", "markdown": "Revenue grew **12%** year-on-year." },
+        { "type": "action_proposal", "proposal_id": "ap_1" }
+      ],
+      "evidence": [
+        { "entity": "invoice", "label": "Invoices in the last 12 months", "filter": [{ "field": "issued_at", "op": "gte", "value": "2024-12-01" }] },
+        { "entity": "party", "ids": ["0193a5c2-d1e0-7c3b-9f2a-4d6e8b0c1f23"] }
+      ],
+      "confidence": 1.0
+    }
+  ],
+  "action_proposals": [
+    {
+      "id": "ap_1",
+      "title": "Send reminders for 23 overdue invoices",
+      "governance_level": 2,
+      "target": { "entity": "invoice", "ids": ["0193a5c2-d1e0-7c3b-9f2a-4d6e8b0c1f30"] },
+      "rationale": "They are more than 30 days past due.",
+      "expires_at": "2026-11-12T00:00:00Z",
+      "payload": { "channel": "email", "template": "gentle_reminder" }
+    }
+  ],
+  "artifacts": [{ "id": "monthly", "kind": "parquet", "file": "revenue_by_month.parquet", "title": "Revenue by month" }]
+}

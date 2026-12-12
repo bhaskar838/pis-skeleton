@@ -1,0 +1,12 @@
+{
+  "eri_version": "1.0",
+  "run_id": "run_0193a5c2d1e07c3b9f2a4d6e8b0c1f23",
+  "tenant_id": "t_9x2k4m7p1q",
+  "tool": { "id": "ref.revenue_by_month", "version": "0.1.0" },
+  "params": { "months": 12 },
+  "drp_snapshot_version": "drp_0193a5c0b8e47a2d8c1f3e5a7b9d0c12",
+  "db": { "dsn_env": "DCS_DB_DSN", "schema": "engine_api_v1" },
+  "locale": { "currency": "INR", "timezone": "Asia/Kolkata", "number_format": "en_IN", "fiscal_year_start": "04-01" },
+  "trigger": { "type": "manual", "by": "user_12" },
+  "deadline": "2026-11-05T12:05:00Z"
+}

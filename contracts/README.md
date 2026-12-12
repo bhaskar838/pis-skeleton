@@ -11,6 +11,9 @@ contract; code validates against these files, not against its own copy of the ru
 | Mapping Spec v1 (§6.4, §17.2) | `mapping_spec.v1.json` | P2-T9a, ADR-0044 | `dcs_contracts.mapping_spec` |
 | Mapping Spec v2: v1 with `unpivot` and `lookups` | `mapping_spec.v2.json` | P2-T5b2, ADR-0065 | `dcs_contracts.mapping_spec` (by `mapping_spec_version`) |
 | Data Readiness Profile v1 (§6.11, §17.3) | `drp.v1.json` | P2-T12, ADR-0070 | `dcs_contracts.drp` |
+| Tool Manifest v1 (§7.2, §17.4) | `tool_manifest.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_manifest` |
+| ToolRunRequest v1 (§7.5, §17.5) | `tool_run_request.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_run_request` |
+| InsightResult v1 (§7.6, §17.6) | `insight_result.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.insight_result` |
 
 ## Rules
 
@@ -22,10 +25,14 @@ contract; code validates against these files, not against its own copy of the ru
   (installed packages cannot read this directory). `make codegen` refreshes the copy; a unit test per contract fails when
   the two differ.
 
+`examples/` holds a valid document of each Engine Runtime Interface contract (the SPEC's revenue tool, its request and a
+result with every block type); the contract tests check them.
+
 ## Validating a file by hand
 
 ```sh
 uv run python -m dcs_contracts.manifest path/to/manifest.json
+uv run python -m dcs_contracts.tool_manifest path/to/tool/manifest.json
 ```
 
 Errors name the JSON path and the rule that failed, never the value (manifests carry file names).

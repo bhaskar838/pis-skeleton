@@ -84,3 +84,36 @@ def test_signals_are_codes_and_shares() -> None:
         "/business_signals/currencies/0: pattern",
         "/business_signals/revenue_model/0: enum",
     ]
+
+
+@pytest.mark.parametrize(
+    ("path", "types"),
+    [
+        ("entities.invoice.present", {"boolean"}),
+        ("entities.invoice.rows", {"integer"}),
+        ("entities.invoice.history", {"object", "null"}),
+        ("entities.invoice.history.months", {"integer"}),
+        ("entities.invoice.completeness.total_minor", {"number"}),
+        ("entities.invoice.dq_score", {"number", "null"}),
+        ("business_signals.revenue_model", {"array"}),
+        ("business_signals.b2c_ratio", {"number", "null"}),
+        ("domains.finance", {"string"}),
+        ("cbm_version", {"string"}),
+    ],
+)
+def test_the_types_a_drp_path_holds(path: str, types: set[str]) -> None:
+    assert drp.drp_path_types(path) == frozenset(types)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "entities.invoice.histry",
+        "entities.Invoice.present",
+        "domains.finance.ready",
+        "business_signals.revenue",
+        "x",
+    ],
+)
+def test_paths_no_drp_has(path: str) -> None:
+    assert drp.drp_path_types(path) is None
