@@ -1,0 +1,39 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.revenue_by_month",
+  "name": "Revenue by Month",
+  "version": "0.1.0",
+  "category": "finance.revenue",
+  "kind": "analysis",
+  "description": "Monthly invoiced revenue in the base currency (reference tool). With no invoices it shows payments received instead.",
+  "requirements": {
+    "any": [
+      { "path": "entities.invoice.history.months", "op": "gte", "value": 1 },
+      { "path": "entities.payment.history.months", "op": "gte", "value": 1 }
+    ]
+  },
+  "relevance": {
+    "base": 0.5,
+    "factors": [
+      { "when": { "path": "business_signals.revenue_model", "op": "contains_any", "value": ["transactional", "subscription"] }, "weight": 0.3 },
+      { "when": { "path": "entities.invoice.history.months", "op": "gte", "value": 12 }, "weight": 0.1 },
+      { "when": { "path": "profile.goals", "op": "contains_any", "value": ["sales_growth", "reporting"] }, "weight": 0.1 }
+    ],
+    "core_for_industries": ["*"]
+  },
+  "tier_hint": { "primary_eligible": true, "addon_price": null },
+  "reads": ["engine_api_v1.invoice", "engine_api_v1.payment"],
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "months": { "type": "integer", "default": 12, "minimum": 1, "maximum": 60 } }
+  },
+  "outputs": ["kpi", "timeseries"],
+  "schedule_default": "0 6 * * *",
+  "compute": { "cpu": "1", "memory": "512Mi", "timeout_s": 300, "retries": 1 },
+  "unlock_hints": {
+    "entities.invoice.history.months": ["zoho_books", "tally_prime", "quickbooks_online"],
+    "entities.payment.history.months": ["razorpay"]
+  }
+}

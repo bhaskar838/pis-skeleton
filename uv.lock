@@ -25,6 +25,7 @@ members = [
     "dcs-parse-worker",
     "dcs-pis-workspace",
     "dcs-realtime-gw",
+    "dcs-reference-tools",
     "dcs-restore-runner",
     "dcs-sftp-gateway",
     "dcs-tool-sdk",
@@ -943,6 +944,7 @@ dependencies = [
 dev = [
     { name = "asgi-lifespan" },
     { name = "boto3-stubs", extra = ["bedrock-runtime", "kms", "s3", "sqs"] },
+    { name = "dcs-reference-tools" },
     { name = "duckdb" },
     { name = "faker" },
     { name = "fakeredis" },
@@ -991,6 +993,7 @@ requires-dist = [
 dev = [
     { name = "asgi-lifespan", specifier = ">=2.1" },
     { name = "boto3-stubs", extras = ["bedrock-runtime", "kms", "s3", "sqs"], specifier = ">=1.35" },
+    { name = "dcs-reference-tools", editable = "engine/reference_tools" },
     { name = "duckdb", specifier = ">=1.4" },
     { name = "faker", specifier = ">=37" },
     { name = "fakeredis", specifier = ">=2.26" },
@@ -1031,6 +1034,17 @@ requires-dist = [
     { name = "redis", specifier = ">=5.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
+
+[[package]]
+name = "dcs-reference-tools"
+version = "0.1.0"
+source = { editable = "engine/reference_tools" }
+dependencies = [
+    { name = "dcs-tool-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "dcs-tool-sdk", editable = "packages/py/dcs_tool_sdk" }]
 
 [[package]]
 name = "dcs-restore-runner"

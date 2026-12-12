@@ -40,6 +40,7 @@ members = [
   "packages/py/dcs_model_gateway",
   "packages/py/dcs_contracts",
   "packages/py/dcs_tool_sdk",
+  "engine/reference_tools",
   "services/control_api",
   "services/data_api",
   "services/realtime_gw",
@@ -63,6 +64,7 @@ dcs-transform = { workspace = true }
 dcs-model-gateway = { workspace = true }
 dcs-contracts = { workspace = true }
 dcs-tool-sdk = { workspace = true }
+dcs-reference-tools = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
@@ -97,6 +99,7 @@ dev = [
   "faker>=37",
   "duckdb>=1.4",  # dcs_dsl runs its compiled SQL in DuckDB in unit tests
   "import-linter>=2.1",
+  "dcs-reference-tools",  # the reference tools (§7.7): an image each, never in the services' image (ADR-0084)
 ]
 
 # ---------------------------------------------------------------- ruff
@@ -122,7 +125,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -147,8 +150,8 @@ warn_required_dynamic_aliases = false
 # Every first-party package is a root, so an import of a forbidden module through another one of ours is caught too.
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
-  "dcs_contracts", "dcs_tool_sdk", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
-  "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
+  "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
+  "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -165,16 +168,17 @@ forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 [[tool.importlinter.contracts]]
 name = "Only the mapping worker uses the Model Gateway (D3)"
 type = "forbidden"
-source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "dcs_tool_sdk", "control_api",
-  "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway"]
+source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "dcs_tool_sdk", "ref_tools",
+  "control_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
+  "sftp_gateway"]
 forbidden_modules = ["dcs_model_gateway"]
 
 # Plan D12 (ADR-0083): the Tool SDK goes into every tool image, built by the engine team. It stands on the contracts
-# alone, so no image carries the exoskeleton's services, keys or LLM clients.
+# alone, and the reference tools on the SDK, so no image carries the exoskeleton's services, keys or LLM clients.
 [[tool.importlinter.contracts]]
-name = "The Tool SDK depends on the contracts only (D12)"
+name = "Tools and the Tool SDK depend on the contracts only (D12)"
 type = "forbidden"
-source_modules = ["dcs_tool_sdk"]
+source_modules = ["dcs_tool_sdk", "ref_tools"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
   "sftp_gateway", "transform_worker", "mapping_worker", "anthropic", "openai", "boto3"]

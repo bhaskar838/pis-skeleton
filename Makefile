@@ -62,6 +62,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) packages/py/dcs_common -q --cov=dcs_common --cov-branch --cov-fail-under=90
 	$(PYTEST) packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_tool_sdk -q -m "not integration" --cov=dcs_tool_sdk --cov-branch --cov-fail-under=95
+	$(PYTEST) engine/reference_tools -q -m "not integration"
 	$(PYTEST) packages/py/dcs_cbm -q --cov=dcs_cbm --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_transform -q -m "not integration" --cov=dcs_transform.compiler --cov=dcs_transform.ids --cov=dcs_transform.duck --cov-branch --cov-fail-under=95
@@ -78,6 +79,7 @@ test-integration: model ## Service integration tests (Docker required: testconta
 	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov=mapping_worker --cov-branch --cov-fail-under=80
 	$(PYTEST) packages/py/dcs_dsl -q -m integration
 	$(PYTEST) packages/py/dcs_tool_sdk -q -m integration
+	$(PYTEST) engine/reference_tools -q --cov=ref_tools --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_transform -q -W ignore::DeprecationWarning --cov=dcs_transform --cov-branch --cov-fail-under=95
 
 test-isolation: ## Generated cross-tenant access tests (blocking)
@@ -94,18 +96,18 @@ test-perf: ## P1-T15 timings and resumable 2 GiB upload, P2-T16 the live dry run
 
 # ------------------------------------------------------------------------------------------- quality
 lint: ## ruff + import-linter + eslint
-	$(UV) run ruff check packages services tests conftest.py
-	$(UV) run ruff format --check packages services tests conftest.py
+	$(UV) run ruff check packages services engine tests conftest.py
+	$(UV) run ruff format --check packages services engine tests conftest.py
 	$(UV) run lint-imports
 	$(PNPM) -r --if-present lint
 
 fmt: ## Auto-format
-	$(UV) run ruff format packages services tests conftest.py
-	$(UV) run ruff check --fix packages services tests conftest.py
+	$(UV) run ruff format packages services engine tests conftest.py
+	$(UV) run ruff check --fix packages services engine tests conftest.py
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p ref_tools -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, export OpenAPI specs and the TS client

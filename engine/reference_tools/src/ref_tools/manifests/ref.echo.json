@@ -1,0 +1,22 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.echo",
+  "name": "Echo",
+  "version": "0.1.0",
+  "category": "reference.contract",
+  "kind": "utility",
+  "description": "Contract smoke test (reference tool): echoes its params and a summary of the DRP snapshot, and reads nothing else.",
+  "requirements": { "all": [] },
+  "relevance": { "base": 0.1, "factors": [], "core_for_industries": [] },
+  "tier_hint": { "primary_eligible": true, "addon_price": null },
+  "reads": [],
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "note": { "type": "string", "maxLength": 200, "default": "hello" } }
+  },
+  "outputs": ["narrative"],
+  "schedule_default": null,
+  "compute": { "cpu": "0.5", "memory": "256Mi", "timeout_s": 60, "retries": 0 }
+}

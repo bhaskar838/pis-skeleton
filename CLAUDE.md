@@ -60,6 +60,11 @@ Commit format: conventional commits.
   stderr) and failures are logged by type and place, never message. `testing.Sandbox` runs a handler in a temporary
   sandbox layout. It imports nothing first-party but `dcs_contracts` (import-linter), where the ERI's paths, exit
   codes and stdout-line parser live (`tool_run_request`)
+- `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
+  tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
+  `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as
+  the sandbox will. A dev dependency only: never in the services' image. Real analytics never go here
+  (docs/ENGINE_BACKLOG.md)
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
   Bedrock Converse (in-region only), OpenAI-compatible (the regions the deployment names, https only) and fake
   providers, `prompts/<task>@vN.yaml` (a released prompt never changes: new wording, new version), answers checked
