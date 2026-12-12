@@ -30,8 +30,11 @@ from control_api.workflows.inputs import (
 )
 from dcs_contracts.workflows import (
     ASSESS_ACTIVITY,
+    ASSESS_ALL_ACTIVITY,
+    ASSESS_ALL_WORKFLOW,
     ASSESSMENT_WORKFLOW,
     REASSESS_SIGNAL,
+    AssessAllInput,
     AssessInput,
     AssessmentInput,
     AssessmentResult,
@@ -242,3 +245,31 @@ async def test_a_long_run_of_requests_continues_as_new_with_what_was_asked(env: 
     assert continued and len(seen) == ASSESS_ROUNDS + 2
     assert seen == [["person"]] + [["drp"]] * (ASSESS_ROUNDS + 1)
     assert result == AssessmentResult(ASSESS_ROUNDS + 2, False)
+
+
+async def test_everyone_is_asked_for_once_per_round_with_the_reasons_given(env: WorkflowEnvironment) -> None:
+    """P3-T5b2: AssessAllWorkflow passes on each round's reasons once, however often each was given."""
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    wf_id = f"wf:assessment:all:{uuid.uuid4().hex[:10]}"
+    seen: list[list[str]] = []
+
+    @activity.defn(name=ASSESS_ALL_ACTIVITY)
+    async def ask_everyone(inp: AssessAllInput) -> int:
+        seen.append(list(inp.reasons))
+        if len(seen) == 1:  # three requests while the first round runs: one more round
+            for reason in ("tools", "settings", "tools"):
+                await env.client.get_workflow_handle(wf_id).signal(REASSESS_SIGNAL, reason)
+        return 3
+
+    async with Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[ask_everyone]):
+        handle = await env.client.start_workflow(
+            ASSESS_ALL_WORKFLOW,
+            AssessAllInput(),
+            id=wf_id,
+            task_queue=queue,
+            start_signal=REASSESS_SIGNAL,
+            start_signal_args=["tools"],
+            result_type=int,
+        )
+        assert await handle.result() == 3
+    assert seen == [["tools"], ["settings", "tools"]]

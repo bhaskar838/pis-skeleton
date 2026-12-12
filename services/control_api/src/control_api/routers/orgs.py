@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from control_api import audit, idempotency
+from control_api import audit, idempotency, toolkit
 from control_api.audit import Actor
 from control_api.deps import CustomerDep, OrgContext, StateDep, UserDep, client_ip, ensure_path_org, require
 from control_api.flags import effective_flags
@@ -202,6 +202,7 @@ async def patch_profile(
         if org is None:
             raise ProblemError(404)
         changed: list[str] = []
+        profile_changed = False
         if body.name is not None and body.name != org.name:
             org.name = body.name.strip()
             changed.append("name")
@@ -214,7 +215,8 @@ async def patch_profile(
             if diff:
                 changed.extend(f"business_profile.{k}" for k in diff)
                 org.business_profile = new_profile
-                org.profile_version += 1  # re-triggers assessment from Phase 3
+                org.profile_version += 1
+                profile_changed = True
         if changed:
             await audit.emit(
                 session,
@@ -227,4 +229,6 @@ async def patch_profile(
             )
         await session.flush()
         await session.refresh(org)
-        return org_out(org)
+    if profile_changed and org.status == "active":  # the toolkit reads the profile (ADR-0092 §6)
+        await toolkit.ask(state.workflows, "profile", (org.id, org.tenant_id))
+    return org_out(org)

@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
+from dataclasses import replace
+from typing import Any, cast
 
 import pytest
 from temporalio import activity
@@ -15,13 +16,16 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
+    CONTROL_TASK_QUEUE,
     LOAD_DATASET_ACTIVITY,
     MAPPING_TRIAL_WORKFLOW,
     REPLAY_ACTIVITY,
     REPLAY_WORKFLOW,
+    REQUEST_ASSESSMENT_ACTIVITY,
     TRANSFORM_REFUSED,
     TRANSFORM_WORKFLOW,
     TRIAL_ACTIVITY,
+    AssessmentRequest,
     EntityLoaded,
     ReplayInput,
     ReplayResult,
@@ -31,7 +35,7 @@ from dcs_contracts.workflows import (
     TrialResult,
 )
 from transform_worker.activities import refused
-from transform_worker.workflows import DRY_RUN_WORKFLOWS, WORKFLOWS
+from transform_worker.workflows import ASK_RETRY, DRY_RUN_WORKFLOWS, WORKFLOWS
 
 pytestmark = pytest.mark.integration
 
@@ -163,3 +167,62 @@ async def test_a_trial_keeps_its_preview_id_across_attempts(env: WorkflowEnviron
                 result_type=TrialResult,
             )
     assert isinstance(caught.value.cause, ActivityError) and len(calls) == 1
+
+
+# ---------------------------------------------------------------- asking for an assessment (P3-T5b2, ADR-0092 §6)
+
+
+async def asked_after(
+    env: WorkflowEnvironment, workflow: str, arg: object, loaded: Any, *, ask_fails: bool = False
+) -> tuple[Any, list[AssessmentRequest]]:
+    """Run a load or a replay whose stub returns ``loaded``, with a stub ``assessment.request`` on queue
+    ``control``: the result, and what was asked for."""
+    asked: list[AssessmentRequest] = []
+
+    @activity.defn(name=LOAD_DATASET_ACTIVITY)
+    async def load_dataset(_: TransformInput) -> TransformResult:
+        return cast(TransformResult, loaded)
+
+    @activity.defn(name=REPLAY_ACTIVITY)
+    async def replay_core(_: ReplayInput) -> ReplayResult:
+        return cast(ReplayResult, loaded)
+
+    @activity.defn(name=REQUEST_ASSESSMENT_ACTIVITY)
+    async def ask(inp: AssessmentRequest) -> None:
+        asked.append(inp)
+        if ask_fails:
+            raise RuntimeError("the control worker is restarting")
+
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with (
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=[load_dataset, replay_core]),
+        Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=[ask]),
+    ):
+        result = await env.client.execute_workflow(
+            workflow, arg, id=f"wf-{uuid.uuid4().hex}", task_queue=queue, result_type=type(loaded)
+        )
+    return result, asked
+
+
+async def test_a_load_that_writes_a_new_drp_asks_for_an_assessment(env: WorkflowEnvironment) -> None:
+    loaded = replace(RESULT, drp_written=True)
+    assert await asked_after(env, TRANSFORM_WORKFLOW, INP, loaded) == (
+        loaded,
+        [AssessmentRequest(INP.org_id, INP.tenant_id, "drp")],
+    )
+    assert await asked_after(env, TRANSFORM_WORKFLOW, INP, RESULT) == (RESULT, [])  # the DRP said the same
+
+
+async def test_a_replay_that_writes_a_new_drp_asks_for_an_assessment(env: WorkflowEnvironment) -> None:
+    inp = ReplayInput(INP.org_id, INP.tenant_id, "user:u1")
+    replayed = ReplayResult("1.0.2", None, 7, [RESULT], drp_written=True)
+    assert await asked_after(env, REPLAY_WORKFLOW, inp, replayed) == (
+        replayed,
+        [AssessmentRequest(INP.org_id, INP.tenant_id, "drp")],
+    )
+
+
+async def test_a_load_succeeds_when_the_assessment_cannot_be_asked_for(env: WorkflowEnvironment) -> None:
+    loaded = replace(RESULT, drp_written=True)
+    result, asked = await asked_after(env, TRANSFORM_WORKFLOW, INP, loaded, ask_fails=True)
+    assert result == loaded and len(asked) == ASK_RETRY.maximum_attempts

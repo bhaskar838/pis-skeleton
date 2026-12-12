@@ -184,6 +184,7 @@ async def test_an_accepted_spec_loads_its_dataset(
 
     result = await env.run(acts.load_dataset, inp)
     assert (result.spec_id, result.dataset_id) == (spec_id, dataset.dataset_id)
+    assert result.drp_written  # the workflow asks for the toolkit's assessment (ADR-0092 §6)
     counts = {
         e.entity: (e.staged, e.quarantined, e.inserted, e.versioned, e.corrected) for e in result.entities
     }
@@ -219,8 +220,9 @@ async def test_an_accepted_spec_loads_its_dataset(
         "person": (0, 0, 0),
         "membership": (0, 0, 0),
     }
-    # ... and the DRP says the same, so no snapshot is added
+    # ... and the DRP says the same, so no snapshot is added and no assessment is asked for
     assert [e["type"] for _, e in events.events] == [DRP_EVENT, LOADED_EVENT, LOADED_EVENT]
+    assert not again.drp_written
 
 
 async def test_what_the_worker_refuses(
@@ -452,6 +454,7 @@ async def test_a_replay_rebuilds_the_core_from_bronze(
         None,
         3,
     )  # 2 people, 1 membership
+    assert result.drp_written  # the same rows, but the DRP now names TPS 1.0.0
     [loaded] = result.loaded
     assert (loaded.spec_id, loaded.dataset_id) == (spec_id, dataset.dataset_id)
     assert {e.entity: (e.inserted, e.quarantined) for e in loaded.entities} == {

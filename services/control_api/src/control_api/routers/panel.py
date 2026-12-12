@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from control_api import regions as region_svc
+from control_api import toolkit
 from control_api.config import (
     SECTIONS,
     NotRevertibleError,
@@ -122,9 +123,17 @@ async def put_setting(key: KeyPath, body: SettingUpdate, state: StateDep, ctx: C
             422, slug="use-secrets-endpoint", detail="Secrets are set with PUT /v1/admin/secrets/{key}."
         )
     try:
-        return setting_out(await state.config.set(key, body.value, ctx.actor))
+        out = setting_out(await state.config.set(key, body.value, ctx.actor))
     except SettingValueError as exc:
         raise _invalid(d.label, exc) from None
+    await _reassess(state, key)
+    return out
+
+
+async def _reassess(state: Any, key: str) -> None:
+    """The assessment's thresholds and cap: every organisation is assessed again (ADR-0092 §6)."""
+    if key in toolkit.SETTINGS:
+        await toolkit.ask(state.workflows, "settings")
 
 
 @router.delete("/config/{key}", response_model=SettingOut, summary="Remove the panel value (back to default)")
@@ -135,7 +144,9 @@ async def reset_setting(key: KeyPath, state: StateDep, ctx: ConfigWrite) -> Sett
         raise _unknown() from None
     if not ctx.has(d.write_permission):
         raise forbidden(permission=d.write_permission)
-    return setting_out(await state.config.reset(key, ctx.actor))
+    out = setting_out(await state.config.reset(key, ctx.actor))
+    await _reassess(state, key)
+    return out
 
 
 @router.get("/config/{key}/history", response_model=list[SettingHistoryOut], summary="Change history")
@@ -164,7 +175,7 @@ async def setting_history(
 async def revert_setting(key: KeyPath, version: int, state: StateDep, ctx: ConfigWrite) -> SettingOut:
     try:
         d = state.config.definition(key)
-        return setting_out(await state.config.revert(key, version, ctx.actor))
+        out = setting_out(await state.config.revert(key, version, ctx.actor))
     except UnknownSettingError:
         raise _unknown() from None
     except NotRevertibleError as exc:
@@ -173,6 +184,8 @@ async def revert_setting(key: KeyPath, version: int, state: StateDep, ctx: Confi
         raise _invalid(d.label, exc) from None
     except LookupError:
         raise _unknown() from None
+    await _reassess(state, key)
+    return out
 
 
 # ------------------------------------------------------------------------------------------- secrets

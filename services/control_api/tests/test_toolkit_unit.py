@@ -12,7 +12,15 @@ import pytest
 from control_api import toolkit
 from control_api.assessment import Thresholds
 from control_api.testing import InlineWorkflows
-from dcs_contracts.workflows import ASSESSMENT_WORKFLOW, REASSESS_SIGNAL, AssessmentInput
+from dcs_contracts.workflows import (
+    ASSESS_ALL_ID,
+    ASSESS_ALL_WORKFLOW,
+    ASSESSMENT_WORKFLOW,
+    CONTROL_TASK_QUEUE,
+    REASSESS_SIGNAL,
+    AssessAllInput,
+    AssessmentInput,
+)
 from ref_tools import manifest as ref_manifest
 
 
@@ -135,3 +143,60 @@ async def test_asking_for_an_assessment_signals_one_workflow_per_tenant() -> Non
     assert REASSESS_SIGNAL == "reassess"
     with pytest.raises(ValueError, match="unknown reason"):
         await toolkit.request(workflows, org_id, "t_abcdefghij", "because")
+
+
+async def test_asking_for_everyones_assessment_signals_one_workflow() -> None:
+    workflows = InlineWorkflows()
+    assert await toolkit.request_all(workflows, "tools") == ASSESS_ALL_ID == "wf:assessment:all:toolkit"
+    assert workflows.signalled == [(ASSESS_ALL_WORKFLOW, AssessAllInput(), ASSESS_ALL_ID, "tools")]
+    with pytest.raises(ValueError, match="unknown reason"):
+        await toolkit.request_all(workflows, "because")
+
+
+class Unreachable:
+    async def signal_with_start(self, *args: Any, **kwargs: Any) -> str:
+        raise RuntimeError("temporal is down")
+
+
+async def test_a_committed_change_stands_when_temporal_cannot_be_reached(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    workflows = InlineWorkflows()
+    org = (uuid.uuid4(), "t_abcdefghij")
+    assert await toolkit.ask(workflows, "profile", org) is True
+    assert await toolkit.ask(workflows, "settings") is True
+    assert [(w, a) for w, _, _, a in workflows.signalled] == [
+        (ASSESSMENT_WORKFLOW, "profile"),
+        (ASSESS_ALL_WORKFLOW, "settings"),
+    ]
+    with caplog.at_level("WARNING", logger="control_api.toolkit"):
+        assert await toolkit.ask(Unreachable(), "tools") is False
+    (record,) = [r for r in caplog.records if r.getMessage() == "assessment not requested"]
+    assert (record.reason, record.error) == ("tools", "RuntimeError")  # type: ignore[attr-defined]
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, Any, dict[str, Any]]] = []
+
+    async def start_workflow(self, workflow: str, arg: Any, **kwargs: Any) -> Any:
+        self.calls.append((workflow, arg, kwargs))
+        return type("Handle", (), {"id": kwargs["id"]})()
+
+
+async def test_workers_signal_through_their_own_client_on_the_control_queue() -> None:
+    client = FakeClient()
+    org_id = uuid.uuid4()
+    await toolkit.request(toolkit.ClientStarter(client), org_id, "t_abcdefghij", "drp")
+    assert client.calls == [
+        (
+            ASSESSMENT_WORKFLOW,
+            AssessmentInput(str(org_id), "t_abcdefghij"),
+            {
+                "id": "wf:assessment:t_abcdefghij:toolkit",
+                "task_queue": CONTROL_TASK_QUEUE,
+                "start_signal": REASSESS_SIGNAL,
+                "start_signal_args": ["drp"],
+            },
+        )
+    ]

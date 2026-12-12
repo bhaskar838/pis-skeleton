@@ -116,6 +116,7 @@ class TransformResult:
     spec_id: str
     dataset_id: str
     entities: list[EntityLoaded]
+    drp_written: bool = False  # the load wrote a new DRP snapshot: the toolkit is assessed again (ADR-0092)
 
 
 # Rebuilding a tenant's core from Bronze with a Tenant Pipeline Spec version (P2-T11, ADR-0068), by the transform
@@ -140,6 +141,7 @@ class ReplayResult:
     restored: str | None  # the version asked for, when its mappings had to be made live again
     rewound: int  # core rows deleted before the loads
     loaded: list[TransformResult]
+    drp_written: bool = False  # the replay wrote a new DRP snapshot
 
 
 # A Mapping Spec version's dry run on the dataset's first Bronze rows (P2-T7b, ADR-0062), by the transform worker: the
@@ -422,7 +424,7 @@ class AssessmentInput:
 
 @dataclass(frozen=True)
 class AssessInput:
-    """``reasons``: what asked since the last round: drp, profile, tools, plan, person."""
+    """``reasons``: what asked since the last round: drp, profile, tools, settings, plan, person."""
 
     org_id: str
     tenant_id: str
@@ -435,3 +437,28 @@ class AssessmentResult:
 
     version: int
     created: bool
+
+
+# Asking for assessments (P3-T5b2, ADR-0092 §6). A worker that changes what an assessment reads asks for one through
+# REQUEST_ASSESSMENT_ACTIVITY on queue ``control``: the control worker sends the signal-with-start. A change that
+# concerns every organisation (a tool imported, the panel's assessment settings) signals AssessAllWorkflow, one for the
+# deployment (``wf:assessment:all:toolkit``), which asks for each active organisation's assessment; requests during a
+# round make one more round, as for AssessmentWorkflow.
+REQUEST_ASSESSMENT_ACTIVITY = "assessment.request"
+ASSESS_ALL_WORKFLOW = "AssessAllWorkflow"
+ASSESS_ALL_ACTIVITY = "assessment.request_all"
+ASSESS_ALL_ID = "wf:assessment:all:toolkit"
+
+
+@dataclass(frozen=True)
+class AssessmentRequest:
+    org_id: str
+    tenant_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class AssessAllInput:
+    """``reasons``: asked for and not yet passed on, carried across continue-as-new."""
+
+    reasons: list[str] = field(default_factory=list)

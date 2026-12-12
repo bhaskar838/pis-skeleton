@@ -14,6 +14,10 @@ version or batch, a dataset that cannot load) is not retried.
 ``MappingTrialWorkflow`` (P2-T13b2b, ADR-0073), on queue ``dry-run``, is the Workbench's live dry run: one activity,
 ``transform.trial``, with the preview's ID made here so a retried attempt writes the same preview. control-api waits
 for it.
+
+A load or replay that wrote a new DRP snapshot then asks for the toolkit's assessment (P3-T5b2, ADR-0092 §6) through
+``assessment.request`` on queue ``control``: durable, unlike the ``drp.updated`` event. When the control worker cannot
+be reached in time, the load still succeeds and a warning says the request was dropped.
 """
 
 from __future__ import annotations
@@ -23,16 +27,20 @@ from datetime import timedelta
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
+        CONTROL_TASK_QUEUE,
         LOAD_DATASET_ACTIVITY,
         MAPPING_TRIAL_WORKFLOW,
         REPLAY_ACTIVITY,
         REPLAY_WORKFLOW,
+        REQUEST_ASSESSMENT_ACTIVITY,
         TRANSFORM_REFUSED,
         TRANSFORM_WORKFLOW,
         TRIAL_ACTIVITY,
+        AssessmentRequest,
         ReplayInput,
         ReplayResult,
         TransformInput,
@@ -62,6 +70,25 @@ LOAD_RETRY = RetryPolicy(
 )
 
 
+ASK_TIMEOUT = timedelta(minutes=10)  # from scheduling: the control worker may be restarting
+ASK_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1), maximum_interval=timedelta(seconds=30), maximum_attempts=10
+)
+
+
+async def ask_for_assessment(org_id: str, tenant_id: str) -> None:
+    try:
+        await workflow.execute_activity(
+            REQUEST_ASSESSMENT_ACTIVITY,
+            AssessmentRequest(org_id, tenant_id, "drp"),
+            task_queue=CONTROL_TASK_QUEUE,
+            schedule_to_close_timeout=ASK_TIMEOUT,
+            retry_policy=ASK_RETRY,
+        )
+    except ActivityError:  # the data loaded; the next request catches the assessment up
+        workflow.logger.warning("assessment not requested")
+
+
 @workflow.defn(name=TRANSFORM_WORKFLOW)
 class TransformWorkflow:
     @workflow.run
@@ -74,6 +101,8 @@ class TransformWorkflow:
             heartbeat_timeout=HEARTBEAT_TIMEOUT,
             retry_policy=LOAD_RETRY,
         )
+        if result.drp_written:
+            await ask_for_assessment(inp.org_id, inp.tenant_id)
         return result
 
 
@@ -89,6 +118,8 @@ class ReplayWorkflow:
             heartbeat_timeout=HEARTBEAT_TIMEOUT,
             retry_policy=LOAD_RETRY,
         )
+        if result.drp_written:
+            await ask_for_assessment(inp.org_id, inp.tenant_id)
         return result
 
 

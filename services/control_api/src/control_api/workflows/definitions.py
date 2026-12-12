@@ -26,8 +26,11 @@ with workflow.unsafe.imports_passed_through():
     )
     from dcs_contracts.workflows import (
         ASSESS_ACTIVITY,
+        ASSESS_ALL_ACTIVITY,
+        ASSESS_ALL_WORKFLOW,
         ASSESSMENT_WORKFLOW,
         REASSESS_SIGNAL,
+        AssessAllInput,
         AssessInput,
         AssessmentInput,
         AssessmentResult,
@@ -203,10 +206,51 @@ class AssessmentWorkflow:
         return result
 
 
+ASSESS_ALL_TIMEOUT = timedelta(minutes=30)  # one signal-with-start per active organisation
+ASSESS_ALL_HEARTBEAT = timedelta(minutes=1)
+
+
+@workflow.defn(name=ASSESS_ALL_WORKFLOW)
+class AssessAllWorkflow:
+    """One for the deployment (``wf:assessment:all:toolkit``, P3-T5b2, ADR-0092 §6): a change that concerns every
+    organisation (a tool imported, the panel's assessment settings) signals it, and it asks for each active
+    organisation's assessment. Requests during a round make one more round, as for ``AssessmentWorkflow``."""
+
+    def __init__(self) -> None:
+        self.reasons: list[str] = []
+        self.asked = False
+
+    @workflow.signal(name=REASSESS_SIGNAL)
+    def reassess(self, reason: str) -> None:
+        self.reasons.append(reason)
+        self.asked = True
+
+    @workflow.run
+    async def run(self, inp: AssessAllInput) -> int:
+        asked = 0
+        rounds = 0
+        self.reasons[:0] = inp.reasons
+        while self.asked or rounds == 0:
+            self.asked, reasons, self.reasons = False, self.reasons, []
+            asked = await workflow.execute_activity(
+                ASSESS_ALL_ACTIVITY,
+                AssessAllInput(sorted(set(reasons))),
+                result_type=int,
+                start_to_close_timeout=ASSESS_ALL_TIMEOUT,
+                heartbeat_timeout=ASSESS_ALL_HEARTBEAT,
+                retry_policy=ASSESS_RETRY,
+            )
+            rounds += 1
+            if self.asked and rounds >= ASSESS_ROUNDS:
+                workflow.continue_as_new(AssessAllInput(self.reasons))
+        return asked
+
+
 WORKFLOWS = [
     ProvisionTenantWorkflow,
     DeprovisionTenantWorkflow,
     AuditVerifyWorkflow,
     TenantMigrateWorkflow,
     AssessmentWorkflow,
+    AssessAllWorkflow,
 ]

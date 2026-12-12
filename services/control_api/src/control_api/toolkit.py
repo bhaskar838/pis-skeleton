@@ -12,6 +12,10 @@ the only one that holds tenant database credentials, ``assessment.assess`` reads
 It keeps a new ``toolkit_recommendation`` version when the items or settings say something new, and publishes
 ``toolkit.recommendation_updated``. A gap keeps the value its path held only when that is a number or a boolean: the
 Control DB holds no strings from the tenant's rows.
+
+Asking (P3-T5b2, ADR-0092 §6): ``request`` asks for one organisation's assessment and ``request_all`` for every active
+organisation's, both by signal-with-start. Routes call them with the API's ``WorkflowStarter``; other workers ask
+through ``assessment.request`` on this worker, and ``AssessAllWorkflow`` runs ``assessment.request_all``.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, cast
@@ -45,11 +49,18 @@ from dcs_common.tenant import TenantContext
 from dcs_contracts.tool_manifest import ToolManifest
 from dcs_contracts.workflows import (
     ASSESS_ACTIVITY,
+    ASSESS_ALL_ACTIVITY,
+    ASSESS_ALL_ID,
+    ASSESS_ALL_WORKFLOW,
     ASSESSMENT_KEY,
     ASSESSMENT_WORKFLOW,
+    CONTROL_TASK_QUEUE,
     REASSESS_SIGNAL,
+    REQUEST_ASSESSMENT_ACTIVITY,
+    AssessAllInput,
     AssessInput,
     AssessmentInput,
+    AssessmentRequest,
     AssessmentResult,
 )
 from dcs_vault import Vault
@@ -64,7 +75,8 @@ RELEVANT, PRIMARY, CAP = (
     "engine_bay.primary_percent",
     "engine_bay.primary_tool_cap",
 )
-REASONS: Final = frozenset({"drp", "profile", "tools", "plan", "person"})
+REASONS: Final = frozenset({"drp", "profile", "tools", "settings", "plan", "person"})
+SETTINGS: Final = frozenset({RELEVANT, PRIMARY, CAP})  # a change to one of them asks for every assessment
 
 
 def assessment_id(tenant_id: str) -> str:
@@ -303,6 +315,11 @@ def make(
 # ---------------------------------------------------------------- the activity
 
 
+async def active_orgs(session: AsyncSession) -> list[tuple[uuid.UUID, str]]:
+    rows = await session.execute(select(Org.id, Org.tenant_id).where(Org.status == "active").order_by(Org.id))
+    return list(rows.tuples())
+
+
 @dataclass
 class AssessmentActivities:
     settings: ControlSettings
@@ -310,9 +327,15 @@ class AssessmentActivities:
     vault: Vault
     publisher: Publisher | None = None
     config: ConfigRegistry | None = None
+    starter: Callable[[], Any] | None = (
+        None  # tests: what signals; otherwise this worker's own Temporal client
+    )
 
     def all(self) -> list[Any]:
-        return [self.assess]
+        return [self.assess, self.ask, self.ask_everyone]
+
+    def _workflows(self) -> Any:
+        return self.starter() if self.starter is not None else ClientStarter(activity.client())
 
     @activity.defn(name=ASSESS_ACTIVITY)
     async def assess(self, inp: AssessInput) -> AssessmentResult:
@@ -342,21 +365,103 @@ class AssessmentActivities:
         log.info("assessed", extra={"version": version, "created": created, "tools": len(made.items)})
         return AssessmentResult(version, created)
 
+    @activity.defn(name=REQUEST_ASSESSMENT_ACTIVITY)
+    async def ask(self, inp: AssessmentRequest) -> None:
+        """Another worker asks for one organisation's assessment (the transform worker after a new DRP)."""
+        await request(self._workflows(), uuid.UUID(inp.org_id), inp.tenant_id, inp.reason)
+
+    @activity.defn(name=ASSESS_ALL_ACTIVITY)
+    async def ask_everyone(self, inp: AssessAllInput) -> int:
+        """Asks for every active organisation's assessment, once per reason; a retried attempt asks again, which
+        costs at most one more round each."""
+        reasons = sorted({r for r in inp.reasons if r in REASONS})
+        if not reasons:  # started without a request: nothing was asked for
+            return 0
+        async with self.db.platform_tx() as s:
+            orgs = await active_orgs(s)
+        workflows = self._workflows()
+        for n, (org_id, tenant_id) in enumerate(orgs):
+            for reason in reasons:
+                await request(workflows, org_id, tenant_id, reason)
+            activity.heartbeat(n)
+        log.info("assessments asked for", extra={"orgs": len(orgs), "reasons": reasons})
+        return len(orgs)
+
 
 # ---------------------------------------------------------------- asking for an assessment
+
+
+class ClientStarter:
+    """``signal_with_start`` over a Temporal client, as ``WorkflowStarter`` offers it to the API."""
+
+    def __init__(self, client: Any) -> None:
+        self.client = client
+
+    async def signal_with_start(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        signal: str,
+        signal_arg: object,
+        task_queue: str | None = None,
+    ) -> str:
+        handle = await self.client.start_workflow(
+            workflow,
+            arg,
+            id=workflow_id,
+            task_queue=task_queue or CONTROL_TASK_QUEUE,
+            start_signal=signal,
+            start_signal_args=[signal_arg],
+        )
+        return cast(str, handle.id)
+
+
+def _reason(reason: str) -> str:
+    if reason not in REASONS:
+        raise ValueError(f"unknown reason {reason!r}")
+    return reason
 
 
 async def request(workflows: Any, org_id: uuid.UUID, tenant_id: str, reason: str) -> str:
     """Ask for an assessment of one organisation (signal-with-start): it runs now, or once more after the one
     running."""
-    if reason not in REASONS:
-        raise ValueError(f"unknown reason {reason!r}")
     wf_id = assessment_id(tenant_id)
     await workflows.signal_with_start(
         ASSESSMENT_WORKFLOW,
         AssessmentInput(str(org_id), tenant_id),
         workflow_id=wf_id,
         signal=REASSESS_SIGNAL,
-        signal_arg=reason,
+        signal_arg=_reason(reason),
+        task_queue=CONTROL_TASK_QUEUE,
     )
     return wf_id
+
+
+async def request_all(workflows: Any, reason: str) -> str:
+    """Ask for every active organisation's assessment: ``AssessAllWorkflow`` asks for each one."""
+    await workflows.signal_with_start(
+        ASSESS_ALL_WORKFLOW,
+        AssessAllInput(),
+        workflow_id=ASSESS_ALL_ID,
+        signal=REASSESS_SIGNAL,
+        signal_arg=_reason(reason),
+        task_queue=CONTROL_TASK_QUEUE,
+    )
+    return ASSESS_ALL_ID
+
+
+async def ask(workflows: Any, reason: str, org: tuple[uuid.UUID, str] | None = None) -> bool:
+    """For routes whose change has already been committed: asks for one organisation's assessment (``org``) or
+    everyone's, and logs instead of failing when Temporal cannot be reached. The change stands; the next request
+    catches the assessment up."""
+    try:
+        if org is None:
+            await request_all(workflows, reason)
+        else:
+            await request(workflows, org[0], org[1], reason)
+    except Exception as exc:  # noqa: BLE001 - whatever the client raised, the committed change must not fail
+        log.warning("assessment not requested", extra={"reason": reason, "error": type(exc).__name__})
+        return False
+    return True

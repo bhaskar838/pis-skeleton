@@ -16,7 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Response
 
-from control_api import tool_registry
+from control_api import tool_registry, toolkit
 from control_api.deps import StaffContext, StateDep, staff_require
 from control_api.tool_registry import ImportIn, ImportOut, ToolDetail, ToolList, VersionOut
 from dcs_common.problem import PROBLEM_RESPONSES
@@ -44,6 +44,8 @@ async def import_tool(body: ImportIn, response: Response, state: StateDep, ctx: 
     found = await tool_registry.import_version(state, ctx, body)
     if not found.created:
         response.status_code = 200
+    else:  # a version every organisation may now be offered (ADR-0092 §6)
+        await toolkit.ask(state.workflows, "tools")
     return found
 
 

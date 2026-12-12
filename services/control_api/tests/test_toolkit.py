@@ -1,6 +1,7 @@
 """Toolkit recommendations on a real Control DB and tenant DB (P3-T5b1, ADR-0092): the tools an assessment reads, a
 version kept only when it says something new, the DRP that unlocks a tool and the diff that says so, the panel's
-settings, the refused tenant, the event, asking for an assessment, who may, and what strangers see."""
+settings, the refused tenant, the event, asking for an assessment, who may, and what strangers see. P3-T5b2: what
+asks for assessments (the control worker's activities, a profile edit, a tool import, the panel's settings)."""
 
 from __future__ import annotations
 
@@ -13,15 +14,25 @@ from typing import Any
 import pytest
 from sqlalchemy import select, update
 from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
 
 from control_api import oci_testing as ot
 from control_api import toolkit
 from control_api.audit import Actor
+from control_api.config.catalog import SETTINGS_BY_KEY
 from control_api.models import Org, Tool, ToolkitRecommendation, ToolVersion
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
-from control_api.testing import seed_drp
-from dcs_contracts.workflows import ASSESSMENT_WORKFLOW, AssessInput, AssessmentInput, AssessmentResult
+from control_api.testing import InlineWorkflows, seed_drp
+from dcs_contracts.workflows import (
+    ASSESS_ALL_WORKFLOW,
+    ASSESSMENT_WORKFLOW,
+    AssessAllInput,
+    AssessInput,
+    AssessmentInput,
+    AssessmentRequest,
+    AssessmentResult,
+)
 from ref_tools import manifest as ref_manifest
 
 pytestmark = pytest.mark.integration
@@ -65,20 +76,10 @@ async def tools(control: Any) -> dict[str, str]:
     }
     ids = {kind: f"t{stem}.{kind}" for kind in versions}
     fake = ot.FakeRegistry()
-    staff = control.auth(control.tokens.staff("staff_ops-toolkit", ["staff_ops"], mfa=True))
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(control.state, "tool_registry_transport", fake.transport())
-        for kind, numbers in versions.items():
-            for number in numbers:
-                doc = copy.deepcopy(dict(ref_manifest("ref.revenue_by_month")))
-                doc |= {"id": ids[kind], "version": number, "name": f"Revenue {kind}"}
-                digest = fake.add(f"tools/{ids[kind]}", ot.tool_image(doc))
-                r = await control.client.post(
-                    "/v1/admin/registry/tools",
-                    json={"repository": f"tools/{ids[kind]}", "digest": digest},
-                    headers=staff,
-                )
-                assert r.status_code in (200, 201), r.text
+    for kind, numbers in versions.items():
+        for number in numbers:
+            r = await import_tool(control, fake, ids[kind], number, f"Revenue {kind}")
+            assert r.status_code in (200, 201), r.text
     async with control.state.db.platform_tx() as s:
         await s.execute(
             update(ToolVersion)
@@ -87,6 +88,21 @@ async def tools(control: Any) -> dict[str, str]:
         )
         await s.execute(update(Tool).where(Tool.id == ids["retired"]).values(status="retired"))
     return ids
+
+
+async def import_tool(control: Any, fake: ot.FakeRegistry, tool_id: str, version: str, name: str) -> Any:
+    """The reference revenue tool under ``tool_id``, imported as staff import a version."""
+    doc = copy.deepcopy(dict(ref_manifest("ref.revenue_by_month")))
+    doc |= {"id": tool_id, "version": version, "name": name}
+    digest = fake.add(f"tools/{tool_id}", ot.tool_image(doc))
+    staff = control.auth(control.tokens.staff("staff_ops-toolkit", ["staff_ops"], mfa=True))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(control.state, "tool_registry_transport", fake.transport())
+        return await control.client.post(
+            "/v1/admin/registry/tools",
+            json={"repository": f"tools/{tool_id}", "digest": digest},
+            headers=staff,
+        )
 
 
 @pytest.fixture
@@ -327,3 +343,106 @@ async def test_strangers_see_nothing(control: Any, org: dict[str, Any]) -> None:
     assert (await control.client.post("/v1/assessments")).status_code == 401
     assert (await control.client.get("/v1/toolkit/recommendation")).status_code == 401
     assert len(control.state.workflows.signalled) == before
+
+
+# ---------------------------------------------------------------- what asks for assessments (P3-T5b2)
+
+
+async def test_the_control_worker_asks_for_assessments(
+    control: Any, org: dict[str, Any], tools: dict[str, str]
+) -> None:
+    asked = InlineWorkflows()
+    acts = toolkit.AssessmentActivities(
+        control.settings, control.state.db, control.state.workflows.activities.vault, starter=lambda: asked
+    )
+    # another worker asks for one organisation's (the transform worker, after a load that wrote a new DRP)
+    await acts.ask(AssessmentRequest(org["id"], org["tenant_id"], "drp"))
+    assert asked.signalled == [
+        (
+            ASSESSMENT_WORKFLOW,
+            AssessmentInput(org["id"], org["tenant_id"]),
+            f"wf:assessment:{org['tenant_id']}:toolkit",
+            "drp",
+        )
+    ]
+    # everyone's: each active organisation, once per reason; unknown reasons are dropped
+    _, gone = await control.signup("Toolkit Gone Co", "IN")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Org).where(Org.id == uuid.UUID(gone["id"])).values(status="failed"))
+    asked.signalled.clear()
+    count = await ActivityEnvironment().run(
+        acts.ask_everyone, AssessAllInput(["tools", "settings", "tools", "because"])
+    )
+    by_tenant: dict[str, list[str]] = {}
+    for workflow, arg, _, reason in asked.signalled:
+        assert workflow == ASSESSMENT_WORKFLOW
+        by_tenant.setdefault(arg.tenant_id, []).append(reason)
+    assert count == len(by_tenant) and by_tenant[org["tenant_id"]] == ["settings", "tools"]
+    assert gone["tenant_id"] not in by_tenant
+    assert all(reasons == ["settings", "tools"] for reasons in by_tenant.values())
+    assert await ActivityEnvironment().run(acts.ask_everyone, AssessAllInput([])) == 0
+
+
+def since(control: Any, n: int) -> list[tuple[str, Any]]:
+    return [(workflow, reason) for workflow, _, _, reason in control.state.workflows.signalled[n:]]
+
+
+async def test_a_profile_edit_asks_for_the_organisations_assessment(control: Any) -> None:
+    token, org = await control.signup("Toolkit Profile Co", "IN")
+    h = control.auth(token, org["id"])
+    edit = {
+        "business_profile": {
+            "industry": "wellness.gym",
+            "currency": "INR",
+            "timezone": "Asia/Kolkata",
+            "customer_type": "B2C",
+            "fiscal_year_start": "04-01",
+        }
+    }
+    n = len(control.state.workflows.signalled)
+    r = await control.client.patch(f"/v1/orgs/{org['id']}/profile", json=edit, headers=h)
+    assert r.status_code == 200, r.text
+    assert since(control, n) == [(ASSESSMENT_WORKFLOW, "profile")]
+    assert control.state.workflows.signalled[-1][1] == AssessmentInput(org["id"], org["tenant_id"])
+    # the same profile again, or a new name only, changes nothing an assessment reads
+    n = len(control.state.workflows.signalled)
+    assert (
+        await control.client.patch(f"/v1/orgs/{org['id']}/profile", json=edit, headers=h)
+    ).status_code == 200
+    renamed = await control.client.patch(
+        f"/v1/orgs/{org['id']}/profile", json={"name": "Renamed Co"}, headers=h
+    )
+    assert renamed.status_code == 200 and since(control, n) == []
+
+
+async def test_a_new_tool_version_asks_for_everyones_assessment(control: Any) -> None:
+    fake = ot.FakeRegistry()
+    tool_id = f"t{uuid.uuid4().hex[:8]}.fresh"
+    n = len(control.state.workflows.signalled)
+    assert (await import_tool(control, fake, tool_id, "0.1.0", "Fresh")).status_code == 201
+    assert since(control, n) == [(ASSESS_ALL_WORKFLOW, "tools")]
+    n = len(control.state.workflows.signalled)
+    assert (
+        await import_tool(control, fake, tool_id, "0.1.0", "Fresh")
+    ).status_code == 200  # imported already
+    assert since(control, n) == []
+
+
+async def test_the_panels_assessment_settings_ask_for_everyones_assessment(control: Any) -> None:
+    h = control.auth(control.tokens.staff("staff_admin-toolkit", ["staff_admin"], mfa=True))
+    config = f"/v1/admin/config/{toolkit.CAP}"
+    n = len(control.state.workflows.signalled)
+    three = await control.client.put(config, json={"value": 3}, headers=h)
+    assert three.status_code == 200, three.text
+    assert (await control.client.put(config, json={"value": 4}, headers=h)).status_code == 200
+    back = await control.client.post(f"{config}/revert/{three.json()['version']}", headers=h)
+    assert back.status_code == 200 and back.json()["value"] == 3, back.text
+    assert (await control.client.delete(config, headers=h)).status_code == 200
+    assert since(control, n) == [(ASSESS_ALL_WORKFLOW, "settings")] * 4  # set, set, revert, reset
+    # a setting the assessment does not read asks for nothing
+    n = len(control.state.workflows.signalled)
+    retries = "/v1/admin/config/engine_bay.max_retries"
+    value = SETTINGS_BY_KEY["engine_bay.max_retries"].default
+    assert (await control.client.put(retries, json={"value": value}, headers=h)).status_code == 200
+    assert (await control.client.delete(retries, headers=h)).status_code == 200
+    assert since(control, n) == []

@@ -114,7 +114,10 @@ Commit format: conventional commits.
     (`wf:assessment:<tenant>:toolkit`, queue `control`: only the control worker reads the tenant's DRP); anything
     that wants one calls `toolkit.request(workflows, org, tenant, reason)`, a signal-with-start. Versions in
     `toolkit_recommendation` (migration 0015, append-only), a new one only when the content hash changes; a gap keeps
-    numbers and booleans only. `POST /v1/assessments`, `GET /v1/toolkit/recommendation` (latest, with `changes`)
+    numbers and booleans only. `POST /v1/assessments`, `GET /v1/toolkit/recommendation` (latest, with `changes`).
+    A change to what an assessment reads asks for one (ADR-0092 §6): routes call `toolkit.ask` after they commit
+    (it logs instead of failing); workers run `assessment.request` on queue `control`; a change for everyone signals
+    `AssessAllWorkflow`
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
@@ -153,7 +156,8 @@ Commit format: conventional commits.
   queue `dry-run`: dry-runs any version and keeps the summary in its `dry_run` column (ADR-0062), and runs
   `MappingTrialWorkflow`, the Workbench's dry run of an unsaved spec, whose rows and summary go to
   `mapping.dry_run_preview`, never through the workflow (ADR-0073). After
-  each load and replay it snapshots the DRP and publishes `drp.updated` (ADR-0070). Its
+  each load and replay it snapshots the DRP and publishes `drp.updated` (ADR-0070); a new snapshot also
+  asks for the toolkit's assessment through `assessment.request` on queue `control` (ADR-0092 §6). Its
   Control DB login `dcs_control_transform` reads tenant keys (it derives the keys that protect core from them),
   panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway

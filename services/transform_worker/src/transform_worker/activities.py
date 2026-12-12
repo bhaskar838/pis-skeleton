@@ -55,7 +55,7 @@ import re
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -505,8 +505,8 @@ class TransformActivities:
             prepared, loaded = await self._load(
                 ctx, conn, uuid.UUID(inp.spec_id), limits, base_currency, keys
             )
-            await self.snapshot(ctx, conn)
-        result = _result(loaded)
+            taken = await self.snapshot(ctx, conn)
+        result = replace(_result(loaded), drp_written=taken is not None and taken.written)
         log.info(
             "dataset loaded",
             extra={
@@ -575,9 +575,13 @@ class TransformActivities:
                         {"type": REPLAY_REFUSED_EVENT, "tps_version": inp.tps_version, "reason": exc.message},
                     )
                 raise
-            await self.snapshot(ctx, conn)
+            taken = await self.snapshot(ctx, conn)
         result = ReplayResult(
-            begun.tps.tps_version, begun.restored, begun.rewound, [_result(x) for x in loaded]
+            begun.tps.tps_version,
+            begun.restored,
+            begun.rewound,
+            [_result(x) for x in loaded],
+            drp_written=taken is not None and taken.written,
         )
         log.info(
             "core replayed",

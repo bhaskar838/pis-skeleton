@@ -1,5 +1,5 @@
 # ADR-0092: The assessment workflow and toolkit recommendation versions
-- Status: Accepted (P3-T5b1)
+- Status: Accepted (P3-T5b1, P3-T5b2)
 - Date: 2026-12-13
 - Spec references: §7.3, §11.1 (T-01); Phase 3 plan P3-T5b; ADR-0070, ADR-0085, ADR-0089, ADR-0091
 
@@ -10,8 +10,8 @@ imported, published or retired, a plan or panel change, or a person who asks. Th
 and of the workers only the control worker holds tenant credentials (`TenantRw`). `drp.updated` is a best-effort
 Redis event (ADR-0070): a trigger that relies on it can be lost.
 
-P3-T5b is split in two. **T5b1** (this ADR): the workflow, the recommendation store and its diff, the two routes and
-the panel settings. **T5b2**: the triggers that ask for an assessment when its inputs change.
+P3-T5b is split in two. **T5b1**: the workflow, the recommendation store and its diff, the two routes and the panel
+settings (§1 to §5). **T5b2**: what asks for an assessment when its inputs change (§6).
 
 ## Decision
 
@@ -26,8 +26,8 @@ the panel settings. **T5b2**: the triggers that ask for an assessment when its i
   with it, in `AssessmentInput.reasons`.
 - The activity has 2 minutes and up to 8 attempts. `AssessmentRefused` is not retried: the organisation does not
   carry that tenant, or the tenant's credentials cannot be read.
-- Reasons come from a fixed list: `drp`, `profile`, `tools`, `plan` and `person`. Anything else is dropped before it
-  is kept.
+- Reasons come from a fixed list: `drp`, `profile`, `tools`, `settings`, `plan` and `person`. Anything else is
+  dropped before it is kept.
 
 ### 2. What an assessment reads
 - **Tools.** Each active tool's newest published version, else its newest imported one, chosen as runs choose
@@ -91,14 +91,33 @@ compares two kept versions.
   never reads B's recommendation (B's DRP differs from A's).
 - Asking for an assessment is not audited. It changes nothing a person decided, and each version records its reasons.
 
-### 6. What T5b2 adds
-Assessments asked for by what changes their inputs:
-- **A load or replay** whose DRP snapshot is new: the transform workflow runs an activity on queue `control` that
-  sends the request. This is durable, unlike `drp.updated`.
-- **A Business Profile edit**, with reason `profile`.
-- **A tool imported, published or retired**: every active organisation, with reason `tools`.
-- **A change to the three panel settings, and later a plan change**: every affected organisation, with reason
-  `plan`.
+### 6. What asks for an assessment (P3-T5b2)
+| Change | Who asks | Reason | Whose |
+|---|---|---|---|
+| A load or replay that wrote a new DRP snapshot | the transform workflow, through `assessment.request` on queue `control` | `drp` | the organisation's |
+| A Business Profile edit that changes the profile (a new name alone does not) | `PATCH /v1/orgs/{id}/profile`, once the organisation is active | `profile` | the organisation's |
+| A tool version imported (not one imported already) | `POST /v1/admin/registry/tools` | `tools` | every active organisation's |
+| The panel's relevance or primary threshold, or the primary cap, set, reverted or reset | the panel's routes | `settings` | every active organisation's |
+| A person asks | `POST /v1/assessments` | `person` | the organisation's |
+
+- **After a load or replay.** The load and replay activities return `drp_written`, which is true when they wrote a
+  new snapshot. The workflow then runs `assessment.request` on the control worker, which sends the signal-with-start
+  through its own Temporal client. This is durable, unlike `drp.updated`. The activity has 10 minutes from
+  scheduling and 10 attempts. If it still fails, the workflow logs a warning and the load succeeds anyway: the data
+  is in, and the next request catches the assessment up. Nothing waits on a load or replay workflow (the mapping
+  worker abandons them as children), so the wait delays no one.
+- **Every organisation.** These requests go to `AssessAllWorkflow`, one for the deployment
+  (`wf:assessment:all:toolkit`, queue `control`). It is asked by signal-with-start and loops like
+  `AssessmentWorkflow`: requests during a round make one more round, with each reason passed on once. Its activity
+  `assessment.request_all` sends each active organisation's request, once per reason, and heartbeats as it goes. A
+  retried attempt asks everyone again, which costs at most one more round each.
+- **Routes ask only after their change is committed.** If Temporal cannot be reached, the route logs
+  `assessment not requested` (with the reason and the error's type) and answers as it would have. The change stands,
+  and the next request, or a person's `POST /v1/assessments`, catches the assessment up. Only this hop, from an API
+  process to Temporal, can lose a request.
+- **Not yet built.** Publishing and retiring a version arrive with P3-T2b, and plans with P3-T6. When they land,
+  they call `toolkit.ask`: with reason `tools` for every organisation, or with reason `plan` for each organisation
+  whose plan changed.
 
 ## Consequences
 - What the assessment reads changes seldom, and identical results add no row. The table grows with real changes,
