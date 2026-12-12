@@ -27,6 +27,7 @@ from control_api.routers import (
     sources,
     team,
     tool_registry,
+    tool_runs,
     uploads,
 )
 from control_api.settings import ControlSettings, get_settings
@@ -93,6 +94,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         mappings.router,
         pipeline.router,
         tool_registry.router,
+        tool_runs.router,
     ):
         app.include_router(router)
     return app

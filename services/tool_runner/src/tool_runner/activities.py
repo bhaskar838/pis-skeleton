@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any, Final
 import asyncpg
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
+from referencing.exceptions import Unresolvable
 from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -129,7 +130,7 @@ def params_problem(schema: Mapping[str, Any], params: Mapping[str, Any]) -> bool
     """Whether ``params`` break the manifest's ``params_schema`` (a schema that is not one breaks every run)."""
     try:
         return any(True for _ in Draft202012Validator(schema).iter_errors(params))
-    except (SchemaError, TypeError, RecursionError):
+    except (SchemaError, Unresolvable, TypeError, RecursionError):
         return True
 
 

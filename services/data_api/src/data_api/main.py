@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from data_api.bronze import BronzeReader, build_client
 from data_api.deps import DataState, RequestTenant, StateDep, TenantDep, get_state, principal, tenant_context
-from data_api.routers import core, datasets, documents, drp, dsl, mappings, reviews, tps
+from data_api.routers import core, datasets, documents, drp, dsl, mappings, results, reviews, tps
 from data_api.settings import DataSettings, get_settings
 from data_api.tenancy import ControlReader, TenantPools, tenant_schemas, vault_password_resolver
 from dcs_common.auth import JwksCache, TokenValidator
@@ -125,6 +125,7 @@ def create_app(settings: DataSettings | None = None, state: DataState | None = N
     app.include_router(mappings.router)
     app.include_router(dsl.router)
     app.include_router(tps.router)
+    app.include_router(results.router)
     return app
 
 

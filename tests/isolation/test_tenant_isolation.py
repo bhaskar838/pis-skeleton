@@ -129,6 +129,8 @@ CONTROL_ROUTES: dict[str, str] = {
     # asking the DCS team about a dataset's mapping (P2-T13d3, ADR-0078)
     "POST /v1/mappings/{dataset_id}/help": "tenant",
     "GET /v1/mappings/{dataset_id}/help": "tenant",
+    # running a tool (P3-T8a1, ADR-0089): the tool is the registry's, the run the caller's organisation's
+    "POST /v1/tools/{tool_id}/runs": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -155,14 +157,18 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/tps": "tenant",
     "GET /v1/tps/{version}": "tenant",
     "POST /v1/dsl/validate": "tenant",
+    # tool runs and their results (P3-T8a1, ADR-0089)
+    "GET /v1/tools/{tool_id}/runs": "tenant",
+    "GET /v1/results/runs/{tool_run_id}": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
-SELECTORS = {"entity"}
+SELECTORS = {"entity", "tool_id"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
+    "POST /v1/tools/{tool_id}/runs": {"params": {}},
     "PATCH /v1/admin/concierge/{case_id}": {"status": "closed"},
     "POST /v1/admin/registry/tools": {"repository": "tools/ref.echo", "digest": "sha256:" + "0" * 64},
     "PUT /v1/mappings/{dataset_id}": {
@@ -403,7 +409,15 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 @pytest.fixture(scope="module")
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
-    from control_api.testing import seed_core, seed_dataset, seed_document, seed_drp, seed_review, seed_spec
+    from control_api.testing import (
+        seed_core,
+        seed_dataset,
+        seed_document,
+        seed_drp,
+        seed_review,
+        seed_spec,
+        seed_tool_run,
+    )
 
     owner_a, org_a = await control.signup("Tenant A Attacker", "IN")
     owner_b, org_b = await control.signup("Tenant B Victim", "IN")
@@ -490,6 +504,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     # A live dry run's preview in B, for B's owner (P2-T13b2b): its row holds B's value.
     me_b = (await control.client.get("/v1/me", headers=control.auth(owner_b))).json()["user"]["id"]
     preview_b = await put_preview(registry, org_b, dataset_b.dataset_id, me_b, {"secret": "b-1"})
+    # A run of the same tool in each tenant (P3-T8a1): B's insight's title holds the word the leak checks look for.
+    await seed_tool_run(registry, org_a, title="Our revenue")
+    tool_run_b = await seed_tool_run(registry, org_b, title="Secret revenue")
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -516,6 +533,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "help": help_b.json(),
             "tps": tps_b,
             "document": document_b,
+            "tool_run": tool_run_b,
             "token": owner_b,
             "org": org_b,
             "invite": pending.json(),
@@ -598,6 +616,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "token": "x" * 43,
         "key": "system.maintenance",
         "tool_id": "ref.revenue_by_month",
+        "tool_run_id": b["tool_run"],
     }
 
 
@@ -635,10 +654,10 @@ async def test_tenant_route_with_b_ids_under_a_org(control: Any, tenants: dict[s
     """A's token, A's org header, B's object IDs → never B's data."""
     a = tenants["a"]
     r = await call(control.client, route, b_ids(tenants), control.auth(a["token"], a["org"]["id"]))
-    if "{" in route:
+    if set(re.findall(r"\{(\w+)\}", route)) - SELECTORS:
         assert r.status_code in (403, 404), f"{route} → {r.status_code} {r.text[:200]}"
     else:
-        # Routes without IDs answer for A only: nothing from B may appear.
+        # Routes without IDs (or with selectors only, such as a tool's ID) answer for A only: nothing from B may appear.
         assert r.status_code < 500
         for value in b_ids(tenants).values():
             if len(value) == 36:
@@ -767,6 +786,7 @@ async def test_data_route_with_b_ids_under_a_org(
         ids["spec_id"],
         ids["preview_id"],
         tenants["b"]["tps"],
+        tenants["b"]["tool_run"],
         document.document_id,
         document.text_dataset_id,
         document.batch_id,
@@ -1031,3 +1051,55 @@ async def test_each_tenant_reads_its_own_pipeline_and_replays_it_only(
                         conn, actor=arg.actor, version=version, from_batch=uuid.UUID(batch) if batch else None
                     )
             assert refused.value.problems in (["no such batch"], [f"no TPS version {B_TPS}"])
+
+
+async def test_a_tool_run_is_the_callers_tenants(
+    control: Any, data: Any, tenants: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P3-T8a1: a runnable tool, started by A, runs for A's organisation and tenant; claiming B's organisation starts
+    nothing, and A's run list never holds B's run."""
+    import copy
+    import json
+    from pathlib import Path
+
+    from control_api import oci_testing as ot
+    from dcs_contracts.workflows import TOOL_RUN_WORKFLOW
+
+    root = Path(__file__).resolve().parents[2]
+    doc = json.loads((root / "contracts" / "examples" / "tool_manifest.v1.json").read_text(encoding="utf-8"))
+    tool_id = f"iso{uuid.uuid4().hex[:8]}.revenue"
+    doc = copy.deepcopy(doc) | {"id": tool_id}
+    fake = ot.FakeRegistry()
+    monkeypatch.setattr(control.state, "tool_registry_transport", fake.transport())
+    digest = fake.add(f"tools/{tool_id}", ot.tool_image(doc))
+    staff = control.auth(control.tokens.staff("staff_ops-iso", ["staff_ops"], mfa=True))
+    imported = await control.client.post(
+        "/v1/admin/registry/tools", json={"repository": f"tools/{tool_id}", "digest": digest}, headers=staff
+    )
+    assert imported.status_code in (200, 201), imported.text
+    a, b = tenants["a"], tenants["b"]
+    before = len(control.state.workflows.started)
+    claimed = await control.client.post(
+        f"/v1/tools/{tool_id}/runs", json={}, headers=control.auth(a["token"], b["org"]["id"])
+    )
+    assert claimed.status_code == 404 and len(control.state.workflows.started) == before
+    r = await control.client.post(
+        f"/v1/tools/{tool_id}/runs", json={}, headers=control.auth(a["token"], a["org"]["id"])
+    )
+    assert r.status_code == 202, r.text
+    workflow, arg, workflow_id, _ = control.state.workflows.started[-1]
+    assert workflow == TOOL_RUN_WORKFLOW and (arg.org_id, arg.tenant_id) == (
+        a["org"]["id"],
+        a["org"]["tenant_id"],
+    )
+    assert workflow_id == f"wf:tool-run:{a['org']['tenant_id']}:{r.json()['run_id']}"
+    assert b["org"]["tenant_id"] not in workflow_id
+    listed = await data.client.get(
+        "/v1/tools/ref.revenue_by_month/runs", headers=control.auth(a["token"], a["org"]["id"])
+    )
+    assert listed.status_code == 200 and len(listed.json()["items"]) == 1  # A's own run, never B's
+    assert b["tool_run"] not in listed.text
+    mine = listed.json()["items"][0]["id"]
+    assert (
+        await data.client.get(f"/v1/results/runs/{mine}", headers=control.auth(a["token"], a["org"]["id"]))
+    ).json()["insights"][0]["title"] == "Our revenue"

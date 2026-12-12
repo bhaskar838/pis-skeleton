@@ -106,14 +106,18 @@ Commit format: conventional commits.
     `/dcs/manifest.json` from the image's layers over the Distribution API (every blob hashed, sizes capped, nothing
     runs); the manifest must keep to the contract, the CBM and ERI 1.0, and a version never changes. Tests build
     images in memory with `oci_testing`; `make tools` pushes the reference tools to compose's `registry`
+  - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
+    imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
+    values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
   (ADR-0070); `/v1/mappings` reads spec versions and `/v1/dsl/validate` types one expression with `dcs_dsl.check`
   and offers completions from `dcs_dsl.catalog` (ADR-0071; a new DSL function needs a `CATALOG` entry); a live dry
   run's preview (`mapping.dry_run_preview`) is served to the person who asked, for an hour (ADR-0073); `/v1/tps`
-  reads TPS versions (ADR-0074); data-api
-  never writes: edits and decisions go through control-api
+  reads TPS versions (ADR-0074); `/v1/tools/{tool_id}/runs` and `/v1/results/runs/{tool_run_id}` read the tenant's
+  `results` schema (ADR-0089: a tool's words are data, never HTML); data-api never writes: edits, decisions and runs
+  go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/sandbox_launcher` — the only holder of the container runtime (plan D4, ADR-0086), on a Unix socket only the
   tool runner mounts: `POST /v1/runs` takes one `RunSpec` (image by digest, limits under its ceilings, the run's

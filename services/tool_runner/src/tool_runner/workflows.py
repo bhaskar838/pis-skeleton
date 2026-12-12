@@ -8,8 +8,9 @@ out of memory and a result that breaks the contract are never retried.
 
 An attempt's activity is retried by Temporal on its own when the launcher is busy or out of reach (those do not count
 as attempts); when every try failed, ``tools.abandon`` records the run as failed, so no row stays ``running``. A
-refusal (no runnable version, no credentials) is not retried. Whoever starts the workflow uses the run ID as the
-workflow ID (P3-T8a). Activities are referenced by name; this module imports no I/O code.
+refusal (no runnable version, no credentials) is not retried. Whoever starts the workflow names it after the run,
+``wf:tool-run:<tenant>:<run ID>`` (SPEC §12, ADR-0089). Activities are referenced by name; this module imports no I/O
+code.
 """
 
 from __future__ import annotations

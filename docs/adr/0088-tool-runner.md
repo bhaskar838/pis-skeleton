@@ -24,8 +24,8 @@ That something must not hold the container runtime (plan D4) or the cluster admi
 `services/tool_runner` is a Temporal worker on queue `tools` with three activities, `tools.prepare`,
 `tools.attempt` and `tools.abandon`, and one workflow, `ToolRunWorkflow`. The names and the dataclasses it passes
 (`ToolRunInput`, `PreparedRun`, `AttemptInput`, `ToolRunResult`) are in `dcs_contracts.workflows`, as for the other
-workers. Whoever starts a run uses the run ID as the workflow ID (P3-T8a). The worker runs at most four attempts at
-once and sweeps expired run logins every five minutes.
+workers. Whoever starts a run names the workflow after it, `wf:tool-run:<tenant>:<run ID>` (SPEC §12, ADR-0089). The
+worker runs at most four attempts at once and sweeps expired run logins every five minutes.
 
 It holds:
 

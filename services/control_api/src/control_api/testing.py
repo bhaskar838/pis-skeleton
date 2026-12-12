@@ -585,6 +585,40 @@ async def seed_review(
     return str(item)
 
 
+async def seed_tool_run(
+    registry: Any,
+    org: dict[str, Any],
+    tool_id: str = "ref.revenue_by_month",
+    *,
+    title: str = "Revenue by month",
+) -> str:
+    """A succeeded run of ``tool_id`` with one insight, as the tool runner keeps it (ADR-0088), as ``<tenant>_rw``."""
+    import json
+
+    from dcs_common.tenant import TenantContext
+
+    run_id = f"run_{uuid.uuid4().hex}"
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        await conn.execute(
+            "INSERT INTO results.tool_run (id, tool_id, tool_version, image_digest, trigger_type, limits, status, "
+            "exit_code, result_status, started_at, finished_at, seconds) VALUES ($1, $2, '0.1.0', $3, 'manual', "
+            "'{}'::jsonb, 'succeeded', 0, 'ok', now(), now(), 1.5)",
+            run_id,
+            tool_id,
+            "sha256:" + "e" * 64,
+        )
+        await conn.execute(
+            "INSERT INTO results.insight (run_id, key, position, tool_id, title, importance, body) "
+            "VALUES ($1, 'main', 0, $2, $3, 'medium', $4::jsonb)",
+            run_id,
+            tool_id,
+            title,
+            json.dumps({"id": "main", "title": title, "importance": "medium", "blocks": []}),
+        )
+    return run_id
+
+
 # --------------------------------------------------------------------------------- DRP snapshots (P2-T12)
 DRP_DOMAINS = (
     "party",

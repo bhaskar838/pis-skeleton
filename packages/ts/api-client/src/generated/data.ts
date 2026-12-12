@@ -276,6 +276,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/results/runs/{tool_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tool run with the results it kept */
+        get: operations["get_run_v1_results_runs__tool_run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews": {
         parameters: {
             query?: never;
@@ -319,6 +336,23 @@ export interface paths {
         };
         /** The tenant database behind the active org (proves TenantContext routing) */
         get: operations["tenant_info_v1_tenant_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tools/{tool_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organisation's runs of a tool */
+        get: operations["list_runs_v1_tools__tool_id__runs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1058,6 +1092,66 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** RunActionProposal */
+        RunActionProposal: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Governance Level */
+            governance_level: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Key */
+            key: string;
+            /** Proposal */
+            proposal: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+        };
+        /** RunArtifact */
+        RunArtifact: {
+            /** Bytes */
+            bytes: number | null;
+            /** File */
+            file: string;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Sha256 */
+            sha256: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /** RunInsight */
+        RunInsight: {
+            /** Importance */
+            importance: string;
+            /**
+             * Insight
+             * @description The insight as the InsightResult contract has it: its blocks.
+             */
+            insight: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Summary */
+            summary: string | null;
+            /** Title */
+            title: string;
+        };
         /** SearchHit */
         SearchHit: {
             /** Archive Member */
@@ -1152,6 +1246,124 @@ export interface components {
             schemas: string[];
             /** Tenant Id */
             tenant_id: string;
+        };
+        /** ToolRunDetail */
+        ToolRunDetail: {
+            /** Action Proposals */
+            action_proposals: components["schemas"]["RunActionProposal"][];
+            /** Artifacts */
+            artifacts: components["schemas"]["RunArtifact"][];
+            /** Attempt */
+            attempt: number;
+            /** Drp Snapshot Id */
+            drp_snapshot_id: string | null;
+            /** Exit Code */
+            exit_code: number | null;
+            /**
+             * Failure
+             * @description A reason code, never the tool's words.
+             */
+            failure?: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Image Digest */
+            image_digest: string;
+            /** Insights */
+            insights: components["schemas"]["RunInsight"][];
+            /** Limits */
+            limits: {
+                [key: string]: unknown;
+            };
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /**
+             * Progress Msg
+             * @description The tool's own words: show as text.
+             */
+            progress_msg?: string | null;
+            /** Progress Pct */
+            progress_pct: number | null;
+            /** Rejected Lines */
+            rejected_lines: number;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /**
+             * Result Message
+             * @description The tool's own words: show as text.
+             */
+            result_message?: string | null;
+            /** Result Status */
+            result_status: string | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Tool Id */
+            tool_id: string;
+            /** Trigger */
+            trigger: string;
+            /** Triggered By */
+            triggered_by: string | null;
+            /** Version */
+            version: string;
+        };
+        /** ToolRunList */
+        ToolRunList: {
+            /** Items */
+            items: components["schemas"]["ToolRunSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ToolRunSummary */
+        ToolRunSummary: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Failure
+             * @description A reason code, never the tool's words.
+             */
+            failure?: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Progress Msg
+             * @description The tool's own words: show as text.
+             */
+            progress_msg?: string | null;
+            /** Progress Pct */
+            progress_pct: number | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Result Status */
+            result_status: string | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Tool Id */
+            tool_id: string;
+            /** Trigger */
+            trigger: string;
+            /** Triggered By */
+            triggered_by: string | null;
+            /** Version */
+            version: string;
         };
         /** TpsList */
         TpsList: {
@@ -2779,6 +2991,90 @@ export interface operations {
             };
         };
     };
+    get_run_v1_results_runs__tool_run_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                tool_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolRunDetail"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_reviews_v1_reviews_get: {
         parameters: {
             query?: {
@@ -2969,6 +3265,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TenantInfo"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_runs_v1_tools__tool_id__runs_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolRunList"];
                 };
             };
             /** @description Bad request */
