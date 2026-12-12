@@ -24,6 +24,14 @@ with workflow.unsafe.imports_passed_through():
         StepResult,
         TenantToMigrate,
     )
+    from dcs_contracts.workflows import (
+        ASSESS_ACTIVITY,
+        ASSESSMENT_WORKFLOW,
+        REASSESS_SIGNAL,
+        AssessInput,
+        AssessmentInput,
+        AssessmentResult,
+    )
 
 RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=2),
@@ -150,4 +158,55 @@ class TenantMigrateWorkflow:
         return True
 
 
-WORKFLOWS = [ProvisionTenantWorkflow, DeprovisionTenantWorkflow, AuditVerifyWorkflow, TenantMigrateWorkflow]
+ASSESS_TIMEOUT = timedelta(minutes=2)
+ASSESS_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=1),
+    maximum_attempts=8,
+    non_retryable_error_types=["AssessmentRefused"],
+)
+ASSESS_ROUNDS = 50  # then continue as new, so a busy tenant's history stays short
+
+
+@workflow.defn(name=ASSESSMENT_WORKFLOW)
+class AssessmentWorkflow:
+    """One per tenant (``wf:assessment:<tenant>:toolkit``, P3-T5b, ADR-0092). Every trigger signals it through
+    signal-with-start; it assesses, and assesses again while requests came in during the last round."""
+
+    def __init__(self) -> None:
+        self.reasons: list[str] = []
+        self.asked = False
+
+    @workflow.signal(name=REASSESS_SIGNAL)
+    def reassess(self, reason: str) -> None:
+        self.reasons.append(reason)
+        self.asked = True
+
+    @workflow.run
+    async def run(self, inp: AssessmentInput) -> AssessmentResult | None:
+        result: AssessmentResult | None = None
+        rounds = 0
+        self.reasons[:0] = inp.reasons  # what the run before asked for and did not get to
+        while self.asked or rounds == 0:  # started without a signal: one round
+            self.asked, reasons, self.reasons = False, self.reasons, []
+            result = await workflow.execute_activity(
+                ASSESS_ACTIVITY,
+                AssessInput(inp.org_id, inp.tenant_id, reasons),
+                result_type=AssessmentResult,
+                start_to_close_timeout=ASSESS_TIMEOUT,
+                retry_policy=ASSESS_RETRY,
+            )
+            rounds += 1
+            if self.asked and rounds >= ASSESS_ROUNDS:
+                workflow.continue_as_new(AssessmentInput(inp.org_id, inp.tenant_id, self.reasons))
+        return result
+
+
+WORKFLOWS = [
+    ProvisionTenantWorkflow,
+    DeprovisionTenantWorkflow,
+    AuditVerifyWorkflow,
+    TenantMigrateWorkflow,
+    AssessmentWorkflow,
+]

@@ -938,6 +938,44 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=5,
         used_from="P3",
     ),
+    # ---- Engine bay: the assessment (SPEC §7.3, P3-T5b, ADR-0091, ADR-0092).
+    SettingDef(
+        "engine_bay.relevant_percent",
+        "engine_bay",
+        "Relevance a tool needs to be offered (%)",
+        "A tool's relevance to a business is its manifest's base plus the weights of the factors that hold for it "
+        "(tau_relevant). Below this, the tool is not offered at all, whatever data the business has.",
+        "int",
+        35,
+        min=0,
+        max=100,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.primary_percent",
+        "engine_bay",
+        "Relevance a primary tool needs (%)",
+        "A tool the business's data unlocks is a primary candidate when its manifest allows it, it is core for the "
+        "business's industry and its relevance reaches this (tau_primary); otherwise it is an add-on. Keep it at or "
+        "above the relevance a tool needs to be offered.",
+        "int",
+        70,
+        min=0,
+        max=100,
+        used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.primary_tool_cap",
+        "engine_bay",
+        "Primary tools included in the plan",
+        "How many primary tools the stub plan includes until plans and billing arrive (P8). The most relevant "
+        "candidates are primary; the rest are offered as add-ons.",
+        "int",
+        5,
+        min=0,
+        max=50,
+        used_from="P3",
+    ),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}

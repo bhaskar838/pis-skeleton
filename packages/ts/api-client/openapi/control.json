@@ -20,6 +20,19 @@
         "title": "AllowedSendersIn",
         "type": "object"
       },
+      "AssessmentRequested": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "const": "requested",
+            "default": "requested",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "AssessmentRequested",
+        "type": "object"
+      },
       "AuditEventOut": {
         "properties": {
           "action": {
@@ -1468,6 +1481,59 @@
           "sensitive"
         ],
         "title": "EntitySummary",
+        "type": "object"
+      },
+      "ExplanationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The status, or secondary_overflow.",
+            "title": "Code",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "reasons"
+        ],
+        "title": "ExplanationOut",
+        "type": "object"
+      },
+      "FactorOut": {
+        "additionalProperties": false,
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "index": {
+            "description": "Its place in the manifest's relevance.factors.",
+            "title": "Index",
+            "type": "integer"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "weight",
+          "held"
+        ],
+        "title": "FactorOut",
         "type": "object"
       },
       "FailedCall": {
@@ -3270,6 +3336,319 @@
           "region"
         ],
         "title": "PublicCountryOut",
+        "type": "object"
+      },
+      "Recommendation": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "description": "Tools whose status changed since the previous version.",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "drp_generated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drp Generated At"
+          },
+          "drp_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DRP snapshot it read; null before the first load.",
+            "title": "Drp Hash"
+          },
+          "items": {
+            "description": "By status, then relevance, then tool ID.",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "profile_version": {
+            "title": "Profile Version",
+            "type": "integer"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RecommendationSettings"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "created_at",
+          "drp_hash",
+          "drp_generated_at",
+          "profile_version",
+          "scorer",
+          "settings",
+          "items",
+          "previous_version",
+          "changes"
+        ],
+        "title": "Recommendation",
+        "type": "object"
+      },
+      "RecommendationChange": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "enum": [
+                  "primary",
+                  "secondary",
+                  "locked",
+                  "not_relevant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "unlocked",
+              "locked",
+              "changed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "enum": [
+                  "primary",
+                  "secondary",
+                  "locked",
+                  "not_relevant"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "name",
+          "from",
+          "to",
+          "kind"
+        ],
+        "title": "RecommendationChange",
+        "type": "object"
+      },
+      "RecommendationGap": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The path's value now when it is a number or a boolean; otherwise null.",
+            "title": "Actual"
+          },
+          "negated": {
+            "description": "True: the test holds now and must stop holding.",
+            "title": "Negated",
+            "type": "boolean"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          },
+          "path": {
+            "description": "A DRP path, or profile.<field> of the Business Profile.",
+            "title": "Path",
+            "type": "string"
+          },
+          "value": {
+            "description": "What the manifest's test compares with.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "path",
+          "op",
+          "value",
+          "negated",
+          "actual"
+        ],
+        "title": "RecommendationGap",
+        "type": "object"
+      },
+      "RecommendationItem": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "core": {
+            "description": "The manifest names the business's industry, its group or every business.",
+            "title": "Core",
+            "type": "boolean"
+          },
+          "eligible": {
+            "title": "Eligible",
+            "type": "boolean"
+          },
+          "explanation": {
+            "$ref": "#/components/schemas/ExplanationOut"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorOut"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "overflow": {
+            "description": "A primary candidate beyond the plan's primary tools, so an add-on.",
+            "title": "Overflow",
+            "type": "boolean"
+          },
+          "relevance": {
+            "title": "Relevance",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "primary",
+              "secondary",
+              "locked",
+              "not_relevant"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          },
+          "unlock_hints": {
+            "items": {
+              "$ref": "#/components/schemas/UnlockHintOut"
+            },
+            "title": "Unlock Hints",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id",
+          "version",
+          "name",
+          "category",
+          "status",
+          "relevance",
+          "eligible",
+          "core",
+          "overflow",
+          "factors",
+          "unlock_hints",
+          "explanation"
+        ],
+        "title": "RecommendationItem",
+        "type": "object"
+      },
+      "RecommendationSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "primary": {
+            "title": "Primary",
+            "type": "number"
+          },
+          "primary_cap": {
+            "title": "Primary Cap",
+            "type": "integer"
+          },
+          "relevant": {
+            "title": "Relevant",
+            "type": "number"
+          }
+        },
+        "required": [
+          "relevant",
+          "primary",
+          "primary_cap"
+        ],
+        "title": "RecommendationSettings",
         "type": "object"
       },
       "RegionCreate": {
@@ -5613,6 +5992,33 @@
           "problems"
         ],
         "title": "TrialOut",
+        "type": "object"
+      },
+      "UnlockHintOut": {
+        "additionalProperties": false,
+        "properties": {
+          "connectors": {
+            "description": "Connector catalog IDs that can supply one of the gaps.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "gaps": {
+            "description": "Closing any one of them meets this need.",
+            "items": {
+              "$ref": "#/components/schemas/RecommendationGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "gaps",
+          "connectors"
+        ],
+        "title": "UnlockHintOut",
         "type": "object"
       },
       "UploadOut": {
@@ -9875,6 +10281,111 @@
         "summary": "Retry a failed or stuck provisioning",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/assessments": {
+      "post": {
+        "operationId": "request_assessment_v1_assessments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentRequested"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Ask for an assessment of the active organisation's toolkit",
+        "tags": [
+          "toolkit"
         ]
       }
     },
@@ -14246,6 +14757,111 @@
         "summary": "Run a stored file again after a passing failure",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/v1/toolkit/recommendation": {
+      "get": {
+        "operationId": "latest_recommendation_v1_toolkit_recommendation_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The active organisation's latest toolkit recommendation, with what changed",
+        "tags": [
+          "toolkit"
         ]
       }
     },

@@ -110,6 +110,11 @@ Commit format: conventional commits.
     requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
     and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
     and the plan's top K; `explain` templates the words from the manifest, the profile's titles and the DRP's counts
+  - `toolkit.py` + `routers/toolkit.py` — the assessment's I/O (ADR-0092): `AssessmentWorkflow`, one per tenant
+    (`wf:assessment:<tenant>:toolkit`, queue `control`: only the control worker reads the tenant's DRP); anything
+    that wants one calls `toolkit.request(workflows, org, tenant, reason)`, a signal-with-start. Versions in
+    `toolkit_recommendation` (migration 0015, append-only), a new one only when the content hash changes; a gap keeps
+    numbers and booleans only. `POST /v1/assessments`, `GET /v1/toolkit/recommendation` (latest, with `changes`)
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting

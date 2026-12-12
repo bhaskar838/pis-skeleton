@@ -155,6 +155,9 @@ class InlineWorkflows:
     run_inline: bool = True
     # Workflows the API waits for (``execute``): what each answers, by name; a missing one is unavailable.
     handlers: dict[str, Callable[[Any], Awaitable[Any]]] = field(default_factory=dict)
+    signalled: list[tuple[str, Any, str, Any]] = field(
+        default_factory=list
+    )  # (workflow, arg, id, signal's arg)
 
     async def execute(
         self,
@@ -171,6 +174,23 @@ class InlineWorkflows:
         if handler is None:
             raise WorkflowUnavailableError(workflow)
         return await handler(arg)
+
+    async def signal_with_start(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        signal: str,
+        signal_arg: object,
+        task_queue: str | None = None,
+    ) -> str:
+        """Records the request with its signal's argument; ``handlers`` may run it (an assessment in a test)."""
+        self.signalled.append((workflow, arg, workflow_id, signal_arg))
+        handler = self.handlers.get(workflow)
+        if handler is not None:
+            await handler(arg)
+        return workflow_id
 
     async def start(
         self,
@@ -636,10 +656,17 @@ DRP_DOMAINS = (
 
 
 async def seed_drp(
-    registry: Any, org: dict[str, Any], *, generated_at: Any = None, locations: int = 0
+    registry: Any,
+    org: dict[str, Any],
+    *,
+    generated_at: Any = None,
+    locations: int = 0,
+    entities: dict[str, Any] | None = None,
+    revenue_model: list[str] | None = None,
 ) -> dict[str, Any]:
     """A Data Readiness Profile snapshot as the transform worker keeps one (ADR-0070), as ``<tenant>_rw``: a valid
-    v1 document of a tenant whose core is empty but for ``locations``."""
+    v1 document of a tenant whose core is empty but for ``locations``, unless ``entities`` (and the revenue model
+    they imply) say otherwise."""
     import hashlib
     import json
     from datetime import UTC, datetime
@@ -655,18 +682,17 @@ async def seed_drp(
         "tps_version": "0.0.0",
         "cbm_version": CBM_VERSION,
         "business_signals": {
-            "revenue_model": [],
+            "revenue_model": revenue_model or [],
             "b2c_ratio": None,
             "locations": locations,
             "currencies": [],
             "channels": [],
         },
-        "entities": {"invoice": {"present": False}},
+        "entities": entities if entities is not None else {"invoice": {"present": False}},
         "domains": dict.fromkeys(DRP_DOMAINS, "MISSING"),
     }
-    digest = (
-        "sha256:" + hashlib.sha256(json.dumps(doc["business_signals"], sort_keys=True).encode()).hexdigest()
-    )
+    steady = {k: v for k, v in doc.items() if k != "generated_at"}
+    digest = "sha256:" + hashlib.sha256(json.dumps(steady, sort_keys=True).encode()).hexdigest()
     ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
     async with registry.tenant_db(ctx) as conn:
         await conn.execute(

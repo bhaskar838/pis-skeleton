@@ -486,6 +486,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for an assessment of the active organisation's toolkit */
+        post: operations["request_assessment_v1_assessments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/audit": {
         parameters: {
             query?: never;
@@ -1129,6 +1146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/toolkit/recommendation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active organisation's latest toolkit recommendation, with what changed */
+        get: operations["latest_recommendation_v1_toolkit_recommendation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tools/{tool_id}/runs": {
         parameters: {
             query?: never;
@@ -1235,6 +1269,15 @@ export interface components {
              * @description Each a mailbox (ap@vendor.example) or @domain (@vendor.example); stored lowercase, sorted
              */
             senders: string[];
+        };
+        /** AssessmentRequested */
+        AssessmentRequested: {
+            /**
+             * Status
+             * @default requested
+             * @constant
+             */
+            status: "requested";
         };
         /** AuditEventOut */
         AuditEventOut: {
@@ -1797,6 +1840,30 @@ export interface components {
             required: number;
             /** Sensitive */
             sensitive: number;
+        };
+        /** ExplanationOut */
+        ExplanationOut: {
+            /**
+             * Code
+             * @description The status, or secondary_overflow.
+             */
+            code: string;
+            /** Reasons */
+            reasons: string[];
+            /** Text */
+            text: string;
+        };
+        /** FactorOut */
+        FactorOut: {
+            /** Held */
+            held: boolean;
+            /**
+             * Index
+             * @description Its place in the manifest's relevance.factors.
+             */
+            index: number;
+            /** Weight */
+            weight: number;
         };
         /** FailedCall */
         FailedCall: {
@@ -2487,6 +2554,125 @@ export interface components {
             name: string;
             /** Region */
             region: string;
+        };
+        /** Recommendation */
+        Recommendation: {
+            /**
+             * Changes
+             * @description Tools whose status changed since the previous version.
+             */
+            changes: components["schemas"]["RecommendationChange"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Drp Generated At */
+            drp_generated_at: string | null;
+            /**
+             * Drp Hash
+             * @description The DRP snapshot it read; null before the first load.
+             */
+            drp_hash: string | null;
+            /**
+             * Items
+             * @description By status, then relevance, then tool ID.
+             */
+            items: components["schemas"]["RecommendationItem"][];
+            /** Previous Version */
+            previous_version: number | null;
+            /** Profile Version */
+            profile_version: number;
+            /** Scorer */
+            scorer: string;
+            settings: components["schemas"]["RecommendationSettings"];
+            /** Version */
+            version: number;
+        };
+        /** RecommendationChange */
+        RecommendationChange: {
+            /** From */
+            from: ("primary" | "secondary" | "locked" | "not_relevant") | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "added" | "removed" | "unlocked" | "locked" | "changed";
+            /** Name */
+            name: string;
+            /** To */
+            to: ("primary" | "secondary" | "locked" | "not_relevant") | null;
+            /** Tool Id */
+            tool_id: string;
+        };
+        /** RecommendationGap */
+        RecommendationGap: {
+            /**
+             * Actual
+             * @description The path's value now when it is a number or a boolean; otherwise null.
+             */
+            actual: boolean | number | null;
+            /**
+             * Negated
+             * @description True: the test holds now and must stop holding.
+             */
+            negated: boolean;
+            /** Op */
+            op: string;
+            /**
+             * Path
+             * @description A DRP path, or profile.<field> of the Business Profile.
+             */
+            path: string;
+            /**
+             * Value
+             * @description What the manifest's test compares with.
+             */
+            value: unknown;
+        };
+        /** RecommendationItem */
+        RecommendationItem: {
+            /** Category */
+            category: string;
+            /**
+             * Core
+             * @description The manifest names the business's industry, its group or every business.
+             */
+            core: boolean;
+            /** Eligible */
+            eligible: boolean;
+            explanation: components["schemas"]["ExplanationOut"];
+            /** Factors */
+            factors: components["schemas"]["FactorOut"][];
+            /** Name */
+            name: string;
+            /**
+             * Overflow
+             * @description A primary candidate beyond the plan's primary tools, so an add-on.
+             */
+            overflow: boolean;
+            /** Relevance */
+            relevance: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "primary" | "secondary" | "locked" | "not_relevant";
+            /** Tool Id */
+            tool_id: string;
+            /** Unlock Hints */
+            unlock_hints: components["schemas"]["UnlockHintOut"][];
+            /** Version */
+            version: string;
+        };
+        /** RecommendationSettings */
+        RecommendationSettings: {
+            /** Primary */
+            primary: number;
+            /** Primary Cap */
+            primary_cap: number;
+            /** Relevant */
+            relevant: number;
         };
         /** RegionCreate */
         RegionCreate: {
@@ -3337,6 +3523,19 @@ export interface components {
             problems: string[];
             /** Sample Rows */
             sample_rows: number;
+        };
+        /** UnlockHintOut */
+        UnlockHintOut: {
+            /**
+             * Connectors
+             * @description Connector catalog IDs that can supply one of the gaps.
+             */
+            connectors: string[];
+            /**
+             * Gaps
+             * @description Closing any one of them meets this need.
+             */
+            gaps: components["schemas"]["RecommendationGap"][];
         };
         /** UploadOut */
         UploadOut: {
@@ -6344,6 +6543,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowStarted"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    request_assessment_v1_assessments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentRequested"];
                 };
             };
             /** @description Bad request */
@@ -9438,6 +9719,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetailOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    latest_recommendation_v1_toolkit_recommendation_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recommendation"];
                 };
             };
             /** @description Bad request */

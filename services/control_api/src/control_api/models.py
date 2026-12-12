@@ -476,3 +476,23 @@ class ToolVersion(Base):
     imported_at: Mapped[datetime] = _created()
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ToolkitRecommendation(Base):
+    """One version of an organisation's toolkit recommendation (SPEC §7.3, ADR-0092); append-only."""
+
+    __tablename__ = "toolkit_recommendation"
+    __table_args__ = (UniqueConstraint("org_id", "version"),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    drp_hash: Mapped[str | None] = mapped_column(Text)  # the DRP snapshot read; None before the first load
+    drp_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    profile_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    scorer: Mapped[str] = mapped_column(Text, nullable=False)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)  # thresholds and the primary cap
+    tools: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)  # tool ID -> version assessed
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    content_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    created_at: Mapped[datetime] = _created()

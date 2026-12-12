@@ -131,6 +131,9 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/mappings/{dataset_id}/help": "tenant",
     # running a tool (P3-T8a1, ADR-0089): the tool is the registry's, the run the caller's organisation's
     "POST /v1/tools/{tool_id}/runs": "tenant",
+    # the toolkit recommendation (P3-T5b1, ADR-0092): asked for and read for the caller's organisation only
+    "POST /v1/assessments": "tenant",
+    "GET /v1/toolkit/recommendation": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -1103,3 +1106,55 @@ async def test_a_tool_run_is_the_callers_tenants(
     assert (
         await data.client.get(f"/v1/results/runs/{mine}", headers=control.auth(a["token"], a["org"]["id"]))
     ).json()["insights"][0]["title"] == "Our revenue"
+
+
+async def test_each_tenant_is_assessed_and_reads_its_own_recommendation_only(
+    control: Any, tenants: dict[str, Any]
+) -> None:
+    """P3-T5b1: an assessment is asked for and kept for the caller's organisation only, the activity refuses A's
+    organisation with B's tenant, and A's recommendation never holds B's (B's DRP differs from A's)."""
+    from sqlalchemy import select
+    from temporalio.exceptions import ApplicationError
+
+    from control_api import toolkit
+    from control_api.models import ToolkitRecommendation
+    from dcs_contracts.workflows import ASSESSMENT_WORKFLOW, AssessInput, AssessmentInput
+
+    a, b = tenants["a"], tenants["b"]
+    ha = control.auth(a["token"], a["org"]["id"])
+    asked = await control.client.post("/v1/assessments", headers=ha)
+    assert asked.status_code == 202, asked.text
+    assert control.state.workflows.signalled[-1][:3] == (
+        ASSESSMENT_WORKFLOW,
+        AssessmentInput(a["org"]["id"], a["org"]["tenant_id"]),
+        f"wf:assessment:{a['org']['tenant_id']}:toolkit",
+    )
+    acts = toolkit.AssessmentActivities(
+        control.settings,
+        control.state.db,
+        control.state.workflows.activities.vault,
+        None,
+        control.state.config,
+    )
+    with pytest.raises(ApplicationError) as refused:
+        await acts.assess(AssessInput(a["org"]["id"], b["org"]["tenant_id"], ["person"]))
+    assert refused.value.type == toolkit.REFUSED
+    await acts.assess(AssessInput(b["org"]["id"], b["org"]["tenant_id"], ["person"]))
+    await acts.assess(AssessInput(a["org"]["id"], a["org"]["tenant_id"], ["person"]))
+    latest: dict[str, ToolkitRecommendation] = {}
+    async with control.state.db.platform_tx() as s:
+        for side in (a, b):
+            latest[side["org"]["id"]] = (
+                await s.scalars(
+                    select(ToolkitRecommendation)
+                    .where(ToolkitRecommendation.org_id == uuid.UUID(side["org"]["id"]))
+                    .order_by(ToolkitRecommendation.version.desc())
+                    .limit(1)
+                )
+            ).one()
+    mine, theirs = latest[a["org"]["id"]], latest[b["org"]["id"]]
+    assert mine.drp_hash and theirs.drp_hash and mine.drp_hash != theirs.drp_hash
+    r = await control.client.get("/v1/toolkit/recommendation", headers=ha)
+    assert r.status_code == 200 and r.json()["drp_hash"] == mine.drp_hash, r.text
+    assert theirs.drp_hash not in r.text
+    assert b["org"]["id"] not in r.text and b["org"]["tenant_id"] not in r.text

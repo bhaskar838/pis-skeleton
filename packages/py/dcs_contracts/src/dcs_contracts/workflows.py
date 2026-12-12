@@ -398,3 +398,40 @@ class ToolRunResult:
     failure: str | None = None
     exit_code: int | None = None
     retryable: bool = False
+
+
+# Assessment (SPEC §7.3, P3-T5b, ADR-0092): one AssessmentWorkflow per tenant, ``wf:assessment:<tenant>:toolkit``,
+# on the control worker, which reads the tenant's latest DRP with the tenant DB credentials only it holds. Every
+# trigger sends REASSESS_SIGNAL through signal-with-start: a request that arrives while an assessment runs makes it run
+# once more, and none is lost between two runs.
+CONTROL_TASK_QUEUE = "control"
+ASSESSMENT_WORKFLOW = "AssessmentWorkflow"
+ASSESS_ACTIVITY = "assessment.assess"
+REASSESS_SIGNAL = "reassess"
+ASSESSMENT_KEY = "toolkit"  # the workflow ID's natural key
+
+
+@dataclass(frozen=True)
+class AssessmentInput:
+    """``reasons``: asked for and not yet assessed, carried across continue-as-new."""
+
+    org_id: str
+    tenant_id: str
+    reasons: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class AssessInput:
+    """``reasons``: what asked since the last round: drp, profile, tools, plan, person."""
+
+    org_id: str
+    tenant_id: str
+    reasons: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class AssessmentResult:
+    """The organisation's latest recommendation version; ``created`` is False when nothing changed since it."""
+
+    version: int
+    created: bool

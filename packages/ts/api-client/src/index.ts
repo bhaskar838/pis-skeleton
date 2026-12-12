@@ -104,6 +104,17 @@ export type RunInsight = DataSchemas["RunInsight"];
 export type RunArtifact = DataSchemas["RunArtifact"];
 export type RunActionProposal = DataSchemas["RunActionProposal"];
 
+/** The toolkit recommendation (T-01, ADR-0092): asking for an assessment, and the latest version with its changes. */
+export type AssessmentRequested = Schemas["AssessmentRequested"];
+export type Recommendation = Schemas["Recommendation"];
+export type RecommendationItem = Schemas["RecommendationItem"];
+export type RecommendationChange = Schemas["RecommendationChange"];
+export type RecommendationGap = Schemas["RecommendationGap"];
+export type RecommendationSettings = Schemas["RecommendationSettings"];
+export type RecommendationUnlockHint = Schemas["UnlockHintOut"];
+export type RecommendationFactor = Schemas["FactorOut"];
+export type RecommendationExplanation = Schemas["ExplanationOut"];
+
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {
   type: string;

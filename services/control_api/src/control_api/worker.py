@@ -1,6 +1,6 @@
-"""control-worker: provisioning, tenant upgrades and audit workflows on task queue ``control``; dataset
-registration and profiles (``registry.register_batch``, ``registry.profile_batch``) on queue ``registry``, because
-only this worker holds tenant DB credentials."""
+"""control-worker: provisioning, tenant upgrades, audit and toolkit assessments (``AssessmentWorkflow``, which reads
+the tenant's DRP) on task queue ``control``; dataset registration and profiles (``registry.register_batch``,
+``registry.profile_batch``) on queue ``registry``, because only this worker holds tenant DB credentials."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
+from control_api.toolkit import AssessmentActivities
 from control_api.workflows.activities import ProvisioningActivities
 from control_api.workflows.definitions import WORKFLOWS
 from control_api.workflows.inputs import (
@@ -142,11 +143,12 @@ async def main() -> None:
     await ensure_schedules(client, settings)
     await ensure_tenant_migrations(client, settings)
     acts = build_activities(settings)
+    assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
         workflows=WORKFLOWS,
-        activities=acts.all(),
+        activities=acts.all() + assessment.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(

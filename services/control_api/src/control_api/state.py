@@ -72,6 +72,29 @@ class WorkflowStarter:
         except WorkflowAlreadyStartedError:
             return workflow_id  # idempotent: the same natural key is already running / done
 
+    async def signal_with_start(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        signal: str,
+        signal_arg: object,
+        task_queue: str | None = None,
+    ) -> str:
+        """Signal the workflow, starting it first when it is not running (an assessment, ADR-0092): a request that
+        arrives while it runs is seen by that run, and one that arrives after it starts the next."""
+        client = await self.client()
+        handle = await client.start_workflow(
+            workflow,
+            arg,
+            id=workflow_id,
+            task_queue=task_queue or self._settings.temporal_task_queue,
+            start_signal=signal,
+            start_signal_args=[signal_arg],
+        )
+        return handle.id
+
     async def execute(
         self,
         workflow: str,
