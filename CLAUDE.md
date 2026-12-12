@@ -181,7 +181,11 @@ Commit format: conventional commits.
   Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
   `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins).
   D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version
-  route; D-09 `studio/readiness` reads the DRP with `lib/readiness.ts` (ADR-0075)
+  route; D-09 `studio/readiness` reads the DRP with `lib/readiness.ts` (ADR-0075). T-05
+  `toolkit/tools/[toolId]/runs/[runId]` (ADR-0090): `components/insights/` draws InsightResult blocks, one renderer
+  per type (`lib/insights.ts` holds their types); charts only through `VegaChart` (vega-embed with `ast: true`,
+  `vega-interpreter` and a loader that refuses everything: the CSP has no `unsafe-eval`), Markdown only through
+  `Narrative` (no HTML, no images, in-app links only); a tool's words are always text
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

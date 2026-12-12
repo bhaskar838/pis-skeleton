@@ -95,6 +95,14 @@ export type DrpSnapshot = DataSchemas["DrpSnapshot"];
 /** A request to the DCS team about a dataset's mapping (a concierge case, ADR-0078). */
 export type ConciergeCase = Schemas["CaseOut"];
 export type ConciergeHelp = Schemas["HelpOut"];
+/** Tool runs and their results (T-05, ADR-0089): starting one is control-api's, reading them data-api's. */
+export type ToolRunStarted = Schemas["ToolRunOut"];
+export type ToolRunSummary = DataSchemas["ToolRunSummary"];
+export type ToolRunList = DataSchemas["ToolRunList"];
+export type ToolRunDetail = DataSchemas["ToolRunDetail"];
+export type RunInsight = DataSchemas["RunInsight"];
+export type RunArtifact = DataSchemas["RunArtifact"];
+export type RunActionProposal = DataSchemas["RunActionProposal"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

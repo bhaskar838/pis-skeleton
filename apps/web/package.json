@@ -29,8 +29,14 @@
     "next-auth": "^5.0.0-beta.25",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "rehype-sanitize": "^6.0.0",
     "server-only": "^0.0.1",
     "tus-js-client": "^4.3.1",
+    "vega": "^6.4.2",
+    "vega-embed": "^7.5.0",
+    "vega-interpreter": "^2.3.2",
+    "vega-lite": "^6.5.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
