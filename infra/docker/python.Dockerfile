@@ -30,6 +30,7 @@ COPY services/mail_in/pyproject.toml services/mail_in/pyproject.toml
 COPY services/sftp_gateway/pyproject.toml services/sftp_gateway/pyproject.toml
 COPY services/transform_worker/pyproject.toml services/transform_worker/pyproject.toml
 COPY services/mapping_worker/pyproject.toml services/mapping_worker/pyproject.toml
+COPY services/sandbox_launcher/pyproject.toml services/sandbox_launcher/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -45,6 +46,7 @@ COPY services/mail_in services/mail_in
 COPY services/sftp_gateway services/sftp_gateway
 COPY services/transform_worker services/transform_worker
 COPY services/mapping_worker services/mapping_worker
+COPY services/sandbox_launcher services/sandbox_launcher
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)
@@ -62,13 +64,15 @@ RUN apt-get update \
 # parse-sandbox runs as uid/gid 10001 (plan D2). /scratch and /run/dcs-parse are its volumes: new named volumes take
 # these owners and modes. parse-worker joins group 10001 (compose group_add) to reach the socket; /var/lib/dcs/work
 # is its working disk (expanded archives, ADR-0024). /var/lib/dcs/sftp holds the SFTP gateway's host key (ADR-0037).
+# /run/dcs-launcher holds the sandbox launcher's socket (ADR-0086): root's, and group 10001's, whom the tool runner joins.
 RUN groupadd --system dcs && useradd --system --gid dcs --home /app dcs \
  && groupadd --gid 10001 parsebox \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin parsebox \
- && mkdir -p /var/lib/dcs/keys /var/lib/dcs/work /var/lib/dcs/sftp /scratch /run/dcs-parse \
+ && mkdir -p /var/lib/dcs/keys /var/lib/dcs/work /var/lib/dcs/sftp /scratch /run/dcs-parse /run/dcs-launcher \
  && chown dcs:dcs /var/lib/dcs/keys /var/lib/dcs/work /var/lib/dcs/sftp \
  && chmod 0700 /var/lib/dcs/work /var/lib/dcs/sftp \
- && chown 10001:10001 /scratch /run/dcs-parse && chmod 0700 /scratch && chmod 0770 /run/dcs-parse
+ && chown 10001:10001 /scratch /run/dcs-parse && chmod 0700 /scratch && chmod 0770 /run/dcs-parse \
+ && chown 0:10001 /run/dcs-launcher && chmod 0750 /run/dcs-launcher
 WORKDIR /app
 COPY --from=build --chown=dcs:dcs /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1

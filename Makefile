@@ -71,6 +71,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) packages/py/dcs_transform -q -m "not integration" --cov=dcs_transform.compiler --cov=dcs_transform.ids --cov=dcs_transform.duck --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_model_gateway -q --cov=dcs_model_gateway --cov-branch --cov-fail-under=95
 	$(PYTEST) services/mapping_worker -q -m "not integration" --cov=mapping_worker --cov-branch --cov-fail-under=95
+	$(PYTEST) services/sandbox_launcher -q -m "not integration" --cov=sandbox_launcher --cov-branch --cov-fail-under=95
 	$(PYTEST) services -q -m "not integration"
 	$(PYTEST) tests/corpus -q
 	$(PYTEST) tests/mapping_benchmark -q
@@ -79,7 +80,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 test-integration: model ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
 	  --cov=control_api --cov=data_api --cov=realtime_gw --cov=parse_worker --cov=parse_sandbox --cov=parse_docs --cov=restore_runner \
-	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov=mapping_worker --cov-branch --cov-fail-under=80
+	  --cov=mail_in --cov=sftp_gateway --cov=transform_worker --cov=mapping_worker --cov=sandbox_launcher --cov-branch --cov-fail-under=80
 	$(PYTEST) packages/py/dcs_dsl -q -m integration
 	$(PYTEST) packages/py/dcs_tool_sdk -q -m integration
 	$(PYTEST) engine/reference_tools -q --cov=ref_tools --cov-branch --cov-fail-under=95
@@ -110,7 +111,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p ref_tools -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p ref_tools -p sandbox_launcher -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, export OpenAPI specs and the TS client

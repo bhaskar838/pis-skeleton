@@ -27,6 +27,7 @@ members = [
     "dcs-realtime-gw",
     "dcs-reference-tools",
     "dcs-restore-runner",
+    "dcs-sandbox-launcher",
     "dcs-sftp-gateway",
     "dcs-tool-sdk",
     "dcs-transform",
@@ -933,6 +934,7 @@ dependencies = [
     { name = "dcs-parse-worker" },
     { name = "dcs-realtime-gw" },
     { name = "dcs-restore-runner" },
+    { name = "dcs-sandbox-launcher" },
     { name = "dcs-sftp-gateway" },
     { name = "dcs-tool-sdk" },
     { name = "dcs-transform" },
@@ -982,6 +984,7 @@ requires-dist = [
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "dcs-realtime-gw", editable = "services/realtime_gw" },
     { name = "dcs-restore-runner", editable = "services/restore_runner" },
+    { name = "dcs-sandbox-launcher", editable = "services/sandbox_launcher" },
     { name = "dcs-sftp-gateway", editable = "services/sftp_gateway" },
     { name = "dcs-tool-sdk", editable = "packages/py/dcs_tool_sdk" },
     { name = "dcs-transform", editable = "packages/py/dcs_transform" },
@@ -1061,6 +1064,29 @@ requires-dist = [
     { name = "dcs-parse-sandbox", editable = "services/parse_sandbox" },
     { name = "dcs-parse-worker", editable = "services/parse_worker" },
     { name = "pyodbc", specifier = ">=5.2" },
+]
+
+[[package]]
+name = "dcs-sandbox-launcher"
+version = "0.0.1"
+source = { editable = "services/sandbox_launcher" }
+dependencies = [
+    { name = "dcs-common" },
+    { name = "dcs-contracts" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pydantic-settings" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pydantic-settings", specifier = ">=2.6" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 
 [[package]]

@@ -568,6 +568,40 @@ services:
       temporal: {condition: service_healthy}
       redis: {condition: service_healthy}
 
+  # Sandbox launcher (SPEC §7.5, plan D4, ADR-0086): starts each tool run as its own locked-down containers through
+  # the Docker daemon's socket. That socket is root on this host in all but name, so the launcher has nothing else: no
+  # network (the daemon itself pulls tools from the registry on 127.0.0.1:5000), a read-only root, no capabilities, no
+  # keys, and one Unix socket that only the tool runner mounts. A run reaches a tenant database only through its own
+  # sidecar, which joins dcs-pis_default. gVisor where the daemon has it: DCS_LAUNCHER_RUNTIME=runsc (P3-T7e).
+  sandbox-launcher:
+    <<: *python-service
+    command: ["python", "-m", "sandbox_launcher"]
+    user: "0:10001"  # uid 0 owns the Docker socket; gid 10001 owns the launcher's socket, for the tool runner
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    volumes:  # replaces the anchor's: no key volume
+      - /var/run/docker.sock:/var/run/docker.sock
+      - launcher-sock:/run/dcs-launcher
+    environment:
+      DCS_LOG_LEVEL: INFO
+      DCS_LAUNCHER_REGISTRY: localhost:5000  # as the daemon sees it
+      DCS_LAUNCHER_DB_NETWORK: dcs-pis_default
+      DCS_LAUNCHER_DB_HOSTS: '["postgres"]'
+      DCS_LAUNCHER_RUNTIME: ${DCS_LAUNCHER_RUNTIME:-runc}
+    depends_on:
+      registry: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, stat, sys; sys.exit(0 if stat.S_ISSOCK(os.stat('/run/dcs-launcher/launcher.sock').st_mode) else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   data-api:
     <<: *python-service
     command: ["uvicorn", "data_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -705,6 +739,7 @@ volumes:
   pg-data:
   s3-data:
   registry-data:  # tool images pushed by `make tools` (ADR-0085)
+  launcher-sock:  # the sandbox launcher's Unix socket, shared with the tool runner only (ADR-0086)
   dcs-keys:
   parse-sock:     # the sandbox's Unix socket, shared with parse-worker only
   parse-scratch:  # received files and Bronze output while a job runs (disk, not memory: files reach 20 GB)

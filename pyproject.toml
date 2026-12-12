@@ -18,6 +18,7 @@ dependencies = [
   "dcs-realtime-gw",
   "dcs-parse-worker",
   "dcs-parse-sandbox",
+  "dcs-sandbox-launcher",
   "dcs-parse-docs",  # without its `docling` extra: only the parse-docs image installs Docling (ADR-0028)
   "dcs-restore-runner",  # pure Python; PostgreSQL and MariaDB are only in the restore image (ADR-0034)
   "dcs-mail-in",
@@ -45,6 +46,7 @@ members = [
   "services/data_api",
   "services/realtime_gw",
   "services/parse_sandbox",
+  "services/sandbox_launcher",
   "services/parse_worker",
   "services/parse_docs",
   "services/restore_runner",
@@ -70,6 +72,7 @@ dcs-data-api = { workspace = true }
 dcs-realtime-gw = { workspace = true }
 dcs-parse-worker = { workspace = true }
 dcs-parse-sandbox = { workspace = true }
+dcs-sandbox-launcher = { workspace = true }
 dcs-parse-docs = { workspace = true }
 dcs-restore-runner = { workspace = true }
 dcs-mail-in = { workspace = true }
@@ -125,7 +128,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -151,7 +154,7 @@ warn_required_dynamic_aliases = false
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
-  "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker"]
+  "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -170,7 +173,7 @@ name = "Only the mapping worker uses the Model Gateway (D3)"
 type = "forbidden"
 source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "dcs_tool_sdk", "ref_tools",
   "control_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
-  "sftp_gateway"]
+  "sftp_gateway", "sandbox_launcher"]
 forbidden_modules = ["dcs_model_gateway"]
 
 # Plan D12 (ADR-0083): the Tool SDK goes into every tool image, built by the engine team. It stands on the contracts
@@ -182,6 +185,17 @@ source_modules = ["dcs_tool_sdk", "ref_tools"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
   "sftp_gateway", "transform_worker", "mapping_worker", "anthropic", "openai", "boto3"]
+
+# Plan D4 (ADR-0086): the sandbox launcher holds the container runtime, so it holds nothing else: no tenant keys, no
+# database code, no other service. It reads requests with the contracts and logs with dcs_common.
+[[tool.importlinter.contracts]]
+name = "The sandbox launcher holds the container runtime and nothing else (D4)"
+type = "forbidden"
+source_modules = ["sandbox_launcher"]
+forbidden_modules = ["dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_tool_sdk",
+  "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner",
+  "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sqlalchemy", "asyncpg", "psycopg", "boto3",
+  "anthropic", "openai"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

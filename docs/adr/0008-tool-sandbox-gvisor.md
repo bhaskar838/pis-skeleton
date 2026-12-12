@@ -1,5 +1,6 @@
 # ADR-0008: Tool sandbox = gVisor Kubernetes Jobs
-- Status: Accepted
+- Status: Accepted. Amended by ADR-0086 (P3-T7a): in dev, CI and on the build server tools run as Docker containers
+  started by the sandbox launcher, under gVisor's `runsc` where the daemon has it; staging and production keep these Jobs
 - Date: 2026-11-06
 - Spec references: §4.1, §7, §8.8
 

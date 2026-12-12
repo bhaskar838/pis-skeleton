@@ -1,0 +1,23 @@
+[project]
+name = "dcs-sandbox-launcher"
+version = "0.0.1"
+description = "DCS-PIS sandbox launcher: the only holder of the container runtime; runs one tool image per request in the sandbox shape (Phase 3, plan D4 and D5)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "dcs-common",
+  "dcs-contracts",  # the run request schema and the stdout line protocol
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "httpx>=0.27",
+  "pydantic-settings>=2.6",
+]
+
+[project.scripts]
+dcs-sandbox-launcher = "sandbox_launcher.__main__:run"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sandbox_launcher"]

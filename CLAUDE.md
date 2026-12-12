@@ -115,6 +115,12 @@ Commit format: conventional commits.
   reads TPS versions (ADR-0074); data-api
   never writes: edits and decisions go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
+- `services/sandbox_launcher` — the only holder of the container runtime (plan D4, ADR-0086), on a Unix socket only the
+  tool runner mounts: `POST /v1/runs` takes one `RunSpec` (image by digest, limits under its ceilings, the run's
+  ToolRunRequest, DRP and DB login; nothing else) and streams NDJSON events. `shape.py` holds the sandbox as Engine API
+  bodies (tests read them field by field); `sidecar.py` is a stdlib script that holds the run's tmpfs volumes, relays
+  the one DB port as `db` and prints `ready`. Imports `dcs_common` and `dcs_contracts` only (import-linter). Its tests
+  use a fake daemon (`conftest.FakeDaemon`); `test_sandbox_docker.py` runs a hostile tool on a real daemon
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
