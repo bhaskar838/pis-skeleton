@@ -55,6 +55,7 @@ export const NAV: NavItem[] = [
     children: [
       { id: "toolkit-recommendation", href: "/toolkit/recommendation", label: "nav.toolkit.recommendation", permission: "tools:read" },
       { id: "toolkit-marketplace", href: "/toolkit/marketplace", label: "nav.toolkit.marketplace", permission: "tools:read" },
+      { id: "toolkit-mine", href: "/toolkit/mine", label: "nav.toolkit.mine", permission: "tools:read" },
     ],
   },
   { id: "insights", href: "/insights", label: "nav.insights", icon: "insights", permission: "insights:read", soon: true },
@@ -131,4 +132,5 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/studio/readiness": "studio:read",
   "/toolkit/recommendation": "tools:read",
   "/toolkit/marketplace": "tools:read",
+  "/toolkit/mine": "tools:read",
 };

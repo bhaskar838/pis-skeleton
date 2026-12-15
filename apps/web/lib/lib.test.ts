@@ -32,7 +32,7 @@ describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
       "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping",
-      "studio-reviews", "studio-readiness", "toolkit", "toolkit-recommendation", "toolkit-marketplace", "insights", "billing", "settings",
+      "studio-reviews", "studio-readiness", "toolkit", "toolkit-recommendation", "toolkit-marketplace", "toolkit-mine", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
   });
@@ -40,7 +40,8 @@ describe("visibleNav", () => {
   it("analyst sees a limited nav (no sources, billing, team, audit)", () => {
     expect(ids(visibleNav(perms("analyst")))).toEqual([
       "home", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping", "studio-reviews", "studio-readiness",
-      "toolkit", "toolkit-recommendation", "toolkit-marketplace", "insights", "settings", "settings-org", "settings-notifications",
+      "toolkit", "toolkit-recommendation", "toolkit-marketplace", "toolkit-mine", "insights", "settings", "settings-org",
+      "settings-notifications",
     ]);
   });
 
@@ -77,12 +78,13 @@ describe("visibleNav", () => {
     expect(PAGE_PERMISSIONS["/studio/datasets"]).toBe("studio:read");
   });
 
-  it("the toolkit opens its recommendation, then the marketplace (T-01, T-02; P3-T9a, P3-T9b2)", () => {
+  it("the toolkit opens its recommendation, then the marketplace and my tools (T-01, T-02, T-04)", () => {
     const toolkit = NAV.find((i) => i.id === "toolkit");
     expect([toolkit?.href, toolkit?.soon]).toEqual(["/toolkit/recommendation", undefined]);
-    expect(toolkit?.children?.map((c) => c.href)).toEqual(["/toolkit/recommendation", "/toolkit/marketplace"]);
+    expect(toolkit?.children?.map((c) => c.href)).toEqual(["/toolkit/recommendation", "/toolkit/marketplace", "/toolkit/mine"]);
     expect(PAGE_PERMISSIONS["/toolkit/recommendation"]).toBe("tools:read");
     expect(PAGE_PERMISSIONS["/toolkit/marketplace"]).toBe("tools:read");
+    expect(PAGE_PERMISSIONS["/toolkit/mine"]).toBe("tools:read");
   });
 
   it("every nav label has an English string", () => {

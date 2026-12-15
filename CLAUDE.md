@@ -216,7 +216,9 @@ Commit format: conventional commits.
   `Narrative` (no HTML, no images, in-app links only); a tool's words are always text. T-01 `toolkit/recommendation`
   (ADR-0095): `lib/recommendation.ts` says which action each tool offers (`actionFor`); the API decides every one.
   T-02 `toolkit/marketplace` and T-03 `toolkit/tools/[toolId]` (ADR-0097): `lib/marketplace.ts`; T-03 reuses T-01's
-  `ActionView`, and marks requirements only when the latest assessment read the version offered
+  `ActionView`, and marks requirements only when the latest assessment read the version offered. T-04 `toolkit/mine`
+  (ADR-0099): `lib/mytools.ts` draws the run form from `params_schema` (plain fields, else JSON); the runs route
+  checks the parameters again
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 
