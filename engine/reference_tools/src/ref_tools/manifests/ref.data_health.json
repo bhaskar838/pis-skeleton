@@ -1,0 +1,18 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.data_health",
+  "name": "Data Health",
+  "version": "0.1.0",
+  "category": "data.quality",
+  "kind": "monitor",
+  "description": "Data quality and coverage from the Data Readiness Profile (reference tool): records, history and fields filled in for each kind of data.",
+  "requirements": {"all": [{"path": "tps_version", "op": "exists", "value": true}]},
+  "relevance": {"base": 0.4, "factors": [{"when": {"path": "profile.goals", "op": "contains_any", "value": ["reporting"]}, "weight": 0.1}], "core_for_industries": []},
+  "tier_hint": {"primary_eligible": false, "addon_price": null},
+  "reads": [],
+  "params_schema": {"type": "object", "additionalProperties": false, "properties": {}},
+  "outputs": ["kpi_group", "table"],
+  "schedule_default": "30 6 * * 1",
+  "compute": {"cpu": "0.5", "memory": "256Mi", "timeout_s": 60, "retries": 0}
+}

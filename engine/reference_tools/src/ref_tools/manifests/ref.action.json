@@ -1,0 +1,18 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.action",
+  "name": "Example Proposal",
+  "version": "0.1.0",
+  "category": "reference.contract",
+  "kind": "action",
+  "description": "Tests approvals (reference tool): proposes one example action at a governance level. Decisions are recorded; nothing is executed.",
+  "requirements": {"all": []},
+  "relevance": {"base": 0.4, "factors": [], "core_for_industries": []},
+  "tier_hint": {"primary_eligible": false, "addon_price": null},
+  "reads": [],
+  "params_schema": {"type": "object", "additionalProperties": false, "properties": {"level": {"type": "integer", "default": 2, "minimum": 0, "maximum": 4}}},
+  "outputs": ["narrative", "action_proposal"],
+  "schedule_default": null,
+  "compute": {"cpu": "0.5", "memory": "128Mi", "timeout_s": 60, "retries": 0}
+}

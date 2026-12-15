@@ -1,0 +1,19 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.customer_count",
+  "name": "New Customers by Month",
+  "version": "0.1.0",
+  "category": "sales.customers",
+  "kind": "analysis",
+  "description": "How many new customers each month (reference tool), by the date each was first seen or created.",
+  "requirements": {"all": [{"path": "entities.party.rows", "op": "gte", "value": 10}]},
+  "relevance": {"base": 0.5, "factors": [{"when": {"path": "business_signals.revenue_model", "op": "contains_any", "value": ["subscription"]}, "weight": 0.2}, {"when": {"path": "profile.goals", "op": "contains_any", "value": ["customer_retention", "sales_growth"]}, "weight": 0.1}, {"when": {"path": "entities.party.history.months", "op": "gte", "value": 6}, "weight": 0.1}], "core_for_industries": ["*"]},
+  "tier_hint": {"primary_eligible": true, "addon_price": null},
+  "reads": ["engine_api_v1.party"],
+  "params_schema": {"type": "object", "additionalProperties": false, "properties": {"months": {"type": "integer", "default": 12, "minimum": 1, "maximum": 60}}},
+  "outputs": ["timeseries"],
+  "schedule_default": "0 6 * * *",
+  "compute": {"cpu": "1", "memory": "512Mi", "timeout_s": 300, "retries": 1},
+  "unlock_hints": {"entities.party.rows": ["hubspot", "zoho_crm", "razorpay", "shopify"]}
+}

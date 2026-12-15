@@ -1,0 +1,18 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.slow",
+  "name": "Too Slow",
+  "version": "0.1.0",
+  "category": "reference.failure",
+  "kind": "utility",
+  "description": "Tests the timeout path (reference tool): sleeps past its five-second timeout, so the sandbox stops it.",
+  "requirements": {"all": []},
+  "relevance": {"base": 0.0, "factors": [], "core_for_industries": []},
+  "tier_hint": {"primary_eligible": false, "addon_price": null},
+  "reads": [],
+  "params_schema": {"type": "object", "additionalProperties": false, "properties": {}},
+  "outputs": [],
+  "schedule_default": null,
+  "compute": {"cpu": "0.5", "memory": "128Mi", "timeout_s": 5, "retries": 0}
+}

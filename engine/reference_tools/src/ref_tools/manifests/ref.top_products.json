@@ -1,0 +1,19 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "ref.top_products",
+  "name": "Top Products",
+  "version": "0.1.0",
+  "category": "sales.products",
+  "kind": "analysis",
+  "description": "The products that sell the most by value (reference tool), from order lines in the base currency.",
+  "requirements": {"all": [{"path": "entities.order_line.rows", "op": "gte", "value": 100}]},
+  "relevance": {"base": 0.4, "factors": [{"when": {"path": "business_signals.revenue_model", "op": "contains_any", "value": ["transactional"]}, "weight": 0.2}, {"when": {"path": "profile.goals", "op": "contains_any", "value": ["profitability", "inventory", "sales_growth"]}, "weight": 0.1}], "core_for_industries": ["retail.*", "food.*", "trade.*"]},
+  "tier_hint": {"primary_eligible": true, "addon_price": null},
+  "reads": ["engine_api_v1.order_line", "engine_api_v1.product"],
+  "params_schema": {"type": "object", "additionalProperties": false, "properties": {"top": {"type": "integer", "default": 10, "minimum": 1, "maximum": 50}}},
+  "outputs": ["table", "chart"],
+  "schedule_default": "0 6 * * 1",
+  "compute": {"cpu": "1", "memory": "512Mi", "timeout_s": 300, "retries": 1},
+  "unlock_hints": {"entities.order_line.rows": ["shopify", "woocommerce", "petpooja", "square_pos", "loyverse"]}
+}

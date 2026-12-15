@@ -655,7 +655,10 @@ def test_explanations_never_repeat_the_tenants_values() -> None:
         ("business_signals.channels", "contains_any", ["online"], "sales channel data"),
         ("business_signals.b2c_ratio", "gte", 0.5, "customers typed as businesses or consumers"),
         ("business_signals.revenue_model", "eq", "subscription", "more data"),
-        ("generated_at", "exists", True, "more data"),
+        ("generated_at", "exists", True, "a loaded dataset"),  # every DRP has it (ref.data_health)
+        ("tps_version", "exists", False, "no loaded dataset"),
+        ("tps_version", "eq", "0.1.0", "more data"),
+        ("tenant_id", "exists", True, "more data"),
     ],
 )
 def test_what_a_locked_tool_wants(path: str, op: str, value: Any, words: str) -> None:

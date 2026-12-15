@@ -192,9 +192,14 @@ def _bound(op: str, value: Any, unit: str) -> str | None:
     return f"{words} {_count(value, unit)}" if words else None
 
 
+DRP_OWN: Final = frozenset({"drp_version", "generated_at", "tps_version", "cbm_version"})
+
+
 def wants(path: str, op: str, value: Any) -> str:
     """Words for what a test asks of the data, such as "at least 1 month of invoice data"."""
     parts = path.split(".")
+    if path in DRP_OWN and op == "exists":  # every DRP has these: a tenant has one once a dataset loads
+        return "a loaded dataset" if value is True else "no loaded dataset"
     if parts[0] == "entities" and len(parts) >= 3:
         label, rest = _entity(parts[1]), parts[2:]
         if (op == "exists" and value is False) or (

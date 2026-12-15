@@ -18,8 +18,18 @@ ENTITIES = set(LOCK["entities"])
 VIEWS = {name for name, entity in LOCK["entities"].items() if entity.get("view")}
 
 
-def test_the_reference_tools_of_this_task_are_there() -> None:
-    assert {"ref.echo", "ref.revenue_by_month"} <= set(tool_ids())
+def test_the_nine_reference_tools_are_there() -> None:
+    assert set(tool_ids()) == {
+        "ref.action",
+        "ref.customer_count",
+        "ref.data_health",
+        "ref.echo",
+        "ref.fail",
+        "ref.insufficient",
+        "ref.revenue_by_month",
+        "ref.slow",
+        "ref.top_products",
+    }
 
 
 @pytest.mark.parametrize("tool_id", tool_ids())

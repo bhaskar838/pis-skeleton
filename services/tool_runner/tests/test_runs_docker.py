@@ -1,4 +1,4 @@
-"""Tool runs end to end on a real Docker daemon (P3-T7b2b, ADR-0088).
+"""Tool runs end to end on a real Docker daemon (P3-T7b2b, ADR-0088; every reference tool, P3-T4b).
 
 The reference tools are built from ``engine/reference_tools`` and pushed to a real registry (``scripts/push_tools.sh``),
 imported by digest through control-api's registry route (M-09), and run by the tool runner's activities through the
@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import uuid
 from collections.abc import AsyncIterator, Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -305,3 +306,159 @@ async def test_echo_reads_nothing_and_runs_without_a_database(
     assert row["status"] == "succeeded" and len(insights) >= 1
     assert "from the end-to-end test" in insights[0]["body"]
     await nothing_left(launcher, cluster, org, run.run_id)
+
+
+# ---------------------------------------------------------------- the other reference tools (P3-T4b)
+
+
+async def usage_rows(control: Any, run_id: str) -> int:
+    async with control.state.db.platform_tx() as s:
+        return len((await s.scalars(select(SandboxUsage.attempt).where(SandboxUsage.run_id == run_id))).all())
+
+
+async def test_fail_is_tried_as_often_as_its_manifest_says_then_fails(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Fail", "IN")
+    run = await entitle(control, org, run_of(org, "ref.fail", imported["ref.fail"]))
+    env = ActivityEnvironment()
+    prepared: PreparedRun = await env.run(acts.prepare, run)
+    assert (prepared.status, prepared.attempts) == ("queued", 3)  # two retries, within the panel's cap
+    results = [await env.run(acts.attempt, AttemptInput(run, n)) for n in (1, 2, 3)]  # as the workflow does
+    assert results == [
+        ToolRunResult(run.run_id, "failed", n, "tool_error", 1, retryable=True) for n in (1, 2, 3)
+    ]
+    row, insights = await stored(control, cluster, org, run.run_id)
+    assert (row["status"], row["failure"], row["attempt"], row["exit_code"], insights) == (
+        "failed",
+        "tool_error",
+        3,
+        1,
+        [],
+    )
+    assert await usage_rows(control, run.run_id) == 3  # each attempt's sandbox seconds
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_slow_is_stopped_at_its_timeout_and_not_retried(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Slow", "IN")
+    run = await entitle(control, org, run_of(org, "ref.slow", imported["ref.slow"]))
+    prepared, result = await run_once(acts, run)
+    assert (prepared.attempts, prepared.timeout_s) == (1, 5)
+    assert (result.status, result.failure, result.retryable) == ("timed_out", "timeout", False)
+    row, _ = await stored(control, cluster, org, run.run_id)
+    assert (row["status"], row["failure"], row["progress_pct"]) == ("timed_out", "timeout", 10)
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_insufficient_needs_more_data_with_its_message(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Insufficient", "IN")
+    run = await entitle(control, org, run_of(org, "ref.insufficient", imported["ref.insufficient"]))
+    _, result = await run_once(acts, run)
+    assert (result.status, result.failure, result.exit_code, result.retryable) == (
+        "needs_data",
+        None,
+        10,
+        False,
+    )
+    row, _ = await stored(control, cluster, org, run.run_id)
+    assert row["result_message"] == (
+        "This reference tool always needs more data: it tests the needs-more-data path."
+    )
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_params_outside_the_schema_never_reach_a_sandbox(
+    control: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Bad Params", "IN")
+    run = await entitle(control, org, run_of(org, "ref.action", imported["ref.action"], level=9))
+    prepared: PreparedRun = await ActivityEnvironment().run(acts.prepare, run)
+    assert (prepared.status, prepared.failure) == ("invalid_params", "invalid_params")
+
+
+async def test_action_keeps_its_proposal_open(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Action", "IN")
+    run = await entitle(control, org, run_of(org, "ref.action", imported["ref.action"]))
+    _, result = await run_once(acts, run)
+    assert result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
+    pw = await control.state.workflows.activities.role_password(org["id"], org["tenant_id"], "rw")
+    conn = await asyncpg.connect(
+        host=cluster.host,
+        port=cluster.port,
+        user=f"{org['tenant_id']}_rw",
+        password=pw,
+        database=org["tenant_id"],
+    )
+    try:
+        proposals = await conn.fetch(
+            "SELECT key, governance_level, status FROM results.action_proposal WHERE run_id = $1", run.run_id
+        )
+    finally:
+        await conn.close()
+    assert [tuple(p) for p in proposals] == [("example_follow_up", 2, "open")]
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_data_health_without_a_profile_needs_data(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Data Health", "IN")
+    run = await entitle(control, org, run_of(org, "ref.data_health", imported["ref.data_health"]))
+    _, result = await run_once(acts, run)
+    assert (result.status, result.exit_code) == ("needs_data", 10)
+    await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def test_customer_count_and_top_products_read_the_tenants_rows(
+    control: Any, cluster: Any, s3_client: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
+) -> None:
+    _, org = await control.signup("Runs Customers And Products", "IN")
+    registry = RegistryActivities(
+        control.settings, s3_client, control.state.workflows.activities.role_password
+    )
+    for i, day in enumerate(
+        (dt.datetime(2026, 10, 3, tzinfo=dt.UTC), dt.datetime(2026, 11, 4, tzinfo=dt.UTC))
+    ):
+        await seed_core(registry, org, "party", {"type": "b2c", "first_seen_at": day}, source_pk=f"c{i}")
+    widget = uuid.uuid4()
+    await seed_core(
+        registry, org, "product", {"name": "Widget", "code": "W"}, record_id=widget, source_pk="p1"
+    )
+    for i, (product, amount) in enumerate(((widget, 500), (widget, 250), (None, 900))):
+        values: dict[str, Any] = {"product_id": product, "sku": None if product else "LOOSE"}
+        values |= {
+            "quantity": Decimal(1),
+            "currency": "INR",
+            "total_minor": amount,
+            "total_base_minor": amount,
+        }
+        await seed_core(registry, org, "order_line", values, source_pk=f"l{i}")
+
+    customers = await entitle(
+        control, org, run_of(org, "ref.customer_count", imported["ref.customer_count"], months=2)
+    )
+    _, result = await run_once(acts, customers)
+    assert result.status == "succeeded", result
+    _, [insight] = await stored(control, cluster, org, customers.run_id)
+    points = json.loads(insight["body"])["blocks"][0]["series"][0]["points"]
+    assert [(p["t"], p["v"]) for p in points] == [("2026-10", 1), ("2026-11", 1)]
+
+    products = await entitle(
+        control, org, run_of(org, "ref.top_products", imported["ref.top_products"], top=5)
+    )
+    _, result = await run_once(acts, products)
+    assert result.status == "succeeded", result
+    _, [insight] = await stored(control, cluster, org, products.run_id)
+    rows = json.loads(insight["body"])["blocks"][0]["rows"]
+    assert [(r["product"], r["record"], r["value"]) for r in rows] == [
+        ("LOOSE", None, 900),
+        ("Widget", str(widget), 750),
+    ]
+    await nothing_left(launcher, cluster, org, products.run_id)
