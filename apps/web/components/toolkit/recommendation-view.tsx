@@ -8,6 +8,7 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, relat
 import Link from "next/link";
 
 import type { ActionResult } from "@/app/(app)/toolkit/recommendation/actions";
+import { toolHref } from "@/lib/marketplace";
 import {
   actionFor,
   capText,
@@ -104,7 +105,11 @@ function ToolCard({
     <Card role="article" aria-label={item.name}>
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
-          <CardTitle>{item.name}</CardTitle>
+          <CardTitle>
+            <Link href={toolHref(item.tool_id)} className="hover:underline">
+              {item.name}
+            </Link>
+          </CardTitle>
           <Badge tone={SECTION[item.status].tone}>{SECTION[item.status].badge}</Badge>
         </div>
         <CardDescription>
@@ -133,7 +138,8 @@ function ToolCard({
   );
 }
 
-function ActionView({
+/** What a person may do with the tool: shared with T-03 (P3-T9b2). */
+export function ActionView({
   item,
   action,
   activate,

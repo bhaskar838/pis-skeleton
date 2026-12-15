@@ -1,9 +1,10 @@
 "use server";
 
 /**
- * T-01 server actions (P3-T9a): activate a recommended tool (control-api `POST /v1/toolkit/activate`, ADR-0093) and
- * ask for a new assessment (`POST /v1/assessments`, ADR-0092). The API checks the permission, the recommendation, the
- * plan's primary places and whether add-ons are free; its refusal is shown as it words it.
+ * The toolkit's server actions, used by T-01 and T-03 (P3-T9a, P3-T9b2): activate a recommended tool (control-api
+ * `POST /v1/toolkit/activate`, ADR-0093) and ask for a new assessment (`POST /v1/assessments`, ADR-0092). The API
+ * checks the permission, the recommendation, the plan's primary places and whether add-ons are free; its refusal is
+ * shown as it words it.
  */
 import type { AssessmentRequested, ToolActivation } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
@@ -15,8 +16,6 @@ import { TOOL_ID } from "@/lib/toolkit";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
-const PAGE = "/toolkit/recommendation";
-
 export async function activateTool(toolId: string): Promise<ActionResult> {
   const { membership } = await requireContext();
   if (!TOOL_ID.test(toolId)) return { ok: false, error: "There is no such tool." };
@@ -25,7 +24,7 @@ export async function activateTool(toolId: string): Promise<ActionResult> {
     org: membership.org_id,
     body: { tool_id: toolId },
   });
-  revalidatePath(PAGE);
+  revalidatePath("/toolkit", "layout"); // T-01, T-02 and T-03 all show the toolkit
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   const a = result.data;
   return { ok: true, message: `${a.name} is in your toolkit, version ${a.version ?? a.pinned_version}.` };
