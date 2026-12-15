@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import dataclasses
+import datetime as dt
 import json
 import re
 import uuid
@@ -209,12 +210,20 @@ async def test_a_members_sheet_is_mapped_then_loaded(
         loader.load_dataset, TransformInput(org["id"], org["tenant_id"], inp.spec_id)
     )
     counts = {e.entity: (e.inserted, e.quarantined) for e in loaded.entities}
-    assert counts == {"person": (6, 0), "membership": (6, 0)}
+    assert counts == {"person": (6, 0), "membership": (6, 0), "party": (6, 0)}
     async with registry.tenant_db(ctx(org)) as conn:
         fees = await conn.fetch("SELECT fee_minor, currency FROM core.membership ORDER BY fee_minor")
         phones = await conn.fetch("SELECT phone_e164 FROM core.person ORDER BY phone_e164")
+        # P3-T4c: each member is a customer, first seen at midnight (India's time) of the day the member joined
+        parties = await conn.fetch(
+            "SELECT p.type, p.first_seen_at, p.name = r.full_name AS named, m.party_id = p.id AS held "
+            "FROM core.party p JOIN core.person r ON r.party_id = p.id JOIN core.membership m "
+            "ON m.party_id = p.id ORDER BY p.first_seen_at"
+        )
     assert [(r["fee_minor"], r["currency"]) for r in fees][:2] == [(180000, "INR"), (180000, "INR")]
     assert phones[0]["phone_e164"] == "+919012345678"
+    assert [(r["type"], r["named"], r["held"]) for r in parties] == [("b2c", True, True)] * 6
+    assert parties[0]["first_seen_at"] == dt.datetime(2026, 1, 4, 18, 30, tzinfo=dt.UTC)  # joined 05/01/2026
     async with registry.tenant_db(ctx(org)) as conn:  # the auto-acceptance recorded the pipeline (ADR-0068)
         tps = await conn.fetchrow(
             "SELECT version, reason, created_by, tps FROM mapping.tps_version WHERE is_current"

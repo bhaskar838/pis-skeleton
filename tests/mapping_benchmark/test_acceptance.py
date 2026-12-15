@@ -162,7 +162,7 @@ def step(
             differed=differed,
         )
     )
-    return choose(proposal, rules, data, **args), data
+    return choose(proposal, rules, data, zone=locale.time_zone, **args), data
 
 
 def reviewed(

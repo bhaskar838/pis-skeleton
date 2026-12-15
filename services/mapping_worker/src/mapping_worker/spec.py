@@ -22,6 +22,7 @@ from typing import Any, Literal
 from dcs_cbm.model import EntityDef
 from dcs_contracts.mapping_spec import mapping_spec_errors
 from dcs_transform import TransformError, compile_spec
+from mapping_worker.customers import customers
 from mapping_worker.facts import Dataset
 from mapping_worker.proposal import Proposal
 
@@ -128,8 +129,12 @@ def choose(
     tenant_id: str,
     entities: Mapping[str, EntityDef],
     dictionary: Mapping[str, Any],
+    zone: str | None = None,
 ) -> Decision | None:
-    """The model's proposal if it is a valid spec, else the rule draft; None when neither is (nothing to store)."""
+    """The model's proposal if it is a valid spec, else the rule draft; None when neither is (nothing to store).
+    Either way, members are customers first (``customers``; ``zone`` is the organisation's, for when they joined)."""
+    columns = [c.name for c in dataset.columns]
+    model, rules = customers(model, entities, columns, zone), customers(rules, entities, columns, zone)
     args: dict[str, Any] = {
         "version": version,
         "threshold": threshold,

@@ -71,7 +71,7 @@ class Floors:
 
 
 STEP = Floors(top1=63, auto_right=6, auto_wrong=0)
-FIELD_F1 = 0.77  # the final specs' fields against the labels (P2-T14)
+FIELD_F1 = 0.775  # the final specs' fields against the labels (P2-T14; a member's party, P3-T4c)
 TEMPLATED = 6  # shapes a mapping template maps: Tally's vouchers and lines, two registers, two customer lists
 LABELLED_COLUMNS = 462  # columns of the labelled shapes that some CBM field holds
 
@@ -279,7 +279,7 @@ def guessed(
             differed=differed,
         )
     )
-    return choose(proposal, rules, data, **args)
+    return choose(proposal, rules, data, zone=locale.time_zone, **args)
 
 
 def test_the_mapping_step_on_the_recorded_answers(corpus: Corpus) -> None:

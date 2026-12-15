@@ -148,7 +148,8 @@
      "membership.member_code"
     ],
     "name": [
-     "person.full_name"
+     "person.full_name",
+     "party.name"
     ],
     "phone": [
      "person.phone_e164"
@@ -157,7 +158,8 @@
      "membership.plan_name"
     ],
     "joined": [
-     "membership.start_date"
+     "membership.start_date",
+     "party.first_seen_at"
     ]
    }
   },
@@ -199,7 +201,8 @@
    ],
    "fields": {
     "Member / Name": [
-     "person.full_name"
+     "person.full_name",
+     "party.name"
     ],
     "Member / Member ID": [
      "person.code",
@@ -212,7 +215,8 @@
      "membership.plan_name"
     ],
     "Membership / Start": [
-     "membership.start_date"
+     "membership.start_date",
+     "party.first_seen_at"
     ],
     "Membership / End": [
      "membership.end_date"
@@ -381,10 +385,12 @@
    ],
    "fields": {
     "Member Name": [
-     "person.full_name"
+     "person.full_name",
+     "party.name"
     ],
     "Join Date": [
-     "membership.start_date"
+     "membership.start_date",
+     "party.first_seen_at"
     ],
     "Phone": [
      "person.phone_e164"

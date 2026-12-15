@@ -184,7 +184,8 @@ Commit format: conventional commits.
   signal (`embeddings`, `similarity`, ADR-0060: pinned and checksummed, in the image's `mapping` target; `make
   model` fetches it for tests). Then the model through the gateway (`prompting`, metadata only; it breaks the
   classifier's ties; each field it writes is typed, and mended from the rules when it does not fit, ADR-0080), then
-  `spec` compiles and decides (τ_auto). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
+  `spec` compiles and decides (τ_auto), after `customers` gives a row that creates a person and a membership its
+  party, the customer (ADR-0101). Confidence is calibrated (`calibration.json`, ADR-0061); what only the
   model proposed is capped below τ_auto. `tests/mapping_benchmark` measures classification and field F1 and
   replays the step on the corpus, its look-alike traps (`f_lookalikes`) included, against
   `fixtures/corpus/labels.json` and a recorded model run (ADR-0059, ADR-0061, ADR-0080): keep its floors; it fails

@@ -391,6 +391,7 @@ class MappingActivities:
             tenant_id=ctx.tenant_id,
             entities=self.entities,
             dictionary=self.dictionary,
+            zone=locale.time_zone,
         )
         return decision, [] if decision is not None else [*rules.notes, NO_VALID_SPEC]
 
