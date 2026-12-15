@@ -98,14 +98,13 @@ activating the tool again does that, under the same rules.
 - Another organisation's tool activation is invisible. Claiming another organisation's ID in a request answers 404.
 
 ### 8. What T6b adds
-- `can_run(org, tool, version)`. It answers allow, or deny with a reason:
-  - the tool is not activated;
-  - the activation is paused;
-  - the version is outside the pin;
-  - the sandbox minutes are spent.
-- A 60-second Redis cache keyed by organisation, tool and version, cleared when an activation changes.
-- The runner's check in `tools.prepare`. A run without a version takes the pinned release.
-- The runs route checks first, and sandbox minutes are counted per tenant.
+ADR-0094 adds the entitlement check:
+- `can_run(tenant, tool, version)`, which denies a run when the tool is not activated, when its activation is
+  paused, or when the version is outside the pin;
+- a Redis cache that forgets an organisation's decisions when its activations change;
+- the check in the runs route and in the runner;
+- the pinned release for a run that names no version;
+- counting each organisation's sandbox minutes. Spending them is P3-T7d's quota.
 
 ## Consequences
 - A toolkit follows the recommendation at the moment a person acts. A later assessment that locks a tool leaves it

@@ -26,13 +26,16 @@ import asyncpg
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 from temporalio.testing import ActivityEnvironment
 
+from control_api.activation import pin_of
 from control_api.config import ConfigRegistry
 from control_api.db import Database
+from control_api.models import SandboxUsage
 from control_api.registry import RegistryActivities
 from control_api.tenant_rw import TenantRw
-from control_api.testing import seed_core
+from control_api.testing import seed_activation, seed_core
 from dcs_contracts.workflows import AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
 from dcs_vault import LocalKeyService, Vault
 from sandbox_launcher.app import create_app
@@ -180,6 +183,12 @@ async def acts(control: Any, cluster: Any, launcher: Any) -> AsyncIterator[ToolA
     await db.dispose()
 
 
+async def entitle(control: Any, org: dict[str, Any], run: ToolRunInput) -> ToolRunInput:
+    """The run's tool in the organisation's toolkit, pinned to the run's minor (ADR-0093)."""
+    await seed_activation(control.state.db, org["id"], run.tool_id, pin_of(run.version))
+    return run
+
+
 async def run_once(acts: ToolActivities, run: ToolRunInput) -> tuple[PreparedRun, ToolRunResult]:
     env = ActivityEnvironment()
     prepared: PreparedRun = await env.run(acts.prepare, run)
@@ -243,7 +252,9 @@ async def test_revenue_by_month_reads_the_tenants_invoices_through_its_own_login
         values = {"number": number, "issued_on": day, "status": "issued", "currency": "INR"}
         values |= {"total_minor": amount, "total_base_minor": amount}
         await seed_core(registry, org, "invoice", values, source_pk=number)
-    run = run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+    run = await entitle(
+        control, org, run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+    )
 
     prepared, result = await run_once(acts, run)
     assert (prepared.attempts, prepared.timeout_s) == (2, 300)
@@ -258,6 +269,11 @@ async def test_revenue_by_month_reads_the_tenants_invoices_through_its_own_login
     assert insight["title"] == "Revenue by month" and insight["tool_id"] == "ref.revenue_by_month"
     total = body["blocks"][0]
     assert total["value"] == 900000  # computed by the tool from the tenant's rows, in its sandbox
+    async with control.state.db.platform_tx() as s:
+        counted = (
+            await s.scalars(select(SandboxUsage.seconds).where(SandboxUsage.run_id == run.run_id))
+        ).all()
+    assert len(counted) == 1 and counted[0] > 0  # the launcher's seconds (ADR-0094)
     await nothing_left(launcher, cluster, org, run.run_id)
 
 
@@ -265,7 +281,9 @@ async def test_a_tenant_without_invoices_or_payments_needs_data(
     control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
 ) -> None:
     _, org = await control.signup("Runs Without Data", "IN")
-    run = run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+    run = await entitle(
+        control, org, run_of(org, "ref.revenue_by_month", imported["ref.revenue_by_month"], months=3)
+    )
     _, result = await run_once(acts, run)
     assert (result.status, result.failure, result.exit_code) == ("needs_data", None, 10)
     row, insights = await stored(control, cluster, org, run.run_id)
@@ -278,7 +296,9 @@ async def test_echo_reads_nothing_and_runs_without_a_database(
     control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], acts: ToolActivities
 ) -> None:
     _, org = await control.signup("Runs Echo", "IN")
-    run = run_of(org, "ref.echo", imported["ref.echo"], note="from the end-to-end test")
+    run = await entitle(
+        control, org, run_of(org, "ref.echo", imported["ref.echo"], note="from the end-to-end test")
+    )
     prepared, result = await run_once(acts, run)
     assert prepared.attempts == 1 and result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
     row, insights = await stored(control, cluster, org, run.run_id)

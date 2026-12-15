@@ -14,6 +14,7 @@ import asyncpg
 import pytest
 from pydantic import SecretStr
 
+from control_api.entitlements import RedisCache
 from control_api.settings import ControlSettings
 from tool_runner import worker
 from tool_runner.credentials import RunLogins
@@ -40,7 +41,10 @@ async def test_the_runner_reads_panel_values_and_makes_run_logins(tmp_path: Path
         assert acts.logins.dsn == "postgresql://dcs_engine_runs:p%40ss%2Fword%3A1@postgres:5432/postgres"
         assert acts.launcher.socket == "/run/dcs-launcher/launcher.sock" and acts.launcher.transport is None
         assert "p@ss" not in repr(acts.logins)
+        assert isinstance(acts.cache, RedisCache)  # shared with control-api, which forgets after a change
+        assert acts.entitlements.cache is acts.cache
     finally:
+        await acts.cache.close()
         await acts.db.dispose()
 
 

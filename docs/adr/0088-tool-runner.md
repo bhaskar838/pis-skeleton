@@ -1,5 +1,6 @@
 # ADR-0088: The tool runner: one run, its attempts, and what it keeps
-- Status: Accepted (P3-T7b2a; §7, compose and the run end to end, P3-T7b2b)
+- Status: Accepted (P3-T7b2a; §7, compose and the run end to end, P3-T7b2b). Amended by ADR-0094 (P3-T6b):
+  `prepare` checks the entitlement, and the runner counts each exited attempt's sandbox seconds
 - Date: 2026-12-12
 - Spec references: §7.5, §7.6, §11.2; Phase 3 plan D4, D6, D9, P3-T7b2
 

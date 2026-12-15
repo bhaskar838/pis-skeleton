@@ -45,13 +45,19 @@
             "description": "Primary activations, active or paused.",
             "title": "Primary Used",
             "type": "integer"
+          },
+          "sandbox_minutes_month": {
+            "description": "Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal.",
+            "title": "Sandbox Minutes Month",
+            "type": "number"
           }
         },
         "required": [
           "items",
           "primary_cap",
           "primary_used",
-          "addons_free"
+          "addons_free",
+          "sandbox_minutes_month"
         ],
         "title": "ActivationList",
         "type": "object"

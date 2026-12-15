@@ -639,6 +639,45 @@ async def seed_tool_run(
     return run_id
 
 
+async def seed_activation(
+    db: Database,
+    org_id: str | uuid.UUID,
+    tool_id: str,
+    pinned_version: str,
+    *,
+    tier: str = "PRIMARY",
+    status: str = "active",
+) -> None:
+    """The tool in the organisation's toolkit, pinned to ``pinned_version`` (``1.4``), as an activation leaves it
+    (ADR-0093), without the recommendation it follows; an existing activation is changed to match."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy.dialects.postgresql import insert
+
+    from control_api.models import ToolActivation
+    from dcs_common.ids import uuid7
+
+    values = {
+        "pinned_version": pinned_version,
+        "tier": tier,
+        "status": status,
+        "updated_at": datetime.now(UTC),
+    }
+    async with db.platform_tx() as s:
+        await s.execute(
+            insert(ToolActivation)
+            .values(
+                id=uuid7(),
+                org_id=uuid.UUID(str(org_id)),
+                tool_id=tool_id,
+                recommendation_version=1,
+                activated_by="staff:test",
+                **values,
+            )
+            .on_conflict_do_update(index_elements=["org_id", "tool_id"], set_=values)
+        )
+
+
 # --------------------------------------------------------------------------------- DRP snapshots (P2-T12)
 DRP_DOMAINS = (
     "party",

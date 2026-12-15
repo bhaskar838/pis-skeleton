@@ -122,7 +122,10 @@ Commit format: conventional commits.
     the latest recommendation (primary → `PRIMARY` within `engine_bay.primary_tool_cap`, secondary → `ADDON` while
     `engine_bay.addons_free`; locked and not relevant refused), pins the minor it assessed (runs take its newest
     release; a new minor or major needs activating again), audited as `tool.activated`, rows never deleted;
-    `GET /v1/toolkit/activations`
+    `GET /v1/toolkit/activations`. `entitlements.py` (ADR-0094): `can_run(ctx, tool, version)` allows, or denies
+    `not_activated` / `paused` / `outside_pin`, cached in Redis under the tenant's prefix and the org's generation
+    (`forget` after an activation commits; a cache out of reach is skipped); the runs route answers 409
+    `not-entitled` and the runner checks again in `tools.prepare`. Tests seed toolkits with `testing.seed_activation`
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
@@ -151,7 +154,9 @@ Commit format: conventional commits.
   refused, never cut down; `params_schema` checked), `tools.attempt` grants the login only when the manifest reads a
   view, sends the RunSpec over the launcher's socket (`launcher.py`), reads `/dcs/out` (`outputs.py`), always removes
   the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
-  `plan.py`; `tools.abandon` ends a run whose attempt never got through. Control DB login `dcs_control_tools`.
+  `plan.py`; `tools.abandon` ends a run whose attempt never got through. Control DB login `dcs_control_tools`, which
+  reads the org's toolkit (`tools.prepare` checks the entitlement: a denied run ends `failed`, `entitlement_<reason>`)
+  and adds each exited attempt's sandbox seconds to `sandbox_usage` (migration 0017, ADR-0094).
   Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real
   launcher (built and pushed by `scripts/push_tools.sh`, imported by digest). In compose it runs as `dcs` with group
   10001, the launcher's socket and no Docker socket; import-linter keeps the container runtime and the Tool SDK out

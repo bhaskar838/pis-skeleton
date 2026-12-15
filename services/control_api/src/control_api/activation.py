@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
 from control_api.deps import OrgContext
-from control_api.models import Tool, ToolActivation, ToolkitRecommendation, ToolVersion
+from control_api.models import SandboxUsage, Tool, ToolActivation, ToolkitRecommendation, ToolVersion
 from control_api.state import AppState
 from control_api.tool_registry import SEMVER, semver_key
 from control_api.toolkit import ASSESSABLE, CAP
@@ -37,6 +37,7 @@ ADDON: Final = "ADDON"
 ADDONS_FREE: Final = "engine_bay.addons_free"
 ACTIVATED_ACTION: Final = "tool.activated"
 TOOL_ID: Final = r"^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$"
+Outcome = Literal["created", "updated", "unchanged"]
 
 
 class ActivateIn(BaseModel):
@@ -70,6 +71,9 @@ class ActivationList(BaseModel):
     primary_cap: int = Field(description="How many primary tools the plan includes.")
     primary_used: int = Field(description="Primary activations, active or paused.")
     addons_free: bool = Field(description="Add-ons can be activated at no charge (until P8 brings billing).")
+    sandbox_minutes_month: float = Field(
+        description="Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal."
+    )
 
 
 # ---------------------------------------------------------------- versions
@@ -141,12 +145,25 @@ async def listing(state: AppState, ctx: OrgContext) -> ActivationList:
         ).all()
         items = [await out(s, a) for a in rows]
         used = await primary_used(s, ctx.org_id)
+        minutes = await sandbox_minutes_month(s, ctx.org_id)
     return ActivationList(
         items=items,
         primary_cap=await state.config.get_int(CAP),
         primary_used=used,
         addons_free=await state.config.get_bool(ADDONS_FREE),
+        sandbox_minutes_month=minutes,
     )
+
+
+MONTH_START: Final = text("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")
+
+
+async def sandbox_minutes_month(session: AsyncSession, org_id: uuid.UUID) -> float:
+    """The organisation's sandbox minutes this calendar month (UTC), summed and rounded by Postgres (ADR-0094)."""
+    query = select(func.round(func.coalesce(func.sum(SandboxUsage.seconds), 0) / 60, 1)).where(
+        SandboxUsage.org_id == org_id, SandboxUsage.ended_at >= MONTH_START
+    )
+    return float((await session.execute(query)).scalar_one())
 
 
 # ---------------------------------------------------------------- activating
@@ -156,8 +173,9 @@ def _refuse(slug: str, detail: str) -> ProblemError:
     return ProblemError(409, slug=slug, detail=detail)
 
 
-async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[ActivationOut, bool]:
-    """The activation, and whether it is new."""
+async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[ActivationOut, Outcome]:
+    """The activation, and whether it is new, changed or as it was. The caller forgets the organisation's
+    entitlements after a change (ADR-0094), once this transaction has committed."""
     if ctx.org_status != "active":
         raise _refuse("org-not-active", "The organisation is not ready yet.")
     cap = await state.config.get_int(CAP)
@@ -205,7 +223,7 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
             tier,
             "active",
         ):
-            return await out(s, existing), False  # nothing new
+            return await out(s, existing), "unchanged"
         previous = (
             {"pinned_version": existing.pinned_version, "tier": existing.tier, "status": existing.status}
             if existing is not None
@@ -246,4 +264,4 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
             },
         )
         await s.flush()
-        return await out(s, activation), existing is None
+        return await out(s, activation), "created" if existing is None else "updated"

@@ -1,6 +1,6 @@
-"""Starting a tool run (P3-T8a1, ADR-0089) on a real Control DB: the version it runs, the parameters checked against
-the manifest's params_schema without echoing a value, the workflow started on queue ``tools`` with the caller's
-organisation, tenant and person, idempotency, the audit chain, who may run."""
+"""Starting a tool run (P3-T8a1, ADR-0089) on a real Control DB: the version it runs, the entitlement (P3-T6b,
+ADR-0094), the parameters checked against the manifest's params_schema without echoing a value, the workflow started
+on queue ``tools`` with the caller's organisation, tenant and person, idempotency, the audit chain, who may run."""
 
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ from sqlalchemy import select, update
 
 from control_api import oci_testing as ot
 from control_api.models import AuditEvent, ToolVersion
+from control_api.testing import seed_activation
 from control_api.tool_runs import REQUESTED_ACTION, params_problems, run_id_for
+from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import TOOL_RUN_WORKFLOW, TOOLS_TASK_QUEUE, ToolRunInput
 
 pytestmark = pytest.mark.integration
@@ -34,8 +36,9 @@ async def org(control: Any) -> dict[str, Any]:
 
 
 @pytest.fixture(scope="module")
-async def tool(control: Any) -> str:
-    """A tool with versions 1.0.0, 1.1.0 and 1.2.0-rc.1, all imported, as staff import them."""
+async def tool(control: Any, org: dict[str, Any]) -> str:
+    """A tool with versions 1.0.0, 1.1.0 and 1.2.0-rc.1, all imported, as staff import them; the organisation's
+    toolkit has it, pinned to 1.1."""
     tool_id = f"t{uuid.uuid4().hex[:10]}.revenue"
     fake = ot.FakeRegistry()
     staff = control.auth(control.tokens.staff("staff_ops-runs", ["staff_ops"], mfa=True))
@@ -50,7 +53,14 @@ async def tool(control: Any) -> str:
                 headers=staff,
             )
             assert r.status_code in (200, 201), r.text
+    await seed_activation(control.state.db, org["id"], tool_id, "1.1")
     return tool_id
+
+
+async def pin(control: Any, org: dict[str, Any], tool_id: str, version: str, status: str = "active") -> None:
+    """The activation changed, and its cached entitlements forgotten, as the activation route does (ADR-0094)."""
+    await seed_activation(control.state.db, org["id"], tool_id, version, status=status)
+    await control.state.entitlements.forget(TenantContext(uuid.UUID(org["id"]), org["tenant_id"]))
 
 
 async def set_status(control: Any, tool_id: str, version: str, status: str) -> None:
@@ -113,25 +123,53 @@ async def test_the_version_it_runs(control: Any, org: dict[str, Any], tool: str)
         r = await run(control, org, tool, body)
         return r.json()["version"] if r.status_code == 202 else r.status_code
 
-    # the newest released version; a pre-release runs only when named
+    # none named: the pinned minor's newest release
     assert await version({}) == "1.1.0"
-    assert await version({"version": "1.2.0-rc.1"}) == "1.2.0-rc.1"
-    assert await version({"version": "1.0.0"}) == "1.0.0"
+    assert await version({"version": "1.1.0"}) == "1.1.0"
     assert await version({"version": "9.9.9"}) == 404
-    await set_status(control, tool, "1.0.0", "published")
+    await pin(control, org, tool, "1.0")
     try:
-        assert await version({}) == "1.0.0"  # a published version wins over newer imported ones
-        await set_status(control, tool, "1.1.0", "rejected")
-        assert await version({"version": "1.1.0"}) == 404  # a rejected version is as good as unknown
+        assert await version({}) == "1.0.0"
+        await set_status(control, tool, "1.0.0", "rejected")
+        assert await version({}) == 404  # the pinned minor has no release left
+        assert await version({"version": "1.0.0"}) == 404  # a rejected version is as good as unknown
     finally:
         await set_status(control, tool, "1.0.0", "imported")
-        await set_status(control, tool, "1.1.0", "imported")
+        await pin(control, org, tool, "1.1")
     before = len(control.state.workflows.started)
     unknown = await run(control, org, f"t{uuid.uuid4().hex[:10]}.revenue", {})
     assert unknown.status_code == 404
     for bad in ("Revenue", "revenue", "a.b.c.d.e", "x" * 140):
         assert (await run(control, org, bad, {})).status_code == 422, bad
     assert len(control.state.workflows.started) == before
+
+
+async def test_runs_the_organisation_is_not_entitled_to(control: Any, org: dict[str, Any], tool: str) -> None:
+    # a tool it never activated; it signs up first, as signing up starts its provisioning workflow
+    token, other_org = await control.signup("Not Entitled Co", "IN")
+    stranger = {**other_org, "headers": control.auth(token, other_org["id"])}
+    before = len(control.state.workflows.started)
+    audited = len(await requested(control, org["id"]))
+
+    async def refused(who: dict[str, Any], body: dict[str, Any], reason: str) -> None:
+        r = await run(control, who, tool, body)
+        assert r.status_code == 409, r.text
+        assert r.json()["type"].endswith("/not-entitled") and r.json()["reason"] == reason, r.text
+
+    for other in ("1.0.0", "1.2.0-rc.1"):  # another minor; a pre-release is never in a pin
+        await refused(org, {"version": other}, "outside_pin")
+    await pin(control, org, tool, "1.1", status="paused")
+    try:
+        await refused(org, {}, "paused")
+        await refused(org, {"version": "1.1.0"}, "paused")
+    finally:
+        await pin(control, org, tool, "1.1")
+    await refused(stranger, {}, "not_activated")
+    await refused(stranger, {"version": "1.1.0"}, "not_activated")
+    assert len(control.state.workflows.started) == before  # nothing started and nothing audited
+    assert len(await requested(control, org["id"])) == audited
+    assert await requested(control, other_org["id"]) == []
+    assert (await run(control, org, tool, {})).status_code == 202  # active again, at once
 
 
 async def test_parameters_are_checked_without_echoing_them(

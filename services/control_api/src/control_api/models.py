@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, ClassVar
 
 from sqlalchemy import (
@@ -14,6 +15,7 @@ from sqlalchemy import (
     Integer,
     Interval,
     LargeBinary,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -514,3 +516,17 @@ class ToolActivation(Base):
     activated_by: Mapped[str] = mapped_column(Text, nullable=False)
     activated_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
+
+
+class SandboxUsage(Base):
+    """Sandbox time one attempt of a tool run used (P3-T6b, ADR-0094): written once by the tool runner, summed per
+    organisation and month by Postgres (the quota is P3-T7d's)."""
+
+    __tablename__ = "sandbox_usage"
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), primary_key=True)
+    run_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    attempt: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tool_id: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_version: Mapped[str] = mapped_column(Text, nullable=False)
+    seconds: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
+    ended_at: Mapped[datetime] = _created()

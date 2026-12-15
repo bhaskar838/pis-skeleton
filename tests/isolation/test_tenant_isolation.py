@@ -1064,12 +1064,14 @@ async def test_a_tool_run_is_the_callers_tenants(
     control: Any, data: Any, tenants: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """P3-T8a1: a runnable tool, started by A, runs for A's organisation and tenant; claiming B's organisation starts
-    nothing, and A's run list never holds B's run."""
+    nothing, and A's run list never holds B's run. P3-T6b: B's toolkit never entitles A."""
     import copy
     import json
     from pathlib import Path
 
     from control_api import oci_testing as ot
+    from control_api.testing import seed_activation
+    from dcs_common.tenant import TenantContext
     from dcs_contracts.workflows import TOOL_RUN_WORKFLOW
 
     root = Path(__file__).resolve().parents[2]
@@ -1086,10 +1088,18 @@ async def test_a_tool_run_is_the_callers_tenants(
     assert imported.status_code in (200, 201), imported.text
     a, b = tenants["a"], tenants["b"]
     before = len(control.state.workflows.started)
+    await seed_activation(control.state.db, b["org"]["id"], tool_id, "0.1")  # in B's toolkit only
+    await control.state.entitlements.forget(TenantContext(uuid.UUID(b["org"]["id"]), b["org"]["tenant_id"]))
+    not_a = await control.client.post(
+        f"/v1/tools/{tool_id}/runs", json={}, headers=control.auth(a["token"], a["org"]["id"])
+    )
+    assert not_a.status_code == 409 and not_a.json()["reason"] == "not_activated", not_a.text
     claimed = await control.client.post(
         f"/v1/tools/{tool_id}/runs", json={}, headers=control.auth(a["token"], b["org"]["id"])
     )
     assert claimed.status_code == 404 and len(control.state.workflows.started) == before
+    await seed_activation(control.state.db, a["org"]["id"], tool_id, "0.1")
+    await control.state.entitlements.forget(TenantContext(uuid.UUID(a["org"]["id"]), a["org"]["tenant_id"]))
     r = await control.client.post(
         f"/v1/tools/{tool_id}/runs", json={}, headers=control.auth(a["token"], a["org"]["id"])
     )
@@ -1213,7 +1223,9 @@ async def test_each_tenant_reads_and_changes_its_own_toolkit_only(
     ha = control.auth(a["token"], a["org"]["id"])
     listed = await control.client.get("/v1/toolkit/activations", headers=ha)
     assert listed.status_code == 200, listed.text
-    assert tool_id not in listed.text and "9.9" not in listed.text and listed.json()["primary_used"] == 0
+    page = listed.json()  # A's own toolkit may hold tools other tests activated for A
+    assert tool_id not in listed.text and all(i["pinned_version"] != "9.9" for i in page["items"])
+    assert page["primary_used"] == sum(i["tier"] == "PRIMARY" for i in page["items"])
     tried = await control.client.post("/v1/toolkit/activate", json={"tool_id": tool_id}, headers=ha)
     assert tried.status_code in (404, 409), tried.text  # not in A's recommendation, or A has none
     claimed = await control.client.post(

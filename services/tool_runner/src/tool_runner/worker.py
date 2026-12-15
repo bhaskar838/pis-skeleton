@@ -1,7 +1,8 @@
 """tool-runner: runs tools on task queue ``tools`` (P3-T7b2, plan D4, ADR-0088).
 
-Least privilege: the Control DB as ``dcs_control_tools`` (the registry, the org's locale, panel values, tenant keys and
-tenant ``_rw`` credentials, read only), the key service to open those credentials, the cluster as ``dcs_engine_runs``
+Least privilege: the Control DB as ``dcs_control_tools`` (the registry, the org's locale and toolkit, panel values,
+tenant keys and tenant ``_rw`` credentials, read only; sandbox seconds, added), Redis for the entitlement cache
+(ADR-0094), the key service to open those credentials, the cluster as ``dcs_engine_runs``
 (each run's own login, ADR-0087), the sandbox launcher's socket (ADR-0086), Temporal. No container runtime and no
 model gateway (import-linter, plan D4). ``RUNS_AT_ONCE`` runs at a time, the launcher's slots in compose; a run the
 launcher has no slot for waits in its activity's retry. Every ``SWEEP_EVERY_S`` it drops run logins whose time has
@@ -19,6 +20,7 @@ from temporalio.worker import Worker
 
 from control_api.config import ConfigRegistry
 from control_api.db import Database
+from control_api.entitlements import RedisCache
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
@@ -48,7 +50,15 @@ def build_activities(settings: ControlSettings) -> ToolActivities:
         settings.tenant_db_host, settings.tenant_db_port, settings.engine_runs_password.get_secret_value()
     )
     tenants = TenantRw(settings, db, Vault(build_key_service(settings)))
-    return ToolActivities(settings, db, tenants, config, logins, Launcher(settings.launcher_socket))
+    return ToolActivities(
+        settings,
+        db,
+        tenants,
+        config,
+        logins,
+        Launcher(settings.launcher_socket),
+        cache=RedisCache(settings.redis_url),
+    )
 
 
 async def sweep(logins: RunLogins) -> None:

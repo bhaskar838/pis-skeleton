@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     import httpx
     from temporalio.client import Client
 
+    from control_api.entitlements import Cache, Entitlements
+
 T = TypeVar("T")
 
 
@@ -153,15 +155,26 @@ class AppState:
     vault: Vault | None = None
     # how the tool registry is reached (ADR-0085): None is the network; tests give an in-memory registry
     tool_registry_transport: httpx.AsyncBaseTransport | None = None
+    # the entitlement cache (ADR-0094): Redis; None is one in memory, for tests
+    cache: Cache | None = None
     config: ConfigRegistry = field(init=False)
+    entitlements: Entitlements = field(init=False)
 
     def __post_init__(self) -> None:
+        # imported here: entitlements imports the routes' code, which imports this module
+        from control_api.entitlements import Entitlements, MemoryCache
+
         self.config = ConfigRegistry(self.db, self.settings, lambda: self.vault)
+        if self.cache is None:
+            self.cache = MemoryCache()
+        self.entitlements = Entitlements(self.db, self.config, self.cache)
         if isinstance(self.mailer, SmtpMailer | MemoryMailer) and self.mailer.config is None:
             self.mailer.config = self.config
 
     @classmethod
     def from_settings(cls, settings: ControlSettings) -> AppState:
+        from control_api.entitlements import RedisCache
+
         return cls(
             settings=settings,
             db=Database(settings.control_db_url.get_secret_value()),
@@ -170,8 +183,11 @@ class AppState:
             publisher=RedisPublisher(settings.redis_url),
             mailer=SmtpMailer(),
             vault=build_vault(settings),
+            cache=RedisCache(settings.redis_url),
         )
 
     async def close(self) -> None:
         await self.db.dispose()
         await self.publisher.close()
+        if self.cache is not None:
+            await self.cache.close()

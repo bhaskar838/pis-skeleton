@@ -2,13 +2,16 @@
 ADR-0088).
 
 The tool runner's Control DB login, ``dcs_control_tools``, reads the tool registry, the organisation's country and
-business profile, panel values, and the org's tenant key and ``tenant_db_role:rw`` credential (``TenantRw``). It
-writes nothing there. As ``<tenant>_rw`` it keeps the run in ``results`` (tenant schema 0014).
+business profile, its toolkit (``tool_activation``), panel values, and the org's tenant key and
+``tenant_db_role:rw`` credential (``TenantRw``). It writes one thing there: the sandbox seconds each attempt used
+(``sandbox_usage``, ADR-0094). As ``<tenant>_rw`` it keeps the run in ``results`` (tenant schema 0014).
 
-``prepare`` finds the version (imported or published: P3-T2b publishes, P3-T6 checks entitlements), checks the
-parameters against the manifest's ``params_schema`` and its compute against the panel's caps (``plan.limits``), and
-records the run with the tenant's latest DRP snapshot: ``queued``, or ``invalid_params`` / ``failed`` with a reason
-code when it cannot start. A version that cannot run at all is refused without a row (the API checks first, P3-T8a).
+``prepare`` finds the version (imported or published: P3-T2b publishes), checks the entitlement
+(``Entitlements.can_run``, ADR-0094: a run the organisation may not make ends ``failed`` with
+``entitlement_<reason>``), the parameters against the manifest's ``params_schema`` and its compute against the
+panel's caps (``plan.limits``), and records the run with the tenant's latest DRP snapshot: ``queued``, or
+``invalid_params`` / ``failed`` with a reason code when it cannot start. A version that cannot run at all is refused
+without a row (the API checks first, P3-T8a).
 
 ``attempt`` runs the run once:
 
@@ -22,7 +25,9 @@ code when it cannot start. A version that cannot run at all is refused without a
    manifest's outputs and the files it wrote;
 5. always, whatever happened: the sandbox removed, then the login dropped, so no connection outlives the run;
 6. the run's status from the exit (``plan.outcome``), and when it kept its result, its insights, artifacts and action
-   proposals (``store.finish``).
+   proposals (``store.finish``);
+7. the sandbox seconds the attempt used, when the launcher saw the tool exit: the launcher's own count (the
+   runner's clock if the exit carries none). A count that cannot be written is logged and lost, never a failed run.
 
 The launcher busy (409, 429), out of reach or failing, and the tenant DB out of reach are errors Temporal retries;
 the run's row says ``running`` meanwhile. ``abandon`` records it as ``failed`` (``sandbox_unavailable``) when every
@@ -49,11 +54,14 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from referencing.exceptions import Unresolvable
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api.db import Database
-from control_api.models import Org, ToolVersion
+from control_api.entitlements import Cache, Entitlements, MemoryCache
+from control_api.models import Org, SandboxUsage, ToolVersion
 from control_api.settings import ControlSettings
 from control_api.tenant_rw import CredentialError, TenantRw
 from dcs_common import context
@@ -143,6 +151,11 @@ class ToolActivities:
     logins: RunLogins
     launcher: Launcher
     clock: Callable[[], datetime] = field(default=_now)
+    cache: Cache = field(default_factory=MemoryCache)  # Redis in the worker (ADR-0094)
+    entitlements: Entitlements = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.entitlements = Entitlements(self.db, self.config, self.cache)
 
     def all(self) -> list[Callable[..., Any]]:
         return [self.prepare, self.attempt, self.abandon]
@@ -197,6 +210,9 @@ class ToolActivities:
         manifest = found.manifest
         status, failure, limits = "queued", None, None
         try:
+            decision = await self.entitlements.can_run(ctx, run.tool_id, run.version)
+            if not decision.allowed:
+                raise plan.Refused(f"entitlement_{decision.reason}")
             limits = plan.limits(manifest.get("compute", {}), await self.caps())
             if params_problem(manifest.get("params_schema", {}), run.params):
                 raise plan.Refused("invalid_params", "invalid_params")
@@ -263,8 +279,34 @@ class ToolActivities:
                 "drp": drp if request["drp_snapshot_version"] else None,
                 "db": self._db(login),
             }
+            started = time.monotonic()
             outcome, last, doc, files = await self._sandbox(conn, run, found, limits, spec, login)
-            return await self._end(conn, run, number, outcome, last, doc, files)
+            result = await self._end(conn, run, number, outcome, last, doc, files)
+        if last is not None and last.get("event") == "exit":  # the tool ran in the sandbox: its time counts
+            await self._count(run, number, _used_seconds(last, time.monotonic() - started))
+        return result
+
+    async def _count(self, run: ToolRunInput, number: int, seconds: float) -> None:
+        """Records the attempt's sandbox seconds once (a retried activity adds nothing)."""
+        try:
+            async with self.db.org_tx(uuid.UUID(run.org_id), None) as s:
+                await s.execute(
+                    insert(SandboxUsage)
+                    .values(
+                        org_id=uuid.UUID(run.org_id),
+                        run_id=run.run_id,
+                        attempt=number,
+                        tool_id=run.tool_id,
+                        tool_version=run.version,
+                        seconds=round(seconds, 3),
+                    )
+                    .on_conflict_do_nothing()
+                )
+        except (SQLAlchemyError, OSError) as e:
+            log.warning(
+                "sandbox usage not counted",
+                extra={"run_id": run.run_id, "attempt": number, "error": type(e).__name__},
+            )
 
     def _db(self, login: RunLogin | None) -> dict[str, Any] | None:
         if login is None:
@@ -411,6 +453,14 @@ def _ctx(run: ToolRunInput) -> TenantContext:
 
 def _result(run_id: str, row: store.RunRow) -> ToolRunResult:
     return ToolRunResult(run_id, row.status, row.attempt, row.failure, row.exit_code, retryable=False)
+
+
+def _used_seconds(last: Mapping[str, Any], measured: float) -> float:
+    """The launcher's count of the attempt's seconds when its exit carries one, else the runner's own."""
+    reported = last.get("seconds")
+    if isinstance(reported, int | float) and not isinstance(reported, bool) and 0 <= reported < 10**7:
+        return float(reported)
+    return max(measured, 0.0)
 
 
 def _progress_text(line: Mapping[str, Any]) -> str:

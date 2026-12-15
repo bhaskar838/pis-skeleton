@@ -8,9 +8,12 @@ the workflow is ``wf:tool-run:<tenant>:<run ID>`` (SPEC §12). data-api serves t
 
 Before it starts anything:
 
-* the version: the one asked for, or the newest the organisation may run. Until P3-T2b publishes versions and P3-T6
-  checks entitlements and activations, a version may run when it is ``imported`` or ``published``; with none named,
-  the newest published one wins, else the newest imported one. Pre-releases run only when named;
+* the version: the one asked for, or the release the organisation's activation pins (ADR-0093): the pinned minor's
+  newest published release, else its newest imported one. A version may run when it is ``imported`` or ``published``
+  (P3-T2b publishes and retires);
+* the entitlement (P3-T6b, ADR-0094): the tool activated and not paused, and the version a release of the pinned
+  minor. Otherwise 409 ``not-entitled`` with the reason (``not_activated``, ``paused``, ``outside_pin``). The tool
+  runner checks again before the run starts;
 * the parameters, against the manifest's ``params_schema`` (JSON Schema 2020-12), at most 16 KiB. The runner checks
   them again; a refusal here names the failing paths and rules, never a value.
 
@@ -32,12 +35,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, idempotency
+from control_api.activation import pinned_release
 from control_api.deps import OrgContext
-from control_api.models import ToolVersion
+from control_api.entitlements import Decision
+from control_api.models import ToolActivation, ToolVersion
 from control_api.state import AppState
 from control_api.tool_registry import semver_key
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
+from dcs_common.tenant import TenantContext
 from dcs_contracts.tool_manifest import ToolManifest, params_errors
 from dcs_contracts.workflows import TOOL_RUN_WORKFLOW, TOOLS_TASK_QUEUE, ToolRunInput
 
@@ -78,24 +84,70 @@ def run_id_for(org_id: uuid.UUID, tool_id: str, key: str | None) -> str:
     return f"run_{uuid.uuid5(RUN_IDS, f'{org_id}:{tool_id}:{key}').hex}"
 
 
-async def runnable_version(session: AsyncSession, tool_id: str, version: str | None) -> ToolVersion:
-    """The version to run, or 404: an unknown tool, version or one that may not run all answer alike."""
+NOT_ENTITLED: Final = {
+    "not_activated": "The tool is not in the organisation's toolkit: activate it first.",
+    "paused": "The tool is paused in the organisation's toolkit.",
+    "outside_pin": "The organisation's toolkit runs another version of this tool: activate it again to move.",
+}
+
+
+async def runnable_version(
+    session: AsyncSession, org_id: uuid.UUID, tool_id: str, version: str | None
+) -> ToolVersion:
+    """The version to run, or 404: an unknown tool, version or one that may not run all answer alike. With none
+    named, the release the organisation's activation pins; a tool that is not activated is the entitlement's to
+    refuse, so its newest release stands in."""
+    if version is not None:
+        found = (
+            await session.scalars(
+                select(ToolVersion).where(
+                    ToolVersion.tool_id == tool_id,
+                    ToolVersion.version == version,
+                    ToolVersion.status.in_(RUNNABLE),
+                )
+            )
+        ).first()
+        if found is None:
+            raise not_found()
+        return found
+    pin = (
+        await session.scalars(
+            select(ToolActivation.pinned_version).where(
+                ToolActivation.org_id == org_id, ToolActivation.tool_id == tool_id
+            )
+        )
+    ).first()
+    if pin is None:
+        newest = await newest_release(session, tool_id)
+        if newest is None:
+            raise not_found()
+        return newest
+    pinned = await pinned_release(session, tool_id, pin)
+    if pinned is None:
+        raise not_found()
+    return pinned
+
+
+async def newest_release(session: AsyncSession, tool_id: str) -> ToolVersion | None:
     rows = (
         await session.scalars(
-            select(ToolVersion).where(ToolVersion.tool_id == tool_id, ToolVersion.status.in_(RUNNABLE))
+            select(ToolVersion).where(
+                ToolVersion.tool_id == tool_id,
+                ToolVersion.status.in_(RUNNABLE),
+                ToolVersion.prerelease.is_(None),
+            )
         )
     ).all()
-    if version is not None:
-        for row in rows:
-            if row.version == version:
-                return row
-        raise not_found()
-    released = [r for r in rows if r.prerelease is None]
     for status in ("published", "imported"):
-        candidates = [r for r in released if r.status == status]
+        candidates = [r for r in rows if r.status == status]
         if candidates:
             return max(candidates, key=lambda r: semver_key(r.version))
-    raise not_found()
+    return None
+
+
+def refuse(decision: Decision) -> ProblemError:
+    reason = decision.reason or "not_activated"
+    return ProblemError(409, slug="not-entitled", detail=NOT_ENTITLED[reason], reason=reason)
 
 
 def params_problems(manifest: dict[str, Any], params: dict[str, Any]) -> list[str]:
@@ -121,7 +173,12 @@ async def start(
             prior = await idempotency.lookup(session, principal, ROUTE, key)
             if prior is not None:
                 return ToolRunOut.model_validate(prior.response)
-        found = await runnable_version(session, tool_id, body.version)
+        found = await runnable_version(session, ctx.org_id, tool_id, body.version)
+        decision = await state.entitlements.can_run(
+            TenantContext(ctx.org_id, ctx.tenant_id), tool_id, found.version
+        )
+        if not decision.allowed:
+            raise refuse(decision)
         problems = params_problems(found.manifest, body.params)
         if problems:
             raise ProblemError(

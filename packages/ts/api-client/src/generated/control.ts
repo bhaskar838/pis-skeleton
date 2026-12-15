@@ -1326,6 +1326,11 @@ export interface components {
              * @description Primary activations, active or paused.
              */
             primary_used: number;
+            /**
+             * Sandbox Minutes Month
+             * @description Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal.
+             */
+            sandbox_minutes_month: number;
         };
         /** ActivationOut */
         ActivationOut: {

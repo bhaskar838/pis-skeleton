@@ -988,6 +988,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         env_attr="addons_free",
         used_from="P3",
     ),
+    SettingDef(
+        "engine_bay.entitlement_cache_s",
+        "engine_bay",
+        "Entitlement cache (seconds)",
+        "How long a decision on whether an organisation may run a tool version is kept in Redis (P3-T6b, ADR-0094). "
+        "A change to an organisation's toolkit takes effect at once whatever this says; 0 reads the toolkit for "
+        "every run.",
+        "int",
+        60,
+        min=0,
+        max=600,
+        used_from="P3",
+    ),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}

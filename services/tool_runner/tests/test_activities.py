@@ -1,7 +1,8 @@
 """``tools.prepare``, ``tools.attempt`` and ``tools.abandon`` against a real Control DB and tenant DB, with a fake
 launcher (P3-T7b2a, ADR-0088). The activities run as the tool runner would: the Control DB as ``dcs_control_tools``,
 the cluster as ``dcs_engine_runs``. When the fake launcher "starts" a run, the test connects with the run's own login
-as the tool would."""
+as the tool would. Each version is in its organisation's toolkit unless a test says otherwise (P3-T6b, ADR-0094), and
+each attempt the launcher ran counts its sandbox seconds."""
 
 from __future__ import annotations
 
@@ -12,20 +13,24 @@ import json
 import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
+from control_api.activation import pin_of
 from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.db import Database
-from control_api.models import Tool, ToolVersion
+from control_api.models import SandboxUsage, Tool, ToolVersion
 from control_api.tenant_rw import TenantRw
+from control_api.testing import seed_activation
 from dcs_contracts.tool_run_request import validate_run_request
 from dcs_contracts.workflows import TOOL_RUN_REFUSED, AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
 from dcs_vault import LocalKeyService, Vault
@@ -68,8 +73,11 @@ PROPOSAL: dict[str, Any] = {
 Make = Callable[[FakeLauncher], ToolActivities]
 
 
-async def add_version(control: Any, *, status: str = "imported", **changes: Any) -> dict[str, Any]:
-    """A tool version in the registry, as staff import one (a new tool ID each time)."""
+async def add_version(
+    control: Any, org: dict[str, Any] | None, *, status: str = "imported", **changes: Any
+) -> dict[str, Any]:
+    """A tool version in the registry, as staff import one (a new tool ID each time), in ``org``'s toolkit at its
+    minor (none: in no toolkit)."""
     manifest = copy.deepcopy(MANIFEST) | {"id": f"test.t{uuid.uuid4().hex[:10]}"} | changes
     async with control.state.db.platform_tx() as s:
         s.add(Tool(id=manifest["id"], name=manifest["name"], category=manifest["category"]))
@@ -91,7 +99,22 @@ async def add_version(control: Any, *, status: str = "imported", **changes: Any)
                 imported_by="staff:test",
             )
         )
+    if org is not None:
+        await seed_activation(control.state.db, org["id"], manifest["id"], pin_of(manifest["version"]))
     return manifest
+
+
+async def usage(control: Any, run: ToolRunInput) -> list[tuple[int, str, str, Decimal]]:
+    """The sandbox seconds the run's attempts counted: attempt, tool, version and seconds."""
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(
+                SandboxUsage.attempt, SandboxUsage.tool_id, SandboxUsage.tool_version, SandboxUsage.seconds
+            )
+            .where(SandboxUsage.run_id == run.run_id)
+            .order_by(SandboxUsage.attempt)
+        )
+    return [(a, t, v, sec) for a, t, v, sec in rows.tuples()]
 
 
 def run_of(org: dict[str, Any], manifest: dict[str, Any], **changes: Any) -> ToolRunInput:
@@ -181,7 +204,7 @@ async def test_a_run_reads_through_its_own_login_and_keeps_its_results(
     control: Any, cluster: Any, make: Make
 ) -> None:
     _, org = await control.signup("Runner Co", "IN")
-    manifest = await add_version(control)
+    manifest = await add_version(control, org)
     run = run_of(org, manifest)
     role = run_role(org["tenant_id"], run.run_id)
     seen: dict[str, Any] = {}
@@ -286,7 +309,7 @@ async def test_a_tool_that_reads_nothing_gets_no_login_and_the_latest_drp(
     control: Any, cluster: Any, make: Make
 ) -> None:
     _, org = await control.signup("No Login Co", "IN")
-    manifest = await add_version(control, reads=[])
+    manifest = await add_version(control, org, reads=[])
     run = run_of(org, manifest)
     conn = await tenant(control, cluster, org)
     try:
@@ -313,23 +336,32 @@ async def test_a_tool_that_reads_nothing_gets_no_login_and_the_latest_drp(
 
 async def test_runs_that_cannot_start(control: Any, cluster: Any, make: Make) -> None:
     _, org = await control.signup("Refused Co", "IN")
-    manifest = await add_version(control)
+    manifest = await add_version(control, org)
     fake = FakeLauncher()
     acts = make(fake)
 
     bad = run_of(org, manifest, params={"note": "x" * 21})
     assert await prepare(acts, bad) == PreparedRun(bad.run_id, "invalid_params", "invalid_params")
-    big = run_of(org, await add_version(control, compute=MANIFEST["compute"] | {"memory": "64Gi"}))
+    big = run_of(org, await add_version(control, org, compute=MANIFEST["compute"] | {"memory": "64Gi"}))
     assert await prepare(acts, big) == PreparedRun(big.run_id, "failed", "compute_above_cap")
-    for run in (bad, big):
+    # runs the organisation may not make (ADR-0094): not in its toolkit, paused, another minor
+    stranger = run_of(org, await add_version(control, None))
+    paused = run_of(org, await add_version(control, org))
+    await seed_activation(control.state.db, org["id"], paused.tool_id, "0.1", status="paused")
+    elsewhere = run_of(org, await add_version(control, org, version="0.2.0"))
+    await seed_activation(control.state.db, org["id"], elsewhere.tool_id, "0.1")
+    for run, reason in ((stranger, "not_activated"), (paused, "paused"), (elsewhere, "outside_pin")):
+        assert await prepare(acts, run) == PreparedRun(run.run_id, "failed", f"entitlement_{reason}")
+    for run in (bad, big, stranger, paused, elsewhere):
         kept = await row(control, cluster, org, run.run_id)
         assert kept["status"] != "queued" and kept["finished_at"] is not None
         assert await attempt(acts, run) == ToolRunResult(run.run_id, kept["status"], 1, kept["failure"], None)
+        assert await usage(control, run) == []
     assert fake.specs == []
 
     for missing in (
         run_of(org, manifest, version="9.9.9"),
-        run_of(org, await add_version(control, status="rejected")),
+        run_of(org, await add_version(control, org, status="rejected")),
     ):
         with pytest.raises(ApplicationError) as refused:
             await prepare(acts, missing)
@@ -357,7 +389,7 @@ async def ended(
 ) -> tuple[ToolRunInput, ToolRunResult, dict[str, Any]]:
     """Prepares a run and gives it ``attempts`` attempts; the run's login never outlives one."""
     _, org = await control.signup(f"Ends {uuid.uuid4().hex[:6]}", "IN")
-    manifest = await add_version(control)
+    manifest = await add_version(control, org)
     run = run_of(org, manifest)
     if fake.out == b"":
         fake.out = out_tar({"result.json": json.dumps(result_doc(run.run_id, manifest["id"])).encode()})
@@ -407,6 +439,11 @@ async def test_the_next_attempt_starts_afresh_under_the_same_run(
     run, result, kept = await ended(control, cluster, make, fake, attempts=2)
     assert result == ToolRunResult(run.run_id, "succeeded", 2, None, 0)
     assert (kept["status"], kept["attempt"], kept["failure"]) == ("succeeded", 2, None)
+    counted = [
+        (1, run.tool_id, run.version, Decimal("1.250")),
+        (2, run.tool_id, run.version, Decimal("1.250")),
+    ]
+    assert await usage(control, run) == counted  # the launcher's seconds, each attempt once
     assert fake.removed == [run.run_id, run.run_id]
     assert fake.specs[0]["db"]["password"] != fake.specs[1]["db"]["password"]  # a new login each attempt
 
@@ -435,6 +472,11 @@ async def test_how_a_run_can_end(
     assert (kept["status"], kept["failure"]) == (status, failure)
     assert kept["result_status"] is None and kept["finished_at"] is not None
     assert fake.removed == ([] if fake.status == 422 else [run.run_id])
+    counted = await usage(control, run)
+    if failure.startswith("sandbox_"):  # refused, an error or lost: the launcher never saw the tool exit
+        assert counted == []
+    else:
+        assert counted == [(1, run.tool_id, run.version, Decimal("1.250"))]
 
 
 async def test_needs_data_keeps_what_the_tool_said_is_missing(control: Any, cluster: Any, make: Make) -> None:
@@ -460,7 +502,7 @@ async def test_a_busy_launcher_is_retried_and_then_given_up_on(
     control: Any, cluster: Any, make: Make, status: int
 ) -> None:
     _, org = await control.signup(f"Busy {status}", "IN")
-    manifest = await add_version(control)
+    manifest = await add_version(control, org)
     run = run_of(org, manifest)
     fake = FakeLauncher(status=status)
     acts = make(fake)

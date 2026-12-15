@@ -1,9 +1,10 @@
 """The tool runner's Control DB role (ADR-0088): one org at a time, it reads tenant keys and ``_rw`` credentials and
-the org's country and business profile (a run's locale); it reads panel values and the tool registry; nothing else,
-and it writes nothing."""
+the org's country and business profile (a run's locale), and its toolkit (ADR-0094); it reads panel values and the
+tool registry; nothing else. It writes one thing: an attempt's sandbox seconds, for the org it is scoped to, once."""
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import asyncpg
@@ -62,5 +63,54 @@ async def test_the_tools_role_reads_one_org_and_only_what_a_run_needs(control: A
         ):
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await conn.execute(sql)
+    finally:
+        await conn.close()
+
+
+async def as_org(conn: asyncpg.Connection, org_id: str, sql: str, *args: Any) -> None:
+    async with conn.transaction():
+        await scoped(conn, org_id)
+        await conn.execute(sql, *args)
+
+
+async def test_the_tools_role_reads_one_toolkit_and_counts_seconds_for_one_org(
+    control: Any, cluster: Any
+) -> None:
+    from control_api.models import Tool
+    from control_api.testing import seed_activation
+
+    _, a = await control.signup("Tools Kit A", "IN")
+    _, b = await control.signup("Tools Kit B", "IN")
+    tool_id = f"iso{uuid.uuid4().hex[:8]}.kit"
+    async with control.state.db.platform_tx() as s:
+        s.add(Tool(id=tool_id, name="Kit", category="reference.contract"))
+    for org in (a, b):
+        await seed_activation(control.state.db, org["id"], tool_id, "0.1")
+    usage = (
+        "INSERT INTO sandbox_usage (org_id, run_id, attempt, tool_id, tool_version, seconds) "
+        "VALUES ($1::uuid, $2, 1, $3, '0.1.0', 1.5)"
+    )
+    conn = await asyncpg.connect(cluster.control(ROLE).replace("postgresql+asyncpg", "postgresql"))
+    try:
+        assert await conn.fetchval("SELECT count(*) FROM tool_activation") == 0  # no org scope: no rows
+        async with conn.transaction():
+            await scoped(conn, a["id"])
+            rows = await conn.fetch("SELECT org_id, tool_id, pinned_version FROM tool_activation")
+            assert [(str(r["org_id"]), r["tool_id"], r["pinned_version"]) for r in rows] == [
+                (a["id"], tool_id, "0.1")
+            ]
+            await conn.execute(usage, a["id"], f"run_{uuid.uuid4().hex}", tool_id)
+            assert await conn.fetchval("SELECT count(*) FROM sandbox_usage") == 1  # its own, never B's
+        for sql, args in (
+            (usage, (b["id"], f"run_{uuid.uuid4().hex}", tool_id)),  # another organisation's seconds
+            ("UPDATE sandbox_usage SET seconds = 0", ()),
+            ("DELETE FROM sandbox_usage", ()),
+            ("UPDATE tool_activation SET status = 'paused'", ()),
+            ("INSERT INTO tool_activation (id, org_id, tool_id, pinned_version, tier, recommendation_version, "
+             "activated_by) VALUES (gen_random_uuid(), $1::uuid, 'x.y', '0.1', 'ADDON', 1, 'x')", (a["id"],)),
+            ("DELETE FROM tool_activation", ()),
+        ):  # fmt: skip
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await as_org(conn, a["id"], sql, *args)
     finally:
         await conn.close()

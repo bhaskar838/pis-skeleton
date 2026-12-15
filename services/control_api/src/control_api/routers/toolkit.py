@@ -24,6 +24,7 @@ from control_api.activation import ActivateIn, ActivationList, ActivationOut
 from control_api.deps import OrgContext, StateDep, require
 from control_api.models import ToolkitRecommendation
 from dcs_common.problem import PROBLEM_RESPONSES, ProblemError
+from dcs_common.tenant import TenantContext
 
 router = APIRouter(tags=["toolkit"], responses=PROBLEM_RESPONSES)
 
@@ -171,8 +172,12 @@ async def latest_recommendation(state: StateDep, ctx: Reader) -> Recommendation:
     responses={200: {"model": ActivationOut, "description": "The tool was in the toolkit already"}},
 )
 async def activate_tool(body: ActivateIn, response: Response, state: StateDep, ctx: Manager) -> ActivationOut:
-    out, created = await activation.activate(state, ctx, body)
-    if not created:
+    out, outcome = await activation.activate(state, ctx, body)
+    if (
+        outcome != "unchanged"
+    ):  # committed: runs see the change at once, not after the cache expires (ADR-0094)
+        await state.entitlements.forget(TenantContext(ctx.org_id, ctx.tenant_id))
+    if outcome != "created":
         response.status_code = status.HTTP_200_OK
     return out
 

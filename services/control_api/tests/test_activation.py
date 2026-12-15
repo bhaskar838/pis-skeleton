@@ -8,17 +8,21 @@ import copy
 import re
 import uuid
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from control_api import activation, toolkit
 from control_api import oci_testing as ot
 from control_api.audit import Actor
-from control_api.models import AuditEvent, Org
+from control_api.db import Database
+from control_api.entitlements import Decision, deny
+from control_api.models import AuditEvent, Org, SandboxUsage
 from control_api.registry import RegistryActivities
 from control_api.testing import seed_drp
+from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import AssessInput
 from ref_tools import manifest as ref_manifest
 
@@ -151,8 +155,14 @@ async def activated(control: Any, org_id: str) -> list[tuple[str | None, dict[st
 async def test_a_tool_is_activated_as_the_recommendation_says(
     control: Any, org: dict[str, Any], tools: dict[str, str]
 ) -> None:
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    can_run = control.state.entitlements.can_run
+    assert await can_run(ctx, tools["primary"], "1.2.3") == deny("not_activated")  # and kept in the cache
     r = await activate(control, org, tools["primary"])
     assert r.status_code == 201, r.text
+    # entitled at once: the route forgot the organisation's cached decisions (ADR-0094)
+    assert await can_run(ctx, tools["primary"], "1.2.3") == Decision(True, None, "PRIMARY", "1.2")
+    assert await can_run(ctx, tools["primary"], "1.3.0-rc.1") == deny("outside_pin")
     body = r.json()
     assert (body["tier"], body["status"], body["pinned_version"], body["version"]) == (
         "PRIMARY",
@@ -186,6 +196,7 @@ async def test_a_tool_is_activated_as_the_recommendation_says(
         (tools["primary"], "PRIMARY"),
     ]
     assert (page["primary_cap"], page["primary_used"], page["addons_free"]) == (5, 1, True)
+    assert page["sandbox_minutes_month"] == 0.0
     assert await activated(control, org["id"]) == [
         (
             tools["primary"],
@@ -312,3 +323,39 @@ def test_versions_and_their_minor() -> None:
     assert not activation.in_pin("1.4.3-rc.1", "1.4") and not activation.in_pin("nonsense", "1.4")
     with pytest.raises(ValueError, match="not a release"):
         activation.pin_of("1.4.0-rc.1")
+
+
+async def test_the_toolkit_counts_this_months_sandbox_minutes(
+    control: Any, cluster: Any, org: dict[str, Any]
+) -> None:
+    _, other = await control.signup("Other Minutes Co", "IN")
+
+    def used(org_id: str, seconds: int, ended_at: Any) -> SandboxUsage:
+        return SandboxUsage(
+            org_id=uuid.UUID(org_id),
+            run_id=f"run_{uuid.uuid4().hex}",
+            attempt=1,
+            tool_id="ref.revenue_by_month",
+            tool_version="0.1.0",
+            seconds=Decimal(seconds),
+            ended_at=ended_at,
+        )
+
+    month_end = text("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '1 second'")
+    runner = Database(cluster.control("dcs_control_tools"), pool_size=1)  # the login that writes usage
+    try:
+        async with runner.platform_tx() as s:
+            last_month = (await s.execute(select(month_end))).scalar_one()
+            now = (await s.execute(select(text("now()")))).scalar_one()
+            s.add_all(
+                [
+                    used(org["id"], 90, now),
+                    used(org["id"], 63, now),
+                    used(org["id"], 600, last_month),  # last month's: not counted
+                    used(other["id"], 6000, now),  # another organisation's: never counted
+                ]
+            )
+    finally:
+        await runner.dispose()
+    page = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    assert page["sandbox_minutes_month"] == 2.6  # 153 s, rounded by Postgres
