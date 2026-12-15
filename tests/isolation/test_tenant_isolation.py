@@ -171,6 +171,9 @@ DATA_ROUTES: dict[str, str] = {
     # tool runs and their results (P3-T8a1, ADR-0089)
     "GET /v1/tools/{tool_id}/runs": "tenant",
     "GET /v1/results/runs/{tool_run_id}": "tenant",
+    # a run's log lines and files (P3-T7c1, ADR-0102)
+    "GET /v1/results/runs/{tool_run_id}/logs": "tenant",
+    "GET /v1/results/runs/{tool_run_id}/artifacts/{artifact_key}": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
 SELECTORS = {"entity", "tool_id"}
@@ -630,6 +633,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "key": "system.maintenance",
         "tool_id": "ref.revenue_by_month",
         "tool_run_id": b["tool_run"],
+        "artifact_key": "main",
     }
 
 

@@ -15,8 +15,10 @@ import pytest
 from pydantic import SecretStr
 
 from control_api.entitlements import RedisCache
+from control_api.realtime import RedisPublisher
 from control_api.settings import ControlSettings
 from tool_runner import worker
+from tool_runner.artifacts import LazyClient
 from tool_runner.credentials import RunLogins
 
 
@@ -43,8 +45,12 @@ async def test_the_runner_reads_panel_values_and_makes_run_logins(tmp_path: Path
         assert "p@ss" not in repr(acts.logins)
         assert isinstance(acts.cache, RedisCache)  # shared with control-api, which forgets after a change
         assert acts.entitlements.cache is acts.cache
+        assert isinstance(acts.publisher, RedisPublisher)  # the runs' live events (ADR-0102)
+        assert acts.artifacts is not None and acts.artifacts.bucket == "dcs-data-local"
+        assert isinstance(acts.artifacts.s3, LazyClient)  # no credentials resolved before the first file
     finally:
         await acts.cache.close()
+        await acts.publisher.close()
         await acts.db.dispose()
 
 

@@ -612,7 +612,8 @@ async def seed_tool_run(
     *,
     title: str = "Revenue by month",
 ) -> str:
-    """A succeeded run of ``tool_id`` with one insight, as the tool runner keeps it (ADR-0088), as ``<tenant>_rw``."""
+    """A succeeded run of ``tool_id`` with one insight, one log line and one file (``main``, its object never put), as
+    the tool runner keeps them (ADR-0088, ADR-0102), as ``<tenant>_rw``."""
     import json
 
     from dcs_common.tenant import TenantContext
@@ -635,6 +636,17 @@ async def seed_tool_run(
             tool_id,
             title,
             json.dumps({"id": "main", "title": title, "importance": "medium", "blocks": []}),
+        )
+        await conn.execute(
+            "INSERT INTO results.tool_run_log (run_id, attempt, seq, level, msg) VALUES ($1, 1, 0, 'info', $2)",
+            run_id,
+            title,
+        )
+        await conn.execute(
+            "INSERT INTO results.artifact (run_id, key, kind, file, object_key) "
+            "VALUES ($1, 'main', 'csv', 'main.csv', $2)",
+            run_id,
+            f"tenants/{org['tenant_id']}/exports/tool-runs/{run_id}/main.csv",
         )
     return run_id
 

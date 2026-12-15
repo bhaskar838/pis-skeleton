@@ -1889,6 +1889,11 @@
             ],
             "title": "Bytes"
           },
+          "downloadable": {
+            "description": "Whether the file was stored and can be downloaded.",
+            "title": "Downloadable",
+            "type": "boolean"
+          },
           "file": {
             "title": "File",
             "type": "string"
@@ -1930,7 +1935,8 @@
           "file",
           "title",
           "bytes",
-          "sha256"
+          "sha256",
+          "downloadable"
         ],
         "title": "RunArtifact",
         "type": "object"
@@ -1975,6 +1981,63 @@
           "insight"
         ],
         "title": "RunInsight",
+        "type": "object"
+      },
+      "RunLogLine": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "logged_at": {
+            "format": "date-time",
+            "title": "Logged At",
+            "type": "string"
+          },
+          "msg": {
+            "description": "The tool's own words: show as text.",
+            "title": "Msg",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "level",
+          "msg",
+          "logged_at"
+        ],
+        "title": "RunLogLine",
+        "type": "object"
+      },
+      "RunLogs": {
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "dropped": {
+            "description": "Lines past the panel's cap, counted and not kept.",
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RunLogLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attempt",
+          "lines",
+          "dropped"
+        ],
+        "title": "RunLogs",
         "type": "object"
       },
       "SearchHit": {
@@ -5697,6 +5760,242 @@
           }
         },
         "summary": "One tool run with the results it kept",
+        "tags": [
+          "results"
+        ]
+      }
+    },
+    "/v1/results/runs/{tool_run_id}/artifacts/{artifact_key}": {
+      "get": {
+        "operationId": "download_artifact_v1_results_runs__tool_run_id__artifacts__artifact_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^run_[0-9a-f]{32}$",
+              "title": "Tool Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_key",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+              "title": "Artifact Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Download one of a run's files",
+        "tags": [
+          "results"
+        ]
+      }
+    },
+    "/v1/results/runs/{tool_run_id}/logs": {
+      "get": {
+        "operationId": "get_run_logs_v1_results_runs__tool_run_id__logs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_run_id",
+            "required": true,
+            "schema": {
+              "pattern": "^run_[0-9a-f]{32}$",
+              "title": "Tool Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLogs"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The log lines of a run's latest attempt",
         "tags": [
           "results"
         ]

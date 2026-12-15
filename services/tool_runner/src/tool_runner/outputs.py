@@ -4,7 +4,8 @@ Only regular files count, named ``out/result.json`` or ``out/artifacts/<file>`` 
 anything else (links, devices, directories, deeper paths, other names) is ignored, never extracted, and nothing is
 written to disk. The tar may be at most the run's ``/dcs/out`` cap plus a little for headers (the launcher's tmpfs
 caps it already; this does not rely on that), and the result file at most ``MAX_RESULT_BYTES``. Artifacts are read
-for their size and SHA-256 here; P3-T7c sends them to the tenant's S3 prefix.
+for their size and SHA-256 here; ``artifact_files`` reads the tar again for the ones a kept result declares, which
+``artifacts`` sends to the tenant's exports zone (P3-T7c1, ADR-0102).
 
 ``result``: the parsed result file and what is wrong with it (``no_result``, ``invalid_result`` or
 ``output_unreadable``), checked against the contract, the run, the tool, the manifest's outputs and the files.
@@ -16,7 +17,7 @@ import hashlib
 import json
 import re
 import tarfile
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from typing import IO, Any, Final
 
@@ -37,6 +38,7 @@ class Unreadable(Exception):  # noqa: N818 - the reason code is output_unreadabl
 class FileFact:
     bytes: int
     sha256: str
+    object_key: str | None = None  # where the file was stored, once it was
 
 
 @dataclass
@@ -59,17 +61,38 @@ def read_out(tar_file: IO[bytes]) -> Out:
                         raise Unreadable("result file too large")
                     out.result = _open(tar, member).read()
                     continue
-                folder, _, file = name.removeprefix("out/").rpartition("/")
-                if (
-                    name.startswith("out/")
-                    and folder == ARTIFACTS_DIR
-                    and FILE.fullmatch(file)
-                    and ".." not in file
-                ):
+                file = _artifact_name(member)
+                if file is not None and file not in out.artifacts:
                     out.artifacts[file] = _fact(_open(tar, member))
     except (tarfile.TarError, EOFError) as e:
         raise Unreadable(type(e).__name__) from None
     return out
+
+
+def _artifact_name(member: tarfile.TarInfo) -> str | None:
+    """The file name of an artifact member (``out/artifacts/<file>``, a regular file), else None."""
+    if not member.isreg():
+        return None
+    name = member.name.removeprefix("./")
+    folder, _, file = name.removeprefix("out/").rpartition("/")
+    ok = name.startswith("out/") and folder == ARTIFACTS_DIR and FILE.fullmatch(file) and ".." not in file
+    return file if ok else None
+
+
+def artifact_files(tar_file: IO[bytes], names: Collection[str]) -> Iterator[tuple[str, IO[bytes]]]:
+    """The artifacts called ``names``, each as ``read_out`` found it (the first of a name), read from the start of
+    ``tar_file`` again; each handle is good until the next is yielded. ``Unreadable`` when the tar is not one."""
+    tar_file.seek(0)
+    wanted = set(names)
+    try:
+        with tarfile.open(fileobj=tar_file, mode="r:") as tar:
+            for member in tar:
+                file = _artifact_name(member)
+                if file is not None and file in wanted:
+                    wanted.discard(file)
+                    yield file, _open(tar, member)
+    except (tarfile.TarError, EOFError) as e:
+        raise Unreadable(type(e).__name__) from None
 
 
 def _open(tar: tarfile.TarFile, member: tarfile.TarInfo) -> IO[bytes]:

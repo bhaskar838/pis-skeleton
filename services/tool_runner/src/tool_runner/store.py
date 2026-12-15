@@ -1,7 +1,10 @@
-"""A run's row and its results in the tenant DB (``results``, tenant schema 0014, ADR-0087), written as ``rw``.
+"""A run's row and its results in the tenant DB (``results``, tenant schemas 0014 and 0015, ADR-0087), written as
+``rw``.
 
 ``create`` records the run as ``queued`` (or with its final status when it cannot start), once: a retried activity
-finds the row and keeps it. ``begin`` marks an attempt as running; ``progress`` keeps the tool's last progress line;
+finds the row and keeps it. ``begin`` marks an attempt as running and clears the log lines an earlier try of the same
+attempt left; ``progress`` keeps the tool's last progress line; ``logs`` adds the attempt's log lines in order and
+counts the ones past the cap (ADR-0102);
 ``finish`` ends the attempt in one transaction with the run's status and, when the run kept its result, the
 insights, artifacts and action proposals it gave, each once per key. A retried activity whose attempt already ended
 finds it ended (``get``) and changes nothing.
@@ -11,8 +14,9 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
 
@@ -96,12 +100,40 @@ async def create(
 
 
 async def begin(conn: asyncpg.Connection, run_id: str, attempt: int) -> None:
-    await conn.execute(
-        "UPDATE results.tool_run SET status = 'running', attempt = $2, started_at = now(), finished_at = NULL, "
-        "failure = NULL, exit_code = NULL, progress_pct = NULL, progress_msg = NULL WHERE id = $1",
-        run_id,
-        attempt,
-    )
+    async with conn.transaction():
+        await conn.execute(
+            "UPDATE results.tool_run SET status = 'running', attempt = $2, started_at = now(), finished_at = NULL, "
+            "failure = NULL, exit_code = NULL, progress_pct = NULL, progress_msg = NULL, logs_dropped = 0 "
+            "WHERE id = $1",
+            run_id,
+            attempt,
+        )
+        await conn.execute(
+            "DELETE FROM results.tool_run_log WHERE run_id = $1 AND attempt = $2", run_id, attempt
+        )
+
+
+async def logs(
+    conn: asyncpg.Connection,
+    run_id: str,
+    attempt: int,
+    lines: Sequence[tuple[int, str, str, datetime]],
+    dropped: int,
+) -> None:
+    """Adds ``lines`` (sequence number, level, message, time) and sets the attempt's count of lines not kept."""
+    async with conn.transaction():
+        if lines:
+            await conn.executemany(
+                "INSERT INTO results.tool_run_log (run_id, attempt, seq, level, msg, logged_at) "
+                "VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (run_id, attempt, seq) DO NOTHING",
+                [(run_id, attempt, seq, level, msg, at) for seq, level, msg, at in lines],
+            )
+        await conn.execute(
+            "UPDATE results.tool_run SET logs_dropped = $3 WHERE id = $1 AND attempt = $2",
+            run_id,
+            attempt,
+            dropped,
+        )
 
 
 async def progress(conn: asyncpg.Connection, run_id: str, pct: int, msg: str) -> None:
@@ -160,8 +192,8 @@ async def finish(
         for artifact in kept.get("artifacts", []):
             fact = files[artifact["file"]]
             await conn.execute(
-                "INSERT INTO results.artifact (run_id, key, kind, file, title, bytes, sha256) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (run_id, key) DO NOTHING",
+                "INSERT INTO results.artifact (run_id, key, kind, file, title, bytes, sha256, object_key) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (run_id, key) DO NOTHING",
                 run_id,
                 artifact["id"],
                 artifact["kind"],
@@ -169,6 +201,7 @@ async def finish(
                 artifact.get("title"),
                 fact.bytes,
                 fact.sha256,
+                fact.object_key,
             )
         for proposal in kept.get("action_proposals", []):
             await conn.execute(

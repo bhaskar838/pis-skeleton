@@ -938,6 +938,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=5,
         used_from="P3",
     ),
+    SettingDef(
+        "engine_bay.log_lines",
+        "engine_bay",
+        "Log lines kept per run attempt",
+        "The log lines a tool prints are kept for the organisation's admins to read with the run, up to this many per "
+        "attempt; later ones are counted, not kept. 0 keeps none.",
+        "int",
+        500,
+        min=0,
+        max=5000,
+        used_from="P3",
+    ),
     # ---- Engine bay: the assessment (SPEC §7.3, P3-T5b, ADR-0091, ADR-0092).
     SettingDef(
         "engine_bay.relevant_percent",

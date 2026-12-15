@@ -73,7 +73,7 @@ describe("T-05 run summary", () => {
     render(
       <>
         <KeptFiles
-          artifacts={[{ key: "t", kind: "csv", file: "revenue.csv", title: null, bytes: 1200, sha256: null }]}
+          artifacts={[{ key: "t", kind: "csv", file: "revenue.csv", title: null, bytes: 1200, sha256: null, downloadable: true }]}
         />
         <Proposals
           proposals={[

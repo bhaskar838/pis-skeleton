@@ -91,3 +91,16 @@ def test_an_artifact_must_be_a_file_the_run_wrote() -> None:
     fact = outputs.FileFact(3, "0" * 64)
     assert check(json.dumps(doc).encode(), {"echo.csv": fact}) is None
     assert check(json.dumps(doc).encode(), {"other.csv": fact}) == "invalid_result"
+
+
+def test_the_declared_files_are_read_again_from_the_start() -> None:
+    tar = io.BytesIO(
+        out_tar(
+            {"result.json": b"{}", "artifacts/a.csv": b"a", "artifacts/b.csv": b"bb", "artifacts/c..d": b"x"}
+        )
+    )
+    outputs.read_out(tar)  # leaves the position at the end
+    got = {name: handle.read() for name, handle in outputs.artifact_files(tar, ["b.csv", "c..d", "z.csv"])}
+    assert got == {"b.csv": b"bb"}  # declared and written; never a name the file rule refuses
+    with pytest.raises(outputs.Unreadable):
+        list(outputs.artifact_files(io.BytesIO(b"not a tar" * 100), ["a.csv"]))

@@ -1,5 +1,6 @@
 """Tool runs and their results against a real tenant DB (P3-T8a1, ADR-0089): a tool's runs newest first with a cursor,
-one run with the insights, artifacts and proposals it kept, permissions."""
+one run with the insights, artifacts and proposals it kept, its latest attempt's log lines and its files as downloads
+(P3-T7c1, ADR-0102), permissions."""
 
 from __future__ import annotations
 
@@ -25,6 +26,8 @@ LIMITS = {"cpu_millis": 500, "memory_mb": 512, "timeout_s": 300}
 def run_id() -> str:
     return f"run_{uuid.uuid4().hex}"
 
+
+CSV = b"month,revenue\n2026-11,900000\n"
 
 INSIGHT = {
     "id": "revenue",
@@ -90,12 +93,51 @@ async def workspace(control: Any, s3_client: Any) -> dict[str, Any]:
                 "<script>alert(1)</script>" if key == "trend" else None,
                 json.dumps(INSIGHT | {"id": key}),
             )
-        await conn.execute(
-            "INSERT INTO results.artifact (run_id, key, kind, file, title, bytes, sha256) "
-            "VALUES ($1, 'table', 'csv', 'revenue.csv', 'Revenue table', 120, $2)",
-            done,
-            "c" * 64,
+        prefix = f"tenants/{org['tenant_id']}/exports/tool-runs"
+        stored = f"{prefix}/{done}/revenue.csv"
+        s3_client.put_object(Bucket=control.settings.s3_bucket, Key=stored, Body=CSV)
+        s3_client.put_object(
+            Bucket=control.settings.s3_bucket, Key=f"{prefix}/{runs[0]}/stray.csv", Body=b"x"
         )
+        for key, kind, file, object_key in (
+            ("table", "csv", "revenue.csv", stored),
+            ("card", "model_card", "card.json", None),  # not stored: no download
+            (
+                "stray",
+                "csv",
+                "stray.csv",
+                f"{prefix}/{runs[0]}/stray.csv",
+            ),  # another run's prefix: never read
+        ):
+            await conn.execute(
+                "INSERT INTO results.artifact (run_id, key, kind, file, title, bytes, sha256, object_key) "
+                "VALUES ($1, $2, $3, $4, $5, 120, $6, $7)",
+                done,
+                key,
+                kind,
+                file,
+                "Revenue table" if key == "table" else None,
+                "c" * 64,
+                object_key,
+            )
+        failed = runs[0]  # its second attempt is its latest
+        for attempt, seq, level, msg in (
+            (1, 0, "info", "first attempt"),
+            (2, 0, "info", "reading invoices"),
+            (2, 1, "warning", "<b>12 rows</b> without a date"),
+            (2, 2, "error", "gave up"),
+        ):
+            await conn.execute(
+                "INSERT INTO results.tool_run_log (run_id, attempt, seq, level, msg, logged_at) "
+                "VALUES ($1, $2, $3, $4, $5, $6)",
+                failed,
+                attempt,
+                seq,
+                level,
+                msg,
+                START + dt.timedelta(seconds=seq),
+            )
+        await conn.execute("UPDATE results.tool_run SET logs_dropped = 7 WHERE id = $1", failed)
         await conn.execute(
             "INSERT INTO results.action_proposal (run_id, key, tool_id, title, governance_level, body) "
             "VALUES ($1, 'chase', $2, 'Chase late payers', 1, $3::jsonb)",
@@ -182,16 +224,20 @@ async def test_one_run_with_its_results(control: Any, data: Any, workspace: dict
     assert (
         body["insights"][1]["summary"] == "<script>alert(1)</script>"
     )  # data, never HTML: the page escapes it
-    assert body["artifacts"] == [
-        {
-            "key": "table",
-            "kind": "csv",
-            "file": "revenue.csv",
-            "title": "Revenue table",
-            "bytes": 120,
-            "sha256": "c" * 64,
-        }
+    assert [(a["key"], a["file"], a["downloadable"]) for a in body["artifacts"]] == [
+        ("card", "card.json", False),
+        ("stray", "stray.csv", True),
+        ("table", "revenue.csv", True),
     ]
+    assert body["artifacts"][2] == {
+        "key": "table",
+        "kind": "csv",
+        "file": "revenue.csv",
+        "title": "Revenue table",
+        "bytes": 120,
+        "sha256": "c" * 64,
+        "downloadable": True,
+    }
     [proposal] = body["action_proposals"]
     assert (proposal["key"], proposal["title"], proposal["governance_level"], proposal["status"]) == (
         "chase",
@@ -215,12 +261,61 @@ async def test_one_run_with_its_results(control: Any, data: Any, workspace: dict
         assert (await data.client.get(f"/v1/results/runs/{bad}", headers=h)).status_code == 422, bad
 
 
+async def test_a_runs_log_lines_from_its_latest_attempt(
+    control: Any, data: Any, workspace: dict[str, Any]
+) -> None:
+    h, failed = owner(control, workspace), workspace["runs"][0]
+    r = await data.client.get(f"/v1/results/runs/{failed}/logs", headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["attempt"], body["dropped"]) == (2, 7)
+    assert [(line["seq"], line["level"], line["msg"]) for line in body["lines"]] == [
+        (0, "info", "reading invoices"),
+        (1, "warning", "<b>12 rows</b> without a date"),  # the tool's words, as it wrote them: shown as text
+        (2, "error", "gave up"),
+    ]
+    quiet = (await data.client.get(f"/v1/results/runs/{workspace['runs'][2]}/logs", headers=h)).json()
+    assert quiet == {"attempt": 1, "lines": [], "dropped": 0}
+    assert (await data.client.get(f"/v1/results/runs/{run_id()}/logs", headers=h)).status_code == 404
+    assert (await data.client.get("/v1/results/runs/run_1/logs", headers=h)).status_code == 422
+
+
+async def test_a_runs_file_is_a_download_from_its_own_prefix(
+    control: Any, data: Any, workspace: dict[str, Any]
+) -> None:
+    h, done = owner(control, workspace), workspace["runs"][2]
+    r = await data.client.get(f"/v1/results/runs/{done}/artifacts/table", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.content == CSV
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"] == 'attachment; filename="revenue.csv"'
+    assert (r.headers["x-content-type-options"], r.headers["cache-control"]) == (
+        "nosniff",
+        "private, no-store",
+    )
+    for key in ("card", "stray", "nothing"):  # not stored; outside the run's prefix; no such file
+        assert (
+            await data.client.get(f"/v1/results/runs/{done}/artifacts/{key}", headers=h)
+        ).status_code == 404
+    other = workspace["runs"][0]  # the stray object is under its prefix, but it declared no such file
+    assert (await data.client.get(f"/v1/results/runs/{other}/artifacts/stray", headers=h)).status_code == 404
+    for bad in ("../x", ".hidden", "a" * 65):
+        url = f"/v1/results/runs/{done}/artifacts/{bad}"
+        assert (await data.client.get(url, headers=h)).status_code in (404, 422), bad
+
+
 @pytest.mark.parametrize(
-    ("role", "runs", "results"),
-    [("analyst", 200, 200), ("data_manager", 403, 200), ("viewer", 403, 200), ("billing", 403, 403)],
+    ("role", "runs", "results", "logs"),
+    [
+        ("admin", 200, 200, 200),
+        ("analyst", 200, 200, 403),
+        ("data_manager", 403, 200, 403),
+        ("viewer", 403, 200, 403),
+        ("billing", 403, 403, 403),
+    ],
 )
 async def test_who_reads_runs_and_results(
-    control: Any, data: Any, workspace: dict[str, Any], role: str, runs: int, results: int
+    control: Any, data: Any, workspace: dict[str, Any], role: str, runs: int, results: int, logs: int
 ) -> None:
     token, email = await control.user(mfa=True)
     invited = await control.client.post(
@@ -237,3 +332,7 @@ async def test_who_reads_runs_and_results(
     assert listed.status_code == runs, f"{role} runs → {listed.status_code}"
     one = await data.client.get(f"/v1/results/runs/{workspace['runs'][2]}", headers=h)
     assert one.status_code == results, f"{role} results → {one.status_code}"
+    file = await data.client.get(f"/v1/results/runs/{workspace['runs'][2]}/artifacts/table", headers=h)
+    assert file.status_code == results, f"{role} download → {file.status_code}"
+    lines = await data.client.get(f"/v1/results/runs/{workspace['runs'][0]}/logs", headers=h)
+    assert lines.status_code == logs, f"{role} logs → {lines.status_code}"

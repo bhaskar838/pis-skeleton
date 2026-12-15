@@ -337,7 +337,35 @@ async def test_fail_is_tried_as_often_as_its_manifest_says_then_fails(
         [],
     )
     assert await usage_rows(control, run.run_id) == 3  # each attempt's sandbox seconds
+    lines = await log_lines(control, cluster, org, run.run_id)
+    assert [a for a, _, _ in lines] == [1, 2, 3]  # each attempt keeps its own (ADR-0102)
+    assert all(
+        level == "error" and msg.startswith("failed: ref_tools.fail.AlwaysFails at ")
+        for _, level, msg in lines
+    )
     await nothing_left(launcher, cluster, org, run.run_id)
+
+
+async def log_lines(
+    control: Any, cluster: Any, org: dict[str, Any], run_id: str
+) -> list[tuple[int, str, str]]:
+    """The run's kept log lines: attempt, level and message."""
+    pw = await control.state.workflows.activities.role_password(org["id"], org["tenant_id"], "rw")
+    conn = await asyncpg.connect(
+        host=cluster.host,
+        port=cluster.port,
+        user=f"{org['tenant_id']}_rw",
+        password=pw,
+        database=org["tenant_id"],
+    )
+    try:
+        rows = await conn.fetch(
+            "SELECT attempt, level, msg FROM results.tool_run_log WHERE run_id = $1 ORDER BY attempt, seq",
+            run_id,
+        )
+    finally:
+        await conn.close()
+    return [(r["attempt"], r["level"], r["msg"]) for r in rows]
 
 
 async def test_slow_is_stopped_at_its_timeout_and_not_retried(

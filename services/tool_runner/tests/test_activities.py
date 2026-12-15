@@ -2,7 +2,9 @@
 launcher (P3-T7b2a, ADR-0088). The activities run as the tool runner would: the Control DB as ``dcs_control_tools``,
 the cluster as ``dcs_engine_runs``. When the fake launcher "starts" a run, the test connects with the run's own login
 as the tool would. Each version is in its organisation's toolkit unless a test says otherwise (P3-T6b, ADR-0094), and
-each attempt the launcher ran counts its sandbox seconds."""
+each attempt the launcher ran counts its sandbox seconds. A run's log lines, live events and files (P3-T7c1,
+ADR-0102): the lines kept per attempt up to the panel's cap, every change of the row published, the files a kept
+result declares put in the tenant's exports zone of the test bucket."""
 
 from __future__ import annotations
 
@@ -29,12 +31,14 @@ from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.models import SandboxUsage, Tool, ToolVersion
+from control_api.realtime import MemoryPublisher, org_channel
 from control_api.tenant_rw import TenantRw
 from control_api.testing import seed_activation
 from dcs_contracts.tool_run_request import validate_run_request
 from dcs_contracts.workflows import TOOL_RUN_REFUSED, AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
 from dcs_vault import LocalKeyService, Vault
 from tool_runner.activities import ToolActivities
+from tool_runner.artifacts import ArtifactStore, object_key
 from tool_runner.credentials import RunLogins, run_role
 from tool_runner.launcher import LauncherBusy
 from tool_runner.testing import EXIT_OK, FakeLauncher, out_tar, result_doc
@@ -139,7 +143,7 @@ async def control_db(cluster: Any) -> AsyncIterator[Database]:
 
 
 @pytest.fixture
-def make(control: Any, cluster: Any, control_db: Database) -> Make:
+def make(control: Any, cluster: Any, control_db: Database, s3_client: Any) -> Make:
     settings = control.settings.model_copy(
         update={"control_db_url": SecretStr(cluster.control("dcs_control_tools"))}
     )
@@ -151,7 +155,16 @@ def make(control: Any, cluster: Any, control_db: Database) -> Make:
     logins = RunLogins(cluster.engine_runs())
 
     def build(fake: FakeLauncher) -> ToolActivities:
-        return ToolActivities(settings, control_db, tenants, config, logins, fake.launcher())
+        return ToolActivities(
+            settings,
+            control_db,
+            tenants,
+            config,
+            logins,
+            fake.launcher(),
+            publisher=MemoryPublisher(),
+            artifacts=ArtifactStore(s3_client, settings.s3_bucket),
+        )
 
     return build
 
@@ -201,7 +214,7 @@ async def abandon(acts: ToolActivities, run: ToolRunInput) -> ToolRunResult:
 
 
 async def test_a_run_reads_through_its_own_login_and_keeps_its_results(
-    control: Any, cluster: Any, make: Make
+    control: Any, cluster: Any, make: Make, s3_client: Any
 ) -> None:
     _, org = await control.signup("Runner Co", "IN")
     manifest = await add_version(control, org)
@@ -234,7 +247,12 @@ async def test_a_run_reads_through_its_own_login_and_keeps_its_results(
             {"event": "accepted"},
             {"event": "started"},
             {"event": "line", "line": {"type": "progress", "pct": 40, "msg": "half way"}},
-            {"event": "line", "line": {"type": "log", "level": "info", "msg": "not kept"}},
+            {"event": "line", "line": {"type": "log", "level": "info", "msg": "reading payments"}},
+            {
+                "event": "line",
+                "line": {"type": "log", "level": "loud", "msg": "no such level"},
+            },  # checked again
+            {"event": "line", "line": {"type": "log", "level": "warning", "msg": "<b>0 rows</b>"}},
             dict(EXIT_OK),
         ],
         out=out_tar({"result.json": json.dumps(doc).encode(), "artifacts/echo.csv": artifact}),
@@ -284,8 +302,39 @@ async def test_a_run_reads_through_its_own_login_and_keeps_its_results(
             "SELECT key, governance_level, status, body FROM results.action_proposal WHERE run_id = $1",
             run.run_id,
         )
+        lines = await conn.fetch(
+            "SELECT attempt, seq, level, msg FROM results.tool_run_log WHERE run_id = $1 ORDER BY seq",
+            run.run_id,
+        )
+        object_key_kept = await conn.fetchval(
+            "SELECT object_key FROM results.artifact WHERE run_id = $1", run.run_id
+        )
     finally:
         await conn.close()
+    assert [tuple(r) for r in lines] == [
+        (1, 0, "info", "reading payments"),
+        (1, 1, "warning", "<b>0 rows</b>"),
+    ]
+    assert kept["logs_dropped"] == 0
+    key = object_key(org["tenant_id"], run.run_id, "echo.csv")
+    assert object_key_kept == key == f"tenants/{org['tenant_id']}/exports/tool-runs/{run.run_id}/echo.csv"
+    put = s3_client.get_object(Bucket=control.settings.s3_bucket, Key=key)
+    assert put["Body"].read() == artifact and put["ContentType"] == "text/csv"
+    assert put["Metadata"] == {"dcs-tenant": org["tenant_id"], "dcs-run": run.run_id}
+    assert isinstance(acts.publisher, MemoryPublisher)
+    published = [(c, e["status"], e["progress_pct"]) for c, e in acts.publisher.events]
+    channel = org_channel(org["tenant_id"])
+    assert published == [
+        (channel, "queued", None),
+        (channel, "running", None),
+        (channel, "running", 40),
+        (channel, "succeeded", 100),
+    ]
+    assert all(
+        e == {"type": "tool_run.updated", "run_id": run.run_id, "tool_id": manifest["id"]} | e
+        and set(e) == {"type", "run_id", "tool_id", "status", "progress_pct"}
+        for _, e in acts.publisher.events
+    )  # IDs, status and progress only: never the tool's words
     assert insight is not None and (insight["key"], insight["title"], insight["importance"]) == (
         "echo",
         "Echo",
@@ -303,6 +352,106 @@ async def test_a_run_reads_through_its_own_login_and_keeps_its_results(
 
     again = await attempt(acts, run)  # the activity retried after its attempt ended: nothing runs again
     assert again == result and len(fake.specs) == 1
+
+
+def logging_exit(lines: list[tuple[str, str]], **changes: Any) -> list[dict[str, Any]]:
+    """An attempt that prints ``lines`` (level, message) and exits."""
+    printed = [{"event": "line", "line": {"type": "log", "level": lv, "msg": m}} for lv, m in lines]
+    return [{"event": "accepted"}, {"event": "started"}, *printed, EXIT_OK | changes]
+
+
+async def test_log_lines_are_kept_per_attempt_up_to_the_panels_cap(
+    control: Any, cluster: Any, make: Make
+) -> None:
+    actor = Actor.system("test")
+    _, org = await control.signup(f"Logs {uuid.uuid4().hex[:6]}", "IN")
+    manifest = await add_version(control, org)
+    run = run_of(org, manifest)
+    fake = FakeLauncher(events=logging_exit([("info", f"line {i}") for i in range(5)], code=1))
+    acts = make(fake)
+    await control.state.config.set("engine_bay.log_lines", 3, actor=actor)
+    try:
+        acts.config.invalidate()
+        await prepare(acts, run)
+        first = await attempt(acts, run, 1)
+        assert (first.status, first.failure, first.retryable) == ("failed", "tool_error", True)
+        assert (await row(control, cluster, org, run.run_id))["logs_dropped"] == 2
+        fake.events = logging_exit([("error", "second try")])
+        fake.out = out_tar({"result.json": json.dumps(result_doc(run.run_id, manifest["id"])).encode()})
+        assert (await attempt(acts, run, 2)).status == "succeeded"
+    finally:
+        await control.state.config.reset("engine_bay.log_lines", actor=actor)
+    conn = await tenant(control, cluster, org)
+    try:
+        kept = await conn.fetch(
+            "SELECT attempt, seq, msg FROM results.tool_run_log WHERE run_id = $1 ORDER BY attempt, seq",
+            run.run_id,
+        )
+    finally:
+        await conn.close()
+    assert [tuple(r) for r in kept] == [
+        (1, 0, "line 0"),
+        (1, 1, "line 1"),
+        (1, 2, "line 2"),
+        (2, 0, "second try"),
+    ]
+    assert (await row(control, cluster, org, run.run_id))["logs_dropped"] == 0  # the latest attempt's count
+
+
+async def test_a_message_postgres_cannot_hold_is_kept_with_replacement_characters(
+    control: Any, cluster: Any, make: Make
+) -> None:
+    _, org = await control.signup(f"Odd {uuid.uuid4().hex[:6]}", "IN")
+    manifest = await add_version(control, org)
+    run = run_of(org, manifest)
+    odd = "a\x00b\ud800c"  # NUL, and a lone surrogate JSON can carry
+    fake = FakeLauncher(
+        events=[
+            {"event": "accepted"},
+            {"event": "started"},
+            {"event": "line", "line": {"type": "progress", "pct": 5, "msg": odd}},
+            {"event": "line", "line": {"type": "log", "level": "info", "msg": odd}},
+            EXIT_OK | {"code": 1},
+        ]
+    )
+    acts = make(fake)
+    await prepare(acts, run)
+    assert (
+        await attempt(acts, run)
+    ).failure == "tool_error"  # the attempt ends as the tool did, not on the text
+    conn = await tenant(control, cluster, org)
+    try:
+        logged = await conn.fetchval("SELECT msg FROM results.tool_run_log WHERE run_id = $1", run.run_id)
+        shown = await conn.fetchval("SELECT progress_msg FROM results.tool_run WHERE id = $1", run.run_id)
+    finally:
+        await conn.close()
+    assert logged == shown == "a\ufffdb\ufffdc"
+
+
+async def test_a_file_that_cannot_be_stored_keeps_its_row_without_a_key(
+    control: Any, cluster: Any, make: Make
+) -> None:
+    class Unreachable:
+        def upload_fileobj(self, *args: Any, **kwargs: Any) -> None:
+            raise OSError("no route to the store")
+
+    _, org = await control.signup(f"Store {uuid.uuid4().hex[:6]}", "IN")
+    manifest = await add_version(control, org)
+    run = run_of(org, manifest)
+    doc = result_doc(run.run_id, manifest["id"], artifacts=[{"id": "csv", "kind": "csv", "file": "a.csv"}])
+    fake = FakeLauncher(out=out_tar({"result.json": json.dumps(doc).encode(), "artifacts/a.csv": b"x\n"}))
+    acts = make(fake)
+    acts.artifacts = ArtifactStore(Unreachable(), "nowhere")
+    await prepare(acts, run)
+    assert (await attempt(acts, run)).status == "succeeded"
+    conn = await tenant(control, cluster, org)
+    try:
+        stored = await conn.fetchrow(
+            "SELECT bytes, object_key FROM results.artifact WHERE run_id = $1", run.run_id
+        )
+    finally:
+        await conn.close()
+    assert stored is not None and (stored["bytes"], stored["object_key"]) == (2, None)
 
 
 async def test_a_tool_that_reads_nothing_gets_no_login_and_the_latest_drp(

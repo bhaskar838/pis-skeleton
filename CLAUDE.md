@@ -141,8 +141,9 @@ Commit format: conventional commits.
   and offers completions from `dcs_dsl.catalog` (ADR-0071; a new DSL function needs a `CATALOG` entry); a live dry
   run's preview (`mapping.dry_run_preview`) is served to the person who asked, for an hour (ADR-0073); `/v1/tps`
   reads TPS versions (ADR-0074); `/v1/tools/{tool_id}/runs` and `/v1/results/runs/{tool_run_id}` read the tenant's
-  `results` schema (ADR-0089: a tool's words are data, never HTML); data-api never writes: edits, decisions and runs
-  go through control-api
+  `results` schema (ADR-0089: a tool's words are data, never HTML); `.../logs` gives `tools:manage` the latest
+  attempt's log lines and `.../artifacts/{key}` streams a stored file, only from the key the runner writes (ADR-0102);
+  data-api never writes: edits, decisions and runs go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/sandbox_launcher` — the only holder of the container runtime (plan D4, ADR-0086), on a Unix socket only the
   tool runner mounts: `POST /v1/runs` takes one `RunSpec` (image by digest, limits under its ceilings, the run's
@@ -159,7 +160,10 @@ Commit format: conventional commits.
   refused, never cut down; `params_schema` checked), `tools.attempt` grants the login only when the manifest reads a
   view, sends the RunSpec over the launcher's socket (`launcher.py`), reads `/dcs/out` (`outputs.py`), always removes
   the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
-  `plan.py`; `tools.abandon` ends a run whose attempt never got through. Control DB login `dcs_control_tools`, which
+  `plan.py`; `tools.abandon` ends a run whose attempt never got through. An attempt's log lines go to
+  `results.tool_run_log` up to the panel's `engine_bay.log_lines`, its changes to the org's channel as
+  `tool_run.updated` (IDs and states only), and a kept result's files to `tenants/<t>/exports/tool-runs/<run>/`
+  (`artifacts.py`, best effort) (ADR-0102). Control DB login `dcs_control_tools`, which
   reads the org's toolkit (`tools.prepare` checks the entitlement: a denied run ends `failed`, `entitlement_<reason>`)
   and adds each exited attempt's sandbox seconds to `sandbox_usage` (migration 0017, ADR-0094).
   Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real

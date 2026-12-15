@@ -4,6 +4,11 @@
   code, progress, trigger and times (``tools:run``).
 - ``GET /v1/results/runs/{tool_run_id}``: one run in full, with the insights, artifacts and action proposals it kept
   (``insights:read``).
+- ``GET /v1/results/runs/{tool_run_id}/logs``: the log lines its tool printed in its latest attempt, and how many were
+  not kept (``tools:manage``: T-05 shows them to admins; ADR-0102).
+- ``GET /v1/results/runs/{tool_run_id}/artifacts/{artifact_key}``: one of its files, as a download
+  (``insights:read``). The file is the tool's: always ``application/octet-stream`` and an attachment, from the run's
+  own prefix of the tenant's exports zone only.
 
 The tool runner writes them in the tenant's ``results`` schema (ADR-0087, ADR-0088); data-api reads them as
 ``<tenant>_ro`` through ``TenantDep`` and never writes. Starting a run is control-api's (``POST
@@ -13,27 +18,35 @@ the run ended; the page renders them as data (ADR-0082), never as HTML.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
+import logging
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Path, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from starlette.concurrency import iterate_in_threadpool
 
 from data_api.deps import StateDep, TenantDep
 from dcs_common.problem import PROBLEM_RESPONSES, ProblemError, not_found
 
 router = APIRouter(tags=["results"], responses=PROBLEM_RESPONSES)
+log = logging.getLogger(__name__)
 
 RUNS_PERMISSION = "tools:run"
 RESULTS_PERMISSION = "insights:read"
+LOGS_PERMISSION = "tools:manage"
+CHUNK = 64 * 1024
 TOOL_ID = r"^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$"  # as tenant schema 0014's check
 RUN_ID = r"^run_[0-9a-f]{32}$"
+KEY = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"  # an id inside an InsightResult, as tenant schema 0014's check
 
 
 class ToolRunSummary(BaseModel):
@@ -76,6 +89,7 @@ class RunArtifact(BaseModel):
     title: str | None
     bytes: int | None
     sha256: str | None
+    downloadable: bool = Field(description="Whether the file was stored and can be downloaded.")
 
 
 class RunActionProposal(BaseModel):
@@ -87,6 +101,19 @@ class RunActionProposal(BaseModel):
     proposal: dict[str, Any]
     created_at: datetime
     decided_at: datetime | None
+
+
+class RunLogLine(BaseModel):
+    seq: int
+    level: str  # debug | info | warning | error
+    msg: str = Field(description="The tool's own words: show as text.")
+    logged_at: datetime
+
+
+class RunLogs(BaseModel):
+    attempt: int
+    lines: list[RunLogLine]
+    dropped: int = Field(description="Lines past the panel's cap, counted and not kept.")
 
 
 class ToolRunDetail(ToolRunSummary):
@@ -213,8 +240,8 @@ async def get_run(
         artifacts = (
             await conn.execute(
                 text(
-                    "SELECT key, kind, file, title, bytes, sha256 FROM results.artifact WHERE run_id = :id "
-                    "ORDER BY key"
+                    "SELECT key, kind, file, title, bytes, sha256, object_key IS NOT NULL AS downloadable "
+                    "FROM results.artifact WHERE run_id = :id ORDER BY key"
                 ),
                 {"id": run_id},
             )
@@ -244,7 +271,15 @@ async def get_run(
             for i in insights
         ],
         artifacts=[
-            RunArtifact(key=a.key, kind=a.kind, file=a.file, title=a.title, bytes=a.bytes, sha256=a.sha256)
+            RunArtifact(
+                key=a.key,
+                kind=a.kind,
+                file=a.file,
+                title=a.title,
+                bytes=a.bytes,
+                sha256=a.sha256,
+                downloadable=a.downloadable,
+            )
             for a in artifacts
         ],
         action_proposals=[
@@ -260,4 +295,81 @@ async def get_run(
             )
             for p in proposals
         ],
+    )
+
+
+@router.get(
+    "/v1/results/runs/{tool_run_id}/logs",
+    response_model=RunLogs,
+    summary="The log lines of a run's latest attempt",
+)
+async def get_run_logs(
+    tool_run_id: Annotated[str, Path(pattern=RUN_ID)], t: TenantDep, s: StateDep
+) -> RunLogs:
+    t.require(LOGS_PERMISSION)
+    async with s.pools.connect(t.tenant) as conn:
+        run = (
+            await conn.execute(
+                text("SELECT attempt, logs_dropped FROM results.tool_run WHERE id = :id"), {"id": tool_run_id}
+            )
+        ).one_or_none()
+        if run is None:
+            raise not_found()
+        lines = (
+            await conn.execute(
+                text(
+                    "SELECT seq, level, msg, logged_at FROM results.tool_run_log "
+                    "WHERE run_id = :id AND attempt = :attempt ORDER BY seq"
+                ),
+                {"id": tool_run_id, "attempt": run.attempt},
+            )
+        ).all()
+    return RunLogs(
+        attempt=run.attempt,
+        lines=[RunLogLine(seq=r.seq, level=r.level, msg=r.msg, logged_at=r.logged_at) for r in lines],
+        dropped=run.logs_dropped,
+    )
+
+
+@router.get(
+    "/v1/results/runs/{tool_run_id}/artifacts/{artifact_key}",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"application/octet-stream": {}}}},
+    summary="Download one of a run's files",
+)
+async def download_artifact(
+    tool_run_id: Annotated[str, Path(pattern=RUN_ID)],
+    artifact_key: Annotated[str, Path(pattern=KEY)],
+    t: TenantDep,
+    s: StateDep,
+) -> StreamingResponse:
+    t.require(RESULTS_PERMISSION)
+    async with s.pools.connect(t.tenant) as conn:
+        found = (
+            await conn.execute(
+                text("SELECT file, object_key FROM results.artifact WHERE run_id = :id AND key = :key"),
+                {"id": tool_run_id, "key": artifact_key},
+            )
+        ).one_or_none()
+    if found is None or found.object_key is None or s.bronze is None:
+        raise not_found()
+    # The key was written by the tool runner; read only inside this run's own prefix of the tenant's exports zone.
+    if found.object_key != f"tenants/{t.tenant.tenant_id}/exports/tool-runs/{tool_run_id}/{found.file}":
+        raise not_found()
+    reader = s.bronze  # the platform bucket's client
+    try:
+        obj = await asyncio.to_thread(reader.s3.get_object, Bucket=reader.bucket, Key=found.object_key)
+    except Exception as e:  # noqa: BLE001 - any store error is "not there" to the caller; logged by its type
+        log.warning("artifact unreadable", extra={"run_id": tool_run_id, "error": type(e).__name__})
+        raise not_found() from None
+    body = obj["Body"]
+    return StreamingResponse(
+        iterate_in_threadpool(body.iter_chunks(CHUNK)),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{found.file}"',
+            "Content-Length": str(obj["ContentLength"]),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
     )

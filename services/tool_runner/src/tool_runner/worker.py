@@ -2,7 +2,8 @@
 
 Least privilege: the Control DB as ``dcs_control_tools`` (the registry, the org's locale and toolkit, panel values,
 tenant keys and tenant ``_rw`` credentials, read only; sandbox seconds, added), Redis for the entitlement cache
-(ADR-0094), the key service to open those credentials, the cluster as ``dcs_engine_runs``
+(ADR-0094) and the runs' live events (ADR-0102), the platform bucket for the runs' artifacts (``exports`` zone only,
+ADR-0102), the key service to open those credentials, the cluster as ``dcs_engine_runs``
 (each run's own login, ADR-0087), the sandbox launcher's socket (ADR-0086), Temporal. No container runtime and no
 model gateway (import-linter, plan D4). ``RUNS_AT_ONCE`` runs at a time, the launcher's slots in compose; a run the
 launcher has no slot for waits in its activity's retry. Every ``SWEEP_EVERY_S`` it drops run logins whose time has
@@ -21,6 +22,8 @@ from temporalio.worker import Worker
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.entitlements import RedisCache
+from control_api.infra.objectstore import build_client
+from control_api.realtime import RedisPublisher
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
@@ -30,6 +33,7 @@ from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import TOOLS_TASK_QUEUE
 from dcs_vault import Vault
 from tool_runner.activities import ToolActivities
+from tool_runner.artifacts import ArtifactStore, LazyClient
 from tool_runner.credentials import RunLogins
 from tool_runner.launcher import Launcher
 from tool_runner.workflows import WORKFLOWS
@@ -50,6 +54,14 @@ def build_activities(settings: ControlSettings) -> ToolActivities:
         settings.tenant_db_host, settings.tenant_db_port, settings.engine_runs_password.get_secret_value()
     )
     tenants = TenantRw(settings, db, Vault(build_key_service(settings)))
+    s3 = LazyClient(
+        lambda: build_client(
+            settings.s3_endpoint,
+            settings.s3_access_key.get_secret_value(),
+            settings.s3_secret_key.get_secret_value(),
+            settings.aws_region,
+        )
+    )
     return ToolActivities(
         settings,
         db,
@@ -58,6 +70,8 @@ def build_activities(settings: ControlSettings) -> ToolActivities:
         logins,
         Launcher(settings.launcher_socket),
         cache=RedisCache(settings.redis_url),
+        publisher=RedisPublisher(settings.redis_url),
+        artifacts=ArtifactStore(s3, settings.s3_bucket),
     )
 
 
