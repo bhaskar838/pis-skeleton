@@ -127,7 +127,11 @@ Commit format: conventional commits.
     `engine_bay.addons_free`; locked and not relevant refused), pins the minor it assessed (runs take its newest
     release; a new minor or major needs activating again), audited as `tool.activated`, rows never deleted;
     `GET /v1/toolkit/activations` (each with its running version's `params_schema` and `schedule_default`);
-    `PATCH /v1/toolkit/activations/{tool_id}` pauses or resumes (ADR-0098, audited). `entitlements.py` (ADR-0094):
+    `PATCH /v1/toolkit/activations/{tool_id}` pauses or resumes (ADR-0098, audited) and sets the schedule.
+    `schedules.py` (ADR-0103): a Temporal Schedule per activation (`tool-run:<tenant>:<tool>`; the release's
+    default cron, the org's own at most hourly, or off; the profile's time zone; paused with the tool), kept in step
+    by `ToolSchedulesWorkflow` (signal-with-start per tenant or for all; routes `schedules.ask` after they commit,
+    the control worker at start); tests use `testing.FakeSchedules`. `entitlements.py` (ADR-0094):
     `can_run(ctx, tool, version)` allows, or denies `not_activated` / `paused` / `outside_pin`, cached in Redis under the tenant's prefix and the org's generation
     (`forget` after an activation commits; a cache out of reach is skipped); the runs route answers 409
     `not-entitled` and the runner checks again in `tools.prepare`. Tests seed toolkits with `testing.seed_activation`
@@ -160,7 +164,9 @@ Commit format: conventional commits.
   refused, never cut down; `params_schema` checked), `tools.attempt` grants the login only when the manifest reads a
   view, sends the RunSpec over the launcher's socket (`launcher.py`), reads `/dcs/out` (`outputs.py`), always removes
   the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
-  `plan.py`; `tools.abandon` ends a run whose attempt never got through. An attempt's log lines go to
+  `plan.py`; `tools.abandon` ends a run whose attempt never got through. A Schedule's firing starts
+  `ScheduledToolRunWorkflow`: `tools.scheduled` names the release that runs, then a child run with default
+  parameters (ADR-0103). An attempt's log lines go to
   `results.tool_run_log` up to the panel's `engine_bay.log_lines`, its changes to the org's channel as
   `tool_run.updated` (IDs and states only), and a kept result's files to `tenants/<t>/exports/tool-runs/<run>/`
   (`artifacts.py`, best effort) (ADR-0102). Control DB login `dcs_control_tools`, which

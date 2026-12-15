@@ -20,6 +20,7 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError
 from temporalio.worker import Worker
 
+from control_api import schedules
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
@@ -30,7 +31,7 @@ from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
 from control_api.state import build_key_service
 from control_api.temporal import connect
-from control_api.toolkit import AssessmentActivities
+from control_api.toolkit import AssessmentActivities, ClientStarter
 from control_api.workflows.activities import ProvisioningActivities
 from control_api.workflows.definitions import WORKFLOWS
 from control_api.workflows.inputs import (
@@ -135,6 +136,12 @@ async def ensure_tenant_migrations(client: Client, settings: ControlSettings) ->
         pass  # running, or this version is already rolled out
 
 
+async def ensure_tool_schedules(client: Client) -> None:
+    """Every organisation's tool schedules made to match its toolkit at each start (ADR-0103): a change whose sync
+    could not be asked for (Temporal out of reach just then) is caught up here."""
+    await schedules.ask(ClientStarter(client))
+
+
 async def main() -> None:
     settings = get_settings()
     configure_logging("control-worker", settings.log_level)
@@ -144,11 +151,12 @@ async def main() -> None:
     await ensure_tenant_migrations(client, settings)
     acts = build_activities(settings)
     assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
+    tool_schedules = schedules.ScheduleActivities(settings, acts.db)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
         workflows=WORKFLOWS,
-        activities=acts.all() + assessment.all(),
+        activities=acts.all() + assessment.all() + tool_schedules.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(
@@ -157,6 +165,7 @@ async def main() -> None:
         activities=build_registry(settings, acts).all(),
         interceptors=[TracingInterceptor()],
     )
+    await ensure_tool_schedules(client)
     log.info(
         "control-worker started", extra={"task_queues": [settings.temporal_task_queue, REGISTRY_TASK_QUEUE]}
     )

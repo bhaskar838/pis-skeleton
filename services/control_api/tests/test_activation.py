@@ -1,7 +1,8 @@
 """Activating tools on a real Control DB (P3-T6a, ADR-0093): the tier the latest recommendation gives, refusals for
 locked and irrelevant tools, the plan's primary places, add-ons only while they are free, the minor version pinned
 and its patches taken, a new minor taken by activating again, the audit chain, who may, and what strangers see.
-P3-T9c1 (ADR-0098): pausing and resuming, and each tool's run form and schedule in the listing."""
+P3-T9c1 (ADR-0098): pausing and resuming, and each tool's run form and schedule in the listing. P3-T7d1 (ADR-0103):
+each tool's schedule set, audited and synced, and the sync making Temporal's schedules match the toolkit."""
 
 from __future__ import annotations
 
@@ -14,17 +15,24 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text, update
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
 
-from control_api import activation, toolkit
+from control_api import activation, schedules, toolkit
 from control_api import oci_testing as ot
 from control_api.audit import Actor
 from control_api.db import Database
 from control_api.entitlements import Decision, deny
 from control_api.models import AuditEvent, Org, SandboxUsage
 from control_api.registry import RegistryActivities
-from control_api.testing import seed_drp
+from control_api.testing import FakeSchedules, seed_drp
 from dcs_common.tenant import TenantContext
-from dcs_contracts.workflows import AssessInput
+from dcs_contracts.workflows import (
+    TOOL_SCHEDULES_WORKFLOW,
+    AssessInput,
+    ToolSchedulesInput,
+    tool_schedule_id,
+)
 from ref_tools import manifest as ref_manifest
 
 pytestmark = pytest.mark.integration
@@ -387,6 +395,122 @@ async def test_the_toolkit_carries_each_tools_run_form_and_schedule(
     ref = ref_manifest("ref.revenue_by_month")
     assert mine["params_schema"] == ref["params_schema"]  # the version that runs, as its manifest says
     assert mine["schedule_default"] == ref["schedule_default"]
+    assert mine["schedule"]["cron"] in (
+        ref["schedule_default"],
+        None,
+        "30 7 * * 1-5",
+    )  # as other tests left it
+
+
+async def zone(control: Any, org_id: str) -> str:
+    async with control.state.db.platform_tx() as s:
+        found = await s.get(Org, uuid.UUID(org_id))
+    return schedules.zone_of(found.business_profile if found is not None else None)
+
+
+async def test_a_tools_schedule_is_its_default_or_the_organisations_choice(
+    control: Any, org: dict[str, Any], tools: dict[str, str]
+) -> None:
+    tool, headers = tools["primary"], org["headers"]
+    assert (await activate(control, org, tool)).status_code in (200, 201)
+    path = f"/v1/toolkit/activations/{tool}"
+    start = {"status": "active", "schedule": {"kind": "default"}}
+    assert (await control.client.patch(path, json=start, headers=headers)).status_code == 200
+    flows, here = control.state.workflows, await zone(control, org["id"])
+    asked = (
+        TOOL_SCHEDULES_WORKFLOW,
+        ToolSchedulesInput(org["id"], org["tenant_id"]),
+        schedules.sync_id(org["tenant_id"]),
+        "schedule",
+    )
+    before, audits = len(flows.signalled), await audited(control, org["id"], (schedules.CHANGED_ACTION,))
+    listed = (await control.client.get("/v1/toolkit/activations", headers=headers)).json()
+    mine = next(i for i in listed["items"] if i["tool_id"] == tool)
+    assert mine["schedule"] == {"kind": "default", "cron": "0 6 * * *", "timezone": here, "blocked": None}
+
+    custom = await control.client.patch(
+        path, json={"schedule": {"kind": "custom", "cron": "30 7 * * 1-5"}}, headers=headers
+    )
+    assert custom.status_code == 200, custom.text
+    assert custom.json()["schedule"] == {
+        "kind": "custom",
+        "cron": "30 7 * * 1-5",
+        "timezone": here,
+        "blocked": None,
+    }
+    assert flows.signalled[before:] == [asked]  # Temporal follows once the change is committed
+    same = await control.client.patch(
+        path, json={"schedule": {"kind": "custom", "cron": "30 7 * * 1-5"}}, headers=headers
+    )
+    assert same.json() == custom.json() and len(flows.signalled) == before + 1  # nothing new, nothing asked
+
+    off = await control.client.patch(path, json={"schedule": {"kind": "off"}}, headers=headers)
+    assert off.json()["schedule"] == {"kind": "off", "cron": None, "timezone": here, "blocked": None}
+    both = await control.client.patch(
+        path, json={"status": "paused", "schedule": {"kind": "default"}}, headers=headers
+    )
+    assert (both.json()["status"], both.json()["schedule"]["cron"]) == ("paused", "0 6 * * *")
+    assert (await control.client.patch(path, json={"status": "active"}, headers=headers)).status_code == 200
+    assert flows.signalled[before:] == [asked] * 4
+    assert (await audited(control, org["id"], (schedules.CHANGED_ACTION,)))[len(audits) :] == [
+        (schedules.CHANGED_ACTION, tool)
+    ] * 3
+    async with control.state.db.platform_tx() as s:
+        last = (
+            await s.scalars(
+                select(AuditEvent.details)
+                .where(
+                    AuditEvent.org_id == uuid.UUID(org["id"]), AuditEvent.action == schedules.CHANGED_ACTION
+                )
+                .order_by(AuditEvent.id.desc())
+                .limit(1)
+            )
+        ).one()
+    assert last == {"previous": {"kind": "off", "cron": None}, "schedule": {"kind": "default"}}
+
+    for body, words in (
+        ({"schedule": {"kind": "custom", "cron": "*/5 * * * *"}}, "at most once an hour"),
+        ({"schedule": {"kind": "custom", "cron": "0 6 * * 9"}}, "day of the week"),
+        ({"schedule": {"kind": "custom"}}, "needs a cron"),
+    ):
+        refused = await control.client.patch(path, json=body, headers=headers)
+        assert refused.status_code == 422 and words in refused.text, refused.text
+
+
+async def test_the_sync_makes_temporals_schedules_match_the_toolkit(
+    control: Any, org: dict[str, Any], tools: dict[str, str]
+) -> None:
+    tool, headers = tools["primary"], org["headers"]
+    assert (await activate(control, org, tool)).status_code in (200, 201)
+    path = f"/v1/toolkit/activations/{tool}"
+    fake = FakeSchedules()
+    acts = schedules.ScheduleActivities(control.settings, control.state.db, client=lambda: fake)
+    mine = ToolSchedulesInput(org["id"], org["tenant_id"])
+    sid = tool_schedule_id(org["tenant_id"], tool)
+
+    async def patch(body: dict[str, Any]) -> None:
+        assert (await control.client.patch(path, json=body, headers=headers)).status_code == 200
+
+    await patch({"status": "active", "schedule": {"kind": "default"}})
+    assert await ActivityEnvironment().run(acts.sync, mine) >= 1
+    held = fake.schedules[sid]
+    assert (held.spec.cron_expressions, held.spec.time_zone_name) == (
+        ["0 6 * * *"],
+        await zone(control, org["id"]),
+    )
+    assert held.state.paused is False
+    await patch({"status": "paused", "schedule": {"kind": "custom", "cron": "15 9 * * 1"}})
+    await ActivityEnvironment().run(acts.sync, mine)
+    assert fake.schedules[sid].spec.cron_expressions == ["15 9 * * 1"] and fake.schedules[sid].state.paused
+    await patch({"status": "active", "schedule": {"kind": "off"}})
+    await ActivityEnvironment().run(acts.sync, mine)
+    assert sid not in fake.schedules
+    await patch({"schedule": {"kind": "default"}})
+    assert await ActivityEnvironment().run(acts.sync, ToolSchedulesInput()) >= 1  # every organisation's
+    assert fake.schedules[sid].spec.cron_expressions == ["0 6 * * *"]
+
+    with pytest.raises(ApplicationError, match="do not match"):
+        await ActivityEnvironment().run(acts.sync, ToolSchedulesInput(org["id"], "t_" + "0" * 16))
 
 
 def test_versions_and_their_minor() -> None:

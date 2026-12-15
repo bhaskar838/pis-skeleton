@@ -67,7 +67,7 @@ from temporalio.exceptions import ApplicationError
 
 from control_api.db import Database
 from control_api.entitlements import Cache, Entitlements, MemoryCache
-from control_api.models import Org, SandboxUsage, ToolVersion
+from control_api.models import Org, SandboxUsage, ToolActivation, ToolVersion
 from control_api.realtime import MemoryPublisher, Publisher, org_channel
 from control_api.settings import ControlSettings
 from control_api.tenant_rw import CredentialError, TenantRw
@@ -78,9 +78,11 @@ from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
     PREPARE_RUN_ACTIVITY,
     RUN_ATTEMPT_ACTIVITY,
+    SCHEDULED_RUN_ACTIVITY,
     TOOL_RUN_REFUSED,
     AttemptInput,
     PreparedRun,
+    ScheduledRunInput,
     ToolRunInput,
     ToolRunResult,
 )
@@ -200,7 +202,7 @@ class ToolActivities:
         self.entitlements = Entitlements(self.db, self.config, self.cache)
 
     def all(self) -> list[Callable[..., Any]]:
-        return [self.prepare, self.attempt, self.abandon]
+        return [self.prepare, self.attempt, self.abandon, self.scheduled]
 
     async def caps(self) -> plan.Caps:
         values = {name: await self.config.get_int(key) for name, key in CAPS.items()}
@@ -253,6 +255,40 @@ class ToolActivities:
             "progress_pct": pct,
         }
         await self.publisher.publish(org_channel(run.tenant_id), event)
+
+    # ---------------------------------------------------------------- a scheduled run
+
+    @activity.defn(name=SCHEDULED_RUN_ACTIVITY)
+    async def scheduled(self, inp: ScheduledRunInput) -> str:
+        """The release a scheduled run of the tool takes now (ADR-0103), or "" when none should run: the tool is not
+        in the organisation's toolkit or is paused, or its pinned minor has no release left. Whatever else could stop
+        it (the entitlement, the parameters, the panel's caps) ``tools.prepare`` checks and records, as for any run."""
+        # imported here: control_api.activation imports the routes' code, which this worker otherwise never needs
+        from control_api.activation import pinned_release
+
+        org_id = uuid.UUID(inp.org_id)
+        context.tenant_id_var.set(inp.tenant_id)
+        async with self.db.org_tx(org_id, None) as s:
+            tenant = (await s.execute(select(Org.tenant_id).where(Org.id == org_id))).scalar_one_or_none()
+            if tenant != inp.tenant_id:
+                raise refused("the organisation and the tenant do not match")
+            found = (
+                await s.scalars(
+                    select(ToolActivation).where(
+                        ToolActivation.org_id == org_id, ToolActivation.tool_id == inp.tool_id
+                    )
+                )
+            ).first()
+            if found is None or found.status != "active":
+                version = ""
+            else:
+                release = await pinned_release(s, inp.tool_id, found.pinned_version)
+                version = release.version if release is not None else ""
+        log.info(
+            "scheduled run",
+            extra={"tool_id": inp.tool_id, "version": version or None, "runs": bool(version)},
+        )
+        return version
 
     # ---------------------------------------------------------------- prepare
 

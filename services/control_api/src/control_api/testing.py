@@ -8,13 +8,15 @@ import secrets
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
+from temporalio.client import Schedule, ScheduleAlreadyRunningError, ScheduleUpdate
+from temporalio.service import RPCError, RPCStatusCode
 
 from control_api.bootstrap import (
     CONTROL_DB,
@@ -795,3 +797,51 @@ async def seed_spec(
             json.dumps(doc),
         )
     return str(spec)
+
+
+# ---------------------------------------------------------------- a stand-in for Temporal's schedules
+
+
+@dataclass
+class FakeHandle:
+    held: FakeSchedules
+    schedule_id: str
+
+    async def delete(self) -> None:
+        if self.schedule_id not in self.held.schedules:
+            raise RPCError("schedule not found", RPCStatusCode.NOT_FOUND, b"")
+        del self.held.schedules[self.schedule_id]
+        self.held.calls.append(("delete", self.schedule_id))
+
+    async def update(self, updater: Any) -> None:
+        made: ScheduleUpdate = updater(None)
+        self.held.schedules[self.schedule_id] = made.schedule
+        self.held.calls.append(("update", self.schedule_id))
+
+    async def pause(self, note: str | None = None) -> None:
+        self._state(True, note)
+
+    async def unpause(self, note: str | None = None) -> None:
+        self._state(False, note)
+
+    def _state(self, paused: bool, note: str | None) -> None:
+        held = self.held.schedules[self.schedule_id]
+        held.state = replace(held.state, paused=paused, note=note)
+        self.held.calls.append(("pause" if paused else "unpause", self.schedule_id))
+
+
+@dataclass
+class FakeSchedules:
+    """What ``schedules.apply`` needs of a Temporal client (ADR-0103): schedules by ID, and each call made."""
+
+    schedules: dict[str, Schedule] = field(default_factory=dict)
+    calls: list[tuple[str, str]] = field(default_factory=list)
+
+    def get_schedule_handle(self, schedule_id: str) -> FakeHandle:
+        return FakeHandle(self, schedule_id)
+
+    async def create_schedule(self, schedule_id: str, schedule: Schedule) -> None:
+        if schedule_id in self.schedules:
+            raise ScheduleAlreadyRunningError()
+        self.schedules[schedule_id] = schedule
+        self.calls.append(("create", schedule_id))

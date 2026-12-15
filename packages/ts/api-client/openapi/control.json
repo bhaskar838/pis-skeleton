@@ -20,6 +20,40 @@
         "title": "ActivateIn",
         "type": "object"
       },
+      "ActivationChange": {
+        "additionalProperties": false,
+        "properties": {
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tool's schedule from now on."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "paused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "paused: its runs and its schedule stop until it is active again; a primary tool keeps its place.",
+            "title": "Status"
+          }
+        },
+        "title": "ActivationChange",
+        "type": "object"
+      },
       "ActivationList": {
         "additionalProperties": false,
         "properties": {
@@ -93,6 +127,10 @@
             "title": "Recommendation Version",
             "type": "integer"
           },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleOut",
+            "description": "The tool's scheduled runs (ADR-0103); paused while the tool is."
+          },
           "schedule_default": {
             "anyOf": [
               {
@@ -155,28 +193,10 @@
           "activated_at",
           "updated_at",
           "params_schema",
-          "schedule_default"
+          "schedule_default",
+          "schedule"
         ],
         "title": "ActivationOut",
-        "type": "object"
-      },
-      "ActivationStatusIn": {
-        "additionalProperties": false,
-        "properties": {
-          "status": {
-            "description": "paused: its runs are refused until it is active again; a primary tool keeps its place.",
-            "enum": [
-              "active",
-              "paused"
-            ],
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ],
-        "title": "ActivationStatusIn",
         "type": "object"
       },
       "AddonPrice": {
@@ -4889,6 +4909,100 @@
           "finished_at"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "ScheduleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "cron": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "custom only: five fields (minute, hour, day of the month, month, day of the week), in the organisation's time zone; at most once an hour, so the minute is one number.",
+            "examples": [
+              "30 7 * * 1-5"
+            ],
+            "title": "Cron"
+          },
+          "kind": {
+            "enum": [
+              "default",
+              "custom",
+              "off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ScheduleIn",
+        "type": "object"
+      },
+      "ScheduleOut": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "enum": [
+                  "needs_params",
+                  "invalid_cron"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a chosen schedule cannot run: the version needs parameters a scheduled run cannot give, or the tool's default cron is out of range.",
+            "title": "Blocked"
+          },
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cron scheduled runs follow (five fields), in timezone; null: no scheduled runs.",
+            "examples": [
+              "0 6 * * *"
+            ],
+            "title": "Cron"
+          },
+          "kind": {
+            "description": "default: the tool's own schedule; custom: the organisation's cron; off: runs only when started.",
+            "enum": [
+              "default",
+              "custom",
+              "off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "The organisation's time zone (its business profile's), else UTC.",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "cron",
+          "timezone",
+          "blocked"
+        ],
+        "title": "ScheduleOut",
         "type": "object"
       },
       "SchemaRevision": {
@@ -15717,7 +15831,7 @@
     },
     "/v1/toolkit/activations/{tool_id}": {
       "patch": {
-        "operationId": "set_activation_status_v1_toolkit_activations__tool_id__patch",
+        "operationId": "change_activation_v1_toolkit_activations__tool_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -15751,7 +15865,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ActivationStatusIn"
+                "$ref": "#/components/schemas/ActivationChange"
               }
             }
           },
@@ -15835,7 +15949,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "Pause a tool in the active organisation's toolkit, or resume it (T-04)",
+        "summary": "Pause or resume a tool in the active organisation's toolkit, or set its schedule (T-04)",
         "tags": [
           "toolkit"
         ]

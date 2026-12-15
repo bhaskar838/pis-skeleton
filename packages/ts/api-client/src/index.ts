@@ -122,7 +122,11 @@ export type RecommendationRequirement = Schemas["RequirementOut"];
 export type ActivateTool = Schemas["ActivateIn"];
 export type ToolActivation = Schemas["ActivationOut"];
 export type ToolActivationList = Schemas["ActivationList"];
-export type ToolActivationStatus = Schemas["ActivationStatusIn"];
+/** A change to a tool in the toolkit: its status, its schedule or both (ADR-0098, ADR-0103). */
+export type ToolActivationChange = Schemas["ActivationChange"];
+/** A tool's scheduled runs as the toolkit says them, and as T-04 sets them (ADR-0103). */
+export type ToolSchedule = Schemas["ScheduleOut"];
+export type ToolScheduleChange = Schemas["ScheduleIn"];
 
 /** The marketplace (T-02, T-03, ADR-0096): the tools offered, at the version assessed, with their requirements in words. */
 export type OfferedTool = Schemas["OfferedTool"];

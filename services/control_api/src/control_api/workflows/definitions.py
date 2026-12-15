@@ -30,10 +30,14 @@ with workflow.unsafe.imports_passed_through():
         ASSESS_ALL_WORKFLOW,
         ASSESSMENT_WORKFLOW,
         REASSESS_SIGNAL,
+        SYNC_SCHEDULES_ACTIVITY,
+        SYNC_SCHEDULES_SIGNAL,
+        TOOL_SCHEDULES_WORKFLOW,
         AssessAllInput,
         AssessInput,
         AssessmentInput,
         AssessmentResult,
+        ToolSchedulesInput,
     )
 
 RETRY = RetryPolicy(
@@ -246,6 +250,49 @@ class AssessAllWorkflow:
         return asked
 
 
+SYNC_TIMEOUT = timedelta(minutes=30)  # every organisation's, one schedule after another
+SYNC_HEARTBEAT = timedelta(minutes=1)
+SYNC_RETRY = RetryPolicy(  # until Temporal's schedules answer: the toolkit says what they must be
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=5),
+    maximum_attempts=0,
+    non_retryable_error_types=["ToolSchedulesRefused"],
+)
+
+
+@workflow.defn(name=TOOL_SCHEDULES_WORKFLOW)
+class ToolSchedulesWorkflow:
+    """One per tenant (``wf:tool-schedules:<tenant>:toolkit``) and one for all (``wf:tool-schedules:all:toolkit``)
+    (P3-T7d1, ADR-0103): makes the Temporal Schedules match the toolkit, and does it again while requests came in
+    during the last round, as ``AssessmentWorkflow`` does."""
+
+    def __init__(self) -> None:
+        self.asked = False
+
+    @workflow.signal(name=SYNC_SCHEDULES_SIGNAL)
+    def sync(self, _reason: str) -> None:
+        self.asked = True
+
+    @workflow.run
+    async def run(self, inp: ToolSchedulesInput) -> int:
+        checked, rounds = 0, 0
+        while self.asked or rounds == 0:
+            self.asked = False
+            checked = await workflow.execute_activity(
+                SYNC_SCHEDULES_ACTIVITY,
+                inp,
+                result_type=int,
+                start_to_close_timeout=SYNC_TIMEOUT,
+                heartbeat_timeout=SYNC_HEARTBEAT,
+                retry_policy=SYNC_RETRY,
+            )
+            rounds += 1
+            if self.asked and rounds >= ASSESS_ROUNDS:
+                workflow.continue_as_new(inp)
+        return checked
+
+
 WORKFLOWS = [
     ProvisionTenantWorkflow,
     DeprovisionTenantWorkflow,
@@ -253,4 +300,5 @@ WORKFLOWS = [
     TenantMigrateWorkflow,
     AssessmentWorkflow,
     AssessAllWorkflow,
+    ToolSchedulesWorkflow,
 ]

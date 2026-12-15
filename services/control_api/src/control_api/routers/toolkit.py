@@ -9,7 +9,8 @@
 - ``GET /v1/toolkit/activations`` lists the toolkit, with the plan's primary cap and whether add-ons are free
   (``tools:read``); each tool with its run's params schema and default schedule (P3-T9c1).
 - ``PATCH /v1/toolkit/activations/{tool_id}`` pauses a tool in the toolkit or resumes it (``tools:manage``; T-04,
-  P3-T9c1, ADR-0098).
+  P3-T9c1, ADR-0098), and sets its schedule: the tool's default, the organisation's cron, or none (P3-T7d1,
+  ADR-0103). Activating and changing a tool ask for the schedules' sync once committed.
 - ``GET /v1/registry/tools`` and ``GET /v1/registry/tools/{tool_id}``: the marketplace's tools, the same for every
   organisation (``tools:read``; P3-T9b1, ADR-0096): T-02 searches and filters them, T-03 reads one with its
   requirements in words.
@@ -24,8 +25,8 @@ from fastapi import APIRouter, Depends, Path, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from control_api import activation, marketplace, toolkit
-from control_api.activation import ActivateIn, ActivationList, ActivationOut, ActivationStatusIn
+from control_api import activation, marketplace, schedules, toolkit
+from control_api.activation import ActivateIn, ActivationChange, ActivationList, ActivationOut
 from control_api.deps import OrgContext, StateDep, require
 from control_api.marketplace import CATEGORY, QUERY_MAX, OfferedToolDetail, OfferedToolList
 from control_api.models import ToolkitRecommendation
@@ -194,6 +195,7 @@ async def activate_tool(body: ActivateIn, response: Response, state: StateDep, c
         outcome != "unchanged"
     ):  # committed: runs see the change at once, not after the cache expires (ADR-0094)
         await state.entitlements.forget(TenantContext(ctx.org_id, ctx.tenant_id))
+        await schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule, or a resumed one
     if outcome != "created":
         response.status_code = status.HTTP_200_OK
     return out
@@ -211,14 +213,16 @@ async def list_activations(state: StateDep, ctx: Reader) -> ActivationList:
 @router.patch(
     "/v1/toolkit/activations/{tool_id}",
     response_model=ActivationOut,
-    summary="Pause a tool in the active organisation's toolkit, or resume it (T-04)",
+    summary="Pause or resume a tool in the active organisation's toolkit, or set its schedule (T-04)",
 )
-async def set_activation_status(
-    tool_id: ToolId, body: ActivationStatusIn, state: StateDep, ctx: Manager
+async def change_activation(
+    tool_id: ToolId, body: ActivationChange, state: StateDep, ctx: Manager
 ) -> ActivationOut:
-    out, changed = await activation.set_status(state, ctx, tool_id, body)
-    if changed:  # committed: runs see the change at once (ADR-0094)
+    out, changed = await activation.change(state, ctx, tool_id, body)
+    if changed.status:  # committed: runs see the change at once (ADR-0094)
         await state.entitlements.forget(TenantContext(ctx.org_id, ctx.tenant_id))
+    if changed.anything:  # and Temporal's schedule follows (ADR-0103)
+        await schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
 
 

@@ -1227,8 +1227,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Pause a tool in the active organisation's toolkit, or resume it (T-04) */
-        patch: operations["set_activation_status_v1_toolkit_activations__tool_id__patch"];
+        /** Pause or resume a tool in the active organisation's toolkit, or set its schedule (T-04) */
+        patch: operations["change_activation_v1_toolkit_activations__tool_id__patch"];
         trace?: never;
     };
     "/v1/toolkit/recommendation": {
@@ -1355,6 +1355,16 @@ export interface components {
              */
             tool_id: string;
         };
+        /** ActivationChange */
+        ActivationChange: {
+            /** @description The tool's schedule from now on. */
+            schedule?: components["schemas"]["ScheduleIn"] | null;
+            /**
+             * Status
+             * @description paused: its runs and its schedule stop until it is active again; a primary tool keeps its place.
+             */
+            status?: ("active" | "paused") | null;
+        };
         /** ActivationList */
         ActivationList: {
             /**
@@ -1408,6 +1418,8 @@ export interface components {
             pinned_version: string;
             /** Recommendation Version */
             recommendation_version: number;
+            /** @description The tool's scheduled runs (ADR-0103); paused while the tool is. */
+            schedule: components["schemas"]["ScheduleOut"];
             /**
              * Schedule Default
              * @description That version's cron for scheduled runs (the organisation's time zone); null: manual runs only.
@@ -1435,15 +1447,6 @@ export interface components {
              * @description The version a run uses now: the pinned minor's newest published release, else its newest imported one; null when the minor has none left.
              */
             version: string | null;
-        };
-        /** ActivationStatusIn */
-        ActivationStatusIn: {
-            /**
-             * Status
-             * @description paused: its runs are refused until it is active again; a primary tool keeps its place.
-             * @enum {string}
-             */
-            status: "active" | "paused";
         };
         /** AddonPrice */
         AddonPrice: {
@@ -3252,6 +3255,45 @@ export interface components {
             trigger: string;
             /** Upload Id */
             upload_id: string | null;
+        };
+        /** ScheduleIn */
+        ScheduleIn: {
+            /**
+             * Cron
+             * @description custom only: five fields (minute, hour, day of the month, month, day of the week), in the organisation's time zone; at most once an hour, so the minute is one number.
+             * @example 30 7 * * 1-5
+             */
+            cron?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "default" | "custom" | "off";
+        };
+        /** ScheduleOut */
+        ScheduleOut: {
+            /**
+             * Blocked
+             * @description Why a chosen schedule cannot run: the version needs parameters a scheduled run cannot give, or the tool's default cron is out of range.
+             */
+            blocked: ("needs_params" | "invalid_cron") | null;
+            /**
+             * Cron
+             * @description The cron scheduled runs follow (five fields), in timezone; null: no scheduled runs.
+             * @example 0 6 * * *
+             */
+            cron: string | null;
+            /**
+             * Kind
+             * @description default: the tool's own schedule; custom: the organisation's cron; off: runs only when started.
+             * @enum {string}
+             */
+            kind: "default" | "custom" | "off";
+            /**
+             * Timezone
+             * @description The organisation's time zone (its business profile's), else UTC.
+             */
+            timezone: string;
         };
         /** SchemaRevision */
         SchemaRevision: {
@@ -10455,7 +10497,7 @@ export interface operations {
             };
         };
     };
-    set_activation_status_v1_toolkit_activations__tool_id__patch: {
+    change_activation_v1_toolkit_activations__tool_id__patch: {
         parameters: {
             query?: never;
             header?: {
@@ -10468,7 +10510,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ActivationStatusIn"];
+                "application/json": components["schemas"]["ActivationChange"];
             };
         };
         responses: {

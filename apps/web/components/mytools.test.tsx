@@ -24,6 +24,7 @@ function activation(extra: Partial<ToolActivation> = {}): ToolActivation {
     updated_at: "2026-12-15T09:00:00Z",
     params_schema: MONTHS,
     schedule_default: "0 6 * * *",
+    schedule: { kind: "default", cron: "0 6 * * *", timezone: "Asia/Kolkata", blocked: null },
     ...extra,
   };
 }

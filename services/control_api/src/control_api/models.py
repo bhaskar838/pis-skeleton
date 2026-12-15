@@ -511,7 +511,8 @@ class ToolActivation(Base):
     pinned_version: Mapped[str] = mapped_column(Text, nullable=False)  # major.minor
     tier: Mapped[str] = mapped_column(Text, nullable=False)  # PRIMARY | ADDON
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | paused
-    schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # None is SQL NULL (the release's default), never JSON null, which the table's check refuses
+    schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     recommendation_version: Mapped[int] = mapped_column(Integer, nullable=False)
     activated_by: Mapped[str] = mapped_column(Text, nullable=False)
     activated_at: Mapped[datetime] = _created()

@@ -402,6 +402,42 @@ class ToolRunResult:
     retryable: bool = False
 
 
+# Scheduled runs (P3-T7d1, plan D11, ADR-0103). Each activation with a schedule has a Temporal Schedule,
+# ``tool-run:<tenant>:<tool ID>``, which starts ``ScheduledToolRunWorkflow`` on queue ``tools``: ``tools.scheduled``
+# names the release that runs now (none: the tool is paused or has none), and the workflow runs it as a child
+# ``ToolRunWorkflow`` under a new run ID, with the tool's default parameters, and waits for it, so a schedule never
+# overlaps its own run. ``ToolSchedulesWorkflow`` (queue ``control``) makes a tenant's schedules match its toolkit,
+# or every tenant's (``wf:tool-schedules:all:toolkit``); whatever changes a schedule asks it by signal-with-start.
+SCHEDULED_RUN_WORKFLOW = "ScheduledToolRunWorkflow"
+SCHEDULED_RUN_ACTIVITY = "tools.scheduled"
+TOOL_SCHEDULES_WORKFLOW = "ToolSchedulesWorkflow"
+SYNC_SCHEDULES_ACTIVITY = "toolkit.sync_schedules"
+SYNC_SCHEDULES_SIGNAL = "sync"
+SCHEDULES_KEY = "toolkit"  # the sync workflow's natural key
+SCHEDULES_ALL_ID = "wf:tool-schedules:all:toolkit"
+SCHEDULE_TRIGGER = "schedule"  # a scheduled run's ``triggered_by``
+
+
+def tool_schedule_id(tenant_id: str, tool_id: str) -> str:
+    """The Temporal Schedule of one activation."""
+    return f"tool-run:{tenant_id}:{tool_id}"
+
+
+@dataclass(frozen=True)
+class ScheduledRunInput:
+    org_id: str
+    tenant_id: str
+    tool_id: str
+
+
+@dataclass(frozen=True)
+class ToolSchedulesInput:
+    """One organisation's schedules, or every organisation's when both are empty."""
+
+    org_id: str = ""
+    tenant_id: str = ""
+
+
 # Assessment (SPEC §7.3, P3-T5b, ADR-0092): one AssessmentWorkflow per tenant, ``wf:assessment:<tenant>:toolkit``,
 # on the control worker, which reads the tenant's latest DRP with the tenant DB credentials only it holds. Every
 # trigger sends REASSESS_SIGNAL through signal-with-start: a request that arrives while an assessment runs makes it run

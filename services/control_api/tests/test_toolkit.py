@@ -27,6 +27,8 @@ from control_api.testing import InlineWorkflows, seed_drp
 from dcs_contracts.workflows import (
     ASSESS_ALL_WORKFLOW,
     ASSESSMENT_WORKFLOW,
+    SCHEDULE_TRIGGER,
+    TOOL_SCHEDULES_WORKFLOW,
     AssessAllInput,
     AssessInput,
     AssessmentInput,
@@ -402,8 +404,12 @@ async def test_a_profile_edit_asks_for_the_organisations_assessment(control: Any
     n = len(control.state.workflows.signalled)
     r = await control.client.patch(f"/v1/orgs/{org['id']}/profile", json=edit, headers=h)
     assert r.status_code == 200, r.text
-    assert since(control, n) == [(ASSESSMENT_WORKFLOW, "profile")]
-    assert control.state.workflows.signalled[-1][1] == AssessmentInput(org["id"], org["tenant_id"])
+    # the time zone is new too: the organisation's schedules keep it (ADR-0103)
+    assert since(control, n) == [
+        (ASSESSMENT_WORKFLOW, "profile"),
+        (TOOL_SCHEDULES_WORKFLOW, SCHEDULE_TRIGGER),
+    ]
+    assert control.state.workflows.signalled[n][1] == AssessmentInput(org["id"], org["tenant_id"])
     # the same profile again, or a new name only, changes nothing an assessment reads
     n = len(control.state.workflows.signalled)
     assert (
@@ -420,7 +426,8 @@ async def test_a_new_tool_version_asks_for_everyones_assessment(control: Any) ->
     tool_id = f"t{uuid.uuid4().hex[:8]}.fresh"
     n = len(control.state.workflows.signalled)
     assert (await import_tool(control, fake, tool_id, "0.1.0", "Fresh")).status_code == 201
-    assert since(control, n) == [(ASSESS_ALL_WORKFLOW, "tools")]
+    # and everyone's schedules, whose default may now be the new release's (ADR-0103)
+    assert since(control, n) == [(ASSESS_ALL_WORKFLOW, "tools"), (TOOL_SCHEDULES_WORKFLOW, SCHEDULE_TRIGGER)]
     n = len(control.state.workflows.signalled)
     assert (
         await import_tool(control, fake, tool_id, "0.1.0", "Fresh")

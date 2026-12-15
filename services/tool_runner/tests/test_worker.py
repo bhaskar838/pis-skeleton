@@ -38,7 +38,7 @@ def settings(tmp_path: Path, **changes: Any) -> ControlSettings:
 async def test_the_runner_reads_panel_values_and_makes_run_logins(tmp_path: Path) -> None:
     acts = worker.build_activities(settings(tmp_path, engine_runs_password="p@ss/word:1"))
     try:
-        assert acts.all() == [acts.prepare, acts.attempt, acts.abandon]
+        assert acts.all() == [acts.prepare, acts.attempt, acts.abandon, acts.scheduled]
         assert acts.config._values_only  # no sealed secrets: this role cannot read them
         assert acts.logins.dsn == "postgresql://dcs_engine_runs:p%40ss%2Fword%3A1@postgres:5432/postgres"
         assert acts.launcher.socket == "/run/dcs-launcher/launcher.sock" and acts.launcher.transport is None

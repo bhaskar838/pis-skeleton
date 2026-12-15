@@ -35,7 +35,14 @@ from control_api.realtime import MemoryPublisher, org_channel
 from control_api.tenant_rw import TenantRw
 from control_api.testing import seed_activation
 from dcs_contracts.tool_run_request import validate_run_request
-from dcs_contracts.workflows import TOOL_RUN_REFUSED, AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
+from dcs_contracts.workflows import (
+    TOOL_RUN_REFUSED,
+    AttemptInput,
+    PreparedRun,
+    ScheduledRunInput,
+    ToolRunInput,
+    ToolRunResult,
+)
 from dcs_vault import LocalKeyService, Vault
 from tool_runner.activities import ToolActivities
 from tool_runner.artifacts import ArtifactStore, object_key
@@ -683,3 +690,24 @@ async def test_caps_lowered_after_the_run_was_prepared(control: Any, cluster: An
         await control.state.config.reset("engine_bay.max_memory_mib", actor=actor)
     assert (result.status, result.failure) == ("failed", "compute_above_cap")
     assert (kept["status"], kept["failure"]) == ("failed", "compute_above_cap") and fake.specs == []
+
+
+async def test_a_scheduled_run_takes_the_release_that_runs_now(control: Any, make: Make) -> None:
+    """``tools.scheduled`` (ADR-0103): the pinned minor's newest release of an active tool; nothing for a paused
+    tool, one out of the toolkit or a minor with no release left."""
+    _, org = await control.signup(f"Scheduled {uuid.uuid4().hex[:6]}", "IN")
+    manifest = await add_version(control, org)
+    acts = make(FakeLauncher())
+    firing = ScheduledRunInput(org["id"], org["tenant_id"], manifest["id"])
+    assert await acts.scheduled(firing) == manifest["version"]
+    await seed_activation(control.state.db, org["id"], manifest["id"], "0.1", status="paused")
+    assert await acts.scheduled(firing) == ""
+    await seed_activation(
+        control.state.db, org["id"], manifest["id"], "0.9"
+    )  # active, a minor with no release
+    assert await acts.scheduled(firing) == ""
+    elsewhere = await add_version(control, None)
+    assert await acts.scheduled(ScheduledRunInput(org["id"], org["tenant_id"], elsewhere["id"])) == ""
+    with pytest.raises(ApplicationError, match="do not match") as refusal:
+        await acts.scheduled(ScheduledRunInput(org["id"], "t_" + "0" * 16, manifest["id"]))
+    assert refusal.value.type == TOOL_RUN_REFUSED and refusal.value.non_retryable

@@ -59,6 +59,7 @@ const ACTIVE: ToolActivation = {
   updated_at: "2026-12-15T09:00:00Z",
   params_schema: {},
   schedule_default: null,
+  schedule: { kind: "default", cron: null, timezone: "Asia/Kolkata", blocked: null },
 };
 
 describe("T-02 marketplace", () => {

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from control_api import audit, idempotency, toolkit
+from control_api import audit, idempotency, schedules, toolkit
 from control_api.audit import Actor
 from control_api.deps import CustomerDep, OrgContext, StateDep, UserDep, client_ip, ensure_path_org, require
 from control_api.flags import effective_flags
@@ -231,4 +231,6 @@ async def patch_profile(
         await session.refresh(org)
     if profile_changed and org.status == "active":  # the toolkit reads the profile (ADR-0092 §6)
         await toolkit.ask(state.workflows, "profile", (org.id, org.tenant_id))
+    if "business_profile.timezone" in changed and org.tenant_id:  # schedules keep its time zone (ADR-0103)
+        await schedules.ask(state.workflows, (org.id, org.tenant_id))
     return org_out(org)

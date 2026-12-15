@@ -11,6 +11,11 @@ as attempts); when every try failed, ``tools.abandon`` records the run as failed
 refusal (no runnable version, no credentials) is not retried. Whoever starts the workflow names it after the run,
 ``wf:tool-run:<tenant>:<run ID>`` (SPEC §12, ADR-0089). Activities are referenced by name; this module imports no I/O
 code.
+
+``ScheduledToolRunWorkflow`` (P3-T7d1, ADR-0103) is what an activation's Temporal Schedule starts: ``tools.scheduled``
+names the release that runs now, and the workflow runs it as a child ``ToolRunWorkflow`` with the tool's default
+parameters under a new run ID, and waits for it, so the schedule's overlap policy skips a firing while the last run
+still goes on.
 """
 
 from __future__ import annotations
@@ -22,14 +27,20 @@ from temporalio.common import RetryPolicy
 from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
+    from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
         ABANDON_RUN_ACTIVITY,
         PREPARE_RUN_ACTIVITY,
         RUN_ATTEMPT_ACTIVITY,
+        SCHEDULE_TRIGGER,
+        SCHEDULED_RUN_ACTIVITY,
+        SCHEDULED_RUN_WORKFLOW,
         TOOL_RUN_REFUSED,
         TOOL_RUN_WORKFLOW,
+        TOOLS_TASK_QUEUE,
         AttemptInput,
         PreparedRun,
+        ScheduledRunInput,
         ToolRunInput,
         ToolRunResult,
     )
@@ -101,4 +112,39 @@ class ToolRunWorkflow:
         return result
 
 
-WORKFLOWS = [ToolRunWorkflow]
+@workflow.defn(name=SCHEDULED_RUN_WORKFLOW)
+class ScheduledToolRunWorkflow:
+    @workflow.run
+    async def run(self, inp: ScheduledRunInput) -> ToolRunResult | None:
+        version: str = await workflow.execute_activity(
+            SCHEDULED_RUN_ACTIVITY,
+            inp,
+            result_type=str,
+            start_to_close_timeout=PREPARE_TIMEOUT,
+            retry_policy=STEP_RETRY,
+        )
+        if not version:
+            return None  # paused, out of the toolkit, or no release: this firing runs nothing
+        run_id = f"run_{workflow.uuid4().hex}"
+        run = ToolRunInput(
+            inp.org_id,
+            inp.tenant_id,
+            run_id,
+            inp.tool_id,
+            version,
+            {},
+            trigger=SCHEDULE_TRIGGER,
+            triggered_by=SCHEDULE_TRIGGER,
+        )
+        result: ToolRunResult = await workflow.execute_child_workflow(
+            TOOL_RUN_WORKFLOW,
+            run,
+            id=workflow_id("tool-run", inp.tenant_id, run_id),
+            task_queue=TOOLS_TASK_QUEUE,
+            result_type=ToolRunResult,
+            parent_close_policy=workflow.ParentClosePolicy.ABANDON,  # a run once started ends on its own terms
+        )
+        return result
+
+
+WORKFLOWS = [ToolRunWorkflow, ScheduledToolRunWorkflow]

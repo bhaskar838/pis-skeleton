@@ -13,22 +13,25 @@ newest released patch; a new minor or major is taken by activating again, which 
 nothing new changes nothing. Every activation and re-activation is audited in the organisation's chain.
 
 ``PATCH /v1/toolkit/activations/{tool_id}`` pauses a tool in the toolkit or resumes it (T-04, P3-T9c1, ADR-0098): a
-paused tool's runs are refused with the reason ``paused`` (ADR-0094) and a primary one keeps its place in the cap.
+paused tool's runs are refused with the reason ``paused`` (ADR-0094) and a primary one keeps its place in the cap. It
+also sets the tool's schedule (P3-T7d1, ADR-0103): the tool's default, the organisation's own cron, or none; a
+paused tool's schedule is paused with it. The routes ask for the schedules' sync after they commit (``schedules``).
 """
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit
+from control_api import audit, schedules
 from control_api.deps import OrgContext
-from control_api.models import SandboxUsage, Tool, ToolActivation, ToolkitRecommendation, ToolVersion
+from control_api.models import Org, SandboxUsage, Tool, ToolActivation, ToolkitRecommendation, ToolVersion
 from control_api.state import AppState
 from control_api.tool_registry import SEMVER, semver_key
 from control_api.toolkit import ASSESSABLE, CAP
@@ -49,6 +52,55 @@ class ActivateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tool_id: str = Field(pattern=TOOL_ID, max_length=131, examples=["ref.revenue_by_month"])
+
+
+class ScheduleOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["default", "custom", "off"] = Field(
+        description="default: the tool's own schedule; custom: the organisation's cron; off: runs only when started."
+    )
+    cron: str | None = Field(
+        description="The cron scheduled runs follow (five fields), in timezone; null: no scheduled runs.",
+        examples=["0 6 * * *"],
+    )
+    timezone: str = Field(description="The organisation's time zone (its business profile's), else UTC.")
+    blocked: Literal["needs_params", "invalid_cron"] | None = Field(
+        description="Why a chosen schedule cannot run: the version needs parameters a scheduled run cannot give, "
+        "or the tool's default cron is out of range."
+    )
+
+
+class ScheduleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["default", "custom", "off"]
+    cron: str | None = Field(
+        None,
+        max_length=schedules.MAX_CRON,
+        description="custom only: five fields (minute, hour, day of the month, month, day of the week), in the "
+        "organisation's time zone; at most once an hour, so the minute is one number.",
+        examples=["30 7 * * 1-5"],
+    )
+
+    @model_validator(mode="after")
+    def _cron_fits_kind(self) -> ScheduleIn:
+        if self.kind != "custom":
+            if self.cron is not None:
+                raise ValueError("only a custom schedule takes a cron")
+            return self
+        problem = (
+            "A custom schedule needs a cron."
+            if self.cron is None
+            else schedules.cron_problem(self.cron, hourly=True)
+        )
+        if problem is not None:
+            raise ValueError(problem)
+        return self
+
+    def stored(self) -> dict[str, Any] | None:
+        """What ``tool_activation.schedule`` keeps (``schedules`` reads it)."""
+        return None if self.kind == "default" else {"cron": self.cron}
 
 
 class ActivationOut(BaseModel):
@@ -73,14 +125,26 @@ class ActivationOut(BaseModel):
     schedule_default: str | None = Field(
         description="That version's cron for scheduled runs (the organisation's time zone); null: manual runs only."
     )
+    schedule: ScheduleOut = Field(
+        description="The tool's scheduled runs (ADR-0103); paused while the tool is."
+    )
 
 
-class ActivationStatusIn(BaseModel):
+class ActivationChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: Literal["active", "paused"] = Field(
-        description="paused: its runs are refused until it is active again; a primary tool keeps its place."
+    status: Literal["active", "paused"] | None = Field(
+        None,
+        description="paused: its runs and its schedule stop until it is active again; a primary tool keeps "
+        "its place.",
     )
+    schedule: ScheduleIn | None = Field(None, description="The tool's schedule from now on.")
+
+    @model_validator(mode="after")
+    def _something(self) -> ActivationChange:
+        if self.status is None and self.schedule is None:
+            raise ValueError("give a status, a schedule or both")
+        return self
 
 
 class ActivationList(BaseModel):
@@ -130,9 +194,16 @@ async def pinned_release(session: AsyncSession, tool_id: str, pin: str) -> ToolV
 
 async def out(session: AsyncSession, activation: ToolActivation) -> ActivationOut:
     tool = await session.get(Tool, activation.tool_id)
+    org = await session.get(Org, activation.org_id)
     release = await pinned_release(session, activation.tool_id, activation.pinned_version)
     manifest: dict[str, Any] = release.manifest if release is not None else {}
     category = str(manifest.get("category", ""))
+    scheduled = schedules.plan(
+        activation.schedule,
+        activation.status,
+        manifest if release is not None else None,
+        org.business_profile if org is not None else None,
+    )
     return ActivationOut(
         tool_id=activation.tool_id,
         name=tool.name if tool is not None else activation.tool_id,
@@ -146,6 +217,9 @@ async def out(session: AsyncSession, activation: ToolActivation) -> ActivationOu
         updated_at=activation.updated_at,
         params_schema=dict(manifest.get("params_schema") or {}),
         schedule_default=manifest.get("schedule_default"),
+        schedule=ScheduleOut(
+            kind=scheduled.kind, cron=scheduled.cron, timezone=scheduled.timezone, blocked=scheduled.blocked
+        ),
     )
 
 
@@ -297,29 +371,62 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
         return await out(s, activation), "created" if existing is None else "updated"
 
 
-async def set_status(
-    state: AppState, ctx: OrgContext, tool_id: str, body: ActivationStatusIn
-) -> tuple[ActivationOut, bool]:
-    """Pause a tool in the toolkit or resume it, and whether that changed anything. Audited as ``tool.paused`` or
-    ``tool.resumed``. The caller forgets the organisation's entitlements after a change (ADR-0094), once this
-    transaction has committed. Resuming checks neither the recommendation nor the plan: the tool kept its place."""
+@dataclass(frozen=True)
+class Changed:
+    status: bool = False
+    schedule: bool = False
+
+    @property
+    def anything(self) -> bool:
+        return self.status or self.schedule
+
+
+async def change(
+    state: AppState, ctx: OrgContext, tool_id: str, body: ActivationChange
+) -> tuple[ActivationOut, Changed]:
+    """Pause a tool in the toolkit or resume it, set its schedule, and what that changed. Audited as ``tool.paused``
+    or ``tool.resumed`` and ``tool.schedule_changed``. Once this transaction has committed, the caller forgets the
+    organisation's entitlements after a status change (ADR-0094) and asks for its schedules' sync after any change
+    (ADR-0103). Resuming checks neither the recommendation nor the plan: the tool kept its place."""
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
         await _lock(s, ctx.org_id)
         existing = await _activation(s, ctx.org_id, tool_id)
         if existing is None:
             raise not_found("The tool is not in the organisation's toolkit.")
-        if existing.status == body.status:
-            return await out(s, existing), False
-        previous = existing.status
-        existing.status, existing.updated_at = body.status, datetime.now(UTC)
-        await audit.emit(
-            s,
-            actor=ctx.actor,
-            action=PAUSED_ACTION if body.status == "paused" else RESUMED_ACTION,
-            org_id=ctx.org_id,
-            target_type="tool",
-            target_id=tool_id,
-            details={"previous": previous, "tier": existing.tier, "pinned_version": existing.pinned_version},
-        )
+        now = datetime.now(UTC)
+        status_changed = body.status is not None and existing.status != body.status
+        if status_changed:
+            previous = existing.status
+            existing.status, existing.updated_at = cast(str, body.status), now
+            await audit.emit(
+                s,
+                actor=ctx.actor,
+                action=PAUSED_ACTION if body.status == "paused" else RESUMED_ACTION,
+                org_id=ctx.org_id,
+                target_type="tool",
+                target_id=tool_id,
+                details={
+                    "previous": previous,
+                    "tier": existing.tier,
+                    "pinned_version": existing.pinned_version,
+                },
+            )
+        wanted = body.schedule.stored() if body.schedule is not None else existing.schedule
+        schedule_changed = body.schedule is not None and wanted != existing.schedule
+        if schedule_changed:
+            previous_schedule = existing.schedule
+            existing.schedule, existing.updated_at = wanted, now
+            await audit.emit(
+                s,
+                actor=ctx.actor,
+                action=schedules.CHANGED_ACTION,
+                org_id=ctx.org_id,
+                target_type="tool",
+                target_id=tool_id,
+                details={
+                    "previous": {"kind": schedules.kind_of(previous_schedule), **(previous_schedule or {})},
+                    "schedule": {"kind": schedules.kind_of(wanted), **(wanted or {})},
+                },
+            )
         await s.flush()
-        return await out(s, existing), True
+        return await out(s, existing), Changed(status_changed, schedule_changed)

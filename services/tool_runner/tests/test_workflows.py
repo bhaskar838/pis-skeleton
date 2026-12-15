@@ -1,5 +1,6 @@
 """``ToolRunWorkflow`` on a real Temporal test server (time-skipping), with stub activities (P3-T7b2a, ADR-0088):
-which attempts follow which, what Temporal retries on its own, and when the run is abandoned."""
+which attempts follow which, what Temporal retries on its own, and when the run is abandoned. And
+``ScheduledToolRunWorkflow`` (P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing."""
 
 from __future__ import annotations
 
@@ -19,10 +20,14 @@ from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
     PREPARE_RUN_ACTIVITY,
     RUN_ATTEMPT_ACTIVITY,
+    SCHEDULED_RUN_ACTIVITY,
+    SCHEDULED_RUN_WORKFLOW,
     TOOL_RUN_REFUSED,
     TOOL_RUN_WORKFLOW,
+    TOOLS_TASK_QUEUE,
     AttemptInput,
     PreparedRun,
+    ScheduledRunInput,
     ToolRunInput,
     ToolRunResult,
 )
@@ -50,11 +55,14 @@ class Script:
     prepare_calls: int = 0
     attempt_calls: list[int] = field(default_factory=list)  # the attempt number of each call
     abandon_calls: int = 0
+    release: str = "0.1.0"  # what tools.scheduled names ("": nothing runs)
+    prepared_runs: list[ToolRunInput] = field(default_factory=list)
 
     def activities(self) -> list[Any]:
         @activity.defn(name=PREPARE_RUN_ACTIVITY)
         async def prepare(run: ToolRunInput) -> PreparedRun:
             self.prepare_calls += 1
+            self.prepared_runs.append(run)
             step = self.prepared.pop(0) if len(self.prepared) > 1 else self.prepared[0]
             if isinstance(step, BaseException):
                 raise step
@@ -73,7 +81,11 @@ class Script:
             self.abandon_calls += 1
             return GAVE_UP
 
-        return [prepare, attempt, abandon]
+        @activity.defn(name=SCHEDULED_RUN_ACTIVITY)
+        async def scheduled(inp: ScheduledRunInput) -> str:
+            return self.release
+
+        return [prepare, attempt, abandon, scheduled]
 
 
 @pytest.fixture(scope="module")
@@ -172,3 +184,51 @@ async def test_prepare_is_retried_when_the_tenant_db_is_away(env: WorkflowEnviro
     script = Script(prepared=[RuntimeError("connection refused"), QUEUED], attempts=[OK])
     assert await run(env, script) == OK
     assert script.prepare_calls == 2
+
+
+FIRING = ScheduledRunInput(RUN.org_id, RUN.tenant_id, "ref.echo")
+
+
+async def fire(env: WorkflowEnvironment, script: Script) -> Any:
+    """One firing of the activation's schedule, as Temporal starts it (on the runner's own queue)."""
+    async with Worker(
+        env.client, task_queue=TOOLS_TASK_QUEUE, workflows=WORKFLOWS, activities=script.activities()
+    ):
+        return await env.client.execute_workflow(
+            SCHEDULED_RUN_WORKFLOW,
+            FIRING,
+            id=f"wf:tool-schedule:{RUN.tenant_id}:ref.echo-2026-12-15T06:00:00Z",
+            task_queue=TOOLS_TASK_QUEUE,
+        )
+
+
+async def test_a_firing_runs_the_release_that_runs_now_with_default_parameters(
+    env: WorkflowEnvironment,
+) -> None:
+    script = Script(attempts=[OK], release="0.1.3")
+    assert await fire(env, script) == {
+        "run_id": RUN.run_id,  # what the stub attempt answers
+        "status": "succeeded",
+        "attempt": 1,
+        "failure": None,
+        "exit_code": 0,
+        "retryable": False,
+    }
+    (child,) = script.prepared_runs
+    assert (child.org_id, child.tenant_id, child.tool_id, child.version) == (
+        RUN.org_id,
+        RUN.tenant_id,
+        "ref.echo",
+        "0.1.3",
+    )
+    assert (child.params, child.trigger, child.triggered_by) == ({}, "schedule", "schedule")
+    assert child.run_id.startswith("run_") and len(child.run_id) == 36 and child.run_id != RUN.run_id
+    again = Script(attempts=[OK])
+    await fire(env, again)
+    assert again.prepared_runs[0].run_id != child.run_id  # each firing is a new run
+
+
+async def test_a_firing_with_no_release_to_run_runs_nothing(env: WorkflowEnvironment) -> None:
+    script = Script(attempts=[OK], release="")
+    assert await fire(env, script) is None
+    assert (script.prepare_calls, script.attempt_calls) == (0, [])
