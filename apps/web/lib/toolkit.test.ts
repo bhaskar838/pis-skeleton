@@ -14,6 +14,10 @@ describe("tool runs in words", () => {
   it("explains reason codes, never the tool's words", () => {
     expect(reasonText("timeout")).toMatch(/time limit/);
     expect(reasonText("invalid_result")).toMatch(/nothing of it was kept/);
+    // a run the organisation was not entitled to (ADR-0094)
+    expect(reasonText("entitlement_not_activated")).toMatch(/not in your organisation's toolkit/);
+    expect(reasonText("entitlement_paused")).toMatch(/paused/);
+    expect(reasonText("entitlement_outside_pin")).toMatch(/another version/);
     expect(reasonText("sandbox_unavailable")).toMatch(/No sandbox/);
     expect(reasonText("something_new")).toBe("The run ended with the reason “something_new”.");
     expect(reasonText(null)).toBeNull();

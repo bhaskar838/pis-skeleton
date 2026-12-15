@@ -208,7 +208,8 @@ Commit format: conventional commits.
   `toolkit/tools/[toolId]/runs/[runId]` (ADR-0090): `components/insights/` draws InsightResult blocks, one renderer
   per type (`lib/insights.ts` holds their types); charts only through `VegaChart` (vega-embed with `ast: true`,
   `vega-interpreter` and a loader that refuses everything: the CSP has no `unsafe-eval`), Markdown only through
-  `Narrative` (no HTML, no images, in-app links only); a tool's words are always text
+  `Narrative` (no HTML, no images, in-app links only); a tool's words are always text. T-01 `toolkit/recommendation`
+  (ADR-0095): `lib/recommendation.ts` says which action each tool offers (`actionFor`); the API decides every one
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

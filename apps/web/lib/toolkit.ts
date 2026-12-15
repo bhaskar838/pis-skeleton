@@ -43,6 +43,9 @@ const REASONS: Record<string, string> = {
   sandbox_lost: "The run's sandbox was lost while the tool ran. It was tried again.",
   sandbox_refused: "The sandbox refused to start this run.",
   sandbox_unavailable: "No sandbox was available to run the tool, after several tries.",
+  entitlement_not_activated: "The tool is not in your organisation's toolkit, so it did not run.",
+  entitlement_paused: "The tool is paused in your organisation's toolkit, so it did not run.",
+  entitlement_outside_pin: "Your toolkit runs another version of this tool, so this one did not run.",
 };
 
 /** What a reason code means, for a person; an unknown code is shown as it is. */
