@@ -126,8 +126,9 @@ Commit format: conventional commits.
     the latest recommendation (primary → `PRIMARY` within `engine_bay.primary_tool_cap`, secondary → `ADDON` while
     `engine_bay.addons_free`; locked and not relevant refused), pins the minor it assessed (runs take its newest
     release; a new minor or major needs activating again), audited as `tool.activated`, rows never deleted;
-    `GET /v1/toolkit/activations`. `entitlements.py` (ADR-0094): `can_run(ctx, tool, version)` allows, or denies
-    `not_activated` / `paused` / `outside_pin`, cached in Redis under the tenant's prefix and the org's generation
+    `GET /v1/toolkit/activations` (each with its running version's `params_schema` and `schedule_default`);
+    `PATCH /v1/toolkit/activations/{tool_id}` pauses or resumes (ADR-0098, audited). `entitlements.py` (ADR-0094):
+    `can_run(ctx, tool, version)` allows, or denies `not_activated` / `paused` / `outside_pin`, cached in Redis under the tenant's prefix and the org's generation
     (`forget` after an activation commits; a cache out of reach is skipped); the runs route answers 409
     `not-entitled` and the runner checks again in `tools.prepare`. Tests seed toolkits with `testing.seed_activation`
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else

@@ -7,7 +7,9 @@
 - ``POST /v1/toolkit/activate`` puts a recommended tool in the organisation's toolkit (``tools:manage``; P3-T6a,
   ADR-0093): 201 when it is new, 200 when it was there (re-pinned, or nothing new).
 - ``GET /v1/toolkit/activations`` lists the toolkit, with the plan's primary cap and whether add-ons are free
-  (``tools:read``).
+  (``tools:read``); each tool with its run's params schema and default schedule (P3-T9c1).
+- ``PATCH /v1/toolkit/activations/{tool_id}`` pauses a tool in the toolkit or resumes it (``tools:manage``; T-04,
+  P3-T9c1, ADR-0098).
 - ``GET /v1/registry/tools`` and ``GET /v1/registry/tools/{tool_id}``: the marketplace's tools, the same for every
   organisation (``tools:read``; P3-T9b1, ADR-0096): T-02 searches and filters them, T-03 reads one with its
   requirements in words.
@@ -23,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from control_api import activation, marketplace, toolkit
-from control_api.activation import ActivateIn, ActivationList, ActivationOut
+from control_api.activation import ActivateIn, ActivationList, ActivationOut, ActivationStatusIn
 from control_api.deps import OrgContext, StateDep, require
 from control_api.marketplace import CATEGORY, QUERY_MAX, OfferedToolDetail, OfferedToolList
 from control_api.models import ToolkitRecommendation
@@ -204,6 +206,20 @@ async def activate_tool(body: ActivateIn, response: Response, state: StateDep, c
 )
 async def list_activations(state: StateDep, ctx: Reader) -> ActivationList:
     return await activation.listing(state, ctx)
+
+
+@router.patch(
+    "/v1/toolkit/activations/{tool_id}",
+    response_model=ActivationOut,
+    summary="Pause a tool in the active organisation's toolkit, or resume it (T-04)",
+)
+async def set_activation_status(
+    tool_id: ToolId, body: ActivationStatusIn, state: StateDep, ctx: Manager
+) -> ActivationOut:
+    out, changed = await activation.set_status(state, ctx, tool_id, body)
+    if changed:  # committed: runs see the change at once (ADR-0094)
+        await state.entitlements.forget(TenantContext(ctx.org_id, ctx.tenant_id))
+    return out
 
 
 @router.get(

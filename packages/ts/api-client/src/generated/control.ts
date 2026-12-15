@@ -1214,6 +1214,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/toolkit/activations/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pause a tool in the active organisation's toolkit, or resume it (T-04) */
+        patch: operations["set_activation_status_v1_toolkit_activations__tool_id__patch"];
+        trace?: never;
+    };
     "/v1/toolkit/recommendation": {
         parameters: {
             query?: never;
@@ -1378,12 +1395,24 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Params Schema
+             * @description The JSON Schema of a run's params for the version that runs (its manifest's); {} when none runs.
+             */
+            params_schema: {
+                [key: string]: unknown;
+            };
+            /**
              * Pinned Version
              * @description The minor version runs keep to: its newest released patch runs.
              */
             pinned_version: string;
             /** Recommendation Version */
             recommendation_version: number;
+            /**
+             * Schedule Default
+             * @description That version's cron for scheduled runs (the organisation's time zone); null: manual runs only.
+             */
+            schedule_default: string | null;
             /**
              * Status
              * @enum {string}
@@ -1406,6 +1435,15 @@ export interface components {
              * @description The version a run uses now: the pinned minor's newest published release, else its newest imported one; null when the minor has none left.
              */
             version: string | null;
+        };
+        /** ActivationStatusIn */
+        ActivationStatusIn: {
+            /**
+             * Status
+             * @description paused: its runs are refused until it is active again; a primary tool keeps its place.
+             * @enum {string}
+             */
+            status: "active" | "paused";
         };
         /** AddonPrice */
         AddonPrice: {
@@ -10353,6 +10391,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivationList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    set_activation_status_v1_toolkit_activations__tool_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivationStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivationOut"];
                 };
             };
             /** @description Bad request */

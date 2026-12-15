@@ -43,6 +43,8 @@ function activation(extra: Partial<ToolActivation> = {}): ToolActivation {
     recommendation_version: 1,
     activated_at: "2026-12-13T09:00:00Z",
     updated_at: "2026-12-13T09:00:00Z",
+    params_schema: {},
+    schedule_default: null,
     ...extra,
   };
 }

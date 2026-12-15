@@ -57,6 +57,8 @@ const ACTIVE: ToolActivation = {
   recommendation_version: 1,
   activated_at: "2026-12-15T09:00:00Z",
   updated_at: "2026-12-15T09:00:00Z",
+  params_schema: {},
+  schedule_default: null,
 };
 
 describe("T-02 marketplace", () => {

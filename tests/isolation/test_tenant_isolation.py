@@ -137,6 +137,8 @@ CONTROL_ROUTES: dict[str, str] = {
     # activating a tool (P3-T6a, ADR-0093): the caller's organisation's toolkit only
     "POST /v1/toolkit/activate": "tenant",
     "GET /v1/toolkit/activations": "tenant",
+    # pausing and resuming a tool (P3-T9c1, ADR-0098): the caller's organisation's toolkit only
+    "PATCH /v1/toolkit/activations/{tool_id}": "tenant",
     # the marketplace (P3-T9b1, ADR-0096): platform data, read only as a member of the caller's organisation
     "GET /v1/registry/tools": "tenant",
     "GET /v1/registry/tools/{tool_id}": "tenant",
@@ -179,6 +181,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
     "POST /v1/tools/{tool_id}/runs": {"params": {}},
     "POST /v1/toolkit/activate": {"tool_id": "ref.revenue_by_month"},
+    "PATCH /v1/toolkit/activations/{tool_id}": {"status": "paused"},
     "PATCH /v1/admin/concierge/{case_id}": {"status": "closed"},
     "POST /v1/admin/registry/tools": {"repository": "tools/ref.echo", "digest": "sha256:" + "0" * 64},
     "PUT /v1/mappings/{dataset_id}": {

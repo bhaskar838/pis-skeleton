@@ -120,6 +120,7 @@ export type RecommendationRequirement = Schemas["RequirementOut"];
 export type ActivateTool = Schemas["ActivateIn"];
 export type ToolActivation = Schemas["ActivationOut"];
 export type ToolActivationList = Schemas["ActivationList"];
+export type ToolActivationStatus = Schemas["ActivationStatusIn"];
 
 /** The marketplace (T-02, T-03, ADR-0096): the tools offered, at the version assessed, with their requirements in words. */
 export type OfferedTool = Schemas["OfferedTool"];

@@ -1,6 +1,7 @@
 """Activating tools on a real Control DB (P3-T6a, ADR-0093): the tier the latest recommendation gives, refusals for
 locked and irrelevant tools, the plan's primary places, add-ons only while they are free, the minor version pinned
-and its patches taken, a new minor taken by activating again, the audit chain, who may, and what strangers see."""
+and its patches taken, a new minor taken by activating again, the audit chain, who may, and what strangers see.
+P3-T9c1 (ADR-0098): pausing and resuming, and each tool's run form and schedule in the listing."""
 
 from __future__ import annotations
 
@@ -303,6 +304,10 @@ async def test_who_activates_and_reads(
     headers = control.auth(token, org["id"])
     r = await control.client.post("/v1/toolkit/activate", json={"tool_id": tools["primary"]}, headers=headers)
     assert r.status_code in ((200, 201) if activates else (403,)), r.text
+    kept = await control.client.patch(
+        f"/v1/toolkit/activations/{tools['primary']}", json={"status": "active"}, headers=headers
+    )
+    assert kept.status_code == (200 if activates else 403), kept.text
     listed = await control.client.get("/v1/toolkit/activations", headers=headers)
     assert listed.status_code == (200 if reads else 403), listed.text
 
@@ -315,6 +320,73 @@ async def test_strangers_see_nothing(control: Any, org: dict[str, Any], tools: d
     assert (await control.client.get("/v1/toolkit/activations", headers=stranger)).status_code == 404
     assert (await control.client.post("/v1/toolkit/activate", json=body)).status_code == 401
     assert (await control.client.get("/v1/toolkit/activations")).status_code == 401
+    path, paused = f"/v1/toolkit/activations/{tools['primary']}", {"status": "paused"}
+    assert (await control.client.patch(path, json=paused, headers=stranger)).status_code == 404
+    assert (await control.client.patch(path, json=paused)).status_code == 401
+
+
+async def audited(control: Any, org_id: str, actions: tuple[str, ...]) -> list[tuple[str, str | None]]:
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(AuditEvent.action, AuditEvent.target_id)
+            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action.in_(actions))
+            .order_by(AuditEvent.id)
+        )
+    return [(a, t) for a, t in rows.tuples()]
+
+
+async def test_a_tool_is_paused_and_resumed(control: Any, org: dict[str, Any], tools: dict[str, str]) -> None:
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    tool, can_run = tools["primary"], control.state.entitlements.can_run
+    actions = (activation.PAUSED_ACTION, activation.RESUMED_ACTION)
+    before = await audited(control, org["id"], actions)
+    r = await activate(control, org, tool)
+    assert r.status_code in (200, 201), r.text
+    version = r.json()["version"]  # whatever earlier tests moved the pin to
+    assert (await can_run(ctx, tool, version)).allowed
+    path = f"/v1/toolkit/activations/{tool}"
+
+    paused = await control.client.patch(path, json={"status": "paused"}, headers=org["headers"])
+    assert paused.status_code == 200, paused.text
+    assert (paused.json()["status"], paused.json()["tier"]) == ("paused", "PRIMARY")
+    assert await can_run(ctx, tool, version) == deny(
+        "paused"
+    )  # at once: the route forgot the cached decision
+    again = await control.client.patch(path, json={"status": "paused"}, headers=org["headers"])
+    assert again.status_code == 200 and again.json() == paused.json()  # nothing new, nothing audited
+    listed = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    assert next(i for i in listed["items"] if i["tool_id"] == tool)["status"] == "paused"
+    assert listed["primary_used"] >= 1  # a paused primary tool keeps its place
+
+    resumed = await control.client.patch(path, json={"status": "active"}, headers=org["headers"])
+    assert resumed.status_code == 200 and resumed.json()["status"] == "active", resumed.text
+    assert (await can_run(ctx, tool, version)).allowed
+    assert (await audited(control, org["id"], actions))[len(before) :] == [
+        (activation.PAUSED_ACTION, tool),
+        (activation.RESUMED_ACTION, tool),
+    ]
+
+    nowhere = await control.client.patch(
+        "/v1/toolkit/activations/zz.never", json={"status": "paused"}, headers=org["headers"]
+    )
+    assert nowhere.status_code == 404 and "not in the organisation's toolkit" in nowhere.json()["detail"]
+    for body, where in (
+        ({"status": "ended"}, path),
+        ({}, path),
+        ({"status": "paused"}, "/v1/toolkit/activations/X"),
+    ):
+        assert (await control.client.patch(where, json=body, headers=org["headers"])).status_code == 422
+
+
+async def test_the_toolkit_carries_each_tools_run_form_and_schedule(
+    control: Any, org: dict[str, Any], tools: dict[str, str]
+) -> None:
+    assert (await activate(control, org, tools["primary"])).status_code in (200, 201)
+    listed = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    mine = next(i for i in listed["items"] if i["tool_id"] == tools["primary"])
+    ref = ref_manifest("ref.revenue_by_month")
+    assert mine["params_schema"] == ref["params_schema"]  # the version that runs, as its manifest says
+    assert mine["schedule_default"] == ref["schedule_default"]
 
 
 def test_versions_and_their_minor() -> None:

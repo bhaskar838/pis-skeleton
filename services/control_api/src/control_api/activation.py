@@ -11,13 +11,16 @@
 An activation pins the minor version the recommendation assessed (``1.4`` for ``1.4.2``). Runs use that minor's
 newest released patch; a new minor or major is taken by activating again, which moves the pin. Activating again with
 nothing new changes nothing. Every activation and re-activation is audited in the organisation's chain.
+
+``PATCH /v1/toolkit/activations/{tool_id}`` pauses a tool in the toolkit or resumes it (T-04, P3-T9c1, ADR-0098): a
+paused tool's runs are refused with the reason ``paused`` (ADR-0094) and a primary one keeps its place in the cap.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text
@@ -30,12 +33,14 @@ from control_api.state import AppState
 from control_api.tool_registry import SEMVER, semver_key
 from control_api.toolkit import ASSESSABLE, CAP
 from dcs_common.ids import uuid7
-from dcs_common.problem import ProblemError
+from dcs_common.problem import ProblemError, not_found
 
 PRIMARY: Final = "PRIMARY"
 ADDON: Final = "ADDON"
 ADDONS_FREE: Final = "engine_bay.addons_free"
 ACTIVATED_ACTION: Final = "tool.activated"
+PAUSED_ACTION: Final = "tool.paused"
+RESUMED_ACTION: Final = "tool.resumed"
 TOOL_ID: Final = r"^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$"
 Outcome = Literal["created", "updated", "unchanged"]
 
@@ -62,6 +67,20 @@ class ActivationOut(BaseModel):
     recommendation_version: int
     activated_at: datetime
     updated_at: datetime
+    params_schema: dict[str, Any] = Field(
+        description="The JSON Schema of a run's params for the version that runs (its manifest's); {} when none runs."
+    )
+    schedule_default: str | None = Field(
+        description="That version's cron for scheduled runs (the organisation's time zone); null: manual runs only."
+    )
+
+
+class ActivationStatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "paused"] = Field(
+        description="paused: its runs are refused until it is active again; a primary tool keeps its place."
+    )
 
 
 class ActivationList(BaseModel):
@@ -112,7 +131,8 @@ async def pinned_release(session: AsyncSession, tool_id: str, pin: str) -> ToolV
 async def out(session: AsyncSession, activation: ToolActivation) -> ActivationOut:
     tool = await session.get(Tool, activation.tool_id)
     release = await pinned_release(session, activation.tool_id, activation.pinned_version)
-    category = str((release.manifest if release is not None else {}).get("category", ""))
+    manifest: dict[str, Any] = release.manifest if release is not None else {}
+    category = str(manifest.get("category", ""))
     return ActivationOut(
         tool_id=activation.tool_id,
         name=tool.name if tool is not None else activation.tool_id,
@@ -124,6 +144,8 @@ async def out(session: AsyncSession, activation: ToolActivation) -> ActivationOu
         recommendation_version=activation.recommendation_version,
         activated_at=activation.activated_at,
         updated_at=activation.updated_at,
+        params_schema=dict(manifest.get("params_schema") or {}),
+        schedule_default=manifest.get("schedule_default"),
     )
 
 
@@ -173,6 +195,23 @@ def _refuse(slug: str, detail: str) -> ProblemError:
     return ProblemError(409, slug=slug, detail=detail)
 
 
+async def _lock(session: AsyncSession, org_id: uuid.UUID) -> None:
+    """One change to an organisation's toolkit at a time, so two cannot both take the last primary place."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"activation:{org_id}"}
+    )
+
+
+async def _activation(session: AsyncSession, org_id: uuid.UUID, tool_id: str) -> ToolActivation | None:
+    return (
+        await session.scalars(
+            select(ToolActivation)
+            .where(ToolActivation.org_id == org_id, ToolActivation.tool_id == tool_id)
+            .with_for_update()
+        )
+    ).first()
+
+
 async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[ActivationOut, Outcome]:
     """The activation, and whether it is new, changed or as it was. The caller forgets the organisation's
     entitlements after a change (ADR-0094), once this transaction has committed."""
@@ -181,10 +220,7 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
     cap = await state.config.get_int(CAP)
     addons_free = await state.config.get_bool(ADDONS_FREE)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
-        # one activation at a time per organisation, so two cannot both take the last primary place
-        await s.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"activation:{ctx.org_id}"}
-        )
+        await _lock(s, ctx.org_id)
         latest = (
             await s.scalars(
                 select(ToolkitRecommendation)
@@ -211,13 +247,7 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
                 "primary-cap-reached", f"The plan includes {cap} primary tools, and they are all activated."
             )
         pin = pin_of(item["version"])
-        existing = (
-            await s.scalars(
-                select(ToolActivation)
-                .where(ToolActivation.org_id == ctx.org_id, ToolActivation.tool_id == body.tool_id)
-                .with_for_update()
-            )
-        ).first()
+        existing = await _activation(s, ctx.org_id, body.tool_id)
         if existing is not None and (existing.pinned_version, existing.tier, existing.status) == (
             pin,
             tier,
@@ -265,3 +295,31 @@ async def activate(state: AppState, ctx: OrgContext, body: ActivateIn) -> tuple[
         )
         await s.flush()
         return await out(s, activation), "created" if existing is None else "updated"
+
+
+async def set_status(
+    state: AppState, ctx: OrgContext, tool_id: str, body: ActivationStatusIn
+) -> tuple[ActivationOut, bool]:
+    """Pause a tool in the toolkit or resume it, and whether that changed anything. Audited as ``tool.paused`` or
+    ``tool.resumed``. The caller forgets the organisation's entitlements after a change (ADR-0094), once this
+    transaction has committed. Resuming checks neither the recommendation nor the plan: the tool kept its place."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        await _lock(s, ctx.org_id)
+        existing = await _activation(s, ctx.org_id, tool_id)
+        if existing is None:
+            raise not_found("The tool is not in the organisation's toolkit.")
+        if existing.status == body.status:
+            return await out(s, existing), False
+        previous = existing.status
+        existing.status, existing.updated_at = body.status, datetime.now(UTC)
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action=PAUSED_ACTION if body.status == "paused" else RESUMED_ACTION,
+            org_id=ctx.org_id,
+            target_type="tool",
+            target_id=tool_id,
+            details={"previous": previous, "tier": existing.tier, "pinned_version": existing.pinned_version},
+        )
+        await s.flush()
+        return await out(s, existing), True
