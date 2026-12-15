@@ -8,6 +8,9 @@
   ADR-0093): 201 when it is new, 200 when it was there (re-pinned, or nothing new).
 - ``GET /v1/toolkit/activations`` lists the toolkit, with the plan's primary cap and whether add-ons are free
   (``tools:read``).
+- ``GET /v1/registry/tools`` and ``GET /v1/registry/tools/{tool_id}``: the marketplace's tools, the same for every
+  organisation (``tools:read``; P3-T9b1, ADR-0096): T-02 searches and filters them, T-03 reads one with its
+  requirements in words.
 """
 
 from __future__ import annotations
@@ -15,13 +18,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from control_api import activation, toolkit
+from control_api import activation, marketplace, toolkit
 from control_api.activation import ActivateIn, ActivationList, ActivationOut
 from control_api.deps import OrgContext, StateDep, require
+from control_api.marketplace import CATEGORY, QUERY_MAX, OfferedToolDetail, OfferedToolList
 from control_api.models import ToolkitRecommendation
 from dcs_common.problem import PROBLEM_RESPONSES, ProblemError
 from dcs_common.tenant import TenantContext
@@ -30,6 +34,8 @@ router = APIRouter(tags=["toolkit"], responses=PROBLEM_RESPONSES)
 
 Reader = Annotated[OrgContext, Depends(require("tools:read"))]
 Manager = Annotated[OrgContext, Depends(require("tools:manage"))]
+
+ToolId = Annotated[str, Path(pattern=activation.TOOL_ID, max_length=131)]
 
 Status = Literal["primary", "secondary", "locked", "not_relevant"]
 
@@ -63,6 +69,11 @@ class FactorOut(_Out):
     held: bool
 
 
+class RequirementOut(_Out):
+    index: int = Field(description="Its place among the manifest's top-level requirements (the root all's).")
+    held: bool
+
+
 class ExplanationOut(_Out):
     code: str = Field(description="The status, or secondary_overflow.")
     text: str
@@ -80,6 +91,10 @@ class RecommendationItem(_Out):
     core: bool = Field(description="The manifest names the business's industry, its group or every business.")
     overflow: bool = Field(description="A primary candidate beyond the plan's primary tools, so an add-on.")
     factors: list[FactorOut]
+    requirements: list[RequirementOut] = Field(
+        default_factory=list,
+        description="Whether each top-level requirement held (P3-T9b1); empty in versions assessed before.",
+    )
     unlock_hints: list[UnlockHintOut]
     explanation: ExplanationOut
 
@@ -189,3 +204,30 @@ async def activate_tool(body: ActivateIn, response: Response, state: StateDep, c
 )
 async def list_activations(state: StateDep, ctx: Reader) -> ActivationList:
     return await activation.listing(state, ctx)
+
+
+@router.get(
+    "/v1/registry/tools",
+    response_model=OfferedToolList,
+    summary="The tools the marketplace offers, searched and filtered by category (T-02)",
+)
+async def offered_tools(
+    state: StateDep,
+    ctx: Reader,
+    q: Annotated[
+        str | None, Query(max_length=QUERY_MAX, description="Words in a name or description.")
+    ] = None,
+    category: Annotated[
+        str | None, Query(max_length=64, pattern=CATEGORY, description="A category or one above it: finance.")
+    ] = None,
+) -> OfferedToolList:
+    return await marketplace.offered(state, ctx, q, category)
+
+
+@router.get(
+    "/v1/registry/tools/{tool_id}",
+    response_model=OfferedToolDetail,
+    summary="One tool the marketplace offers, with its requirements in words (T-03)",
+)
+async def offered_tool(tool_id: ToolId, state: StateDep, ctx: Reader) -> OfferedToolDetail:
+    return await marketplace.detail(state, ctx, tool_id)

@@ -140,6 +140,32 @@
         "title": "ActivationOut",
         "type": "object"
       },
+      "AddonPrice": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "description": "In the currency's minor unit (paise, cents).",
+            "title": "Amount Minor",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "period": {
+            "const": "month",
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount_minor",
+          "currency",
+          "period"
+        ],
+        "title": "AddonPrice",
+        "type": "object"
+      },
       "AllowedSendersIn": {
         "additionalProperties": false,
         "properties": {
@@ -857,6 +883,26 @@
           }
         },
         "title": "CaseUpdate",
+        "type": "object"
+      },
+      "CategoryCount": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "A top-level category: finance for finance.revenue.",
+            "title": "Category",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "count"
+        ],
+        "title": "CategoryCount",
         "type": "object"
       },
       "ConfigOut": {
@@ -3000,6 +3046,198 @@
         "title": "NotificationPrefsOut",
         "type": "object"
       },
+      "OfferedTool": {
+        "additionalProperties": false,
+        "properties": {
+          "addon_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AddonPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its price as an add-on; null when the manifest sets none."
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "The InsightResult block types it may show.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "primary_eligible": {
+            "description": "It may be one of the plan's primary tools.",
+            "title": "Primary Eligible",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version assessed and activated: the newest published release, else the newest imported.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "kind",
+          "description",
+          "version",
+          "primary_eligible",
+          "addon_price",
+          "outputs"
+        ],
+        "title": "OfferedTool",
+        "type": "object"
+      },
+      "OfferedToolDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "addon_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AddonPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its price as an add-on; null when the manifest sets none."
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "The InsightResult block types it may show.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "primary_eligible": {
+            "description": "It may be one of the plan's primary tools.",
+            "title": "Primary Eligible",
+            "type": "boolean"
+          },
+          "reads": {
+            "description": "The CBM entities it reads, through engine_api_v1.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reads",
+            "type": "array"
+          },
+          "requirements": {
+            "description": "Empty: it needs no data in particular.",
+            "items": {
+              "$ref": "#/components/schemas/RequirementText"
+            },
+            "title": "Requirements",
+            "type": "array"
+          },
+          "schedule_default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cron for a newly activated tool; null: manual runs only.",
+            "title": "Schedule Default"
+          },
+          "version": {
+            "description": "The version assessed and activated: the newest published release, else the newest imported.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "kind",
+          "description",
+          "version",
+          "primary_eligible",
+          "addon_price",
+          "outputs",
+          "requirements",
+          "reads",
+          "schedule_default"
+        ],
+        "title": "OfferedToolDetail",
+        "type": "object"
+      },
+      "OfferedToolList": {
+        "additionalProperties": false,
+        "properties": {
+          "categories": {
+            "description": "Every offered tool's top-level category, whatever the filters, by name.",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "items": {
+            "description": "By name, then ID.",
+            "items": {
+              "$ref": "#/components/schemas/OfferedTool"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "categories"
+        ],
+        "title": "OfferedToolList",
+        "type": "object"
+      },
       "OrgCreate": {
         "additionalProperties": false,
         "properties": {
@@ -3723,6 +3961,14 @@
             "title": "Relevance",
             "type": "number"
           },
+          "requirements": {
+            "description": "Whether each top-level requirement held (P3-T9b1); empty in versions assessed before.",
+            "items": {
+              "$ref": "#/components/schemas/RequirementOut"
+            },
+            "title": "Requirements",
+            "type": "array"
+          },
           "status": {
             "enum": [
               "primary",
@@ -3973,6 +4219,47 @@
           "tps_version"
         ],
         "title": "ReplayOut",
+        "type": "object"
+      },
+      "RequirementOut": {
+        "additionalProperties": false,
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "index": {
+            "description": "Its place among the manifest's top-level requirements (the root all's).",
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "held"
+        ],
+        "title": "RequirementOut",
+        "type": "object"
+      },
+      "RequirementText": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "description": "Its place among the top-level requirements, as in a recommendation's.",
+            "title": "Index",
+            "type": "integer"
+          },
+          "text": {
+            "description": "What it asks of the data, in words from the manifest alone.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text"
+        ],
+        "title": "RequirementText",
         "type": "object"
       },
       "RouteOut": {
@@ -13840,6 +14127,266 @@
         "summary": "Countries open for sign-up",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/v1/registry/tools": {
+      "get": {
+        "operationId": "offered_tools_v1_registry_tools_get",
+        "parameters": [
+          {
+            "description": "Words in a name or description.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words in a name or description.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "A category or one above it: finance.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "pattern": "^[a-z][a-z_]{0,31}(\\.[a-z][a-z_]{0,31}){0,2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A category or one above it: finance.",
+              "title": "Category"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferedToolList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The tools the marketplace offers, searched and filtered by category (T-02)",
+        "tags": [
+          "toolkit"
+        ]
+      }
+    },
+    "/v1/registry/tools/{tool_id}": {
+      "get": {
+        "operationId": "offered_tool_v1_registry_tools__tool_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "maxLength": 131,
+              "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,3}$",
+              "title": "Tool Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferedToolDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "One tool the marketplace offers, with its requirements in words (T-03)",
+        "tags": [
+          "toolkit"
         ]
       }
     },

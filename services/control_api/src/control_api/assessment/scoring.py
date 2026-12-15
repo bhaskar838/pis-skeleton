@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final, Protocol
 
-from control_api.assessment.conditions import Facts, Need, holds, needs
+from control_api.assessment.conditions import Facts, Need, holds, needs, top_level
 from control_api.assessment.explain import Explanation, explain
 from dcs_contracts.tool_manifest import ToolManifest
 
@@ -107,6 +107,8 @@ class ToolAssessment:
     overflow: bool  # a primary candidate beyond the plan's cap, so secondary
     unlock_hints: tuple[UnlockHint, ...]
     explanation: Explanation
+    # whether each of ``top_level(requirements)`` holds, in the manifest's order
+    requirements: tuple[bool, ...] = ()
     needs: tuple[Need, ...] = field(default=(), repr=False)
 
 
@@ -187,6 +189,7 @@ def assess(
                 overflow=overflow,
                 unlock_hints=hints,
                 explanation=explain(final, score, lacking, facts, overflow=overflow, cap=primary_cap),
+                requirements=tuple(holds(c, facts) for c in top_level(tool["requirements"])),
                 needs=lacking,
             )
         )

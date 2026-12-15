@@ -249,6 +249,20 @@ def lacks(needs: Sequence[Need]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(phrases))
 
 
+def requirement_words(condition: Mapping[str, Any], *, negated: bool = False) -> str:
+    """What a requirement asks of the data, from the manifest alone (T-03): a test's words, alternatives joined with
+    "or", conditions that must all hold with "and"; ``not`` turns each test round."""
+    if "path" in condition:
+        return gap_words(Gap(condition["path"], condition["op"], condition["value"], negated, None))
+    if "not" in condition:
+        return requirement_words(condition["not"], negated=not negated)
+    for key, word in (("all", "or" if negated else "and"), ("any", "and" if negated else "or")):
+        if key in condition:
+            parts = [requirement_words(c, negated=negated) for c in condition[key]]
+            return _join(list(dict.fromkeys(p for p in parts if p)), word) or "nothing"
+    return "more data"
+
+
 # ---------------------------------------------------------------- the explanation
 
 

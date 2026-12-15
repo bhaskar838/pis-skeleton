@@ -184,6 +184,13 @@ def _breaks(node: Mapping[str, Any], facts: Facts) -> list[Need]:
     return []  # pragma: no cover - only a holding condition is broken, and a node of no known kind never holds
 
 
+def top_level(condition: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The requirements a person reads one by one (T-03): the root ``all``'s conditions, else the root alone."""
+    if set(condition) == {"all"}:
+        return list(condition["all"])
+    return [condition]
+
+
 def needs(condition: Mapping[str, Any], facts: Facts) -> tuple[Need, ...]:
     """Empty when the condition holds; otherwise what it lacks (all needs, each met by any of its gaps)."""
     return () if holds(condition, facts) else tuple(_needs(condition, facts))

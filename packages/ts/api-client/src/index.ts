@@ -114,11 +114,20 @@ export type RecommendationSettings = Schemas["RecommendationSettings"];
 export type RecommendationUnlockHint = Schemas["UnlockHintOut"];
 export type RecommendationFactor = Schemas["FactorOut"];
 export type RecommendationExplanation = Schemas["ExplanationOut"];
+export type RecommendationRequirement = Schemas["RequirementOut"];
 
 /** The toolkit (T-04, ADR-0093): activating a recommended tool, and the activated tools with the plan's primary places. */
 export type ActivateTool = Schemas["ActivateIn"];
 export type ToolActivation = Schemas["ActivationOut"];
 export type ToolActivationList = Schemas["ActivationList"];
+
+/** The marketplace (T-02, T-03, ADR-0096): the tools offered, at the version assessed, with their requirements in words. */
+export type OfferedTool = Schemas["OfferedTool"];
+export type OfferedToolList = Schemas["OfferedToolList"];
+export type OfferedToolDetail = Schemas["OfferedToolDetail"];
+export type ToolCategoryCount = Schemas["CategoryCount"];
+export type ToolPrice = Schemas["AddonPrice"];
+export type ToolRequirementText = Schemas["RequirementText"];
 
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {

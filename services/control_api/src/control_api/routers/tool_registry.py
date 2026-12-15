@@ -1,5 +1,6 @@
 """M-09's API (SPEC §7.2; P3-T2a, ADR-0085): the tool registry, for DCS staff, under ``/v1/admin`` as every staff
-route. Organisations read published tools through ``/v1/registry/tools`` (§10.1), with the marketplace (P3-T9b).
+route. Organisations read the version each tool is offered at through ``/v1/registry/tools`` (§10.1;
+``marketplace.py``, P3-T9b1, ADR-0096).
 
 - ``POST /v1/admin/registry/tools``: import a version by image digest (``platform:tools:write``); 201 for a new
   version, 200 when the digest is imported already. Audited in the platform chain.

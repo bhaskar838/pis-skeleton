@@ -983,6 +983,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/registry/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tools the marketplace offers, searched and filtered by category (T-02) */
+        get: operations["offered_tools_v1_registry_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/registry/tools/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One tool the marketplace offers, with its requirements in words (T-03) */
+        get: operations["offered_tool_v1_registry_tools__tool_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/security/summary": {
         parameters: {
             query?: never;
@@ -1373,6 +1407,21 @@ export interface components {
              */
             version: string | null;
         };
+        /** AddonPrice */
+        AddonPrice: {
+            /**
+             * Amount Minor
+             * @description In the currency's minor unit (paise, cents).
+             */
+            amount_minor: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Period
+             * @constant
+             */
+            period: "month";
+        };
         /** AllowedSendersIn */
         AllowedSendersIn: {
             /**
@@ -1624,6 +1673,16 @@ export interface components {
             assign?: ("me" | "nobody") | null;
             /** Status */
             status?: ("open" | "in_progress" | "waiting_tenant" | "resolved" | "closed") | null;
+        };
+        /** CategoryCount */
+        CategoryCount: {
+            /**
+             * Category
+             * @description A top-level category: finance for finance.revenue.
+             */
+            category: string;
+            /** Count */
+            count: number;
         };
         /** ConfigOut */
         ConfigOut: {
@@ -2503,6 +2562,94 @@ export interface components {
             /** Items */
             items: components["schemas"]["NotificationPref"][];
         };
+        /** OfferedTool */
+        OfferedTool: {
+            /** @description Its price as an add-on; null when the manifest sets none. */
+            addon_price: components["schemas"]["AddonPrice"] | null;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Outputs
+             * @description The InsightResult block types it may show.
+             */
+            outputs: string[];
+            /**
+             * Primary Eligible
+             * @description It may be one of the plan's primary tools.
+             */
+            primary_eligible: boolean;
+            /**
+             * Version
+             * @description The version assessed and activated: the newest published release, else the newest imported.
+             */
+            version: string;
+        };
+        /** OfferedToolDetail */
+        OfferedToolDetail: {
+            /** @description Its price as an add-on; null when the manifest sets none. */
+            addon_price: components["schemas"]["AddonPrice"] | null;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /**
+             * Outputs
+             * @description The InsightResult block types it may show.
+             */
+            outputs: string[];
+            /**
+             * Primary Eligible
+             * @description It may be one of the plan's primary tools.
+             */
+            primary_eligible: boolean;
+            /**
+             * Reads
+             * @description The CBM entities it reads, through engine_api_v1.
+             */
+            reads: string[];
+            /**
+             * Requirements
+             * @description Empty: it needs no data in particular.
+             */
+            requirements: components["schemas"]["RequirementText"][];
+            /**
+             * Schedule Default
+             * @description Cron for a newly activated tool; null: manual runs only.
+             */
+            schedule_default: string | null;
+            /**
+             * Version
+             * @description The version assessed and activated: the newest published release, else the newest imported.
+             */
+            version: string;
+        };
+        /** OfferedToolList */
+        OfferedToolList: {
+            /**
+             * Categories
+             * @description Every offered tool's top-level category, whatever the filters, by name.
+             */
+            categories: components["schemas"]["CategoryCount"][];
+            /**
+             * Items
+             * @description By name, then ID.
+             */
+            items: components["schemas"]["OfferedTool"][];
+        };
         /** OrgCreate */
         OrgCreate: {
             /**
@@ -2765,6 +2912,11 @@ export interface components {
             /** Relevance */
             relevance: number;
             /**
+             * Requirements
+             * @description Whether each top-level requirement held (P3-T9b1); empty in versions assessed before.
+             */
+            requirements?: components["schemas"]["RequirementOut"][];
+            /**
              * Status
              * @enum {string}
              */
@@ -2848,6 +3000,29 @@ export interface components {
             tps_version: string | null;
             /** Workflow Id */
             workflow_id: string;
+        };
+        /** RequirementOut */
+        RequirementOut: {
+            /** Held */
+            held: boolean;
+            /**
+             * Index
+             * @description Its place among the manifest's top-level requirements (the root all's).
+             */
+            index: number;
+        };
+        /** RequirementText */
+        RequirementText: {
+            /**
+             * Index
+             * @description Its place among the top-level requirements, as in a recommendation's.
+             */
+            index: number;
+            /**
+             * Text
+             * @description What it asks of the data, in words from the manifest alone.
+             */
+            text: string;
         };
         /** RouteOut */
         RouteOut: {
@@ -9197,6 +9372,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicCountryOut"][];
+                };
+            };
+        };
+    };
+    offered_tools_v1_registry_tools_get: {
+        parameters: {
+            query?: {
+                /** @description Words in a name or description. */
+                q?: string | null;
+                /** @description A category or one above it: finance. */
+                category?: string | null;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferedToolList"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    offered_tool_v1_registry_tools__tool_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferedToolDetail"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
                 };
             };
         };

@@ -175,6 +175,7 @@ def item(a: ToolAssessment, name: str) -> dict[str, Any]:
         "core": a.core,
         "overflow": a.overflow,
         "factors": [{"index": f.index, "weight": f.weight, "held": f.held} for f in a.relevance.factors],
+        "requirements": [{"index": i, "held": held} for i, held in enumerate(a.requirements)],
         "unlock_hints": [
             {"gaps": [_gap(g) for g in h.gaps], "connectors": list(h.connectors)} for h in a.unlock_hints
         ],

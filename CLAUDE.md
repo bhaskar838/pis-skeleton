@@ -118,6 +118,10 @@ Commit format: conventional commits.
     A change to what an assessment reads asks for one (ADR-0092 §6): routes call `toolkit.ask` after they commit
     (it logs instead of failing); workers run `assessment.request` on queue `control`; a change for everyone signals
     `AssessAllWorkflow`
+  - `marketplace.py` — T-02/T-03's `GET /v1/registry/tools[/{id}]` (ADR-0096): each active tool at the version the
+    assessment reads (`toolkit.assessable_tools`), the same for every organisation; `q`, `category` in whole
+    segments, the top-level requirements in words (`explain.requirement_words`, from the manifest alone). Each
+    recommendation item keeps `requirements: [{index, held}]` (booleans only) for T-03's ✓/✗
   - `activation.py` — the toolkit (ADR-0093, migration 0016 `tool_activation`): `POST /v1/toolkit/activate` follows
     the latest recommendation (primary → `PRIMARY` within `engine_bay.primary_tool_cap`, secondary → `ADDON` while
     `engine_bay.addons_free`; locked and not relevant refused), pins the minor it assessed (runs take its newest

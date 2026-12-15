@@ -458,6 +458,40 @@ def test_unlock_hints_name_the_connectors_for_each_need() -> None:
     ]
 
 
+def test_each_top_level_requirement_is_recorded_held_or_not() -> None:
+    """T-03 marks each requirement held or not (P3-T9b1): the root ``all``'s conditions, or the root alone."""
+    many = {"all": [HAS, {"any": [LONG, PAY]}, {"not": Q}]}
+    tools = [
+        tool("t.many", base=0.9, requirements=many),
+        tool("t.one", base=0.9, requirements=PAY),
+        tool("t.none", base=0.9),
+    ]
+    got = {k: a.requirements for k, a in run(tools).items()}
+    assert got == {"t.many": (True, False, True), "t.one": (False,), "t.none": ()}
+    assert cond.top_level(many) == many["all"]
+    assert cond.top_level({"any": [HAS]}) == [{"any": [HAS]}]
+    assert cond.top_level({"all": []}) == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "words"),
+    [
+        (HAS, "at least 1 invoice record"),
+        ({"not": HAS}, "fewer than 1 invoice record"),
+        ({"any": [LONG, PAY]}, "at least 36 months of invoice data or at least 1 month of payment data"),
+        ({"all": [HAS, SUB]}, "at least 1 invoice record and subscription or membership data"),
+        ({"not": {"any": [HAS, PAY]}}, "fewer than 1 invoice record and fewer than 1 month of payment data"),
+        ({"not": {"all": [HAS, PAY]}}, "fewer than 1 invoice record or fewer than 1 month of payment data"),
+        ({"not": {"not": Q}}, "at least 1 quote record"),
+        ({"any": [HAS, HAS]}, "at least 1 invoice record"),  # said once
+        ({"all": []}, "nothing"),
+        ({}, "more data"),
+    ],
+)
+def test_a_requirement_in_words(condition: dict[str, Any], words: str) -> None:
+    assert ex.requirement_words(condition) == words
+
+
 # ---------------------------------------------------------------- the reference tools
 
 

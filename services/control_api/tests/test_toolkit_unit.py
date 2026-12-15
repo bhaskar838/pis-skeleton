@@ -86,6 +86,8 @@ def test_a_version_keeps_numbers_and_flags_never_the_tenants_words() -> None:
     )
     (it,) = made.items
     assert (it["status"], it["name"], it["eligible"]) == ("locked", "Revenue", False)
+    # two months of payments, not three; the channels hold no "online": each requirement as a flag only
+    assert it["requirements"] == [{"index": 0, "held": False}, {"index": 1, "held": False}]
     gaps = [g for h in it["unlock_hints"] for g in h["gaps"]]
     assert {g["path"]: g["actual"] for g in gaps} == {
         "entities.payment.history.months": 2,  # a count is kept

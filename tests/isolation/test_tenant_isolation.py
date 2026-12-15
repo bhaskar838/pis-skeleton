@@ -137,6 +137,9 @@ CONTROL_ROUTES: dict[str, str] = {
     # activating a tool (P3-T6a, ADR-0093): the caller's organisation's toolkit only
     "POST /v1/toolkit/activate": "tenant",
     "GET /v1/toolkit/activations": "tenant",
+    # the marketplace (P3-T9b1, ADR-0096): platform data, read only as a member of the caller's organisation
+    "GET /v1/registry/tools": "tenant",
+    "GET /v1/registry/tools/{tool_id}": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
