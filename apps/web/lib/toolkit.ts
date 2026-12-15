@@ -7,6 +7,8 @@ import type { Tone } from "./mapping";
 
 export const TOOL_ID = /^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$/;
 export const RUN_ID = /^run_[0-9a-f]{32}$/;
+/** A kept file's key: an ID inside an InsightResult, as data-api's route takes it. */
+export const ARTIFACT_KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
 export type RunStatus = "queued" | "running" | "succeeded" | "needs_data" | "invalid_params" | "failed" | "timed_out";
 
@@ -80,4 +82,32 @@ export function paramRows(params: Record<string, unknown>): [string, string][] {
 /** The page of one run. */
 export function runHref(toolId: string, runId: string): string {
   return `/toolkit/tools/${toolId}/runs/${runId}`;
+}
+
+/** Where the browser downloads one of a run's stored files: this app's route, which streams it from data-api. */
+export function downloadHref(runId: string, key: string): string {
+  return `/api/tool-runs/${runId}/files/${encodeURIComponent(key)}`;
+}
+
+export type LogLevel = "debug" | "info" | "warning" | "error";
+
+const LEVELS: Record<LogLevel, Tone> = { debug: "neutral", info: "neutral", warning: "warning", error: "danger" };
+
+/** A log line's level as a badge's tone; a level this release does not know is shown as it is, neutral. */
+export function levelTone(level: string): Tone {
+  return LEVELS[level as LogLevel] ?? "neutral";
+}
+
+const CLOCK = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+/** When a log line was written, to the second, in UTC (the column says so). */
+export function logTime(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "—" : CLOCK.format(at);
 }

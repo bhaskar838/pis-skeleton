@@ -216,7 +216,9 @@ Commit format: conventional commits.
   D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version
   route; D-09 `studio/readiness` reads the DRP with `lib/readiness.ts` (ADR-0075). T-05
   `toolkit/tools/[toolId]/runs/[runId]` (ADR-0090): `components/insights/` draws InsightResult blocks, one renderer
-  per type (`lib/insights.ts` holds their types); charts only through `VegaChart` (vega-embed with `ast: true`,
+  per type (`lib/insights.ts` holds their types); a run not over yet is followed by `LiveRun` (events, polling only
+  while the socket is down), its log shown to `tools:manage`, and its files downloaded through
+  `app/api/tool-runs/[runId]/files/[key]` (ADR-0102); charts only through `VegaChart` (vega-embed with `ast: true`,
   `vega-interpreter` and a loader that refuses everything: the CSP has no `unsafe-eval`), Markdown only through
   `Narrative` (no HTML, no images, in-app links only); a tool's words are always text. T-01 `toolkit/recommendation`
   (ADR-0095): `lib/recommendation.ts` says which action each tool offers (`actionFor`); the API decides every one.

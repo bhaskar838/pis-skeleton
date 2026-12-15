@@ -103,6 +103,8 @@ export type ToolRunDetail = DataSchemas["ToolRunDetail"];
 export type RunInsight = DataSchemas["RunInsight"];
 export type RunArtifact = DataSchemas["RunArtifact"];
 export type RunActionProposal = DataSchemas["RunActionProposal"];
+/** A run's latest attempt's log lines, for people who manage tools (ADR-0102): the tool's own words, shown as text. */
+export type RunLogs = DataSchemas["RunLogs"];
 
 /** The toolkit recommendation (T-01, ADR-0092): asking for an assessment, and the latest version with its changes. */
 export type AssessmentRequested = Schemas["AssessmentRequested"];

@@ -1,9 +1,9 @@
 /**
  * T-05's account of one run (P3-T8a2, ADR-0090): its status and what it means, its progress while it runs, its
  * parameters, the files and proposals it kept, and the tool's other runs. A tool's own words (progress and result
- * messages) are shown as quoted text.
+ * messages, log lines) are shown as text. Stored files download through this app's route (P3-T7c2, ADR-0102).
  */
-import type { RunActionProposal, RunArtifact, ToolRunDetail, ToolRunSummary } from "@dcs/api-client";
+import type { RunActionProposal, RunArtifact, RunLogs, ToolRunDetail, ToolRunSummary } from "@dcs/api-client";
 import {
   Badge,
   Card,
@@ -23,7 +23,18 @@ import {
 } from "@dcs/ui";
 import Link from "next/link";
 
-import { durationText, isActive, paramRows, reasonText, runHref, statusView, triggerText } from "@/lib/toolkit";
+import {
+  downloadHref,
+  durationText,
+  isActive,
+  levelTone,
+  logTime,
+  paramRows,
+  reasonText,
+  runHref,
+  statusView,
+  triggerText,
+} from "@/lib/toolkit";
 
 export function StatusBadge({ status }: { status: string }) {
   const view = statusView(status);
@@ -104,8 +115,9 @@ function Params({ params }: { params: Record<string, unknown> }) {
   );
 }
 
-export function KeptFiles({ artifacts }: { artifacts: RunArtifact[] }) {
+export function KeptFiles({ runId, artifacts }: { runId: string; artifacts: RunArtifact[] }) {
   if (artifacts.length === 0) return null;
+  const missing = artifacts.some((a) => !a.downloadable);
   return (
     <Card>
       <CardHeader>
@@ -118,6 +130,9 @@ export function KeptFiles({ artifacts }: { artifacts: RunArtifact[] }) {
               <TH>File</TH>
               <TH>Kind</TH>
               <TH>Size</TH>
+              <TH>
+                <span className="sr-only">Download</span>
+              </TH>
             </TR>
           </THead>
           <TBody>
@@ -126,11 +141,63 @@ export function KeptFiles({ artifacts }: { artifacts: RunArtifact[] }) {
                 <TD>{a.title ?? a.file}</TD>
                 <TD>{a.kind}</TD>
                 <TD className="tabular-nums">{a.bytes === null ? "—" : `${formatNumber(a.bytes)} bytes`}</TD>
+                <TD className="text-right">
+                  {a.downloadable ? (
+                    <a
+                      href={downloadHref(runId, a.key)}
+                      download={a.file}
+                      className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      Download<span className="sr-only"> {a.file}</span>
+                    </a>
+                  ) : null}
+                </TD>
               </TR>
             ))}
           </TBody>
         </Table>
-        <p className="mt-2 text-xs text-muted-foreground">Downloads arrive in a later release.</p>
+        {missing ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            A file without a download link could not be kept; the run&apos;s figures above are complete.
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The latest attempt's log lines (people who manage tools only): the tool's own words, as text. */
+export function RunLog({ logs }: { logs: RunLogs }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Log</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          What the tool wrote during attempt {logs.attempt}, in its own words. Times are UTC.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {logs.lines.length === 0 ? (
+          <p className="text-sm text-muted-foreground">The tool wrote no log lines.</p>
+        ) : (
+          <ol className="max-h-96 space-y-1 overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
+            {logs.lines.map((line) => (
+              <li key={line.seq} className="grid grid-cols-[max-content_max-content_1fr] items-start gap-3">
+                <time dateTime={line.logged_at} className="tabular-nums text-muted-foreground">
+                  {logTime(line.logged_at)}
+                </time>
+                <Badge tone={levelTone(line.level)}>{line.level}</Badge>
+                <span className="whitespace-pre-wrap break-words">{line.msg}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {logs.dropped > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            {formatNumber(logs.dropped)} more {logs.dropped === 1 ? "line was" : "lines were"} not kept: an attempt keeps
+            its first {formatNumber(logs.lines.length)}.
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   );

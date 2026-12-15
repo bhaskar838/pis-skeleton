@@ -49,3 +49,22 @@ export async function call<T>(path: string, opts: CallOptions = {}): Promise<Api
   if (!resp.ok) return { ok: false, status: resp.status, problem: toProblem(resp.status, body) };
   return { ok: true, status: resp.status, data: body as T };
 }
+
+/**
+ * A data-api or control-api GET answered as it comes, for a body this app passes on unread (a download, ADR-0102):
+ * the session's token and the selected organisation as `call` sends them. `null` when the service cannot be reached;
+ * a missing session redirects to sign-in.
+ */
+export async function upstream(path: string, opts: Pick<CallOptions, "org" | "service"> = {}): Promise<Response | null> {
+  const session = await getAccessToken();
+  if (!session) redirect("/session-expired");
+  const headers: Record<string, string> = { authorization: `Bearer ${session.accessToken}` };
+  const org = opts.org === undefined ? await getSelectedOrgId() : opts.org;
+  if (org) headers["x-dcs-org"] = org;
+  const base = opts.service === "data" ? DATA : CONTROL;
+  try {
+    return await fetch(`${base}${path}`, { headers, cache: "no-store" });
+  } catch {
+    return null;
+  }
+}

@@ -17,13 +17,22 @@ export interface LiveEvent {
 /**
  * Calls `onEvent` for each event of the organisation. `onReady` runs each time the subscription starts (first connect and
  * every reconnect): events published before that moment never reach this tab, so a page that shows their outcome
- * fetches it again then.
+ * fetches it again then. `onDown` runs each time the subscription is lost (the socket closed, or could not be opened
+ * or authorised) until it starts again.
  */
-export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, url?: string, onReady?: () => void) {
+export function useLiveEvents(
+  orgId: string,
+  onEvent: (e: LiveEvent) => void,
+  url?: string,
+  onReady?: () => void,
+  onDown?: () => void,
+) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
   const ready = useRef(onReady);
   ready.current = onReady;
+  const down = useRef(onDown);
+  down.current = onDown;
   useEffect(() => {
     if (!url || typeof WebSocket === "undefined") return;
     let ws: WebSocket | undefined;
@@ -32,7 +41,10 @@ export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, ur
     const connect = async (attempt: number) => {
       try {
         const resp = await fetch("/api/realtime-token", { cache: "no-store" });
-        if (!resp.ok) return;
+        if (!resp.ok) {
+          if (!closed) down.current?.();
+          return;
+        }
         const { token } = (await resp.json()) as { token: string };
         ws = new WebSocket(url);
         ws.onopen = () => ws?.send(JSON.stringify({ type: "auth", token, org_id: orgId }));
@@ -46,10 +58,14 @@ export function useLiveEvents(orgId: string, onEvent: (e: LiveEvent) => void, ur
           }
         };
         ws.onclose = () => {
-          if (!closed) retry = setTimeout(() => void connect(attempt + 1), Math.min(30_000, 1000 * 2 ** attempt));
+          if (closed) return;
+          down.current?.();
+          retry = setTimeout(() => void connect(attempt + 1), Math.min(30_000, 1000 * 2 ** attempt));
         };
       } catch {
-        if (!closed) retry = setTimeout(() => void connect(attempt + 1), Math.min(30_000, 1000 * 2 ** attempt));
+        if (closed) return;
+        down.current?.();
+        retry = setTimeout(() => void connect(attempt + 1), Math.min(30_000, 1000 * 2 ** attempt));
       }
     };
     void connect(0);

@@ -1,5 +1,5 @@
 # ADR-0102: A run's log lines, live events and files
-- Status: Accepted (P3-T7c1). Builds on ADR-0083 (the Tool SDK's stdout lines), ADR-0086 (the sandbox and the
+- Status: Accepted (P3-T7c1; §6 P3-T7c2). Builds on ADR-0083 (the Tool SDK's stdout lines), ADR-0086 (the sandbox and the
   launcher's events), ADR-0088 (`ToolRunWorkflow`), ADR-0089 (the `results` schema and its routes) and ADR-0094
   (the Engine bay's panel values)
 - Date: 2026-12-15
@@ -14,7 +14,7 @@ object store, and a stub mount for a tool's model.
 
 The stub mount was built with the sandbox (ADR-0086): each run gets an empty, read-only tmpfs at
 `/dcs/models/<tool>/<version>`. Nothing is added for it here. The web side (T-05's live progress, log panel and
-download links) is P3-T7c2.
+download links) is P3-T7c2 (§6).
 
 ## Decision
 
@@ -62,6 +62,19 @@ that keep no files.
 serves an object only when the row's key is the one the runner writes for this tenant, run and file, so a row
 pointing elsewhere is a 404. A store error is logged by type and answered 404. The listing says which files can be
 downloaded (`downloadable`). Data-api reads with the client and bucket it reads Bronze with; it still writes nothing.
+
+### 6. T-05 (P3-T7c2)
+- **Live**: while a run is not over, T-05 subscribes to the organisation's events and reads the page again on its own
+  run's `tool_run.updated`, and once when the subscription starts (an event published before then never reaches the
+  tab). It polls every 3 s only while there is no subscription: not yet, lost (`useLiveEvents` now says so through
+  `onDown`), or no realtime URL. The event's fields are never shown; the page shows what data-api returns.
+- **Log**: people who manage tools see the latest attempt's lines under the run, each with its time (UTC) and level,
+  the message as text, and how many more lines were not kept.
+- **Downloads**: a stored file links to the app's route `/api/tool-runs/<run>/files/<key>`, which checks the IDs,
+  refuses a request another site started (`Sec-Fetch-Site: cross-site`), asks data-api with the session's token and
+  streams the body through unread, always as an `application/octet-stream` attachment, `nosniff`, never cached. The
+  token never reaches the browser's scripts. A file without a key has no link, and the page says it could not be
+  kept.
 
 ## Consequences
 - Admins can see why a run failed in the tool's own words, and the platform's logs stay free of them.

@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { durationText, isActive, paramRows, reasonText, RUN_ID, runHref, statusView, TOOL_ID, triggerText } from "./toolkit";
+import {
+  ARTIFACT_KEY,
+  downloadHref,
+  durationText,
+  isActive,
+  levelTone,
+  logTime,
+  paramRows,
+  reasonText,
+  RUN_ID,
+  runHref,
+  statusView,
+  TOOL_ID,
+  triggerText,
+} from "./toolkit";
 
 describe("tool runs in words", () => {
   it("names every status and keeps an unknown one as it is", () => {
@@ -44,5 +58,24 @@ describe("tool runs in words", () => {
     expect(RUN_ID.test(`run_${"a".repeat(32)}`)).toBe(true);
     expect(RUN_ID.test("run_1")).toBe(false);
     expect(runHref("ref.echo", "run_x")).toBe("/toolkit/tools/ref.echo/runs/run_x");
+  });
+
+  it("links a kept file's download through the app's own route, by a key data-api accepts", () => {
+    expect(ARTIFACT_KEY.test("revenue_table")).toBe(true);
+    expect(ARTIFACT_KEY.test("model.card-v2")).toBe(true);
+    expect(ARTIFACT_KEY.test("../x")).toBe(false);
+    expect(ARTIFACT_KEY.test("a/b")).toBe(false);
+    expect(ARTIFACT_KEY.test("k".repeat(65))).toBe(false);
+    expect(downloadHref("run_x", "main")).toBe("/api/tool-runs/run_x/files/main");
+  });
+
+  it("shows a log line's level and time", () => {
+    expect(levelTone("error")).toBe("danger");
+    expect(levelTone("warning")).toBe("warning");
+    expect(levelTone("debug")).toBe("neutral");
+    expect(levelTone("loud")).toBe("neutral");
+    expect(logTime("2026-12-12T09:00:03.120000+00:00")).toBe("09:00:03");
+    expect(logTime("2026-12-12T14:30:00+05:30")).toBe("09:00:00");
+    expect(logTime("not a time")).toBe("—");
   });
 });
