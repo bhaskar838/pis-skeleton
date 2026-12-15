@@ -496,3 +496,21 @@ class ToolkitRecommendation(Base):
     content_hash: Mapped[str] = mapped_column(Text, nullable=False)
     reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
     created_at: Mapped[datetime] = _created()
+
+
+class ToolActivation(Base):
+    """A tool in an organisation's toolkit (SPEC §7.4, ADR-0093): its tier and the minor version it is pinned to."""
+
+    __tablename__ = "tool_activation"
+    __table_args__ = (UniqueConstraint("org_id", "tool_id"),)
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    tool_id: Mapped[str] = mapped_column(ForeignKey("tool.id"), nullable=False)
+    pinned_version: Mapped[str] = mapped_column(Text, nullable=False)  # major.minor
+    tier: Mapped[str] = mapped_column(Text, nullable=False)  # PRIMARY | ADDON
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | paused
+    schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    recommendation_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    activated_by: Mapped[str] = mapped_column(Text, nullable=False)
+    activated_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _created()

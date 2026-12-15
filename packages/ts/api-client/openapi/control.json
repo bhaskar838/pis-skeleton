@@ -1,6 +1,139 @@
 {
   "components": {
     "schemas": {
+      "ActivateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "tool_id": {
+            "examples": [
+              "ref.revenue_by_month"
+            ],
+            "maxLength": 131,
+            "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,3}$",
+            "title": "Tool Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_id"
+        ],
+        "title": "ActivateIn",
+        "type": "object"
+      },
+      "ActivationList": {
+        "additionalProperties": false,
+        "properties": {
+          "addons_free": {
+            "description": "Add-ons can be activated at no charge (until P8 brings billing).",
+            "title": "Addons Free",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "By tool ID.",
+            "items": {
+              "$ref": "#/components/schemas/ActivationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "primary_cap": {
+            "description": "How many primary tools the plan includes.",
+            "title": "Primary Cap",
+            "type": "integer"
+          },
+          "primary_used": {
+            "description": "Primary activations, active or paused.",
+            "title": "Primary Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "primary_cap",
+          "primary_used",
+          "addons_free"
+        ],
+        "title": "ActivationList",
+        "type": "object"
+      },
+      "ActivationOut": {
+        "additionalProperties": false,
+        "properties": {
+          "activated_at": {
+            "format": "date-time",
+            "title": "Activated At",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pinned_version": {
+            "description": "The minor version runs keep to: its newest released patch runs.",
+            "title": "Pinned Version",
+            "type": "string"
+          },
+          "recommendation_version": {
+            "title": "Recommendation Version",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "PRIMARY",
+              "ADDON"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "tool_id": {
+            "title": "Tool Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version a run uses now: the pinned minor's newest published release, else its newest imported one; null when the minor has none left.",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "tool_id",
+          "name",
+          "category",
+          "tier",
+          "status",
+          "pinned_version",
+          "version",
+          "recommendation_version",
+          "activated_at",
+          "updated_at"
+        ],
+        "title": "ActivationOut",
+        "type": "object"
+      },
       "AllowedSendersIn": {
         "additionalProperties": false,
         "properties": {
@@ -14757,6 +14890,236 @@
         "summary": "Run a stored file again after a passing failure",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/v1/toolkit/activate": {
+      "post": {
+        "operationId": "activate_tool_v1_toolkit_activate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationOut"
+                }
+              }
+            },
+            "description": "The tool was in the toolkit already"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Activate a recommended tool for the active organisation",
+        "tags": [
+          "toolkit"
+        ]
+      }
+    },
+    "/v1/toolkit/activations": {
+      "get": {
+        "operationId": "list_activations_v1_toolkit_activations_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The active organisation's toolkit: its activated tools and the plan's primary places",
+        "tags": [
+          "toolkit"
         ]
       }
     },

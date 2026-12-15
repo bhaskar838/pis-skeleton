@@ -115,6 +115,11 @@ export type RecommendationUnlockHint = Schemas["UnlockHintOut"];
 export type RecommendationFactor = Schemas["FactorOut"];
 export type RecommendationExplanation = Schemas["ExplanationOut"];
 
+/** The toolkit (T-04, ADR-0093): activating a recommended tool, and the activated tools with the plan's primary places. */
+export type ActivateTool = Schemas["ActivateIn"];
+export type ToolActivation = Schemas["ActivationOut"];
+export type ToolActivationList = Schemas["ActivationList"];
+
 /** RFC 9457 problem details as returned by every DCS API. */
 export interface Problem {
   type: string;

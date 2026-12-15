@@ -4,6 +4,10 @@
   (``tools:read``). Requests that come in while one runs make it run once more; none is lost.
 - ``GET /v1/toolkit/recommendation`` is the latest version, with what changed since the one before
   (``tools:read``); 404 until the first assessment.
+- ``POST /v1/toolkit/activate`` puts a recommended tool in the organisation's toolkit (``tools:manage``; P3-T6a,
+  ADR-0093): 201 when it is new, 200 when it was there (re-pinned, or nothing new).
+- ``GET /v1/toolkit/activations`` lists the toolkit, with the plan's primary cap and whether add-ons are free
+  (``tools:read``).
 """
 
 from __future__ import annotations
@@ -11,11 +15,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from control_api import toolkit
+from control_api import activation, toolkit
+from control_api.activation import ActivateIn, ActivationList, ActivationOut
 from control_api.deps import OrgContext, StateDep, require
 from control_api.models import ToolkitRecommendation
 from dcs_common.problem import PROBLEM_RESPONSES, ProblemError
@@ -23,6 +28,7 @@ from dcs_common.problem import PROBLEM_RESPONSES, ProblemError
 router = APIRouter(tags=["toolkit"], responses=PROBLEM_RESPONSES)
 
 Reader = Annotated[OrgContext, Depends(require("tools:read"))]
+Manager = Annotated[OrgContext, Depends(require("tools:manage"))]
 
 Status = Literal["primary", "secondary", "locked", "not_relevant"]
 
@@ -155,3 +161,26 @@ async def latest_recommendation(state: StateDep, ctx: Reader) -> Recommendation:
         if previous
         else [],
     )
+
+
+@router.post(
+    "/v1/toolkit/activate",
+    response_model=ActivationOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Activate a recommended tool for the active organisation",
+    responses={200: {"model": ActivationOut, "description": "The tool was in the toolkit already"}},
+)
+async def activate_tool(body: ActivateIn, response: Response, state: StateDep, ctx: Manager) -> ActivationOut:
+    out, created = await activation.activate(state, ctx, body)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return out
+
+
+@router.get(
+    "/v1/toolkit/activations",
+    response_model=ActivationList,
+    summary="The active organisation's toolkit: its activated tools and the plan's primary places",
+)
+async def list_activations(state: StateDep, ctx: Reader) -> ActivationList:
+    return await activation.listing(state, ctx)

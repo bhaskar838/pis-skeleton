@@ -976,6 +976,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=50,
         used_from="P3",
     ),
+    # ---- Engine bay: the toolkit (SPEC §7.4, P3-T6, ADR-0093).
+    SettingDef(
+        "engine_bay.addons_free",
+        "engine_bay",
+        "Add-ons are free",
+        "Until P8 brings billing, nobody can buy an add-on. On: secondary tools can be activated at no charge. Off: "
+        "only primary tools can be activated. When not set, it is on in local and CI and off in staging and prod.",
+        "bool",
+        False,
+        env_attr="addons_free",
+        used_from="P3",
+    ),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}

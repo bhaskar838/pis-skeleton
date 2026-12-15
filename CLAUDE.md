@@ -118,6 +118,11 @@ Commit format: conventional commits.
     A change to what an assessment reads asks for one (ADR-0092 §6): routes call `toolkit.ask` after they commit
     (it logs instead of failing); workers run `assessment.request` on queue `control`; a change for everyone signals
     `AssessAllWorkflow`
+  - `activation.py` — the toolkit (ADR-0093, migration 0016 `tool_activation`): `POST /v1/toolkit/activate` follows
+    the latest recommendation (primary → `PRIMARY` within `engine_bay.primary_tool_cap`, secondary → `ADDON` while
+    `engine_bay.addons_free`; locked and not relevant refused), pins the minor it assessed (runs take its newest
+    release; a new minor or major needs activating again), audited as `tool.activated`, rows never deleted;
+    `GET /v1/toolkit/activations`
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting

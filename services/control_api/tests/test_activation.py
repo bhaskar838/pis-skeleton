@@ -1,0 +1,314 @@
+"""Activating tools on a real Control DB (P3-T6a, ADR-0093): the tier the latest recommendation gives, refusals for
+locked and irrelevant tools, the plan's primary places, add-ons only while they are free, the minor version pinned
+and its patches taken, a new minor taken by activating again, the audit chain, who may, and what strangers see."""
+
+from __future__ import annotations
+
+import copy
+import re
+import uuid
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+from sqlalchemy import select, update
+
+from control_api import activation, toolkit
+from control_api import oci_testing as ot
+from control_api.audit import Actor
+from control_api.models import AuditEvent, Org
+from control_api.registry import RegistryActivities
+from control_api.testing import seed_drp
+from dcs_contracts.workflows import AssessInput
+from ref_tools import manifest as ref_manifest
+
+pytestmark = pytest.mark.integration
+
+INVOICES: dict[str, Any] = {
+    "invoice": {
+        "present": True,
+        "rows": 40,
+        "history": {
+            "field": "issue_date",
+            "first": "2026-01-01",
+            "last": "2026-06-30",
+            "months": 6,
+            "gap_months": 0,
+        },
+        "completeness": {},
+        "dq_score": None,
+        "freshness_hours": 2.0,
+        "sources": ["src_books"],
+    }
+}
+
+
+def manifest(tool_id: str, version: str, kind: str) -> dict[str, Any]:
+    """The reference revenue tool under ``tool_id``, made to be assessed as ``kind`` for a business with invoices:
+    primary and second at relevance 1 (ahead of other modules' tools), addon not primary-eligible, locked needing
+    payments, irrelevant at relevance 0."""
+    doc = copy.deepcopy(dict(ref_manifest("ref.revenue_by_month")))
+    doc |= {"id": tool_id, "version": version, "name": f"Tool {kind}"}
+    doc["relevance"] = {
+        "base": 0.0 if kind == "irrelevant" else 1.0,
+        "factors": [],
+        "core_for_industries": ["*"],
+    }
+    doc["tier_hint"] = {"primary_eligible": kind != "addon", "addon_price": None}
+    if kind == "locked":
+        doc["requirements"] = {"path": "entities.payment.history.months", "op": "gte", "value": 1}
+    return doc
+
+
+async def import_version(control: Any, fake: ot.FakeRegistry, doc: dict[str, Any]) -> None:
+    staff = control.auth(control.tokens.staff("staff_ops-activation", ["staff_ops"], mfa=True))
+    digest = fake.add(f"tools/{doc['id']}", ot.tool_image(doc))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(control.state, "tool_registry_transport", fake.transport())
+        r = await control.client.post(
+            "/v1/admin/registry/tools",
+            json={"repository": f"tools/{doc['id']}", "digest": digest},
+            headers=staff,
+        )
+    assert r.status_code in (200, 201), r.text
+
+
+@pytest.fixture(scope="module")
+def fake() -> ot.FakeRegistry:
+    return ot.FakeRegistry()
+
+
+@pytest.fixture(scope="module")
+async def tools(control: Any, fake: ot.FakeRegistry) -> dict[str, str]:
+    stem = uuid.uuid4().hex[:8]
+    kinds = ("primary", "second", "addon", "locked", "irrelevant")
+    ids = {kind: f"a{stem}.{kind}" for kind in kinds}
+    for kind in kinds:
+        numbers = ("1.2.0", "1.2.3", "1.3.0-rc.1") if kind == "primary" else ("0.1.0",)
+        for number in numbers:
+            await import_version(control, fake, manifest(ids[kind], number, kind))
+    return ids
+
+
+@pytest.fixture
+def registry(control: Any, s3_client: Any) -> RegistryActivities:
+    return RegistryActivities(control.settings, s3_client, control.state.workflows.activities.role_password)
+
+
+async def assess(control: Any, org: dict[str, Any]) -> None:
+    acts = toolkit.AssessmentActivities(
+        control.settings,
+        control.state.db,
+        control.state.workflows.activities.vault,
+        None,
+        control.state.config,
+    )
+    await acts.assess(AssessInput(org["id"], org["tenant_id"], ["person"]))
+
+
+@pytest.fixture(scope="module")
+async def org(control: Any, tools: dict[str, str], s3_client: Any) -> dict[str, Any]:
+    """An organisation whose DRP has six months of invoices, assessed once."""
+    token, org = await control.signup("Activating Co", "IN")
+    registry = RegistryActivities(
+        control.settings, s3_client, control.state.workflows.activities.role_password
+    )
+    await seed_drp(registry, org, entities=INVOICES, revenue_model=["subscription"])
+    await assess(control, org)
+    return {**org, "token": token, "headers": control.auth(token, org["id"])}
+
+
+@pytest.fixture
+async def panel(control: Any) -> AsyncIterator[Any]:
+    touched: list[str] = []
+    actor = Actor.system("test")
+
+    async def set_value(key: str, value: Any) -> None:
+        touched.append(key)
+        await control.state.config.set(key, value, actor=actor)
+
+    yield set_value
+    for key in touched:
+        await control.state.config.reset(key, actor=actor)
+
+
+async def activate(control: Any, org: dict[str, Any], tool_id: str, **headers: str) -> Any:
+    return await control.client.post(
+        "/v1/toolkit/activate", json={"tool_id": tool_id}, headers=org["headers"] | headers
+    )
+
+
+async def activated(control: Any, org_id: str) -> list[tuple[str | None, dict[str, Any]]]:
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(AuditEvent.target_id, AuditEvent.details)
+            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action == activation.ACTIVATED_ACTION)
+            .order_by(AuditEvent.id)
+        )
+    return [(t, d or {}) for t, d in rows.tuples()]
+
+
+async def test_a_tool_is_activated_as_the_recommendation_says(
+    control: Any, org: dict[str, Any], tools: dict[str, str]
+) -> None:
+    r = await activate(control, org, tools["primary"])
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert (body["tier"], body["status"], body["pinned_version"], body["version"]) == (
+        "PRIMARY",
+        "active",
+        "1.2",  # the minor of 1.2.3, the newest release; the pre-release is never assessed
+        "1.2.3",
+    )
+    assert (body["name"], body["category"], body["recommendation_version"]) == (
+        "Tool primary",
+        "finance.revenue",
+        1,
+    )
+    again = await activate(control, org, tools["primary"])
+    assert again.status_code == 200 and again.json() == body  # nothing new: no second audit row
+
+    addon = await activate(control, org, tools["addon"])
+    assert addon.status_code == 201 and addon.json()["tier"] == "ADDON", (
+        addon.text
+    )  # add-ons are free in tests
+
+    for kind, slug in (("locked", "tool-locked"), ("irrelevant", "tool-not-relevant")):
+        refused = await activate(control, org, tools[kind])
+        assert refused.status_code == 409 and refused.json()["type"].endswith(f"/{slug}"), refused.text
+    assert (await activate(control, org, "nosuch.tool")).status_code == 404
+
+    listed = await control.client.get("/v1/toolkit/activations", headers=org["headers"])
+    assert listed.status_code == 200, listed.text
+    page = listed.json()
+    assert [(i["tool_id"], i["tier"]) for i in page["items"]] == [
+        (tools["addon"], "ADDON"),
+        (tools["primary"], "PRIMARY"),
+    ]
+    assert (page["primary_cap"], page["primary_used"], page["addons_free"]) == (5, 1, True)
+    assert await activated(control, org["id"]) == [
+        (
+            tools["primary"],
+            {"pinned_version": "1.2", "tier": "PRIMARY", "recommendation_version": 1, "previous": None},
+        ),
+        (
+            tools["addon"],
+            {"pinned_version": "0.1", "tier": "ADDON", "recommendation_version": 1, "previous": None},
+        ),
+    ]
+
+
+async def test_the_plans_primary_places_and_add_ons(
+    control: Any, org: dict[str, Any], tools: dict[str, str], panel: Any
+) -> None:
+    assert (await activate(control, org, tools["primary"])).status_code in (200, 201)
+    await panel(toolkit.CAP, 1)
+    full = await activate(control, org, tools["second"])
+    assert full.status_code == 409 and full.json()["type"].endswith("/primary-cap-reached"), full.text
+    assert "1 primary tools" in full.json()["detail"]
+    await panel(toolkit.CAP, 2)
+    assert (await activate(control, org, tools["second"])).status_code == 201
+    # the tool already in the toolkit keeps its place when it is activated again
+    assert (await activate(control, org, tools["primary"])).status_code == 200
+
+    await panel(activation.ADDONS_FREE, False)
+    closed = await activate(control, org, tools["addon"])
+    assert closed.status_code == 409 and closed.json()["type"].endswith("/addon-not-available"), closed.text
+    listed = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    assert (listed["primary_cap"], listed["primary_used"], listed["addons_free"]) == (2, 2, False)
+
+
+async def test_patches_are_taken_and_a_new_minor_by_activating_again(
+    control: Any, org: dict[str, Any], tools: dict[str, str], fake: ot.FakeRegistry
+) -> None:
+    tool = tools["primary"]
+    assert (await activate(control, org, tool)).status_code in (200, 201)
+    await import_version(control, fake, manifest(tool, "1.2.4", "primary"))
+    await import_version(control, fake, manifest(tool, "2.0.0", "primary"))
+
+    def mine(page: dict[str, Any]) -> tuple[str, str]:
+        found = next(i for i in page["items"] if i["tool_id"] == tool)
+        return found["pinned_version"], found["version"]
+
+    listed = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    assert mine(listed) == ("1.2", "1.2.4")  # the patch applies on its own; 2.0.0 does not
+    same = await activate(control, org, tool)
+    assert (
+        same.status_code == 200 and same.json()["pinned_version"] == "1.2"
+    )  # the recommendation still says 1.2.3
+
+    await assess(control, org)  # the new major is assessed
+    moved = await activate(control, org, tool)
+    assert moved.status_code == 200, moved.text
+    assert (moved.json()["pinned_version"], moved.json()["version"]) == ("2.0", "2.0.0")
+    assert moved.json()["recommendation_version"] >= 2
+    target, details = (await activated(control, org["id"]))[-1]
+    assert target == tool and details["previous"] == {
+        "pinned_version": "1.2",
+        "tier": "PRIMARY",
+        "status": "active",
+    }
+    assert details["pinned_version"] == "2.0"
+
+
+async def test_no_activation_without_a_recommendation_or_an_active_organisation(
+    control: Any, tools: dict[str, str]
+) -> None:
+    token, fresh = await control.signup("Activating Fresh Co", "IN")
+    h = control.auth(token, fresh["id"])
+    r = await control.client.post("/v1/toolkit/activate", json={"tool_id": tools["primary"]}, headers=h)
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-recommendation"), r.text
+    empty = (await control.client.get("/v1/toolkit/activations", headers=h)).json()
+    assert empty["items"] == [] and empty["primary_used"] == 0
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Org).where(Org.id == uuid.UUID(fresh["id"])).values(status="failed"))
+    r = await control.client.post("/v1/toolkit/activate", json={"tool_id": tools["primary"]}, headers=h)
+    assert r.status_code == 409 and r.json()["type"].endswith("/org-not-active")
+    bad = await control.client.post("/v1/toolkit/activate", json={"tool_id": "Not A Tool"}, headers=h)
+    assert bad.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("role", "activates", "reads"),
+    [
+        ("admin", True, True),
+        ("data_manager", False, True),
+        ("analyst", False, True),
+        ("viewer", False, False),
+        ("billing", False, False),
+    ],
+)
+async def test_who_activates_and_reads(
+    control: Any, org: dict[str, Any], tools: dict[str, str], role: str, activates: bool, reads: bool
+) -> None:
+    token, email = await control.user(mfa=True)
+    invited = await control.client.post(
+        f"/v1/orgs/{org['id']}/invites", json={"email": email, "role": role}, headers=org["headers"]
+    )
+    assert invited.status_code == 201, invited.text
+    invite = re.search(r"/auth/invite/([\w-]+)", control.state.mailer.sent[-1].text)
+    assert invite is not None
+    await control.client.post(f"/v1/invites/{invite.group(1)}/accept", headers=control.auth(token))
+    headers = control.auth(token, org["id"])
+    r = await control.client.post("/v1/toolkit/activate", json={"tool_id": tools["primary"]}, headers=headers)
+    assert r.status_code in ((200, 201) if activates else (403,)), r.text
+    listed = await control.client.get("/v1/toolkit/activations", headers=headers)
+    assert listed.status_code == (200 if reads else 403), listed.text
+
+
+async def test_strangers_see_nothing(control: Any, org: dict[str, Any], tools: dict[str, str]) -> None:
+    token, _ = await control.user(mfa=True)
+    stranger = control.auth(token, org["id"])
+    body = {"tool_id": tools["primary"]}
+    assert (await control.client.post("/v1/toolkit/activate", json=body, headers=stranger)).status_code == 404
+    assert (await control.client.get("/v1/toolkit/activations", headers=stranger)).status_code == 404
+    assert (await control.client.post("/v1/toolkit/activate", json=body)).status_code == 401
+    assert (await control.client.get("/v1/toolkit/activations")).status_code == 401
+
+
+def test_versions_and_their_minor() -> None:
+    assert activation.pin_of("1.4.2") == "1.4" and activation.pin_of("0.0.1") == "0.0"
+    assert activation.in_pin("1.4.9", "1.4") and not activation.in_pin("1.5.0", "1.4")
+    assert not activation.in_pin("1.4.3-rc.1", "1.4") and not activation.in_pin("nonsense", "1.4")
+    with pytest.raises(ValueError, match="not a release"):
+        activation.pin_of("1.4.0-rc.1")

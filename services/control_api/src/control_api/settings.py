@@ -129,9 +129,17 @@ class ControlSettings(DcsSettings):
     max_orgs_per_user: int = 3
     invite_ttl_days: int = 7
     deprovision_default_pending_days: int = 30
+    # Add-ons free until P8 brings billing (P3-T6a, ADR-0093): unset, on in local and CI and off in staging and prod
+    addons_free: bool | None = None
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://localhost:3001"]
     )
+
+    @model_validator(mode="after")
+    def _addons_free_follows_the_environment(self) -> ControlSettings:
+        if self.addons_free is None:  # derived, not set: the panel shows it as the default
+            object.__setattr__(self, "addons_free", not self.is_production_like)
+        return self
 
     @model_validator(mode="after")
     def _immutable_raw_zones_in_production(self) -> ControlSettings:

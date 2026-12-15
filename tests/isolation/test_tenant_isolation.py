@@ -134,6 +134,9 @@ CONTROL_ROUTES: dict[str, str] = {
     # the toolkit recommendation (P3-T5b1, ADR-0092): asked for and read for the caller's organisation only
     "POST /v1/assessments": "tenant",
     "GET /v1/toolkit/recommendation": "tenant",
+    # activating a tool (P3-T6a, ADR-0093): the caller's organisation's toolkit only
+    "POST /v1/toolkit/activate": "tenant",
+    "GET /v1/toolkit/activations": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -172,6 +175,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
     "POST /v1/tools/{tool_id}/runs": {"params": {}},
+    "POST /v1/toolkit/activate": {"tool_id": "ref.revenue_by_month"},
     "PATCH /v1/admin/concierge/{case_id}": {"status": "closed"},
     "POST /v1/admin/registry/tools": {"repository": "tools/ref.echo", "digest": "sha256:" + "0" * 64},
     "PUT /v1/mappings/{dataset_id}": {
@@ -1158,3 +1162,66 @@ async def test_each_tenant_is_assessed_and_reads_its_own_recommendation_only(
     assert r.status_code == 200 and r.json()["drp_hash"] == mine.drp_hash, r.text
     assert theirs.drp_hash not in r.text
     assert b["org"]["id"] not in r.text and b["org"]["tenant_id"] not in r.text
+
+
+async def test_each_tenant_reads_and_changes_its_own_toolkit_only(
+    control: Any, tenants: dict[str, Any]
+) -> None:
+    """P3-T6a: B's activation never shows in A's toolkit, and A activating the same tool for A leaves B's alone."""
+    import copy
+    import json
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from control_api import oci_testing as ot
+    from control_api.models import ToolActivation
+    from dcs_common.ids import uuid7
+
+    root = Path(__file__).resolve().parents[2]
+    doc = json.loads((root / "contracts" / "examples" / "tool_manifest.v1.json").read_text(encoding="utf-8"))
+    tool_id = f"iso{uuid.uuid4().hex[:8]}.toolkit"
+    fake = ot.FakeRegistry()
+    staff = control.auth(control.tokens.staff("staff_ops-iso", ["staff_ops"], mfa=True))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(control.state, "tool_registry_transport", fake.transport())
+        digest = fake.add(f"tools/{tool_id}", ot.tool_image(copy.deepcopy(doc) | {"id": tool_id}))
+        imported = await control.client.post(
+            "/v1/admin/registry/tools",
+            json={"repository": f"tools/{tool_id}", "digest": digest},
+            headers=staff,
+        )
+    assert imported.status_code in (200, 201), imported.text
+    a, b = tenants["a"], tenants["b"]
+    now = datetime.now(UTC)
+    async with control.state.db.platform_tx() as s:
+        s.add(
+            ToolActivation(
+                id=uuid7(),
+                org_id=uuid.UUID(b["org"]["id"]),
+                tool_id=tool_id,
+                pinned_version="9.9",
+                tier="PRIMARY",
+                status="active",
+                recommendation_version=1,
+                activated_by="user:b",
+                activated_at=now,
+                updated_at=now,
+            )
+        )
+    ha = control.auth(a["token"], a["org"]["id"])
+    listed = await control.client.get("/v1/toolkit/activations", headers=ha)
+    assert listed.status_code == 200, listed.text
+    assert tool_id not in listed.text and "9.9" not in listed.text and listed.json()["primary_used"] == 0
+    tried = await control.client.post("/v1/toolkit/activate", json={"tool_id": tool_id}, headers=ha)
+    assert tried.status_code in (404, 409), tried.text  # not in A's recommendation, or A has none
+    claimed = await control.client.post(
+        "/v1/toolkit/activate", json={"tool_id": tool_id}, headers=control.auth(a["token"], b["org"]["id"])
+    )
+    assert claimed.status_code == 404
+    async with control.state.db.platform_tx() as s:
+        rows = (await s.scalars(select(ToolActivation).where(ToolActivation.tool_id == tool_id))).all()
+    assert [(str(r.org_id), r.pinned_version, r.activated_by) for r in rows] == [
+        (b["org"]["id"], "9.9", "user:b")
+    ]
