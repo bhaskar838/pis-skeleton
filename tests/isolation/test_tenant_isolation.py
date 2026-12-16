@@ -92,6 +92,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/admin/registry/tools/{tool_id}/versions/{version}": "staff",
     "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/retire": "staff",  # ADR-0110
     "POST /v1/admin/registry/tools/{tool_id}/retire": "staff",
+    "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/publish": "staff",  # ADR-0112
+    "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/contract-test": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)
@@ -1191,7 +1193,7 @@ async def test_a_tool_run_is_the_callers_tenants(
     from pathlib import Path
 
     from control_api import oci_testing as ot
-    from control_api.testing import seed_activation
+    from control_api.testing import publish, seed_activation
     from dcs_common.tenant import TenantContext
     from dcs_contracts.workflows import TOOL_RUN_WORKFLOW
 
@@ -1207,6 +1209,7 @@ async def test_a_tool_run_is_the_callers_tenants(
         "/v1/admin/registry/tools", json={"repository": f"tools/{tool_id}", "digest": digest}, headers=staff
     )
     assert imported.status_code in (200, 201), imported.text
+    await publish(control, tool_id, doc["version"])  # only a published version runs (ADR-0112)
     a, b = tenants["a"], tenants["b"]
     before = len(control.state.workflows.started)
     await seed_activation(control.state.db, b["org"]["id"], tool_id, "0.1")  # in B's toolkit only

@@ -40,7 +40,7 @@ from control_api.db import Database
 from control_api.models import SandboxUsage
 from control_api.registry import RegistryActivities
 from control_api.tenant_rw import TenantRw
-from control_api.testing import seed_activation, seed_core
+from control_api.testing import publish, seed_activation, seed_core
 from dcs_contracts.contract_test import FIXTURES
 from dcs_contracts.workflows import (
     AttemptInput,
@@ -164,7 +164,8 @@ class ToRegistry(httpx.AsyncBaseTransport):
 async def imported(
     control: Any, registry: str, images: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Any]:
-    """The reference tools imported by digest, as staff do in M-09: tool ID → the stored version."""
+    """The reference tools imported by digest and published, as staff do in M-09 (ADR-0112): tool ID → the stored
+    version."""
     monkeypatch.setattr(control.state, "tool_registry_transport", ToRegistry(registry))
     staff = control.auth(control.tokens.staff("staff_ops-e2e", ["staff_ops"], mfa=True))
     versions: dict[str, Any] = {}
@@ -174,8 +175,8 @@ async def imported(
         )
         assert r.status_code in (200, 201), r.text
         body = r.json()
-        assert body["image_digest"] == digest and body["status"] == "imported"
-        versions[body["manifest"]["id"]] = body
+        assert body["image_digest"] == digest and body["status"] in ("imported", "published")
+        versions[body["manifest"]["id"]] = await publish(control, body["tool_id"], body["version"])
     return versions
 
 

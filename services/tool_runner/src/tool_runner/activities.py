@@ -6,7 +6,7 @@ business profile, its toolkit (``tool_activation``), panel values, and the org's
 ``tenant_db_role:rw`` credential (``TenantRw``). It writes one thing there: the sandbox seconds each attempt used
 (``sandbox_usage``, ADR-0094). As ``<tenant>_rw`` it keeps the run in ``results`` (tenant schema 0014).
 
-``prepare`` finds the version (imported or published: P3-T2b publishes), checks the entitlement
+``prepare`` finds the version (published only: ADR-0112), checks the entitlement
 (``Entitlements.can_run``, ADR-0094: a run the organisation may not make ends ``failed`` with
 ``entitlement_<reason>``), the parameters against the manifest's ``params_schema`` and its compute against the
 panel's caps (``plan.limits``), and records the run with the tenant's latest DRP snapshot: ``queued``, or
@@ -96,7 +96,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-RUNNABLE: Final = frozenset({"imported", "published"})
+RUNNABLE: Final = frozenset({"published"})  # ADR-0112
 CAPS: Final = {
     "cpu_millis": "engine_bay.max_cpu_millis",
     "memory_mib": "engine_bay.max_memory_mib",

@@ -13,7 +13,7 @@ import pytest
 from control_api import oci_testing as ot
 from control_api import toolkit
 from control_api.registry import RegistryActivities
-from control_api.testing import seed_drp
+from control_api.testing import publish, seed_drp
 from dcs_contracts.workflows import AssessInput
 from ref_tools import manifest as ref_manifest
 
@@ -52,7 +52,11 @@ def manifest(tool_id: str, version: str, name: str, **extra: Any) -> dict[str, A
     return doc
 
 
-async def import_version(control: Any, fake: ot.FakeRegistry, doc: dict[str, Any]) -> None:
+async def import_version(
+    control: Any, fake: ot.FakeRegistry, doc: dict[str, Any], *, published: bool = True
+) -> None:
+    """A version as staff import it, then publish it once its contract test passed (ADR-0112) unless ``published``
+    is false."""
     staff = control.auth(control.tokens.staff("staff_ops-marketplace", ["staff_ops"], mfa=True))
     digest = fake.add(f"tools/{doc['id']}", ot.tool_image(doc))
     with pytest.MonkeyPatch.context() as mp:
@@ -63,19 +67,26 @@ async def import_version(control: Any, fake: ot.FakeRegistry, doc: dict[str, Any
             headers=staff,
         )
     assert r.status_code in (200, 201), r.text
+    if published:
+        await publish(control, doc["id"], doc["version"])
 
 
 @pytest.fixture(scope="module")
 async def tools(control: Any) -> dict[str, str]:
-    """Three tools under one stem: revenue (two releases and a pre-release), churn (an add-on price, one requirement)
-    and soon (a pre-release only, so not offered)."""
+    """Four tools under one stem: revenue (two releases, a pre-release and a newer release not yet published), churn
+    (an add-on price, one requirement), soon (a pre-release only) and draft (imported, never published): neither of the
+    last two is offered."""
     fake = ot.FakeRegistry()
     stem = "m" + uuid.uuid4().hex[:8]
     ids = {"stem": stem, "revenue": f"{stem}.revenue", "churn": f"{stem}.churn", "soon": f"{stem}.soon"}
+    ids["draft"] = f"{stem}.draft"
     for number in ("1.0.0", "1.1.0", "1.2.0-rc.1"):
         await import_version(
             control, fake, manifest(ids["revenue"], number, f"Revenue {stem}", requirements=NEEDS)
         )
+    unpublished = manifest(ids["revenue"], "1.3.0", f"Revenue {stem}", requirements=NEEDS)
+    await import_version(control, fake, unpublished, published=False)
+    await import_version(control, fake, manifest(ids["draft"], "0.1.0", f"Draft {stem}"), published=False)
     churn = manifest(
         ids["churn"],
         "0.1.0",
@@ -126,7 +137,7 @@ async def test_the_marketplace_offers_each_tool_at_the_version_assessed(
         (
             tools["revenue"],
             "1.1.0",
-        ),  # the newest release; a pre-release is never offered, nor a tool with only one
+        ),  # the newest published release; a pre-release is never offered, nor an unpublished version (draft)
     ]
     churn, revenue = page["items"]
     assert churn == {
@@ -180,7 +191,7 @@ async def test_the_marketplace_searches_names_descriptions_and_ids(
     assert await found(f"  REVENUE {tools['stem'].upper()} ") == [tools["revenue"]]  # case and spaces ignored
     assert tools["churn"] in await found("members may leave")
     assert await found(tools["churn"]) == [tools["churn"]]
-    assert await found(tools["soon"]) == []
+    assert await found(tools["soon"]) == [] and await found(tools["draft"]) == []
     whole = await get(control, org, "/v1/registry/tools")
     assert {tools["churn"], tools["revenue"]} <= {t["id"] for t in whole.json()["items"]}
 
@@ -202,7 +213,7 @@ async def test_one_tool_says_what_it_needs_in_words(
     assert r.status_code == 200, r.text
     body = r.json()
     assert (body["version"], body["reads"], body["schedule_default"]) == (
-        "1.1.0",
+        "1.1.0",  # the newest published release: 1.3.0 is imported only (ADR-0112)
         ["invoice", "payment"],
         ref_manifest("ref.revenue_by_month")["schedule_default"],
     )
@@ -215,7 +226,7 @@ async def test_one_tool_says_what_it_needs_in_words(
     assert churn["requirements"] == [{"index": 0, "text": "at least 3 months of payment data"}]
     assert churn["schedule_default"] is None and churn["addon_price"] == PRICE
 
-    for missing in (tools["soon"], f"{tools['stem']}.nothing"):
+    for missing in (tools["soon"], tools["draft"], f"{tools['stem']}.nothing"):
         gone = await get(control, org, f"/v1/registry/tools/{missing}")
         assert (
             gone.status_code == 404 and gone.json()["detail"] == "There is no such tool in the marketplace."
@@ -235,7 +246,7 @@ async def test_the_recommendation_records_each_requirement_held_or_not(
         {"index": 2, "held": False},  # how complete their totals are is not known
     ]
     assert items[tools["churn"]]["requirements"] == [{"index": 0, "held": False}]  # no payments
-    assert tools["soon"] not in items
+    assert tools["soon"] not in items and tools["draft"] not in items
 
 
 async def test_the_marketplace_needs_a_member(

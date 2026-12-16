@@ -120,6 +120,8 @@ Commit format: conventional commits.
     Each new version starts `ContractTestWorkflow` (ADR-0111): the runner runs `dcs_contracts.contract_test`'s
     cases in the sandbox against the fixture tenants, which `contract_tests.ensure` builds once as `t_fx<hash>`
     databases on the tenants' cluster; `contract.record` keeps the report and rejects a failing `imported` version.
+    Staff publish a version whose test passed (ADR-0112); only `published` versions are offered, pinned, scheduled
+    and run, so tests that need one call `testing.publish` (a passing report, then the route)
   - `assessment/` — §7.3 by rules alone (ADR-0091; import-linter D7: no model, no I/O): `conditions` evaluates
     requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
     and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
@@ -158,8 +160,8 @@ Commit format: conventional commits.
     (levels 0-1 `actions:approve_basic`, 2+ `actions:approve_elevated`, level 4 two people) where it stores the
     decision; audited without the comment; never executed. `pins.py` — `PUT`/`DELETE /v1/insights/{id}/pin`
     (ADR-0107, `insights:pin`): `InsightPinWorkflow` on queue `results`; a pin is the organisation's; a change audited
-  - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
-    imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
+  - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the pinned minor's newest;
+    published only, ADR-0112), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind

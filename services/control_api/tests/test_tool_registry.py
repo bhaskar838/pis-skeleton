@@ -1,6 +1,7 @@
 """M-09's tool registry API (P3-T2a, ADR-0085) on a real Control DB: import by digest, immutable versions, the
 manifest checked against the contract and the CBM, cosign signatures by the panel's key (P3-T2b1, ADR-0110), the
-contract test each import starts (P3-T2b2, ADR-0111), retiring versions and tools, registry failures, who may do
+contract test each import starts (P3-T2b2a, ADR-0111), publishing and testing again (P3-T2b2b, ADR-0112), retiring
+versions and tools, registry failures, who may do
 what, the platform audit chain. Most tests serve images from memory; the last ones push to a real Distribution
 registry (``registry:2``) and import from it.
 """
@@ -20,12 +21,15 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select, update
 
-from control_api import cosign, tool_registry
+from control_api import cosign, testing, tool_registry
 from control_api import cosign_testing as cs
 from control_api import oci_testing as ot
 from control_api.audit import Actor
+from control_api.contract_tests import keep_report
 from control_api.models import AuditEvent, Tool, ToolVersion
+from control_api.testing import passed_cases
 from control_api.tool_registry import SIGNING_KEY, semver_key
+from dcs_contracts.contract_test import SUITE_VERSION
 from dcs_contracts.workflows import (
     ASSESS_ALL_WORKFLOW,
     CONTRACT_TEST_WORKFLOW,
@@ -155,7 +159,7 @@ async def test_an_import_stands_when_its_contract_test_cannot_start(
     tool_id = new_id()
     r = await imported(control, registry, manifest(tool_id))
     assert r.status_code == 201 and r.json()["status"] == "imported" and r.json()["contract_test"] is None
-    assert await tool_registry.test_contract(control.state.workflows, tool_id, "1.0.0") is False
+    assert await tool_registry.run_contract_test(control.state.workflows, tool_id, "1.0.0") is False
 
 
 async def test_a_version_never_changes(control: Any, registry: ot.FakeRegistry) -> None:
@@ -368,22 +372,141 @@ async def test_without_a_key_nothing_is_imported(control: Any, registry: ot.Fake
 
 # ------------------------------------------------------------------------------------- retiring (ADR-0110 §4)
 async def publish(control: Any, tool_id: str, *versions: str) -> None:
-    """Stands in for publishing (P3-T2b2): the versions' status and the tool's ``latest_version``."""
-    async with control.state.db.platform_tx() as s:
-        await s.execute(
-            update(ToolVersion)
-            .where(ToolVersion.tool_id == tool_id, ToolVersion.version.in_(versions))
-            .values(status="published")
-        )
-        tool = await s.get(Tool, tool_id)
-        assert tool is not None
-        tool.latest_version = max(versions, key=semver_key)
+    """Publishes the versions as staff do once their contract tests passed (ADR-0112)."""
+    for version in versions:
+        await testing.publish(control, tool_id, version)
+
+
+BEFORE_RETIRING = ("tool.version_imported", "tool.contract_tested", "tool.version_published")
 
 
 async def audits(control: Any, *targets: str) -> list[AuditEvent]:
+    """What retiring audited: the import, the contract test and publishing left out."""
     async with control.state.db.platform_tx() as s:
         found = (await s.scalars(select(AuditEvent).where(AuditEvent.target_id.in_(targets)))).all()
-    return [e for e in found if e.action != "tool.version_imported"]
+    return [e for e in found if e.action not in BEFORE_RETIRING]
+
+
+async def logged(control: Any, target: str, action: str) -> list[AuditEvent]:
+    async with control.state.db.platform_tx() as s:
+        found = await s.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.target_id == target, AuditEvent.action == action)
+            .order_by(AuditEvent.id)
+        )
+        return list(found.all())
+
+
+async def latest(control: Any, tool_id: str) -> str | None:
+    found: str | None = (await control.client.get(f"{URL}/{tool_id}", headers=staff(control))).json()[
+        "latest_version"
+    ]
+    return found
+
+
+async def test_publishing_a_version_whose_contract_test_passed(
+    control: Any, registry: ot.FakeRegistry
+) -> None:
+    tool_id = new_id()
+    for version in ("1.0.0", "1.1.0-rc.1", "1.1.0"):
+        assert (await imported(control, registry, manifest(tool_id, version))).status_code == 201
+    path = f"{URL}/{tool_id}/versions/1.0.0/publish"
+    untested = await control.client.post(path, headers=staff(control))
+    assert untested.status_code == 409 and untested.json()["type"].endswith("/contract-test-not-passed")
+    assert await keep_report(control.state.db, tool_id, "1.0.0", passed_cases()) is False  # type: ignore[arg-type]
+    before = len(control.state.workflows.signalled)
+
+    r = await control.client.post(path, headers=staff(control))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["status"], body["contract_test"]["passed"]) == ("published", True) and body["published_at"]
+    assert [w for w, *_ in control.state.workflows.signalled[before:]] == ASKED  # offered to everyone now
+    assert await latest(control, tool_id) == "1.0.0"
+    again = await control.client.post(path, headers=staff(control))
+    assert again.status_code == 200 and again.json() == body
+    assert len(control.state.workflows.signalled) == before + 2  # nothing changed, nothing asked
+    events = await logged(control, f"{tool_id}@1.0.0", "tool.version_published")
+    assert [(e.org_id, e.actor_id, e.details) for e in events] == [
+        (
+            None,
+            events[0].actor_id,
+            {
+                "tool_id": tool_id,
+                "version": "1.0.0",
+                "digest": body["image_digest"],
+                "suite_version": SUITE_VERSION,
+            },
+        )
+    ]
+    assert events[0].actor_type == "staff"
+
+    await publish(control, tool_id, "1.1.0-rc.1")
+    assert await latest(control, tool_id) == "1.0.0"  # a pre-release never names the tool's release
+    await publish(control, tool_id, "1.1.0")
+    assert await latest(control, tool_id) == "1.1.0"
+
+
+async def test_only_an_imported_version_that_passed_is_published(
+    control: Any, registry: ot.FakeRegistry
+) -> None:
+    tool_id = new_id()
+    for version in ("1.0.0", "1.1.0"):
+        await imported(control, registry, manifest(tool_id, version))
+    cases = passed_cases()
+    failing = [*cases[:-1], {**cases[-1], "passed": False, "outcome": "failed", "errors": ["exit 1"]}]
+    assert await keep_report(control.state.db, tool_id, "1.0.0", failing) is True  # type: ignore[arg-type]
+    rejected = await control.client.post(f"{URL}/{tool_id}/versions/1.0.0/publish", headers=staff(control))
+    assert rejected.status_code == 409 and rejected.json()["type"].endswith("/version-rejected")
+
+    await keep_report(control.state.db, tool_id, "1.1.0", cases)  # type: ignore[arg-type]
+    support = await control.client.post(  # reads the registry, never changes it
+        f"{URL}/{tool_id}/versions/1.1.0/publish", headers=staff(control, "staff_support")
+    )
+    assert support.status_code == 403
+    await control.client.post(f"{URL}/{tool_id}/versions/1.1.0/retire", headers=staff(control))
+    retired = await control.client.post(f"{URL}/{tool_id}/versions/1.1.0/publish", headers=staff(control))
+    assert retired.status_code == 409 and retired.json()["type"].endswith("/version-retired")
+    missing = await control.client.post(f"{URL}/{tool_id}/versions/9.9.9/publish", headers=staff(control))
+    assert missing.status_code == 404
+    assert await latest(control, tool_id) is None
+
+
+async def test_staff_start_a_contract_test_again(
+    control: Any, registry: ot.FakeRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool_id = new_id()
+    await imported(control, registry, manifest(tool_id))
+    path = f"{URL}/{tool_id}/versions/1.0.0/contract-test"
+    before = len(control.state.workflows.started)
+    first = await control.client.post(path, headers=staff(control))
+    second = await control.client.post(path, headers=staff(control))
+    assert (first.status_code, second.status_code) == (202, 202), first.text
+    ids = [first.json()["workflow_id"], second.json()["workflow_id"]]
+    assert ids[0] != ids[1] and all(i.startswith(contract_test_id(tool_id, "1.0.0") + ":") for i in ids)
+    assert control.state.workflows.started[before:] == [
+        (CONTRACT_TEST_WORKFLOW, ContractTestInput(tool_id, "1.0.0"), i, TOOLS_TASK_QUEUE) for i in ids
+    ]
+    events = await logged(control, f"{tool_id}@1.0.0", "tool.contract_test_requested")
+    assert [e.details for e in events] == [{"tool_id": tool_id, "version": "1.0.0", "status": "imported"}] * 2
+    assert (await control.client.post(path, headers=staff(control, "staff_support"))).status_code == 403
+
+    async def down(*args: Any, **kwargs: Any) -> str:
+        raise RuntimeError("temporal is down")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(control.state.workflows, "start", down)
+        unavailable = await control.client.post(path, headers=staff(control))
+    assert unavailable.status_code == 503 and unavailable.json()["type"].endswith("/workflows-unavailable")
+    assert len(await logged(control, f"{tool_id}@1.0.0", "tool.contract_test_requested")) == 2  # not started
+
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(ToolVersion).where(ToolVersion.tool_id == tool_id).values(status="rejected"))
+    never = await control.client.post(path, headers=staff(control))
+    assert never.status_code == 409 and never.json()["type"].endswith("/version-rejected")
+    unknown = await control.client.post(
+        f"{URL}/{tool_id}/versions/9.9.9/contract-test", headers=staff(control)
+    )
+    assert unknown.status_code == 404
 
 
 async def test_retiring_a_version(control: Any, registry: ot.FakeRegistry) -> None:

@@ -18,7 +18,7 @@ from control_api import oci_testing as ot
 from control_api import quota
 from control_api.audit import Actor
 from control_api.models import AuditEvent, ToolVersion
-from control_api.testing import seed_activation
+from control_api.testing import publish, seed_activation
 from control_api.tool_runs import REQUESTED_ACTION, params_problems, run_id_for
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import TOOL_RUN_WORKFLOW, TOOLS_TASK_QUEUE, ToolRunInput
@@ -39,14 +39,14 @@ async def org(control: Any) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 async def tool(control: Any, org: dict[str, Any]) -> str:
-    """A tool with versions 1.0.0, 1.1.0 and 1.2.0-rc.1, all imported, as staff import them; the organisation's
-    toolkit has it, pinned to 1.1."""
+    """A tool with versions 1.0.0, 1.1.0 and 1.2.0-rc.1, published as staff publish them, and 1.1.1, imported only
+    (ADR-0112); the organisation's toolkit has it, pinned to 1.1."""
     tool_id = f"t{uuid.uuid4().hex[:10]}.revenue"
     fake = ot.FakeRegistry()
     staff = control.auth(control.tokens.staff("staff_ops-runs", ["staff_ops"], mfa=True))
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(control.state, "tool_registry_transport", fake.transport())
-        for version in ("1.0.0", "1.1.0", "1.2.0-rc.1"):
+        for version in ("1.0.0", "1.1.0", "1.2.0-rc.1", "1.1.1"):
             doc = copy.deepcopy(EXAMPLE) | {"id": tool_id, "version": version}
             digest = fake.add(f"tools/{tool_id}", ot.tool_image(doc))
             r = await control.client.post(
@@ -55,6 +55,8 @@ async def tool(control: Any, org: dict[str, Any]) -> str:
                 headers=staff,
             )
             assert r.status_code in (200, 201), r.text
+    for version in ("1.0.0", "1.1.0", "1.2.0-rc.1"):
+        await publish(control, tool_id, version)
     await seed_activation(control.state.db, org["id"], tool_id, "1.1")
     return tool_id
 
@@ -125,9 +127,10 @@ async def test_the_version_it_runs(control: Any, org: dict[str, Any], tool: str)
         r = await run(control, org, tool, body)
         return r.json()["version"] if r.status_code == 202 else r.status_code
 
-    # none named: the pinned minor's newest release
+    # none named: the pinned minor's newest published release; 1.1.1 is imported only (ADR-0112)
     assert await version({}) == "1.1.0"
     assert await version({"version": "1.1.0"}) == "1.1.0"
+    assert await version({"version": "1.1.1"}) == 404  # never published: as good as unknown
     assert await version({"version": "9.9.9"}) == 404
     await pin(control, org, tool, "1.0")
     try:
@@ -136,7 +139,7 @@ async def test_the_version_it_runs(control: Any, org: dict[str, Any], tool: str)
         assert await version({}) == 404  # the pinned minor has no release left
         assert await version({"version": "1.0.0"}) == 404  # a rejected version is as good as unknown
     finally:
-        await set_status(control, tool, "1.0.0", "imported")
+        await set_status(control, tool, "1.0.0", "published")
         await pin(control, org, tool, "1.1")
     before = len(control.state.workflows.started)
     unknown = await run(control, org, f"t{uuid.uuid4().hex[:10]}.revenue", {})

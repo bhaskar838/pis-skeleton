@@ -23,7 +23,7 @@ from control_api.config.catalog import SETTINGS_BY_KEY
 from control_api.models import Org, Tool, ToolkitRecommendation, ToolVersion
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
-from control_api.testing import InlineWorkflows, seed_drp
+from control_api.testing import InlineWorkflows, publish, seed_drp
 from dcs_contracts.workflows import (
     ASSESS_ALL_WORKFLOW,
     ASSESSMENT_WORKFLOW,
@@ -66,15 +66,16 @@ async def org(control: Any) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 async def tools(control: Any) -> dict[str, str]:
-    """Four tools as staff import them, each the reference revenue tool under its own ID: ``revenue`` (0.1.0
-    published, 0.2.0 imported, 0.3.0-rc.1), ``newest`` (0.1.0 and 0.2.0 imported), ``retired`` and ``rc`` (only a
-    pre-release)."""
+    """Five tools as staff import them, each the reference revenue tool under its own ID: ``revenue`` (0.1.0
+    published, 0.2.0 imported only, 0.3.0-rc.1), ``newest`` (0.1.0 and 0.2.0 published), ``retired``, ``rc`` (only a
+    pre-release) and ``draft`` (imported only: never offered, ADR-0112)."""
     stem = uuid.uuid4().hex[:8]
     versions = {
         "revenue": ("0.1.0", "0.2.0", "0.3.0-rc.1"),
         "newest": ("0.1.0", "0.2.0"),
         "retired": ("0.1.0",),
         "rc": ("0.1.0-rc.1",),
+        "draft": ("0.1.0",),
     }
     ids = {kind: f"t{stem}.{kind}" for kind in versions}
     fake = ot.FakeRegistry()
@@ -83,11 +84,9 @@ async def tools(control: Any) -> dict[str, str]:
             r = await import_tool(control, fake, ids[kind], number, f"Revenue {kind}")
             assert r.status_code in (200, 201), r.text
     async with control.state.db.platform_tx() as s:
-        await s.execute(
-            update(ToolVersion)
-            .where(ToolVersion.tool_id == ids["revenue"], ToolVersion.version == "0.1.0")
-            .values(status="published")
-        )
+        published = (ToolVersion.tool_id == ids["revenue"]) & (ToolVersion.version == "0.1.0")
+        published |= ToolVersion.tool_id == ids["newest"]
+        await s.execute(update(ToolVersion).where(published).values(status="published"))
         await s.execute(update(Tool).where(Tool.id == ids["retired"]).values(status="retired"))
     return ids
 
@@ -184,12 +183,13 @@ async def test_a_version_is_kept_when_it_says_something_new(
     )
     assert (first.scorer, first.profile_version) == ("rule@1", 1)
     assert first.settings == {"relevant": 0.35, "primary": 0.7, "primary_cap": 5}
-    # each tool's newest published version, else its newest imported one; no pre-release, no retired tool
+    # each tool's newest published release (ADR-0112); no imported version, pre-release or retired tool
     assert {k: first.tools.get(v) for k, v in tools.items()} == {
         "revenue": "0.1.0",
         "newest": "0.2.0",
         "retired": None,
         "rc": None,
+        "draft": None,
     }
     items = mine(first.items, tools)
     assert set(items) == {"revenue", "newest"}
@@ -421,17 +421,20 @@ async def test_a_profile_edit_asks_for_the_organisations_assessment(control: Any
     assert renamed.status_code == 200 and since(control, n) == []
 
 
-async def test_a_new_tool_version_asks_for_everyones_assessment(control: Any) -> None:
+async def test_a_published_tool_version_asks_for_everyones_assessment(control: Any) -> None:
     fake = ot.FakeRegistry()
     tool_id = f"t{uuid.uuid4().hex[:8]}.fresh"
     n = len(control.state.workflows.signalled)
     assert (await import_tool(control, fake, tool_id, "0.1.0", "Fresh")).status_code == 201
+    assert since(control, n) == []  # imported: offered to no one yet (ADR-0112)
+    await publish(control, tool_id, "0.1.0")
     # and everyone's schedules, whose default may now be the new release's (ADR-0103)
     assert since(control, n) == [(ASSESS_ALL_WORKFLOW, "tools"), (TOOL_SCHEDULES_WORKFLOW, SCHEDULE_TRIGGER)]
     n = len(control.state.workflows.signalled)
     assert (
         await import_tool(control, fake, tool_id, "0.1.0", "Fresh")
     ).status_code == 200  # imported already
+    await publish(control, tool_id, "0.1.0")  # published already
     assert since(control, n) == []
 
 

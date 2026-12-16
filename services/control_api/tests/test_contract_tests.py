@@ -1,6 +1,7 @@
 """The contract test's control-worker side (P3-T2b2, ADR-0111) on the test cluster: each fixture's database, named
 after its content, built once and whole, readable by its ``engine_ro`` alone, with stale ones dropped; the report kept
-with the version, a failing imported version rejected and every assessment and schedule asked again, audited."""
+with the version and audited, a failing imported version rejected; nothing asked of assessments or schedules, since an
+imported version is offered to no one (ADR-0112)."""
 
 from __future__ import annotations
 
@@ -189,7 +190,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 async def record(control: Any, tool_id: str, version: str, cases: list[dict[str, Any]]) -> bool:
-    acts = ContractTestActivities(control.settings, control.state.db, client=lambda: None)
+    acts = ContractTestActivities(control.settings, control.state.db)
     passed: bool = await ActivityEnvironment().run(acts.record, ContractRecordInput(tool_id, version, cases))
     return passed
 
@@ -220,7 +221,7 @@ async def test_a_failing_report_rejects_an_imported_version(control: Any, asked:
     assert status == "rejected" and report is not None and report["passed"] is False
     assert events[0].details["broken"] == ["tenant_a"] and events[0].details["status"] == "rejected"
     assert events[0].details["outcome"] == "failed"
-    assert asked == ["assess:tools", "schedules"]  # it no longer runs nor is offered
+    assert asked == []  # an imported version was offered to no one (ADR-0112)
 
 
 async def test_a_report_never_changes_a_published_version(control: Any, asked: list[str]) -> None:

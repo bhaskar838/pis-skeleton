@@ -1,7 +1,7 @@
 """The marketplace's tools (§9.2 T-02, T-03; §10.1 ``GET /v1/registry/tools``; P3-T9b1, ADR-0096).
 
 What organisations are offered: each active tool at the version the assessment reads (its newest published
-release, else its newest imported one, never a pre-release: ``toolkit.assessable_tools``), as its manifest
+release, never a pre-release: ``toolkit.assessable_tools``; ADR-0112), as its manifest
 describes it. Platform data, the same for every organisation. Whether a tool suits *this* business is the
 recommendation's to say (``GET /v1/toolkit/recommendation``), and whether it is in the toolkit the activations'
 (``GET /v1/toolkit/activations``). Staff see every version on ``/v1/admin/registry/tools`` (M-09).
@@ -42,9 +42,7 @@ class OfferedTool(_Out):
     category: str
     kind: str
     description: str
-    version: str = Field(
-        description="The version assessed and activated: the newest published release, else the newest imported."
-    )
+    version: str = Field(description="The version assessed and activated: the newest published release.")
     primary_eligible: bool = Field(description="It may be one of the plan's primary tools.")
     addon_price: AddonPrice | None = Field(
         description="Its price as an add-on; null when the manifest sets none."

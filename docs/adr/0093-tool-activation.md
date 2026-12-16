@@ -1,5 +1,6 @@
 # ADR-0093: Tool activation and version pinning
-- Status: Accepted (P3-T6a)
+- Status: Accepted (P3-T6a). Amended by ADR-0112 (P3-T2b2b): the pin's release is its newest published one; an
+  imported version is never taken
 - Date: 2026-12-13
 - Spec references: §7.4, §11.1 (T-01, T-04), §15; Phase 3 plan D8, P3-T6; ADR-0011, ADR-0085, ADR-0089, ADR-0092
 

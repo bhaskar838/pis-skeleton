@@ -4,7 +4,11 @@ route. Organisations read the version each tool is offered at through ``/v1/regi
 
 - ``POST /v1/admin/registry/tools``: import a version by image digest (``platform:tools:write``); 201 for a new
   version, 200 when the digest is imported already. Only an image cosign signed with this environment's key (P3-T2b1,
-  ADR-0110). Audited in the platform chain.
+  ADR-0110). Audited in the platform chain. A new version's contract test starts (ADR-0111).
+- ``POST /v1/admin/registry/tools/{tool_id}/versions/{version}/publish`` (``platform:tools:write``): publish an
+  imported version whose contract test passed; every organisation may then be offered it and run it (ADR-0112).
+- ``POST /v1/admin/registry/tools/{tool_id}/versions/{version}/contract-test`` (``platform:tools:write``): start the
+  version's contract test again; 202, the report lands in the version (ADR-0112).
 - ``POST /v1/admin/registry/tools/{tool_id}/versions/{version}/retire`` and ``POST .../{tool_id}/retire``
   (``platform:tools:write``): retire a version, or a tool and its versions, for good (ADR-0110 §4). Audited; asking
   again answers the same row.
@@ -23,7 +27,7 @@ from fastapi import APIRouter, Depends, Path, Response
 
 from control_api import schedules, tool_registry, toolkit
 from control_api.deps import StaffContext, StateDep, staff_require
-from control_api.tool_registry import ImportIn, ImportOut, ToolDetail, ToolList, VersionOut
+from control_api.tool_registry import ContractTestOut, ImportIn, ImportOut, ToolDetail, ToolList, VersionOut
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(
@@ -49,9 +53,8 @@ async def import_tool(body: ImportIn, response: Response, state: StateDep, ctx: 
     found = await tool_registry.import_version(state, ctx, body)
     if not found.created:
         response.status_code = 200
-    else:  # tested in the sandbox (ADR-0111); a version every organisation may now be offered
-        await tool_registry.test_contract(state.workflows, found.tool_id, found.version)
-        await _changed(state)
+    else:  # tested in the sandbox (ADR-0111); offered to no one until it is published (ADR-0112)
+        await tool_registry.run_contract_test(state.workflows, found.tool_id, found.version)
     return found
 
 
@@ -71,6 +74,30 @@ async def retire_version(tool_id: ToolId, version: Version, state: StateDep, ctx
     if changed:
         await _changed(state)
     return found
+
+
+@router.post(
+    "/{tool_id}/versions/{version}/publish",
+    response_model=VersionOut,
+    summary="Publish a tool version whose contract test passed (M-09)",
+)
+async def publish_version(tool_id: ToolId, version: Version, state: StateDep, ctx: ToolsWrite) -> VersionOut:
+    found, changed = await tool_registry.publish_version(state, ctx, tool_id, version)
+    if changed:
+        await _changed(state)
+    return found
+
+
+@router.post(
+    "/{tool_id}/versions/{version}/contract-test",
+    response_model=ContractTestOut,
+    status_code=202,
+    summary="Run a tool version's contract test again (M-09)",
+)
+async def contract_test(
+    tool_id: ToolId, version: Version, state: StateDep, ctx: ToolsWrite
+) -> ContractTestOut:
+    return await tool_registry.start_contract_test(state, ctx, tool_id, version)
 
 
 @router.post("/{tool_id}/retire", response_model=ToolDetail, summary="Retire a tool and its versions (M-09)")

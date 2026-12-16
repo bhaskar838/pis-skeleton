@@ -692,6 +692,42 @@ async def insight_of(registry: Any, org: dict[str, Any], run_id: str, key: str =
     return str(found)
 
 
+def passed_cases() -> list[dict[str, Any]]:
+    """A contract-test report's cases that pass: the manifest and each fixture (ADR-0111)."""
+    from dcs_contracts.contract_test import FIXTURES
+
+    checked = {
+        "case": "manifest",
+        "passed": True,
+        "outcome": "checked",
+        "errors": [],
+        "notes": [],
+        "seconds": None,
+    }
+    runs: list[dict[str, Any]] = [
+        {"case": f, "passed": True, "outcome": "succeeded", "errors": [], "notes": [], "seconds": 0.1}
+        for f in FIXTURES
+    ]
+    return [checked, *runs]
+
+
+async def publish(control: Any, tool_id: str, version: str) -> dict[str, Any]:
+    """An imported version published as staff publish it once its contract test passed (ADR-0112): a passing report
+    kept as ``contract.record`` keeps it, then M-09's publish route. ``control`` is the tests' control harness."""
+    from control_api.contract_tests import keep_report
+
+    if await keep_report(control.state.db, tool_id, version, passed_cases()) is not False:  # type: ignore[arg-type]
+        raise AssertionError(f"no version {tool_id} {version} to publish")
+    headers = control.auth(control.tokens.staff("staff_ops-publish", ["staff_ops"], mfa=True))
+    r = await control.client.post(
+        f"/v1/admin/registry/tools/{tool_id}/versions/{version}/publish", headers=headers
+    )
+    if r.status_code != 200:
+        raise AssertionError(r.text)
+    published: dict[str, Any] = r.json()
+    return published
+
+
 async def seed_activation(
     db: Database,
     org_id: str | uuid.UUID,

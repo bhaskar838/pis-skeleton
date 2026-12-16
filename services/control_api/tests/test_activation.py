@@ -26,7 +26,7 @@ from control_api.db import Database
 from control_api.entitlements import Decision, deny
 from control_api.models import AuditEvent, Org, SandboxUsage
 from control_api.registry import RegistryActivities
-from control_api.testing import FakeSchedules, seed_activation, seed_drp
+from control_api.testing import FakeSchedules, publish, seed_activation, seed_drp
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import (
     TOOL_SCHEDULES_WORKFLOW,
@@ -75,6 +75,7 @@ def manifest(tool_id: str, version: str, kind: str) -> dict[str, Any]:
 
 
 async def import_version(control: Any, fake: ot.FakeRegistry, doc: dict[str, Any]) -> None:
+    """A version as staff import it and publish it once its contract test passed (ADR-0112)."""
     staff = control.auth(control.tokens.staff("staff_ops-activation", ["staff_ops"], mfa=True))
     digest = fake.add(f"tools/{doc['id']}", ot.tool_image(doc))
     with pytest.MonkeyPatch.context() as mp:
@@ -85,6 +86,7 @@ async def import_version(control: Any, fake: ot.FakeRegistry, doc: dict[str, Any
             headers=staff,
         )
     assert r.status_code in (200, 201), r.text
+    await publish(control, doc["id"], doc["version"])
 
 
 @pytest.fixture(scope="module")

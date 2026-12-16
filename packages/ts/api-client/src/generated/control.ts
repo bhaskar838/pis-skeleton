@@ -417,6 +417,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/registry/tools/{tool_id}/versions/{version}/contract-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a tool version's contract test again (M-09) */
+        post: operations["contract_test_v1_admin_registry_tools__tool_id__versions__version__contract_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/registry/tools/{tool_id}/versions/{version}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a tool version whose contract test passed (M-09) */
+        post: operations["publish_version_v1_admin_registry_tools__tool_id__versions__version__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/registry/tools/{tool_id}/versions/{version}/retire": {
         parameters: {
             query?: never;
@@ -1518,7 +1552,7 @@ export interface components {
             updated_at: string;
             /**
              * Version
-             * @description The version a run uses now: the pinned minor's newest published release, else its newest imported one; null when the minor has none left.
+             * @description The version a run uses now: the pinned minor's newest published release; null when the minor has none left.
              */
             version: string | null;
         };
@@ -1916,6 +1950,15 @@ export interface components {
              * @description The DPA version in force when the record was made
              */
             version: string;
+        };
+        /** ContractTestOut */
+        ContractTestOut: {
+            /** Tool Id */
+            tool_id: string;
+            /** Version */
+            version: string;
+            /** Workflow Id */
+            workflow_id: string;
         };
         /** CountryOut */
         CountryOut: {
@@ -2715,7 +2758,7 @@ export interface components {
             primary_eligible: boolean;
             /**
              * Version
-             * @description The version assessed and activated: the newest published release, else the newest imported.
+             * @description The version assessed and activated: the newest published release.
              */
             version: string;
         };
@@ -2760,7 +2803,7 @@ export interface components {
             schedule_default: string | null;
             /**
              * Version
-             * @description The version assessed and activated: the newest published release, else the newest imported.
+             * @description The version assessed and activated: the newest published release.
              */
             version: string;
         };
@@ -6598,6 +6641,172 @@ export interface operations {
         };
     };
     version_detail_v1_admin_registry_tools__tool_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    contract_test_v1_admin_registry_tools__tool_id__versions__version__contract_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractTestOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    publish_version_v1_admin_registry_tools__tool_id__versions__version__publish_post: {
         parameters: {
             query?: never;
             header?: never;

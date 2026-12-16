@@ -1,6 +1,7 @@
 # ADR-0089: Starting a tool run, and reading runs and their results
 - Status: Accepted (P3-T8a1). Amended by ADR-0094 (P3-T6b): a run needs the tool in the organisation's toolkit,
-  takes the pinned minor's newest release when no version is named, and never runs a pre-release
+  takes the pinned minor's newest release when no version is named, and never runs a pre-release. Amended by ADR-0112
+  (P3-T2b2b): only a published version runs
 - Date: 2026-12-12
 - Spec references: §7.6, §10.1, §10.2, §12; Phase 3 plan P3-T8a
 

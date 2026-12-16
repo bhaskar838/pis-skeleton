@@ -46,7 +46,7 @@ permissions:
   platform:tenants:deprovision: Deprovision a tenant
   platform:concierge:write: Take concierge cases and change their status (M-08)
   platform:tools:read: View the tool registry, its versions and manifests (M-09)
-  platform:tools:write: Import tool versions by image digest (M-09)
+  platform:tools:write: Import tool versions by image digest, publish, test again and retire them (M-09)
   platform:flags:read: View feature flags and system settings
   platform:flags:write: Change feature flags and system settings
   platform:config:read: View control-panel settings, regions and countries

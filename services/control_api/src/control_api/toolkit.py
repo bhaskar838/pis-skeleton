@@ -4,8 +4,8 @@ diff, and how anything asks for an assessment.
 The decision is ``control_api.assessment`` (ADR-0091), which is pure; this module does its I/O. On the control worker,
 the only one that holds tenant database credentials, ``assessment.assess`` reads:
 
-* the tools: each one's newest published version, else its newest imported one (as runs choose, ADR-0089; P3-T2b's
-  publishing makes ``imported`` drop out), never a pre-release or a retired tool;
+* the tools: each one's newest published release (as runs choose; only published versions are offered, P3-T2b2b,
+  ADR-0112), never a pre-release or a retired tool;
 * the Business Profile and its version, and the panel's thresholds and primary cap;
 * the tenant's latest DRP (none before the first load: every requirement then lacks its data).
 
@@ -67,7 +67,7 @@ from dcs_vault import Vault
 
 log = logging.getLogger(__name__)
 
-ASSESSABLE: Final = ("published", "imported")
+ASSESSABLE: Final = ("published",)  # an imported version is offered once staff publish it (ADR-0112)
 UPDATED_EVENT: Final = "toolkit.recommendation_updated"
 REFUSED: Final = "AssessmentRefused"  # the organisation and the tenant do not belong together: no retry helps
 RELEVANT, PRIMARY, CAP = (
@@ -87,7 +87,7 @@ def assessment_id(tenant_id: str) -> str:
 
 
 async def assessable_tools(session: AsyncSession) -> list[tuple[ToolManifest, str]]:
-    """Each active tool's manifest and name: its newest published release, else its newest imported one."""
+    """Each active tool's manifest and name: its newest published release."""
     rows = (
         await session.execute(
             select(ToolVersion, Tool.name)
@@ -102,12 +102,8 @@ async def assessable_tools(session: AsyncSession) -> list[tuple[ToolManifest, st
         by_tool.setdefault(version.tool_id, []).append((version, name))
     chosen = []
     for tool_id in sorted(by_tool):
-        for status in ASSESSABLE:
-            candidates = [(v, n) for v, n in by_tool[tool_id] if v.status == status]
-            if candidates:
-                version, name = max(candidates, key=lambda c: semver_key(c[0].version))
-                chosen.append((cast(ToolManifest, version.manifest), name))
-                break
+        version, name = max(by_tool[tool_id], key=lambda c: semver_key(c[0].version))
+        chosen.append((cast(ToolManifest, version.manifest), name))
     return chosen
 
 

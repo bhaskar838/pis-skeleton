@@ -9,8 +9,8 @@ the workflow is ``wf:tool-run:<tenant>:<run ID>`` (SPEC §12). data-api serves t
 Before it starts anything:
 
 * the version: the one asked for, or the release the organisation's activation pins (ADR-0093): the pinned minor's
-  newest published release, else its newest imported one. A version may run when it is ``imported`` or ``published``
-  (P3-T2b publishes and retires);
+  newest published release. Only a ``published`` version runs (P3-T2b2b, ADR-0112: staff publish a version whose
+  contract test passed);
 * the entitlement (P3-T6b, ADR-0094): the tool activated and not paused, the version a release of the pinned
   minor, and sandbox minutes left this month (P3-T7d2, ADR-0104). Otherwise 409 ``not-entitled`` with the reason
   (``not_activated``, ``paused``, ``outside_pin``, ``minutes_spent``). The tool runner checks again before the run
@@ -49,7 +49,7 @@ from dcs_contracts.tool_manifest import ToolManifest, params_errors
 from dcs_contracts.workflows import TOOL_RUN_WORKFLOW, TOOLS_TASK_QUEUE, ToolRunInput
 
 TOOL_ID: Final = r"^[a-z][a-z0-9_]{0,31}(\.[a-z][a-z0-9_]{0,31}){1,3}$"  # as the manifest's id
-RUNNABLE: Final = ("imported", "published")
+RUNNABLE: Final = ("published",)  # ADR-0112
 REQUESTED_ACTION: Final = "tool.run_requested"
 MAX_PARAMS_BYTES: Final = 16 * 1024
 RUN_IDS: Final = uuid.UUID("6f9d1c52-3a8e-5b47-9e21-0c4d8a7b3f10")  # the namespace of idempotent run IDs
@@ -140,11 +140,7 @@ async def newest_release(session: AsyncSession, tool_id: str) -> ToolVersion | N
             )
         )
     ).all()
-    for status in ("published", "imported"):
-        candidates = [r for r in rows if r.status == status]
-        if candidates:
-            return max(candidates, key=lambda r: semver_key(r.version))
-    return None
+    return max(rows, key=lambda r: semver_key(r.version), default=None)
 
 
 def refuse(decision: Decision) -> ProblemError:

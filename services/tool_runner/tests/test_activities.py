@@ -85,9 +85,9 @@ Make = Callable[[FakeLauncher], ToolActivities]
 
 
 async def add_version(
-    control: Any, org: dict[str, Any] | None, *, status: str = "imported", **changes: Any
+    control: Any, org: dict[str, Any] | None, *, status: str = "published", **changes: Any
 ) -> dict[str, Any]:
-    """A tool version in the registry, as staff import one (a new tool ID each time), in ``org``'s toolkit at its
+    """A tool version in the registry, as staff publish one (a new tool ID each time), in ``org``'s toolkit at its
     minor (none: in no toolkit)."""
     manifest = copy.deepcopy(MANIFEST) | {"id": f"test.t{uuid.uuid4().hex[:10]}"} | changes
     async with control.state.db.platform_tx() as s:
@@ -518,6 +518,9 @@ async def test_runs_that_cannot_start(control: Any, cluster: Any, make: Make) ->
     for missing in (
         run_of(org, manifest, version="9.9.9"),
         run_of(org, await add_version(control, org, status="rejected")),
+        run_of(
+            org, await add_version(control, org, status="imported")
+        ),  # not published: never runs (ADR-0112)
     ):
         with pytest.raises(ApplicationError) as refused:
             await prepare(acts, missing)

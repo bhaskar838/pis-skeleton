@@ -114,8 +114,8 @@ class ActivationOut(BaseModel):
     status: Literal["active", "paused"]
     pinned_version: str = Field(description="The minor version runs keep to: its newest released patch runs.")
     version: str | None = Field(
-        description="The version a run uses now: the pinned minor's newest published release, else its newest "
-        "imported one; null when the minor has none left."
+        description="The version a run uses now: the pinned minor's newest published release; null when the minor "
+        "has none left."
     )
     recommendation_version: int
     activated_at: datetime
@@ -181,17 +181,14 @@ def in_pin(version: str, pin: str) -> bool:
 
 
 async def pinned_release(session: AsyncSession, tool_id: str, pin: str) -> ToolVersion | None:
-    """The pinned minor's newest published release, else its newest imported one; never a pre-release."""
+    """The pinned minor's newest published release (ADR-0112); never a pre-release."""
     rows = (
         await session.scalars(
             select(ToolVersion).where(ToolVersion.tool_id == tool_id, ToolVersion.status.in_(ASSESSABLE))
         )
     ).all()
-    for status in ASSESSABLE:
-        candidates = [v for v in rows if v.status == status and in_pin(v.version, pin)]
-        if candidates:
-            return max(candidates, key=lambda v: semver_key(v.version))
-    return None
+    candidates = [v for v in rows if in_pin(v.version, pin)]
+    return max(candidates, key=lambda v: semver_key(v.version), default=None)
 
 
 # ---------------------------------------------------------------- reading

@@ -19,9 +19,9 @@ The control worker runs it: it holds the cluster's admin login, which the tool r
 
 **The report.** ``record`` keeps the suite's report (``dcs_contracts.contract_test.report``) in
 ``tool_version.contract_test``, audited in the platform chain as ``tool.contract_tested`` (whether it passed and
-which cases broke). A version that fails it while ``imported`` becomes ``rejected``: it never runs and is never
-assessed, so every organisation's assessment and schedules are asked again. A report never changes a version that
-was published or retired meanwhile, but is kept with it.
+which cases broke). A version that fails it while ``imported`` becomes ``rejected``: staff can never publish it.
+An imported version is offered to no one (ADR-0112), so a rejection asks for no assessment. A report never changes a
+version that was published or retired meanwhile, but is kept with it.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import resources
 from typing import Any, Final, cast
@@ -39,7 +39,7 @@ import asyncpg
 from sqlalchemy import select
 from temporalio import activity
 
-from control_api import audit, schedules, toolkit
+from control_api import audit
 from control_api.audit import Actor
 from control_api.bootstrap import ENGINE_RUNS_ROLE, grant_engine_ro_sql
 from control_api.db import Database
@@ -196,7 +196,6 @@ class ContractTestActivities:
 
     settings: ControlSettings
     db: Database
-    client: Callable[[], Any] | None = None  # tests: a stand-in for Temporal; else this worker's client
 
     def all(self) -> list[Any]:
         return [self.fixtures, self.record]
@@ -207,10 +206,6 @@ class ContractTestActivities:
 
     @activity.defn(name=CONTRACT_RECORD_ACTIVITY)
     async def record(self, inp: ContractRecordInput) -> bool:
-        """Whether the version passed; a rejection asks every assessment and schedule again (ADR-0092 §6)."""
-        rejected = await keep_report(self.db, inp.tool_id, inp.version, cast(list[CaseReport], inp.cases))
-        if rejected:
-            starter = toolkit.ClientStarter(self.client() if self.client is not None else activity.client())
-            await toolkit.request_all(starter, "tools")
-            await schedules.request(starter)
+        """Whether the version passed."""
+        await keep_report(self.db, inp.tool_id, inp.version, cast(list[CaseReport], inp.cases))
         return all(c.get("passed") for c in inp.cases) and bool(inp.cases)

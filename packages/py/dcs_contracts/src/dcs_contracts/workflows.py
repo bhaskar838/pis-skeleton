@@ -465,8 +465,10 @@ CONTRACT_CASE_ACTIVITY = "tools.contract_case"
 CONTRACT_RECORD_ACTIVITY = "contract.record"
 
 
-def contract_test_id(tool_id: str, version: str) -> str:
-    return f"wf:contract-test:{tool_id}@{version}"
+def contract_test_id(tool_id: str, version: str, again: str = "") -> str:
+    """The import's contract test; ``again`` names a test staff started again (ADR-0112), which needs an ID of its
+    own: a workflow ID that ran once is not started twice."""
+    return f"wf:contract-test:{tool_id}@{version}" + (f":{again}" if again else "")
 
 
 @dataclass(frozen=True)

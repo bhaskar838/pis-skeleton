@@ -1,5 +1,6 @@
 # ADR-0092: The assessment workflow and toolkit recommendation versions
-- Status: Accepted (P3-T5b1, P3-T5b2)
+- Status: Accepted (P3-T5b1, P3-T5b2). Amended by ADR-0112 (P3-T2b2b): the assessment reads each tool's newest
+  published release, and publishing, not importing, asks for every organisation's assessment
 - Date: 2026-12-13
 - Spec references: §7.3, §11.1 (T-01); Phase 3 plan P3-T5b; ADR-0070, ADR-0085, ADR-0089, ADR-0091
 

@@ -1,5 +1,6 @@
 # ADR-0111: The contract test on import
-- Status: Accepted (P3-T2b2a). Builds on ADR-0109 (the suite and the fixture tenants), ADR-0110 (signed images),
+- Status: Accepted (P3-T2b2a). Amended by ADR-0112 (P3-T2b2b): an imported version is offered to no one, so a
+  rejection no longer asks for assessments or schedules. Builds on ADR-0109 (the suite and the fixture tenants), ADR-0110 (signed images),
   ADR-0085 (the registry), ADR-0086 (the sandbox launcher), ADR-0087 (run logins), ADR-0088 (`ToolRunWorkflow`).
   P3-T2b2b adds publishing (rollout); P3-T2b3 the M-09 page that shows the report
 - Date: 2026-12-16

@@ -9,8 +9,13 @@ manifest.
 
 A version never changes: importing the same digest again returns the version already there (``created`` false), and
 a different image under a version already imported is refused (409). Each import is audited in the platform chain.
-A new version is ``imported``, and its contract test starts once the import is committed (``test_contract``,
-P3-T2b2, ADR-0111): ``ContractTestWorkflow`` keeps the report with the version and rejects one that fails.
+A new version is ``imported``, and its contract test starts once the import is committed (``run_contract_test``,
+P3-T2b2a, ADR-0111): ``ContractTestWorkflow`` keeps the report with the version and rejects one that fails.
+
+Publishing (P3-T2b2b, ADR-0112): staff publish an imported version whose contract test passed. Only published
+versions are offered, activated, scheduled and run; the tool's ``latest_version`` is its newest published release.
+Staff may start a version's contract test again (``start_contract_test``) while it is imported or published: one that
+never reported, or a published one against this release's fixtures. A new report never changes a published version.
 
 Signatures (P3-T2b1, ADR-0110): an image is imported only when cosign signed it with this environment's key, the
 panel's ``electricals.tool_signing_key``. Without a key nothing is imported (503: fail closed); an image without a
@@ -30,6 +35,7 @@ from __future__ import annotations
 
 import logging
 import re
+import uuid
 from datetime import UTC, datetime
 from functools import cache
 from typing import Any, Final
@@ -57,10 +63,13 @@ from dcs_contracts.workflows import (
 log = logging.getLogger(__name__)
 
 IMPORTED_ACTION = "tool.version_imported"
+PUBLISHED_ACTION = "tool.version_published"
+TEST_REQUESTED_ACTION = "tool.contract_test_requested"
 VERSION_RETIRED_ACTION = "tool.version_retired"
 TOOL_RETIRED_ACTION = "tool.retired"
 SIGNING_KEY: Final = "electricals.tool_signing_key"
 RETIRABLE: Final = ("imported", "published")
+TESTABLE: Final = RETIRABLE  # what a contract test may run for again (ADR-0112)
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
@@ -93,6 +102,12 @@ class VersionOut(VersionRow):
 
 class ImportOut(VersionOut):
     created: bool  # False: this digest was imported already, and that version is returned
+
+
+class ContractTestOut(BaseModel):
+    tool_id: str
+    version: str
+    workflow_id: str  # ``ContractTestWorkflow``'s: the report lands in the version's ``contract_test``
 
 
 class ToolRow(BaseModel):
@@ -263,14 +278,14 @@ async def _by_digest(state: AppState, digest: str) -> ToolVersion | None:
         return found
 
 
-async def test_contract(workflows: Any, tool_id: str, version: str) -> bool:
+async def run_contract_test(workflows: Any, tool_id: str, version: str, again: str = "") -> bool:
     """Starts the version's contract test (ADR-0111) once its import is committed; logs instead of failing when
     Temporal cannot be reached (the version stays imported, without a report)."""
     try:
         await workflows.start(
             CONTRACT_TEST_WORKFLOW,
             ContractTestInput(tool_id, version),
-            workflow_id=contract_test_id(tool_id, version),
+            workflow_id=contract_test_id(tool_id, version, again),
             task_queue=TOOLS_TASK_QUEUE,
         )
     except Exception as exc:  # noqa: BLE001 - whatever the client raised, the committed import stands
@@ -408,6 +423,98 @@ async def retire_version(
             details={"tool_id": tool_id, "version": version, "was": was},
         )
         return version_out(row), True
+
+
+async def _version_for_update(s: Any, tool_id: str, version: str) -> ToolVersion:
+    row: ToolVersion | None = await s.scalar(
+        select(ToolVersion)
+        .where(ToolVersion.tool_id == tool_id, ToolVersion.version == version)
+        .with_for_update()
+    )
+    if row is None:
+        raise not_found()
+    return row
+
+
+async def publish_version(
+    state: AppState, ctx: StaffContext, tool_id: str, version: str
+) -> tuple[VersionOut, bool]:
+    """Publishes an imported version whose contract test passed (ADR-0112 §1); ``False`` when it was published
+    already. A rejected or retired version is never published (409), nor one without a passed report."""
+    now = datetime.now(UTC)
+    async with state.db.platform_tx() as s:
+        await _lock(s, tool_id)
+        row = await _version_for_update(s, tool_id, version)
+        if row.status == "published":
+            return version_out(row), False
+        if row.status != "imported":
+            raise conflict(
+                f"{tool_id} {version} is {row.status}: only an imported version is published.",
+                slug=f"version-{row.status}",
+            )
+        report = row.contract_test or {}
+        if report.get("passed") is not True:
+            raise conflict(
+                f"{tool_id} {version} has no passed contract test: it is published once its test passes.",
+                slug="contract-test-not-passed",
+            )
+        row.status, row.published_at = "published", now
+        await s.flush()
+        tool = await s.get(Tool, tool_id, with_for_update=True)
+        if tool is not None:  # an imported version's tool is active: retiring a tool retires its versions
+            tool.latest_version, tool.updated_at = await latest_published(s, tool_id), now
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action=PUBLISHED_ACTION,
+            org_id=None,
+            target_type="tool_version",
+            target_id=f"{tool_id}@{version}",
+            details={
+                "tool_id": tool_id,
+                "version": version,
+                "digest": row.image_digest,
+                "suite_version": report.get("suite_version"),
+            },
+        )
+        return version_out(row), True
+
+
+async def start_contract_test(
+    state: AppState, ctx: StaffContext, tool_id: str, version: str
+) -> ContractTestOut:
+    """Starts the version's contract test again (ADR-0112 §2), under an ID of its own; audited once started. A rejected
+    or retired version is never tested again (409); 503 when Temporal cannot be reached."""
+    async with state.db.platform_tx() as s:
+        status = await s.scalar(
+            select(ToolVersion.status).where(ToolVersion.tool_id == tool_id, ToolVersion.version == version)
+        )
+    if status is None:
+        raise not_found()
+    if status not in TESTABLE:
+        raise conflict(
+            f"{tool_id} {version} is {status}: it is never tested again.", slug=f"version-{status}"
+        )
+    again = uuid.uuid4().hex[:12]
+    if not await run_contract_test(state.workflows, tool_id, version, again):
+        raise ProblemError(
+            503,
+            slug="workflows-unavailable",
+            detail="The contract test could not be started. Try again later.",
+        )
+    async with state.db.platform_tx() as s:
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action=TEST_REQUESTED_ACTION,
+            org_id=None,
+            target_type="tool_version",
+            target_id=f"{tool_id}@{version}",
+            details={"tool_id": tool_id, "version": version, "status": status},
+        )
+    return ContractTestOut(
+        tool_id=tool_id, version=version, workflow_id=contract_test_id(tool_id, version, again)
+    )
 
 
 def _tool_row(tool: Tool, versions: list[ToolVersion]) -> dict[str, Any]:
