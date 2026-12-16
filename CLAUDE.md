@@ -251,7 +251,9 @@ Commit format: conventional commits.
   minutes against the quota (ADR-0104). T-06 `insights` (ADR-0107): `lib/feed.ts` reads and writes the filters in
   the address (a GET form) and the data-api query; `components/insights/feed-view.tsx` draws each insight with
   `InsightView` under its tool, run and pin, with Copy link (`/insights/{id}`, members only) and Pin
-  (`insight-controls.tsx`), and the open proposals with ADR-0106's card
+  (`insight-controls.tsx`), and the open proposals with ADR-0106's card. H-01 (`app/(app)/page.tsx`, ADR-0108) reads
+  the other pages' routes, each with its permission and only once the workspace is active; `lib/home.ts` counts its
+  tiles, attention tasks and toolkit summary (never a guessed figure), `components/home/` draws them
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

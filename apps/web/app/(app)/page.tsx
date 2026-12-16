@@ -1,24 +1,83 @@
-import type { Consent, Membership, Org } from "@dcs/api-client";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice, PageHeader } from "@dcs/ui";
-import { Activity, BellRing, Lightbulb, Sparkles } from "lucide-react";
+import type {
+  Consent,
+  DrpSnapshot,
+  InsightFeed,
+  Membership,
+  Org,
+  ProposalList,
+  Recommendation,
+  ReviewList,
+  Source,
+  ToolActivationList,
+} from "@dcs/api-client";
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice, PageHeader } from "@dcs/ui";
 import type { Metadata } from "next";
-import Link from "next/link";
 
+import { AttentionPanel, HealthStrip, InsightsPanel, ToolkitPanel } from "@/components/home/home-panels";
 import { ProvisioningSteps } from "@/components/shell/live";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
+import {
+  attentionTasks,
+  freshnessTile,
+  qualityTile,
+  readinessTile,
+  sourcesTile,
+  type Task,
+  type Tile,
+  toolkitSummary,
+} from "@/lib/home";
 import { t } from "@/lib/i18n";
 import { can, regionLabel } from "@/lib/org";
+import type { ApiResult } from "@/lib/problem";
+import { BASIC, ELEVATED } from "@/lib/proposals";
 
 export const metadata: Metadata = { title: "Home" };
 
-// H-01 (Phase 0 shell): workspace status, empty pipeline/toolkit/insights panels with their next action.
+const LATEST = 3;
+const REVIEWS = 50;
+
+function ok<T>(r: ApiResult<T> | null): T | null {
+  return r?.ok ? r.data : null;
+}
+
+// H-01 (SPEC §9.2), in full since P3-T9d (ADR-0108): the pipeline health strip (sources, freshness, readiness, data
+// quality), "Needs your attention", the toolkit summary and the latest insights. Each part reads only what the person
+// may read, and only once the workspace is active.
 export default async function HomePage() {
   const { me, membership } = await requireContext();
   const status = membership.org_status;
-  const attention: { text: string; href: string }[] = [];
+  const org = membership.org_id;
+  const active = status === "active";
+  const when = (permission: string) => active && can(membership, permission);
+  const deciding = { basic: can(membership, BASIC), elevated: can(membership, ELEVATED) };
+  const [setup, sources, drp, reviews, activations, recommendation, insights, proposals] = await Promise.all([
+    setupTasks(membership),
+    when("sources:read") ? call<Source[]>("/v1/sources", { org }) : null,
+    when("studio:read") ? call<DrpSnapshot>("/v1/drp", { org, service: "data" }) : null,
+    when("studio:read") ? call<ReviewList>(`/v1/reviews?status=open&limit=${REVIEWS}`, { org, service: "data" }) : null,
+    when("tools:read") ? call<ToolActivationList>("/v1/toolkit/activations", { org }) : null,
+    when("tools:read") ? call<Recommendation>("/v1/toolkit/recommendation", { org }) : null,
+    when("insights:read") ? call<InsightFeed>(`/v1/insights?scope=all&limit=${LATEST}`, { org, service: "data" }) : null,
+    active && (deciding.basic || deciding.elevated)
+      ? call<ProposalList>("/v1/proposals?status=open&limit=100", { org, service: "data" })
+      : null,
+  ]);
+  const now = new Date();
+  const snapshot = ok(drp);
+  const sourceList = ok(sources);
+  const tiles: Tile[] = [];
+  if (sources) tiles.push(sourceList ? sourcesTile(sourceList) : unavailable("Sources", "/sources"));
+  if (sources || drp) tiles.push(freshnessTile(snapshot, sourceList, now));
+  if (drp) tiles.push(readinessTile(snapshot), qualityTile(snapshot));
+
+  const attention: Task[] = [];
   if (membership.mfa_required && !me.session_mfa) attention.push({ text: "Confirm two-factor authentication", href: "/auth/mfa" });
-  attention.push(...(await setupTasks(membership)));
+  attention.push(...setup);
+  attention.push(
+    ...attentionTasks({ reviews: ok(reviews), sources: sourceList, proposals: ok(proposals)?.items ?? null, deciding }),
+  );
+  const toolkit = toolkitSummary(ok(activations), ok(recommendation));
 
   return (
     <>
@@ -46,36 +105,27 @@ export default async function HomePage() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Panel icon={<Activity className="h-4 w-4" />} title={t("home.health")} empty={t("home.health.empty")} />
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BellRing className="h-4 w-4" aria-hidden /> {t("home.attention")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {attention.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("home.attention.empty")}</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {attention.map((a) => (
-                  <li key={a.href} className="flex items-center justify-between gap-3 text-sm">
-                    <span>{a.text}</span>
-                    <Button asChild size="sm" variant="outline">
-                      <Link href={a.href}>Open</Link>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-        <Panel icon={<Sparkles className="h-4 w-4" />} title={t("home.toolkit")} empty={t("home.toolkit.empty")} />
-        <Panel icon={<Lightbulb className="h-4 w-4" />} title={t("home.insights")} empty={t("home.insights.empty")} />
+      <div className="space-y-4">
+        <HealthStrip tiles={tiles} label={t("home.health")} />
+        <div className="grid gap-4 md:grid-cols-2">
+          <AttentionPanel title={t("home.attention")} empty={t("home.attention.empty")} tasks={attention} />
+          {activations ? <ToolkitPanel title={t("home.toolkit")} empty={t("home.toolkit.empty")} lines={toolkit.lines} /> : null}
+          {insights ? (
+            <InsightsPanel
+              title={t("home.insights")}
+              empty={t("home.insights.empty")}
+              items={ok(insights)?.items ?? []}
+              now={now}
+            />
+          ) : null}
+        </div>
       </div>
     </>
   );
+}
+
+function unavailable(title: string, href: string): Tile {
+  return { title, value: "Not available", detail: "Try again shortly", tone: "warning", href };
 }
 
 /** "Finish setting up" (ADR-0038): the data processing agreement, then the business profile. */
@@ -100,19 +150,4 @@ async function setupTasks(membership: Membership): Promise<{ text: string; href:
     tasks.push({ text: "Tell us about your business so we can recommend the right tools", href: "/onboarding/profile" });
   }
   return tasks;
-}
-
-function Panel({ icon, title, empty }: { icon: React.ReactNode; title: string; empty: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <span aria-hidden>{icon}</span> {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      </CardContent>
-    </Card>
-  );
 }

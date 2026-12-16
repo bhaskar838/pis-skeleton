@@ -42,7 +42,6 @@
   "home.failed": "Workspace setup failed",
   "home.failed.body": "Our team has been notified and will retry. You'll get a notification when it's ready.",
   "home.health": "Pipeline health",
-  "home.health.empty": "No data sources connected yet. Connecting sources arrives in the next release.",
   "home.attention": "Needs your attention",
   "home.attention.empty": "Nothing needs your attention right now.",
   "home.toolkit": "Toolkit",
