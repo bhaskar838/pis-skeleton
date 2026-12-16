@@ -103,6 +103,9 @@ class ControlSettings(DcsSettings):
     # CNCF Distribution registry in compose (127.0.0.1:5000); staging and production use ECR (P9): https only,
     # which an import checks (tool_registry.registry_client).
     tool_registry_url: str = "http://localhost:5000"
+    # The cosign public key every imported image must be signed with (P3-T2b1, ADR-0110): base64 DER or PEM; panel
+    # electricals.tool_signing_key. scripts/gen_env.py makes a key pair per dev environment.
+    tool_signing_key: str = ""
 
     # --- tool runner (P3-T7b2, ADR-0088): the sandbox launcher's Unix socket (ADR-0086), and the password of the
     # cluster login that makes each run's own database login (dcs_engine_runs, ADR-0087), which only the tool runner

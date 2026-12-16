@@ -9,7 +9,15 @@ manifest.
 
 A version never changes: importing the same digest again returns the version already there (``created`` false), and
 a different image under a version already imported is refused (409). Each import is audited in the platform chain.
-A new version is ``imported``; signatures, the contract test and publishing come with P3-T2b.
+A new version is ``imported``; the contract test and publishing come with P3-T2b2.
+
+Signatures (P3-T2b1, ADR-0110): an image is imported only when cosign signed it with this environment's key, the
+panel's ``electricals.tool_signing_key``. Without a key nothing is imported (503: fail closed); an image without a
+signature by that key answers 422. The key's fingerprint is kept in the version's image facts and its audit.
+
+Retiring (ADR-0110 §4): staff retire a version (``imported`` or ``published``: it never runs again and is never
+assessed; the tool's ``latest_version`` moves to the newest published release left) or a whole tool (every such
+version, and the tool, which takes no new versions). Retiring is for good and audited; a retired row stays.
 
 Registry problems (unreachable, refused) answer 502 so staff can try again; an image that cannot be a tool answers
 422 with the reason, and a manifest that breaks the contract lists each rule it breaks (paths and rules, never
@@ -22,13 +30,14 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from functools import cache
-from typing import Any
+from typing import Any, Final
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 
-from control_api import audit, oci
+from control_api import audit, cosign, oci
 from control_api.concierge import staff_name
 from control_api.deps import StaffContext
 from control_api.models import Tool, ToolVersion
@@ -38,6 +47,10 @@ from dcs_common.problem import ProblemError, conflict, not_found
 from dcs_contracts.tool_manifest import ERI_VERSION, manifest_errors
 
 IMPORTED_ACTION = "tool.version_imported"
+VERSION_RETIRED_ACTION = "tool.version_retired"
+TOOL_RETIRED_ACTION = "tool.retired"
+SIGNING_KEY: Final = "electricals.tool_signing_key"
+RETIRABLE: Final = ("imported", "published")
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 TIMEOUT = httpx.Timeout(30.0, read=120.0)
 
@@ -154,14 +167,47 @@ def version_out(v: ToolVersion) -> VersionOut:
     )
 
 
-async def _read(state: AppState, body: ImportIn) -> oci.Image:
+async def signing_key(state: AppState) -> ec.EllipticCurvePublicKey:
+    """The key every tool image must be signed with; 503 while the panel holds none (or one it cannot use)."""
+    text = await state.config.get_str(SIGNING_KEY)
+    if not text:
+        raise ProblemError(
+            503,
+            slug="tool-signing-key-missing",
+            detail="No tool signing key is set (Electricals: Tool signing key), so no image can be checked.",
+        )
+    try:
+        return cosign.public_key(text)
+    except ValueError:
+        raise ProblemError(
+            503,
+            slug="tool-signing-key-invalid",
+            detail="The panel's tool signing key cannot be read as a cosign public key.",
+        ) from None
+
+
+async def _read(state: AppState, body: ImportIn) -> tuple[oci.Image, str]:
+    """The image and the fingerprint of the key that signed it: the signature first, before any layer is read."""
     try:
         oci.check_reference(body.repository, body.digest)
     except oci.ImageError as e:
         raise ProblemError(422, slug="invalid-image-reference", detail=e.reason) from None
+    key = await signing_key(state)
     async with registry_client(state) as client:
         try:
-            return await oci.read_image(client, body.repository, body.digest)
+            await cosign.verify(client, body.repository, body.digest, key)
+        except cosign.SignatureError as e:
+            if e.upstream:
+                raise ProblemError(
+                    502,
+                    slug="tool-registry-unavailable",
+                    detail=f"The tool registry could not be read: {e.reason}.",
+                ) from None
+            raise ProblemError(
+                422, slug="image-not-signed", detail=f"The image is refused: {e.reason}."
+            ) from None
+        try:
+            return await oci.read_image(client, body.repository, body.digest), cosign.fingerprint(key)
         except oci.ImageError as e:
             if e.upstream:
                 raise ProblemError(
@@ -207,21 +253,26 @@ async def _by_digest(state: AppState, digest: str) -> ToolVersion | None:
         return found
 
 
+async def _lock(s: Any, tool_id: str) -> None:
+    """One change to a tool at a time: imports and retirements wait for each other."""
+    await s.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"tool:{tool_id}"}
+    )
+
+
 async def import_version(state: AppState, ctx: StaffContext, body: ImportIn) -> ImportOut:
     """Import ``repository@digest`` as a new version, or return the version that digest already is."""
     existing = await _by_digest(state, body.digest)
     if existing is not None:
         return ImportOut(**version_out(existing).model_dump(), created=False)
-    image = await _read(state, body)
+    image, signed_by = await _read(state, body)
     manifest = _checked(image.tool_manifest)
     tool_id, version = manifest["id"], manifest["version"]
     major, minor, patch, _, pre = semver_key(version)
     now = datetime.now(UTC)
     async with state.db.platform_tx() as s:
         # one import per tool at a time: two staff importing the same version wait for each other here
-        await s.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"tool:{tool_id}"}
-        )
+        await _lock(s, tool_id)
         same: ToolVersion | None = await s.scalar(
             select(ToolVersion).where(ToolVersion.tool_id == tool_id, ToolVersion.version == version)
         )
@@ -237,6 +288,8 @@ async def import_version(state: AppState, ctx: StaffContext, body: ImportIn) -> 
         if tool is None:
             tool = Tool(id=tool_id, name=manifest["name"], category=manifest["category"], status="active")
             s.add(tool)
+        elif tool.status == "retired":
+            raise conflict(f"{tool_id} is retired and takes no new versions.", slug="tool-retired")
         else:
             known = (await s.scalars(select(ToolVersion.version).where(ToolVersion.tool_id == tool_id))).all()
             if all(semver_key(version) > semver_key(v) for v in known):  # the newest version names the tool
@@ -252,7 +305,7 @@ async def import_version(state: AppState, ctx: StaffContext, body: ImportIn) -> 
             image_digest=image.digest,
             manifest=manifest,
             eri_version=manifest["eri_version"],
-            image=image.facts(),
+            image={**image.facts(), "signed_by": signed_by},
             status="imported",
             imported_by=staff_name(ctx),
             imported_at=now,
@@ -272,9 +325,63 @@ async def import_version(state: AppState, ctx: StaffContext, body: ImportIn) -> 
                 "repository": image.repository,
                 "digest": image.digest,
                 "eri_version": manifest["eri_version"],
+                "signed_by": signed_by,
             },
         )
         return ImportOut(**version_out(row).model_dump(), created=True)
+
+
+async def latest_published(s: Any, tool_id: str) -> str | None:
+    """The tool's newest published release (never a pre-release): what ``tool.latest_version`` holds."""
+    found = (
+        await s.scalars(
+            select(ToolVersion.version).where(
+                ToolVersion.tool_id == tool_id,
+                ToolVersion.status == "published",
+                ToolVersion.prerelease.is_(None),
+            )
+        )
+    ).all()
+    return max(found, key=semver_key, default=None)
+
+
+async def retire_version(
+    state: AppState, ctx: StaffContext, tool_id: str, version: str
+) -> tuple[VersionOut, bool]:
+    """Retires one version for good; ``False`` when it was retired already. A rejected version stays rejected (409)."""
+    now = datetime.now(UTC)
+    async with state.db.platform_tx() as s:
+        await _lock(s, tool_id)
+        row: ToolVersion | None = await s.scalar(
+            select(ToolVersion)
+            .where(ToolVersion.tool_id == tool_id, ToolVersion.version == version)
+            .with_for_update()
+        )
+        if row is None:
+            raise not_found()
+        if row.status == "retired":
+            return version_out(row), False
+        if row.status not in RETIRABLE:
+            raise conflict(
+                f"{tool_id} {version} was rejected: it never ran, and stays rejected.",
+                slug="version-rejected",
+            )
+        was = row.status
+        row.status, row.retired_at = "retired", now
+        await s.flush()
+        tool = await s.get(Tool, tool_id, with_for_update=True)
+        if tool is not None:
+            tool.latest_version, tool.updated_at = await latest_published(s, tool_id), now
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action=VERSION_RETIRED_ACTION,
+            org_id=None,
+            target_type="tool_version",
+            target_id=f"{tool_id}@{version}",
+            details={"tool_id": tool_id, "version": version, "was": was},
+        )
+        return version_out(row), True
 
 
 def _tool_row(tool: Tool, versions: list[ToolVersion]) -> dict[str, Any]:
@@ -311,6 +418,43 @@ async def tool_detail(state: AppState, tool_id: str) -> ToolDetail:
         versions = list((await s.scalars(select(ToolVersion).where(ToolVersion.tool_id == tool_id))).all())
     versions.sort(key=lambda v: semver_key(v.version), reverse=True)
     return ToolDetail(**_tool_row(tool, versions), versions=[VersionRow(**_version_row(v)) for v in versions])
+
+
+async def retire_tool(state: AppState, ctx: StaffContext, tool_id: str) -> tuple[ToolDetail, bool]:
+    """Retires a tool and every version that could run; ``False`` when it was retired already."""
+    now = datetime.now(UTC)
+    async with state.db.platform_tx() as s:
+        await _lock(s, tool_id)
+        tool = await s.get(Tool, tool_id, with_for_update=True)
+        if tool is None:
+            raise not_found()
+        versions = list(
+            (
+                await s.scalars(select(ToolVersion).where(ToolVersion.tool_id == tool_id).with_for_update())
+            ).all()
+        )
+        changed = tool.status != "retired"
+        if changed:
+            retired = 0
+            for v in versions:
+                if v.status in RETIRABLE:
+                    v.status, v.retired_at, retired = "retired", now, retired + 1
+            tool.status, tool.latest_version, tool.updated_at = "retired", None, now
+            await s.flush()
+            await audit.emit(
+                s,
+                actor=ctx.actor,
+                action=TOOL_RETIRED_ACTION,
+                org_id=None,
+                target_type="tool",
+                target_id=tool_id,
+                details={"tool_id": tool_id, "versions_retired": retired},
+            )
+        versions.sort(key=lambda v: semver_key(v.version), reverse=True)
+        detail = ToolDetail(
+            **_tool_row(tool, versions), versions=[VersionRow(**_version_row(v)) for v in versions]
+        )
+    return detail, changed
 
 
 async def version_detail(state: AppState, tool_id: str, version: str) -> VersionOut:

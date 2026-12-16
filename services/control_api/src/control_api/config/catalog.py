@@ -75,6 +75,8 @@ class SettingDef:
     optional: bool = False
     public: bool = False
     used_from: str = "P0.5"
+    # A value that decides what the platform trusts (the tool signing key): written as a secret is, though readable
+    guarded: bool = False
 
     @property
     def is_secret(self) -> bool:
@@ -82,7 +84,7 @@ class SettingDef:
 
     @property
     def write_permission(self) -> str:
-        return "platform:secrets:write" if self.is_secret else "platform:config:write"
+        return "platform:secrets:write" if self.is_secret or self.guarded else "platform:config:write"
 
     def validate(self, value: Any) -> Any:
         """Return the normalised value, or raise :class:`SettingValueError`."""
@@ -206,6 +208,17 @@ class SettingDef:
         if not isinstance(value, str) or not value or len(value) > 4096:
             raise SettingValueError("must be 1-4096 characters")
         return value
+
+
+def _signing_key(text: str) -> str:
+    from control_api.cosign import public_key  # reads the registry; the catalog loads first
+
+    if text:
+        try:
+            public_key(text)
+        except ValueError as e:
+            raise SettingValueError(f"{e}: paste cosign.pub, an ECDSA public key") from None
+    return text
 
 
 def _mail_from(text: str) -> str:
@@ -385,6 +398,21 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         "bool",
         False,
         env_attr="smtp_tls",
+    ),
+    # ---- Electricals: tool images
+    SettingDef(
+        "electricals.tool_signing_key",
+        "electricals",
+        "Tool signing key",
+        "The cosign public key every tool image must be signed with (ECDSA P-256, P-384 or P-521): cosign.pub, "
+        "as one line. Each environment has its own; imports are refused while none is set (ADR-0110).",
+        "string",
+        "",
+        env_attr="tool_signing_key",
+        max_length=400,
+        optional=True,
+        used_from="P3",
+        guarded=True,  # staff who import tools never choose the key they are checked with
     ),
     # ---- Trims & options: service prices
     SettingDef(
@@ -1032,7 +1060,10 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}
 
 # Extra checks that need more than the type (key → validator taking the type-checked value).
-EXTRA_CHECKS: Final[dict[str, Any]] = {"electricals.mail_from": _mail_from}
+EXTRA_CHECKS: Final[dict[str, Any]] = {
+    "electricals.mail_from": _mail_from,
+    "electricals.tool_signing_key": _signing_key,
+}
 
 
 def validate(key: str, value: Any) -> Any:

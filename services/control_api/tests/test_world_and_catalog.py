@@ -86,7 +86,9 @@ def test_catalog_is_well_formed() -> None:
             assert validate(d.key, d.default) == default, d.key
         if d.type in ("enum", "set"):
             assert d.choices and len(set(d.choices)) == len(d.choices), d.key
-        assert d.write_permission == ("platform:secrets:write" if d.is_secret else "platform:config:write")
+        guarded = d.is_secret or d.guarded  # secrets, and what decides what the platform trusts (ADR-0110)
+        assert d.write_permission == ("platform:secrets:write" if guarded else "platform:config:write")
+    assert [d.key for d in CATALOG if d.guarded] == ["electricals.tool_signing_key"]
 
 
 def test_deployment_values_name_settings_and_no_panel_key() -> None:

@@ -122,6 +122,8 @@ async def put_setting(key: KeyPath, body: SettingUpdate, state: StateDep, ctx: C
         raise ProblemError(
             422, slug="use-secrets-endpoint", detail="Secrets are set with PUT /v1/admin/secrets/{key}."
         )
+    if not ctx.has(d.write_permission):  # a guarded setting (the tool signing key, ADR-0110)
+        raise forbidden(permission=d.write_permission)
     try:
         out = setting_out(await state.config.set(key, body.value, ctx.actor))
     except SettingValueError as exc:
@@ -175,6 +177,11 @@ async def setting_history(
 async def revert_setting(key: KeyPath, version: int, state: StateDep, ctx: ConfigWrite) -> SettingOut:
     try:
         d = state.config.definition(key)
+    except UnknownSettingError:
+        raise _unknown() from None
+    if not ctx.has(d.write_permission):
+        raise forbidden(permission=d.write_permission)
+    try:
         out = setting_out(await state.config.revert(key, version, ctx.actor))
     except UnknownSettingError:
         raise _unknown() from None

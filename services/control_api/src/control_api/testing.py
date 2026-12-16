@@ -26,6 +26,7 @@ from control_api.bootstrap import (
     ensure_roles_and_db,
     migrate,
 )
+from control_api.cosign_testing import TEST_KEY, public_der
 from control_api.db import Database
 from control_api.infra.keycloak import NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore
@@ -141,6 +142,7 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "tus_hook_secret": TUS_HOOK_SECRET,
         "mail_hook_secret": MAIL_HOOK_SECRET,
         "sftp_hook_secret": SFTP_HOOK_SECRET,
+        "tool_signing_key": public_der(TEST_KEY),  # oci_testing.FakeRegistry signs with it (ADR-0110)
     }
     values.update(overrides)
     return ControlSettings(**values)

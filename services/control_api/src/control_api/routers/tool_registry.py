@@ -3,7 +3,11 @@ route. Organisations read the version each tool is offered at through ``/v1/regi
 ``marketplace.py``, P3-T9b1, ADR-0096).
 
 - ``POST /v1/admin/registry/tools``: import a version by image digest (``platform:tools:write``); 201 for a new
-  version, 200 when the digest is imported already. Audited in the platform chain.
+  version, 200 when the digest is imported already. Only an image cosign signed with this environment's key (P3-T2b1,
+  ADR-0110). Audited in the platform chain.
+- ``POST /v1/admin/registry/tools/{tool_id}/versions/{version}/retire`` and ``POST .../{tool_id}/retire``
+  (``platform:tools:write``): retire a version, or a tool and its versions, for good (ADR-0110 §4). Audited; asking
+  again answers the same row.
 - ``GET /v1/admin/registry/tools``: every tool with its newest version and how many there are.
 - ``GET /v1/admin/registry/tools/{tool_id}``: one tool and its versions, newest first.
 - ``GET /v1/admin/registry/tools/{tool_id}/versions/{version}``: one version with its manifest and image facts.
@@ -45,9 +49,34 @@ async def import_tool(body: ImportIn, response: Response, state: StateDep, ctx: 
     found = await tool_registry.import_version(state, ctx, body)
     if not found.created:
         response.status_code = 200
-    else:  # a version every organisation may now be offered (ADR-0092 §6), whose default schedule may differ
-        await toolkit.ask(state.workflows, "tools")
-        await schedules.ask(state.workflows)
+    else:  # a version every organisation may now be offered, whose default schedule may differ
+        await _changed(state)
+    return found
+
+
+async def _changed(state: StateDep) -> None:
+    """What every organisation may be offered changed (ADR-0092 §6), and with it which schedules run."""
+    await toolkit.ask(state.workflows, "tools")
+    await schedules.ask(state.workflows)
+
+
+@router.post(
+    "/{tool_id}/versions/{version}/retire",
+    response_model=VersionOut,
+    summary="Retire a tool version for good (M-09)",
+)
+async def retire_version(tool_id: ToolId, version: Version, state: StateDep, ctx: ToolsWrite) -> VersionOut:
+    found, changed = await tool_registry.retire_version(state, ctx, tool_id, version)
+    if changed:
+        await _changed(state)
+    return found
+
+
+@router.post("/{tool_id}/retire", response_model=ToolDetail, summary="Retire a tool and its versions (M-09)")
+async def retire_tool(tool_id: ToolId, state: StateDep, ctx: ToolsWrite) -> ToolDetail:
+    found, changed = await tool_registry.retire_tool(state, ctx, tool_id)
+    if changed:
+        await _changed(state)
     return found
 
 

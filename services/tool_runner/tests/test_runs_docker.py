@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from decimal import Decimal
@@ -30,6 +31,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from temporalio.testing import ActivityEnvironment
 
+from control_api import cosign_testing as cs
 from control_api.activation import pin_of
 from control_api.config import ConfigRegistry
 from control_api.db import Database
@@ -88,7 +90,9 @@ def registry() -> Iterator[str]:
 
 @pytest.fixture(scope="module")
 def images(registry: str) -> dict[str, str]:
-    """Every reference tool, built and pushed as ``make tools`` does: repository → digest."""
+    """Every reference tool, built, pushed and signed as ``make tools`` does (with the key tests trust): repository →
+    digest."""
+    signing = {cs.KEY_ENV: cs.private_der(cs.TEST_KEY), "DCS_PYTHON": sys.executable}
     done = subprocess.run(  # noqa: S603
         ["bash", str(ROOT / "scripts" / "push_tools.sh"), registry],  # noqa: S607
         capture_output=True,
@@ -96,6 +100,7 @@ def images(registry: str) -> dict[str, str]:
         timeout=1800,
         check=False,
         cwd=ROOT,
+        env={**os.environ, **signing},
     )
     assert done.returncode == 0, done.stderr[-2000:]
     pushed = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]

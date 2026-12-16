@@ -90,6 +90,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/admin/registry/tools": "staff",
     "GET /v1/admin/registry/tools/{tool_id}": "staff",
     "GET /v1/admin/registry/tools/{tool_id}/versions/{version}": "staff",
+    "POST /v1/admin/registry/tools/{tool_id}/versions/{version}/retire": "staff",  # ADR-0110
+    "POST /v1/admin/registry/tools/{tool_id}/retire": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)

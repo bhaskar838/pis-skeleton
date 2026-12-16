@@ -150,24 +150,46 @@ def index(images: Sequence[tuple[Image, str, str]], *, docker: bool = False) -> 
 @dataclass
 class FakeRegistry:
     """Serves images to an ``httpx`` client as a Distribution registry does, from memory. ``fail`` answers every
-    request with that status; ``tamper`` serves other bytes under a digest; ``requests`` records each path."""
+    request with that status; ``tamper`` serves other bytes under a digest; ``requests`` records each path.
+    ``tags`` name manifests as a push with a tag does (cosign's signatures, ``sha256-<hex>.sig``). What ``add``
+    and ``add_index`` add is signed with ``cosign_testing.TEST_KEY``, which test environments trust, unless
+    ``unsigned``."""
 
     manifests: dict[tuple[str, str], Blob] = field(default_factory=dict)
+    tags: dict[tuple[str, str], str] = field(default_factory=dict)
     blobs: dict[tuple[str, str], bytes] = field(default_factory=dict)
     requests: list[str] = field(default_factory=list)
     fail: int | None = None
     tamper: dict[str, bytes] = field(default_factory=dict)
+    unsigned: bool = False
 
-    def add(self, repository: str, img: Image) -> str:
+    def add(self, repository: str, img: Image, *, signed: bool = True) -> str:
+        self._put(repository, img)
+        if signed:
+            self._sign(repository, img.digest)
+        return img.digest
+
+    def _put(self, repository: str, img: Image) -> None:
         self.manifests[(repository, img.digest)] = img.manifest
         for b in img.blobs:
             self.blobs[(repository, b.digest)] = b.data
+
+    def _sign(self, repository: str, digest: str) -> None:
+        if not self.unsigned:
+            from control_api.cosign_testing import sign  # it builds on this module
+
+            sign(self, repository, digest)
+
+    def tag(self, repository: str, tag: str, img: Image) -> str:
+        self._put(repository, img)
+        self.tags[(repository, tag)] = img.digest
         return img.digest
 
     def add_index(self, repository: str, idx: Blob, images: Sequence[Image]) -> str:
         for img in images:
-            self.add(repository, img)
+            self.add(repository, img, signed=False)
         self.manifests[(repository, idx.digest)] = idx
+        self._sign(repository, idx.digest)  # what is imported: the index
         return idx.digest
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -182,6 +204,8 @@ class FakeRegistry:
             repository, sep, digest = rest.rpartition(f"/{kind}/")
             if not sep:
                 continue
+            if kind == "manifests":
+                digest = self.tags.get((repository, digest), digest)
             if kind == "manifests" and (repository, digest) in self.manifests:
                 blob = self.manifests[(repository, digest)]
                 return httpx.Response(

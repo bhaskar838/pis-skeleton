@@ -306,6 +306,31 @@ async def test_staff_permissions(control: Any, clean_panel: None) -> None:
     assert (await control.client.get("/v1/admin/regions", headers=admin)).status_code == 200
 
 
+async def test_only_admins_choose_the_tool_signing_key(control: Any, clean_panel: None) -> None:
+    """Ops import tools, so they never choose the key images are checked with (ADR-0110); a public key, so readable."""
+    from control_api.cosign_testing import new_key, public_pem
+
+    ops, admin = staff(control, "staff_ops"), staff(control, "staff_admin")
+    path = "/v1/admin/config/electricals.tool_signing_key"
+    key = public_pem(new_key()).replace("\n", "")  # cosign.pub, pasted in the panel's one-line field
+    refused = await control.client.put(path, json={"value": key}, headers=ops)
+    assert refused.status_code == 403 and "platform:secrets:write" in refused.text
+    assert (await control.client.put(path, json={"value": "nonsense"}, headers=admin)).status_code == 422
+    multiline = await control.client.put(path, json={"value": public_pem(new_key())}, headers=admin)
+    assert multiline.status_code == 422  # the setting is one line
+    first = await control.client.put(path, json={"value": key}, headers=admin)
+    assert first.status_code == 200 and first.json()["write_permission"] == "platform:secrets:write"
+    assert first.json()["value"] == key  # readable: a public key
+    n = first.json()["version"]
+    other = public_pem(new_key()).replace("\n", "")
+    assert (await control.client.put(path, json={"value": other}, headers=admin)).status_code == 200
+    assert (await control.client.post(f"{path}/revert/{n}", headers=ops)).status_code == 403
+    assert (await control.client.delete(path, headers=ops)).status_code == 403
+    back = await control.client.post(f"{path}/revert/{n}", headers=admin)
+    assert back.status_code == 200 and back.json()["value"] == key
+    assert (await control.client.delete(path, headers=admin)).status_code == 200
+
+
 # --------------------------------------------------------------------------------- world map & sign-up
 async def test_signup_follows_the_country_map(
     control: Any, clean_panel: None, monkeypatch: pytest.MonkeyPatch

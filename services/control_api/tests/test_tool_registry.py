@@ -1,6 +1,7 @@
 """M-09's tool registry API (P3-T2a, ADR-0085) on a real Control DB: import by digest, immutable versions, the
-manifest checked against the contract and the CBM, registry failures, who may do what, the platform audit chain. Most
-tests serve images from memory; the last ones push to a real Distribution registry (``registry:2``) and import from it.
+manifest checked against the contract and the CBM, cosign signatures by the panel's key (P3-T2b1, ADR-0110),
+retiring versions and tools, registry failures, who may do what, the platform audit chain. Most tests serve images
+from memory; the last ones push to a real Distribution registry (``registry:2``) and import from it.
 """
 
 from __future__ import annotations
@@ -15,11 +16,16 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from cryptography.hazmat.primitives.asymmetric import ec
+from sqlalchemy import select, update
 
+from control_api import cosign
+from control_api import cosign_testing as cs
 from control_api import oci_testing as ot
-from control_api.models import AuditEvent, Tool
-from control_api.tool_registry import semver_key
+from control_api.audit import Actor
+from control_api.models import AuditEvent, Tool, ToolVersion
+from control_api.tool_registry import SIGNING_KEY, semver_key
+from dcs_contracts.workflows import ASSESS_ALL_WORKFLOW, TOOL_SCHEDULES_WORKFLOW
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[3]
 EXAMPLE = json.loads((ROOT / "contracts" / "examples" / "tool_manifest.v1.json").read_text(encoding="utf-8"))
 REGISTRY_IMAGE = os.environ.get("DCS_TEST_REGISTRY_IMAGE", "registry:2")
 URL = "/v1/admin/registry/tools"
+SIGNED_BY = cosign.fingerprint(cs.TEST_KEY.public_key())
+ASKED = [ASSESS_ALL_WORKFLOW, TOOL_SCHEDULES_WORKFLOW]  # every organisation's assessment and schedules
 
 
 def staff(control: Any, role: str = "staff_ops", *, mfa: bool = True) -> dict[str, str]:
@@ -83,7 +91,12 @@ async def test_staff_import_a_version_once_and_read_it_back(control: Any, regist
         URL, json={"repository": repository, "digest": digest}, headers=staff(control)
     )
     assert again.status_code == 200 and again.json()["created"] is False and again.json()["id"] == body["id"]
-    assert len([p for p in registry.requests if "/manifests/" in p]) == 1  # a known digest is not read again
+    manifests = [p for p in registry.requests if "/manifests/" in p]
+    assert manifests == [
+        f"/v2/{repository}/manifests/{cosign.signature_tag(digest)}",
+        f"/v2/{repository}/manifests/{digest}",
+    ]
+    assert body["image"]["signed_by"] == SIGNED_BY  # the signature first; a known digest is not read again
 
     listed = (await control.client.get(URL, headers=staff(control, "staff_support"))).json()["items"]
     row = next(t for t in listed if t["id"] == tool_id)
@@ -110,6 +123,7 @@ async def test_staff_import_a_version_once_and_read_it_back(control: Any, regist
         "repository": repository,
         "digest": digest,
         "eri_version": "1.0",
+        "signed_by": SIGNED_BY,
     }
 
 
@@ -177,9 +191,17 @@ async def test_an_image_that_cannot_be_a_tool_says_why(control: Any, registry: o
     missing = await control.client.post(
         URL, json={"repository": "tools/nothing", "digest": "sha256:" + "b" * 64}, headers=staff(control)
     )
+    assert missing.status_code == 422 and missing.json()["type"].endswith("/image-not-signed")
+    assert missing.json()["detail"] == "The image is refused: no cosign signature is in the registry."
+    registry.add("tools/nothing", ot.tool_image(manifest(new_id())))
+    signed_only = "sha256:" + "b" * 64
+    cs.sign(registry, "tools/nothing", signed_only)  # a signature for an image the registry does not have
+    gone = await control.client.post(
+        URL, json={"repository": "tools/nothing", "digest": signed_only}, headers=staff(control)
+    )
     assert (
-        missing.status_code == 422
-        and missing.json()["detail"] == "The image cannot be a tool: not in the registry."
+        gone.status_code == 422
+        and gone.json()["detail"] == "The image cannot be a tool: not in the registry."
     )
     tag = await control.client.post(
         URL, json={"repository": "tools/x", "digest": "sha256:" + "Z" * 64}, headers=staff(control)
@@ -235,6 +257,201 @@ async def test_production_reaches_the_registry_over_https_only(
     assert registry.requests == []
 
 
+# ------------------------------------------------------------------------------------- signatures (ADR-0110)
+@pytest.fixture
+async def panel(control: Any) -> Any:
+    actor = Actor.system("test")
+    touched: list[str] = []
+
+    async def set_value(key: str, value: Any) -> None:
+        touched.append(key)
+        await control.state.config.set(key, value, actor=actor)
+
+    yield set_value
+    for key in touched:
+        await control.state.config.reset(key, actor=actor)
+
+
+async def test_an_unsigned_image_is_refused(control: Any, registry: ot.FakeRegistry) -> None:
+    registry.unsigned = True
+    tool_id = new_id()
+    r = await imported(control, registry, manifest(tool_id))
+    assert r.status_code == 422 and r.json()["type"].endswith("/image-not-signed"), r.text
+    assert r.json()["detail"] == "The image is refused: no cosign signature is in the registry."
+    assert [
+        p for p in registry.requests if "/blobs/" in p
+    ] == []  # no layer is read before the signature verifies
+    assert (await control.client.get(f"{URL}/{tool_id}", headers=staff(control))).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "signing",
+    [
+        {"keys": (ec.derive_private_key(0x0BAD_C0DE, ec.SECP384R1()),)},  # another environment's key
+        {"reference": "tools/another-tool"},  # a signature for another repository
+        {"claims": cosign.payload("tools/x", "sha256:" + "e" * 64)},  # another image's signature
+    ],
+)
+async def test_a_signature_that_does_not_verify_is_refused(
+    control: Any, registry: ot.FakeRegistry, signing: dict[str, Any]
+) -> None:
+    registry.unsigned = True
+    tool_id = new_id()
+    repository = f"tools/{tool_id}"
+    digest = registry.add(repository, ot.tool_image(manifest(tool_id)))
+    cs.sign(registry, repository, digest, **signing)
+    r = await control.client.post(
+        URL, json={"repository": repository, "digest": digest}, headers=staff(control)
+    )
+    assert r.status_code == 422 and r.json()["type"].endswith("/image-not-signed"), r.text
+    assert (
+        r.json()["detail"]
+        == "The image is refused: none of its signatures verifies with this environment's key."
+    )
+
+
+async def test_the_panels_key_is_the_one_trusted(control: Any, registry: ot.FakeRegistry, panel: Any) -> None:
+    mine = ec.generate_private_key(ec.SECP256R1())  # a key cosign generate-key-pair made
+    await panel(SIGNING_KEY, cs.public_pem(mine).replace("\n", ""))  # cosign.pub, pasted in one line
+    signed_by_test_key = await imported(control, registry, manifest(new_id()))
+    assert signed_by_test_key.status_code == 422  # the deployment's key no longer counts
+
+    registry.unsigned = True
+    tool_id = new_id()
+    repository = f"tools/{tool_id}"
+    digest = registry.add(repository, ot.tool_image(manifest(tool_id)))
+    cs.sign(registry, repository, digest, (mine,))
+    r = await control.client.post(
+        URL, json={"repository": repository, "digest": digest}, headers=staff(control)
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["image"]["signed_by"] == cosign.fingerprint(mine.public_key())
+
+
+async def test_without_a_key_nothing_is_imported(control: Any, registry: ot.FakeRegistry, panel: Any) -> None:
+    await panel(SIGNING_KEY, "")
+    r = await imported(control, registry, manifest(new_id()))
+    assert r.status_code == 503 and r.json()["type"].endswith("/tool-signing-key-missing"), r.text
+    assert registry.requests == []
+
+
+# ------------------------------------------------------------------------------------- retiring (ADR-0110 §4)
+async def publish(control: Any, tool_id: str, *versions: str) -> None:
+    """Stands in for publishing (P3-T2b2): the versions' status and the tool's ``latest_version``."""
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(ToolVersion)
+            .where(ToolVersion.tool_id == tool_id, ToolVersion.version.in_(versions))
+            .values(status="published")
+        )
+        tool = await s.get(Tool, tool_id)
+        assert tool is not None
+        tool.latest_version = max(versions, key=semver_key)
+
+
+async def audits(control: Any, *targets: str) -> list[AuditEvent]:
+    async with control.state.db.platform_tx() as s:
+        found = (await s.scalars(select(AuditEvent).where(AuditEvent.target_id.in_(targets)))).all()
+    return [e for e in found if e.action != "tool.version_imported"]
+
+
+async def test_retiring_a_version(control: Any, registry: ot.FakeRegistry) -> None:
+    tool_id = new_id()
+    for version in ("1.0.0", "1.1.0", "1.2.0-rc.1"):
+        assert (await imported(control, registry, manifest(tool_id, version))).status_code == 201
+    await publish(control, tool_id, "1.0.0", "1.1.0")
+    before = len(control.state.workflows.signalled)
+
+    r = await control.client.post(f"{URL}/{tool_id}/versions/1.1.0/retire", headers=staff(control))
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "retired" and r.json()["retired_at"] is not None
+    detail = (await control.client.get(f"{URL}/{tool_id}", headers=staff(control))).json()
+    assert detail["latest_version"] == "1.0.0"  # the newest published release left
+    assert [(v["version"], v["status"]) for v in detail["versions"]] == [
+        ("1.2.0-rc.1", "imported"),
+        ("1.1.0", "retired"),
+        ("1.0.0", "published"),
+    ]
+    assert [w for w, *_ in control.state.workflows.signalled[before:]] == ASKED  # ADR-0092 §6, ADR-0103
+
+    again = await control.client.post(f"{URL}/{tool_id}/versions/1.1.0/retire", headers=staff(control))
+    assert again.status_code == 200 and again.json() == r.json()
+    assert len(control.state.workflows.signalled) == before + 2  # nothing changed, nothing asked
+    events = await audits(control, f"{tool_id}@1.1.0")
+    assert [(e.action, e.org_id, e.details) for e in events] == [
+        ("tool.version_retired", None, {"tool_id": tool_id, "version": "1.1.0", "was": "published"})
+    ]
+
+    await control.client.post(f"{URL}/{tool_id}/versions/1.0.0/retire", headers=staff(control))
+    gone = (await control.client.get(f"{URL}/{tool_id}", headers=staff(control))).json()
+    assert gone["latest_version"] is None and gone["status"] == "active"
+
+
+async def test_a_rejected_version_stays_rejected(control: Any, registry: ot.FakeRegistry) -> None:
+    tool_id = new_id()
+    await imported(control, registry, manifest(tool_id))
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(ToolVersion).where(ToolVersion.tool_id == tool_id).values(status="rejected"))
+    r = await control.client.post(f"{URL}/{tool_id}/versions/1.0.0/retire", headers=staff(control))
+    assert r.status_code == 409 and r.json()["type"].endswith("/version-rejected")
+    missing = await control.client.post(f"{URL}/{tool_id}/versions/9.9.9/retire", headers=staff(control))
+    assert missing.status_code == 404
+    assert (await control.client.post(f"{URL}/{new_id()}/retire", headers=staff(control))).status_code == 404
+
+
+async def test_retiring_a_tool(control: Any, registry: ot.FakeRegistry) -> None:
+    tool_id = new_id()
+    for version in ("1.0.0", "1.1.0", "2.0.0"):
+        await imported(control, registry, manifest(tool_id, version))
+    await publish(control, tool_id, "1.1.0")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(ToolVersion)
+            .where(ToolVersion.tool_id == tool_id, ToolVersion.version == "2.0.0")
+            .values(status="rejected")
+        )
+    before = len(control.state.workflows.signalled)
+
+    r = await control.client.post(f"{URL}/{tool_id}/retire", headers=staff(control))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["status"], body["latest_version"]) == ("retired", None)
+    assert [(v["version"], v["status"]) for v in body["versions"]] == [
+        ("2.0.0", "rejected"),
+        ("1.1.0", "retired"),
+        ("1.0.0", "retired"),
+    ]
+    assert [w for w, *_ in control.state.workflows.signalled[before:]] == ASKED
+    again = await control.client.post(f"{URL}/{tool_id}/retire", headers=staff(control))
+    assert again.status_code == 200 and again.json()["versions"] == body["versions"]
+    assert len(control.state.workflows.signalled) == before + 2
+    events = await audits(control, tool_id)
+    assert [(e.action, e.target_type, e.details) for e in events] == [
+        ("tool.retired", "tool", {"tool_id": tool_id, "versions_retired": 2})
+    ]
+
+    newer = await imported(control, registry, manifest(tool_id, "3.0.0"))
+    assert newer.status_code == 409 and newer.json()["type"].endswith("/tool-retired")
+    known = await control.client.post(
+        URL,
+        json={"repository": f"tools/{tool_id}", "digest": body["versions"][1]["image_digest"]},
+        headers=staff(control),
+    )
+    assert known.status_code == 200 and known.json()["status"] == "retired"  # a known digest answers its row
+
+
+async def test_who_may_retire(control: Any, registry: ot.FakeRegistry) -> None:
+    tool_id = new_id()
+    await imported(control, registry, manifest(tool_id))
+    for path in (f"{URL}/{tool_id}/versions/1.0.0/retire", f"{URL}/{tool_id}/retire"):
+        assert (await control.client.post(path, headers=staff(control, "staff_support"))).status_code == 403
+        token, _ = await control.user(mfa=True)
+        assert (await control.client.post(path, headers=control.auth(token))).status_code == 403
+        assert (await control.client.post(path)).status_code == 401
+    one = await control.client.get(f"{URL}/{tool_id}/versions/1.0.0", headers=staff(control))
+    assert one.json()["status"] == "imported"
+
+
 def test_semver_key_orders_pre_releases_first() -> None:
     versions = ["1.0.0", "1.0.0-rc.1", "0.9.9", "1.0.1", "10.0.0", "2.0.0-alpha"]
     assert sorted(versions, key=semver_key) == [
@@ -274,6 +491,7 @@ async def test_import_from_a_real_registry(
     async with httpx.AsyncClient(base_url=real_registry) as client:
         digest = await ot.push_index(client, repository, idx, [amd, arm], tag="1.0.0")
         assert await ot.push(client, repository, amd) == amd.digest  # blobs already there are not sent again
+        await cs.push_signature(client, repository, digest, cs.TEST_KEY)  # what scripts/push_tools.sh does
 
     monkeypatch.setattr(
         control.state,
@@ -287,6 +505,7 @@ async def test_import_from_a_real_registry(
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["image_digest"] == digest and body["image"]["image_digest"] in (amd.digest, arm.digest)
+    assert body["image"]["signed_by"] == SIGNED_BY
     assert body["manifest"]["id"] == tool_id
     tag = await control.client.post(
         URL, json={"repository": repository, "digest": "1.0.0"}, headers=staff(control)

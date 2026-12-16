@@ -112,7 +112,11 @@ Commit format: conventional commits.
     repository and digest, never a tag (`/v1/admin/registry/tools`, M-09). `oci.read_image` reads
     `/dcs/manifest.json` from the image's layers over the Distribution API (every blob hashed, sizes capped, nothing
     runs); the manifest must keep to the contract, the CBM and ERI 1.0, and a version never changes. Tests build
-    images in memory with `oci_testing`; `make tools` pushes the reference tools to compose's `registry`
+    images in memory with `oci_testing`; `make tools` pushes the reference tools to compose's `registry`.
+    `cosign.py` (ADR-0110): an import first needs a cosign signature by the panel's `electricals.tool_signing_key`
+    (a guarded setting: staff admins only; none set, nothing imported); `cosign_testing` signs as `cosign sign --key`
+    does (`FakeRegistry` signs with `TEST_KEY` unless `unsigned`; `push_tools.sh` with the dev pair `make env`
+    makes). Staff retire a version or a whole tool for good, audited; then every assessment and schedule is asked
   - `assessment/` — §7.3 by rules alone (ADR-0091; import-linter D7: no model, no I/O): `conditions` evaluates
     requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
     and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
