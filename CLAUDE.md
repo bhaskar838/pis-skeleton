@@ -235,7 +235,9 @@ Commit format: conventional commits.
   T-02 `toolkit/marketplace` and T-03 `toolkit/tools/[toolId]` (ADR-0097): `lib/marketplace.ts`; T-03 reuses T-01's
   `ActionView`, and marks requirements only when the latest assessment read the version offered. T-04 `toolkit/mine`
   (ADR-0099): `lib/mytools.ts` draws the run form from `params_schema` (plain fields, else JSON); the runs route
-  checks the parameters again
+  checks the parameters again. Its schedule editor (ADR-0103 §5) builds a cron from a few choices and checks it with
+  `cronProblem`, the API's rules in the API's words (keep the two alike); `minutesView` shows the month's sandbox
+  minutes against the quota (ADR-0104)
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

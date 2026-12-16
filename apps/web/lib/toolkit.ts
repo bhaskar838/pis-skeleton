@@ -48,6 +48,7 @@ const REASONS: Record<string, string> = {
   entitlement_not_activated: "The tool is not in your organisation's toolkit, so it did not run.",
   entitlement_paused: "The tool is paused in your organisation's toolkit, so it did not run.",
   entitlement_outside_pin: "Your toolkit runs another version of this tool, so this one did not run.",
+  entitlement_minutes_spent: "Your organisation's tools have used this month's sandbox minutes, so this run did not start.",
 };
 
 /** What a reason code means, for a person; an unknown code is shown as it is. */

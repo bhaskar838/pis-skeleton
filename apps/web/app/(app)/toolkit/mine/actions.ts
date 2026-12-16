@@ -2,17 +2,18 @@
 
 /**
  * T-04's server actions (P3-T9c2): run a tool now (control-api `POST /v1/tools/{tool_id}/runs`, ADR-0089) with the
- * parameters the form read, under the form's idempotency key so a double click starts one run; and pause or resume
- * a tool (`PATCH /v1/toolkit/activations/{tool_id}`, ADR-0098). The API checks the permission, the entitlement and
- * the parameters; its refusal is shown as it words it.
+ * parameters the form read, under the form's idempotency key so a double click starts one run; pause or resume a
+ * tool (`PATCH /v1/toolkit/activations/{tool_id}`, ADR-0098); and set its schedule through the same route
+ * (P3-T7d3, ADR-0103). The API checks the permission, the entitlement, the parameters and the cron; its refusal is
+ * shown as it words it.
  */
-import type { ToolActivation, ToolRunStarted } from "@dcs/api-client";
+import type { ToolActivation, ToolRunStarted, ToolScheduleChange } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 
 import type { ActionResult } from "@/app/(app)/toolkit/recommendation/actions";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
-import { PARAMS_MAX } from "@/lib/mytools";
+import { PARAMS_MAX, scheduleText } from "@/lib/mytools";
 import { problemMessage } from "@/lib/problem";
 import { runHref, TOOL_ID } from "@/lib/toolkit";
 
@@ -53,4 +54,28 @@ export async function setToolStatus(toolId: string, status: "active" | "paused")
     ok: true,
     message: status === "paused" ? `${result.data.name} is paused: its runs wait until you resume it.` : `${result.data.name} is running again.`,
   };
+}
+
+/** Only the three choices, and a cron only with the organisation's own; the API checks the cron itself. */
+function scheduleBody(schedule: ToolScheduleChange): ToolScheduleChange | null {
+  if (typeof schedule !== "object" || schedule === null) return null;
+  if (schedule.kind === "default" || schedule.kind === "off") return { kind: schedule.kind };
+  if (schedule.kind === "custom" && typeof schedule.cron === "string" && schedule.cron.length <= 64) {
+    return { kind: "custom", cron: schedule.cron };
+  }
+  return null;
+}
+
+export async function setToolSchedule(toolId: string, schedule: ToolScheduleChange): Promise<ActionResult> {
+  const { membership } = await requireContext();
+  const body = scheduleBody(schedule);
+  if (!TOOL_ID.test(toolId) || body === null) return { ok: false, error: "There is no such tool or schedule." };
+  const result = await call<ToolActivation>(`/v1/toolkit/activations/${toolId}`, {
+    method: "PATCH",
+    org: membership.org_id,
+    body: { schedule: body },
+  });
+  revalidatePath("/toolkit", "layout");
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, message: `${result.data.name}: ${scheduleText(result.data.schedule, result.data.status === "paused")}` };
 }

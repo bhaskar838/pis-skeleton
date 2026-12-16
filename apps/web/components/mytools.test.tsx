@@ -37,6 +37,7 @@ const ECHO = activation({
   version: "0.1.0",
   params_schema: {},
   schedule_default: null,
+  schedule: { kind: "default", cron: null, timezone: "Asia/Kolkata", blocked: null },
 });
 
 function kit(items: ToolActivation[], extra: Partial<ToolActivationList> = {}): ToolActivationList {
@@ -68,6 +69,7 @@ function view(props: Partial<Parameters<typeof MyToolsView>[0]> = {}) {
       canManage
       run={vi.fn()}
       setStatus={vi.fn()}
+      setSchedule={vi.fn()}
       {...props}
     />,
   );
@@ -78,11 +80,14 @@ afterEach(() => push.mockReset());
 describe("T-04 my tools", () => {
   it("lists the toolkit with each tool's tier, version, schedule and last run", () => {
     view();
-    expect(screen.getByText("2 tools · 1 of 5 primary tools activated · 2.5 sandbox minutes this month")).toBeInTheDocument();
+    expect(
+      screen.getByText("2 tools · 1 of 5 primary tools activated · 2.5 of 3000 sandbox minutes used this month (UTC)"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull(); // well under the quota: no notice
     const revenue = screen.getByRole("article", { name: "Revenue by month" });
     expect(revenue).toHaveTextContent("Primary");
     expect(revenue).toHaveTextContent("Version 1.1.2 · kept to 1.1");
-    expect(revenue).toHaveTextContent("Every day at 06:00, once scheduled runs are switched on.");
+    expect(revenue).toHaveTextContent("Every day at 06:00 (Asia/Kolkata), the tool's own schedule.");
     expect(within(revenue).getByRole("link", { name: "Last run" })).toHaveAttribute(
       "href",
       `/toolkit/tools/ref.revenue_by_month/runs/${LAST.id}`,
@@ -105,6 +110,84 @@ describe("T-04 my tools", () => {
     unmount();
     view({ canManage: false });
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Run now…", "Run now"]);
+  });
+
+  it("sets a tool's schedule from a few choices", async () => {
+    const setSchedule = vi
+      .fn()
+      .mockResolvedValue({ ok: true, message: "Revenue by month: Every Monday at 07:30 (Asia/Kolkata), your schedule." });
+    view({ toolkit: kit([activation()]), setSchedule });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule…" }));
+    const form = screen.getByRole("form", { name: "Schedule Revenue by month" });
+    expect(within(form).getByRole("radio", { name: /The tool's own schedule/ })).toBeChecked();
+    expect(form).toHaveTextContent("Every day at 06:00");
+    fireEvent.click(within(form).getByRole("radio", { name: "My schedule" }));
+    fireEvent.change(within(form).getByLabelText("Repeats"), { target: { value: "weekly" } });
+    expect(within(form).getByLabelText("On")).toHaveValue("1"); // Monday
+    fireEvent.change(within(form).getByLabelText("At"), { target: { value: "07:30" } });
+    expect(form).toHaveTextContent("Every Monday at 07:30, in Asia/Kolkata. At most once an hour.");
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Every Monday at 07:30"));
+    expect(setSchedule).toHaveBeenCalledWith("ref.revenue_by_month", { kind: "custom", cron: "30 7 * * 1" });
+    expect(screen.queryByRole("form", { name: "Schedule Revenue by month" })).toBeNull(); // closed once saved
+  });
+
+  it("checks a cron of one's own before asking, and shows the API's refusal", async () => {
+    const setSchedule = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "The tool's schedule cannot be changed now." })
+      .mockResolvedValueOnce({ ok: true, message: "Revenue by month: No scheduled runs: it runs when someone starts it." });
+    view({ toolkit: kit([activation()]), setSchedule });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule…" }));
+    const form = screen.getByRole("form", { name: "Schedule Revenue by month" });
+    fireEvent.click(within(form).getByRole("radio", { name: "My schedule" }));
+    fireEvent.change(within(form).getByLabelText("Repeats"), { target: { value: "cron" } });
+    const cron = within(form).getByLabelText(/^Cron/);
+    fireEvent.change(cron, { target: { value: "*/5 * * * *" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent("A schedule runs at most once an hour");
+    expect(setSchedule).not.toHaveBeenCalled();
+
+    fireEvent.change(cron, { target: { value: "0  6 * * *" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(form).getByRole("alert")).toHaveTextContent("cannot be changed now"));
+    expect(setSchedule).toHaveBeenLastCalledWith("ref.revenue_by_month", { kind: "custom", cron: "0 6 * * *" });
+
+    fireEvent.click(within(form).getByRole("radio", { name: "No scheduled runs" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(setSchedule).toHaveBeenLastCalledWith("ref.revenue_by_month", { kind: "off" }));
+  });
+
+  it("opens an organisation's own schedule as it was built", () => {
+    const monthly = activation({ schedule: { kind: "custom", cron: "15 2 1 * *", timezone: "UTC", blocked: null } });
+    view({ toolkit: kit([monthly]) });
+    const card = screen.getByRole("article", { name: "Revenue by month" });
+    expect(card).toHaveTextContent("On day 1 of every month at 02:15 (UTC), your schedule.");
+    fireEvent.click(within(card).getByRole("button", { name: "Schedule…" }));
+    expect(within(card).getByRole("radio", { name: "My schedule" })).toBeChecked();
+    expect(within(card).getByLabelText("Repeats")).toHaveValue("monthly");
+    expect(within(card).getByLabelText("On day")).toHaveValue("1");
+    expect(within(card).getByLabelText("At")).toHaveValue("02:15");
+  });
+
+  it("says why a schedule waits", () => {
+    const needs = activation({
+      schedule: { kind: "default", cron: "0 6 * * *", timezone: "UTC", blocked: "needs_params" },
+    });
+    view({ toolkit: kit([needs]), canManage: false });
+    expect(screen.getByRole("article", { name: "Revenue by month" })).toHaveTextContent(
+      "Scheduled runs wait: this version needs parameters, which a scheduled run cannot give.",
+    );
+    expect(screen.queryByRole("button", { name: "Schedule…" })).toBeNull(); // tools:manage only
+  });
+
+  it("warns as the month's sandbox minutes run out", () => {
+    const { unmount } = view({ toolkit: kit([activation()], { sandbox_minutes_month: 2400 }) });
+    expect(screen.getByText(/2400 of 3000 sandbox minutes used this month/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("most of this month's sandbox minutes");
+    unmount();
+    view({ toolkit: kit([activation()], { sandbox_minutes_month: 3000.4 }) });
+    expect(screen.getByRole("alert")).toHaveTextContent("new runs, scheduled ones too, are refused until the month ends");
   });
 
   it("says when the toolkit is empty", () => {

@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { cronText, defaultParams, paramFields, parseParams, readParams, scheduleLine } from "./mytools";
+import type { ToolSchedule } from "@dcs/api-client";
+
+import {
+  cronProblem,
+  cronText,
+  defaultParams,
+  draftOf,
+  minutesView,
+  paramFields,
+  parseParams,
+  readParams,
+  type ScheduleDraft,
+  scheduleChange,
+  scheduleText,
+} from "./mytools";
+
+const KOLKATA: ToolSchedule = { kind: "default", cron: "0 6 * * *", timezone: "Asia/Kolkata", blocked: null };
+const DRAFT: ScheduleDraft = draftOf(KOLKATA);
 
 const MONTHS = { type: "object", properties: { months: { type: "integer", default: 12, minimum: 1, maximum: 60 } } };
 
@@ -20,11 +37,85 @@ describe("T-04 schedules", () => {
     expect(cronText(cron)).toBe(words);
   });
 
-  it("says that scheduled runs are not on yet", () => {
-    expect(scheduleLine("0 6 * * *")).toBe(
-      "Every day at 06:00, once scheduled runs are switched on. Until then, start its runs here.",
+  it("says what runs when, whose schedule it is, and why one waits", () => {
+    expect(scheduleText(KOLKATA, false)).toBe("Every day at 06:00 (Asia/Kolkata), the tool's own schedule.");
+    expect(scheduleText({ ...KOLKATA, kind: "custom", cron: "30 7 * * 1-5" }, true)).toBe(
+      "Every weekday at 07:30 (Asia/Kolkata), your schedule. Paused with the tool.",
     );
-    expect(scheduleLine(null)).toBe("Runs only when someone starts it.");
+    expect(scheduleText({ ...KOLKATA, cron: null }, false)).toBe("Runs only when someone starts it.");
+    expect(scheduleText({ ...KOLKATA, kind: "off", cron: null }, false)).toBe(
+      "No scheduled runs: it runs when someone starts it.",
+    );
+    expect(scheduleText({ ...KOLKATA, blocked: "needs_params" }, false)).toMatch(/^Scheduled runs wait: this version needs/);
+    expect(scheduleText({ ...KOLKATA, cron: null, blocked: "invalid_cron" }, false)).toBe(
+      "Scheduled runs wait: the tool's own schedule is out of range.",
+    );
+  });
+
+  it.each([
+    ["30 7 * * *", { repeat: "daily", time: "07:30" }],
+    ["30 7 * * 1-5", { repeat: "weekdays", time: "07:30" }],
+    ["0 18 * * 5", { repeat: "weekly", time: "18:00", weekday: "5" }],
+    ["15 2 28 * *", { repeat: "monthly", time: "02:15", day: "28" }],
+    ["45 * * * *", { repeat: "hourly", minute: "45" }],
+    ["0 9 * * 1,3", { repeat: "cron", cron: "0 9 * * 1,3" }],
+    ["0 9 1 1 *", { repeat: "cron" }],
+  ])("opens %s as the editor builds it", (cron, expected) => {
+    expect(draftOf({ ...KOLKATA, kind: "custom", cron })).toMatchObject({ kind: "custom", cron, ...expected });
+  });
+
+  it("opens the tool's own schedule and none with the editor's defaults", () => {
+    expect(DRAFT).toEqual({ kind: "default", repeat: "daily", time: "06:00", minute: "0", weekday: "1", day: "1", cron: "" });
+    expect(draftOf({ ...KOLKATA, kind: "off", cron: null }).kind).toBe("off");
+  });
+
+  it.each<[Partial<ScheduleDraft>, string]>([
+    [{ repeat: "daily", time: "07:05" }, "5 7 * * *"],
+    [{ repeat: "weekdays", time: "18:30" }, "30 18 * * 1-5"],
+    [{ repeat: "weekly", time: "00:00", weekday: "0" }, "0 0 * * 0"],
+    [{ repeat: "monthly", time: "23:59", day: "31" }, "59 23 31 * *"],
+    [{ repeat: "hourly", minute: "7" }, "7 * * * *"],
+    [{ repeat: "cron", cron: "  0   6 * * 1,3 " }, "0 6 * * 1,3"],
+  ])("builds %o as %s", (draft, cron) => {
+    expect(scheduleChange({ ...DRAFT, kind: "custom", ...draft })).toEqual({ change: { kind: "custom", cron } });
+  });
+
+  it("asks for the tool's own schedule or none without a cron, and refuses what the API would", () => {
+    expect(scheduleChange(DRAFT)).toEqual({ change: { kind: "default" } });
+    expect(scheduleChange({ ...DRAFT, kind: "off", cron: "0 6 * * *" })).toEqual({ change: { kind: "off" } });
+    const custom = { ...DRAFT, kind: "custom" as const };
+    expect(scheduleChange({ ...custom, time: "" })).toEqual({ error: "Choose a time of day." });
+    expect(scheduleChange({ ...custom, repeat: "hourly", minute: "60" })).toEqual({ error: "Choose a minute from 0 to 59." });
+    expect(scheduleChange({ ...custom, repeat: "cron", cron: "*/5 * * * *" })).toEqual({
+      error: "A schedule runs at most once an hour: give its minute as one number.",
+    });
+  });
+
+  it.each([
+    ["0 6 * * *", null],
+    ["0 6-18/2 1,15 * 1-5", null],
+    ["0 6 * *", "A schedule has five fields: minute, hour, day of the month, month and day of the week."],
+    ["0 24 * * *", "The hour field takes 0 to 23."],
+    ["0 6 * * 7", "The day of the week field takes 0 to 6."],
+    ["0 6 0 * *", "The day of the month field takes 1 to 31."],
+    ["0 18-6 * * *", "A range in the hour field runs from low to high."],
+    ["0 */0 * * *", "A step in the hour field is at least 1."],
+    ["0 6 * jan *", "The month field is not a number, a range, a list or *."],
+    ["* 6 * * *", "A schedule runs at most once an hour: give its minute as one number."],
+    [`0 6 * * ${"1,".repeat(30)}1`, "A schedule is at most 64 characters."],
+  ])("checks %s as control-api does", (cron, problem) => {
+    expect(cronProblem(cron)).toBe(problem);
+  });
+});
+
+describe("T-04 sandbox minutes", () => {
+  it("counts them against the quota and warns from 80%", () => {
+    expect(minutesView(2.5, 3000)).toEqual({ text: "2.5 of 3000 sandbox minutes used this month (UTC)", notice: null });
+    expect(minutesView(2399.9, 3000).notice).toBeNull();
+    expect(minutesView(2400, 3000).notice?.tone).toBe("warning");
+    expect(minutesView(3000, 3000).notice?.tone).toBe("danger");
+    expect(minutesView(0, 0).notice?.tone).toBe("danger"); // a quota of 0 refuses every run
+    expect(minutesView(0.5, 1).text).toBe("0.5 of 1 sandbox minute used this month (UTC)");
   });
 });
 

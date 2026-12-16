@@ -2,16 +2,32 @@
 
 /**
  * T-04's actions (P3-T9c2): run a tool now, with a form drawn from its `params_schema` (or its parameters as JSON
- * when the schema is not a plain one), then open the run's page; and pause or resume it. The API decides; its words
- * are shown as they are. A schema's titles and descriptions are the tool's words: text only.
+ * when the schema is not a plain one), then open the run's page; pause or resume it; and set its schedule (P3-T7d3,
+ * ADR-0103 §5): the tool's own, the organisation's (built from a few choices, or a cron), or none. The API decides;
+ * its words are shown as they are. A schema's titles and descriptions are the tool's words: text only.
  */
+import type { ToolSchedule, ToolScheduleChange } from "@dcs/api-client";
 import { Button, Input, Label, Notice, Select } from "@dcs/ui";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { RunResult } from "@/app/(app)/toolkit/mine/actions";
 import type { ActionResult } from "@/app/(app)/toolkit/recommendation/actions";
-import { defaultParams, paramFields, type ParamField, parseParams, readParams, type Values } from "@/lib/mytools";
+import {
+  cronText,
+  defaultParams,
+  draftOf,
+  paramFields,
+  type ParamField,
+  parseParams,
+  readParams,
+  REPEATS,
+  type Repeat,
+  type ScheduleDraft,
+  scheduleChange,
+  type Values,
+  WEEKDAYS,
+} from "@/lib/mytools";
 
 type Run = (toolId: string, params: Record<string, unknown>, key: string) => Promise<RunResult>;
 
@@ -214,5 +230,195 @@ export function PauseToggle({
         <Notice tone={message.ok ? "success" : "danger"}>{message.ok ? message.message : message.error}</Notice>
       ) : null}
     </div>
+  );
+}
+
+const KINDS: { value: ScheduleDraft["kind"]; label: string }[] = [
+  { value: "default", label: "The tool's own schedule" },
+  { value: "custom", label: "My schedule" },
+  { value: "off", label: "No scheduled runs" },
+];
+
+export function ScheduleEditor({
+  toolId,
+  name,
+  schedule,
+  defaultCron,
+  setSchedule,
+}: {
+  toolId: string;
+  name: string;
+  schedule: ToolSchedule;
+  /** The release's own cron (null: it has none). */
+  defaultCron: string | null;
+  setSchedule: (toolId: string, schedule: ToolScheduleChange) => Promise<ActionResult>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<ScheduleDraft>(() => draftOf(schedule));
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<ActionResult | null>(null);
+  const [pending, startTransition] = useTransition();
+  const id = (part: string) => `${toolId}-schedule-${part}`;
+  const set = (change: Partial<ScheduleDraft>) => {
+    setError(null);
+    setDraft((old) => ({ ...old, ...change }));
+  };
+  const asked = scheduleChange(draft);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if ("error" in asked) {
+      setError(asked.error);
+      return;
+    }
+    setMessage(null);
+    startTransition(async () => {
+      const result = await setSchedule(toolId, asked.change);
+      setMessage(result);
+      if (result.ok) setOpen(false);
+    });
+  }
+
+  const notice = message ? (
+    <Notice tone={message.ok ? "success" : "danger"}>{message.ok ? message.message : message.error}</Notice>
+  ) : null;
+  if (!open) {
+    return (
+      <div className="space-y-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setDraft(draftOf(schedule));
+            setError(null);
+            setMessage(null);
+            setOpen(true);
+          }}
+        >
+          Schedule…
+        </Button>
+        {notice}
+      </div>
+    );
+  }
+  const timed = draft.repeat !== "hourly" && draft.repeat !== "cron";
+  return (
+    <form onSubmit={submit} className="w-full space-y-3 rounded-md border border-border p-3" aria-label={`Schedule ${name}`} noValidate>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Scheduled runs</legend>
+        {KINDS.map((k) => (
+          <label key={k.value} className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name={id("kind")}
+              value={k.value}
+              checked={draft.kind === k.value}
+              onChange={() => set({ kind: k.value })}
+              className="mt-1"
+            />
+            <span>
+              {k.label}
+              {k.value === "default" ? (
+                <span className="block text-xs text-muted-foreground">
+                  {defaultCron ? cronText(defaultCron) : "None: it runs when someone starts it"}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {draft.kind === "custom" ? (
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <Label htmlFor={id("repeat")}>Repeats</Label>
+            <Select id={id("repeat")} value={draft.repeat} onChange={(e) => set({ repeat: e.target.value as Repeat })}>
+              {REPEATS.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {draft.repeat === "weekly" ? (
+            <div className="space-y-1">
+              <Label htmlFor={id("weekday")}>On</Label>
+              <Select id={id("weekday")} value={draft.weekday} onChange={(e) => set({ weekday: e.target.value })}>
+                {WEEKDAYS.map((d, i) => (
+                  <option key={d} value={String(i)}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+          {draft.repeat === "monthly" ? (
+            <div className="space-y-1">
+              <Label htmlFor={id("day")}>On day</Label>
+              <Select id={id("day")} value={draft.day} onChange={(e) => set({ day: e.target.value })}>
+                {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-xs text-muted-foreground">A month without that day has no run.</p>
+            </div>
+          ) : null}
+          {timed ? (
+            <div className="space-y-1">
+              <Label htmlFor={id("time")}>At</Label>
+              <Input id={id("time")} type="time" value={draft.time} onChange={(e) => set({ time: e.target.value })} />
+            </div>
+          ) : null}
+          {draft.repeat === "hourly" ? (
+            <div className="space-y-1">
+              <Label htmlFor={id("minute")}>Minutes past the hour</Label>
+              <Input
+                id={id("minute")}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={59}
+                step={1}
+                value={draft.minute}
+                onChange={(e) => set({ minute: e.target.value })}
+              />
+            </div>
+          ) : null}
+          {draft.repeat === "cron" ? (
+            <div className="space-y-1">
+              <Label htmlFor={id("cron")}>Cron (minute, hour, day of the month, month, day of the week)</Label>
+              <Input
+                id={id("cron")}
+                className="font-mono"
+                maxLength={64}
+                placeholder="30 7 * * 1-5"
+                value={draft.cron}
+                onChange={(e) => set({ cron: e.target.value })}
+              />
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {"change" in asked && asked.change.cron
+              ? `${cronText(asked.change.cron)}, in ${schedule.timezone}. At most once an hour.`
+              : `In ${schedule.timezone}. At most once an hour.`}
+          </p>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      {notice}
+    </form>
   );
 }

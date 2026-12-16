@@ -1,20 +1,32 @@
 /**
  * T-04 my tools (SPEC §9.2 T-04, P3-T9c2): the organisation's toolkit, each tool with its tier, whether it is paused,
- * the version that runs, its schedule and its last run, and what a person may do: run it now (`tools:run`) and pause
- * or resume it (`tools:manage`). Rendered on the server; only the buttons and the run form are client components.
+ * the version that runs, its schedule and its last run, and what a person may do: run it now (`tools:run`), pause or
+ * resume it and set its schedule (`tools:manage`; P3-T7d3, ADR-0103 §5). Above them, the month's sandbox minutes
+ * against the quota (ADR-0104). Rendered on the server; only the buttons and the forms are client components.
  */
-import type { ToolActivation, ToolActivationList, ToolRunSummary } from "@dcs/api-client";
-import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, relativeTime } from "@dcs/ui";
+import type { ToolActivation, ToolActivationList, ToolRunSummary, ToolScheduleChange } from "@dcs/api-client";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Notice,
+  relativeTime,
+} from "@dcs/ui";
 import Link from "next/link";
 
 import type { RunResult } from "@/app/(app)/toolkit/mine/actions";
 import type { ActionResult } from "@/app/(app)/toolkit/recommendation/actions";
 import { MARKET, toolHref } from "@/lib/marketplace";
-import { scheduleLine } from "@/lib/mytools";
+import { minutesView, scheduleText } from "@/lib/mytools";
 import { capText } from "@/lib/recommendation";
 import { runHref, statusView } from "@/lib/toolkit";
 
-import { PauseToggle, RunNow } from "./my-tools-actions";
+import { PauseToggle, RunNow, ScheduleEditor } from "./my-tools-actions";
 
 export interface MyToolsViewProps {
   toolkit: ToolActivationList;
@@ -24,9 +36,10 @@ export interface MyToolsViewProps {
   canManage: boolean;
   run: (toolId: string, params: Record<string, unknown>, key: string) => Promise<RunResult>;
   setStatus: (toolId: string, status: "active" | "paused") => Promise<ActionResult>;
+  setSchedule: (toolId: string, schedule: ToolScheduleChange) => Promise<ActionResult>;
 }
 
-export function MyToolsView({ toolkit, lastRuns, canRun, canManage, run, setStatus }: MyToolsViewProps) {
+export function MyToolsView({ toolkit, lastRuns, canRun, canManage, run, setStatus, setSchedule }: MyToolsViewProps) {
   if (toolkit.items.length === 0) {
     return (
       <EmptyState
@@ -45,14 +58,14 @@ export function MyToolsView({ toolkit, lastRuns, canRun, canManage, run, setStat
       />
     );
   }
-  const minutes = toolkit.sandbox_minutes_month;
+  const minutes = minutesView(toolkit.sandbox_minutes_month, toolkit.sandbox_minutes_quota);
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
         {toolkit.items.length === 1 ? "1 tool" : `${toolkit.items.length} tools`} ·{" "}
-        {capText(toolkit.primary_used, toolkit.primary_cap)} · {minutes} sandbox{" "}
-        {minutes === 1 ? "minute" : "minutes"} this month
+        {capText(toolkit.primary_used, toolkit.primary_cap)} · {minutes.text}
       </p>
+      {minutes.notice ? <Notice tone={minutes.notice.tone}>{minutes.notice.text}</Notice> : null}
       <div className="grid gap-4 md:grid-cols-2">
         {toolkit.items.map((a) => (
           <ToolCard
@@ -63,6 +76,7 @@ export function MyToolsView({ toolkit, lastRuns, canRun, canManage, run, setStat
             canManage={canManage}
             run={run}
             setStatus={setStatus}
+            setSchedule={setSchedule}
           />
         ))}
       </div>
@@ -77,6 +91,7 @@ function ToolCard({
   canManage,
   run,
   setStatus,
+  setSchedule,
 }: {
   activation: ToolActivation;
   /** null: no runs yet; undefined: not shown to this person. */
@@ -85,6 +100,7 @@ function ToolCard({
   canManage: boolean;
   run: MyToolsViewProps["run"];
   setStatus: MyToolsViewProps["setStatus"];
+  setSchedule: MyToolsViewProps["setSchedule"];
 }) {
   const paused = a.status === "paused";
   return (
@@ -107,7 +123,7 @@ function ToolCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p>{scheduleLine(a.schedule_default)}</p>
+        <p>{scheduleText(a.schedule, paused)}</p>
         {last === undefined ? null : last === null ? (
           <p className="text-muted-foreground">No runs yet.</p>
         ) : (
@@ -125,6 +141,15 @@ function ToolCard({
             <RunNow toolId={a.tool_id} name={a.name} schema={a.params_schema} run={run} />
           ) : null}
           {canManage ? <PauseToggle toolId={a.tool_id} status={a.status} setStatus={setStatus} /> : null}
+          {canManage ? (
+            <ScheduleEditor
+              toolId={a.tool_id}
+              name={a.name}
+              schedule={a.schedule}
+              defaultCron={a.schedule_default}
+              setSchedule={setSchedule}
+            />
+          ) : null}
         </div>
         {canRun && paused ? <p className="text-muted-foreground">Resume it to run it.</p> : null}
       </CardContent>

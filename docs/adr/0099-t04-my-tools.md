@@ -1,5 +1,5 @@
 # ADR-0099: T-04, my tools
-- Status: Accepted (P3-T9c2)
+- Status: Accepted (P3-T9c2). §2's interim schedule wording replaced by ADR-0103 §5 (P3-T7d3)
 - Date: 2026-12-15
 - Spec references: §9.2 T-04; Phase 3 plan P3-T9c, P3-T7d; ADR-0089, ADR-0090, ADR-0094, ADR-0098
 

@@ -1,5 +1,5 @@
 # ADR-0103: A Temporal Schedule per activation
-- Status: Accepted (P3-T7d1). Builds on ADR-0088 (`ToolRunWorkflow`), ADR-0092 (signal-with-start for requests that
+- Status: Accepted (P3-T7d1; §5 P3-T7d3). Builds on ADR-0088 (`ToolRunWorkflow`), ADR-0092 (signal-with-start for requests that
   must not be lost), ADR-0093 (activations and their pin), ADR-0094 (entitlements) and ADR-0098 (pausing)
 - Date: 2026-12-15
 - Spec references: §7.5 ("Scheduler/UI ──► ToolRunWorkflow"), §9.2 T-04, §12 (workflow IDs); Phase 3 plan D11 and
@@ -81,6 +81,19 @@ firing while the last scheduled run still goes on. The child is abandoned, not e
 Everything else a run needs is checked by `tools.prepare`, as for a run someone started: the entitlement, the
 parameters and the panel's caps. A refused run is recorded with its reason. A scheduled run is not audited: the
 schedule's choice was.
+
+### 5. T-04 (P3-T7d3)
+Each card says the schedule that runs in words, in the organisation's time zone, and whose it is ("the tool's own
+schedule", "your schedule"), "Paused with the tool" while it is, or why scheduled runs wait (`needs_params`,
+`invalid_cron`). This replaces ADR-0099's interim "once scheduled runs are switched on" wording.
+
+People who manage tools get "Schedule…", a form with three choices: the tool's own schedule (its cron in words, or
+none), mine, or no scheduled runs. Mine is built from how it repeats: every day, every weekday, every week on a day,
+every month on a day (a month without it has no run), each at a time of day, or every hour at a minute past; or a
+cron typed in full. A cron the form builds is shown in words before it is saved. `lib/mytools.ts` checks it with the
+API's rules (`cronProblem`, the same words as `cron_problem`) before asking, and the server action sends only the
+three shapes; the route checks again and its refusal is shown as it words it. An organisation's cron the form can
+build opens as built; any other opens as a cron.
 
 ## Consequences
 - The reference tools with defaults (revenue and customers daily at 06:00, data health and top products on

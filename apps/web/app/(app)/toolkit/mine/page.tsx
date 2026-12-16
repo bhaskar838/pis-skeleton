@@ -8,13 +8,14 @@ import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 
-import { runTool, setToolStatus } from "./actions";
+import { runTool, setToolSchedule, setToolStatus } from "./actions";
 
 export const metadata: Metadata = { title: "My tools" };
 
 const PAGE = "/toolkit/mine";
 
-// T-04 (SPEC §9.2): the organisation's toolkit, to run, pause and follow (P3-T9c2; ADR-0098, ADR-0099).
+// T-04 (SPEC §9.2): the organisation's toolkit, to run, schedule, pause and follow (P3-T9c2, P3-T7d3; ADR-0098,
+// ADR-0099, ADR-0103 §5, ADR-0104).
 export default async function MyToolsPage() {
   const { membership } = await requireContext();
   if (!can(membership, "tools:read")) return <ForbiddenState />;
@@ -37,7 +38,7 @@ export default async function MyToolsPage() {
     <>
       <PageHeader
         title="My tools"
-        description="The tools in your toolkit. Run one now, follow its last run, or pause it."
+        description="The tools in your toolkit. Run one now, follow its last run, set when it runs, or pause it."
       />
       <MyToolsView
         toolkit={toolkit.data}
@@ -46,6 +47,7 @@ export default async function MyToolsPage() {
         canManage={can(membership, "tools:manage")}
         run={runTool}
         setStatus={setToolStatus}
+        setSchedule={setToolSchedule}
       />
     </>
   );

@@ -52,9 +52,11 @@ tries) and never fails a run because of it: the run's state is already kept, and
 workflow and caught up by the next run's. A run that never prepared (`invalid_params`, refused, over the caps) used no
 sandbox and is not checked. Runs that started before this change keep their old ending (`workflow.patched`).
 
-### 4. What the toolkit listing shows
-`GET /v1/toolkit/activations` gains `sandbox_minutes_quota` beside `sandbox_minutes_month`, so T-04 (P3-T7d3) can
-show the month's use against it.
+### 4. What the toolkit listing and T-04 show
+`GET /v1/toolkit/activations` gains `sandbox_minutes_quota` beside `sandbox_minutes_month`. T-04 (P3-T7d3) shows
+the month's use against it ("2.5 of 3000 sandbox minutes used this month (UTC)"), a warning from 80% and, once all
+are used, that new runs, scheduled ones too, are refused until the month ends. T-05 words the failure
+`entitlement_minutes_spent`.
 
 ## Consequences
 - An organisation that uses its minutes stops running tools until the month ends, scheduled runs included (they

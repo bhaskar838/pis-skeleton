@@ -32,6 +32,7 @@ describe("tool runs in words", () => {
     expect(reasonText("entitlement_not_activated")).toMatch(/not in your organisation's toolkit/);
     expect(reasonText("entitlement_paused")).toMatch(/paused/);
     expect(reasonText("entitlement_outside_pin")).toMatch(/another version/);
+    expect(reasonText("entitlement_minutes_spent")).toMatch(/used this month's sandbox minutes/);
     expect(reasonText("sandbox_unavailable")).toMatch(/No sandbox/);
     expect(reasonText("something_new")).toBe("The run ended with the reason “something_new”.");
     expect(reasonText(null)).toBeNull();
