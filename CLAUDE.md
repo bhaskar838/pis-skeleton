@@ -125,7 +125,9 @@ Commit format: conventional commits.
   - `assessment/` — §7.3 by rules alone (ADR-0091; import-linter D7: no model, no I/O): `conditions` evaluates
     requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
     and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
-    and the plan's top K; `explain` templates the words from the manifest, the profile's titles and the DRP's counts
+    and the plan's top K; `explain` templates the words from the manifest, the profile's titles and the DRP's counts.
+    `test_assignment_table.py` runs whole (profile, DRP) fixtures over the reference catalog at the panel's defaults:
+    a changed manifest, default or rule shows there as a changed set
   - `toolkit.py` + `routers/toolkit.py` — the assessment's I/O (ADR-0092): `AssessmentWorkflow`, one per tenant
     (`wf:assessment:<tenant>:toolkit`, queue `control`: only the control worker reads the tenant's DRP); anything
     that wants one calls `toolkit.request(workflows, org, tenant, reason)`, a signal-with-start. Versions in

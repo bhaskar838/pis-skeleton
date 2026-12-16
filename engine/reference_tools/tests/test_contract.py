@@ -1,11 +1,13 @@
 """Every reference tool passes ``dcs-tool contract-test`` (SPEC §16 Phase 3 exit criteria, ADR-0109), each run a real
 process as its image would start it. ``ref.fail`` and ``ref.slow`` pass too: failing and being stopped at the timeout
-are the ERI's failure paths, not broken contracts. The tools that read views run against a scratch Postgres."""
+are the ERI's failure paths, not broken contracts. The tools that read views run against a scratch Postgres. A broken
+tool fails the suite, which says what broke and where (SPEC §13 Phase 3, P3-T15)."""
 
 from __future__ import annotations
 
 import io
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -57,6 +59,44 @@ def test_a_tool_that_reads_no_view_passes(tool_id: str, monkeypatch: pytest.Monk
     assert cases.pop("manifest") == "checked"
     assert {f: cases.pop(f) for f in FIXTURES} == expected(tool_id)
     assert cases.get("params", "invalid_params") == "invalid_params"
+
+
+@pytest.mark.parametrize(
+    ("change", "outcomes", "error"),
+    [
+        # reading core instead of the views: the manifest is refused and nothing runs
+        ({"reads": ["core.party"]}, ("skipped", "skipped"), "/reads/0: pattern"),
+        ({"reads": ["engine_api_v1.no_such_view"]}, ("skipped", "skipped"), "/reads/0: unknown view"),
+        # a block the manifest does not declare: the SDK refuses the result, so every run fails
+        (
+            {"outputs": ["kpi"]},
+            ("failed", "failed"),
+            "the SDK refused the result: /insights/0/blocks/0/type: not in the manifest's outputs",
+        ),
+    ],
+)
+def test_a_broken_tool_is_rejected_with_clear_errors(
+    change: dict[str, Any],
+    outcomes: tuple[str, str],
+    error: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``ref.echo``'s handler with a manifest changed the way a tool goes wrong: the suite fails it, and says where."""
+    monkeypatch.delenv("DCS_TOOL_PG", raising=False)
+    path = tmp_path / "ref.echo.json"
+    path.write_text(json.dumps({**manifest("ref.echo"), **change}), encoding="utf-8")
+    out = io.StringIO()
+    code = cli.main(["contract-test", module_of("ref.echo"), "--manifest", str(path), "--json"], out)
+    found = json.loads(out.getvalue())
+    assert (code, found["passed"]) == (1, False)
+    cases = {c["case"]: c for c in found["cases"]}
+    assert tuple(cases[f]["outcome"] for f in FIXTURES) == outcomes
+    if outcomes[0] == "skipped":
+        assert (cases["manifest"]["outcome"], cases["manifest"]["errors"]) == ("broken", [error])
+    else:
+        assert cases["manifest"]["outcome"] == "checked"
+        assert [cases[f]["errors"] for f in FIXTURES] == [[error], [error]]
 
 
 @pytest.mark.integration
