@@ -1,28 +1,44 @@
 /**
  * One insight of a run (InsightResult v1, ADR-0082): its title, summary and blocks, each drawn by its own renderer
- * (plan D10). This release draws kpi, timeseries, chart and narrative; another block type says it will be shown in a
- * later release instead of guessing at it (P3-T8b). Every string from the tool is rendered as text.
+ * (plan D10; `blocks.tsx`, every block type since P3-T8b1, ADR-0105), then the evidence behind it as links into D-07.
+ * An action proposal block shows the proposal the run kept under that ID. A block no renderer knows says so instead of
+ * guessing at it. Every string from the tool is rendered as text.
  */
+import type { RunActionProposal } from "@dcs/api-client";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice, type TenantLocale } from "@dcs/ui";
 
 import {
   type Block,
-  chartLabel,
-  chartSpec,
-  deltaView,
-  formatValue,
   type Insight,
+  isAnomalyList,
   isChart,
+  isForecast,
   isKpi,
+  isKpiGroup,
   isNarrative,
+  isProposal,
+  isRecommendation,
+  isSegmentList,
+  isTable,
   isTimeseries,
-  type KpiBlock,
-  type TimeseriesBlock,
-  timeseriesSpec,
 } from "@/lib/insights";
 
+import {
+  AnomalyList,
+  Chart,
+  EvidenceList,
+  Forecast,
+  Kpi,
+  KpiGroup,
+  ProposalCard,
+  Recommendation,
+  SegmentList,
+  TableView,
+  Timeseries,
+} from "./blocks";
 import { Narrative } from "./narrative";
-import { VegaChart } from "./vega-chart";
+
+export { Kpi, Timeseries } from "./blocks";
 
 const IMPORTANCE = {
   low: "neutral",
@@ -31,72 +47,41 @@ const IMPORTANCE = {
   critical: "danger",
 } as const;
 
-export function Kpi({ block, locale }: { block: KpiBlock; locale: TenantLocale }) {
-  const delta = block.delta ? deltaView(block.delta) : null;
-  return (
-    <div className="rounded-md border p-4">
-      <p className="text-sm text-muted-foreground">{block.label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{formatValue(block.value, block.unit, locale)}</p>
-      {delta ? (
-        <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-          <Badge tone={delta.tone}>{delta.text}</Badge>
-          {delta.period}
-        </p>
-      ) : null}
-      {block.caption ? <p className="mt-2 text-xs text-muted-foreground">{block.caption}</p> : null}
-    </div>
-  );
-}
-
-export function Timeseries({ block, locale }: { block: TimeseriesBlock; locale: TenantLocale }) {
-  const label = block.title ?? block.series.map((s) => s.name).join(", ");
-  return (
-    <figure className="space-y-2">
-      {block.title ? <figcaption className="text-sm font-medium">{block.title}</figcaption> : null}
-      <VegaChart spec={timeseriesSpec(block)} label={label} />
-      <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground">Show the figures</summary>
-        <table className="mt-2 w-full text-left text-xs">
-          <thead>
-            <tr>
-              <th className="py-1 pr-4 font-medium">Series</th>
-              <th className="py-1 pr-4 font-medium">When</th>
-              <th className="py-1 font-medium">Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {block.series.flatMap((s) =>
-              s.points.map((p) => (
-                <tr key={`${s.name}|${p.t}`}>
-                  <td className="py-1 pr-4">{s.name}</td>
-                  <td className="py-1 pr-4">{p.t}</td>
-                  <td className="py-1 tabular-nums">{formatValue(p.v, block.unit, locale)}</td>
-                </tr>
-              )),
-            )}
-          </tbody>
-        </table>
-      </details>
-    </figure>
-  );
-}
-
-export function BlockView({ block, locale }: { block: Block; locale: TenantLocale }) {
+export function BlockView({
+  block,
+  locale,
+  proposals = [],
+}: {
+  block: Block;
+  locale: TenantLocale;
+  proposals?: RunActionProposal[];
+}) {
   if (isKpi(block)) return <Kpi block={block} locale={locale} />;
+  if (isKpiGroup(block)) return <KpiGroup block={block} locale={locale} />;
   if (isTimeseries(block)) return <Timeseries block={block} locale={locale} />;
-  if (isChart(block)) {
-    return (
-      <figure className="space-y-2">
-        {block.title ? <figcaption className="text-sm font-medium">{block.title}</figcaption> : null}
-        <VegaChart spec={chartSpec(block.spec)} label={chartLabel(block.title, block.spec)} />
-      </figure>
-    );
-  }
+  if (isTable(block)) return <TableView block={block} locale={locale} />;
+  if (isChart(block)) return <Chart block={block} />;
+  if (isSegmentList(block)) return <SegmentList block={block} locale={locale} />;
+  if (isForecast(block)) return <Forecast block={block} locale={locale} />;
+  if (isAnomalyList(block)) return <AnomalyList block={block} locale={locale} />;
+  if (isRecommendation(block)) return <Recommendation block={block} />;
   if (isNarrative(block)) return <Narrative markdown={block.markdown} />;
-  return <Notice>This part of the insight ({block.type.replaceAll("_", " ")}) is shown in a later release.</Notice>;
+  if (isProposal(block)) {
+    return <ProposalCard proposal={proposals.find((p) => p.key === block.proposal_id)} locale={locale} />;
+  }
+  return <Notice>This part of the insight ({block.type.replaceAll("_", " ")}) cannot be shown.</Notice>;
 }
 
-export function InsightView({ insight, locale }: { insight: Insight; locale: TenantLocale }) {
+export function InsightView({
+  insight,
+  locale,
+  proposals = [],
+}: {
+  insight: Insight;
+  locale: TenantLocale;
+  /** The run's kept proposals, which its action proposal blocks show. */
+  proposals?: RunActionProposal[];
+}) {
   const kpis = insight.blocks.filter(isKpi);
   const rest = insight.blocks.filter((b) => !isKpi(b));
   return (
@@ -117,8 +102,9 @@ export function InsightView({ insight, locale }: { insight: Insight; locale: Ten
           </div>
         ) : null}
         {rest.map((block, i) => (
-          <BlockView key={`${block.type}-${i}`} block={block} locale={locale} />
+          <BlockView key={`${block.type}-${i}`} block={block} locale={locale} proposals={proposals} />
         ))}
+        <EvidenceList evidence={Array.isArray(insight.evidence) ? insight.evidence : []} />
       </CardContent>
     </Card>
   );

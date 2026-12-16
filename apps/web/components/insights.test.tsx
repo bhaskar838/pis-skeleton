@@ -34,7 +34,8 @@ const INSIGHT: Insight = {
       series: [{ name: "Revenue", points: [{ t: "2026-10-01", v: 400000 }] }],
     } as never,
     { type: "narrative", markdown: "Revenue **grew**." } as never,
-    { type: "segment_list", segments: [] } as never,
+    { type: "segment_list", segments: [{ name: "Regulars", size: 42, share: 0.25 }] } as never,
+    { type: "sparkline", points: [] } as never, // no renderer knows it
   ],
 };
 
@@ -49,7 +50,8 @@ describe("T-05 insight renderer", () => {
     expect(screen.getByText("vs the month before")).toBeInTheDocument();
     expect(screen.getByText("₹4,000.00")).toBeInTheDocument(); // the timeseries' figures, also as a table
     expect(screen.getByText("grew").tagName).toBe("STRONG");
-    expect(screen.getByText(/segment list.*later release/)).toBeInTheDocument();
+    expect(screen.getByText("Regulars")).toBeInTheDocument(); // every contract block type is drawn (P3-T8b1)
+    expect(screen.getByText("This part of the insight (sparkline) cannot be shown.")).toBeInTheDocument();
     await waitFor(() => expect(embed).toHaveBeenCalledTimes(1));
     const [, spec, options] = embed.mock.calls[0] ?? [];
     expect(spec.data.values).toEqual([{ series: "Revenue", t: "2026-10-01", v: 4000 }]);

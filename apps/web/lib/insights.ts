@@ -1,14 +1,16 @@
 /**
- * InsightResult v1 (`contracts/insight_result.v1.json`, ADR-0082) as T-05 reads it (P3-T8a2, ADR-0090): the types of
- * the blocks this release renders (kpi, timeseries, chart, narrative) and the pure parts of rendering them.
+ * InsightResult v1 (`contracts/insight_result.v1.json`, ADR-0082) as T-05 reads it (P3-T8a2, ADR-0090; every block
+ * type since P3-T8b1, ADR-0105): the blocks' types and the pure parts of rendering them, and the links from an
+ * insight's evidence and a table's record cells to D-07.
  *
  * A run's insights are what its tool wrote, checked against the contract when the run ended. Nothing here trusts
  * them further: text stays text, figures are only formatted (never computed), a chart gets its data inline and
- * nothing else, and a block this release does not draw says so. The other block types arrive with P3-T8b.
+ * nothing else, a link goes to D-07 only when the entity and ID have its shape, and a block no renderer knows says so.
  */
 import { formatMoneyMinor, formatNumber, type TenantLocale } from "@dcs/ui";
 
-import type { Tone } from "./mapping";
+import type { Tone } from "./ingest";
+import { ENTITY_NAME, modelHref, RECORD_ID } from "./model";
 
 /** `INR_minor` (money in minor units of a currency), or a count, share or duration. */
 export type Unit = string;
@@ -70,16 +72,131 @@ export interface Block {
   type: string;
 }
 
+export type Level = "low" | "medium" | "high";
+
+/** A KPI inside a group or a segment: a kpi block without its type. */
+export type KpiValue = Omit<KpiBlock, "type">;
+
+export interface KpiGroupBlock {
+  type: "kpi_group";
+  title?: string;
+  items: KpiValue[];
+}
+
+export type Cell = string | number | boolean | null;
+export type ColumnKind = "text" | "number" | "money" | "percent" | "date" | "record";
+
+export interface TableColumn {
+  key: string;
+  label: string;
+  kind: ColumnKind;
+  unit?: Unit;
+  /** For kind record: the CBM entity whose ID the cell holds. */
+  entity?: string;
+}
+
+export interface TableBlock {
+  type: "table";
+  title?: string;
+  columns: TableColumn[];
+  rows: Record<string, Cell>[];
+  total_rows?: number;
+}
+
+export interface Segment {
+  id?: string;
+  name: string;
+  size: number;
+  share?: number;
+  description?: string;
+  metrics?: KpiValue[];
+}
+
+export interface SegmentListBlock {
+  type: "segment_list";
+  title?: string;
+  segments: Segment[];
+}
+
+export interface ForecastPoint {
+  t: string;
+  v: number;
+  lower: number;
+  upper: number;
+}
+
+export interface ForecastBlock {
+  type: "forecast";
+  title?: string;
+  unit: Unit;
+  interval: Interval;
+  history: Point[];
+  forecast: ForecastPoint[];
+  interval_level: number;
+}
+
+export interface Anomaly {
+  t?: string;
+  label: string;
+  value?: number;
+  expected?: number;
+  severity: Level;
+  explanation?: string;
+}
+
+export interface AnomalyListBlock {
+  type: "anomaly_list";
+  title?: string;
+  unit?: Unit;
+  anomalies: Anomaly[];
+}
+
+export interface RecommendationBlock {
+  type: "recommendation";
+  title: string;
+  text: string;
+  priority: Level;
+  impact?: string;
+}
+
+export interface ProposalBlock {
+  type: "action_proposal";
+  /** The proposal's ID in the result (`key` once kept). */
+  proposal_id: string;
+}
+
+export type EvidenceOp = "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in";
+
+export interface Evidence {
+  entity: string;
+  label?: string;
+  ids?: string[];
+  filter?: { field: string; op: EvidenceOp; value: string | number | boolean | (string | number)[] }[];
+}
+
 export interface Insight {
   id: string;
   title: string;
   summary?: string;
   importance: Importance;
   blocks: Block[];
+  evidence?: Evidence[];
   confidence?: number;
 }
 
-export const RENDERED = ["kpi", "timeseries", "chart", "narrative"] as const;
+export const RENDERED = [
+  "kpi",
+  "kpi_group",
+  "timeseries",
+  "table",
+  "chart",
+  "segment_list",
+  "forecast",
+  "anomaly_list",
+  "recommendation",
+  "narrative",
+  "action_proposal",
+] as const;
 
 export function isKpi(block: Block): block is KpiBlock {
   return block.type === "kpi";
@@ -92,6 +209,27 @@ export function isChart(block: Block): block is ChartBlock {
 }
 export function isNarrative(block: Block): block is NarrativeBlock {
   return block.type === "narrative";
+}
+export function isKpiGroup(block: Block): block is KpiGroupBlock {
+  return block.type === "kpi_group";
+}
+export function isTable(block: Block): block is TableBlock {
+  return block.type === "table";
+}
+export function isSegmentList(block: Block): block is SegmentListBlock {
+  return block.type === "segment_list";
+}
+export function isForecast(block: Block): block is ForecastBlock {
+  return block.type === "forecast";
+}
+export function isAnomalyList(block: Block): block is AnomalyListBlock {
+  return block.type === "anomaly_list";
+}
+export function isRecommendation(block: Block): block is RecommendationBlock {
+  return block.type === "recommendation";
+}
+export function isProposal(block: Block): block is ProposalBlock {
+  return block.type === "action_proposal";
 }
 
 /** Whether a stored insight has the shape this page reads (the API serves it as the tool wrote it). */
@@ -219,4 +357,153 @@ export function chartSpec(spec: VegaLiteSpec): VegaLiteSpec {
 /** Words for a chart's screen-reader label. */
 export function chartLabel(title: string | undefined, spec: VegaLiteSpec): string {
   return [title ?? spec.title, spec.description].filter(Boolean).join(": ") || "Chart";
+}
+
+// ---------------------------------------------------------------- tables, segments, anomalies (P3-T8b1)
+
+/** A record's page in D-07, when the entity and the ID have the shapes D-07 takes; else no link. */
+export function recordHref(entity: string | undefined, id: unknown): string | null {
+  if (!entity || !ENTITY_NAME.test(entity) || typeof id !== "string" || !RECORD_ID.test(id)) return null;
+  return `/studio/model/${entity}/${id.toLowerCase()}`;
+}
+
+/** One table cell as text, by its column's kind; a figure only formatted. */
+export function cellText(value: Cell, column: TableColumn, locale: TenantLocale = {}): string {
+  if (value === null) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") {
+    if (column.kind === "money") return formatValue(value, column.unit && currencyOf(column.unit) ? column.unit : "number", locale);
+    if (column.kind === "percent") return formatValue(value, "percent", locale);
+    return formatValue(value, column.unit ?? "number", locale);
+  }
+  return value;
+}
+
+export function isNumeric(column: TableColumn): boolean {
+  return column.kind === "number" || column.kind === "money" || column.kind === "percent";
+}
+
+/** "Showing 20 of 1,234 rows" when the rows are a sample. */
+export function sampleText(block: TableBlock, locale: TenantLocale = {}): string | null {
+  const total = block.total_rows;
+  if (total === undefined || total <= block.rows.length) return null;
+  return `Showing ${formatNumber(block.rows.length, locale)} of ${formatNumber(total, locale)} rows`;
+}
+
+const SEVERITY: Record<Level, Tone> = { low: "neutral", medium: "warning", high: "danger" };
+const PRIORITY: Record<Level, Tone> = { low: "neutral", medium: "primary", high: "warning" };
+
+export function severityTone(level: Level): Tone {
+  return SEVERITY[level] ?? "neutral";
+}
+
+export function priorityTone(level: Level): Tone {
+  return PRIORITY[level] ?? "neutral";
+}
+
+/** 0.8 → "80% prediction interval". */
+export function intervalText(level: number): string {
+  return `${new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 }).format(level)} prediction interval`;
+}
+
+/** A forecast drawn as lines: the history, the forecast and its interval's bounds (dashed), in one renderer. */
+export function forecastSpec(block: ForecastBlock): VegaLiteSpec {
+  const currency = currencyOf(block.unit);
+  const shown = (v: number | null) => (v === null ? null : currency ? majorUnits(v, currency) : v);
+  const values = [
+    ...block.history.map((p) => ({ t: p.t, v: shown(p.v), part: "History" })),
+    ...block.forecast.flatMap((p) => [
+      { t: p.t, v: shown(p.v), part: "Forecast" },
+      { t: p.t, v: shown(p.lower), part: "Lower bound" },
+      { t: p.t, v: shown(p.upper), part: "Upper bound" },
+    ]),
+  ];
+  const share = block.unit === "percent" || block.unit === "ratio";
+  const parts = ["History", "Forecast", "Lower bound", "Upper bound"];
+  return {
+    width: "container",
+    height: 240,
+    mark: { type: "line", tooltip: true },
+    data: { values },
+    encoding: {
+      x: { field: "t", type: "temporal", timeUnit: TIME_UNITS[block.interval], title: null },
+      y: { field: "v", type: "quantitative", title: unitLabel(block.unit) || null, ...(share ? { axis: { format: "%" } } : {}) },
+      color: { field: "part", type: "nominal", title: null, scale: { domain: parts } },
+      strokeDash: {
+        field: "part",
+        type: "nominal",
+        legend: null,
+        scale: { domain: parts, range: [[1, 0], [6, 3], [2, 3], [2, 3]] },
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------- evidence (D-07)
+
+const OP_WORDS: Record<EvidenceOp, string> = {
+  eq: "is",
+  ne: "is not",
+  gt: "above",
+  gte: "at least",
+  lt: "below",
+  lte: "at most",
+  in: "is one of",
+};
+/** D-07's operators for the evidence's; `in` has none, so such a filter is shown in words only. */
+const D07_OPS: Partial<Record<EvidenceOp, string>> = { eq: "eq", ne: "ne", gt: "gt", gte: "ge", lt: "lt", lte: "le" };
+export const EVIDENCE_LINKS = 10;
+
+export interface EvidenceView {
+  label: string;
+  /** Each record's page, at most `EVIDENCE_LINKS`. */
+  records: { id: string; href: string }[];
+  more: number;
+  /** The filter in words, and D-07's page with it when D-07 can filter so. */
+  filter: { text: string; href: string | null } | null;
+}
+
+function valueText(value: string | number | boolean | (string | number)[]): string {
+  if (Array.isArray(value)) return value.join(", ");
+  return typeof value === "boolean" ? (value ? "yes" : "no") : String(value);
+}
+
+/** An insight's evidence as links into D-07: each record by ID, or the entity's page filtered as the tool said. */
+export function evidenceView(evidence: Evidence): EvidenceView {
+  const entity = ENTITY_NAME.test(evidence.entity) ? evidence.entity : null;
+  const ids = evidence.ids ?? [];
+  const records = ids
+    .map((id) => ({ id, href: recordHref(evidence.entity, id) }))
+    .filter((r): r is { id: string; href: string } => r.href !== null)
+    .slice(0, EVIDENCE_LINKS);
+  const filters = evidence.filter ?? [];
+  let filter: EvidenceView["filter"] = null;
+  if (filters.length > 0) {
+    const text = filters.map((f) => `${f.field.replaceAll("_", " ")} ${OP_WORDS[f.op] ?? f.op} ${valueText(f.value)}`).join(", ");
+    const linkable = entity !== null && filters.every((f) => D07_OPS[f.op] && !Array.isArray(f.value));
+    const href = linkable ? modelHref(entity, filters.map((f) => `${f.field}:${D07_OPS[f.op]}:${String(f.value)}`)) : null;
+    filter = { text, href };
+  }
+  const label =
+    evidence.label ??
+    (ids.length > 0 ? `${formatNumber(ids.length)} ${evidence.entity.replaceAll("_", " ")} ${ids.length === 1 ? "record" : "records"}` : `${evidence.entity.replaceAll("_", " ")} records`);
+  return { label, records, more: Math.max(0, ids.length - records.length), filter };
+}
+
+// ---------------------------------------------------------------- action proposals (P3-T8b1)
+
+/** "Level 4: needs two approvers"; the decision itself is P3-T8c's. */
+export function governanceText(level: number): string {
+  if (level >= 4) return `Level ${level}: needs two approvers`;
+  if (level <= 0) return "Level 0: for information";
+  return `Level ${level}`;
+}
+
+/** A proposal's payload, each value as the tool wrote it, shown as text. */
+export function payloadRows(payload: unknown): { key: string; value: string }[] {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return [];
+  return Object.entries(payload as Record<string, unknown>).map(([key, v]) => {
+    const text = typeof v === "string" ? v : JSON.stringify(v) ?? "";
+    return { key, value: text.length > 200 ? `${text.slice(0, 199)}…` : text };
+  });
 }

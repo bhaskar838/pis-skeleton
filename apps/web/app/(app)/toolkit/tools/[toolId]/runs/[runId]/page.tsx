@@ -67,10 +67,12 @@ export default async function ToolRunPage({ params }: { params: Promise<{ toolId
             <Notice tone="warning">The tool could answer only part of what it was asked.</Notice>
           ) : null}
           {shown.map(({ key, value }) =>
-            isInsight(value) ? <InsightView key={key} insight={value} locale={locale} /> : null,
+            isInsight(value) ? (
+              <InsightView key={key} insight={value} locale={locale} proposals={r.action_proposals} />
+            ) : null,
           )}
           {shown.length < insights.length ? (
-            <Notice tone="warning">Some of this run&apos;s insights cannot be shown by this release.</Notice>
+            <Notice tone="warning">Some of this run&apos;s insights cannot be shown.</Notice>
           ) : null}
           <KeptFiles runId={r.id} artifacts={r.artifacts} />
           <Proposals proposals={r.action_proposals} />

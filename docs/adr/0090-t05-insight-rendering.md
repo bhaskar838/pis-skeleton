@@ -1,5 +1,5 @@
 # ADR-0090: T-05, a tool run's page, and the first insight renderers
-- Status: Accepted (P3-T8a2)
+- Status: Accepted (P3-T8a2). §2's other block types and evidence: ADR-0105 (P3-T8b1)
 - Date: 2026-12-13
 - Spec references: §7.6, §9.2 T-05; Phase 3 plan D10, P3-T8a
 
