@@ -64,7 +64,9 @@ Commit format: conventional commits.
   reads views gets a scratch database on the developer's Postgres (`fixture_db.py`, `--pg`/`DCS_TOOL_PG`). The suite
   (`dcs_contracts.contract_test`) and the fixture tenants (Tool Fixture v1, `dcs_contracts/fixtures/`, checked and
   rebuilt by `tests/tool_fixtures` with `DCS_UPDATE_GOLDEN=1`) are in the contracts, so the registry runs the same
-  suite (P3-T2b)
+  suite (P3-T2b). `empty` comes from the CBM lock; `tenant_a` is Northwind Fitness through parsing, the corpus
+  acceptance's accepted specs (`test_acceptance.accept`) and the loader, an integration test (ADR-0109 §5): rebuild
+  it after a change to the CBM, the corpus, the mapping step or the loader
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as

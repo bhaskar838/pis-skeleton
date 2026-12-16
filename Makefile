@@ -77,7 +77,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) tests/corpus -q
 	$(PYTEST) tests/mapping_benchmark -q
 	$(PYTEST) tests/security -q
-	$(PYTEST) tests/tool_fixtures -q
+	$(PYTEST) tests/tool_fixtures -q -m "not integration"
 
 test-integration: model ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
@@ -86,6 +86,7 @@ test-integration: model ## Service integration tests (Docker required: testconta
 	$(PYTEST) packages/py/dcs_dsl -q -m integration
 	$(PYTEST) packages/py/dcs_tool_sdk -q -m integration
 	$(PYTEST) engine/reference_tools -q --cov=ref_tools --cov-branch --cov-fail-under=95
+	$(PYTEST) tests/tool_fixtures -q -m integration
 	$(PYTEST) packages/py/dcs_transform -q -W ignore::DeprecationWarning --cov=dcs_transform --cov-branch --cov-fail-under=95
 
 test-isolation: ## Generated cross-tenant access tests (blocking)

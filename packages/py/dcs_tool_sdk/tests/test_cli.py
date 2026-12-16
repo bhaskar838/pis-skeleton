@@ -153,14 +153,15 @@ def test_a_good_tool_passes_the_contract_test(tool: Path) -> None:
     assert lines[0] == "contract test of acme.rows 0.1.0 (suite 1.0, ERI 1.0)"
     assert lines[1].split() == ["PASS", "manifest", "checked"]
     assert lines[2].split()[:3] == ["PASS", "empty", "succeeded"]
-    assert lines[3].split()[:3] == ["PASS", "params", "invalid_params"]
+    assert lines[3].split()[:3] == ["PASS", "tenant_a", "succeeded"]
+    assert lines[4].split()[:3] == ["PASS", "params", "invalid_params"]
     assert lines[-1] == "passed"
     code, said = dcs_tool("contract-test", "acme_rows", "--json")
     found = json.loads(said)
     assert (
         code == 0
         and found["passed"]
-        and [c["case"] for c in found["cases"]] == ["manifest", "empty", "params"]
+        and [c["case"] for c in found["cases"]] == ["manifest", "empty", "tenant_a", "params"]
     )
 
 
@@ -194,9 +195,13 @@ def test_a_tool_stopped_at_its_timeout_keeps_the_contract(
     tool: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(local, "GRACE_S", 0.5)
-    write(tool, manifest("sleep", timeout_s=1))
+    # No params break this schema, so no params case: its exit 20 could miss a 1 s timeout on a loaded machine
+    untyped = {"type": "object", "properties": {"mode": {"default": "sleep"}}}
+    write(tool, {**manifest("sleep", timeout_s=1), "params_schema": untyped})
     code, said = dcs_tool("contract-test", "acme_rows", "--json")
-    empty = json.loads(said)["cases"][1]
+    cases = json.loads(said)["cases"]
+    assert [c["case"] for c in cases] == ["manifest", "empty", "tenant_a"]
+    empty = cases[1]
     assert code == 0 and empty["outcome"] == "timed_out"
     assert empty["notes"] == ["stopped at its timeout (1 s): the run ends timed_out"]
 
@@ -209,6 +214,7 @@ def test_a_broken_manifest_runs_nothing(tool: Path) -> None:
     assert [(c["case"], c["outcome"]) for c in found["cases"]] == [
         ("manifest", "broken"),
         ("empty", "skipped"),
+        ("tenant_a", "skipped"),
     ]
     assert found["cases"][0]["errors"] == ["/eri_version: this release runs ERI 1.0"]
 
@@ -242,7 +248,8 @@ def test_a_tool_that_reads_views_gets_the_fixture_database(
     write(tool, manifest("ok", reads=["engine_api_v1.party"]))
     code, said = dcs_tool("contract-test", "acme_rows", "--pg", "postgresql://admin@db.local/postgres")
     assert code == 0, said
-    assert made == ["postgresql://admin@db.local/postgres empty"] * 2  # the defaults, then the params case
+    server = "postgresql://admin@db.local/postgres"
+    assert made == [f"{server} empty", f"{server} tenant_a", f"{server} empty"]  # then the params case
 
 
 def test_the_report_in_words_says_what_broke(tool: Path) -> None:
@@ -250,7 +257,7 @@ def test_the_report_in_words_says_what_broke(tool: Path) -> None:
     code, said = dcs_tool("contract-test", "acme_rows")
     assert code == 1
     assert "       error: stdout: 1 lines that are not protocol lines" in said
-    assert said.splitlines()[-1] == "FAILED: 1 of 3 cases broke the contract"
+    assert said.splitlines()[-1] == "FAILED: 2 of 4 cases broke the contract"  # both fixtures' runs
     code, said = dcs_tool("run", "acme_rows")
     assert "  (1 stdout lines that are not protocol lines: the runner drops them)" in said
     write(tool, manifest("needs"))

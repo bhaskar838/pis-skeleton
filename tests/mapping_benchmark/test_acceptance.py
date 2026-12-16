@@ -95,15 +95,18 @@ class Outcome:
     failed: list[str] = field(default_factory=list)
     not_here: list[str] = field(default_factory=list)  # no Bronze: its parser's programs are not here
     used: set[str] = field(default_factory=set)  # review entries read
+    docs: dict[str, dict[str, Any]] = field(default_factory=dict)  # each accepted version, by table
 
 
-@pytest.fixture(scope="module")
-def bronze(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Bronze]:
-    """Every corpus table's Bronze sample, as the pipeline writes the Bronze (the corpus harness's hook)."""
-    work = tmp_path_factory.mktemp("bronze")
+def bronze_of(work: Path, prefix: str = "") -> dict[str, Bronze]:
+    """Each corpus table's Bronze sample, as the pipeline writes the Bronze (the corpus harness's hook), for the
+    files under ``prefix`` (a corpus tenant's folder, say), into ``work``."""
+    work.mkdir(parents=True, exist_ok=True)
     harness = bench.harness()
     found: dict[str, Bronze] = {}
     for entry in bench.with_tables():
+        if not entry["path"].startswith(prefix):
+            continue
         got: list[Bronze] = []
 
         def keep(datasets: list[Any], out: Path, got: list[Bronze] = got) -> None:
@@ -119,6 +122,12 @@ def bronze(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Bronze]:
             harness.ON_BRONZE.remove(keep)
         found.update((key, b) for (key, _), b in zip(bench.table_keys(seen, entry["path"]), got, strict=True))
     return found
+
+
+@pytest.fixture(scope="module")
+def bronze(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Bronze]:
+    """Every corpus table's Bronze sample."""
+    return bronze_of(tmp_path_factory.mktemp("bronze"))
 
 
 @pytest.fixture(scope="module")
@@ -234,6 +243,13 @@ def reviewed(
     return doc
 
 
+def accepted(doc: Mapping[str, Any]) -> dict[str, Any]:
+    """The version as it loads: a draft is one a person accepts as it is."""
+    if doc["status"] == "DRAFT":
+        return {**doc, "status": "ACCEPTED", "provenance": {**doc["provenance"], **REVIEWER}}
+    return dict(doc)
+
+
 def loads(
     doc: Mapping[str, Any],
     data: Dataset,
@@ -244,8 +260,7 @@ def loads(
 ) -> str | None:
     """None when the accepted ``doc`` compiles and its dry run passes (or quarantines exactly ``expected``), else
     why not, without values."""
-    if doc["status"] == "DRAFT":  # a person accepts it as it is
-        doc = {**doc, "status": "ACCEPTED", "provenance": {**doc["provenance"], **REVIEWER}}
+    doc = accepted(doc)
     try:
         compiled = compile_spec(
             doc,
@@ -280,14 +295,17 @@ def accept(
     bronze: dict[str, Bronze],
     work: Path,
     tools: Callable[[str], bool],
+    prefix: str = "",
 ) -> Outcome:
+    """Each corpus table under ``prefix`` with a CBM entity: accepted (``docs`` keeps the version), waiting or
+    failed."""
     labels, every = bench.labels(), bench.datasets()
     representative = {bench.shape(k, d): k for k, d in sorted(every.items(), reverse=True)}
     out = Outcome()
     dictionary = field_dictionary()
     for key, table in sorted(every.items()):
         label = labels[key]
-        if not label["target"]:
+        if not label["target"] or not key.startswith(prefix):
             continue
         shape_key = representative[bench.shape(key, table)]
         data = replace(table, dataset_id=str(uuid.uuid5(uuid.NAMESPACE_URL, key)))
@@ -320,6 +338,7 @@ def accept(
                 out.failed.append(f"{key}: loads as proposed, but review.json says it waits")
             else:
                 (out.auto if decision.status == "AUTO_ACCEPTED" else out.proposed).append(key)
+                out.docs[key] = accepted(decision.document)
             continue
         if fix is None:
             out.failed.append(f"{key}: {why}, and review.json has no entry for {shape_key}")
@@ -340,6 +359,7 @@ def accept(
         why = loads(doc, data, bronze[key], work, entities, fix.get("quarantined"))
         if why is None:
             out.reviewed.append(key)
+            out.docs[key] = doc
         else:
             out.failed.append(f"{key} (reviewed): {why}")
     return out

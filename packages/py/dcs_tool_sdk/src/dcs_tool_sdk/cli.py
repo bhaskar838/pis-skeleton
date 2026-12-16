@@ -1,12 +1,14 @@
 """``dcs-tool`` (SPEC §7.8, plan D12, ADR-0109): what the engine team checks a tool with before handing it over.
 
     dcs-tool validate [manifest.json]
-    dcs-tool run <module> [--manifest manifest.json] [--fixture empty] [--params JSON] [--pg DSN] [--out DIR]
+    dcs-tool run <module> [--manifest manifest.json] [--fixture empty|tenant_a|<file>] [--params JSON] [--pg DSN]
+        [--out DIR]
     dcs-tool contract-test <module> [--manifest manifest.json] [--pg DSN] [--json]
 
 ``validate`` checks the manifest against the Tool Manifest contract, this release's CBM and ERI 1.0. ``run`` runs the
-tool once against a fixture tenant, as its image would (``python -m dcs_tool_sdk <module>`` in a new process, stopped
-at the manifest's timeout), and keeps what it wrote. ``contract-test`` runs the suite the registry runs on import
+tool once against a fixture tenant (``empty``; ``tenant_a``, a gym chain from the Messy Data Corpus; or a file), as
+its image would (``python -m dcs_tool_sdk <module>`` in a new process, stopped at the manifest's timeout), and keeps
+what it wrote. ``contract-test`` runs the suite the registry runs on import
 (``dcs_contracts.contract_test``): the manifest, a run against each fixture, a run with params outside the schema.
 
 A tool that reads views needs a Postgres server to load the fixture into: ``--pg`` or ``DCS_TOOL_PG``, a DSN whose
@@ -242,7 +244,11 @@ def parser() -> argparse.ArgumentParser:
     once = commands.add_parser("run", help="run the tool once against a fixture tenant")
     once.add_argument("module", help="the module holding the @run handler")
     once.add_argument("--manifest", default=DEFAULT_MANIFEST)
-    once.add_argument("--fixture", default=DEFAULT_FIXTURE, help="a shipped fixture's name, or a .json file")
+    once.add_argument(
+        "--fixture",
+        default=DEFAULT_FIXTURE,
+        help=f"a shipped fixture ({', '.join(FIXTURES)}), or a .json file",
+    )
     once.add_argument("--params", help="the params, a JSON object (default: the manifest's defaults)")
     once.add_argument(
         "--pg", default=os.environ.get(PG_ENV), help=f"a Postgres DSN to load the fixture into ({PG_ENV})"

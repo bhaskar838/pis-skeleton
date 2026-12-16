@@ -14,7 +14,7 @@ contract; code validates against these files, not against its own copy of the ru
 | Tool Manifest v1 (§7.2, §17.4) | `tool_manifest.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_manifest` |
 | ToolRunRequest v1 (§7.5, §17.5) | `tool_run_request.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_run_request` |
 | InsightResult v1 (§7.6, §17.6) | `insight_result.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.insight_result` |
-| Tool Fixture v1 (§7.8): a fixture tenant for `dcs-tool` and the contract test | `tool_fixture.v1.json` | P3-T3b1, ADR-0109 | `dcs_contracts.tool_fixture` |
+| Tool Fixture v1 (§7.8): a fixture tenant for `dcs-tool` and the contract test (`empty`, `tenant_a`) | `tool_fixture.v1.json` | P3-T3b1, P3-T3b2, ADR-0109 | `dcs_contracts.tool_fixture` |
 
 ## Rules
 

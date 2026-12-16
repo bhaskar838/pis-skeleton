@@ -4,7 +4,9 @@ contract-testing a tool outside the platform.
 A fixture holds what one tenant's ``engine_api_v1`` shows (every view's columns and types, the rows of the views that
 have any) and the tenant's DRP. ``dcs-tool`` loads one into a scratch database; the registry's contract test reads the
 same files (P3-T2b). The fixtures this release ships are in ``fixtures/``, built by the exoskeleton from this
-release's CBM (``tests/tool_fixtures`` fails when one is stale): ``empty`` has every view and no rows.
+release's CBM (``tests/tool_fixtures`` fails when one is stale): ``empty`` has every view and no rows, ``tenant_a``
+is the corpus's gym chain (Northwind Fitness) through the real pipeline. ``dumps`` writes a fixture as its file:
+a view or a row per line, so a rebuilt fixture reads as a diff.
 
 ``fixture_errors`` checks a document against the schema and what a schema cannot say: rows only for views that exist,
 each as long as its view, and a DRP that keeps to its own contract and names the same CBM version. Errors name the
@@ -79,6 +81,35 @@ def validate_fixture(doc: Any) -> ToolFixture:
 def entities(fixture: ToolFixture) -> frozenset[str]:
     """The CBM's entities: the DRP lists every one."""
     return frozenset(fixture["drp"]["entities"])
+
+
+def dumps(fixture: ToolFixture | dict[str, Any]) -> str:
+    """A fixture as its file: a view or a row per line, so a change reads as a diff (``path`` left out)."""
+    out = ["{"]
+    for key in ("fixture_version", "name", "description", "cbm_version"):
+        out.append(f"  {json.dumps(key)}: {json.dumps(fixture[key], ensure_ascii=False)},")
+    views = list(fixture["views"].items())
+    out.append('  "views": {')
+    out += [
+        f"    {json.dumps(name)}: {json.dumps(cols)}{',' if i < len(views) - 1 else ''}"
+        for i, (name, cols) in enumerate(views)
+    ]
+    out.append("  },")
+    tables = list(fixture["rows"].items())
+    out.append('  "rows": {' if tables else '  "rows": {},')
+    for i, (name, rows) in enumerate(tables):
+        out.append(f"    {json.dumps(name)}: [")
+        out += [
+            f"      {json.dumps(row, ensure_ascii=False)}{',' if j < len(rows) - 1 else ''}"
+            for j, row in enumerate(rows)
+        ]
+        out.append(f"    ]{',' if i < len(tables) - 1 else ''}")
+    if tables:
+        out.append("  },")
+    drp = json.dumps(fixture["drp"], indent=2, ensure_ascii=False).replace("\n", "\n  ")
+    out.append(f'  "drp": {drp}')
+    out.append("}")
+    return "\n".join(out) + "\n"
 
 
 def shipped() -> list[str]:

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from dcs_contracts import tool_fixture as tf
-from dcs_contracts.tool_fixture import ToolFixtureError, fixture_errors, load_fixture, shipped
+from dcs_contracts.tool_fixture import ToolFixtureError, dumps, fixture_errors, load_fixture, shipped
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -34,6 +34,20 @@ def test_empty_is_shipped_and_keeps_to_the_contract(empty: dict[str, Any]) -> No
     assert fixture_errors(empty) == []
     assert empty["rows"] == {} and "party" in empty["views"]
     assert tf.entities(empty) == set(empty["drp"]["entities"])  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("name", shipped())
+def test_each_shipped_file_is_its_dump(name: str) -> None:
+    fixture = dict(load_fixture(name))
+    fixture.pop("path")
+    file = Path(tf.__file__).parent / tf.FIXTURES_DIR / f"{name}.json"
+    assert file.read_text(encoding="utf-8") == dumps(fixture)
+
+
+def test_a_dump_reads_back_as_the_fixture(empty: dict[str, Any]) -> None:
+    width = len(empty["views"]["party"])
+    doc = {**empty, "rows": {"party": [[None] * width, ["x"] * width]}}
+    assert json.loads(dumps(doc)) == doc
 
 
 def test_rows_must_belong_to_a_view_and_be_as_long_as_it(empty: dict[str, Any]) -> None:

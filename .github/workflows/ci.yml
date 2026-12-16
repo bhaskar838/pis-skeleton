@@ -74,7 +74,7 @@ jobs:
       - name: Damaged files, archive bombs and CSV dialects (Hypothesis; SPEC §13)
         run: uv run pytest tests/security -q
       - name: The fixture tenants are this release's (ADR-0109)
-        run: uv run pytest tests/tool_fixtures -q
+        run: uv run pytest tests/tool_fixtures -q -m "not integration"
 
   python-integration:
     runs-on: ubuntu-24.04
@@ -103,6 +103,8 @@ jobs:
         run: uv run pytest packages/py/dcs_tool_sdk -q -m integration
       - name: Reference tools against Postgres through a run's login (ADR-0084)
         run: uv run pytest engine/reference_tools -q --cov=ref_tools --cov-branch --cov-fail-under=95
+      - name: tenant_a is Northwind Fitness through parsing, mapping and the loader (ADR-0109)
+        run: uv run pytest tests/tool_fixtures -q -m integration
       - name: Transform loader against real tenant databases (compile, stage, quarantine, versions)
         run: >
           uv run pytest packages/py/dcs_transform -q -W ignore::DeprecationWarning

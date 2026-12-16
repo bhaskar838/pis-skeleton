@@ -104,7 +104,9 @@ def test_invalid_params_break_the_schema(schema: dict[str, Any], params: dict[st
 
 
 def test_the_runs(manifest: dict[str, Any]) -> None:
-    assert run_cases(manifest) == [DEFAULTS, WRONG]
+    on_a = {**DEFAULTS, "name": "tenant_a", "fixture": "tenant_a"}
+    assert run_cases(manifest) == [DEFAULTS, on_a, WRONG]  # every shipped fixture, then the params
+    assert run_cases(manifest, ("empty",)) == [DEFAULTS, WRONG]
     manifest["params_schema"] = {"type": "object"}
     assert run_cases(manifest, ("empty", "tenant_a")) == [
         DEFAULTS,

@@ -24,6 +24,7 @@ from dcs_contracts.tool_fixture import (
     FIXTURE_VERSION,
     FIXTURES_DIR,
     TENANT_ID,
+    dumps,
     entities,
     fixture_errors,
     load_fixture,
@@ -78,35 +79,6 @@ def empty_fixture() -> dict[str, Any]:
         "rows": {},
         "drp": empty_drp(),
     }
-
-
-def dumps(doc: dict[str, Any]) -> str:
-    """A fixture file: a view or a row per line, so a change reads as a diff."""
-    out = ["{"]
-    for key in ("fixture_version", "name", "description", "cbm_version"):
-        out.append(f"  {json.dumps(key)}: {json.dumps(doc[key], ensure_ascii=False)},")
-    views = list(doc["views"].items())
-    out.append('  "views": {')
-    out += [
-        f"    {json.dumps(name)}: {json.dumps(cols)}{',' if i < len(views) - 1 else ''}"
-        for i, (name, cols) in enumerate(views)
-    ]
-    out.append("  },")
-    tables = list(doc["rows"].items())
-    out.append('  "rows": {' if tables else '  "rows": {},')
-    for i, (name, rows) in enumerate(tables):
-        out.append(f"    {json.dumps(name)}: [")
-        out += [
-            f"      {json.dumps(row, ensure_ascii=False)}{',' if j < len(rows) - 1 else ''}"
-            for j, row in enumerate(rows)
-        ]
-        out.append(f"    ]{',' if i < len(tables) - 1 else ''}")
-    if tables:
-        out.append("  },")
-    drp = json.dumps(doc["drp"], indent=2, ensure_ascii=False).replace("\n", "\n  ")
-    out.append(f'  "drp": {drp}')
-    out.append("}")
-    return "\n".join(out) + "\n"
 
 
 def test_empty_is_what_an_empty_tenant_shows() -> None:

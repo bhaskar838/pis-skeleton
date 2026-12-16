@@ -10,19 +10,20 @@ from typing import Any
 
 import pytest
 
+from dcs_contracts.contract_test import FIXTURES
 from dcs_tool_sdk import cli
 from ref_tools import MANIFESTS, manifest, module_of, tool_ids
 
-OUTCOMES = {  # on the empty fixture
-    "ref.action": "succeeded",
-    "ref.customer_count": "needs_data",
-    "ref.data_health": "succeeded",
-    "ref.echo": "succeeded",
-    "ref.fail": "failed",
-    "ref.insufficient": "needs_data",
-    "ref.revenue_by_month": "needs_data",
-    "ref.slow": "timed_out",
-    "ref.top_products": "needs_data",
+OUTCOMES = {  # on each fixture the suite runs: empty, then tenant_a (Northwind Fitness)
+    "ref.action": ("succeeded", "succeeded"),
+    "ref.customer_count": ("needs_data", "succeeded"),
+    "ref.data_health": ("succeeded", "succeeded"),
+    "ref.echo": ("succeeded", "succeeded"),
+    "ref.fail": ("failed", "failed"),
+    "ref.insufficient": ("needs_data", "needs_data"),
+    "ref.revenue_by_month": ("needs_data", "succeeded"),  # a gym's revenue is its payments
+    "ref.slow": ("timed_out", "timed_out"),
+    "ref.top_products": ("needs_data", "needs_data"),  # a gym sells no products
 }
 READING = [t for t in tool_ids() if manifest(t)["reads"]]
 NOT_READING = [t for t in tool_ids() if not manifest(t)["reads"]]
@@ -37,8 +38,13 @@ def contract_test(tool_id: str, *extra: str) -> dict[str, Any]:
     return found
 
 
+def expected(tool_id: str) -> dict[str, str]:
+    return dict(zip(FIXTURES, OUTCOMES[tool_id], strict=True))
+
+
 def test_every_tool_has_an_expected_outcome() -> None:
     assert set(OUTCOMES) == set(tool_ids())
+    assert FIXTURES == ("empty", "tenant_a")
 
 
 @pytest.mark.parametrize("tool_id", NOT_READING)
@@ -48,7 +54,8 @@ def test_a_tool_that_reads_no_view_passes(tool_id: str, monkeypatch: pytest.Monk
     assert found["passed"], json.dumps(found, indent=2)
     assert found["tool"] == {"id": tool_id, "version": manifest(tool_id)["version"]}
     cases = {c["case"]: c["outcome"] for c in found["cases"]}
-    assert cases["manifest"] == "checked" and cases["empty"] == OUTCOMES[tool_id]
+    assert cases.pop("manifest") == "checked"
+    assert {f: cases.pop(f) for f in FIXTURES} == expected(tool_id)
     assert cases.get("params", "invalid_params") == "invalid_params"
 
 
@@ -59,6 +66,6 @@ def test_a_tool_that_reads_views_passes_on_a_scratch_postgres(tool_id: str, pg_c
     assert found["passed"], json.dumps(found, indent=2)
     assert {c["case"]: c["outcome"] for c in found["cases"]} == {
         "manifest": "checked",
-        "empty": OUTCOMES[tool_id],
+        **expected(tool_id),
         "params": "invalid_params",
     }

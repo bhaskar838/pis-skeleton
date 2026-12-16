@@ -44,7 +44,8 @@ from dcs_contracts.tool_run_request import (
 SUITE_VERSION: Final = "1.0"
 MANIFEST: Final = "manifest"
 PARAMS: Final = "params"
-FIXTURES: Final = ("empty",)  # the shipped fixtures every tool runs against (dcs_contracts.tool_fixture)
+# The shipped fixtures every tool runs against (dcs_contracts.tool_fixture): no rows, then a gym chain's
+FIXTURES: Final = ("empty", "tenant_a")
 PARAMS_FIXTURE: Final = "empty"
 RESULT_FILE: Final = "result.json"
 ARTIFACTS: Final = "artifacts/"

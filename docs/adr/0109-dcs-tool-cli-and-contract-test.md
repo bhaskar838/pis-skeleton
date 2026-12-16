@@ -1,6 +1,7 @@
 # ADR-0109: The `dcs-tool` CLI, fixture tenants and the contract test
-- Status: Accepted (P3-T3b1). Builds on ADR-0082 (the ERI v1 contracts), ADR-0083 (the Tool SDK), ADR-0087 (a run's
-  login), ADR-0088 (the runner's outcomes). P3-T3b2 adds the corpus-built fixture; P3-T2b runs the same suite on import
+- Status: Accepted (P3-T3b1; §5 P3-T3b2). Builds on ADR-0082 (the ERI v1 contracts), ADR-0083 (the Tool SDK),
+  ADR-0087 (a run's login), ADR-0088 (the runner's outcomes), ADR-0081 (the corpus's acceptance). P3-T2b runs the
+  same suite on import
 - Date: 2026-12-16
 - Spec references: §7.8 ("`dcs-tool validate manifest.json`, `dcs-tool run --fixture tenant_a`: a local harness that
   spins up a fixture tenant DB from the Messy Data Corpus"; "`dcs-tool contract-test`: the same suite the registry
@@ -46,7 +47,7 @@ The fixtures this release ships live in `dcs_contracts/fixtures/`, so the CLI an
 - **`empty`**: every view with no rows, and the DRP of an empty tenant. The CBM alone decides it.
   `tests/tool_fixtures` builds it from the schema lock and compares it with the file; `DCS_UPDATE_GOLDEN=1` rewrites
   it after a CBM change. Every shipped fixture must have exactly this release's views.
-- **`tenant_a`** (P3-T3b2): Northwind Fitness from the Messy Data Corpus, loaded by the real pipeline.
+- **`tenant_a`** (P3-T3b2): Northwind Fitness from the Messy Data Corpus, loaded by the real pipeline (§5).
 
 Every shipped fixture names the tenant `t_fixture000`, as do the requests the CLI writes.
 
@@ -121,13 +122,51 @@ A tool that reads no views gets no database, as in the sandbox (ADR-0088), and n
 The CLI does not start Postgres itself: driving Docker would put a container runtime in the SDK, which D12 keeps out.
 One `docker run` line in the CLI's help does it.
 
+### 5. `tenant_a`: Northwind Fitness through the pipeline (P3-T3b2)
+§7.8 asks for a fixture tenant "from the Messy Data Corpus". `tenant_a` is the corpus's company A, a gym chain with
+three branches in Bengaluru. An integration test, `tests/tool_fixtures/test_tenant_a.py`, builds it from the
+pipeline's own parts and compares the result with the shipped file:
+
+1. Each of the company's files is parsed to Bronze as the parse worker writes it (the corpus harness).
+2. Each table with a CBM entity gets the version P2-T16's acceptance gives it (ADR-0081): the mapping step's (a
+   template, else the rules and the recorded model run), else the scripted review in `review.json`. All 24 load;
+   none waits. The acceptance test now exposes these versions (`Outcome.docs`) and the Bronze of one company
+   (`bronze_of`), so both tests read the same versions.
+3. Each file is a source of its own, with a committed batch, in a tenant database made by sign-up. The transform
+   loader loads every version with fixed tenant keys, as the transform worker does.
+4. `drp.build` writes the DRP, and every `engine_api_v1` view is read back in the order of its columns.
+
+Nothing in it depends on the clock or the run:
+
+- core IDs are over the fixture tenant's ID (`t_fixture000`), not the database's;
+- the keys are fixed, so pseudonyms and keyed IDs are too;
+- every batch was extracted at the DRP's time (2026-01-01), so each freshness is 0;
+- no view has a column that changes with the clock.
+
+`DCS_UPDATE_GOLDEN=1` rewrites the file. It must be rebuilt after a change to the CBM, the corpus, the mapping step or
+the loader, and the diff says what the change did to what tools see. The test needs Postgres and the embedding
+model, so it is an integration test: CI's integration job and `make test-integration` run it; the unit runs skip it.
+
+What it holds: 11 views with rows (695 bookings, 171 people, 161 memberships, 60 payments over 12 months, 40 leads
+with their campaigns and ads, 31 parties, 12 employees, 81 messages), and a DRP whose finance domain is ready. The
+views carry what `engine_api_v1` carries, so no names, e-mail addresses or phone numbers: employees' personal fields
+are pseudonyms (ADR-0069). It also keeps what the pipeline does before entity resolution (Phase 7): each check-in
+row's branch is a location of its own, so there are 540 locations with three names. A fixture shows tools the data
+they will get, not the data we would like.
+
+`dcs_contracts.contract_test.FIXTURES` is now `empty` then `tenant_a`, so every tool runs on both. The reference
+tools that need data (`ref.customer_count`, `ref.revenue_by_month`) succeed on `tenant_a`; `ref.top_products` still
+needs order lines, which a gym does not have. `dumps` (the file form, a view or a row per line) moved into
+`dcs_contracts.tool_fixture`, and each shipped file must be its own dump.
+
 ## Consequences
 - The engine team runs `dcs-tool contract-test` with what the registry runs, and sees the same report.
 - Every reference tool passes: the ones without reads as unit tests, the ones that read views against a scratch
   Postgres (`engine/reference_tools/tests/test_contract.py`).
 - A CBM change that alters a view fails `tests/tool_fixtures` until the fixtures are rebuilt (`DCS_UPDATE_GOLDEN=1`;
-  P3-T3b2's fixture is rebuilt by its own integration test).
-- The fixtures ride in `dcs_contracts`, so every tool image carries them (`empty` is 35 KB).
+  `tenant_a` is rebuilt by its own integration test, which also fails after a change to the mapping step or the
+  loader).
+- The fixtures ride in `dcs_contracts`, so every tool image carries them (`empty` is 35 KB, `tenant_a` 377 KB).
 - The suite is the same everywhere, but the runs differ. The CLI runs the developer's code in their Python; the
   registry runs the image in the sandbox, so only it checks the image's own dependencies and limits.
 
