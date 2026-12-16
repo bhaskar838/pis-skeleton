@@ -205,7 +205,9 @@ Commit format: conventional commits.
   reads the org's toolkit (`tools.prepare` checks the entitlement: a denied run ends `failed`, `entitlement_<reason>`)
   and adds each exited attempt's sandbox seconds to `sandbox_usage` (migration 0017, ADR-0094).
   Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real
-  launcher (built and pushed by `scripts/push_tools.sh`, imported by digest). In compose it runs as `dcs` with group
+  launcher (built and pushed by `scripts/push_tools.sh`, imported by digest); `test_tool_sandbox.py` is the sandbox
+  security suite (P3-T14): `hostile_tool/` goes around the Tool SDK, and each attack is blocked or the run killed, and
+  asserted (a new sandbox rule gets a probe there). In compose it runs as `dcs` with group
   10001, the launcher's socket and no Docker socket; import-linter keeps the container runtime and the Tool SDK out
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;

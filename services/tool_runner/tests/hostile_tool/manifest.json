@@ -1,0 +1,31 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "sec.hostile",
+  "name": "Hostile",
+  "version": "0.1.0",
+  "category": "test.security",
+  "kind": "utility",
+  "description": "The sandbox security suite's tool (P3-T14): tries what a tool must not do and reports what happened.",
+  "requirements": { "all": [] },
+  "relevance": { "base": 0.0, "factors": [], "core_for_industries": [] },
+  "tier_hint": { "primary_eligible": false, "addon_price": null },
+  "reads": ["engine_api_v1.party"],
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": ["probe", "fork", "memory", "flood", "big_result", "paths", "link_result"],
+        "default": "probe"
+      },
+      "db_host": { "type": "string", "maxLength": 100, "default": "postgres" },
+      "other_db": { "type": "string", "maxLength": 100, "default": "postgres" },
+      "control_db": { "type": "string", "maxLength": 100, "default": "postgres" }
+    }
+  },
+  "outputs": ["table"],
+  "schedule_default": null,
+  "compute": { "cpu": "0.5", "memory": "256Mi", "timeout_s": 60, "retries": 0 }
+}
