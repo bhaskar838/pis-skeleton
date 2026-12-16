@@ -116,7 +116,10 @@ Commit format: conventional commits.
     `cosign.py` (ADR-0110): an import first needs a cosign signature by the panel's `electricals.tool_signing_key`
     (a guarded setting: staff admins only; none set, nothing imported); `cosign_testing` signs as `cosign sign --key`
     does (`FakeRegistry` signs with `TEST_KEY` unless `unsigned`; `push_tools.sh` with the dev pair `make env`
-    makes). Staff retire a version or a whole tool for good, audited; then every assessment and schedule is asked
+    makes). Staff retire a version or a whole tool for good, audited; then every assessment and schedule is asked.
+    Each new version starts `ContractTestWorkflow` (ADR-0111): the runner runs `dcs_contracts.contract_test`'s
+    cases in the sandbox against the fixture tenants, which `contract_tests.ensure` builds once as `t_fx<hash>`
+    databases on the tenants' cluster; `contract.record` keeps the report and rejects a failing `imported` version.
   - `assessment/` — §7.3 by rules alone (ADR-0091; import-linter D7: no model, no I/O): `conditions` evaluates
     requirements and factors over the DRP and `profile.<field>` (missing or null fails every test but `exists: false`)
     and says what a failing one lacks as needs; `scoring` has the `AssignmentScorer` Protocol, `RuleScorer`, statuses
@@ -188,7 +191,8 @@ Commit format: conventional commits.
   the sandbox and then drops the login, and keeps the results (`store.py`); reason codes and what is retried in
   `plan.py`; `tools.abandon` ends a run whose attempt never got through. A Schedule's firing starts
   `ScheduledToolRunWorkflow`: `tools.scheduled` names the release that runs, then a child run with default
-  parameters (ADR-0103). An attempt's log lines go to
+  parameters (ADR-0103). `contract.py` runs and judges the contract test's cases (ADR-0111): no tool run, no
+  sandbox minutes. An attempt's log lines go to
   `results.tool_run_log` up to the panel's `engine_bay.log_lines`, its changes to the org's channel as
   `tool_run.updated` (IDs and states only), and a kept result's files to `tenants/<t>/exports/tool-runs/<run>/`
   (`artifacts.py`, best effort) (ADR-0102). A second worker in the same process serves queue `results`:

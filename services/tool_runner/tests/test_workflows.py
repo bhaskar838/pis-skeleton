@@ -3,7 +3,8 @@ which attempts follow which, what Temporal retries on its own, and when the run 
 on the control worker's queue when the attempts are over (P3-T7d2, ADR-0104). And ``ScheduledToolRunWorkflow``
 (P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing. ``ProposalDecisionWorkflow``
 (P3-T8c1, ADR-0106) and ``InsightPinWorkflow`` (P3-T8c2, ADR-0107): the activity's answer, a passing failure
-retried, a refusal not."""
+retried, a refusal not. ``ContractTestWorkflow`` (P3-T2b2, ADR-0111): each case against its fixture's database, the
+report kept, nothing run past a broken manifest, no report when a case never ran."""
 
 from __future__ import annotations
 
@@ -22,6 +23,11 @@ from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
+    CONTRACT_CASE_ACTIVITY,
+    CONTRACT_CASES_ACTIVITY,
+    CONTRACT_FIXTURES_ACTIVITY,
+    CONTRACT_RECORD_ACTIVITY,
+    CONTRACT_TEST_WORKFLOW,
     CONTROL_TASK_QUEUE,
     DECIDE_PROPOSAL_ACTIVITY,
     INSIGHT_PIN_WORKFLOW,
@@ -36,6 +42,10 @@ from dcs_contracts.workflows import (
     TOOL_RUN_WORKFLOW,
     TOOLS_TASK_QUEUE,
     AttemptInput,
+    ContractCaseInput,
+    ContractFixturesInput,
+    ContractRecordInput,
+    ContractTestInput,
     InsightPinInput,
     InsightPinResult,
     PreparedRun,
@@ -45,6 +55,7 @@ from dcs_contracts.workflows import (
     ScheduledRunInput,
     ToolRunInput,
     ToolRunResult,
+    contract_test_id,
 )
 from tool_runner import proposals
 from tool_runner.activities import refused
@@ -417,3 +428,112 @@ async def test_a_pin_is_the_activitys_answer_and_a_passing_failure_is_retried(
 async def test_a_refused_pin_is_not_retried(env: WorkflowEnvironment) -> None:
     failure, calls = await pin(env, [proposals.refused("no credentials")])
     assert isinstance(failure, WorkflowFailureError) and calls == 1
+
+
+# --------------------------------------------------------------------------- the contract test (P3-T2b2, ADR-0111)
+FIXTURE_TENANTS = {"empty": "t_fx00000001", "tenant_a": "t_fx00000002"}
+
+
+def case_report(name: str, passed: bool = True, outcome: str = "succeeded") -> dict[str, Any]:
+    return {"case": name, "passed": passed, "outcome": outcome, "errors": [], "notes": [], "seconds": 1.0}
+
+
+@dataclass
+class ContractScript:
+    manifest_passed: bool = True
+    broken_case: str | None = None  # a case that breaks the contract
+    lost_case: str | None = None  # a case the launcher never runs (out of reach every time)
+    ran: list[ContractCaseInput] = field(default_factory=list)
+    recorded: list[ContractRecordInput] = field(default_factory=list)
+
+    def tools(self) -> list[Any]:
+        @activity.defn(name=CONTRACT_CASES_ACTIVITY)
+        async def cases(inp: ContractTestInput) -> dict[str, Any]:
+            manifest = case_report(
+                "manifest", self.manifest_passed, "checked" if self.manifest_passed else "broken"
+            )
+            if not self.manifest_passed:
+                skipped = [case_report(f, False, "skipped") for f in FIXTURE_TENANTS]
+                return {"manifest": manifest, "runs": [], "skipped": skipped, "timeout_s": 0}
+            runs = [{"name": f, "fixture": f, "params": {}, "refused": False} for f in FIXTURE_TENANTS]
+            runs.append({"name": "params", "fixture": "empty", "params": {"note": 0}, "refused": True})
+            return {"manifest": manifest, "runs": runs, "skipped": [], "timeout_s": 60}
+
+        @activity.defn(name=CONTRACT_CASE_ACTIVITY)
+        async def case(inp: ContractCaseInput) -> dict[str, Any]:
+            self.ran.append(inp)
+            name = inp.case["name"]
+            if name == self.lost_case:
+                raise ApplicationError("the launcher is out of reach")
+            if name == self.broken_case:
+                return case_report(name, False, "failed")
+            return case_report(name, True, "invalid_params" if inp.case["refused"] else "succeeded")
+
+        return [cases, case]
+
+    def control(self) -> list[Any]:
+        @activity.defn(name=CONTRACT_FIXTURES_ACTIVITY)
+        async def fixtures(inp: ContractFixturesInput) -> dict[str, str]:
+            return dict(FIXTURE_TENANTS)
+
+        @activity.defn(name=CONTRACT_RECORD_ACTIVITY)
+        async def record(inp: ContractRecordInput) -> bool:
+            self.recorded.append(inp)
+            return all(c["passed"] for c in inp.cases)
+
+        return [fixtures, record]
+
+
+async def contract_test(env: WorkflowEnvironment, script: ContractScript) -> bool | WorkflowFailureError:
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with (
+        Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=script.control()),
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=script.tools()),
+    ):
+        try:
+            passed: bool = await env.client.execute_workflow(
+                CONTRACT_TEST_WORKFLOW,
+                ContractTestInput("ref.echo", "0.1.0"),
+                id=contract_test_id("ref.echo", f"0.1.{uuid.uuid4().int % 1000}"),
+                task_queue=queue,
+                result_type=bool,
+            )
+        except WorkflowFailureError as exc:
+            return exc
+    return passed
+
+
+async def test_every_case_runs_against_its_fixtures_database_and_the_report_is_kept(
+    env: WorkflowEnvironment,
+) -> None:
+    script = ContractScript()
+    assert await contract_test(env, script) is True
+    assert [(c.case["name"], c.tenant_id) for c in script.ran] == [
+        ("empty", "t_fx00000001"),
+        ("tenant_a", "t_fx00000002"),
+        ("params", "t_fx00000001"),
+    ]
+    (recorded,) = script.recorded
+    assert (recorded.tool_id, recorded.version) == ("ref.echo", "0.1.0")
+    assert [c["case"] for c in recorded.cases] == ["manifest", "empty", "tenant_a", "params"]
+
+
+async def test_a_broken_case_is_recorded_as_failing(env: WorkflowEnvironment) -> None:
+    script = ContractScript(broken_case="tenant_a")
+    assert await contract_test(env, script) is False
+    assert [c["passed"] for c in script.recorded[0].cases] == [True, True, False, True]
+
+
+async def test_a_broken_manifest_runs_nothing(env: WorkflowEnvironment) -> None:
+    script = ContractScript(manifest_passed=False)
+    assert await contract_test(env, script) is False
+    assert script.ran == []
+    assert [c["outcome"] for c in script.recorded[0].cases] == ["broken", "skipped", "skipped"]
+
+
+async def test_a_case_that_never_runs_leaves_no_report(env: WorkflowEnvironment) -> None:
+    script = ContractScript(lost_case="tenant_a")
+    failed = await contract_test(env, script)
+    assert isinstance(failed, WorkflowFailureError)
+    assert [c.case["name"] for c in script.ran].count("tenant_a") == 6  # ATTEMPT_RETRY's attempts
+    assert script.recorded == []  # the version stays as it was, without a report

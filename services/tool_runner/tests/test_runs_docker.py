@@ -1,4 +1,5 @@
-"""Tool runs end to end on a real Docker daemon (P3-T7b2b, ADR-0088; every reference tool, P3-T4b).
+"""Tool runs end to end on a real Docker daemon (P3-T7b2b, ADR-0088; every reference tool, P3-T4b), and the contract
+test on import in the same sandbox (P3-T2b2a, ADR-0111).
 
 The reference tools are built from ``engine/reference_tools`` and pushed to a real registry (``scripts/push_tools.sh``),
 imported by digest through control-api's registry route (M-09), and run by the tool runner's activities through the
@@ -34,17 +35,27 @@ from temporalio.testing import ActivityEnvironment
 from control_api import cosign_testing as cs
 from control_api.activation import pin_of
 from control_api.config import ConfigRegistry
+from control_api.contract_tests import ensure, keep_report
 from control_api.db import Database
 from control_api.models import SandboxUsage
 from control_api.registry import RegistryActivities
 from control_api.tenant_rw import TenantRw
 from control_api.testing import seed_activation, seed_core
-from dcs_contracts.workflows import AttemptInput, PreparedRun, ToolRunInput, ToolRunResult
+from dcs_contracts.contract_test import FIXTURES
+from dcs_contracts.workflows import (
+    AttemptInput,
+    ContractCaseInput,
+    ContractTestInput,
+    PreparedRun,
+    ToolRunInput,
+    ToolRunResult,
+)
 from dcs_vault import LocalKeyService, Vault
 from sandbox_launcher.app import create_app
 from sandbox_launcher.docker import Docker
 from sandbox_launcher.settings import LauncherSettings
 from tool_runner.activities import ToolActivities
+from tool_runner.contract import ContractActivities
 from tool_runner.credentials import RunLogins, run_role
 from tool_runner.launcher import Launcher
 
@@ -495,3 +506,72 @@ async def test_customer_count_and_top_products_read_the_tenants_rows(
         ("Widget", str(widget), 750),
     ]
     await nothing_left(launcher, cluster, org, products.run_id)
+
+
+# ---------------------------------------------------------------- the contract test on import (P3-T2b2a)
+
+# As engine/reference_tools/tests/test_contract.py expects of `dcs-tool contract-test`: the registry agrees.
+CONTRACT_OUTCOMES = {  # empty, then tenant_a
+    "ref.action": ("succeeded", "succeeded"),
+    "ref.customer_count": ("needs_data", "succeeded"),
+    "ref.data_health": ("succeeded", "succeeded"),
+    "ref.echo": ("succeeded", "succeeded"),
+    "ref.fail": ("failed", "failed"),
+    "ref.insufficient": ("needs_data", "needs_data"),
+    "ref.revenue_by_month": ("needs_data", "succeeded"),
+    "ref.slow": ("timed_out", "timed_out"),
+    "ref.top_products": ("needs_data", "needs_data"),
+}
+
+
+@pytest.fixture
+async def contract(control: Any, cluster: Any, launcher: Any) -> AsyncIterator[ContractActivities]:
+    url = cluster.control("dcs_control_tools")
+    here = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    for_runs = here.model_copy(update={"tenant_db_host": DB_ALIAS, "tenant_db_port": 5432})
+    db = Database(url, pool_size=2)
+    yield ContractActivities(
+        for_runs,
+        db,
+        ConfigRegistry(db, here, lambda: None, values_only=True),
+        RunLogins(cluster.engine_runs()),
+        Launcher("/unused.sock", transport=httpx.ASGITransport(app=launcher)),
+    )
+    await db.dispose()
+
+
+async def test_every_reference_tool_passes_the_contract_test_in_the_sandbox(
+    control: Any, cluster: Any, launcher: Any, imported: dict[str, Any], contract: ContractActivities
+) -> None:
+    tenants = await ensure(cluster.admin_url)  # contract.fixtures, as the control worker runs it
+    env = ActivityEnvironment()
+    assert set(imported) == set(CONTRACT_OUTCOMES)
+    for tool_id, version in sorted(imported.items()):
+        test = ContractTestInput(tool_id, version["version"])
+        found = await env.run(contract.cases, test)
+        assert found["manifest"]["passed"] and found["skipped"] == [], (tool_id, found)
+        reports = [found["manifest"]]
+        for case in found["runs"]:
+            inp = ContractCaseInput(tool_id, test.version, case, tenants[case["fixture"]])
+            reports.append(await env.run(contract.case, inp))
+        assert all(r["passed"] for r in reports), json.dumps(reports, indent=2)
+        outcomes = {r["case"]: r["outcome"] for r in reports}
+        assert outcomes.pop("manifest") == "checked"
+        assert {f: outcomes.pop(f) for f in FIXTURES} == dict(
+            zip(FIXTURES, CONTRACT_OUTCOMES[tool_id], strict=True)
+        )
+        assert outcomes.get("params", "invalid_params") == "invalid_params", tool_id
+        assert (
+            await keep_report(control.state.db, tool_id, test.version, reports) is False
+        )  # kept, not rejected
+
+    await launcher.state.launcher.drain()
+    for kind in ("containers", "networks", "volumes"):
+        assert await launcher.state.launcher.docker.labelled(kind, f"dcs.launcher=it-runs-{TAG}") == [], kind
+    conn = await asyncpg.connect(cluster.admin_url)
+    try:  # every case's login dropped
+        assert (
+            await conn.fetchval("SELECT count(*) FROM pg_roles WHERE rolname LIKE 't\\_fx%\\_run\\_%'") == 0
+        )
+    finally:
+        await conn.close()

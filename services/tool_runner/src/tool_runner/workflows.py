@@ -29,11 +29,18 @@ refusal (credentials, a malformed input) is not retried, and control-api gives u
 
 ``InsightPinWorkflow`` (P3-T8c2, ADR-0107), on queue ``results``: pinning or unpinning an insight for the
 organisation, which control-api waits for, with the same timeout and retries.
+
+``ContractTestWorkflow`` (P3-T2b2, ADR-0111), on queue ``tools``: the contract test of an imported version.
+``tools.contract_cases`` checks the manifest and names the runs; ``contract.fixtures`` (the control worker) names each
+fixture's database; ``tools.contract_case`` runs and judges each case in turn, retried when the launcher is busy or
+out of reach; ``contract.record`` (the control worker) keeps the report and rejects a version that failed. A case that
+could not run after its retries fails the workflow without a report: the version stays as it was.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
@@ -43,6 +50,11 @@ with workflow.unsafe.imports_passed_through():
     from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
         ABANDON_RUN_ACTIVITY,
+        CONTRACT_CASE_ACTIVITY,
+        CONTRACT_CASES_ACTIVITY,
+        CONTRACT_FIXTURES_ACTIVITY,
+        CONTRACT_RECORD_ACTIVITY,
+        CONTRACT_TEST_WORKFLOW,
         CONTROL_TASK_QUEUE,
         DECIDE_PROPOSAL_ACTIVITY,
         INSIGHT_PIN_WORKFLOW,
@@ -58,6 +70,10 @@ with workflow.unsafe.imports_passed_through():
         TOOL_RUN_WORKFLOW,
         TOOLS_TASK_QUEUE,
         AttemptInput,
+        ContractCaseInput,
+        ContractFixturesInput,
+        ContractRecordInput,
+        ContractTestInput,
         InsightPinInput,
         InsightPinResult,
         PreparedRun,
@@ -230,5 +246,51 @@ class InsightPinWorkflow:
         return result
 
 
-WORKFLOWS = [ToolRunWorkflow, ScheduledToolRunWorkflow]
+FIXTURES_TIMEOUT = timedelta(minutes=10)  # building a fixture's database, the first time
+
+
+@workflow.defn(name=CONTRACT_TEST_WORKFLOW)
+class ContractTestWorkflow:
+    @workflow.run
+    async def run(self, inp: ContractTestInput) -> bool:
+        cases: dict[str, Any] = await workflow.execute_activity(
+            CONTRACT_CASES_ACTIVITY,
+            inp,
+            result_type=dict,
+            start_to_close_timeout=PREPARE_TIMEOUT,
+            retry_policy=STEP_RETRY,
+        )
+        reports: list[dict[str, Any]] = [cases["manifest"], *cases["skipped"]]
+        if cases["runs"]:
+            tenants: dict[str, str] = await workflow.execute_activity(
+                CONTRACT_FIXTURES_ACTIVITY,
+                ContractFixturesInput(),
+                task_queue=CONTROL_TASK_QUEUE,
+                result_type=dict,
+                start_to_close_timeout=FIXTURES_TIMEOUT,
+                retry_policy=STEP_RETRY,
+            )
+            timeout = timedelta(seconds=int(cases["timeout_s"])) + ATTEMPT_MARGIN
+            for case in cases["runs"]:
+                found: dict[str, Any] = await workflow.execute_activity(
+                    CONTRACT_CASE_ACTIVITY,
+                    ContractCaseInput(inp.tool_id, inp.version, case, tenants[case["fixture"]]),
+                    result_type=dict,
+                    start_to_close_timeout=timeout,
+                    heartbeat_timeout=HEARTBEAT_TIMEOUT,
+                    retry_policy=ATTEMPT_RETRY,
+                )
+                reports.append(found)
+        passed: bool = await workflow.execute_activity(
+            CONTRACT_RECORD_ACTIVITY,
+            ContractRecordInput(inp.tool_id, inp.version, reports),
+            task_queue=CONTROL_TASK_QUEUE,
+            result_type=bool,
+            start_to_close_timeout=PREPARE_TIMEOUT,
+            retry_policy=STEP_RETRY,
+        )
+        return passed
+
+
+WORKFLOWS = [ToolRunWorkflow, ScheduledToolRunWorkflow, ContractTestWorkflow]
 RESULTS_WORKFLOWS = [ProposalDecisionWorkflow, InsightPinWorkflow]  # queue ``results``

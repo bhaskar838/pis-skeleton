@@ -1,7 +1,8 @@
 """M-09's tool registry API (P3-T2a, ADR-0085) on a real Control DB: import by digest, immutable versions, the
-manifest checked against the contract and the CBM, cosign signatures by the panel's key (P3-T2b1, ADR-0110),
-retiring versions and tools, registry failures, who may do what, the platform audit chain. Most tests serve images
-from memory; the last ones push to a real Distribution registry (``registry:2``) and import from it.
+manifest checked against the contract and the CBM, cosign signatures by the panel's key (P3-T2b1, ADR-0110), the
+contract test each import starts (P3-T2b2, ADR-0111), retiring versions and tools, registry failures, who may do
+what, the platform audit chain. Most tests serve images from memory; the last ones push to a real Distribution
+registry (``registry:2``) and import from it.
 """
 
 from __future__ import annotations
@@ -19,13 +20,20 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select, update
 
-from control_api import cosign
+from control_api import cosign, tool_registry
 from control_api import cosign_testing as cs
 from control_api import oci_testing as ot
 from control_api.audit import Actor
 from control_api.models import AuditEvent, Tool, ToolVersion
 from control_api.tool_registry import SIGNING_KEY, semver_key
-from dcs_contracts.workflows import ASSESS_ALL_WORKFLOW, TOOL_SCHEDULES_WORKFLOW
+from dcs_contracts.workflows import (
+    ASSESS_ALL_WORKFLOW,
+    CONTRACT_TEST_WORKFLOW,
+    TOOL_SCHEDULES_WORKFLOW,
+    TOOLS_TASK_QUEUE,
+    ContractTestInput,
+    contract_test_id,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -74,6 +82,7 @@ async def test_staff_import_a_version_once_and_read_it_back(control: Any, regist
     repository = f"tools/{tool_id}"
     img = ot.tool_image(doc, env=["DCS_TOOL_MODULE=x", "TOKEN=not-kept"])
     digest = registry.add(repository, img)
+    before = len(control.state.workflows.started)
 
     r = await control.client.post(
         URL, json={"repository": repository, "digest": digest}, headers=staff(control)
@@ -97,6 +106,15 @@ async def test_staff_import_a_version_once_and_read_it_back(control: Any, regist
         f"/v2/{repository}/manifests/{digest}",
     ]
     assert body["image"]["signed_by"] == SIGNED_BY  # the signature first; a known digest is not read again
+    tested = [s for s in control.state.workflows.started[before:] if s[0] == CONTRACT_TEST_WORKFLOW]
+    assert tested == [  # once, for the new version (ADR-0111)
+        (
+            CONTRACT_TEST_WORKFLOW,
+            ContractTestInput(tool_id, "1.0.0"),
+            contract_test_id(tool_id, "1.0.0"),
+            TOOLS_TASK_QUEUE,
+        )
+    ]
 
     listed = (await control.client.get(URL, headers=staff(control, "staff_support"))).json()["items"]
     row = next(t for t in listed if t["id"] == tool_id)
@@ -125,6 +143,19 @@ async def test_staff_import_a_version_once_and_read_it_back(control: Any, regist
         "eri_version": "1.0",
         "signed_by": SIGNED_BY,
     }
+
+
+async def test_an_import_stands_when_its_contract_test_cannot_start(
+    control: Any, registry: ot.FakeRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(*args: Any, **kwargs: Any) -> str:
+        raise RuntimeError("temporal is down")
+
+    monkeypatch.setattr(control.state.workflows, "start", down)
+    tool_id = new_id()
+    r = await imported(control, registry, manifest(tool_id))
+    assert r.status_code == 201 and r.json()["status"] == "imported" and r.json()["contract_test"] is None
+    assert await tool_registry.test_contract(control.state.workflows, tool_id, "1.0.0") is False
 
 
 async def test_a_version_never_changes(control: Any, registry: ot.FakeRegistry) -> None:

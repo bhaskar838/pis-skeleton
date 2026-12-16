@@ -38,7 +38,16 @@ def test_anything_else_is_ignored() -> None:
         },
         links={"artifacts/link.csv": "/etc/shadow", "result.json": "/etc/passwd"},
     )
-    assert out == outputs.Out()
+    assert (out.result, out.artifacts) == (None, {})
+    # what the contract test counts: regular files under out/ only, never links or paths outside it
+    assert out.names == ["notes.txt", "artifacts/deep/x.csv", "artifacts/.hidden", "artifacts/a..b"]
+
+
+def test_the_names_listed_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(outputs, "MAX_NAMES", 2)
+    monkeypatch.setattr(outputs, "MAX_NAME", 5)
+    out = read({"result.json": b"{}", "artifacts/a.csv": b"x", "artifacts/b.csv": b"x"})
+    assert out.names == ["resul", "artif"] and out.result == b"{}" and len(out.artifacts) == 2
 
 
 def test_a_result_file_too_large_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:

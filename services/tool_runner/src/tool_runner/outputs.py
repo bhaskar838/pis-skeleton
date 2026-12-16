@@ -28,6 +28,8 @@ CHUNK: Final = 1024 * 1024
 TAR_SLACK: Final = 1024 * 1024  # tar headers and padding around the files
 FILE: Final = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
 RESULT_NAME: Final = "out/result.json"
+MAX_NAMES: Final = 200  # files listed for the contract test; a tool that leaves more breaks it anyway
+MAX_NAME: Final = 200
 
 
 class Unreadable(Exception):  # noqa: N818 - the reason code is output_unreadable
@@ -45,6 +47,9 @@ class FileFact:
 class Out:
     result: bytes | None = None
     artifacts: dict[str, FileFact] = field(default_factory=dict)
+    names: list[str] = field(
+        default_factory=list
+    )  # every regular file under out/, as the contract test lists them
 
 
 def read_out(tar_file: IO[bytes]) -> Out:
@@ -56,6 +61,8 @@ def read_out(tar_file: IO[bytes]) -> Out:
                 if not member.isreg():
                     continue
                 name = member.name.removeprefix("./")
+                if name.startswith("out/") and len(out.names) < MAX_NAMES:
+                    out.names.append(name.removeprefix("out/")[:MAX_NAME])
                 if name == RESULT_NAME:
                     if member.size > MAX_RESULT_BYTES:
                         raise Unreadable("result file too large")

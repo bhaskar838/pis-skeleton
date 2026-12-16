@@ -22,6 +22,7 @@ from temporalio.worker import Worker
 
 from control_api import schedules
 from control_api.config import ConfigRegistry
+from control_api.contract_tests import ContractTestActivities
 from control_api.db import Database
 from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore, build_client
@@ -156,11 +157,12 @@ async def main() -> None:
     if acts.config is None:  # build_activities always gives the panel
         raise RuntimeError("the control worker needs the panel")
     minutes = QuotaActivities(settings, acts.db, acts.config, acts.publisher, acts.mailer)
+    contract = ContractTestActivities(settings, acts.db)  # the contract test's fixtures and report (ADR-0111)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
         workflows=WORKFLOWS,
-        activities=acts.all() + assessment.all() + tool_schedules.all() + minutes.all(),
+        activities=acts.all() + assessment.all() + tool_schedules.all() + minutes.all() + contract.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(

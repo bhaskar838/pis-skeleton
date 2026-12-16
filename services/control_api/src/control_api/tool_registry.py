@@ -9,7 +9,8 @@ manifest.
 
 A version never changes: importing the same digest again returns the version already there (``created`` false), and
 a different image under a version already imported is refused (409). Each import is audited in the platform chain.
-A new version is ``imported``; the contract test and publishing come with P3-T2b2.
+A new version is ``imported``, and its contract test starts once the import is committed (``test_contract``,
+P3-T2b2, ADR-0111): ``ContractTestWorkflow`` keeps the report with the version and rejects one that fails.
 
 Signatures (P3-T2b1, ADR-0110): an image is imported only when cosign signed it with this environment's key, the
 panel's ``electricals.tool_signing_key``. Without a key nothing is imported (503: fail closed); an image without a
@@ -27,6 +28,7 @@ https only.
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime
 from functools import cache
@@ -45,6 +47,14 @@ from control_api.state import AppState
 from dcs_cbm.codegen import read_lock
 from dcs_common.problem import ProblemError, conflict, not_found
 from dcs_contracts.tool_manifest import ERI_VERSION, manifest_errors
+from dcs_contracts.workflows import (
+    CONTRACT_TEST_WORKFLOW,
+    TOOLS_TASK_QUEUE,
+    ContractTestInput,
+    contract_test_id,
+)
+
+log = logging.getLogger(__name__)
 
 IMPORTED_ACTION = "tool.version_imported"
 VERSION_RETIRED_ACTION = "tool.version_retired"
@@ -251,6 +261,22 @@ async def _by_digest(state: AppState, digest: str) -> ToolVersion | None:
             select(ToolVersion).where(ToolVersion.image_digest == digest)
         )
         return found
+
+
+async def test_contract(workflows: Any, tool_id: str, version: str) -> bool:
+    """Starts the version's contract test (ADR-0111) once its import is committed; logs instead of failing when
+    Temporal cannot be reached (the version stays imported, without a report)."""
+    try:
+        await workflows.start(
+            CONTRACT_TEST_WORKFLOW,
+            ContractTestInput(tool_id, version),
+            workflow_id=contract_test_id(tool_id, version),
+            task_queue=TOOLS_TASK_QUEUE,
+        )
+    except Exception as exc:  # noqa: BLE001 - whatever the client raised, the committed import stands
+        log.warning("contract test not started", extra={"tool_id": tool_id, "error": type(exc).__name__})
+        return False
+    return True
 
 
 async def _lock(s: Any, tool_id: str) -> None:

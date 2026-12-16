@@ -35,6 +35,7 @@ from dcs_contracts.workflows import RESULTS_TASK_QUEUE, TOOLS_TASK_QUEUE
 from dcs_vault import Vault
 from tool_runner.activities import ToolActivities
 from tool_runner.artifacts import ArtifactStore, LazyClient
+from tool_runner.contract import ContractActivities
 from tool_runner.credentials import RunLogins
 from tool_runner.launcher import Launcher
 from tool_runner.pins import PinActivities
@@ -100,12 +101,13 @@ async def main() -> None:
     configure_logging("tool-runner", settings.log_level)
     setup_telemetry(settings, "tool-runner")
     acts = build_activities(settings)
+    contract = ContractActivities(settings, acts.db, acts.config, acts.logins, acts.launcher)  # ADR-0111
     client = await connect(settings)
     worker = Worker(
         client,
         task_queue=TOOLS_TASK_QUEUE,
         workflows=WORKFLOWS,
-        activities=acts.all(),
+        activities=acts.all() + contract.all(),
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=RUNS_AT_ONCE,
     )

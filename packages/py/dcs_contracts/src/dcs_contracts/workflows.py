@@ -450,6 +450,51 @@ class SandboxMinutesInput:
     tenant_id: str
 
 
+# The contract test on import (P3-T2b2, ADR-0111; SPEC §7.2, ADR-0109). Importing a version starts
+# CONTRACT_TEST_WORKFLOW on queue ``tools`` as ``wf:contract-test:<tool ID>@<version>``. ``tools.contract_cases``
+# checks the manifest and names the runs; ``contract.fixtures`` (queue
+# ``control``: only the control worker holds the cluster's admin login) makes sure each fixture's database is there and
+# names it; ``tools.contract_case`` runs one case of ``dcs_contracts.contract_test`` in the sandbox against it and
+# judges it; ``contract.record`` (queue ``control``) keeps the report in ``tool_version.contract_test`` and rejects
+# a version that fails it. A contract-test run belongs to no organisation: nothing is stored in a tenant, and its
+# sandbox time is not an organisation's.
+CONTRACT_TEST_WORKFLOW = "ContractTestWorkflow"
+CONTRACT_CASES_ACTIVITY = "tools.contract_cases"
+CONTRACT_FIXTURES_ACTIVITY = "contract.fixtures"
+CONTRACT_CASE_ACTIVITY = "tools.contract_case"
+CONTRACT_RECORD_ACTIVITY = "contract.record"
+
+
+def contract_test_id(tool_id: str, version: str) -> str:
+    return f"wf:contract-test:{tool_id}@{version}"
+
+
+@dataclass(frozen=True)
+class ContractTestInput:
+    tool_id: str
+    version: str
+
+
+@dataclass(frozen=True)
+class ContractFixturesInput:
+    names: list[str] = field(default_factory=list)  # empty: the suite's FIXTURES
+
+
+@dataclass(frozen=True)
+class ContractCaseInput:
+    tool_id: str
+    version: str
+    case: dict[str, Any]  # a contract_test.RunCase: its name, fixture and params
+    tenant_id: str  # the fixture's database (``contract_fixtures.tenant_of``)
+
+
+@dataclass(frozen=True)
+class ContractRecordInput:
+    tool_id: str
+    version: str
+    cases: list[dict[str, Any]]  # contract_test.CaseReport, the manifest's first
+
+
 # A person's decision about an action proposal (P3-T8c1, ADR-0106; SPEC §7.6): approve, reject or comment, stored,
 # never executed. Proposals live in the tenant's ``results`` schema, which control-api never opens, so control-api
 # runs PROPOSAL_DECISION_WORKFLOW on queue ``results`` and waits; the tool runner answers on that queue with a worker of

@@ -49,7 +49,8 @@ async def import_tool(body: ImportIn, response: Response, state: StateDep, ctx: 
     found = await tool_registry.import_version(state, ctx, body)
     if not found.created:
         response.status_code = 200
-    else:  # a version every organisation may now be offered, whose default schedule may differ
+    else:  # tested in the sandbox (ADR-0111); a version every organisation may now be offered
+        await tool_registry.test_contract(state.workflows, found.tool_id, found.version)
         await _changed(state)
     return found
 
