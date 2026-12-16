@@ -26,6 +26,7 @@ from control_api.db import Database
 from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore, build_client
 from control_api.mailer import SmtpMailer
+from control_api.quota import QuotaActivities
 from control_api.realtime import RedisPublisher
 from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
@@ -152,11 +153,14 @@ async def main() -> None:
     acts = build_activities(settings)
     assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
     tool_schedules = schedules.ScheduleActivities(settings, acts.db)
+    if acts.config is None:  # build_activities always gives the panel
+        raise RuntimeError("the control worker needs the panel")
+    minutes = QuotaActivities(settings, acts.db, acts.config, acts.publisher, acts.mailer)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
         workflows=WORKFLOWS,
-        activities=acts.all() + assessment.all() + tool_schedules.all(),
+        activities=acts.all() + assessment.all() + tool_schedules.all() + minutes.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(

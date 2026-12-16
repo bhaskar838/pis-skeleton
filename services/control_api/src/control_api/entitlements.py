@@ -4,12 +4,14 @@
 
 * ``not_activated``: the tool is not in the organisation's toolkit (ADR-0093);
 * ``paused``: its activation is paused;
-* ``outside_pin``: the version is not a release of the pinned minor (a pre-release never is).
+* ``outside_pin``: the version is not a release of the pinned minor (a pre-release never is);
+* ``minutes_spent``: the organisation's runs used this month's sandbox minutes (P3-T7d2, ADR-0104, ``quota``).
 
-The answer comes from ``tool_activation`` and is kept in Redis for ``engine_bay.entitlement_cache_s`` seconds (60),
-under the tenant's prefix and the organisation's generation. A change to an activation bumps the generation
-(``forget``), so the next check reads the table again instead of waiting for the cache to expire. A cache that cannot
-be reached is skipped, never trusted: the table answers. control-api checks before it starts a run (409
+The toolkit's answer comes from ``tool_activation`` and is kept in Redis for ``engine_bay.entitlement_cache_s``
+seconds (60), under the tenant's prefix and the organisation's generation. A change to an activation bumps the
+generation (``forget``), so the next check reads the table again instead of waiting for the cache to expire. A cache
+that cannot be reached is skipped, never trusted: the table answers. The minutes are read fresh on every check that
+the toolkit allows, never cached: they change with every run. control-api checks before it starts a run (409
 ``not-entitled``); the tool runner checks again in ``tools.prepare``, the check that counts (SPEC §7.5, step 1).
 """
 
@@ -26,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, get_args
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from control_api import quota
 from control_api.activation import ADDON, PRIMARY, in_pin
 from control_api.models import ToolActivation
 from dcs_common.tenant import TenantContext
@@ -36,7 +39,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-Reason = Literal["not_activated", "paused", "outside_pin"]
+Reason = Literal["not_activated", "paused", "outside_pin", "minutes_spent"]
 REASONS: Final[tuple[str, ...]] = get_args(Reason)
 CACHE_S: Final = "engine_bay.entitlement_cache_s"
 
@@ -184,6 +187,19 @@ class Entitlements:
     cache: Cache
 
     async def can_run(self, ctx: TenantContext, tool_id: str, version: str) -> Decision:
+        decision = await self.toolkit(ctx, tool_id, version)
+        if decision.allowed and await self.minutes_spent(ctx):
+            return deny("minutes_spent")
+        return decision
+
+    async def minutes_spent(self, ctx: TenantContext) -> bool:
+        """Whether the organisation's runs used this month's sandbox minutes, read now (ADR-0104)."""
+        allowed = await self.config.get_int(quota.QUOTA)
+        async with self.db.org_tx(ctx.org_id, None) as session:
+            return await quota.spent(session, ctx.org_id, allowed)
+
+    async def toolkit(self, ctx: TenantContext, tool_id: str, version: str) -> Decision:
+        """The toolkit's decision, from the cache or the table."""
         ttl = await self.config.get_int(CACHE_S)
         key: str | None = None
         if ttl > 0:

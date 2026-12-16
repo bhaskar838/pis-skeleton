@@ -1,12 +1,14 @@
 """``ToolRunWorkflow`` on a real Temporal test server (time-skipping), with stub activities (P3-T7b2a, ADR-0088):
-which attempts follow which, what Temporal retries on its own, and when the run is abandoned. And
-``ScheduledToolRunWorkflow`` (P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing."""
+which attempts follow which, what Temporal retries on its own, and when the run is abandoned; the quota's check
+on the control worker's queue when the attempts are over (P3-T7d2, ADR-0104). And ``ScheduledToolRunWorkflow``
+(P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing."""
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -18,8 +20,10 @@ from temporalio.worker import Worker
 
 from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
+    CONTROL_TASK_QUEUE,
     PREPARE_RUN_ACTIVITY,
     RUN_ATTEMPT_ACTIVITY,
+    SANDBOX_MINUTES_ACTIVITY,
     SCHEDULED_RUN_ACTIVITY,
     SCHEDULED_RUN_WORKFLOW,
     TOOL_RUN_REFUSED,
@@ -27,12 +31,13 @@ from dcs_contracts.workflows import (
     TOOLS_TASK_QUEUE,
     AttemptInput,
     PreparedRun,
+    SandboxMinutesInput,
     ScheduledRunInput,
     ToolRunInput,
     ToolRunResult,
 )
 from tool_runner.activities import refused
-from tool_runner.workflows import WORKFLOWS
+from tool_runner.workflows import MINUTES_WAIT, WORKFLOWS
 
 pytestmark = pytest.mark.integration
 
@@ -57,6 +62,18 @@ class Script:
     abandon_calls: int = 0
     release: str = "0.1.0"  # what tools.scheduled names ("": nothing runs)
     prepared_runs: list[ToolRunInput] = field(default_factory=list)
+    minutes: str | BaseException = ""  # what toolkit.sandbox_minutes answers on the control queue
+    minutes_calls: list[SandboxMinutesInput] = field(default_factory=list)
+
+    def control(self) -> list[Any]:
+        @activity.defn(name=SANDBOX_MINUTES_ACTIVITY)
+        async def sandbox_minutes(inp: SandboxMinutesInput) -> str:
+            self.minutes_calls.append(inp)
+            if isinstance(self.minutes, BaseException):
+                raise self.minutes
+            return self.minutes
+
+        return [sandbox_minutes]
 
     def activities(self) -> list[Any]:
         @activity.defn(name=PREPARE_RUN_ACTIVITY)
@@ -95,9 +112,17 @@ async def env() -> AsyncIterator[WorkflowEnvironment]:
     await environment.shutdown()
 
 
+def control(env: WorkflowEnvironment, script: Script) -> Worker:
+    """The control worker's queue, with the quota's check."""
+    return Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=script.control())
+
+
 async def run(env: WorkflowEnvironment, script: Script) -> ToolRunResult | WorkflowFailureError:
     queue = f"q-{uuid.uuid4().hex[:8]}"
-    async with Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=script.activities()):
+    async with (
+        control(env, script),
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=script.activities()),
+    ):
         try:
             result: ToolRunResult = await env.client.execute_workflow(
                 TOOL_RUN_WORKFLOW,
@@ -115,6 +140,48 @@ async def test_a_run_that_works_takes_one_attempt(env: WorkflowEnvironment) -> N
     script = Script(attempts=[OK])
     assert await run(env, script) == OK
     assert (script.prepare_calls, script.attempt_calls, script.abandon_calls) == (1, [1], 0)
+    assert script.minutes_calls == [
+        SandboxMinutesInput(RUN.org_id, RUN.tenant_id)
+    ]  # once, after the attempts
+
+
+async def test_the_quota_is_checked_after_the_last_attempt_only(env: WorkflowEnvironment) -> None:
+    script = Script(attempts=[failed(1), failed(2), failed(3)], minutes="alert")
+    assert await run(env, script) == failed(3)
+    assert len(script.minutes_calls) == 1
+
+
+async def test_a_quota_check_that_fails_leaves_the_run_as_it_ended(env: WorkflowEnvironment) -> None:
+    broken = Script(attempts=[OK], minutes=RuntimeError("the Control DB is away"))
+    assert await run(env, broken) == OK
+    assert len(broken.minutes_calls) == 3  # retried a little, then given up
+    refused_check = Script(attempts=[OK], minutes=ApplicationError("no", non_retryable=True))
+    assert await run(env, refused_check) == OK
+    assert len(refused_check.minutes_calls) == 1
+
+
+async def test_the_check_waits_for_the_control_worker_a_few_minutes_at_most(env: WorkflowEnvironment) -> None:
+    # with nobody on the control queue, Temporal ends the check after MINUTES_WAIT and the run ends as it would have
+    # (the test server does not skip time while an activity waits for a worker, so the options are what is checked)
+    script = Script(attempts=[OK])
+    queue = f"q-{uuid.uuid4().hex[:8]}"
+    async with (
+        control(env, script),
+        Worker(env.client, task_queue=queue, workflows=WORKFLOWS, activities=script.activities()),
+    ):
+        handle = await env.client.start_workflow(
+            TOOL_RUN_WORKFLOW, RUN, id=f"wf-{uuid.uuid4().hex}", task_queue=queue, result_type=ToolRunResult
+        )
+        assert await handle.result() == OK
+        history = await handle.fetch_history()
+    (scheduled,) = [
+        e.activity_task_scheduled_event_attributes
+        for e in history.events
+        if e.HasField("activity_task_scheduled_event_attributes")
+        and e.activity_task_scheduled_event_attributes.activity_type.name == SANDBOX_MINUTES_ACTIVITY
+    ]
+    assert scheduled.task_queue.name == CONTROL_TASK_QUEUE
+    assert scheduled.schedule_to_close_timeout.ToTimedelta() == MINUTES_WAIT == timedelta(minutes=5)
 
 
 async def test_a_retryable_failure_gets_the_next_attempt(env: WorkflowEnvironment) -> None:
@@ -149,7 +216,7 @@ async def test_an_ending_another_attempt_cannot_fix_is_final(
 async def test_a_run_that_cannot_start_ends_after_prepare(env: WorkflowEnvironment) -> None:
     script = Script(prepared=[PreparedRun(RUN.run_id, "invalid_params", "invalid_params")], attempts=[OK])
     assert await run(env, script) == ToolRunResult(RUN.run_id, "invalid_params", 0, "invalid_params")
-    assert script.attempt_calls == []
+    assert script.attempt_calls == [] and script.minutes_calls == []  # no sandbox, no minutes
 
 
 async def test_a_busy_launcher_is_retried_within_the_same_attempt(env: WorkflowEnvironment) -> None:
@@ -162,6 +229,7 @@ async def test_an_attempt_that_never_gets_through_is_abandoned(env: WorkflowEnvi
     script = Script(attempts=[RuntimeError("the launcher is out of reach")])
     assert await run(env, script) == GAVE_UP
     assert script.attempt_calls == [1] * 6 and script.abandon_calls == 1
+    assert len(script.minutes_calls) == 1  # an attempt that got partway may have used some
 
 
 async def test_a_refused_attempt_is_abandoned_at_once(env: WorkflowEnvironment) -> None:
@@ -191,8 +259,9 @@ FIRING = ScheduledRunInput(RUN.org_id, RUN.tenant_id, "ref.echo")
 
 async def fire(env: WorkflowEnvironment, script: Script) -> Any:
     """One firing of the activation's schedule, as Temporal starts it (on the runner's own queue)."""
-    async with Worker(
-        env.client, task_queue=TOOLS_TASK_QUEUE, workflows=WORKFLOWS, activities=script.activities()
+    async with (
+        control(env, script),
+        Worker(env.client, task_queue=TOOLS_TASK_QUEUE, workflows=WORKFLOWS, activities=script.activities()),
     ):
         return await env.client.execute_workflow(
             SCHEDULED_RUN_WORKFLOW,

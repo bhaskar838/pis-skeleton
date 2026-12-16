@@ -2,7 +2,8 @@
 locked and irrelevant tools, the plan's primary places, add-ons only while they are free, the minor version pinned
 and its patches taken, a new minor taken by activating again, the audit chain, who may, and what strangers see.
 P3-T9c1 (ADR-0098): pausing and resuming, and each tool's run form and schedule in the listing. P3-T7d1 (ADR-0103):
-each tool's schedule set, audited and synced, and the sync making Temporal's schedules match the toolkit."""
+each tool's schedule set, audited and synced, and the sync making Temporal's schedules match the toolkit.
+P3-T7d2 (ADR-0104): the month's quota in the listing, and runs refused once its minutes are used."""
 
 from __future__ import annotations
 
@@ -18,14 +19,14 @@ from sqlalchemy import select, text, update
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
-from control_api import activation, schedules, toolkit
+from control_api import activation, quota, schedules, toolkit
 from control_api import oci_testing as ot
 from control_api.audit import Actor
 from control_api.db import Database
 from control_api.entitlements import Decision, deny
 from control_api.models import AuditEvent, Org, SandboxUsage
 from control_api.registry import RegistryActivities
-from control_api.testing import FakeSchedules, seed_drp
+from control_api.testing import FakeSchedules, seed_activation, seed_drp
 from dcs_common.tenant import TenantContext
 from dcs_contracts.workflows import (
     TOOL_SCHEDULES_WORKFLOW,
@@ -205,7 +206,7 @@ async def test_a_tool_is_activated_as_the_recommendation_says(
         (tools["primary"], "PRIMARY"),
     ]
     assert (page["primary_cap"], page["primary_used"], page["addons_free"]) == (5, 1, True)
-    assert page["sandbox_minutes_month"] == 0.0
+    assert (page["sandbox_minutes_month"], page["sandbox_minutes_quota"]) == (0.0, 3000)
     assert await activated(control, org["id"]) == [
         (
             tools["primary"],
@@ -522,7 +523,7 @@ def test_versions_and_their_minor() -> None:
 
 
 async def test_the_toolkit_counts_this_months_sandbox_minutes(
-    control: Any, cluster: Any, org: dict[str, Any]
+    control: Any, cluster: Any, org: dict[str, Any], tools: dict[str, str], panel: Any
 ) -> None:
     _, other = await control.signup("Other Minutes Co", "IN")
 
@@ -555,3 +556,15 @@ async def test_the_toolkit_counts_this_months_sandbox_minutes(
         await runner.dispose()
     page = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
     assert page["sandbox_minutes_month"] == 2.6  # 153 s, rounded by Postgres
+
+    # once they reach the panel's quota, runs are refused: read on every check, whatever the cache keeps
+    await seed_activation(control.state.db, org["id"], tools["primary"], "1.2")
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    can_run = control.state.entitlements.can_run
+    assert (await can_run(ctx, tools["primary"], "1.2.3")).allowed
+    await panel(quota.QUOTA, 2)  # 120 s
+    assert await can_run(ctx, tools["primary"], "1.2.3") == deny("minutes_spent")
+    page = (await control.client.get("/v1/toolkit/activations", headers=org["headers"])).json()
+    assert (page["sandbox_minutes_month"], page["sandbox_minutes_quota"]) == (2.6, 2)
+    await panel(quota.QUOTA, 3)  # 180 s
+    assert (await can_run(ctx, tools["primary"], "1.2.3")).allowed

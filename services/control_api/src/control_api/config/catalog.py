@@ -950,6 +950,20 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=5000,
         used_from="P3",
     ),
+    SettingDef(
+        "engine_bay.sandbox_minutes_month",
+        "engine_bay",
+        "Sandbox minutes per organisation per month",
+        "How long an organisation's tool runs may use sandboxes in a calendar month (UTC), counted from the time each "
+        "attempt ran. Once it is used up, new runs are refused until the month ends (a run already going finishes); "
+        "the people who manage the organisation's tools are told at 80% and when it is used up. Until P8 brings "
+        "plans, every organisation has this quota. 0 refuses every run.",
+        "int",
+        3000,
+        min=0,
+        max=1_000_000,
+        used_from="P3",
+    ),
     # ---- Engine bay: the assessment (SPEC §7.3, P3-T5b, ADR-0091, ADR-0092).
     SettingDef(
         "engine_bay.relevant_percent",

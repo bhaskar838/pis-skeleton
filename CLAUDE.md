@@ -132,9 +132,13 @@ Commit format: conventional commits.
     default cron, the org's own at most hourly, or off; the profile's time zone; paused with the tool), kept in step
     by `ToolSchedulesWorkflow` (signal-with-start per tenant or for all; routes `schedules.ask` after they commit,
     the control worker at start); tests use `testing.FakeSchedules`. `entitlements.py` (ADR-0094):
-    `can_run(ctx, tool, version)` allows, or denies `not_activated` / `paused` / `outside_pin`, cached in Redis under the tenant's prefix and the org's generation
-    (`forget` after an activation commits; a cache out of reach is skipped); the runs route answers 409
-    `not-entitled` and the runner checks again in `tools.prepare`. Tests seed toolkits with `testing.seed_activation`
+    `can_run(ctx, tool, version)` allows, or denies `not_activated` / `paused` / `outside_pin`, cached in Redis
+    under the tenant's prefix and the org's generation (`forget` after an activation commits; a cache out of reach
+    is skipped), then `minutes_spent`, read fresh every time; the runs route answers 409 `not-entitled` and the
+    runner checks again in `tools.prepare`. Tests seed toolkits with `testing.seed_activation`. `quota.py`
+    (ADR-0104): panel `engine_bay.sandbox_minutes_month` per org and UTC month over `sandbox_usage`; when a run's
+    attempts end, `ToolRunWorkflow` asks the control worker (`toolkit.sandbox_minutes`), which tells the roles
+    holding `tools:manage` at 80% and 100%, once each a month (`sandbox_alert`, migration 0018)
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting

@@ -12,6 +12,12 @@ refusal (no runnable version, no credentials) is not retried. Whoever starts the
 ``wf:tool-run:<tenant>:<run ID>`` (SPEC §12, ADR-0089). Activities are referenced by name; this module imports no I/O
 code.
 
+When a run's attempts are over, the workflow asks the control worker for ``toolkit.sandbox_minutes`` (P3-T7d2,
+ADR-0104): whether the organisation's minutes this month reached 80% or all of its quota, which it tells the people
+who manage its tools, once each. The run's state is kept by then; a check that fails or finds no control worker
+within ``MINUTES_WAIT`` is logged and the run ends as it would have. Runs that started before it existed
+(``MINUTES_PATCH``) end without it.
+
 ``ScheduledToolRunWorkflow`` (P3-T7d1, ADR-0103) is what an activation's Temporal Schedule starts: ``tools.scheduled``
 names the release that runs now, and the workflow runs it as a child ``ToolRunWorkflow`` with the tool's default
 parameters under a new run ID, and waits for it, so the schedule's overlap policy skips a firing while the last run
@@ -30,8 +36,10 @@ with workflow.unsafe.imports_passed_through():
     from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
         ABANDON_RUN_ACTIVITY,
+        CONTROL_TASK_QUEUE,
         PREPARE_RUN_ACTIVITY,
         RUN_ATTEMPT_ACTIVITY,
+        SANDBOX_MINUTES_ACTIVITY,
         SCHEDULE_TRIGGER,
         SCHEDULED_RUN_ACTIVITY,
         SCHEDULED_RUN_WORKFLOW,
@@ -40,6 +48,7 @@ with workflow.unsafe.imports_passed_through():
         TOOLS_TASK_QUEUE,
         AttemptInput,
         PreparedRun,
+        SandboxMinutesInput,
         ScheduledRunInput,
         ToolRunInput,
         ToolRunResult,
@@ -64,6 +73,9 @@ ATTEMPT_RETRY = RetryPolicy(  # the launcher busy or out of reach; not an attemp
     maximum_attempts=6,
     non_retryable_error_types=[TOOL_RUN_REFUSED],
 )
+MINUTES_PATCH = "sandbox-minutes-alert"  # P3-T7d2: before it, a run ended with its last attempt
+MINUTES_WAIT = timedelta(minutes=5)  # the control worker's queue included
+MINUTES_RETRY = RetryPolicy(initial_interval=timedelta(seconds=5), maximum_attempts=3)
 ABANDON_RETRY = RetryPolicy(  # until the tenant DB answers: the row must not stay running
     initial_interval=timedelta(seconds=5),
     maximum_interval=timedelta(minutes=5),
@@ -106,10 +118,29 @@ class ToolRunWorkflow:
                     start_to_close_timeout=ABANDON_TIMEOUT,
                     retry_policy=ABANDON_RETRY,
                 )
+                await self._minutes(inp)
                 return abandoned
             if not result.retryable:
                 break
+        await self._minutes(inp)
         return result
+
+    async def _minutes(self, inp: ToolRunInput) -> None:
+        """The quota's alerts, by the control worker; never what the run ends with."""
+        if not workflow.patched(MINUTES_PATCH):
+            return
+        try:
+            await workflow.execute_activity(
+                SANDBOX_MINUTES_ACTIVITY,
+                SandboxMinutesInput(inp.org_id, inp.tenant_id),
+                result_type=str,
+                task_queue=CONTROL_TASK_QUEUE,
+                schedule_to_close_timeout=MINUTES_WAIT,
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=MINUTES_RETRY,
+            )
+        except ActivityError:
+            workflow.logger.warning("sandbox minutes not checked")
 
 
 @workflow.defn(name=SCHEDULED_RUN_WORKFLOW)

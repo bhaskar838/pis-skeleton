@@ -438,6 +438,18 @@ class ToolSchedulesInput:
     tenant_id: str = ""
 
 
+# The sandbox-minute quota (P3-T7d2, ADR-0104): when a run's attempts are over, ``ToolRunWorkflow`` asks the control
+# worker (queue ``control``) whether the organisation's minutes this month reached 80% or all of the panel's quota;
+# the control worker tells the people who manage its tools, each alert once a month, and answers which it sent.
+SANDBOX_MINUTES_ACTIVITY = "toolkit.sandbox_minutes"
+
+
+@dataclass(frozen=True)
+class SandboxMinutesInput:
+    org_id: str
+    tenant_id: str
+
+
 # Assessment (SPEC §7.3, P3-T5b, ADR-0092): one AssessmentWorkflow per tenant, ``wf:assessment:<tenant>:toolkit``,
 # on the control worker, which reads the tenant's latest DRP with the tenant DB credentials only it holds. Every
 # trigger sends REASSESS_SIGNAL through signal-with-start: a request that arrives while an assessment runs makes it run

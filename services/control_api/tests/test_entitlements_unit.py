@@ -1,5 +1,6 @@
 """Entitlements without a database (P3-T6b, ADR-0094): decisions as the cache keeps them, the cache's expiry and
-generations, a cache that cannot be reached, and Redis through fakeredis."""
+generations, a cache that cannot be reached, and Redis through fakeredis. The month's sandbox minutes, read fresh
+after the toolkit allows (P3-T7d2, ADR-0104)."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ import pytest
 from fakeredis import FakeAsyncRedis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from control_api import entitlements
+from control_api import entitlements, quota
 from control_api.entitlements import (
     CacheUnavailableError,
     Decision,
@@ -82,12 +83,13 @@ class FakeDb:
 
 
 class FakeConfig:
-    def __init__(self, ttl: int) -> None:
+    def __init__(self, ttl: int, minutes: int = 3000) -> None:
         self.ttl = ttl
+        self.minutes = minutes
 
     async def get_int(self, key: str) -> int:
-        assert key == entitlements.CACHE_S
-        return self.ttl
+        assert key in (entitlements.CACHE_S, quota.QUOTA)
+        return self.ttl if key == entitlements.CACHE_S else self.minutes
 
 
 class DeadCache:
@@ -105,7 +107,23 @@ class DeadCache:
 
 
 @pytest.fixture
-def decided(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, str, str]]:
+def minutes(monkeypatch: pytest.MonkeyPatch) -> dict[Any, Any]:
+    """Whether each organisation used its month's minutes (none has); each read is counted under ``"reads"``."""
+    spent: dict[Any, Any] = {"reads": 0}
+
+    async def fake_spent(session: Any, org_id: uuid.UUID, allowed: int) -> bool:
+        assert (
+            session == org_id and allowed == 3000
+        )  # the panel's quota, in a session scoped to the organisation
+        spent["reads"] += 1
+        return bool(spent.get(org_id, False))
+
+    monkeypatch.setattr(quota, "spent", fake_spent)
+    return spent
+
+
+@pytest.fixture
+def decided(monkeypatch: pytest.MonkeyPatch, minutes: dict[Any, Any]) -> list[tuple[uuid.UUID, str, str]]:
     """Each time the table is read: the organisation, tool and version; it allows everything."""
     calls: list[tuple[uuid.UUID, str, str]] = []
 
@@ -120,6 +138,33 @@ def decided(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, str, str]]
 
 def service(cache: Any, ttl: int = 60) -> Entitlements:
     return Entitlements(FakeDb(), FakeConfig(ttl), cache)  # type: ignore[arg-type]
+
+
+async def test_the_months_minutes_are_read_on_every_check_the_toolkit_allows(
+    decided: list[tuple[uuid.UUID, str, str]], minutes: dict[Any, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ents = service(MemoryCache())
+    assert await ents.can_run(A, "ref.x", "1.4.2") == ALLOWED
+    minutes[A.org_id] = (
+        True  # A's runs used the month's minutes: refused at once, though the toolkit's is cached
+    )
+    assert await ents.can_run(A, "ref.x", "1.4.2") == entitlements.deny("minutes_spent")
+    assert await ents.can_run(B, "ref.x", "1.4.2") == ALLOWED  # B's are its own
+    assert len(decided) == 2 and minutes["reads"] == 3
+    minutes[A.org_id] = False  # a new month
+    assert await ents.can_run(A, "ref.x", "1.4.2") == ALLOWED
+
+    async def paused(session: Any, org_id: uuid.UUID, tool_id: str, version: str) -> Decision:
+        return entitlements.deny("paused")
+
+    monkeypatch.setattr(entitlements, "decide", paused)
+    minutes[B.org_id] = True
+    reads = minutes["reads"]
+    assert await ents.can_run(B, "ref.y", "1.0.0") == entitlements.deny(
+        "paused"
+    )  # the toolkit's reason first
+    assert minutes["reads"] == reads  # and the minutes not read at all
+    assert entitlements.deny("minutes_spent").reason in entitlements.REASONS
 
 
 async def test_a_decision_is_read_once_until_the_organisation_changes(

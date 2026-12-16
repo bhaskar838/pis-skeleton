@@ -1392,6 +1392,11 @@ export interface components {
              * @description Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal.
              */
             sandbox_minutes_month: number;
+            /**
+             * Sandbox Minutes Quota
+             * @description Sandbox minutes the organisation's runs may use a calendar month (UTC); once they are used, runs are refused until the month ends (0: every run is refused).
+             */
+            sandbox_minutes_quota: number;
         };
         /** ActivationOut */
         ActivationOut: {

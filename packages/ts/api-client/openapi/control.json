@@ -84,6 +84,11 @@
             "description": "Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal.",
             "title": "Sandbox Minutes Month",
             "type": "number"
+          },
+          "sandbox_minutes_quota": {
+            "description": "Sandbox minutes the organisation's runs may use a calendar month (UTC); once they are used, runs are refused until the month ends (0: every run is refused).",
+            "title": "Sandbox Minutes Quota",
+            "type": "integer"
           }
         },
         "required": [
@@ -91,7 +96,8 @@
           "primary_cap",
           "primary_used",
           "addons_free",
-          "sandbox_minutes_month"
+          "sandbox_minutes_month",
+          "sandbox_minutes_quota"
         ],
         "title": "ActivationList",
         "type": "object"

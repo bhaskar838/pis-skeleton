@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, ClassVar
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -517,6 +518,19 @@ class ToolActivation(Base):
     activated_by: Mapped[str] = mapped_column(Text, nullable=False)
     activated_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _created()
+
+
+class SandboxAlert(Base):
+    """An alert an organisation was sent about its sandbox minutes for a month (P3-T7d2, ADR-0104): ``alert`` at 80%
+    of the quota, ``spent`` at all of it; one row each per month, so each goes out once."""
+
+    __tablename__ = "sandbox_alert"
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), primary_key=True)
+    month: Mapped[date] = mapped_column(Date, primary_key=True)
+    level: Mapped[str] = mapped_column(Text, primary_key=True)  # alert | spent
+    minutes: Mapped[Decimal] = mapped_column(Numeric(12, 1), nullable=False)
+    quota: Mapped[int] = mapped_column(Integer, nullable=False)
+    sent_at: Mapped[datetime] = _created()
 
 
 class SandboxUsage(Base):

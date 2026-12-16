@@ -19,6 +19,9 @@ EVENT_TYPES: dict[str, str] = {
     "member.joined": "A new member joined your organisation",
     "member.role_changed": "Your role changed",
     "member.removed": "You were removed from an organisation",
+    # the sandbox-minute quota (P3-T7d2, ADR-0104), to people who manage tools
+    "toolkit.minutes_alert": "Your tools have used 80% of this month's sandbox minutes",
+    "toolkit.minutes_spent": "Your tools have used all of this month's sandbox minutes",
 }
 
 

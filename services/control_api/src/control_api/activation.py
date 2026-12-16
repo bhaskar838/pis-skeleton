@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_api import audit, schedules
 from control_api.deps import OrgContext
 from control_api.models import Org, SandboxUsage, Tool, ToolActivation, ToolkitRecommendation, ToolVersion
+from control_api.quota import MONTH_START, QUOTA
 from control_api.state import AppState
 from control_api.tool_registry import SEMVER, semver_key
 from control_api.toolkit import ASSESSABLE, CAP
@@ -157,6 +158,10 @@ class ActivationList(BaseModel):
     sandbox_minutes_month: float = Field(
         description="Sandbox minutes the organisation's runs used this calendar month (UTC), to one decimal."
     )
+    sandbox_minutes_quota: int = Field(
+        description="Sandbox minutes the organisation's runs may use a calendar month (UTC); once they are used, "
+        "runs are refused until the month ends (0: every run is refused)."
+    )
 
 
 # ---------------------------------------------------------------- versions
@@ -248,10 +253,8 @@ async def listing(state: AppState, ctx: OrgContext) -> ActivationList:
         primary_used=used,
         addons_free=await state.config.get_bool(ADDONS_FREE),
         sandbox_minutes_month=minutes,
+        sandbox_minutes_quota=await state.config.get_int(QUOTA),
     )
-
-
-MONTH_START: Final = text("date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'")
 
 
 async def sandbox_minutes_month(session: AsyncSession, org_id: uuid.UUID) -> float:

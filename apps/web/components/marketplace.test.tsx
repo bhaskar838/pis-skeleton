@@ -89,7 +89,7 @@ function activation(extra: Partial<ToolActivation> = {}): ToolActivation {
 }
 
 function kit(extra: Partial<ToolActivationList> = {}): ToolActivationList {
-  return { items: [], primary_cap: 5, primary_used: 0, addons_free: false, sandbox_minutes_month: 0, ...extra };
+  return { items: [], primary_cap: 5, primary_used: 0, addons_free: false, sandbox_minutes_month: 0, sandbox_minutes_quota: 3000, ...extra };
 }
 
 const LIST: OfferedToolList = {

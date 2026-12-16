@@ -15,6 +15,8 @@ import pytest
 from sqlalchemy import select, update
 
 from control_api import oci_testing as ot
+from control_api import quota
+from control_api.audit import Actor
 from control_api.models import AuditEvent, ToolVersion
 from control_api.testing import seed_activation
 from control_api.tool_runs import REQUESTED_ACTION, params_problems, run_id_for
@@ -166,6 +168,13 @@ async def test_runs_the_organisation_is_not_entitled_to(control: Any, org: dict[
         await pin(control, org, tool, "1.1")
     await refused(stranger, {}, "not_activated")
     await refused(stranger, {"version": "1.1.0"}, "not_activated")
+    actor = Actor.system("test")
+    await control.state.config.set(quota.QUOTA, 0, actor=actor)  # no sandbox minutes this month (ADR-0104)
+    try:
+        await refused(org, {}, "minutes_spent")
+        await refused(stranger, {}, "not_activated")  # the toolkit's reason first
+    finally:
+        await control.state.config.reset(quota.QUOTA, actor=actor)
     assert len(control.state.workflows.started) == before  # nothing started and nothing audited
     assert len(await requested(control, org["id"])) == audited
     assert await requested(control, other_org["id"]) == []

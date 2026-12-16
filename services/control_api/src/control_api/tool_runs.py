@@ -11,9 +11,10 @@ Before it starts anything:
 * the version: the one asked for, or the release the organisation's activation pins (ADR-0093): the pinned minor's
   newest published release, else its newest imported one. A version may run when it is ``imported`` or ``published``
   (P3-T2b publishes and retires);
-* the entitlement (P3-T6b, ADR-0094): the tool activated and not paused, and the version a release of the pinned
-  minor. Otherwise 409 ``not-entitled`` with the reason (``not_activated``, ``paused``, ``outside_pin``). The tool
-  runner checks again before the run starts;
+* the entitlement (P3-T6b, ADR-0094): the tool activated and not paused, the version a release of the pinned
+  minor, and sandbox minutes left this month (P3-T7d2, ADR-0104). Otherwise 409 ``not-entitled`` with the reason
+  (``not_activated``, ``paused``, ``outside_pin``, ``minutes_spent``). The tool runner checks again before the run
+  starts;
 * the parameters, against the manifest's ``params_schema`` (JSON Schema 2020-12), at most 16 KiB. The runner checks
   them again; a refusal here names the failing paths and rules, never a value.
 
@@ -88,6 +89,7 @@ NOT_ENTITLED: Final = {
     "not_activated": "The tool is not in the organisation's toolkit: activate it first.",
     "paused": "The tool is paused in the organisation's toolkit.",
     "outside_pin": "The organisation's toolkit runs another version of this tool: activate it again to move.",
+    "minutes_spent": "The organisation's runs used this month's sandbox minutes: runs start again next month (UTC).",
 }
 
 

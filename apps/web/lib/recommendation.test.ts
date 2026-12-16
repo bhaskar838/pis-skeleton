@@ -51,7 +51,7 @@ function activation(extra: Partial<ToolActivation> = {}): ToolActivation {
 }
 
 function toolkit(extra: Partial<ToolActivationList> = {}): ToolActivationList {
-  return { items: [], primary_cap: 5, primary_used: 0, addons_free: true, sandbox_minutes_month: 0, ...extra };
+  return { items: [], primary_cap: 5, primary_used: 0, addons_free: true, sandbox_minutes_month: 0, sandbox_minutes_quota: 3000, ...extra };
 }
 
 describe("T-01 recommendation", () => {

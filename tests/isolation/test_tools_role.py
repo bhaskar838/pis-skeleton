@@ -109,6 +109,7 @@ async def test_the_tools_role_reads_one_toolkit_and_counts_seconds_for_one_org(
             ("INSERT INTO tool_activation (id, org_id, tool_id, pinned_version, tier, recommendation_version, "
              "activated_by) VALUES (gen_random_uuid(), $1::uuid, 'x.y', '0.1', 'ADDON', 1, 'x')", (a["id"],)),
             ("DELETE FROM tool_activation", ()),
+            ("SELECT count(*) FROM sandbox_alert", ()),  # the quota's alerts are the control worker's (ADR-0104)
         ):  # fmt: skip
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await as_org(conn, a["id"], sql, *args)

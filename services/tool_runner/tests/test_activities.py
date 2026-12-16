@@ -534,6 +534,31 @@ async def test_runs_that_cannot_start(control: Any, cluster: Any, make: Make) ->
         await abandon(acts, run_of(org, manifest))
 
 
+async def test_a_run_once_the_months_minutes_are_used_does_not_start(
+    control: Any, cluster: Any, control_db: Database, make: Make
+) -> None:
+    # the quota (P3-T7d2, ADR-0104): the panel's 3000 minutes, all used by this organisation's runs this month
+    _, org = await control.signup("Minutes Spent Co", "IN")
+    manifest = await add_version(control, org)
+    async with control_db.org_tx(uuid.UUID(org["id"]), None) as s:
+        s.add(
+            SandboxUsage(
+                org_id=uuid.UUID(org["id"]),
+                run_id=f"run_{uuid.uuid4().hex}",
+                attempt=1,
+                tool_id=manifest["id"],
+                tool_version=manifest["version"],
+                seconds=Decimal(3000 * 60),
+            )
+        )
+    fake = FakeLauncher()
+    run = run_of(org, manifest)
+    assert await prepare(make(fake), run) == PreparedRun(run.run_id, "failed", "entitlement_minutes_spent")
+    kept = await row(control, cluster, org, run.run_id)
+    assert (kept["status"], kept["failure"]) == ("failed", "entitlement_minutes_spent")
+    assert fake.specs == []
+
+
 async def ended(
     control: Any,
     cluster: Any,

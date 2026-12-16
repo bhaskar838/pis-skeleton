@@ -40,7 +40,7 @@ const ECHO = activation({
 });
 
 function kit(items: ToolActivation[], extra: Partial<ToolActivationList> = {}): ToolActivationList {
-  return { items, primary_cap: 5, primary_used: 1, addons_free: true, sandbox_minutes_month: 2.5, ...extra };
+  return { items, primary_cap: 5, primary_used: 1, addons_free: true, sandbox_minutes_month: 2.5, sandbox_minutes_quota: 3000, ...extra };
 }
 
 const LAST: ToolRunSummary = {
