@@ -139,6 +139,10 @@ Commit format: conventional commits.
     (ADR-0104): panel `engine_bay.sandbox_minutes_month` per org and UTC month over `sandbox_usage`; when a run's
     attempts end, `ToolRunWorkflow` asks the control worker (`toolkit.sandbox_minutes`), which tells the roles
     holding `tools:manage` at 80% and 100%, once each a month (`sandbox_alert`, migration 0018)
+  - `proposals.py` — `POST /v1/proposals/{id}/decisions` (ADR-0106): approve, reject or comment, run as
+    `ProposalDecisionWorkflow` on queue `results` and waited for; the tool runner applies the governance rules
+    (levels 0-1 `actions:approve_basic`, 2+ `actions:approve_elevated`, level 4 two people) where it stores the
+    decision; audited without the comment; never executed
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
@@ -173,7 +177,8 @@ Commit format: conventional commits.
   parameters (ADR-0103). An attempt's log lines go to
   `results.tool_run_log` up to the panel's `engine_bay.log_lines`, its changes to the org's channel as
   `tool_run.updated` (IDs and states only), and a kept result's files to `tenants/<t>/exports/tool-runs/<run>/`
-  (`artifacts.py`, best effort) (ADR-0102). Control DB login `dcs_control_tools`, which
+  (`artifacts.py`, best effort) (ADR-0102). A second worker in the same process serves queue `results`:
+  `proposals.py` stores people's decisions about action proposals (ADR-0106). Control DB login `dcs_control_tools`, which
   reads the org's toolkit (`tools.prepare` checks the entitlement: a denied run ends `failed`, `entitlement_<reason>`)
   and adds each exited attempt's sandbox seconds to `sandbox_usage` (migration 0017, ADR-0094).
   Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real
@@ -227,7 +232,8 @@ Commit format: conventional commits.
   route; D-09 `studio/readiness` reads the DRP with `lib/readiness.ts` (ADR-0075). T-05
   `toolkit/tools/[toolId]/runs/[runId]` (ADR-0090): `components/insights/` draws InsightResult blocks, one renderer
   per type in `blocks.tsx`, and each insight's evidence as links into D-07, built only from CBM-shaped names and
-  UUIDs (ADR-0105; `lib/insights.ts` holds their types and helpers); a run not over yet is followed by `LiveRun` (events, polling only
+  UUIDs (ADR-0105; `lib/insights.ts` holds their types and helpers); its proposals in `proposal-card.tsx`, decided
+  through `app/(app)/insights/actions.ts` with the controls `lib/proposals.ts` offers by level (ADR-0106); a run not over yet is followed by `LiveRun` (events, polling only
   while the socket is down), its log shown to `tools:manage`, and its files downloaded through
   `app/api/tool-runs/[runId]/files/[key]` (ADR-0102); charts only through `VegaChart` (vega-embed with `ast: true`,
   `vega-interpreter` and a loader that refuses everything: the CSP has no `unsafe-eval`), Markdown only through

@@ -1,6 +1,6 @@
 # ADR-0105: Every insight block, and evidence links to D-07
 - Status: Accepted (P3-T8b1). Extends ADR-0090 (T-05 and the first renderers); visual regression snapshots are
-  P3-T8b2's
+  P3-T8b2's. The proposal card's decisions and controls: ADR-0106 (P3-T8c1)
 - Date: 2026-12-16
 - Spec references: §7.6 (InsightResult), §9.2 T-05 and D-07; Phase 3 plan D10, P3-T8b
 

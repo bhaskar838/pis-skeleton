@@ -23,6 +23,7 @@ import {
 } from "@dcs/ui";
 import Link from "next/link";
 
+import { type DecideWith, ProposalCard } from "@/components/insights/proposal-card";
 import {
   downloadHref,
   durationText,
@@ -203,26 +204,18 @@ export function RunLog({ logs }: { logs: RunLogs }) {
   );
 }
 
-export function Proposals({ proposals }: { proposals: RunActionProposal[] }) {
+/** The proposals no insight shows (P3-T8c1, ADR-0106): each as its card, decided on this page when it may be. */
+export function Proposals({ proposals, decideWith }: { proposals: RunActionProposal[]; decideWith?: DecideWith }) {
   if (proposals.length === 0) return null;
   return (
     <Card>
       <CardHeader>
         <CardTitle>Proposed actions</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-2">
+      <CardContent className="space-y-3">
         {proposals.map((p) => (
-          <div key={p.id} className="flex items-center justify-between gap-4 rounded-md border px-3 py-2 text-sm">
-            <span>{p.title}</span>
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              level {p.governance_level}
-              <Badge tone={p.status === "open" ? "primary" : "neutral"}>{p.status}</Badge>
-            </span>
-          </div>
+          <ProposalCard key={p.id} proposal={p} locale={{}} decideWith={decideWith} />
         ))}
-        <p className="text-xs text-muted-foreground">
-          Proposals are never carried out on their own. Approving them arrives in a later release.
-        </p>
       </CardContent>
     </Card>
   );

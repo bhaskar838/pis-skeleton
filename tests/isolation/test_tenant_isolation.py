@@ -23,6 +23,7 @@ from dcs_contracts.workflows import (
     MAPPING_EDIT_WORKFLOW,
     MAPPING_HELP_WORKFLOW,
     MAPPING_TRIAL_WORKFLOW,
+    PROPOSAL_DECISION_WORKFLOW,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
@@ -142,6 +143,8 @@ CONTROL_ROUTES: dict[str, str] = {
     # the marketplace (P3-T9b1, ADR-0096): platform data, read only as a member of the caller's organisation
     "GET /v1/registry/tools": "tenant",
     "GET /v1/registry/tools/{tool_id}": "tenant",
+    # deciding about an action proposal (P3-T8c1, ADR-0106): in the caller's organisation's tenant only
+    "POST /v1/proposals/{proposal_id}/decisions": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -181,6 +184,7 @@ SELECTORS = {"entity", "tool_id"}
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
+    "POST /v1/proposals/{proposal_id}/decisions": {"decision": "reject"},
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
     "POST /v1/tools/{tool_id}/runs": {"params": {}},
     "POST /v1/toolkit/activate": {"tool_id": "ref.revenue_by_month"},
@@ -303,6 +307,23 @@ def decisions_in(registry: Any) -> Any:
         async with registry.tenant_db(ctx) as conn:
             done = await store.record(conn, uuid.UUID(inp.spec_id), inp.decision, uuid.UUID(inp.user_id))
         return DecisionResult(inp.spec_id, done.outcome, done.status, done.dataset_id, done.version)
+
+    return decide
+
+
+def proposals_in(registry: Any) -> Any:
+    """The proposal decision workflow as the tool runner runs it: ``proposals.decide`` in the database of the
+    organisation the API named (from the caller's membership)."""
+    from datetime import UTC, datetime
+
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import ProposalDecisionInput, ProposalDecisionResult
+    from tool_runner import proposals
+
+    async def decide(inp: ProposalDecisionInput) -> ProposalDecisionResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            return await proposals.decide(conn, inp, datetime.now(UTC))
 
     return decide
 
@@ -430,6 +451,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
         seed_dataset,
         seed_document,
         seed_drp,
+        seed_proposal,
         seed_review,
         seed_spec,
         seed_tool_run,
@@ -509,6 +531,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     control.state.workflows.handlers[MAPPING_EDIT_WORKFLOW] = edits_in(registry)
     control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = trials_in(registry)
     control.state.workflows.handlers[MAPPING_HELP_WORKFLOW] = helps_in(registry)
+    control.state.workflows.handlers[PROPOSAL_DECISION_WORKFLOW] = proposals_in(registry)
     # B asked the DCS team about its dataset (P2-T13d3): an open concierge case in B's organisation.
     help_b = await control.client.post(
         f"/v1/mappings/{dataset_b.dataset_id}/help", json={"reason": "fields"}, headers=hb
@@ -521,8 +544,11 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     me_b = (await control.client.get("/v1/me", headers=control.auth(owner_b))).json()["user"]["id"]
     preview_b = await put_preview(registry, org_b, dataset_b.dataset_id, me_b, {"secret": "b-1"})
     # A run of the same tool in each tenant (P3-T8a1): B's insight's title holds the word the leak checks look for.
-    await seed_tool_run(registry, org_a, title="Our revenue")
+    tool_run_a = await seed_tool_run(registry, org_a, title="Our revenue")
     tool_run_b = await seed_tool_run(registry, org_b, title="Secret revenue")
+    # An open action proposal in each run (P3-T8c1): decided the way the tool runner decides.
+    proposal_a = await seed_proposal(registry, org_a, tool_run_a)
+    proposal_b = await seed_proposal(registry, org_b, tool_run_b)
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -539,6 +565,8 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "person": person_a,
             "review": review_a,
             "spec": spec_a,
+            "proposal": proposal_a,
+            "tool_run": tool_run_a,
         },
         "b": {
             "dataset": dataset_b,
@@ -550,6 +578,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "tps": tps_b,
             "document": document_b,
             "tool_run": tool_run_b,
+            "proposal": proposal_b,
             "token": owner_b,
             "org": org_b,
             "invite": pending.json(),
@@ -634,6 +663,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "tool_id": "ref.revenue_by_month",
         "tool_run_id": b["tool_run"],
         "artifact_key": "main",
+        "proposal_id": b["proposal"],
     }
 
 
@@ -740,6 +770,30 @@ async def test_victim_objects_unchanged(control: Any, tenants: dict[str, Any]) -
     assert run["status"] == "failed" and run["retryable"] is True, "B's run was retried"
     case = (await control.client.get(f"/v1/mappings/{b['dataset'].dataset_id}/help", headers=hb)).json()
     assert (case["id"], case["status"]) == (b["help"]["id"], "open"), "B's concierge case changed"
+
+
+async def test_each_tenant_decides_its_own_proposals_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the decision route: A's own proposal is decided; B's is not found from A, and stays open
+    with no decision."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    mine = await control.client.post(
+        f"/v1/proposals/{a['proposal']}/decisions",
+        json={"decision": "comment", "comment": "ours"},
+        headers=ha,
+    )
+    assert mine.status_code == 200 and mine.json()["status"] == "open", mine.text
+    theirs = await control.client.post(
+        f"/v1/proposals/{b['proposal']}/decisions", json={"decision": "approve"}, headers=ha
+    )
+    assert theirs.status_code == 404, theirs.text
+    run = (await data.client.get(f"/v1/results/runs/{b['tool_run']}", headers=hb)).json()
+    (proposal,) = run["action_proposals"]
+    assert (proposal["id"], proposal["status"], proposal["decisions"]) == (b["proposal"], "open", [])
+    ours = (await data.client.get(f"/v1/results/runs/{a['tool_run']}", headers=ha)).json()
+    assert [d["comment"] for d in ours["action_proposals"][0]["decisions"]] == ["ours"]
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

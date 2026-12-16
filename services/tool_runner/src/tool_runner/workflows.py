@@ -22,6 +22,10 @@ within ``MINUTES_WAIT`` is logged and the run ends as it would have. Runs that s
 names the release that runs now, and the workflow runs it as a child ``ToolRunWorkflow`` with the tool's default
 parameters under a new run ID, and waits for it, so the schedule's overlap policy skips a firing while the last run
 still goes on.
+
+``ProposalDecisionWorkflow`` (P3-T8c1, ADR-0106), on queue ``results``: one person's decision about an action
+proposal, which control-api waits for. ``results.decide_proposal`` stores it with the governance rules applied; a
+refusal (credentials, a malformed input) is not retried, and control-api gives up after its own wait.
 """
 
 from __future__ import annotations
@@ -37,7 +41,9 @@ with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
         ABANDON_RUN_ACTIVITY,
         CONTROL_TASK_QUEUE,
+        DECIDE_PROPOSAL_ACTIVITY,
         PREPARE_RUN_ACTIVITY,
+        PROPOSAL_DECISION_WORKFLOW,
         RUN_ATTEMPT_ACTIVITY,
         SANDBOX_MINUTES_ACTIVITY,
         SCHEDULE_TRIGGER,
@@ -48,6 +54,8 @@ with workflow.unsafe.imports_passed_through():
         TOOLS_TASK_QUEUE,
         AttemptInput,
         PreparedRun,
+        ProposalDecisionInput,
+        ProposalDecisionResult,
         SandboxMinutesInput,
         ScheduledRunInput,
         ToolRunInput,
@@ -178,4 +186,28 @@ class ScheduledToolRunWorkflow:
         return result
 
 
+DECIDE_TIMEOUT = timedelta(seconds=10)
+DECIDE_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=1),
+    maximum_interval=timedelta(seconds=5),
+    maximum_attempts=3,
+    non_retryable_error_types=[TOOL_RUN_REFUSED],
+)
+
+
+@workflow.defn(name=PROPOSAL_DECISION_WORKFLOW)
+class ProposalDecisionWorkflow:
+    @workflow.run
+    async def run(self, inp: ProposalDecisionInput) -> ProposalDecisionResult:
+        result: ProposalDecisionResult = await workflow.execute_activity(
+            DECIDE_PROPOSAL_ACTIVITY,
+            inp,
+            result_type=ProposalDecisionResult,
+            start_to_close_timeout=DECIDE_TIMEOUT,
+            retry_policy=DECIDE_RETRY,
+        )
+        return result
+
+
 WORKFLOWS = [ToolRunWorkflow, ScheduledToolRunWorkflow]
+RESULTS_WORKFLOWS = [ProposalDecisionWorkflow]  # queue ``results``

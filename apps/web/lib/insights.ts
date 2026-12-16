@@ -492,6 +492,11 @@ export function evidenceView(evidence: Evidence): EvidenceView {
 
 // ---------------------------------------------------------------- action proposals (P3-T8b1)
 
+/** The proposals an insight's blocks show, by key: the page lists the others on their own (P3-T8c1). */
+export function proposalKeys(insights: Insight[]): Set<string> {
+  return new Set(insights.flatMap((i) => i.blocks.filter(isProposal).map((b) => b.proposal_id)));
+}
+
 /** "Level 4: needs two approvers"; the decision itself is P3-T8c's. */
 export function governanceText(level: number): string {
   if (level >= 4) return `Level ${level}: needs two approvers`;

@@ -1,5 +1,5 @@
 import type { RunActionProposal } from "@dcs/api-client";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Block, type Evidence, type Insight, RENDERED, type VegaLiteSpec } from "@/lib/insights";
@@ -15,6 +15,9 @@ vi.mock("./insights/vega-chart", () => ({
     return <div role="img" aria-label={label} />;
   },
 }));
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const blocks = await import("./insights/blocks");
 
@@ -37,7 +40,12 @@ const KEPT: RunActionProposal = {
   proposal: EXAMPLE.action_proposals[0] as Record<string, unknown>,
   created_at: "2026-12-16T09:00:00Z",
   decided_at: null,
+  approvals: 0,
+  approvals_needed: 1,
+  decisions: [],
 };
+const ME = "0193a5c2-0000-7000-8000-00000000000a";
+const ASHA = "0193a5c2-0000-7000-8000-00000000000b";
 
 beforeEach(() => {
   drawn.length = 0;
@@ -143,6 +151,72 @@ describe("InsightResult blocks (P3-T8b1)", () => {
     unmount();
     render(<blocks.ProposalCard proposal={undefined} locale={{}} />);
     expect(screen.getByText("This proposal was not kept with the run.")).toBeInTheDocument();
+  });
+
+  it("shows who decided what, and offers the controls a person's permissions and the level allow", async () => {
+    const decide = vi.fn().mockResolvedValue({ ok: true, message: "Approved: 1 of 2 approvals." });
+    const four: RunActionProposal = {
+      ...KEPT,
+      governance_level: 4,
+      approvals: 1,
+      approvals_needed: 2,
+      decisions: [
+        { decision: "approve", decided_by: ASHA, comment: null, decided_at: "2026-12-16T09:05:00Z" },
+        { decision: "comment", decided_by: ME, comment: "<b>Check the list</b>", decided_at: "2026-12-16T09:06:00Z" },
+      ],
+    };
+    const deciding = { basic: true, elevated: true, me: ME, names: { [ASHA]: "Asha" } };
+    const { unmount } = render(<blocks.ProposalCard proposal={four} locale={{}} decideWith={{ deciding, decide }} />);
+    const card = screen.getByRole("region", { name: /^Proposed:/ });
+    expect(card).toHaveTextContent("Level 4: needs two approvers");
+    expect(card).toHaveTextContent("1 of 2 approvals");
+    const history = within(card).getByRole("list", { name: "Decisions" });
+    expect(within(history).getByText("Approved by Asha")).toBeInTheDocument();
+    expect(within(history).getByText("Comment by You")).toBeInTheDocument();
+    expect(within(history).getByText("<b>Check the list</b>")).toBeInTheDocument(); // a person's words, as text
+    fireEvent.change(within(card).getByLabelText(/Comment/), { target: { value: "Fine by me" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+    const [id, decision, comment, key] = decide.mock.calls[0] ?? [];
+    expect([id, decision, comment]).toEqual([KEPT.id, "approve", "Fine by me"]);
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await within(card).findByRole("status")).toHaveTextContent("Approved: 1 of 2 approvals.");
+    expect(refresh).toHaveBeenCalled();
+    unmount();
+
+    // an analyst on the same proposal: may comment, not decide; having approved, a person waits for a second one
+    render(
+      <blocks.ProposalCard
+        proposal={four}
+        locale={{}}
+        decideWith={{ deciding: { ...deciding, elevated: false, names: {} }, decide }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add comment" })).toBeDisabled(); // no words yet
+    expect(screen.getByText("Approved by A colleague")).toBeInTheDocument();
+  });
+
+  it("offers nothing to decide once a proposal is closed, and a second approval only to someone else", () => {
+    const decide = vi.fn();
+    const deciding = { basic: true, elevated: true, me: ME, names: {} };
+    const approvedByMe: RunActionProposal = {
+      ...KEPT,
+      governance_level: 4,
+      approvals: 1,
+      approvals_needed: 2,
+      decisions: [{ decision: "approve", decided_by: ME, comment: null, decided_at: "2026-12-16T09:05:00Z" }],
+    };
+    const { unmount } = render(<blocks.ProposalCard proposal={approvedByMe} locale={{}} decideWith={{ deciding, decide }} />);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(screen.getByText("You approved it: a second person must approve it too.")).toBeInTheDocument();
+    unmount();
+    render(<blocks.ProposalCard proposal={{ ...KEPT, status: "rejected" }} locale={{}} decideWith={{ deciding, decide }} />);
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add comment" })).toBeInTheDocument();
   });
 
   it("links the evidence into D-07: records by ID, and the entity filtered as the tool said", () => {

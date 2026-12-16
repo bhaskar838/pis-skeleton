@@ -653,6 +653,31 @@ async def seed_tool_run(
     return run_id
 
 
+async def seed_proposal(
+    registry: Any, org: dict[str, Any], run_id: str, *, level: int = 1, title: str = "Send reminders"
+) -> str:
+    """An open action proposal the run kept (``ap_<level>``), as the tool runner keeps one (ADR-0088), as
+    ``<tenant>_rw``; its ID."""
+    import json
+
+    from dcs_common.tenant import TenantContext
+
+    key = f"ap_{level}"
+    doc = {"id": key, "title": title, "governance_level": level, "rationale": title}
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        found = await conn.fetchval(
+            "INSERT INTO results.action_proposal (run_id, key, tool_id, title, governance_level, body) "
+            "SELECT id, $2, tool_id, $3, $4, $5::jsonb FROM results.tool_run WHERE id = $1 RETURNING id",
+            run_id,
+            key,
+            title,
+            level,
+            json.dumps(doc),
+        )
+    return str(found)
+
+
 async def seed_activation(
     db: Database,
     org_id: str | uuid.UUID,

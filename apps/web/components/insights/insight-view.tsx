@@ -26,6 +26,7 @@ import {
 import {
   AnomalyList,
   Chart,
+  type DecideWith,
   EvidenceList,
   Forecast,
   Kpi,
@@ -51,10 +52,12 @@ export function BlockView({
   block,
   locale,
   proposals = [],
+  decideWith,
 }: {
   block: Block;
   locale: TenantLocale;
   proposals?: RunActionProposal[];
+  decideWith?: DecideWith;
 }) {
   if (isKpi(block)) return <Kpi block={block} locale={locale} />;
   if (isKpiGroup(block)) return <KpiGroup block={block} locale={locale} />;
@@ -67,7 +70,8 @@ export function BlockView({
   if (isRecommendation(block)) return <Recommendation block={block} />;
   if (isNarrative(block)) return <Narrative markdown={block.markdown} />;
   if (isProposal(block)) {
-    return <ProposalCard proposal={proposals.find((p) => p.key === block.proposal_id)} locale={locale} />;
+    const proposal = proposals.find((p) => p.key === block.proposal_id);
+    return <ProposalCard proposal={proposal} locale={locale} decideWith={decideWith} />;
   }
   return <Notice>This part of the insight ({block.type.replaceAll("_", " ")}) cannot be shown.</Notice>;
 }
@@ -76,11 +80,14 @@ export function InsightView({
   insight,
   locale,
   proposals = [],
+  decideWith,
 }: {
   insight: Insight;
   locale: TenantLocale;
   /** The run's kept proposals, which its action proposal blocks show. */
   proposals?: RunActionProposal[];
+  /** On a page where people decide about proposals (P3-T8c1, ADR-0106). */
+  decideWith?: DecideWith;
 }) {
   const kpis = insight.blocks.filter(isKpi);
   const rest = insight.blocks.filter((b) => !isKpi(b));
@@ -102,7 +109,7 @@ export function InsightView({
           </div>
         ) : null}
         {rest.map((block, i) => (
-          <BlockView key={`${block.type}-${i}`} block={block} locale={locale} proposals={proposals} />
+          <BlockView key={`${block.type}-${i}`} block={block} locale={locale} proposals={proposals} decideWith={decideWith} />
         ))}
         <EvidenceList evidence={Array.isArray(insight.evidence) ? insight.evidence : []} />
       </CardContent>

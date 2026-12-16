@@ -1,7 +1,8 @@
 """``ToolRunWorkflow`` on a real Temporal test server (time-skipping), with stub activities (P3-T7b2a, ADR-0088):
 which attempts follow which, what Temporal retries on its own, and when the run is abandoned; the quota's check
 on the control worker's queue when the attempts are over (P3-T7d2, ADR-0104). And ``ScheduledToolRunWorkflow``
-(P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing."""
+(P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing. ``ProposalDecisionWorkflow``
+(P3-T8c1, ADR-0106): the activity's answer, a passing failure retried, a refusal not."""
 
 from __future__ import annotations
 
@@ -21,7 +22,9 @@ from temporalio.worker import Worker
 from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
     CONTROL_TASK_QUEUE,
+    DECIDE_PROPOSAL_ACTIVITY,
     PREPARE_RUN_ACTIVITY,
+    PROPOSAL_DECISION_WORKFLOW,
     RUN_ATTEMPT_ACTIVITY,
     SANDBOX_MINUTES_ACTIVITY,
     SCHEDULED_RUN_ACTIVITY,
@@ -31,13 +34,16 @@ from dcs_contracts.workflows import (
     TOOLS_TASK_QUEUE,
     AttemptInput,
     PreparedRun,
+    ProposalDecisionInput,
+    ProposalDecisionResult,
     SandboxMinutesInput,
     ScheduledRunInput,
     ToolRunInput,
     ToolRunResult,
 )
+from tool_runner import proposals
 from tool_runner.activities import refused
-from tool_runner.workflows import MINUTES_WAIT, WORKFLOWS
+from tool_runner.workflows import MINUTES_WAIT, RESULTS_WORKFLOWS, WORKFLOWS
 
 pytestmark = pytest.mark.integration
 
@@ -301,3 +307,61 @@ async def test_a_firing_with_no_release_to_run_runs_nothing(env: WorkflowEnviron
     script = Script(attempts=[OK], release="")
     assert await fire(env, script) is None
     assert (script.prepare_calls, script.attempt_calls) == (0, [])
+
+
+# ---------------------------------------------------------------- ProposalDecisionWorkflow (P3-T8c1, ADR-0106)
+
+DECIDING = ProposalDecisionInput(
+    str(uuid.uuid4()),
+    "t_abcdefghij",
+    str(uuid.uuid4()),
+    str(uuid.uuid4()),
+    "approve",
+    str(uuid.uuid4()),
+    True,
+    True,
+)
+
+
+async def decide(
+    env: WorkflowEnvironment, answers: list[ProposalDecisionResult | BaseException]
+) -> tuple[ProposalDecisionResult | WorkflowFailureError, int]:
+    calls: list[ProposalDecisionInput] = []
+
+    @activity.defn(name=DECIDE_PROPOSAL_ACTIVITY)
+    async def decide_proposal(inp: ProposalDecisionInput) -> ProposalDecisionResult:
+        calls.append(inp)
+        answer = answers[min(len(calls), len(answers)) - 1]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    queue = f"r-{uuid.uuid4().hex[:8]}"
+    async with Worker(
+        env.client, task_queue=queue, workflows=RESULTS_WORKFLOWS, activities=[decide_proposal]
+    ):
+        try:
+            result: ProposalDecisionResult = await env.client.execute_workflow(
+                PROPOSAL_DECISION_WORKFLOW,
+                DECIDING,
+                id=f"wf-{uuid.uuid4().hex}",
+                task_queue=queue,
+                result_type=ProposalDecisionResult,
+            )
+        except WorkflowFailureError as exc:
+            return exc, len(calls)
+    assert all(c == DECIDING for c in calls)
+    return result, len(calls)
+
+
+async def test_a_decision_is_the_activitys_answer_and_a_passing_failure_is_retried(
+    env: WorkflowEnvironment,
+) -> None:
+    done = ProposalDecisionResult("decided", "approved", 2, 1, 1, "run_" + "a" * 32, "ref.action")
+    assert await decide(env, [done]) == (done, 1)
+    assert await decide(env, [RuntimeError("tenant DB busy"), done]) == (done, 2)
+
+
+async def test_a_refused_decision_is_not_retried(env: WorkflowEnvironment) -> None:
+    failure, calls = await decide(env, [proposals.refused("no credentials")])
+    assert isinstance(failure, WorkflowFailureError) and calls == 1

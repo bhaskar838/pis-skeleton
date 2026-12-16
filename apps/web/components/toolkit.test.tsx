@@ -113,6 +113,9 @@ describe("T-05 run summary", () => {
               proposal: {},
               created_at: "2026-12-12T09:00:03Z",
               decided_at: null,
+              approvals: 0,
+              approvals_needed: 1,
+              decisions: [],
             },
           ]}
         />

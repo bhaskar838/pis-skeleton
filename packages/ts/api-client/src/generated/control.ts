@@ -949,6 +949,23 @@ export interface paths {
         patch: operations["patch_profile_v1_orgs__org_id__profile_patch"];
         trace?: never;
     };
+    "/v1/proposals/{proposal_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve, reject or comment on an action proposal (stored, never executed) */
+        post: operations["decide_v1_proposals__proposal_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/brand": {
         parameters: {
             query?: never;
@@ -2809,6 +2826,49 @@ export interface components {
             group?: string | null;
             /** Label */
             label: string;
+        };
+        /** ProposalDecisionIn */
+        ProposalDecisionIn: {
+            /**
+             * Comment
+             * @description Why, in the person's words; required for a comment. Shown to the organisation's members.
+             */
+            comment?: string | null;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "reject" | "comment";
+        };
+        /** ProposalDecisionOut */
+        ProposalDecisionOut: {
+            /**
+             * Approvals
+             * @description Different people who approved it.
+             */
+            approvals: number;
+            /**
+             * Approvals Needed
+             * @description 2 at level 4, else 1.
+             */
+            approvals_needed: number;
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "reject" | "comment";
+            /** Governance Level */
+            governance_level: number;
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "approved" | "rejected" | "expired";
         };
         /** ProviderUsage */
         ProviderUsage: {
@@ -9357,6 +9417,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    decide_v1_proposals__proposal_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalDecisionOut"];
                 };
             };
             /** @description Bad request */

@@ -22,6 +22,7 @@ from control_api.routers import (
     orgs,
     panel,
     pipeline,
+    proposals,
     public,
     sftp,
     sources,
@@ -97,6 +98,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         tool_registry.router,
         tool_runs.router,
         toolkit.router,
+        proposals.router,
     ):
         app.include_router(router)
     return app

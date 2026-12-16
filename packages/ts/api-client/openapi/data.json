@@ -1603,6 +1603,46 @@
         "title": "Problem",
         "type": "object"
       },
+      "ProposalDecision": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's words, as text.",
+            "title": "Comment"
+          },
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "decided_by": {
+            "description": "The person's user ID.",
+            "format": "uuid",
+            "title": "Decided By",
+            "type": "string"
+          },
+          "decision": {
+            "description": "approve, reject or comment",
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "decided_by",
+          "comment",
+          "decided_at"
+        ],
+        "title": "ProposalDecision",
+        "type": "object"
+      },
       "ReviewItem": {
         "properties": {
           "batch_id": {
@@ -1819,6 +1859,18 @@
       },
       "RunActionProposal": {
         "properties": {
+          "approvals": {
+            "default": 0,
+            "description": "Different people who approved it.",
+            "title": "Approvals",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "default": 1,
+            "description": "2 at level 4, else 1.",
+            "title": "Approvals Needed",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1835,6 +1887,14 @@
               }
             ],
             "title": "Decided At"
+          },
+          "decisions": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ProposalDecision"
+            },
+            "title": "Decisions",
+            "type": "array"
           },
           "governance_level": {
             "title": "Governance Level",
@@ -1871,7 +1931,8 @@
           "status",
           "proposal",
           "created_at",
-          "decided_at"
+          "decided_at",
+          "decisions"
         ],
         "title": "RunActionProposal",
         "type": "object"

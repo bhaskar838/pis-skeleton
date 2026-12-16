@@ -3642,6 +3642,89 @@
         "title": "ProfileOption",
         "type": "object"
       },
+      "ProposalDecisionIn": {
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, in the person's words; required for a comment. Shown to the organisation's members.",
+            "title": "Comment"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject",
+              "comment"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ProposalDecisionIn",
+        "type": "object"
+      },
+      "ProposalDecisionOut": {
+        "properties": {
+          "approvals": {
+            "description": "Different people who approved it.",
+            "title": "Approvals",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "2 at level 4, else 1.",
+            "title": "Approvals Needed",
+            "type": "integer"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "reject",
+              "comment"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "governance_level": {
+            "title": "Governance Level",
+            "type": "integer"
+          },
+          "proposal_id": {
+            "format": "uuid",
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "decision",
+          "status",
+          "governance_level",
+          "approvals",
+          "approvals_needed"
+        ],
+        "title": "ProposalDecisionOut",
+        "type": "object"
+      },
       "ProviderUsage": {
         "properties": {
           "calls": {
@@ -14240,6 +14323,147 @@
         "summary": "Edit name and business profile",
         "tags": [
           "orgs"
+        ]
+      }
+    },
+    "/v1/proposals/{proposal_id}/decisions": {
+      "post": {
+        "operationId": "decide_v1_proposals__proposal_id__decisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalDecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Approve, reject or comment on an action proposal (stored, never executed)",
+        "tags": [
+          "insights"
         ]
       }
     },

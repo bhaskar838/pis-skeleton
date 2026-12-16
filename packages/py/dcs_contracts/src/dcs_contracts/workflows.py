@@ -450,6 +450,47 @@ class SandboxMinutesInput:
     tenant_id: str
 
 
+# A person's decision about an action proposal (P3-T8c1, ADR-0106; SPEC §7.6): approve, reject or comment, stored,
+# never executed. Proposals live in the tenant's ``results`` schema, which control-api never opens, so control-api
+# runs PROPOSAL_DECISION_WORKFLOW on queue ``results`` and waits; the tool runner answers on that queue with a worker of
+# its own, so a decision never waits behind the sandbox attempts that hold queue ``tools``. The governance rules are
+# applied there, in the transaction that stores the decision: level 0-1 needs ``basic``, 2 and above ``elevated``,
+# level 4 two different people's approval; one rejection closes any proposal.
+RESULTS_TASK_QUEUE = "results"
+PROPOSAL_DECISION_WORKFLOW = "ProposalDecisionWorkflow"
+DECIDE_PROPOSAL_ACTIVITY = "results.decide_proposal"
+PROPOSAL_DECISIONS = ("approve", "reject", "comment")
+
+
+@dataclass(frozen=True)
+class ProposalDecisionInput:
+    org_id: str
+    tenant_id: str
+    proposal_id: str
+    decision_id: str  # made by control-api: a retried activity finds its own row and writes nothing more
+    decision: str  # approve | reject | comment
+    user_id: str  # the person deciding (a Control DB user ID); control-api took it from the token
+    basic: bool  # holds ``actions:approve_basic``
+    elevated: bool  # holds ``actions:approve_elevated``
+    comment: str | None = None  # a person's words: stored in the tenant DB, never logged
+
+
+@dataclass(frozen=True)
+class ProposalDecisionResult:
+    """``outcome``: ``decided`` (stored; ``status`` is the proposal's), ``not_found`` (no such proposal in this
+    tenant), ``forbidden`` (the level needs a permission the person lacks), ``closed`` (``status`` is no longer
+    ``open``), ``expired`` (past its ``expires_at``: now marked so) or ``approved_already`` (a level-4 proposal this
+    person approved: a second person must)."""
+
+    outcome: str
+    status: str = ""
+    governance_level: int = 0
+    approvals: int = 0  # different people who approved it
+    approvals_needed: int = 1
+    run_id: str = ""
+    tool_id: str = ""
+
+
 # Assessment (SPEC §7.3, P3-T5b, ADR-0092): one AssessmentWorkflow per tenant, ``wf:assessment:<tenant>:toolkit``,
 # on the control worker, which reads the tenant's latest DRP with the tenant DB credentials only it holds. Every
 # trigger sends REASSESS_SIGNAL through signal-with-start: a request that arrives while an assessment runs makes it run

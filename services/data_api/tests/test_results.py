@@ -18,6 +18,7 @@ from dcs_common.tenant import TenantContext
 pytestmark = pytest.mark.integration
 
 START = dt.datetime(2026, 12, 1, 9, 0, tzinfo=dt.UTC)
+APPROVER = uuid.UUID("0193a5c2-d1e0-7c3b-9f2a-4d6e8b0c1f55")
 TOOL = "ref.revenue_by_month"
 DIGEST = "sha256:" + "b" * 64
 LIMITS = {"cpu_millis": 500, "memory_mb": 512, "timeout_s": 300}
@@ -145,6 +146,24 @@ async def workspace(control: Any, s3_client: Any) -> dict[str, Any]:
             TOOL,
             json.dumps({"kind": "notify", "detail": "three invoices"}),
         )
+        # A level-4 proposal one person approved and commented on (P3-T8c1): open until a second person approves.
+        escalate = await conn.fetchval(
+            "INSERT INTO results.action_proposal (run_id, key, tool_id, title, governance_level, body, created_at) "
+            "VALUES ($1, 'escalate', $2, 'Write off the debt', 4, '{}'::jsonb, now() + interval '1 second') "
+            "RETURNING id",
+            done,
+            TOOL,
+        )
+        for decision, comment, at in (("approve", None, 1), ("comment", "<b>Check with Asha</b>", 2)):
+            await conn.execute(
+                "INSERT INTO results.action_decision (proposal_id, decided_by, decision, comment, decided_at) "
+                "VALUES ($1, $2, $3, $4, $5)",
+                escalate,
+                str(APPROVER),
+                decision,
+                comment,
+                START + dt.timedelta(minutes=at),
+            )
     return {"token": token, "org": org, "runs": runs, "other": other}
 
 
@@ -238,7 +257,7 @@ async def test_one_run_with_its_results(control: Any, data: Any, workspace: dict
         "sha256": "c" * 64,
         "downloadable": True,
     }
-    [proposal] = body["action_proposals"]
+    [proposal, escalate] = body["action_proposals"]
     assert (proposal["key"], proposal["title"], proposal["governance_level"], proposal["status"]) == (
         "chase",
         "Chase late payers",
@@ -249,6 +268,17 @@ async def test_one_run_with_its_results(control: Any, data: Any, workspace: dict
         proposal["proposal"] == {"kind": "notify", "detail": "three invoices"}
         and proposal["decided_at"] is None
     )
+    assert (proposal["approvals"], proposal["approvals_needed"], proposal["decisions"]) == (0, 1, [])
+    assert (escalate["key"], escalate["status"], escalate["approvals"], escalate["approvals_needed"]) == (
+        "escalate",
+        "open",
+        1,
+        2,
+    )
+    assert [(d["decision"], d["decided_by"], d["comment"]) for d in escalate["decisions"]] == [
+        ("approve", str(APPROVER), None),
+        ("comment", str(APPROVER), "<b>Check with Asha</b>"),  # a person's words, as text
+    ]
     needs = (await data.client.get(f"/v1/results/runs/{workspace['runs'][1]}", headers=h)).json()
     assert (needs["status"], needs["exit_code"], needs["result_message"]) == (
         "needs_data",

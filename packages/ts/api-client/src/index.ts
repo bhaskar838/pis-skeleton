@@ -103,6 +103,10 @@ export type ToolRunDetail = DataSchemas["ToolRunDetail"];
 export type RunInsight = DataSchemas["RunInsight"];
 export type RunArtifact = DataSchemas["RunArtifact"];
 export type RunActionProposal = DataSchemas["RunActionProposal"];
+/** Decisions about an action proposal (ADR-0106): made through control-api, stored and never executed. */
+export type ProposalDecision = DataSchemas["ProposalDecision"];
+export type ProposalDecisionIn = Schemas["ProposalDecisionIn"];
+export type ProposalDecisionOut = Schemas["ProposalDecisionOut"];
 /** A run's latest attempt's log lines, for people who manage tools (ADR-0102): the tool's own words, shown as text. */
 export type RunLogs = DataSchemas["RunLogs"];
 

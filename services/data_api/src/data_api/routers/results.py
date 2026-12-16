@@ -3,7 +3,8 @@
 - ``GET /v1/tools/{tool_id}/runs``: the organisation's runs of a tool, newest first, with a cursor: status, reason
   code, progress, trigger and times (``tools:run``).
 - ``GET /v1/results/runs/{tool_run_id}``: one run in full, with the insights, artifacts and action proposals it kept
-  (``insights:read``).
+  (``insights:read``), each proposal with the decisions people made about it, oldest first, and how many different
+  people approved it (P3-T8c1, ADR-0106: deciding is control-api's ``POST /v1/proposals/{proposal_id}/decisions``).
 - ``GET /v1/results/runs/{tool_run_id}/logs``: the log lines its tool printed in its latest attempt, and how many were
   not kept (``tools:manage``: T-05 shows them to admins; ADR-0102).
 - ``GET /v1/results/runs/{tool_run_id}/artifacts/{artifact_key}``: one of its files, as a download
@@ -92,6 +93,13 @@ class RunArtifact(BaseModel):
     downloadable: bool = Field(description="Whether the file was stored and can be downloaded.")
 
 
+class ProposalDecision(BaseModel):
+    decision: str = Field(description="approve, reject or comment")
+    decided_by: uuid.UUID = Field(description="The person's user ID.")
+    comment: str | None = Field(description="The person's words, as text.")
+    decided_at: datetime
+
+
 class RunActionProposal(BaseModel):
     id: uuid.UUID
     key: str
@@ -101,6 +109,9 @@ class RunActionProposal(BaseModel):
     proposal: dict[str, Any]
     created_at: datetime
     decided_at: datetime | None
+    approvals: int = Field(0, description="Different people who approved it.")
+    approvals_needed: int = Field(1, description="2 at level 4, else 1.")
+    decisions: list[ProposalDecision] = Field(description="Oldest first.")
 
 
 class RunLogLine(BaseModel):
@@ -137,6 +148,14 @@ _RUN_COLUMNS = (
 
 def _json(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
+
+
+def _user(value: str) -> uuid.UUID:
+    """``decided_by`` holds the deciding person's user ID (the tool runner writes it from control-api's input)."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        return uuid.UUID(int=0)
 
 
 def _seconds(value: Decimal | float | None) -> float | None:
@@ -255,6 +274,26 @@ async def get_run(
                 {"id": run_id},
             )
         ).all()
+        decided = (
+            await conn.execute(
+                text(
+                    "SELECT d.proposal_id, d.decision, d.decided_by, d.comment, d.decided_at "
+                    "FROM results.action_decision d JOIN results.action_proposal p ON p.id = d.proposal_id "
+                    "WHERE p.run_id = :id ORDER BY d.decided_at, d.id"
+                ),
+                {"id": run_id},
+            )
+        ).all()
+    decisions: dict[uuid.UUID, list[ProposalDecision]] = {}
+    for d in decided:
+        decisions.setdefault(d.proposal_id, []).append(
+            ProposalDecision(
+                decision=d.decision,
+                decided_by=_user(d.decided_by),
+                comment=d.comment,
+                decided_at=d.decided_at,
+            )
+        )
     return ToolRunDetail(
         **_summary(run),
         params=_json(run.params),
@@ -292,6 +331,9 @@ async def get_run(
                 proposal=_json(p.body),
                 created_at=p.created_at,
                 decided_at=p.decided_at,
+                approvals=len({d.decided_by for d in decisions.get(p.id, []) if d.decision == "approve"}),
+                approvals_needed=2 if p.governance_level >= 4 else 1,
+                decisions=decisions.get(p.id, []),
             )
             for p in proposals
         ],

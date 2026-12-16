@@ -1065,6 +1065,30 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ProposalDecision */
+        ProposalDecision: {
+            /**
+             * Comment
+             * @description The person's words, as text.
+             */
+            comment: string | null;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Decided By
+             * Format: uuid
+             * @description The person's user ID.
+             */
+            decided_by: string;
+            /**
+             * Decision
+             * @description approve, reject or comment
+             */
+            decision: string;
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Batch Id */
@@ -1129,12 +1153,29 @@ export interface components {
         /** RunActionProposal */
         RunActionProposal: {
             /**
+             * Approvals
+             * @description Different people who approved it.
+             * @default 0
+             */
+            approvals: number;
+            /**
+             * Approvals Needed
+             * @description 2 at level 4, else 1.
+             * @default 1
+             */
+            approvals_needed: number;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
             /** Decided At */
             decided_at: string | null;
+            /**
+             * Decisions
+             * @description Oldest first.
+             */
+            decisions: components["schemas"]["ProposalDecision"][];
             /** Governance Level */
             governance_level: number;
             /**

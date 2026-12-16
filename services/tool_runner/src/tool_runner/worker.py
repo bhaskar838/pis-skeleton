@@ -1,4 +1,5 @@
-"""tool-runner: runs tools on task queue ``tools`` (P3-T7b2, plan D4, ADR-0088).
+"""tool-runner: runs tools on task queue ``tools`` (P3-T7b2, plan D4, ADR-0088), and stores people's decisions about
+action proposals on queue ``results`` with a worker of its own (P3-T8c1, ADR-0106).
 
 Least privilege: the Control DB as ``dcs_control_tools`` (the registry, the org's locale and toolkit, panel values,
 tenant keys and tenant ``_rw`` credentials, read only; sandbox seconds, added), Redis for the entitlement cache
@@ -30,13 +31,14 @@ from control_api.temporal import connect
 from control_api.tenant_rw import TenantRw
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
-from dcs_contracts.workflows import TOOLS_TASK_QUEUE
+from dcs_contracts.workflows import RESULTS_TASK_QUEUE, TOOLS_TASK_QUEUE
 from dcs_vault import Vault
 from tool_runner.activities import ToolActivities
 from tool_runner.artifacts import ArtifactStore, LazyClient
 from tool_runner.credentials import RunLogins
 from tool_runner.launcher import Launcher
-from tool_runner.workflows import WORKFLOWS
+from tool_runner.proposals import ProposalActivities
+from tool_runner.workflows import RESULTS_WORKFLOWS, WORKFLOWS
 
 log = logging.getLogger(__name__)
 
@@ -106,8 +108,18 @@ async def main() -> None:
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=RUNS_AT_ONCE,
     )
-    log.info("tool-runner started", extra={"task_queue": TOOLS_TASK_QUEUE})
-    await asyncio.gather(worker.run(), sweep_forever(acts.logins))
+    # Decisions about action proposals on a queue of their own: never behind the sandbox attempts (ADR-0106).
+    decisions = Worker(
+        client,
+        task_queue=RESULTS_TASK_QUEUE,
+        workflows=RESULTS_WORKFLOWS,
+        activities=ProposalActivities(acts.tenants, acts.publisher).all(),
+        interceptors=[TracingInterceptor()],
+    )
+    log.info(
+        "tool-runner started", extra={"task_queue": TOOLS_TASK_QUEUE, "results_queue": RESULTS_TASK_QUEUE}
+    )
+    await asyncio.gather(worker.run(), decisions.run(), sweep_forever(acts.logins))
 
 
 def run() -> None:
