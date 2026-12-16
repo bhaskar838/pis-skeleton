@@ -1,7 +1,7 @@
 [project]
 name = "dcs-tool-sdk"
 version = "0.0.1"
-description = "The Tool SDK: run(handler), ctx, progress lines, emit and exit codes for Intelligence Engine tools (SPEC §7.8, ADR-0083)"
+description = "The Tool SDK: run(handler), ctx, progress lines, emit and exit codes for Intelligence Engine tools, and the dcs-tool CLI (SPEC §7.8, ADR-0083, ADR-0109)"
 requires-python = ">=3.12,<3.13"
 # What a tool image carries besides the tool itself: the contracts, and a read-only database engine. Nothing else of
 # the exoskeleton (import-linter, plan D12).
@@ -10,6 +10,9 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "sqlalchemy>=2.0.36",
 ]
+
+[project.scripts]
+dcs-tool = "dcs_tool_sdk.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.25"]

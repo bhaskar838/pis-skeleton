@@ -37,6 +37,10 @@ EXIT_OK = 0
 EXIT_INSUFFICIENT_DATA = 10  # "needs more data", not an error, and never retried
 EXIT_INVALID_PARAMS = 20  # never retried
 # Any other code is a failure, retried as the manifest's compute.retries says.
+# The SDK's error lines when a handler's result breaks the contract (each error after the prefix) or it emits
+# nothing; the contract test reads them as the tool breaking the contract, not merely failing (ADR-0109).
+REFUSED_RESULT = "result: "
+NO_RESULT = "the handler returned without ctx.emit"
 
 LOG_LEVELS = ("debug", "info", "warning", "error")
 MAX_LINE_MSG = 500

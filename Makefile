@@ -77,6 +77,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) tests/corpus -q
 	$(PYTEST) tests/mapping_benchmark -q
 	$(PYTEST) tests/security -q
+	$(PYTEST) tests/tool_fixtures -q
 
 test-integration: model ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \

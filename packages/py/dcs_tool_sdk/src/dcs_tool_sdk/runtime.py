@@ -48,7 +48,9 @@ from dcs_contracts.tool_run_request import (
     EXIT_OK,
     MANIFEST_FILE,
     MODELS_DIR,
+    NO_RESULT,
     OUT_DIR,
+    REFUSED_RESULT,
     REQUEST_ENV,
     REQUEST_FILE,
     RESULT_FILE,
@@ -365,7 +367,7 @@ def execute(
         with redirect_stdout(sys.stderr):
             handler(ctx)
         if ctx.result is None:
-            ctx.log("the handler returned without ctx.emit", "error")
+            ctx.log(NO_RESULT, "error")
             return EXIT_FAILURE
         ctx.progress(100, "done")
         return EXIT_OK
@@ -377,7 +379,7 @@ def execute(
         ctx.log(f"invalid params: {exc}", "error")
         return EXIT_INVALID_PARAMS
     except ResultError as exc:
-        _write_lines(stream, [f"result: {e}" for e in exc.errors])
+        _write_lines(stream, [REFUSED_RESULT + e for e in exc.errors])
         return EXIT_FAILURE
     except Exception as exc:  # noqa: BLE001 - every other failure is exit code 1, logged without its message
         ctx.log(failure(exc), "error")

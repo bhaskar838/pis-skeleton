@@ -14,6 +14,7 @@ contract; code validates against these files, not against its own copy of the ru
 | Tool Manifest v1 (§7.2, §17.4) | `tool_manifest.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_manifest` |
 | ToolRunRequest v1 (§7.5, §17.5) | `tool_run_request.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.tool_run_request` |
 | InsightResult v1 (§7.6, §17.6) | `insight_result.v1.json` | P3-T1, ADR-0082 | `dcs_contracts.insight_result` |
+| Tool Fixture v1 (§7.8): a fixture tenant for `dcs-tool` and the contract test | `tool_fixture.v1.json` | P3-T3b1, ADR-0109 | `dcs_contracts.tool_fixture` |
 
 ## Rules
 
@@ -33,6 +34,10 @@ result with every block type); the contract tests check them.
 ```sh
 uv run python -m dcs_contracts.manifest path/to/manifest.json
 uv run python -m dcs_contracts.tool_manifest path/to/tool/manifest.json
+uv run dcs-tool validate path/to/tool/manifest.json   # also checks this release's CBM and ERI
 ```
+
+The shipped fixture tenants are in `packages/py/dcs_contracts/src/dcs_contracts/fixtures/`; the contract-test suite
+that runs tools against them is `dcs_contracts.contract_test` (ADR-0109).
 
 Errors name the JSON path and the rule that failed, never the value (manifests carry file names).

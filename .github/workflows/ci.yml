@@ -73,6 +73,8 @@ jobs:
         run: uv run pytest tests/mapping_benchmark -q
       - name: Damaged files, archive bombs and CSV dialects (Hypothesis; SPEC §13)
         run: uv run pytest tests/security -q
+      - name: The fixture tenants are this release's (ADR-0109)
+        run: uv run pytest tests/tool_fixtures -q
 
   python-integration:
     runs-on: ubuntu-24.04

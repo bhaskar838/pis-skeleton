@@ -1,0 +1,322 @@
+{
+  "fixture_version": "1.0",
+  "name": "empty",
+  "description": "A tenant whose core has no rows: every engine_api_v1 view, empty, and the DRP that says so.",
+  "cbm_version": "0.15",
+  "views": {
+    "activity": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["occurred_at", "timestamptz"], ["duration_minutes", "bigint"], ["direction", "text"], ["outcome", "text"], ["status", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["lead_id", "uuid"], ["opportunity_id", "uuid"], ["employee_id", "uuid"]],
+    "ad": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_group_id", "uuid"], ["campaign_id", "uuid"], ["code", "text"], ["name", "text"], ["format", "text"], ["status", "text"], ["landing_url", "text"]],
+    "ad_account": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["platform", "text"], ["code", "text"], ["name", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["timezone", "text"]],
+    "ad_group": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["campaign_id", "uuid"], ["code", "text"], ["name", "text"], ["status", "text"], ["targeting", "text"]],
+    "ad_performance_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["date", "date"], ["campaign_id", "uuid"], ["ad_group_id", "uuid"], ["ad_id", "uuid"], ["impressions", "bigint"], ["reach", "bigint"], ["clicks", "bigint"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["spend_minor", "bigint"], ["spend_base_minor", "bigint"], ["conversions", "numeric(14,2)"], ["conversion_value_minor", "bigint"], ["conversion_value_base_minor", "bigint"], ["video_views", "bigint"]],
+    "address": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["party_id", "uuid"], ["person_id", "uuid"], ["location_id", "uuid"], ["kind", "text"], ["city", "text"], ["district", "text"], ["state", "text"], ["state_code", "text"], ["postal_code", "text"], ["country_code", "char(2)"], ["is_primary", "boolean"]],
+    "attendance_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["employee_id", "uuid"], ["date", "date"], ["status", "text"], ["check_in_at", "timestamptz"], ["check_out_at", "timestamptz"], ["hours_worked", "numeric(6,2)"], ["location_id", "uuid"]],
+    "audience_segment": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"], ["platform", "text"], ["definition", "text"], ["size", "bigint"]],
+    "bank_transaction": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ledger_account_id", "uuid"], ["account_name", "text"], ["posted_on", "date"], ["value_date", "date"], ["reference", "text"], ["direction", "text"], ["party_id", "uuid"], ["payment_id", "uuid"], ["category", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"], ["balance_minor", "bigint"], ["balance_base_minor", "bigint"]],
+    "bill": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["issued_on", "date"], ["due_on", "date"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["subtotal_minor", "bigint"], ["subtotal_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"], ["balance_due_minor", "bigint"], ["balance_due_base_minor", "bigint"]],
+    "bill_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["bill_id", "uuid"], ["line_no", "bigint"], ["product_id", "uuid"], ["ledger_account_id", "uuid"], ["description", "text"], ["quantity", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_price_minor", "bigint"], ["unit_price_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "booking": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["kind", "text"], ["person_id", "uuid"], ["party_id", "uuid"], ["membership_id", "uuid"], ["employee_id", "uuid"], ["location_id", "uuid"], ["service", "text"], ["starts_at", "timestamptz"], ["ends_at", "timestamptz"], ["status", "text"], ["channel", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_minor", "bigint"], ["price_base_minor", "bigint"]],
+    "campaign": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_account_id", "uuid"], ["platform", "text"], ["code", "text"], ["name", "text"], ["objective", "text"], ["status", "text"], ["starts_on", "date"], ["ends_on", "date"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["budget_minor", "bigint"], ["budget_base_minor", "bigint"], ["utm_source", "text"], ["utm_medium", "text"]],
+    "cart": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["person_id", "uuid"], ["party_id", "uuid"], ["status", "text"], ["abandoned_at", "timestamptz"], ["items", "bigint"], ["recovered_order_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "conversation": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["channel", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["status", "text"], ["started_at", "timestamptz"], ["last_message_at", "timestamptz"], ["messages", "bigint"]],
+    "credit_note": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["invoice_id", "uuid"], ["issued_on", "date"], ["reason", "text"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "csat_response": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["ticket_id", "uuid"], ["person_id", "uuid"], ["party_id", "uuid"], ["responded_at", "timestamptz"], ["score", "bigint"], ["scale_max", "bigint"]],
+    "custom_entity_def": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["description", "text"]],
+    "custom_entity_row": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["custom_entity_def_id", "uuid"]],
+    "department": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"], ["parent_department_id", "uuid"], ["location_id", "uuid"], ["head_employee_id", "uuid"]],
+    "document": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["issued_on", "date"], ["party_id", "uuid"], ["language", "text"], ["pages", "bigint"]],
+    "email_campaign": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["campaign_id", "uuid"], ["audience_segment_id", "uuid"], ["code", "text"], ["name", "text"], ["subject", "text"], ["sent_at", "timestamptz"], ["recipients", "bigint"]],
+    "email_event": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["email_campaign_id", "uuid"], ["person_id", "uuid"], ["event_type", "text"], ["occurred_at", "timestamptz"], ["url", "text"]],
+    "employee": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["department_id", "uuid"], ["role_id", "uuid"], ["manager_employee_id", "uuid"], ["location_id", "uuid"], ["employment_type", "text"], ["status", "text"], ["hired_on", "date"], ["left_on", "date"], ["country_code", "char(2)"]],
+    "employment_event": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["employee_id", "uuid"], ["event_type", "text"], ["occurred_on", "date"], ["from_role_id", "uuid"], ["to_role_id", "uuid"], ["from_department_id", "uuid"], ["to_department_id", "uuid"], ["reason", "text"]],
+    "expense": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["incurred_on", "date"], ["category", "text"], ["employee_id", "uuid"], ["party_id", "uuid"], ["ledger_account_id", "uuid"], ["method", "text"], ["reimbursable", "boolean"], ["status", "text"], ["exchange_rate", "numeric(18,8)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"]],
+    "identifier": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["party_id", "uuid"], ["person_id", "uuid"], ["scheme", "text"], ["issuer", "text"], ["country_code", "char(2)"], ["is_primary", "boolean"]],
+    "inventory_item": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["sku", "text"], ["name", "text"], ["product_id", "uuid"], ["product_variant_id", "uuid"], ["category", "text"], ["unit", "text"], ["reorder_level", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_cost_minor", "bigint"], ["unit_cost_base_minor", "bigint"]],
+    "invoice": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["order_id", "uuid"], ["issued_on", "date"], ["due_on", "date"], ["status", "text"], ["place_of_supply", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["subtotal_minor", "bigint"], ["subtotal_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"], ["balance_due_minor", "bigint"], ["balance_due_base_minor", "bigint"]],
+    "invoice_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["invoice_id", "uuid"], ["line_no", "bigint"], ["product_id", "uuid"], ["description", "text"], ["hsn_code", "text"], ["quantity", "numeric(18,4)"], ["unit", "text"], ["tax_rate", "numeric(6,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_price_minor", "bigint"], ["unit_price_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["taxable_minor", "bigint"], ["taxable_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "journal_entry": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["voucher_type", "text"], ["entry_date", "date"], ["party_id", "uuid"], ["reference", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"]],
+    "journal_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["journal_entry_id", "uuid"], ["ledger_account_id", "uuid"], ["party_id", "uuid"], ["line_no", "bigint"], ["entry_date", "date"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["debit_minor", "bigint"], ["debit_base_minor", "bigint"], ["credit_minor", "bigint"], ["credit_base_minor", "bigint"], ["balance_minor", "bigint"], ["balance_base_minor", "bigint"]],
+    "lead": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["person_id", "uuid"], ["party_id", "uuid"], ["source", "text"], ["campaign_id", "uuid"], ["owner_employee_id", "uuid"], ["status", "text"], ["interest", "text"], ["converted_at", "timestamptz"], ["lost_reason", "text"]],
+    "ledger_account": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["name", "text"], ["kind", "text"], ["group_name", "text"], ["parent_account_id", "uuid"], ["party_id", "uuid"], ["is_bank", "boolean"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["opening_balance_minor", "bigint"], ["opening_balance_base_minor", "bigint"]],
+    "location": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"], ["kind", "text"], ["status", "text"], ["parent_location_id", "uuid"], ["city", "text"], ["state", "text"], ["postal_code", "text"], ["country_code", "char(2)"], ["timezone", "text"], ["opened_on", "date"], ["closed_on", "date"]],
+    "marketing_touch": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["person_id", "uuid"], ["party_id", "uuid"], ["lead_id", "uuid"], ["campaign_id", "uuid"], ["ad_id", "uuid"], ["channel", "text"], ["touched_at", "timestamptz"], ["touch_type", "text"], ["position", "text"], ["weight", "numeric(5,4)"], ["landing_url", "text"]],
+    "membership": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["party_id", "uuid"], ["person_id", "uuid"], ["location_id", "uuid"], ["member_code", "text"], ["plan_name", "text"], ["plan_code", "text"], ["status", "text"], ["start_date", "date"], ["end_date", "date"], ["cancelled_on", "date"], ["auto_renew", "boolean"], ["billing_period", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["fee_minor", "bigint"], ["fee_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["sessions_included", "bigint"], ["sessions_used", "bigint"], ["channel", "text"]],
+    "message": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["conversation_id", "uuid"], ["sent_at", "timestamptz"], ["direction", "text"], ["channel", "text"], ["sender_kind", "text"], ["person_id", "uuid"], ["employee_id", "uuid"], ["attachments", "bigint"], ["length", "bigint"]],
+    "opportunity": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["name", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["pipeline_id", "uuid"], ["stage_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"], ["probability", "numeric(5,4)"], ["expected_close", "date"], ["status", "text"], ["won_at", "timestamptz"], ["lost_at", "timestamptz"], ["lost_reason", "text"], ["source_campaign_id", "uuid"], ["lead_id", "uuid"], ["owner_employee_id", "uuid"]],
+    "opportunity_stage_history": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["opportunity_id", "uuid"], ["from_stage_id", "uuid"], ["to_stage_id", "uuid"], ["changed_at", "timestamptz"], ["changed_by_employee_id", "uuid"]],
+    "order": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["location_id", "uuid"], ["campaign_id", "uuid"], ["channel", "text"], ["status", "text"], ["ordered_at", "timestamptz"], ["payment_method", "text"], ["payment_status", "text"], ["coupon_code", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["subtotal_minor", "bigint"], ["subtotal_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["shipping_minor", "bigint"], ["shipping_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"], ["ship_city", "text"], ["ship_state", "text"], ["ship_country_code", "char(2)"]],
+    "order_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["order_id", "uuid"], ["line_no", "bigint"], ["product_id", "uuid"], ["product_variant_id", "uuid"], ["sku", "text"], ["description", "text"], ["quantity", "numeric(18,4)"], ["tax_rate", "numeric(6,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_price_minor", "bigint"], ["unit_price_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "party": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["type", "text"], ["segment", "text"], ["industry", "text"], ["lifecycle_stage", "text"], ["first_seen_at", "timestamptz"], ["website", "text"], ["country_code", "char(2)"], ["owner_employee_id", "uuid"]],
+    "party_person_role": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["party_id", "uuid"], ["person_id", "uuid"], ["role", "text"], ["is_primary", "boolean"], ["started_on", "date"], ["ended_on", "date"]],
+    "payment": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["direction", "text"], ["party_id", "uuid"], ["invoice_id", "uuid"], ["order_id", "uuid"], ["paid_at", "timestamptz"], ["method", "text"], ["gateway", "text"], ["status", "text"], ["reference", "text"], ["settlement_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"], ["fee_minor", "bigint"], ["fee_base_minor", "bigint"], ["tax_on_fee_minor", "bigint"], ["tax_on_fee_base_minor", "bigint"]],
+    "payroll_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["payroll_run_id", "uuid"], ["employee_id", "uuid"], ["department_id", "uuid"], ["component", "text"], ["kind", "text"], ["headcount", "bigint"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"]],
+    "payroll_run": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["period_start", "date"], ["period_end", "date"], ["paid_on", "date"], ["status", "text"], ["headcount", "bigint"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["gross_minor", "bigint"], ["gross_base_minor", "bigint"], ["deductions_minor", "bigint"], ["deductions_base_minor", "bigint"], ["net_minor", "bigint"], ["net_base_minor", "bigint"], ["employer_cost_minor", "bigint"], ["employer_cost_base_minor", "bigint"]],
+    "person": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["party_id", "uuid"], ["job_title", "text"], ["code", "text"], ["marketing_opt_in", "boolean"]],
+    "pipeline": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"]],
+    "pipeline_stage": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["pipeline_id", "uuid"], ["name", "text"], ["code", "text"], ["position", "bigint"], ["probability", "numeric(5,4)"], ["outcome", "text"]],
+    "price_list": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["product_id", "uuid"], ["product_variant_id", "uuid"], ["party_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_minor", "bigint"], ["price_base_minor", "bigint"], ["min_quantity", "numeric(18,4)"], ["effective_from", "date"], ["effective_to", "date"]],
+    "product": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["name", "text"], ["kind", "text"], ["category", "text"], ["brand", "text"], ["unit", "text"], ["hsn_code", "text"], ["tax_rate", "numeric(6,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_minor", "bigint"], ["price_base_minor", "bigint"], ["cost_minor", "bigint"], ["cost_base_minor", "bigint"], ["is_active", "boolean"]],
+    "product_event": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["event_name", "text"], ["occurred_at", "timestamptz"], ["session_key", "text"], ["person_id", "uuid"], ["platform", "text"], ["page", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["value_minor", "bigint"], ["value_base_minor", "bigint"]],
+    "product_variant": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["product_id", "uuid"], ["sku", "text"], ["title", "text"], ["barcode", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_minor", "bigint"], ["price_base_minor", "bigint"], ["compare_at_price_minor", "bigint"], ["compare_at_price_base_minor", "bigint"], ["weight_grams", "numeric(12,3)"], ["is_active", "boolean"]],
+    "purchase_order": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["location_id", "uuid"], ["ordered_on", "date"], ["expected_on", "date"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "purchase_order_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["purchase_order_id", "uuid"], ["line_no", "bigint"], ["product_id", "uuid"], ["inventory_item_id", "uuid"], ["description", "text"], ["quantity", "numeric(18,4)"], ["received_quantity", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_price_minor", "bigint"], ["unit_price_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "quote": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["opportunity_id", "uuid"], ["issued_on", "date"], ["valid_until", "date"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["subtotal_minor", "bigint"], ["subtotal_base_minor", "bigint"], ["discount_minor", "bigint"], ["discount_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
+    "refund": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["payment_id", "uuid"], ["order_id", "uuid"], ["party_id", "uuid"], ["refunded_at", "timestamptz"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"]],
+    "return": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["order_id", "uuid"], ["order_line_id", "uuid"], ["party_id", "uuid"], ["requested_at", "timestamptz"], ["status", "text"], ["resolution", "text"], ["quantity", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["refund_minor", "bigint"], ["refund_base_minor", "bigint"]],
+    "role": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"], ["department_id", "uuid"], ["grade", "text"]],
+    "settlement": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["gateway", "text"], ["settled_on", "date"], ["bank_reference", "text"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["gross_minor", "bigint"], ["gross_base_minor", "bigint"], ["fee_minor", "bigint"], ["fee_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["adjustments_minor", "bigint"], ["adjustments_base_minor", "bigint"], ["net_minor", "bigint"], ["net_base_minor", "bigint"]],
+    "shipment": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["order_id", "uuid"], ["tracking_number", "text"], ["carrier", "text"], ["status", "text"], ["shipped_at", "timestamptz"], ["delivered_at", "timestamptz"], ["payment_mode", "text"], ["destination_city", "text"], ["destination_state", "text"], ["weight_grams", "numeric(12,3)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["shipping_cost_minor", "bigint"], ["shipping_cost_base_minor", "bigint"], ["cod_amount_minor", "bigint"], ["cod_amount_base_minor", "bigint"]],
+    "stock_level_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["date", "date"], ["inventory_item_id", "uuid"], ["location_id", "uuid"], ["on_hand", "numeric(18,4)"], ["reserved", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["value_minor", "bigint"], ["value_base_minor", "bigint"]],
+    "stock_movement": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["inventory_item_id", "uuid"], ["location_id", "uuid"], ["moved_at", "timestamptz"], ["kind", "text"], ["quantity", "numeric(18,4)"], ["reference", "text"], ["order_id", "uuid"], ["purchase_order_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["unit_cost_minor", "bigint"], ["unit_cost_base_minor", "bigint"]],
+    "subscription": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["product_id", "uuid"], ["plan_name", "text"], ["status", "text"], ["started_on", "date"], ["current_period_end", "date"], ["cancelled_on", "date"], ["billing_period", "text"], ["quantity", "bigint"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_minor", "bigint"], ["price_base_minor", "bigint"]],
+    "subscription_event": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["subscription_id", "uuid"], ["event_type", "text"], ["occurred_at", "timestamptz"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["price_change_minor", "bigint"], ["price_change_base_minor", "bigint"]],
+    "tax_line": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["invoice_id", "uuid"], ["invoice_line_id", "uuid"], ["bill_id", "uuid"], ["credit_note_id", "uuid"], ["tax_type", "text"], ["rate", "numeric(6,4)"], ["jurisdiction", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["taxable_minor", "bigint"], ["taxable_base_minor", "bigint"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"]],
+    "ticket": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["channel", "text"], ["category", "text"], ["priority", "text"], ["status", "text"], ["assignee_employee_id", "uuid"], ["opened_at", "timestamptz"], ["first_response_at", "timestamptz"], ["resolved_at", "timestamptz"]],
+    "ticket_event": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ticket_id", "uuid"], ["event_type", "text"], ["occurred_at", "timestamptz"], ["actor", "text"], ["employee_id", "uuid"], ["to_status", "text"]],
+    "web_session": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["session_key", "text"], ["person_id", "uuid"], ["started_at", "timestamptz"], ["duration_seconds", "bigint"], ["pageviews", "bigint"], ["source", "text"], ["medium", "text"], ["campaign_id", "uuid"], ["landing_page", "text"], ["device", "text"], ["country_code", "char(2)"], ["converted", "boolean"]],
+    "web_traffic_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["date", "date"], ["source", "text"], ["medium", "text"], ["campaign_id", "uuid"], ["landing_page", "text"], ["device", "text"], ["country_code", "char(2)"], ["sessions", "bigint"], ["users", "bigint"], ["new_users", "bigint"], ["pageviews", "bigint"], ["bounces", "bigint"], ["conversions", "numeric(14,2)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["revenue_minor", "bigint"], ["revenue_base_minor", "bigint"]]
+  },
+  "rows": {},
+  "drp": {
+    "drp_version": "1.0",
+    "tenant_id": "t_fixture000",
+    "generated_at": "2026-01-01T00:00:00Z",
+    "tps_version": "0.0.0",
+    "cbm_version": "0.15",
+    "business_signals": {
+      "revenue_model": [],
+      "b2c_ratio": null,
+      "locations": 0,
+      "currencies": [],
+      "channels": []
+    },
+    "entities": {
+      "activity": {
+        "present": false
+      },
+      "ad": {
+        "present": false
+      },
+      "ad_account": {
+        "present": false
+      },
+      "ad_group": {
+        "present": false
+      },
+      "ad_performance_daily": {
+        "present": false
+      },
+      "address": {
+        "present": false
+      },
+      "attendance_daily": {
+        "present": false
+      },
+      "audience_segment": {
+        "present": false
+      },
+      "bank_transaction": {
+        "present": false
+      },
+      "bill": {
+        "present": false
+      },
+      "bill_line": {
+        "present": false
+      },
+      "booking": {
+        "present": false
+      },
+      "campaign": {
+        "present": false
+      },
+      "cart": {
+        "present": false
+      },
+      "conversation": {
+        "present": false
+      },
+      "credit_note": {
+        "present": false
+      },
+      "csat_response": {
+        "present": false
+      },
+      "custom_entity_def": {
+        "present": false
+      },
+      "custom_entity_row": {
+        "present": false
+      },
+      "department": {
+        "present": false
+      },
+      "document": {
+        "present": false
+      },
+      "email_campaign": {
+        "present": false
+      },
+      "email_event": {
+        "present": false
+      },
+      "employee": {
+        "present": false
+      },
+      "employment_event": {
+        "present": false
+      },
+      "expense": {
+        "present": false
+      },
+      "identifier": {
+        "present": false
+      },
+      "inventory_item": {
+        "present": false
+      },
+      "invoice": {
+        "present": false
+      },
+      "invoice_line": {
+        "present": false
+      },
+      "journal_entry": {
+        "present": false
+      },
+      "journal_line": {
+        "present": false
+      },
+      "lead": {
+        "present": false
+      },
+      "ledger_account": {
+        "present": false
+      },
+      "location": {
+        "present": false
+      },
+      "marketing_touch": {
+        "present": false
+      },
+      "membership": {
+        "present": false
+      },
+      "message": {
+        "present": false
+      },
+      "opportunity": {
+        "present": false
+      },
+      "opportunity_stage_history": {
+        "present": false
+      },
+      "order": {
+        "present": false
+      },
+      "order_line": {
+        "present": false
+      },
+      "party": {
+        "present": false
+      },
+      "party_person_role": {
+        "present": false
+      },
+      "payment": {
+        "present": false
+      },
+      "payroll_line": {
+        "present": false
+      },
+      "payroll_run": {
+        "present": false
+      },
+      "person": {
+        "present": false
+      },
+      "pipeline": {
+        "present": false
+      },
+      "pipeline_stage": {
+        "present": false
+      },
+      "price_list": {
+        "present": false
+      },
+      "product": {
+        "present": false
+      },
+      "product_event": {
+        "present": false
+      },
+      "product_variant": {
+        "present": false
+      },
+      "purchase_order": {
+        "present": false
+      },
+      "purchase_order_line": {
+        "present": false
+      },
+      "quote": {
+        "present": false
+      },
+      "refund": {
+        "present": false
+      },
+      "return": {
+        "present": false
+      },
+      "role": {
+        "present": false
+      },
+      "settlement": {
+        "present": false
+      },
+      "shipment": {
+        "present": false
+      },
+      "stock_level_daily": {
+        "present": false
+      },
+      "stock_movement": {
+        "present": false
+      },
+      "subscription": {
+        "present": false
+      },
+      "subscription_event": {
+        "present": false
+      },
+      "tax_line": {
+        "present": false
+      },
+      "ticket": {
+        "present": false
+      },
+      "ticket_event": {
+        "present": false
+      },
+      "web_session": {
+        "present": false
+      },
+      "web_traffic_daily": {
+        "present": false
+      }
+    },
+    "domains": {
+      "party": "MISSING",
+      "sales": "MISSING",
+      "commerce": "MISSING",
+      "finance": "MISSING",
+      "marketing": "MISSING",
+      "web": "MISSING",
+      "support": "MISSING",
+      "people": "MISSING",
+      "operations": "MISSING",
+      "communication": "MISSING",
+      "generic": "MISSING"
+    }
+  }
+}

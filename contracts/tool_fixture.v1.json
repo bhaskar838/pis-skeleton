@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:contract:tool_fixture:v1",
+  "title": "Tool Fixture v1 (SPEC §7.8; ADR-0109)",
+  "description": "A fixture tenant to run and contract-test a tool against outside the platform: what one tenant's engine_api_v1 shows (every view's columns and types, and the rows of the views that have any) and its Data Readiness Profile. `dcs-tool` loads it into a scratch database: one table per view, read through a login that may read them and nothing else. The CBM's entities are the DRP's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fixture_version", "name", "description", "cbm_version", "views", "rows", "drp"],
+  "properties": {
+    "fixture_version": { "const": "1.0" },
+    "name": { "description": "What `dcs-tool --fixture` calls it.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "description": { "description": "Where the rows come from, in a sentence or two.", "type": "string", "minLength": 1, "maxLength": 500 },
+    "cbm_version": { "description": "The CBM schema version the views are from (the DRP's).", "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+    "views": {
+      "description": "Every engine_api_v1 view by name: its columns in order, each a name and a Postgres type.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "maxProperties": 500,
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 400,
+        "items": {
+          "type": "array",
+          "prefixItems": [{ "$ref": "#/$defs/name" }, { "$ref": "#/$defs/type" }],
+          "items": false,
+          "minItems": 2
+        }
+      }
+    },
+    "rows": {
+      "description": "The rows of each view that has any, each a list of values in the view's column order: JSON null, a boolean, a whole number (bigint), an object or array (jsonb), or a string in Postgres's text form (every other type; bytea as \\x and hex digits).",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "maxProperties": 500,
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 100000,
+        "items": { "type": "array" }
+      }
+    },
+    "drp": { "description": "The tenant's Data Readiness Profile v1 (drp.v1.json).", "type": "object" }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" },
+    "type": {
+      "type": "string",
+      "pattern": "^(bigint|boolean|bytea|date|jsonb|text|timestamptz|uuid|char\\([1-9][0-9]{0,2}\\)|numeric\\([1-9][0-9]?,[0-9][0-9]?\\))$"
+    }
+  }
+}
