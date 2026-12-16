@@ -33,16 +33,20 @@ from sqlalchemy import select
 from temporalio.testing import ActivityEnvironment
 
 from control_api import cosign_testing as cs
+from control_api import toolkit
 from control_api.activation import pin_of
+from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.contract_tests import ensure, keep_report
 from control_api.db import Database
 from control_api.models import SandboxUsage
+from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities
 from control_api.tenant_rw import TenantRw
-from control_api.testing import publish, seed_activation, seed_core
+from control_api.testing import publish, seed_activation, seed_core, seed_drp
 from dcs_contracts.contract_test import FIXTURES
 from dcs_contracts.workflows import (
+    AssessInput,
     AttemptInput,
     ContractCaseInput,
     ContractTestInput,
@@ -576,3 +580,140 @@ async def test_every_reference_tool_passes_the_contract_test_in_the_sandbox(
         )
     finally:
         await conn.close()
+
+
+# ---------------------------------------------------------------- the 10th tool, built from the guide (P3-T10)
+
+GATE_ID = "acme.membership_plans"
+GATE_REPOSITORY = f"tools/{GATE_ID}"
+PLANS = (("M-1", "Monthly"), ("M-2", "Monthly"), ("M-3", "Annual"))
+
+
+@pytest.fixture(scope="module")
+async def gate_digest(registry: str, images: dict[str, str]) -> str:
+    """``engine/gate_tool``, built as ``engine/README.md`` says on the base image ``images`` built, pushed and signed
+    by digest."""
+    image = f"{registry}/{GATE_REPOSITORY}:1.0.0"
+    docker(
+        "build",
+        "-q",
+        "--build-arg",
+        "BASE=dcs-pis/tool-base:local",
+        "-t",
+        image,
+        str(ROOT / "engine/gate_tool"),
+    )
+    docker("push", "-q", image)
+    digest = docker("inspect", "--format", "{{index .RepoDigests 0}}", image).split("@", 1)[1]
+    async with httpx.AsyncClient(base_url=f"http://{registry}", timeout=60) as client:
+        await cs.push_signature(client, GATE_REPOSITORY, digest, cs.TEST_KEY)
+    return digest
+
+
+def drp_entity(rows: int) -> dict[str, Any]:
+    return {
+        "present": True,
+        "rows": rows,
+        "history": None,
+        "completeness": {},
+        "dq_score": None,
+        "freshness_hours": None,
+        "sources": ["src_gate"],
+    }
+
+
+async def test_a_tool_built_from_the_guide_alone_is_imported_assigned_activated_and_run(
+    control: Any,
+    cluster: Any,
+    s3_client: Any,
+    registry: str,
+    gate_digest: str,
+    launcher: Any,
+    contract: ContractActivities,
+    acts: ToolActivities,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Phase 3 gate's proof: ``engine/gate_tool`` is ``engine/README.md``'s example, and no code of the
+    exoskeleton names it. Staff import it by digest, its contract test runs in the sandbox against the fixture
+    tenants and staff publish it; a gym's assessment makes it Primary; the gym's owner activates it and starts a run
+    through the API, and the run reads the gym's memberships through its own login."""
+    monkeypatch.setattr(control.state, "tool_registry_transport", ToRegistry(registry))
+    staff = control.auth(control.tokens.staff("staff_ops-gate", ["staff_ops"], mfa=True))
+    r = await control.client.post(
+        REGISTRY_ROUTE, json={"repository": GATE_REPOSITORY, "digest": gate_digest}, headers=staff
+    )
+    assert r.status_code == 201, r.text
+    assert (r.json()["tool_id"], r.json()["version"], r.json()["status"]) == (GATE_ID, "1.0.0", "imported")
+
+    # its contract test, as ContractTestWorkflow runs it (ADR-0111)
+    tenants = await ensure(cluster.admin_url)
+    env = ActivityEnvironment()
+    test = ContractTestInput(GATE_ID, "1.0.0")
+    found = await env.run(contract.cases, test)
+    reports = [found["manifest"]]
+    for case in found["runs"]:
+        reports.append(
+            await env.run(contract.case, ContractCaseInput(GATE_ID, "1.0.0", case, tenants[case["fixture"]]))
+        )
+    assert {c["case"]: c["outcome"] for c in reports} == {
+        "manifest": "checked",
+        "empty": "needs_data",
+        "tenant_a": "succeeded",
+        "params": "invalid_params",
+    }, json.dumps(reports, indent=2)
+    assert await keep_report(control.state.db, GATE_ID, "1.0.0", reports) is False
+    r = await control.client.post(f"{REGISTRY_ROUTE}/{GATE_ID}/versions/1.0.0/publish", headers=staff)
+    assert r.status_code == 200 and r.json()["status"] == "published", r.text
+
+    # a gym with three memberships, assessed (ADR-0092); the panel's cap is raised so that tools other tests
+    # published in this session cannot push this one out of Primary
+    token, org = await control.signup("Gate Gym", "IN")
+    owner = control.auth(token, org["id"])
+    profile = {
+        "business_profile": {"industry": "wellness.gym", "currency": "INR", "timezone": "Asia/Kolkata"}
+    }
+    r = await control.client.patch(f"/v1/orgs/{org['id']}/profile", json=profile, headers=owner)
+    assert r.status_code == 200, r.text
+    writer = RegistryActivities(control.settings, s3_client, control.state.workflows.activities.role_password)
+    for code, plan in PLANS:
+        await seed_core(writer, org, "membership", {"member_code": code, "plan_name": plan}, source_pk=code)
+    await seed_drp(
+        writer, org, entities={"membership": drp_entity(len(PLANS))}, revenue_model=["subscription"]
+    )
+    actor = Actor.system("test")
+    await control.state.config.set("engine_bay.primary_tool_cap", 50, actor=actor)
+    try:
+        assessing = toolkit.AssessmentActivities(
+            control.settings,
+            control.state.db,
+            control.state.workflows.activities.vault,
+            MemoryPublisher(),
+            control.state.config,
+        )
+        await assessing.assess(AssessInput(org["id"], org["tenant_id"], ["test"]))
+    finally:
+        await control.state.config.reset("engine_bay.primary_tool_cap", actor=actor)
+    r = await control.client.get("/v1/toolkit/recommendation", headers=owner)
+    assert r.status_code == 200, r.text
+    item = {i["tool_id"]: i for i in r.json()["items"]}[GATE_ID]
+    assert (item["status"], item["eligible"], item["version"]) == ("primary", True, "1.0.0"), item
+
+    # its owner activates it and starts a run (ADR-0093, ADR-0089)
+    r = await control.client.post("/v1/toolkit/activate", json={"tool_id": GATE_ID}, headers=owner)
+    assert r.status_code == 201, r.text
+    assert (r.json()["tier"], r.json()["pinned_version"]) == ("PRIMARY", "1.0")
+    r = await control.client.post(f"/v1/tools/{GATE_ID}/runs", json={"params": {}}, headers=owner)
+    assert r.status_code == 202, r.text
+    run: ToolRunInput = control.state.workflows.started[-1][1]
+    assert (run.run_id, run.tool_id, run.version) == (r.json()["run_id"], GATE_ID, "1.0.0")
+
+    # ToolRunWorkflow's activities, through the real launcher
+    _, result = await run_once(acts, run)
+    assert result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
+    row, insights = await stored(control, cluster, org, run.run_id)
+    assert (row["status"], row["image_digest"]) == ("succeeded", gate_digest)
+    [insight] = insights
+    table, chart = json.loads(insight["body"])["blocks"]
+    assert insight["title"] == "Members by plan" and chart["type"] == "chart"
+    assert table["rows"] == [{"plan": "Monthly", "members": 2}, {"plan": "Annual", "members": 1}]
+    await nothing_left(launcher, cluster, org, run.run_id)

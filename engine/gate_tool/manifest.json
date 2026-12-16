@@ -1,0 +1,29 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "acme.membership_plans",
+  "name": "Membership plans",
+  "version": "1.0.0",
+  "category": "sales.customers",
+  "kind": "analysis",
+  "description": "How many members each plan has, largest first.",
+  "requirements": { "all": [{ "path": "entities.membership.rows", "op": "gte", "value": 1 }] },
+  "relevance": {
+    "base": 0.5,
+    "factors": [
+      { "when": { "path": "business_signals.revenue_model", "op": "contains_any", "value": ["subscription"] }, "weight": 0.2 }
+    ],
+    "core_for_industries": ["wellness.*", "education.*"]
+  },
+  "tier_hint": { "primary_eligible": true, "addon_price": null },
+  "reads": ["engine_api_v1.membership"],
+  "params_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "top": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 } }
+  },
+  "outputs": ["table", "chart"],
+  "schedule_default": "0 6 * * 1",
+  "compute": { "cpu": "0.5", "memory": "256Mi", "timeout_s": 120, "retries": 1 },
+  "unlock_hints": { "entities.membership.rows": ["razorpay"] }
+}

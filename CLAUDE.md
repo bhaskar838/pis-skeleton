@@ -72,6 +72,10 @@ Commit format: conventional commits.
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as
   the sandbox will. A dev dependency only: never in the services' image. Real analytics never go here
   (docs/ENGINE_BACKLOG.md)
+- `engine/README.md` — the engine team's guide (P3-T10): write, test, build, sign and hand over a tool with the Tool
+  SDK and the contracts alone. `engine/gate_tool` (`acme.membership_plans`) is the tool built only from it: its files
+  are the guide's code blocks byte for byte (`engine/reference_tools/tests/test_guide.py`; change one, change both),
+  and `test_runs_docker.py` imports, tests, publishes, assesses, activates and runs it
 - `packages/py/dcs_model_gateway` — the Model Gateway (ADR-0048), used only by the mapping worker (import-linter D3):
   Bedrock Converse (in-region only), OpenAI-compatible (the regions the deployment names, https only) and fake
   providers, `prompts/<task>@vN.yaml` (a released prompt never changes: new wording, new version), answers checked
