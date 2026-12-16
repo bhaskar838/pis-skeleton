@@ -77,7 +77,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     hint: "Floor 3: tools",
     items: [
       { href: "/engine-bay", label: "Engine socket", permission: "platform:config:read" },
-      { href: "/tools", label: "Tool registry", permission: "platform:tenants:read", soon: "P3" },
+      { href: "/tools", label: "Tool registry", permission: "platform:tools:read" },
     ],
   },
   {

@@ -1,12 +1,13 @@
 "use server";
 
-import { problemMessage } from "@dcs/api-client";
+import { problemMessage, type Schemas } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { signOut } from "@/auth";
 import { call, getAccessToken } from "@/lib/api";
+import { DIGEST, REPOSITORY, TOOL_ID, toolHref, VERSION, versionHref } from "@/lib/tools";
 
 export interface ActionState {
   ok?: boolean;
@@ -105,4 +106,64 @@ export async function updateConciergeCase(_: ActionState | null, form: FormData)
   revalidatePath(`/concierge/${case_id}`);
   revalidatePath("/concierge");
   return { ok: true, message: "Saved. The change is in the tenant's audit log." };
+}
+
+const importSchema = z.object({
+  repository: z.string().trim().min(1, "Name the repository, e.g. tools/ref.echo").max(255).regex(REPOSITORY, "Lower-case path components only, e.g. tools/ref.echo"),
+  digest: z.string().trim().regex(DIGEST, "Give the image's digest: sha256: and 64 hex digits. A tag is not accepted."),
+});
+
+/** M-09: import a tool version by image digest (ADR-0085). Its contract test starts on its own (ADR-0111). */
+export async function importToolVersion(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = importSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Schemas["ImportOut"]>("/v1/admin/registry/tools", { method: "POST", body: parsed.data });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  const v = result.data;
+  revalidatePath("/tools");
+  if (!v.created) return { ok: true, message: `That image is ${v.tool_id} ${v.version}, imported already.` };
+  redirect(versionHref(v.tool_id, v.version));
+}
+
+const versionSchema = z.object({
+  tool_id: z.string().regex(TOOL_ID),
+  version: z.string().regex(VERSION),
+  action: z.enum(["publish", "test", "retire"]),
+  confirm: z.string().optional(),
+});
+
+const VERSION_ROUTE = { publish: "publish", test: "contract-test", retire: "retire" } as const;
+const VERSION_DONE = {
+  publish: "Published. Every organisation it suits is offered it now.",
+  test: "Contract test started. Its report replaces this one when it finishes.",
+  retire: "Retired for good. It never runs again.",
+} as const;
+
+/** M-09: publish a version, test it again or retire it (ADR-0112, ADR-0110 §4); the API audits each. */
+export async function changeToolVersion(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = versionSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Invalid request." };
+  const { tool_id, version, action, confirm } = parsed.data;
+  if (action === "retire" && confirm !== "yes") return { error: "Tick the box to confirm: retiring is for good." };
+  const result = await call(`/v1/admin/registry/tools/${tool_id}/versions/${version}/${VERSION_ROUTE[action]}`, { method: "POST" });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(versionHref(tool_id, version));
+  revalidatePath(toolHref(tool_id));
+  revalidatePath("/tools");
+  return { ok: true, message: VERSION_DONE[action] };
+}
+
+const retireToolSchema = z.object({ tool_id: z.string().regex(TOOL_ID), confirm: z.string().trim() });
+
+/** M-09: retire a tool and every version that could run, for good (ADR-0110 §4). */
+export async function retireToolForGood(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = retireToolSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Invalid request." };
+  const { tool_id, confirm } = parsed.data;
+  if (confirm !== tool_id) return { error: "Type the tool's ID to confirm: retiring is for good." };
+  const result = await call(`/v1/admin/registry/tools/${tool_id}/retire`, { method: "POST" });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(toolHref(tool_id));
+  revalidatePath("/tools");
+  return { ok: true, message: "Retired, with every version that could run. It takes no new versions." };
 }

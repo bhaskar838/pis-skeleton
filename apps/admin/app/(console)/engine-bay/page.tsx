@@ -1,4 +1,6 @@
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@dcs/ui";
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { SectionPage } from "@/components/section-page";
 
@@ -9,10 +11,19 @@ export default function EngineBayPage() {
   return (
     <SectionPage
       sectionId="engine_bay"
-      fittings={[
-        { label: "Tool registry", phase: "P3", detail: "import tools by digest, contract tests, rollout and retire (M-09)" },
-        { label: "Assignment thresholds", phase: "P3", detail: "readiness scores that make a tool Primary, Secondary or Locked" },
-      ]}
+      after={
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="text-base">Tool registry</CardTitle>
+            <CardDescription>Import tools by digest, read their contract tests, publish and retire them (M-09).</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href="/tools" className="text-sm text-primary hover:underline">
+              Open the tool registry
+            </Link>
+          </CardContent>
+        </Card>
+      }
     />
   );
 }

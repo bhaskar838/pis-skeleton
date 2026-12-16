@@ -246,7 +246,8 @@ Commit format: conventional commits.
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
-  Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. The web app's Mapping
+  Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. M-09 `/tools` (Engine
+  bay, ADR-0112) keeps which actions a version offers in `lib/tools.ts` and writes through `app/actions.ts`. The web app's Mapping
   Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
   `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins).
   D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version
