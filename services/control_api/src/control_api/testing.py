@@ -678,6 +678,18 @@ async def seed_proposal(
     return str(found)
 
 
+async def insight_of(registry: Any, org: dict[str, Any], run_id: str, key: str = "main") -> str:
+    """The ID of the insight ``key`` the run kept (``seed_tool_run`` keeps ``main``)."""
+    from dcs_common.tenant import TenantContext
+
+    ctx = TenantContext(uuid.UUID(org["id"]), org["tenant_id"])
+    async with registry.tenant_db(ctx) as conn:
+        found = await conn.fetchval(
+            "SELECT id FROM results.insight WHERE run_id = $1 AND key = $2", run_id, key
+        )
+    return str(found)
+
+
 async def seed_activation(
     db: Database,
     org_id: str | uuid.UUID,

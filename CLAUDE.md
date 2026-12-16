@@ -142,7 +142,8 @@ Commit format: conventional commits.
   - `proposals.py` — `POST /v1/proposals/{id}/decisions` (ADR-0106): approve, reject or comment, run as
     `ProposalDecisionWorkflow` on queue `results` and waited for; the tool runner applies the governance rules
     (levels 0-1 `actions:approve_basic`, 2+ `actions:approve_elevated`, level 4 two people) where it stores the
-    decision; audited without the comment; never executed
+    decision; audited without the comment; never executed. `pins.py` — `PUT`/`DELETE /v1/insights/{id}/pin`
+    (ADR-0107, `insights:pin`): `InsightPinWorkflow` on queue `results`; a pin is the organisation's; a change audited
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the newest published, else
     imported), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
@@ -155,7 +156,9 @@ Commit format: conventional commits.
   reads TPS versions (ADR-0074); `/v1/tools/{tool_id}/runs` and `/v1/results/runs/{tool_run_id}` read the tenant's
   `results` schema (ADR-0089: a tool's words are data, never HTML); `.../logs` gives `tools:manage` the latest
   attempt's log lines and `.../artifacts/{key}` streams a stored file, only from the key the runner writes (ADR-0102);
-  data-api never writes: edits, decisions and runs go through control-api
+  `routers/insights.py` is T-06's (ADR-0107): `/v1/insights` (each tool's latest run unless `scope=all`, filters as
+  bind parameters, a cursor; pins read in every run), `/v1/insights/{id}` (the share link) and `/v1/proposals`; a
+  contract-test run is never read. data-api never writes: edits, decisions, pins and runs go through control-api
 - `services/realtime_gw` — WebSocket fan-out of org-scoped events from Redis
 - `services/sandbox_launcher` — the only holder of the container runtime (plan D4, ADR-0086), on a Unix socket only the
   tool runner mounts: `POST /v1/runs` takes one `RunSpec` (image by digest, limits under its ceilings, the run's
@@ -178,7 +181,8 @@ Commit format: conventional commits.
   `results.tool_run_log` up to the panel's `engine_bay.log_lines`, its changes to the org's channel as
   `tool_run.updated` (IDs and states only), and a kept result's files to `tenants/<t>/exports/tool-runs/<run>/`
   (`artifacts.py`, best effort) (ADR-0102). A second worker in the same process serves queue `results`:
-  `proposals.py` stores people's decisions about action proposals (ADR-0106). Control DB login `dcs_control_tools`, which
+  `proposals.py` stores people's decisions about action proposals (ADR-0106), `pins.py` the organisation's pins
+  (`results.insight_pin`, tenant schema 0016; ADR-0107). Control DB login `dcs_control_tools`, which
   reads the org's toolkit (`tools.prepare` checks the entitlement: a denied run ends `failed`, `entitlement_<reason>`)
   and adds each exited attempt's sandbox seconds to `sandbox_usage` (migration 0017, ADR-0094).
   Tests use `testing.FakeLauncher`; `test_runs_docker.py` runs the reference tools end to end through the real
@@ -244,7 +248,10 @@ Commit format: conventional commits.
   (ADR-0099): `lib/mytools.ts` draws the run form from `params_schema` (plain fields, else JSON); the runs route
   checks the parameters again. Its schedule editor (ADR-0103 §5) builds a cron from a few choices and checks it with
   `cronProblem`, the API's rules in the API's words (keep the two alike); `minutesView` shows the month's sandbox
-  minutes against the quota (ADR-0104)
+  minutes against the quota (ADR-0104). T-06 `insights` (ADR-0107): `lib/feed.ts` reads and writes the filters in
+  the address (a GET form) and the data-api query; `components/insights/feed-view.tsx` draws each insight with
+  `InsightView` under its tool, run and pin, with Copy link (`/insights/{id}`, members only) and Pin
+  (`insight-controls.tsx`), and the open proposals with ADR-0106's card
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 

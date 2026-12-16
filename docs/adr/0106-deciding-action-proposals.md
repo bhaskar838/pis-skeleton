@@ -1,6 +1,6 @@
 # ADR-0106: Deciding action proposals: approve, reject, comment, never execute
 - Status: Accepted (P3-T8c1). Builds on ADR-0088 (results in the tenant DB), ADR-0105 (the proposal card) and plan
-  D9 (decisions go through control-api and a workflow)
+  D9 (decisions go through control-api and a workflow). T-06's open proposals and pins: ADR-0107 (P3-T8c2)
 - Date: 2026-12-16
 - Spec references: §7.6 ("Action proposals carry a governance_level of 0–4 ... The exoskeleton supports approve /
   reject / comment and stores the decision. It does not execute anything"), §9.2 T-05 and T-06; Phase 3 plan

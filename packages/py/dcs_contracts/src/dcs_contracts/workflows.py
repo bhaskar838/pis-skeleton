@@ -491,6 +491,32 @@ class ProposalDecisionResult:
     tool_id: str = ""
 
 
+# Pinning an insight for the organisation (P3-T8c2, SPEC §9.2 T-06, ADR-0107): pins live beside the insights in the
+# tenant's ``results`` schema, so control-api runs INSIGHT_PIN_WORKFLOW on queue ``results`` and waits, as for a
+# decision. Pinning a pinned insight, or unpinning one that is not, changes nothing and says so.
+INSIGHT_PIN_WORKFLOW = "InsightPinWorkflow"
+PIN_INSIGHT_ACTIVITY = "results.pin_insight"
+
+
+@dataclass(frozen=True)
+class InsightPinInput:
+    org_id: str
+    tenant_id: str
+    insight_id: str
+    pinned: bool  # pin (True) or unpin (False)
+    user_id: str  # the person (a Control DB user ID); control-api took it from the token
+
+
+@dataclass(frozen=True)
+class InsightPinResult:
+    """``outcome``: ``pinned``, ``unpinned``, ``unchanged`` (it was so already) or ``not_found`` (no such insight in
+    this tenant)."""
+
+    outcome: str
+    run_id: str = ""
+    tool_id: str = ""
+
+
 # Assessment (SPEC §7.3, P3-T5b, ADR-0092): one AssessmentWorkflow per tenant, ``wf:assessment:<tenant>:toolkit``,
 # on the control worker, which reads the tenant's latest DRP with the tenant DB credentials only it holds. Every
 # trigger sends REASSESS_SIGNAL through signal-with-start: a request that arrives while an assessment runs makes it run

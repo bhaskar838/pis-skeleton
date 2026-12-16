@@ -17,10 +17,15 @@ const { NavIcon } = await import("./shell/icons");
 
 describe("Sidebar", () => {
   it("shows only permitted items and marks the current page", () => {
-    render(<Sidebar items={visibleNav(["org:read", "members:read", "insights:read", "notifications:read"])} />);
+    render(
+      <Sidebar
+        items={visibleNav(["org:read", "members:read", "insights:read", "billing:read", "notifications:read"])}
+      />,
+    );
     expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
     expect(screen.queryByText("Data Sources")).not.toBeInTheDocument();
-    expect(screen.getByText("Insights").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/insights"); // T-06, P3-T8c2
+    expect(screen.getByText("Billing").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("link", { name: "Team & roles" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "Audit log" })).not.toBeInTheDocument();
   });

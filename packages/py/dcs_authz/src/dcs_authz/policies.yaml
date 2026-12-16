@@ -33,6 +33,7 @@ permissions:
   tools:run: Run tools and view runs
   tools:manage: Activate, pause and configure tools
   insights:read: View insights
+  insights:pin: Pin insights for the organisation
   actions:approve_basic: Approve or reject level 0-1 action proposals
   actions:approve_elevated: Approve or reject level 2+ action proposals
   governance:read: View data-governance settings
@@ -89,6 +90,7 @@ roles:
       - pipeline:replay
       - tools:read
       - insights:read
+      - insights:pin
   analyst:
     scope: customer
     permissions:
@@ -101,6 +103,7 @@ roles:
       - tools:read
       - tools:run
       - insights:read
+      - insights:pin
       - actions:approve_basic
   viewer:
     scope: customer

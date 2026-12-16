@@ -19,6 +19,7 @@ import pytest
 
 from dcs_cbm import CBM_VERSION
 from dcs_contracts.workflows import (
+    INSIGHT_PIN_WORKFLOW,
     MAPPING_DECISION_WORKFLOW,
     MAPPING_EDIT_WORKFLOW,
     MAPPING_HELP_WORKFLOW,
@@ -145,6 +146,9 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/registry/tools/{tool_id}": "tenant",
     # deciding about an action proposal (P3-T8c1, ADR-0106): in the caller's organisation's tenant only
     "POST /v1/proposals/{proposal_id}/decisions": "tenant",
+    # pinning an insight for the organisation (P3-T8c2, ADR-0107): in the caller's organisation's tenant only
+    "PUT /v1/insights/{insight_id}/pin": "tenant",
+    "DELETE /v1/insights/{insight_id}/pin": "tenant",
 }
 
 DATA_ROUTES: dict[str, str] = {
@@ -177,6 +181,11 @@ DATA_ROUTES: dict[str, str] = {
     # a run's log lines and files (P3-T7c1, ADR-0102)
     "GET /v1/results/runs/{tool_run_id}/logs": "tenant",
     "GET /v1/results/runs/{tool_run_id}/artifacts/{artifact_key}": "tenant",
+    # T-06's feed, its share link and open proposals (P3-T8c2, ADR-0107)
+    "GET /v1/insights": "tenant",
+    "GET /v1/insights/tools": "tenant",
+    "GET /v1/insights/{insight_id}": "tenant",
+    "GET /v1/proposals": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
 SELECTORS = {"entity", "tool_id"}
@@ -328,6 +337,23 @@ def proposals_in(registry: Any) -> Any:
     return decide
 
 
+def pins_in(registry: Any) -> Any:
+    """The pin workflow as the tool runner runs it: ``pins.pin`` in the database of the organisation the API named
+    (from the caller's membership)."""
+    from datetime import UTC, datetime
+
+    from dcs_common.tenant import TenantContext
+    from dcs_contracts.workflows import InsightPinInput, InsightPinResult
+    from tool_runner import pins
+
+    async def pin(inp: InsightPinInput) -> InsightPinResult:
+        ctx = TenantContext(uuid.UUID(inp.org_id), inp.tenant_id)
+        async with registry.tenant_db(ctx) as conn:
+            return await pins.pin(conn, inp, datetime.now(UTC))
+
+    return pin
+
+
 def edits_in(registry: Any) -> Any:
     """The edit workflow's first steps as the mapping worker takes them, in the database of the organisation the API
     named: a dataset that is not there is ``not_found``; one that is answers ``conflict`` (no base version matches),
@@ -447,6 +473,7 @@ def registry_for(control: Any, s3_client: Any) -> Any:
 async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     """Tenant A (attacker) and tenant B (victim) with objects seeded in B."""
     from control_api.testing import (
+        insight_of,
         seed_core,
         seed_dataset,
         seed_document,
@@ -532,6 +559,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     control.state.workflows.handlers[MAPPING_TRIAL_WORKFLOW] = trials_in(registry)
     control.state.workflows.handlers[MAPPING_HELP_WORKFLOW] = helps_in(registry)
     control.state.workflows.handlers[PROPOSAL_DECISION_WORKFLOW] = proposals_in(registry)
+    control.state.workflows.handlers[INSIGHT_PIN_WORKFLOW] = pins_in(registry)
     # B asked the DCS team about its dataset (P2-T13d3): an open concierge case in B's organisation.
     help_b = await control.client.post(
         f"/v1/mappings/{dataset_b.dataset_id}/help", json={"reason": "fields"}, headers=hb
@@ -549,6 +577,9 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
     # An open action proposal in each run (P3-T8c1): decided the way the tool runner decides.
     proposal_a = await seed_proposal(registry, org_a, tool_run_a)
     proposal_b = await seed_proposal(registry, org_b, tool_run_b)
+    # Each run's insight (P3-T8c2): pinned the way the tool runner pins.
+    insight_a = await insight_of(registry, org_a, tool_run_a)
+    insight_b = await insight_of(registry, org_b, tool_run_b)
     # A document in each tenant: B's text holds the word A will search for.
     await seed_document(registry, s3_client, org_a, [(1, "text", None, "Our own minutes")])
     document_b = await seed_document(
@@ -567,6 +598,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "spec": spec_a,
             "proposal": proposal_a,
             "tool_run": tool_run_a,
+            "insight": insight_a,
         },
         "b": {
             "dataset": dataset_b,
@@ -579,6 +611,7 @@ async def tenants(control: Any, s3_client: Any) -> dict[str, Any]:
             "document": document_b,
             "tool_run": tool_run_b,
             "proposal": proposal_b,
+            "insight": insight_b,
             "token": owner_b,
             "org": org_b,
             "invite": pending.json(),
@@ -664,6 +697,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "tool_run_id": b["tool_run"],
         "artifact_key": "main",
         "proposal_id": b["proposal"],
+        "insight_id": b["insight"],
     }
 
 
@@ -794,6 +828,27 @@ async def test_each_tenant_decides_its_own_proposals_only(
     assert (proposal["id"], proposal["status"], proposal["decisions"]) == (b["proposal"], "open", [])
     ours = (await data.client.get(f"/v1/results/runs/{a['tool_run']}", headers=ha)).json()
     assert [d["comment"] for d in ours["action_proposals"][0]["decisions"]] == ["ours"]
+
+
+async def test_each_tenant_pins_its_own_insights_only(
+    control: Any, data: Any, tenants: dict[str, Any]
+) -> None:
+    """Positive control for the pin routes: A's own insight is pinned and shows so in A's feed; B's is not found from
+    A, and B's feed shows nothing pinned."""
+    a, b = tenants["a"], tenants["b"]
+    ha, hb = control.auth(a["token"], a["org"]["id"]), control.auth(b["token"], b["org"]["id"])
+    mine = await control.client.put(f"/v1/insights/{a['insight']}/pin", headers=ha)
+    assert mine.status_code == 200 and mine.json()["pinned"] is True, mine.text
+    theirs = await control.client.put(f"/v1/insights/{b['insight']}/pin", headers=ha)
+    assert theirs.status_code == 404, theirs.text
+    pinned = (await data.client.get("/v1/insights", params={"pinned": "true"}, headers=ha)).json()
+    assert [i["id"] for i in pinned["items"]] == [a["insight"]]
+    assert (await data.client.get("/v1/insights", params={"pinned": "true"}, headers=hb)).json()[
+        "items"
+    ] == []
+    one = (await data.client.get(f"/v1/insights/{b['insight']}", headers=hb)).json()
+    assert one["pin"] is None
+    assert (await data.client.get(f"/v1/insights/{b['insight']}", headers=ha)).status_code == 404
 
 
 async def test_data_api_tenant_route(control: Any, data: Any, tenants: dict[str, Any]) -> None:

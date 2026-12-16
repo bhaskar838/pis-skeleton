@@ -13,9 +13,9 @@ import { outcomeOf, problemMessage, toProblem } from "./problem";
 const PERMS: Record<string, string[]> = {
   owner: ["org:read", "org:write", "members:read", "members:invite", "members:manage", "security:read", "audit:read",
     "notifications:read", "flags:read", "billing:read", "sources:read", "studio:read", "mapping:read", "tools:read",
-    "insights:read"],
+    "insights:read", "insights:pin"],
   analyst: ["org:read", "notifications:read", "flags:read", "studio:read", "mapping:read", "pipeline:read", "tools:read",
-    "tools:run", "insights:read", "actions:approve_basic"],
+    "tools:run", "insights:read", "insights:pin", "actions:approve_basic"],
   viewer: ["org:read", "notifications:read", "flags:read", "insights:read"],
   billing: ["org:read", "notifications:read", "flags:read", "billing:read", "billing:write"],
 };
@@ -85,6 +85,12 @@ describe("visibleNav", () => {
     expect(PAGE_PERMISSIONS["/toolkit/recommendation"]).toBe("tools:read");
     expect(PAGE_PERMISSIONS["/toolkit/marketplace"]).toBe("tools:read");
     expect(PAGE_PERMISSIONS["/toolkit/mine"]).toBe("tools:read");
+  });
+
+  it("insights open T-06's feed (P3-T8c2)", () => {
+    const insights = NAV.find((i) => i.id === "insights");
+    expect([insights?.href, insights?.soon]).toEqual(["/insights", undefined]);
+    expect(PAGE_PERMISSIONS["/insights"]).toBe("insights:read");
   });
 
   it("every nav label has an English string", () => {

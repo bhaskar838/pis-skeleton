@@ -37,6 +37,7 @@ from tool_runner.activities import ToolActivities
 from tool_runner.artifacts import ArtifactStore, LazyClient
 from tool_runner.credentials import RunLogins
 from tool_runner.launcher import Launcher
+from tool_runner.pins import PinActivities
 from tool_runner.proposals import ProposalActivities
 from tool_runner.workflows import RESULTS_WORKFLOWS, WORKFLOWS
 
@@ -113,7 +114,10 @@ async def main() -> None:
         client,
         task_queue=RESULTS_TASK_QUEUE,
         workflows=RESULTS_WORKFLOWS,
-        activities=ProposalActivities(acts.tenants, acts.publisher).all(),
+        activities=[
+            *ProposalActivities(acts.tenants, acts.publisher).all(),
+            *PinActivities(acts.tenants, acts.publisher).all(),
+        ],
         interceptors=[TracingInterceptor()],
     )
     log.info(

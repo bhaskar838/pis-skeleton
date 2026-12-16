@@ -26,6 +26,9 @@ still goes on.
 ``ProposalDecisionWorkflow`` (P3-T8c1, ADR-0106), on queue ``results``: one person's decision about an action
 proposal, which control-api waits for. ``results.decide_proposal`` stores it with the governance rules applied; a
 refusal (credentials, a malformed input) is not retried, and control-api gives up after its own wait.
+
+``InsightPinWorkflow`` (P3-T8c2, ADR-0107), on queue ``results``: pinning or unpinning an insight for the
+organisation, which control-api waits for, with the same timeout and retries.
 """
 
 from __future__ import annotations
@@ -42,6 +45,8 @@ with workflow.unsafe.imports_passed_through():
         ABANDON_RUN_ACTIVITY,
         CONTROL_TASK_QUEUE,
         DECIDE_PROPOSAL_ACTIVITY,
+        INSIGHT_PIN_WORKFLOW,
+        PIN_INSIGHT_ACTIVITY,
         PREPARE_RUN_ACTIVITY,
         PROPOSAL_DECISION_WORKFLOW,
         RUN_ATTEMPT_ACTIVITY,
@@ -53,6 +58,8 @@ with workflow.unsafe.imports_passed_through():
         TOOL_RUN_WORKFLOW,
         TOOLS_TASK_QUEUE,
         AttemptInput,
+        InsightPinInput,
+        InsightPinResult,
         PreparedRun,
         ProposalDecisionInput,
         ProposalDecisionResult,
@@ -209,5 +216,19 @@ class ProposalDecisionWorkflow:
         return result
 
 
+@workflow.defn(name=INSIGHT_PIN_WORKFLOW)
+class InsightPinWorkflow:
+    @workflow.run
+    async def run(self, inp: InsightPinInput) -> InsightPinResult:
+        result: InsightPinResult = await workflow.execute_activity(
+            PIN_INSIGHT_ACTIVITY,
+            inp,
+            result_type=InsightPinResult,
+            start_to_close_timeout=DECIDE_TIMEOUT,
+            retry_policy=DECIDE_RETRY,
+        )
+        return result
+
+
 WORKFLOWS = [ToolRunWorkflow, ScheduledToolRunWorkflow]
-RESULTS_WORKFLOWS = [ProposalDecisionWorkflow]  # queue ``results``
+RESULTS_WORKFLOWS = [ProposalDecisionWorkflow, InsightPinWorkflow]  # queue ``results``

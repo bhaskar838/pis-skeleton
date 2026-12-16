@@ -21,6 +21,7 @@ from control_api.routers import (
     onboarding,
     orgs,
     panel,
+    pins,
     pipeline,
     proposals,
     public,
@@ -99,6 +100,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         tool_runs.router,
         toolkit.router,
         proposals.router,
+        pins.router,
     ):
         app.include_router(router)
     return app

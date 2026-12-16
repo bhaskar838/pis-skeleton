@@ -39,6 +39,7 @@ ALL_CUSTOMER = {
     "tools:run",
     "tools:manage",
     "insights:read",
+    "insights:pin",
     "actions:approve_basic",
     "actions:approve_elevated",
     "governance:read",
@@ -85,6 +86,7 @@ EXPECTED: dict[str, set[str]] = {
         "pipeline:replay",
         "tools:read",
         "insights:read",
+        "insights:pin",
     },
     "analyst": {
         "org:read",
@@ -96,6 +98,7 @@ EXPECTED: dict[str, set[str]] = {
         "tools:read",
         "tools:run",
         "insights:read",
+        "insights:pin",
         "actions:approve_basic",
     },
     "viewer": {"org:read", "notifications:read", "flags:read", "insights:read"},

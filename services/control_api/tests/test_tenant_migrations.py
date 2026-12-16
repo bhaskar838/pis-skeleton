@@ -38,7 +38,16 @@ RAW_TABLES = {
 }
 DOCUMENT_TABLES = {"document", "chunk"}
 CORE_TABLES = {*CBM.tables, "pii_vault"}  # the CBM's tables and the values behind pseudonyms (ADR-0069)
-RESULTS_TABLES = {"tool_run", "insight", "artifact", "action_proposal", "action_decision"}  # ADR-0087
+# ADR-0087; a run's log lines (ADR-0102) and pinned insights (ADR-0107)
+RESULTS_TABLES = {
+    "tool_run",
+    "insight",
+    "artifact",
+    "action_proposal",
+    "action_decision",
+    "tool_run_log",
+    "insight_pin",
+}
 
 
 async def connect(control: Any, cluster: Any, org: dict[str, Any], kind: str) -> asyncpg.Connection:
@@ -602,6 +611,17 @@ async def test_tool_results_are_kept_by_the_runner_and_read_by_the_api_never_by_
         await rw.execute(add_insight, run, "i1")
         with pytest.raises(asyncpg.UniqueViolationError, match="insight_once"):
             await rw.execute(add_insight, run, "i1")
+        # Tenant schema 0016 (ADR-0107): the runner pins and unpins an insight; the API only reads pins.
+        pin = "INSERT INTO results.insight_pin (insight_id, pinned_by) SELECT id, $1 FROM results.insight"
+        await rw.execute(pin, str(uuid.uuid4()))
+        with pytest.raises(asyncpg.UniqueViolationError):
+            await rw.execute(pin, str(uuid.uuid4()))
+        with pytest.raises(asyncpg.CheckViolationError, match="insight_pin_by"):
+            await rw.execute("UPDATE results.insight_pin SET pinned_by = ''")
+        assert await ro.fetchval("SELECT count(*) FROM results.insight_pin") == 1
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await ro.execute("DELETE FROM results.insight_pin")
+        assert await rw.execute("DELETE FROM results.insight_pin") == "DELETE 1"
         await rw.execute(
             "INSERT INTO results.artifact (run_id, key, kind, file, bytes, sha256) "
             "VALUES ($1, 'a1', 'csv', 'echo.csv', 3, $2)",

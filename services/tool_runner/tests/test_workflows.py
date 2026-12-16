@@ -2,7 +2,8 @@
 which attempts follow which, what Temporal retries on its own, and when the run is abandoned; the quota's check
 on the control worker's queue when the attempts are over (P3-T7d2, ADR-0104). And ``ScheduledToolRunWorkflow``
 (P3-T7d1, ADR-0103): a firing runs the release that runs now as a child run, or nothing. ``ProposalDecisionWorkflow``
-(P3-T8c1, ADR-0106): the activity's answer, a passing failure retried, a refusal not."""
+(P3-T8c1, ADR-0106) and ``InsightPinWorkflow`` (P3-T8c2, ADR-0107): the activity's answer, a passing failure
+retried, a refusal not."""
 
 from __future__ import annotations
 
@@ -23,6 +24,8 @@ from dcs_contracts.workflows import (
     ABANDON_RUN_ACTIVITY,
     CONTROL_TASK_QUEUE,
     DECIDE_PROPOSAL_ACTIVITY,
+    INSIGHT_PIN_WORKFLOW,
+    PIN_INSIGHT_ACTIVITY,
     PREPARE_RUN_ACTIVITY,
     PROPOSAL_DECISION_WORKFLOW,
     RUN_ATTEMPT_ACTIVITY,
@@ -33,6 +36,8 @@ from dcs_contracts.workflows import (
     TOOL_RUN_WORKFLOW,
     TOOLS_TASK_QUEUE,
     AttemptInput,
+    InsightPinInput,
+    InsightPinResult,
     PreparedRun,
     ProposalDecisionInput,
     ProposalDecisionResult,
@@ -364,4 +369,51 @@ async def test_a_decision_is_the_activitys_answer_and_a_passing_failure_is_retri
 
 async def test_a_refused_decision_is_not_retried(env: WorkflowEnvironment) -> None:
     failure, calls = await decide(env, [proposals.refused("no credentials")])
+    assert isinstance(failure, WorkflowFailureError) and calls == 1
+
+
+# ---------------------------------------------------------------- InsightPinWorkflow (P3-T8c2, ADR-0107)
+
+PINNING = InsightPinInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), True, str(uuid.uuid4()))
+
+
+async def pin(
+    env: WorkflowEnvironment, answers: list[InsightPinResult | BaseException]
+) -> tuple[InsightPinResult | WorkflowFailureError, int]:
+    calls: list[InsightPinInput] = []
+
+    @activity.defn(name=PIN_INSIGHT_ACTIVITY)
+    async def pin_insight(inp: InsightPinInput) -> InsightPinResult:
+        calls.append(inp)
+        answer = answers[min(len(calls), len(answers)) - 1]
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    queue = f"p-{uuid.uuid4().hex[:8]}"
+    async with Worker(env.client, task_queue=queue, workflows=RESULTS_WORKFLOWS, activities=[pin_insight]):
+        try:
+            result: InsightPinResult = await env.client.execute_workflow(
+                INSIGHT_PIN_WORKFLOW,
+                PINNING,
+                id=f"wf-{uuid.uuid4().hex}",
+                task_queue=queue,
+                result_type=InsightPinResult,
+            )
+        except WorkflowFailureError as exc:
+            return exc, len(calls)
+    assert all(c == PINNING for c in calls)
+    return result, len(calls)
+
+
+async def test_a_pin_is_the_activitys_answer_and_a_passing_failure_is_retried(
+    env: WorkflowEnvironment,
+) -> None:
+    done = InsightPinResult("pinned", "run_" + "a" * 32, "ref.echo")
+    assert await pin(env, [done]) == (done, 1)
+    assert await pin(env, [RuntimeError("tenant DB busy"), done]) == (done, 2)
+
+
+async def test_a_refused_pin_is_not_retried(env: WorkflowEnvironment) -> None:
+    failure, calls = await pin(env, [proposals.refused("no credentials")])
     assert isinstance(failure, WorkflowFailureError) and calls == 1

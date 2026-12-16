@@ -107,6 +107,14 @@ export type RunActionProposal = DataSchemas["RunActionProposal"];
 export type ProposalDecision = DataSchemas["ProposalDecision"];
 export type ProposalDecisionIn = Schemas["ProposalDecisionIn"];
 export type ProposalDecisionOut = Schemas["ProposalDecisionOut"];
+/** T-06's feed (ADR-0107): insights across tools with their pins, open proposals; pinning is control-api's. */
+export type FeedInsight = DataSchemas["FeedInsight"];
+export type InsightFeed = DataSchemas["InsightFeed"];
+export type InsightPin = DataSchemas["InsightPin"];
+export type InsightTools = DataSchemas["InsightTools"];
+export type ProposalItem = DataSchemas["ProposalItem"];
+export type ProposalList = DataSchemas["ProposalList"];
+export type InsightPinOut = Schemas["InsightPinOut"];
 /** A run's latest attempt's log lines, for people who manage tools (ADR-0102): the tool's own words, shown as text. */
 export type RunLogs = DataSchemas["RunLogs"];
 

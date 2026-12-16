@@ -11,6 +11,9 @@
   (``insights:read``). The file is the tool's: always ``application/octet-stream`` and an attachment, from the run's
   own prefix of the tenant's exports zone only.
 
+T-06's cross-tool feed and open proposals read the same tables (``routers/insights.py``, P3-T8c2, ADR-0107) with the
+proposal helpers here.
+
 The tool runner writes them in the tenant's ``results`` schema (ADR-0087, ADR-0088); data-api reads them as
 ``<tenant>_ro`` through ``TenantDep`` and never writes. Starting a run is control-api's (``POST
 /v1/tools/{tool_id}/runs``). A run's insights are what the tool wrote, checked against the InsightResult contract when
@@ -33,6 +36,7 @@ from fastapi import APIRouter, Path, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 from starlette.concurrency import iterate_in_threadpool
 
 from data_api.deps import StateDep, TenantDep
@@ -158,6 +162,61 @@ def _user(value: str) -> uuid.UUID:
         return uuid.UUID(int=0)
 
 
+async def load_proposals(
+    conn: AsyncConnection, where: str, params: dict[str, Any], tail: str = "ORDER BY p.created_at, p.key"
+) -> list[tuple[Any, RunActionProposal]]:
+    """The proposals ``where`` selects (over ``results.action_proposal p``), each with its decisions, oldest first:
+    the row (for its ``run_id`` and ``tool_id``) and the proposal as the pages read it."""
+    proposals = (
+        await conn.execute(
+            text(
+                "SELECT p.id, p.run_id, p.tool_id, p.key, p.title, p.governance_level, p.status, p.body, "
+                f"p.created_at, p.decided_at FROM results.action_proposal p WHERE {where} {tail}"
+            ),
+            params,
+        )
+    ).all()
+    decisions: dict[uuid.UUID, list[ProposalDecision]] = {}
+    if proposals:
+        decided = (
+            await conn.execute(
+                text(
+                    "SELECT proposal_id, decision, decided_by, comment, decided_at FROM results.action_decision "
+                    "WHERE proposal_id = ANY(:ids) ORDER BY decided_at, id"
+                ),
+                {"ids": [p.id for p in proposals]},
+            )
+        ).all()
+        for d in decided:
+            decisions.setdefault(d.proposal_id, []).append(
+                ProposalDecision(
+                    decision=d.decision,
+                    decided_by=_user(d.decided_by),
+                    comment=d.comment,
+                    decided_at=d.decided_at,
+                )
+            )
+    return [
+        (
+            p,
+            RunActionProposal(
+                id=p.id,
+                key=p.key,
+                title=p.title,
+                governance_level=p.governance_level,
+                status=p.status,
+                proposal=_json(p.body),
+                created_at=p.created_at,
+                decided_at=p.decided_at,
+                approvals=len({d.decided_by for d in decisions.get(p.id, []) if d.decision == "approve"}),
+                approvals_needed=2 if p.governance_level >= 4 else 1,
+                decisions=decisions.get(p.id, []),
+            ),
+        )
+        for p in proposals
+    ]
+
+
 def _seconds(value: Decimal | float | None) -> float | None:
     return None if value is None else float(value)
 
@@ -265,35 +324,7 @@ async def get_run(
                 {"id": run_id},
             )
         ).all()
-        proposals = (
-            await conn.execute(
-                text(
-                    "SELECT id, key, title, governance_level, status, body, created_at, decided_at "
-                    "FROM results.action_proposal WHERE run_id = :id ORDER BY created_at, key"
-                ),
-                {"id": run_id},
-            )
-        ).all()
-        decided = (
-            await conn.execute(
-                text(
-                    "SELECT d.proposal_id, d.decision, d.decided_by, d.comment, d.decided_at "
-                    "FROM results.action_decision d JOIN results.action_proposal p ON p.id = d.proposal_id "
-                    "WHERE p.run_id = :id ORDER BY d.decided_at, d.id"
-                ),
-                {"id": run_id},
-            )
-        ).all()
-    decisions: dict[uuid.UUID, list[ProposalDecision]] = {}
-    for d in decided:
-        decisions.setdefault(d.proposal_id, []).append(
-            ProposalDecision(
-                decision=d.decision,
-                decided_by=_user(d.decided_by),
-                comment=d.comment,
-                decided_at=d.decided_at,
-            )
-        )
+        proposals = await load_proposals(conn, "p.run_id = :id", {"id": run_id})
     return ToolRunDetail(
         **_summary(run),
         params=_json(run.params),
@@ -321,22 +352,7 @@ async def get_run(
             )
             for a in artifacts
         ],
-        action_proposals=[
-            RunActionProposal(
-                id=p.id,
-                key=p.key,
-                title=p.title,
-                governance_level=p.governance_level,
-                status=p.status,
-                proposal=_json(p.body),
-                created_at=p.created_at,
-                decided_at=p.decided_at,
-                approvals=len({d.decided_by for d in decisions.get(p.id, []) if d.decision == "approve"}),
-                approvals_needed=2 if p.governance_level >= 4 else 1,
-                decisions=decisions.get(p.id, []),
-            )
-            for p in proposals
-        ],
+        action_proposals=[p for _, p in proposals],
     )
 
 
