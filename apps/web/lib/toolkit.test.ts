@@ -10,8 +10,11 @@ import {
   paramRows,
   reasonText,
   RUN_ID,
+  requestedRunHref,
   runHref,
+  STARTING_MS,
   statusView,
+  stillStarting,
   TOOL_ID,
   triggerText,
 } from "./toolkit";
@@ -59,6 +62,20 @@ describe("tool runs in words", () => {
     expect(RUN_ID.test(`run_${"a".repeat(32)}`)).toBe(true);
     expect(RUN_ID.test("run_1")).toBe(false);
     expect(runHref("ref.echo", "run_x")).toBe("/toolkit/tools/ref.echo/runs/run_x");
+  });
+
+  it("waits a while for a run just asked for, which the runner records moments after the API accepts it", () => {
+    const now = 1_800_000_000_000;
+    expect(requestedRunHref("ref.echo", "run_x", now)).toBe(`/toolkit/tools/ref.echo/runs/run_x?requested=${now}`);
+    expect(stillStarting(String(now), now)).toBe(true);
+    expect(stillStarting(String(now - STARTING_MS + 1), now)).toBe(true);
+    // too long ago, from a clock far ahead, missing or not a time: there is no such run
+    expect(stillStarting(String(now - STARTING_MS), now)).toBe(false);
+    expect(stillStarting(String(now + 60_000), now)).toBe(false);
+    expect(stillStarting(undefined, now)).toBe(false);
+    expect(stillStarting(["1", "2"], now)).toBe(false);
+    expect(stillStarting("1e12", now)).toBe(false);
+    expect(stillStarting("-5", now)).toBe(false);
   });
 
   it("links a kept file's download through the app's own route, by a key data-api accepts", () => {

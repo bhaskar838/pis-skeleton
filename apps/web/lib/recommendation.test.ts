@@ -114,6 +114,11 @@ describe("T-01 recommendation", () => {
   it("names connectors, known or not", () => {
     expect(connectorName("zoho_books")).toBe("Zoho Books");
     expect(connectorName("tally_prime")).toBe("Tally Prime");
+    // Top Products' connectors (ref.top_products): names their makers write, not their IDs title-cased
+    expect(connectorList(["shopify", "woocommerce", "petpooja", "square_pos", "loyverse"])).toBe(
+      "Shopify, WooCommerce, Petpooja, Square POS or Loyverse",
+    );
+    expect(connectorList(["hubspot", "zoho_crm"])).toBe("HubSpot or Zoho CRM");
     expect(connectorName("acme-ledger_pro")).toBe("Acme Ledger Pro");
     expect(connectorList(["zoho_books"])).toBe("Zoho Books");
     expect(connectorList(["zoho_books", "tally_prime", "razorpay", "zoho_books"])).toBe(

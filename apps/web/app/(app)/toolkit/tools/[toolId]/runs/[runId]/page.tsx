@@ -7,13 +7,14 @@ import { decideProposal } from "@/app/(app)/insights/actions";
 import { ApiState } from "@/components/api-state";
 import { InsightView } from "@/components/insights/insight-view";
 import { LiveRun } from "@/components/toolkit/live-run";
+import { PollRefresh } from "@/components/toolkit/poll-refresh";
 import { KeptFiles, Proposals, RunHistory, RunLog, RunSummary } from "@/components/toolkit/run-view";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { type Insight, isInsight, proposalKeys } from "@/lib/insights";
 import { can } from "@/lib/org";
 import { BASIC, type Deciding, ELEVATED, namesOf } from "@/lib/proposals";
-import { isActive, RUN_ID, TOOL_ID } from "@/lib/toolkit";
+import { isActive, RUN_ID, stillStarting, TOOL_ID } from "@/lib/toolkit";
 
 export const metadata: Metadata = { title: "Tool run" };
 
@@ -22,7 +23,13 @@ const HISTORY = 10;
 // T-05 (SPEC §9.2): one run of a tool and what it found, the engine's output slot (P3-T8a2, ADR-0090); followed live,
 // its stored files downloadable and, for people who manage tools, its log (P3-T7c2, ADR-0102); its action proposals
 // decided here by the people their level allows (P3-T8c1, ADR-0106).
-export default async function ToolRunPage({ params }: { params: Promise<{ toolId: string; runId: string }> }) {
+export default async function ToolRunPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ toolId: string; runId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { me, membership } = await requireContext();
   if (!can(membership, "insights:read")) return <ForbiddenState />;
   const { toolId, runId } = await params;
@@ -40,6 +47,16 @@ export default async function ToolRunPage({ params }: { params: Promise<{ toolId
   ]);
   const href = `/toolkit/tools/${toolId}/runs/${runId}`;
   if (!run.ok) {
+    if (run.status === 404 && stillStarting((await searchParams).requested)) {
+      // T-04 opened this page as soon as the API accepted the run; the runner records it moments later.
+      return (
+        <>
+          <PageHeader title={toolId} />
+          <EmptyState title="Starting the run" description="It shows here as soon as the tool runner takes it." />
+          <PollRefresh />
+        </>
+      );
+    }
     if (run.status === 404) {
       return (
         <>

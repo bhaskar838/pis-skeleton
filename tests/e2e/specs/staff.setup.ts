@@ -1,7 +1,9 @@
 /**
  * The staff account's first login, once per stack (Keycloak asks for a new password and TOTP enrolment on it, so it
  * can never happen twice): the console session is kept for every spec that works as staff (`staffContext`). Runs
- * before the journeys as Playwright's `staff` project; without E2E_STAFF_PASSWORD it is skipped, and so are they.
+ * before the journeys and demos as Playwright's `staff` project. Without E2E_STAFF_PASSWORD it is skipped, and so
+ * are the steps that work as staff; on a stack whose staff signed in before, Keycloak refuses the initial password,
+ * and they are skipped too (the tools a journey publishes are there from the first run).
  */
 import { existsSync } from "node:fs";
 
@@ -23,6 +25,17 @@ setup("staff's first login: a new password and TOTP, then the console", async ({
   await staff.locator("#username").fill("staff@dcs.local");
   await staff.locator("#password").fill(initial ?? "");
   await staff.locator("#kc-login").click();
+  const firstLogin = await staff
+    .locator("#password-new")
+    .or(staff.getByText(/unable to scan/i))
+    .first()
+    .waitFor({ timeout: 20_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!firstLogin) await ctx.close();
+  setup.skip(!firstLogin, "the staff signed in before on this stack: the steps that work as staff are skipped");
   // First login: Keycloak asks for a new password and TOTP enrolment (order depends on required-action priority).
   for (let step = 0; step < 3 && staff.url().includes("keycloak"); step++) {
     if (await staff.locator("#password-new").isVisible().catch(() => false)) {

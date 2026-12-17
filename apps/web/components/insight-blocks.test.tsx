@@ -149,6 +149,11 @@ describe("InsightResult blocks (P3-T8b1)", () => {
     expect(card).toHaveTextContent("channelemail");
     expect(card).toHaveTextContent("Proposals are never carried out on their own.");
     unmount();
+    // A proposal that names no record of its entity says nothing about records (not "For 0 party records").
+    const general = { ...KEPT, proposal: { ...KEPT.proposal, target: { entity: "party", ids: [] } } };
+    const { unmount: gone } = render(<blocks.ProposalCard proposal={general} locale={{}} />);
+    expect(screen.getByRole("region", { name: `Proposed: ${KEPT.title}` })).not.toHaveTextContent(/record/);
+    gone();
     render(<blocks.ProposalCard proposal={undefined} locale={{}} />);
     expect(screen.getByText("This proposal was not kept with the run.")).toBeInTheDocument();
   });

@@ -58,7 +58,7 @@ export function ProposalCard({
         </span>
       </div>
       {rationale ? <p className="whitespace-pre-line">{rationale}</p> : null}
-      {entity ? (
+      {entity && ids.length > 0 ? (
         <p className="text-muted-foreground">
           For {formatNumber(ids.length, locale)} {entity.replaceAll("_", " ")} {ids.length === 1 ? "record" : "records"}
           {links.length > 0 ? ": " : ""}

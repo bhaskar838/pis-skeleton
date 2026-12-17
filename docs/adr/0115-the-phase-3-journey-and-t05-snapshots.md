@@ -1,5 +1,5 @@
 # ADR-0115: The Phase 3 journey in a browser, and T-05's visual snapshots
-- Status: Accepted (P3-T16a, with P3-T8b2). Builds on ADR-0105 §3 (snapshots with the journey), ADR-0110, ADR-0111
+- Status: Accepted (P3-T16a, with P3-T8b2; §6 P3-T16b). Builds on ADR-0105 §3 (snapshots with the journey), ADR-0110, ADR-0111
   and ADR-0112 (signed import, the contract test, publishing) and ADR-0113 (gVisor in CI)
 - Date: 2026-12-17
 - Spec references: §13 P3 (the E2E "fresh tenant: upload corpus files → mapping → DRP → assessment → activate → run
@@ -39,9 +39,9 @@ and a kept result of the contract's example were there together, which is what t
 Keycloak makes the staff's first login change the password and enrol TOTP, so it can happen only once per stack.
 Playwright's `staff` project (`staff.setup.ts`) does it before the journeys and keeps the console session. Specs
 that work as staff (phase 0's and this one) open it with `staffContext`, and skip without it. Without
-`E2E_STAFF_PASSWORD`, the setup is skipped and so are the staff steps. Running the suite a second time against the
-same stack therefore needs a reset, or `--no-deps` once the tools are published. The demo config has no `staff`
-project: a demo that needs staff signs in itself.
+`E2E_STAFF_PASSWORD`, the setup is skipped and so are the staff steps. On a stack whose staff signed in before,
+Keycloak refuses the initial password, so the setup skips and the staff steps skip with it. The rest runs, and the
+tools a first run published are still there (P3-T16b). The demo config runs the same `staff` project first.
 
 ### 3. Snapshots per block, in Playwright's own image
 - `InsightView` marks each block with `data-block="<type>"`. The journey snapshots each block on its own
@@ -70,11 +70,22 @@ The job installs gVisor, starts compose with `DCS_LAUNCHER_RUNTIME=runsc` (ADR-0
 Playwright in its image, on the host network, with the staff password from the generated `.env`. The phase 3
 journey therefore runs both tools under gVisor in CI.
 
+### 6. What the journey and the demo found (P3-T16b)
+- **T-05 after T-04.** T-04 opens a run's page as soon as control-api accepts the run (202). The tool runner records
+  the run moments later, in its first activity. On a stack whose runner had just restarted, the page asked first,
+  said "No such run" and never asked again. T-04 now adds the time it asked (`?requested=<ms>`). For two minutes
+  after that, T-05 shows "Starting the run" and refreshes until the run is there; after that, or without it, a run
+  that does not exist is still "No such run".
+- **Connector names.** T-01 spelt a connector it did not know from its ID ("Square Pos"). Every connector a released
+  manifest names now has its maker's spelling.
+- **A proposal without records.** A proposal that names no record of its entity said "For 0 party records". It now
+  says nothing about records.
+
 ## Consequences
 - A change anywhere on the path from upload to chart (mapping, load, DRP, assessment, activation, entitlement,
   runner, sandbox, renderer) fails a browser test, with the failing page's screenshot and trace.
 - T-05's look is now tested. A change to a renderer, a font or a colour must re-record its snapshot.
-- The suite needs a fresh stack, as CI's always is. On the build server, re-running against the same stack needs a
-  reset or `--no-deps`.
-- The journey takes about 10 minutes on the build server. Most of that is the mapping worker loading its model and
-  the contract tests in the sandbox.
+- CI's stack is always fresh. A second run on the same stack skips the staff steps and needs the tools the first
+  run published.
+- On a fresh stack on the build server the journey takes about 2 minutes (3.3 with phases 0 and 2). Most of it is
+  the two contract tests in the sandbox.

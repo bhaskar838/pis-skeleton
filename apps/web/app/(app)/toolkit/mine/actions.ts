@@ -15,7 +15,7 @@ import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { PARAMS_MAX, scheduleText } from "@/lib/mytools";
 import { problemMessage } from "@/lib/problem";
-import { runHref, TOOL_ID } from "@/lib/toolkit";
+import { requestedRunHref, TOOL_ID } from "@/lib/toolkit";
 
 export type RunResult = { ok: true; href: string } | { ok: false; error: string };
 
@@ -35,7 +35,8 @@ export async function runTool(toolId: string, params: Record<string, unknown>, k
   });
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   revalidatePath("/toolkit/mine");
-  return { ok: true, href: runHref(toolId, result.data.run_id) };
+  // T-05 waits for the runner to record the run, which it does moments after the API accepts it.
+  return { ok: true, href: requestedRunHref(toolId, result.data.run_id) };
 }
 
 export async function setToolStatus(toolId: string, status: "active" | "paused"): Promise<ActionResult> {

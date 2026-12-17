@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { crc32, deflateRawSync } from "node:zlib";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -225,6 +225,70 @@ export function xlsx(sheet: string, rows: string[][]): Buffer {
 
 export const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:3001";
 export const STAFF_STATE = "test-results/.auth/staff.json";
+
+/** The Workbench of a dataset, from the mapping list (D-03). */
+export async function openWorkbench(page: Page, name: string): Promise<void> {
+  await page.goto("/studio/mapping");
+  await page.getByRole("table", { name: "Mapped datasets" }).getByRole("link", { name, exact: true }).first().click();
+  await expect(page.getByLabel("Column to field links").locator(".react-flow__node").first()).toBeVisible();
+}
+
+/** D-03: accept the version shown, and wait until it is the live one. */
+export async function acceptVersion(page: Page, version: number): Promise<void> {
+  await page.getByRole("button", { name: `Accept version ${version}` }).click();
+  const link = page.getByRole("navigation", { name: "Versions" }).getByRole("link", { name: new RegExp(`v${version}`) });
+  await expect(link).toContainText("Live", { timeout: 60_000 });
+}
+
+/** D-03: the canvas's field nodes in words ("field 100 %, …"). */
+export async function linkSummary(page: Page): Promise<string> {
+  const nodes = page.getByLabel("Column to field links").locator('.react-flow__node[data-id^="f:"]');
+  const texts = await nodes.allInnerTexts();
+  return texts.map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
+}
+
+/** A tool image `scripts/push_tools.sh` pushed and signed: what M-09 imports. */
+export interface Pushed {
+  repository: string;
+  digest: string;
+}
+
+export const TOOLS_FILE = process.env.E2E_TOOLS_FILE ?? "tools.jsonl";
+
+/** The tools in TOOLS_FILE (`scripts/push_tools.sh localhost:5000 [tool folder ...] > tools.jsonl`). */
+export function pushedTools(): Pushed[] {
+  if (!existsSync(TOOLS_FILE)) return [];
+  return readFileSync(TOOLS_FILE, "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line) as Pushed);
+}
+
+/**
+ * M-09: import a pushed tool version by repository and digest, wait for its contract test to pass in the sandbox
+ * (it starts on its own) and publish it (ADR-0111, ADR-0112). A version imported or published before is left as it is.
+ */
+export async function publishTool(staff: Page, pushed: Pushed[], id: string, version: string): Promise<void> {
+  const tool = pushed.find((p) => p.repository === `tools/${id}`);
+  expect(tool, `${id} in ${TOOLS_FILE}`).toBeDefined();
+  const page = `/tools/${encodeURIComponent(id)}/${version}`;
+  await staff.goto("/tools");
+  await staff.getByLabel("Repository").fill(tool!.repository);
+  await staff.getByLabel("Digest").fill(tool!.digest);
+  await staff.getByRole("button", { name: "Import" }).click();
+  await expect(async () => {
+    expect(staff.url().endsWith(page) || (await staff.getByText(/imported already/).isVisible())).toBe(true);
+  }).toPass({ timeout: 60_000 });
+  await staff.goto(page);
+  const publish = staff.getByRole("button", { name: "Publish" });
+  const published = staff.getByText("Published", { exact: true }).first();
+  await expect(async () => {
+    await staff.reload();
+    await expect(publish.or(published)).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15 * 60_000, intervals: [5_000] });
+  if (await publish.isVisible()) await publish.click();
+  await expect(published).toBeVisible({ timeout: 30_000 });
+}
 
 /** The staff console, signed in by `staff.setup.ts`; the test is skipped when that did not run (no staff password). */
 export async function staffContext(browser: Browser): Promise<BrowserContext> {

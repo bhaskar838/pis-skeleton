@@ -124,14 +124,21 @@ export function changeView(change: RecommendationChange): { text: string; tone: 
   return { text, tone: CHANGE_TONE[change.kind] };
 }
 
+// Every connector a released manifest names, spelt as its maker spells it (an ID alone gives "Square Pos").
 const CONNECTORS: Record<string, string> = {
+  hubspot: "HubSpot",
+  loyverse: "Loyverse",
+  petpooja: "Petpooja",
   quickbooks_online: "QuickBooks Online",
   razorpay: "Razorpay",
   shopify: "Shopify",
+  square_pos: "Square POS",
   stripe: "Stripe",
   tally_prime: "Tally Prime",
+  woocommerce: "WooCommerce",
   xero: "Xero",
   zoho_books: "Zoho Books",
+  zoho_crm: "Zoho CRM",
 };
 
 /** A connector catalog ID as a person reads it; one this release does not know is spelt out from its ID. */

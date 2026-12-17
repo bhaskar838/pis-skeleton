@@ -17,7 +17,16 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { acceptDpa, chooseFile, setBooksCurrency, signUpCustomer, xlsx } from "../specs/helpers";
+import {
+  acceptDpa,
+  acceptVersion as accept,
+  chooseFile,
+  linkSummary,
+  openWorkbench,
+  setBooksCurrency,
+  signUpCustomer,
+  xlsx,
+} from "../specs/helpers";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SHOTS = join(ROOT, "docs", "phases", "assets", "P2");
@@ -143,23 +152,3 @@ function paymentRows(): string[][] {
   return rows;
 }
 
-/** The Workbench of a dataset, from the mapping list (D-03). */
-async function openWorkbench(page: Page, name: string): Promise<void> {
-  await page.goto("/studio/mapping");
-  await page.getByRole("table", { name: "Mapped datasets" }).getByRole("link", { name, exact: true }).first().click();
-  await expect(page.getByLabel("Column to field links").locator(".react-flow__node").first()).toBeVisible();
-}
-
-/** Accept the version shown, and wait until it is the live one. */
-async function accept(page: Page, version: number): Promise<void> {
-  await page.getByRole("button", { name: `Accept version ${version}` }).click();
-  const link = page.getByRole("navigation", { name: "Versions" }).getByRole("link", { name: new RegExp(`v${version}`) });
-  await expect(link).toContainText("Live", { timeout: 60_000 });
-}
-
-/** The canvas's field nodes in words: "field 100 %, …". */
-async function linkSummary(page: Page): Promise<string> {
-  const nodes = page.getByLabel("Column to field links").locator('.react-flow__node[data-id^="f:"]');
-  const texts = await nodes.allInnerTexts();
-  return texts.map((t) => t.replace(/\s+/g, " ").trim()).join(", ");
-}

@@ -15,32 +15,31 @@
  *    rupee invoices give it (an amount in another currency has no base amount until a rate source, P2-Q1).
  *  - The showcase, activated as an add-on and run, is T-05 drawing every block type: a visual snapshot of each.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { acceptDpa, chooseFile, setBooksCurrency, signUpCustomer, staffContext } from "./helpers";
+import {
+  TOOLS_FILE,
+  acceptDpa,
+  chooseFile,
+  publishTool,
+  pushedTools,
+  setBooksCurrency,
+  signUpCustomer,
+  staffContext,
+} from "./helpers";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const STATE = "test-results/.auth/phase3.json";
-const TOOLS_FILE = process.env.E2E_TOOLS_FILE ?? "tools.jsonl";
 const FILE = join(ROOT, "fixtures/corpus/b_kesari_naturals/zoho_books_invoices.csv");
 const UPLOAD = "zoho_books_invoices.csv";
 // A CSV holds one table, which the Data Studio names "data".
 const DATASET = "data";
 
-interface Pushed {
-  repository: string;
-  digest: string;
-}
-const PUSHED: Pushed[] = existsSync(TOOLS_FILE)
-  ? readFileSync(TOOLS_FILE, "utf8")
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line) as Pushed)
-  : [];
+const PUSHED = pushedTools();
 
 const REVENUE = { id: "ref.revenue_by_month", version: "0.1.0", name: /^Revenue by Month$/i };
 const SHOWCASE = { id: "e2e.showcase", version: "0.1.0", name: /^Block Showcase$/i };
@@ -78,29 +77,7 @@ test("staff import, contract-test and publish Revenue by Month and the block sho
   test.skip(!PUSHED.length, `no ${TOOLS_FILE}: run scripts/push_tools.sh localhost:5000 tests/e2e/tools/showcase first`);
   const ctx = await staffContext(browser);
   const staff = await ctx.newPage();
-  for (const tool of [REVENUE, SHOWCASE]) {
-    const pushed = PUSHED.find((p) => p.repository === `tools/${tool.id}`);
-    expect(pushed, `${tool.id} in ${TOOLS_FILE}`).toBeDefined();
-    const page = `/tools/${encodeURIComponent(tool.id)}/${tool.version}`;
-    await staff.goto("/tools");
-    await staff.getByLabel("Repository").fill(pushed!.repository);
-    await staff.getByLabel("Digest").fill(pushed!.digest);
-    await staff.getByRole("button", { name: "Import" }).click();
-    await expect(async () => {
-      expect(staff.url().endsWith(page) || (await staff.getByText(/imported already/).isVisible())).toBe(true);
-    }).toPass({ timeout: 60_000 });
-    await staff.goto(page);
-
-    // Its contract test starts on its own; Publish is offered once it passed (ADR-0111, ADR-0112).
-    const publish = staff.getByRole("button", { name: "Publish" });
-    const published = staff.getByText("Published", { exact: true }).first();
-    await expect(async () => {
-      await staff.reload();
-      await expect(publish.or(published)).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 15 * 60_000, intervals: [5_000] });
-    if (await publish.isVisible()) await publish.click();
-    await expect(published).toBeVisible({ timeout: 30_000 });
-  }
+  for (const tool of [REVENUE, SHOWCASE]) await publishTool(staff, PUSHED, tool.id, tool.version);
   await ctx.close();
 });
 

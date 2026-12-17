@@ -85,6 +85,21 @@ export function runHref(toolId: string, runId: string): string {
   return `/toolkit/tools/${toolId}/runs/${runId}`;
 }
 
+/** How long T-05 waits for a run it was sent to: the tool runner records a run moments after the API accepts it. */
+export const STARTING_MS = 2 * 60_000;
+
+/** T-05 for a run just asked for: `requested` (when, in ms) lets the page wait for the runner to record it. */
+export function requestedRunHref(toolId: string, runId: string, at: number = Date.now()): string {
+  return `${runHref(toolId, runId)}?requested=${at}`;
+}
+
+/** Whether a run asked for at `requested` (the query's value) may still be on its way to the runner. */
+export function stillStarting(requested: unknown, now: number = Date.now()): boolean {
+  if (typeof requested !== "string" || !/^\d{1,15}$/.test(requested)) return false;
+  const at = Number(requested);
+  return at <= now + 5_000 && now - at < STARTING_MS;
+}
+
 /** Where the browser downloads one of a run's stored files: this app's route, which streams it from data-api. */
 export function downloadHref(runId: string, key: string): string {
   return `/api/tool-runs/${runId}/files/${encodeURIComponent(key)}`;
