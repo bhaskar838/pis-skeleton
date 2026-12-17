@@ -1,0 +1,109 @@
+# The sandbox on Kubernetes (P3-T7e2, ADR-0114): what a cluster needs before the launcher's Kubernetes backend
+# (DCS_LAUNCHER_BACKEND=kubernetes) runs a tool. Apply with `kubectl apply -f infra/k8s/sandbox.yaml`.
+#
+# - dcs-tools: where runs live (a Job, a Secret and a NetworkPolicy each, made and removed by the launcher). Pod
+#   Security "restricted" is enforced, and a default policy denies every pod all traffic: a run's own policy opens
+#   only its database's address and port.
+# - dcs-system: where the launcher runs, as the service account dcs-sandbox-launcher, which may only manage runs in
+#   dcs-tools and read the RuntimeClass it names. It can create no pod but through a Job, read no other namespace,
+#   and has no right on nodes.
+# - RuntimeClass gvisor: containerd's runsc handler (scripts/install_k3s.sh registers it with k3s's containerd).
+#
+# The test (services/sandbox_launcher/tests/test_sandbox_k8s.py) applies this file under its own namespaces, by
+# replacing "dcs-tools" and "dcs-system": keep every name that must change with them spelled from those two.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+handler: runsc
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dcs-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dcs-tools
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+  namespace: dcs-tools
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dcs-sandbox-launcher
+  namespace: dcs-system
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dcs-sandbox-launcher
+  namespace: dcs-tools
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, delete, list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, delete]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""] # exec over a WebSocket: "get" on older API servers, "create" on newer ones
+    resources: [pods/exec]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, delete, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [create, delete, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dcs-sandbox-launcher
+  namespace: dcs-tools
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dcs-sandbox-launcher
+subjects:
+  - kind: ServiceAccount
+    name: dcs-sandbox-launcher
+    namespace: dcs-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dcs-tools-runtime-class
+rules:
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    resourceNames: [gvisor]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dcs-tools-runtime-class
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dcs-tools-runtime-class
+subjects:
+  - kind: ServiceAccount
+    name: dcs-sandbox-launcher
+    namespace: dcs-system

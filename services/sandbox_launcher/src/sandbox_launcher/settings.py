@@ -3,7 +3,7 @@ ceilings no request may pass; the panel's compute caps, which the tool runner ap
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +13,8 @@ class LauncherSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="DCS_LAUNCHER_", extra="ignore")
 
     socket: str = "/run/dcs-launcher/launcher.sock"  # shared with the tool runner only
+    # docker: a Docker daemon on this host (ADR-0086); kubernetes: a Job per run in one namespace (ADR-0114)
+    backend: Literal["docker", "kubernetes"] = "docker"
     docker_socket: str = "/var/run/docker.sock"
     # The registry the daemon pulls tools from, as the daemon sees it: compose publishes it on 127.0.0.1:5000.
     registry: str = "localhost:5000"
@@ -40,3 +42,15 @@ class LauncherSettings(BaseSettings):
     # a finished run's /dcs/out waits this long to be fetched
     keep_s: int = Field(default=600, ge=10, le=86400)
     log_level: str = Field(default="INFO", validation_alias="DCS_LOG_LEVEL")
+
+    # the Kubernetes backend (ADR-0114): the API as the launcher's service account sees it, and where runs go
+    k8s_api: str = "https://kubernetes.default.svc"
+    k8s_token_file: str = "/var/run/secrets/kubernetes.io/serviceaccount/token"  # noqa: S105 - a path, not a token
+    k8s_ca_file: str = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+    k8s_namespace: str = Field(default="dcs-tools", pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+    # the RuntimeClass every run's pod names; the launcher refuses to start without it
+    k8s_runtime_class: str = "gvisor"
+    k8s_node_selector: dict[str, str] = Field(default_factory=dict)  # the sandbox node pool
+    k8s_tolerations: list[dict[str, Any]] = Field(default_factory=list)
+    # an address outside the cluster the keeper must fail to reach before the tool starts (the policy holds); none: skip
+    k8s_egress_probe: str | None = "1.1.1.1:443"

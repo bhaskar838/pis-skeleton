@@ -77,10 +77,13 @@ def inputs_tar(spec: RunSpec) -> bytes:
 
 @dataclass
 class Lines:
-    """Splits the tool's stdout into protocol lines; everything else is counted in ``rejected``."""
+    """Splits the tool's stdout into protocol lines; everything else is counted in ``rejected``, and with ``keep``
+    its tail is kept in ``kept`` (Kubernetes gives stdout and stderr as one stream: ADR-0114)."""
 
     rejected: int = 0
     accepted: int = 0
+    keep: bool = False
+    kept: bytearray = field(default_factory=bytearray)
     _buffer: bytes = b""
     _skipping: bool = False
 
@@ -112,6 +115,9 @@ class Lines:
             parsed = None
         if parsed is None or self.accepted >= MAX_LINES:
             self.rejected += 1
+            if self.keep:
+                self.kept += line + b"\n"
+                del self.kept[:-STDERR_TAIL]
             return []
         self.accepted += 1
         return [{"event": "line", "line": dict(parsed)}]
@@ -131,6 +137,12 @@ class Launcher:
     active: int = 0
     source: str = field(default_factory=sidecar_source)
     _cleanups: set[asyncio.Task[None]] = field(default_factory=set)
+
+    async def ping(self) -> None:
+        await self.docker.version()
+
+    async def close(self) -> None:
+        await self.docker.close()
 
     # --------------------------------------------------------------------------------------------- start
     def admit(self, spec: RunSpec) -> None:

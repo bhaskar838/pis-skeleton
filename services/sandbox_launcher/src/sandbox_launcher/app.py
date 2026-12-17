@@ -4,10 +4,12 @@
   slot is taken; otherwise 200 and the run's events as NDJSON (``runs.Launcher.run``) until the tool ends.
 - ``GET /v1/runs/{run_id}/out``: a finished run's ``/dcs/out`` as a tar stream.
 - ``DELETE /v1/runs/{run_id}``: removes the run, killing its tool if it still runs; 204 also for an unknown run.
-- ``GET /healthz``: the daemon answers, and how many runs are active.
+- ``GET /healthz``: the daemon (or the Kubernetes API) answers, the runtime, and how many runs are active.
 
-On start it checks the daemon's API version, pulls the sidecar image and sweeps what an earlier process left; then
-it sweeps every minute.
+Two backends behind the same API (``backend``): Docker on this host (``runs.Launcher``, ADR-0086), or a Job per run
+on Kubernetes (``runs_k8s.KubeLauncher``, ADR-0114). On start the Docker backend checks the daemon's API version and
+runtime and pulls the sidecar image, the Kubernetes backend checks the API and its RuntimeClass; each sweeps what an
+earlier process left, then sweeps every minute.
 """
 
 from __future__ import annotations
@@ -24,7 +26,9 @@ from fastapi.responses import StreamingResponse
 
 from dcs_common.problem import ProblemError, install_problem_handlers
 from sandbox_launcher.docker import Docker, DockerError
+from sandbox_launcher.kube import Kube
 from sandbox_launcher.runs import BusyError, DuplicateRunError, Launcher
+from sandbox_launcher.runs_k8s import KubeLauncher
 from sandbox_launcher.settings import LauncherSettings
 from sandbox_launcher.spec import RUN_ID, RunSpec, problems
 
@@ -67,7 +71,7 @@ async def start(launcher: Launcher) -> None:
     await launcher.sweep()
 
 
-async def _sweep_forever(launcher: Launcher) -> None:
+async def _sweep_forever(launcher: Launcher | KubeLauncher) -> None:
     while True:
         await asyncio.sleep(SWEEP_EVERY_S)
         try:
@@ -76,20 +80,32 @@ async def _sweep_forever(launcher: Launcher) -> None:
             log.warning("sweep failed", extra={"stage": e.call, "status": e.status})
 
 
-def create_app(settings: LauncherSettings, docker: Docker | None = None, *, prepare: bool = True) -> FastAPI:
-    launcher = Launcher(settings, docker or Docker.over_socket(settings.docker_socket))
+def create_app(
+    settings: LauncherSettings,
+    docker: Docker | None = None,
+    *,
+    prepare: bool = True,
+    kube: Kube | None = None,
+) -> FastAPI:
+    launcher: Launcher | KubeLauncher
+    if settings.backend == "kubernetes":
+        launcher = KubeLauncher(
+            settings, kube or Kube.in_cluster(settings.k8s_api, settings.k8s_token_file, settings.k8s_ca_file)
+        )
+    else:
+        launcher = Launcher(settings, docker or Docker.over_socket(settings.docker_socket))
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if prepare:
-            await start(launcher)
+            await (start(launcher) if isinstance(launcher, Launcher) else launcher.prepare())
         sweeper = asyncio.create_task(_sweep_forever(launcher))
         try:
             yield
         finally:
             sweeper.cancel()
             await launcher.drain()
-            await launcher.docker.close()
+            await launcher.close()
 
     app = FastAPI(
         title="DCS-PIS sandbox launcher", version="1", lifespan=lifespan, docs_url=None, redoc_url=None
@@ -127,12 +143,14 @@ def create_app(settings: LauncherSettings, docker: Docker | None = None, *, prep
     @app.get("/healthz")
     async def health() -> dict[str, Any]:
         try:
-            await launcher.docker.version()
-        except DockerError:
-            raise ProblemError(503, detail="The Docker daemon does not answer.") from None
+            await launcher.ping()
+        except DockerError:  # a KubeError too
+            what = "Kubernetes API" if isinstance(launcher, KubeLauncher) else "Docker daemon"
+            raise ProblemError(503, detail=f"The {what} does not answer.") from None
+        runtime = settings.k8s_runtime_class if isinstance(launcher, KubeLauncher) else settings.runtime
         return {
             "ok": True,
-            "runtime": settings.runtime,
+            "runtime": runtime,
             "active": launcher.active,
             "kept": len(launcher.runs) - launcher.active,
         }

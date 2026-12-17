@@ -190,7 +190,12 @@ Commit format: conventional commits.
   use a fake daemon (`conftest.FakeDaemon`); `test_sandbox_docker.py` runs a hostile tool on a real daemon.
   `DCS_LAUNCHER_RUNTIME` names the runtime (`runsc`: gVisor, installed by `scripts/install_gvisor.sh`; ADR-0113); the
   launcher refuses to start where the daemon lacks it. The tool finds `db` in `/etc/hosts` (the sidecar's address):
-  gVisor never reaches Docker's DNS. Docker tests take `DCS_TEST_LAUNCHER_RUNTIME` (CI and the build server: `runsc`)
+  gVisor never reaches Docker's DNS. Docker tests take `DCS_TEST_LAUNCHER_RUNTIME` (CI and the build server: `runsc`).
+  `DCS_LAUNCHER_BACKEND=kubernetes` (ADR-0114): the same request and events over a NetworkPolicy, a Secret and a Job
+  per run (`k8s.py`: the shapes, read field by field; `runs_k8s.py`; `kube.py`, the API client: REST, logs, `exec`
+  over a WebSocket), RuntimeClass `gvisor`; a pod is one network namespace, so no relay: the policy (the database's
+  address and port only) is the boundary. The cluster's side is `infra/k8s/sandbox.yaml`; the build server's k3s
+  (`scripts/install_k3s.sh`) runs `test_sandbox_k8s.py` where `DCS_TEST_KUBECONFIG` is set; tests use `FakeKube`
 - `services/tool_runner` — runs a tool (queue `tools`, P3-T7b2). `credentials.py` (ADR-0087): each run's own Postgres
   login `<tenant>_run_<key>`, which inherits `engine_ro` without SET, two connections, until the deadline; made,
   ended and swept by the cluster login `dcs_engine_runs` (CREATEROLE, every `engine_ro` WITH ADMIN OPTION but
