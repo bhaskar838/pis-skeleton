@@ -102,14 +102,17 @@ export function InsightView({
       </CardHeader>
       <CardContent className="space-y-4">
         {kpis.length > 0 ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-block="kpi">
             {kpis.map((block, i) => (
               <Kpi key={`kpi-${i}`} block={block} locale={locale} />
             ))}
           </div>
         ) : null}
         {rest.map((block, i) => (
-          <BlockView key={`${block.type}-${i}`} block={block} locale={locale} proposals={proposals} decideWith={decideWith} />
+          // data-block: each block's own place on the page, which the E2E journey's visual snapshots take (P3-T8b2)
+          <div key={`${block.type}-${i}`} data-block={block.type}>
+            <BlockView block={block} locale={locale} proposals={proposals} decideWith={decideWith} />
+          </div>
         ))}
         <EvidenceList evidence={Array.isArray(insight.evidence) ? insight.evidence : []} />
       </CardContent>

@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { crc32, deflateRawSync } from "node:zlib";
 
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { TOTP } from "otpauth";
 
 const MAILPIT = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
@@ -220,4 +221,13 @@ export function xlsx(sheet: string, rows: string[][]): Buffer {
     },
     { name: "xl/worksheets/sheet1.xml", data: xml(`<worksheet xmlns="${MAIN}"><sheetData>${cells}</sheetData></worksheet>`) },
   ]);
+}
+
+export const ADMIN_URL = process.env.E2E_ADMIN_URL ?? "http://localhost:3001";
+export const STAFF_STATE = "test-results/.auth/staff.json";
+
+/** The staff console, signed in by `staff.setup.ts`; the test is skipped when that did not run (no staff password). */
+export async function staffContext(browser: Browser): Promise<BrowserContext> {
+  test.skip(!existsSync(STAFF_STATE), "the staff setup did not sign in (set E2E_STAFF_PASSWORD)");
+  return browser.newContext({ baseURL: ADMIN_URL, storageState: STAFF_STATE });
 }

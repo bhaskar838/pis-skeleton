@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { enrolTotp, expectNav, firstLink, latestMail, registerOnKeycloak, uniqueEmail, verifyEmail } from "./helpers";
+import { enrolTotp, expectNav, firstLink, latestMail, registerOnKeycloak, staffContext, uniqueEmail, verifyEmail } from "./helpers";
 
 const OWNER_STATE = "test-results/.auth/owner.json";
 
@@ -77,33 +77,12 @@ test("security headers are present", async ({ request }) => {
   expect(res.headers()["strict-transport-security"]).toContain("max-age=");
 });
 
-// Keycloak's first-login actions (new password + TOTP) happen once per stack, so a retry can never pass: no retries.
+// The staff's first login (new password + TOTP) is staff.setup.ts's, once per stack; this test reuses its session.
 test.describe("staff console", () => {
-  test.describe.configure({ retries: 0 });
-
-  test("staff console: first login (password change + TOTP) → M-02 lists the tenant", async ({ browser }) => {
-    const initial = process.env.E2E_STAFF_PASSWORD;
-    test.skip(!initial, "set E2E_STAFF_PASSWORD (DCS_KC_STAFF_PASSWORD from .env)");
-    const ctx = await browser.newContext({ baseURL: process.env.E2E_ADMIN_URL ?? "http://localhost:3001" });
+  test("staff console: M-02 lists the tenant, the panel reaches the app, the world map", async ({ browser }) => {
+    const ctx = await staffContext(browser);
     const staff = await ctx.newPage();
-    await staff.goto("/auth/sign-in");
-    await staff.getByRole("button", { name: /staff SSO/i }).click();
-    await staff.waitForURL(/keycloak\.localhost/);
-    await staff.locator("#username").fill("staff@dcs.local");
-    await staff.locator("#password").fill(initial ?? "");
-    await staff.locator("#kc-login").click();
-    // First login: Keycloak asks for a new password and TOTP enrolment (order depends on required-action priority).
-    for (let step = 0; step < 3 && staff.url().includes("keycloak"); step++) {
-      if (await staff.locator("#password-new").isVisible().catch(() => false)) {
-        await staff.locator("#password-new").fill("Staff-Console-Pass-2026!");
-        await staff.locator("#password-confirm").fill("Staff-Console-Pass-2026!");
-        await staff.locator("input[type=submit], button[type=submit]").first().click();
-      } else if (await staff.getByText(/unable to scan/i).isVisible().catch(() => false)) {
-        await enrolTotp(staff);
-      }
-      await staff.waitForLoadState("domcontentloaded");
-    }
-    await staff.waitForURL(/localhost:3001\/$/);
+    await staff.goto("/");
     await expect(staff.getByRole("heading", { name: "Instrument cluster" })).toBeVisible();
     await staff.getByRole("link", { name: "Tenants" }).click();
     await expect(staff.getByRole("link", { name: "Northwind Fitness" }).first()).toBeVisible();
@@ -129,6 +108,7 @@ test.describe("staff console", () => {
     await expect(regions.getByRole("row", { name: /Mumbai.*active/ })).toBeVisible();
     await expect(regions.getByRole("row", { name: /N\. Virginia.*planned/ })).toBeVisible();
     await visitor.close();
+    await ctx.close();
   });
 });
 

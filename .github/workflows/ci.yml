@@ -237,11 +237,27 @@ jobs:
       # The parse-docs image is about 4.6 GB: make room by removing toolchains this job never uses.
       - name: Free disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - name: gVisor (runsc) as a Docker runtime, so the stack's launcher runs every tool under it (ADR-0113)
+        run: bash scripts/install_gvisor.sh
       # --profile heavy: the Phase 1 journey uploads a ZIP with a PDF, read by the parse-docs sandbox and its worker.
       - run: mkdir -p apps/keycloak-theme/dist_keycloak && docker compose --profile heavy up -d --build --wait
-      - run: pnpm install --frozen-lockfile && pnpm --filter @dcs/e2e exec playwright install --with-deps chromium
+        env:
+          DCS_LAUNCHER_RUNTIME: runsc
+      # The Phase 3 journey imports tools by digest in M-09: the reference tools and its block showcase, signed with
+      # the generated key (ADR-0110); the spec reads what was pushed from tools.jsonl.
+      - name: Push and sign the tools the journey imports
+        run: bash scripts/push_tools.sh localhost:5000 tests/e2e/tools/showcase > tests/e2e/tools.jsonl
+      - run: pnpm install --frozen-lockfile
+      # In Playwright's own image, as the build server runs them: one browser and one set of fonts, so the visual
+      # snapshots (P3-T8b2) compare alike. Keep its tag with the locked @playwright/test.
       - name: Playwright journeys (staff first login uses the generated .env password)
-        run: set -a && . ./.env && set +a && E2E_STAFF_PASSWORD="$DCS_KC_STAFF_PASSWORD" pnpm --filter @dcs/e2e e2e
+        run: |
+          set -a && . ./.env && set +a
+          export E2E_STAFF_PASSWORD="$DCS_KC_STAFF_PASSWORD"
+          docker run --rm --network host --ipc host -e CI -e E2E_STAFF_PASSWORD -e HOME=/tmp \
+            -v "$PWD:/work" -w /work/tests/e2e mcr.microsoft.com/playwright:v1.65.0-noble npx playwright test
       - if: failure()
         uses: actions/upload-artifact@v4
         with: {name: playwright-report, path: tests/e2e/playwright-report, retention-days: 14}

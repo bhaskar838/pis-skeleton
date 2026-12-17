@@ -15,5 +15,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // staff.setup.ts signs the staff in once (its first login can happen once per stack) for every journey after it.
+  projects: [
+    { name: "staff", testMatch: /staff\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", dependencies: ["staff"], use: { ...devices["Desktop Chrome"] } },
+  ],
 });

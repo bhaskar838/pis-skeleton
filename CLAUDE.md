@@ -289,6 +289,12 @@ Commit format: conventional commits.
   the other pages' routes, each with its permission and only once the workspace is active; `lib/home.ts` counts its
   tiles, attention tasks and toolkit summary (never a guessed figure), `components/home/` draws them
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
+- `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
+  hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through
+  `staffContext`. CI and the build server run Playwright in its own image (`mcr.microsoft.com/playwright`, tag kept
+  with the locked version). Phase 3's journey imports the tools `scripts/push_tools.sh` pushed (`E2E_TOOLS_FILE`) and
+  snapshots each T-05 block by `data-block` from `tools/showcase`, the contract's example (ADR-0115): a renderer
+  change re-records its image with `--update-snapshots`
 - `infra/keycloak` — realm-as-code; `infra/` compose support files
 
 ## Windows notes

@@ -1,0 +1,21 @@
+{
+  "manifest_version": "1.0",
+  "eri_version": "1.0",
+  "id": "e2e.showcase",
+  "name": "Block Showcase",
+  "version": "0.1.0",
+  "category": "reference.contract",
+  "kind": "utility",
+  "description": "Test fixture for the E2E journey: emits the contract's example result, so every block type is drawn.",
+  "requirements": { "all": [] },
+  "relevance": { "base": 0.5, "factors": [], "core_for_industries": [] },
+  "tier_hint": { "primary_eligible": false, "addon_price": null },
+  "reads": [],
+  "params_schema": { "type": "object", "additionalProperties": false, "properties": {} },
+  "outputs": [
+    "kpi", "kpi_group", "timeseries", "chart", "table", "segment_list", "forecast", "anomaly_list",
+    "recommendation", "narrative", "action_proposal"
+  ],
+  "schedule_default": null,
+  "compute": { "cpu": "0.5", "memory": "256Mi", "timeout_s": 60, "retries": 0 }
+}

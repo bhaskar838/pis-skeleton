@@ -45,3 +45,4 @@ Thumbs.db
 
 # hypothesis caches (unicode tables)
 .hypothesis/
+tests/e2e/tools.jsonl
