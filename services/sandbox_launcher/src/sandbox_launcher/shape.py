@@ -11,7 +11,8 @@ A run is two containers, a network and two volumes, all labelled with the launch
   before the tool starts, ``/dcs/out`` read through it after the tool ends), and, when the run reads the tenant
   database, relays one TCP port to that one database. It runs the launcher's own stdlib script.
 - ``dcs-run-<key>``: an internal network (no gateway, no route out) whose only members are the tool and the sidecar,
-  answering as ``db``. A run without database access has no network at all.
+  answering as ``db``: an ``/etc/hosts`` entry with the sidecar's address on it, never Docker's DNS, which gVisor's
+  network stack does not reach (ADR-0113). A run without database access has no network at all.
 - ``dcs-run-<key>-tool``: the tool's image by digest with its own entrypoint, as uid 10001, read-only root, no
   capabilities, no privilege gain, CPU, memory (no swap), PID and open-file caps, a small ``/tmp``, its own model
   directory ``/dcs/models/<tool id>/<version>`` read-only (an empty stub: the engine team's store fills it), a
@@ -175,7 +176,17 @@ def models_dir(spec: RunSpec) -> str:
     return f"{MODELS_DIR}/{spec.request['tool']['id']}/{spec.request['tool']['version']}"
 
 
-def tool(settings: LauncherSettings, spec: RunSpec) -> dict[str, Any]:
+def sidecar_address(inspected: dict[str, Any], key: str) -> str | None:
+    """The sidecar's address on the run's network, from its inspection; None when it has none."""
+    networks = (inspected.get("NetworkSettings") or {}).get("Networks") or {}
+    address = (networks.get(Names(key).network) or {}).get("IPAddress")
+    return address if isinstance(address, str) and address else None
+
+
+def tool(settings: LauncherSettings, spec: RunSpec, db_address: str | None = None) -> dict[str, Any]:
+    """The tool's create body; ``db_address`` (the sidecar's on the run's network) when the run reads the database."""
+    if (spec.db is None) != (db_address is None):
+        raise ValueError("a run that reads the database needs the sidecar's address, and only such a run")
     names = Names(spec.key)
     memory = spec.limits.memory_mib * MIB
     host = _locked_down(memory, settings.pids) | {
@@ -193,6 +204,8 @@ def tool(settings: LauncherSettings, spec: RunSpec) -> dict[str, Any]:
         "Tmpfs": {"/tmp": f"rw,nosuid,nodev,noexec,size={settings.tmp_mib}m,mode=1777"},  # noqa: S108
         "NetworkMode": names.network if spec.db else "none",
     }
+    if db_address is not None:
+        host["ExtraHosts"] = [f"{DB_ALIAS}:{db_address}"]
     if settings.runtime == "runsc":
         host["Runtime"] = "runsc"
     return {

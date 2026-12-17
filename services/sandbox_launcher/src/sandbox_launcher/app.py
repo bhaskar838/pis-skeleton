@@ -54,10 +54,14 @@ def _api(version: str) -> tuple[int, ...]:
 
 
 async def start(launcher: Launcher) -> None:
-    """Checks the daemon, pulls the sidecar image and removes what an earlier process left."""
+    """Checks the daemon and its runtime, pulls the sidecar image and removes what an earlier process left. A host
+    that names gVisor (``runsc``) and lacks it never starts: tools would otherwise run without it (ADR-0113)."""
     version = await launcher.docker.version()
     if _api(str(version.get("ApiVersion", "0.0"))) < MIN_API:
         raise RuntimeError("the Docker daemon is older than API 1.45 (Docker 26)")
+    runtime = launcher.settings.runtime
+    if runtime not in ((await launcher.docker.info()).get("Runtimes") or {}):
+        raise RuntimeError(f"the Docker daemon has no {runtime} runtime (see scripts/install_gvisor.sh)")
     image, tag = split_tag(launcher.settings.sidecar_image)
     await launcher.docker.pull(image, tag, seconds=launcher.settings.pull_timeout_s)
     await launcher.sweep()
@@ -126,6 +130,11 @@ def create_app(settings: LauncherSettings, docker: Docker | None = None, *, prep
             await launcher.docker.version()
         except DockerError:
             raise ProblemError(503, detail="The Docker daemon does not answer.") from None
-        return {"ok": True, "active": launcher.active, "kept": len(launcher.runs) - launcher.active}
+        return {
+            "ok": True,
+            "runtime": settings.runtime,
+            "active": launcher.active,
+            "kept": len(launcher.runs) - launcher.active,
+        }
 
     return app

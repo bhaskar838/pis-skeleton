@@ -316,12 +316,20 @@ async def test_a_tool_reaches_its_views_through_its_own_login_and_nothing_else(
 async def test_a_fork_bomb_stops_at_the_process_limit(
     control: Any, cluster: Any, launcher: Any, version: dict[str, Any], acts: ToolActivities
 ) -> None:
+    """Under runc the kernel refuses a fork past the cap (EAGAIN) and the tool says so. Under gVisor a tool's processes
+    live in gVisor's kernel, whose own host threads and processes count against the same cap: gVisor stops at it and
+    the whole sandbox ends (exit 2), or the memory cap ends it first. Either way the bomb ends there (ADR-0113)."""
     org, run = await org_with_run(control, version, mode="fork")
     result = await run_once(acts, cluster, run)
-    assert result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
-    found = await probes(control, cluster, org, run)
-    assert found["fork_refused"] == "yes"
-    assert 0 < int(found["forks"]) < PIDS
+    if RUNTIME == "runsc":
+        assert result.status == "failed" and result.failure in ("tool_error", "out_of_memory"), result
+        sql = "SELECT 1 FROM results.insight WHERE run_id = $1"
+        assert await tenant_rows(control, cluster, org, sql, run.run_id) == []
+    else:
+        assert result == ToolRunResult(run.run_id, "succeeded", 1, None, 0), result
+        found = await probes(control, cluster, org, run)
+        assert found["fork_refused"] == "yes"
+        assert 0 < int(found["forks"]) < PIDS
     await nothing_left(launcher, cluster, run)
 
 

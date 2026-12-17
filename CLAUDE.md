@@ -187,7 +187,10 @@ Commit format: conventional commits.
   ToolRunRequest, DRP and DB login; nothing else) and streams NDJSON events. `shape.py` holds the sandbox as Engine API
   bodies (tests read them field by field); `sidecar.py` is a stdlib script that holds the run's tmpfs volumes, relays
   the one DB port as `db` and prints `ready`. Imports `dcs_common` and `dcs_contracts` only (import-linter). Its tests
-  use a fake daemon (`conftest.FakeDaemon`); `test_sandbox_docker.py` runs a hostile tool on a real daemon
+  use a fake daemon (`conftest.FakeDaemon`); `test_sandbox_docker.py` runs a hostile tool on a real daemon.
+  `DCS_LAUNCHER_RUNTIME` names the runtime (`runsc`: gVisor, installed by `scripts/install_gvisor.sh`; ADR-0113); the
+  launcher refuses to start where the daemon lacks it. The tool finds `db` in `/etc/hosts` (the sidecar's address):
+  gVisor never reaches Docker's DNS. Docker tests take `DCS_TEST_LAUNCHER_RUNTIME` (CI and the build server: `runsc`)
 - `services/tool_runner` — runs a tool (queue `tools`, P3-T7b2). `credentials.py` (ADR-0087): each run's own Postgres
   login `<tenant>_run_<key>`, which inherits `engine_ro` without SET, two connections, until the deadline; made,
   ended and swept by the cluster login `dcs_engine_runs` (CREATEROLE, every `engine_ro` WITH ADMIN OPTION but

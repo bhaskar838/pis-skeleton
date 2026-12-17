@@ -13,6 +13,7 @@ from sandbox_launcher.settings import LauncherSettings
 from sandbox_launcher.spec import RunSpec
 
 MIB = 1024 * 1024
+ADDRESS = "172.30.0.2"  # the sidecar's, on the run's network
 
 
 def spec(make_spec: Any, **kw: Any) -> RunSpec:
@@ -21,7 +22,7 @@ def spec(make_spec: Any, **kw: Any) -> RunSpec:
 
 def test_the_tool_runs_its_image_by_digest_locked_down(settings: LauncherSettings, make_spec: Any) -> None:
     s = spec(make_spec)
-    body = shape.tool(settings, s)
+    body = shape.tool(settings, s, ADDRESS)
     host = body["HostConfig"]
     assert body["Image"] == f"registry.test:5000/tools/ref.echo@{s.image.digest}"
     assert "Entrypoint" not in body and "Cmd" not in body and "WorkingDir" not in body  # the image's own
@@ -67,8 +68,10 @@ def test_a_tool_that_reads_the_database_gets_one_variable_and_the_runs_network(
     settings: LauncherSettings, make_spec: Any
 ) -> None:
     s = spec(make_spec)
-    body = shape.tool(settings, s)
+    body = shape.tool(settings, s, ADDRESS)
     assert body["HostConfig"]["NetworkMode"] == f"dcs-run-{s.key}" and body["NetworkDisabled"] is False
+    # ``db`` is the sidecar's address in /etc/hosts: Docker's DNS is out of gVisor's reach (ADR-0113)
+    assert body["HostConfig"]["ExtraHosts"] == ["db:172.30.0.2"]
     (env,) = body["Env"]
     name, _, dsn = env.partition("=")
     url = urlsplit(dsn)
@@ -89,15 +92,35 @@ def test_a_tool_that_reads_nothing_has_no_network_and_no_environment(
     assert (
         body["Env"] == [] and body["NetworkDisabled"] is True and body["HostConfig"]["NetworkMode"] == "none"
     )
+    assert "ExtraHosts" not in body["HostConfig"]
+    with pytest.raises(ValueError, match="sidecar's address"):
+        shape.tool(settings, spec(make_spec, db=False), ADDRESS)
+    with pytest.raises(ValueError, match="sidecar's address"):
+        shape.tool(settings, spec(make_spec))
     side = shape.sidecar(settings, spec(make_spec, db=False), "pass")
     assert (
         side["Cmd"] == [] and side["HostConfig"]["NetworkMode"] == "none" and "NetworkingConfig" not in side
     )
 
 
+def test_the_sidecars_address_is_its_address_on_the_runs_network(make_spec: Any) -> None:
+    key = spec(make_spec).key
+    run_net, databases = {"IPAddress": ADDRESS}, {"IPAddress": "172.18.0.9"}
+    both = {"NetworkSettings": {"Networks": {f"dcs-run-{key}": run_net, "dcs-pis_default": databases}}}
+    assert shape.sidecar_address(both, key) == ADDRESS  # never its address on the databases' network
+    assert (
+        shape.sidecar_address({"NetworkSettings": {"Networks": {"dcs-pis_default": databases}}}, key) is None
+    )
+    assert (
+        shape.sidecar_address({"NetworkSettings": {"Networks": {f"dcs-run-{key}": {"IPAddress": ""}}}}, key)
+        is None
+    )
+    assert shape.sidecar_address({}, key) is None
+
+
 def test_gvisor_where_the_host_has_it(make_spec: Any) -> None:
     gvisor = LauncherSettings(runtime="runsc")
-    assert shape.tool(gvisor, spec(make_spec))["HostConfig"]["Runtime"] == "runsc"
+    assert shape.tool(gvisor, spec(make_spec), ADDRESS)["HostConfig"]["Runtime"] == "runsc"
 
 
 def test_the_volumes_are_capped_tmpfs_owned_by_the_tool_user(
@@ -154,4 +177,6 @@ def test_the_sidecar_relays_one_database_and_answers_as_db(
 def test_cpus_become_nano_cpus(settings: LauncherSettings, make_spec: Any, cpus: float) -> None:
     doc = make_spec()
     doc["limits"]["cpus"] = cpus
-    assert shape.tool(settings, RunSpec.model_validate(doc))["HostConfig"]["NanoCpus"] == int(cpus * 1e9)
+    assert shape.tool(settings, RunSpec.model_validate(doc), ADDRESS)["HostConfig"]["NanoCpus"] == int(
+        cpus * 1e9
+    )

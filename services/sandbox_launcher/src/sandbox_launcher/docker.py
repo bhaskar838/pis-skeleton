@@ -65,6 +65,10 @@ class Docker:
         found: dict[str, Any] = (await self._call("version", "GET", "/version")).json()
         return found
 
+    async def info(self) -> dict[str, Any]:
+        found: dict[str, Any] = (await self._call("info", "GET", "/info")).json()
+        return found
+
     async def pull(self, repository: str, digest: str, *, seconds: float) -> None:
         """Pulls ``repository@digest``; the daemon reports failures inside its progress stream."""
         params = {"fromImage": repository, "tag": digest}

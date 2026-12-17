@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import platform
 import shutil
 import subprocess
 import tarfile
@@ -35,6 +36,7 @@ REGISTRY_IMAGE = os.environ.get("DCS_TEST_REGISTRY_IMAGE", "registry:2")
 BUSYBOX = os.environ.get("DCS_TEST_BUSYBOX_IMAGE", "busybox:1.36")
 PYTHON = "python:3.12-slim-bookworm"  # the sidecar's image, and the stand-in database's
 RUNTIME = os.environ.get("DCS_TEST_LAUNCHER_RUNTIME", "runc")
+HOST_KERNEL = platform.release()  # a tool sees it under runc; under gVisor it sees gVisor's own (ADR-0113)
 TAG = uuid.uuid4().hex[:8]
 DB_NET, DB_HOST = f"dcs-it-db-{TAG}", f"dcs-it-db-{TAG}"
 PASSWORD = "it-password-" + uuid.uuid4().hex
@@ -53,6 +55,7 @@ echo 'not a protocol line'
 echo 'to stderr' >&2
 [ "$(param mode)" = sleep ] && sleep 600
 p uid "$(id -u)"
+p kernel "$(sed -n 's/^Linux version \([^ ]*\).*/\1/p' /proc/version)"
 p caps "$(sed -n 's/^CapEff:[[:space:]]*//p' /proc/self/status)"
 p read_request "$(ok grep -q "$(param marker)" /dcs/in/request.json)"
 p drp "$(ok test -e /dcs/in/drp.json)"
@@ -219,6 +222,7 @@ async def test_a_tool_that_reads_the_database_reaches_it_and_nothing_else(
     end = events[-1]
     assert end["code"] == 0 and end["timed_out"] is False and end["oom_killed"] is False
     assert end["rejected_lines"] == 1 and end["stderr_tail"] == "to stderr\n"
+    assert (probes.pop("kernel") != HOST_KERNEL) is (RUNTIME == "runsc")  # gVisor where the host has it
     assert probes == {
         "uid": "10001",
         "caps": "0000000000000000",
@@ -250,6 +254,7 @@ async def test_a_tool_that_reads_nothing_has_no_network_at_all(
 ) -> None:
     events, probes = await run_to_end(rig.client, run_doc(make_spec, make_request, probe_digest, db=False))
     assert events[-1]["code"] == 0
+    assert (probes["kernel"] != HOST_KERNEL) is (RUNTIME == "runsc")
     assert probes["env"] == "0" and probes["dsn_host"] == "" and probes["db"] == ""
     assert probes["egress"] == probes["metadata"] == probes["dns"] == probes["db_direct"] == "no"
     assert probes["uid"] == "10001" and probes["write_root"] == "no" and probes["out_cap"] == "no"

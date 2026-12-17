@@ -21,6 +21,7 @@ from sandbox_launcher.settings import LauncherSettings
 
 DIGEST = "sha256:" + "ab" * 32
 RUN = "run_" + "0" * 31 + "1"
+SIDECAR_ADDRESS = "172.30.0.2"  # the fake daemon's sidecar, on a run's network
 
 
 @dataclass
@@ -37,6 +38,7 @@ class ToolPlan:
 @dataclass
 class FakeDaemon:
     api: str = "1.52"
+    runtimes: tuple[str, ...] = ("runc",)  # what `docker info` lists
     calls: list[tuple[str, str]] = field(default_factory=list)
     bodies: dict[str, Any] = field(default_factory=dict)  # create bodies by name
     containers: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -65,6 +67,8 @@ class FakeDaemon:
         params = request.url.params
         if path == "/version":
             return httpx.Response(200, json={"ApiVersion": self.api})
+        if path == "/info":
+            return httpx.Response(200, json={"Runtimes": {r: {"path": r} for r in self.runtimes}})
         if path == "/images/create":
             lines = [{"status": "Pulling"}] + ([{"error": "denied: secret"}] if self.pull_error else [])
             return httpx.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
@@ -131,6 +135,10 @@ class FakeDaemon:
         if action == "kill":
             self.killed.set()
             return httpx.Response(204)
+        if action == "json" and name.endswith("-side"):  # its address on the run's network
+            network = name.removesuffix("-side")
+            nets = {network: {"IPAddress": SIDECAR_ADDRESS}} if network in self.networks else {}
+            return httpx.Response(200, json={"NetworkSettings": {"Networks": nets}})
         if action == "json":
             return httpx.Response(200, json={"State": {"OOMKilled": self.tool.oom}})
         return httpx.Response(404)  # pragma: no cover

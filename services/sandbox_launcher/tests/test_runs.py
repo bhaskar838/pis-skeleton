@@ -85,6 +85,11 @@ async def test_a_run_streams_its_events_and_keeps_its_out_until_removed(
         ("POST", f"/containers/{TOOL}/wait"),
     ]
     assert daemon.connected == [("dcs-pis_default", SIDE)]
+    # the tool finds the sidecar by its address on the run's network, read before the tool is made (ADR-0113)
+    assert daemon.calls.index(("GET", f"/containers/{SIDE}/json")) < daemon.calls.index(
+        ("POST", f"/containers/{TOOL}/start")
+    )
+    assert daemon.bodies[TOOL]["HostConfig"]["ExtraHosts"] == ["db:172.30.0.2"]
     # the tool starts only once the sidecar's relay listens
     ready, inputs_written = (
         daemon.calls.index(("GET", f"/containers/{SIDE}/logs")),
@@ -309,7 +314,7 @@ async def test_what_the_launcher_refuses(
 
 async def test_health(launcher_app: tuple[FastAPI, httpx.AsyncClient], daemon: FakeDaemon) -> None:
     _, client = launcher_app
-    assert (await client.get("/healthz")).json() == {"ok": True, "active": 0, "kept": 0}
+    assert (await client.get("/healthz")).json() == {"ok": True, "runtime": "runc", "active": 0, "kept": 0}
     daemon.fail = {"GET /version": 500}
     assert (await client.get("/healthz")).status_code == 503
 
@@ -362,8 +367,16 @@ async def test_start_checks_the_daemon_pulls_the_sidecar_and_sweeps(
 ) -> None:
     launcher = Launcher(settings, daemon.docker())
     await start(launcher)
-    assert daemon.calls[:2] == [("GET", "/version"), ("POST", "/images/create")]
+    assert daemon.calls[:3] == [("GET", "/version"), ("GET", "/info"), ("POST", "/images/create")]
     assert ("GET", "/containers/json") in daemon.calls
+
+    gvisor = Launcher(settings.model_copy(update={"runtime": "runsc"}), daemon.docker())
+    with pytest.raises(RuntimeError, match="no runsc runtime"):  # never runs tools without it (ADR-0113)
+        await start(gvisor)
+    assert ("POST", "/images/create") not in daemon.calls[-2:]
+    daemon.runtimes = ("runc", "runsc")
+    await start(gvisor)
+
     daemon.api = "1.44"
     with pytest.raises(RuntimeError, match=r"older than API 1\.45"):
         await start(launcher)

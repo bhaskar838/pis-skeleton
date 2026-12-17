@@ -177,7 +177,12 @@ class Launcher:
         await d.start(names.sidecar)
         await self._sidecar_ready(names.sidecar)
         await d.put_archive(names.sidecar, shape.SIDECAR_IN, inputs_tar(spec))
-        await d.create(names.tool, shape.tool(s, spec))
+        address = None
+        if spec.db is not None:  # the tool finds the sidecar by this address, not by DNS (ADR-0113)
+            address = shape.sidecar_address(await d.inspect(names.sidecar), spec.key)
+            if address is None:
+                raise DockerError("sidecar")
+        await d.create(names.tool, shape.tool(s, spec, address))
         await d.start(names.tool)
 
     async def _sidecar_ready(self, name: str) -> None:
