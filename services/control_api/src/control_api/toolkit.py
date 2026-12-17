@@ -359,7 +359,7 @@ class AssessmentActivities:
             await self.publisher.publish(
                 org_channel(ctx.tenant_id), {"type": UPDATED_EVENT, "version": version}
             )
-        log.info("assessed", extra={"version": version, "created": created, "tools": len(made.items)})
+        log.info("assessed", extra={"version": version, "new": created, "tools": len(made.items)})
         return AssessmentResult(version, created)
 
     @activity.defn(name=REQUEST_ASSESSMENT_ACTIVITY)

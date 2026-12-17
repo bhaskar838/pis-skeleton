@@ -115,7 +115,8 @@ target-version = "py312"
 extend-exclude = ["**/node_modules", "apps", "packages/ts"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "C4", "SIM", "RUF", "PT", "TID", "BLE", "DTZ"]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "C4", "SIM", "RUF", "PT", "TID", "BLE", "DTZ",
+  "G101"]  # a key in `extra` that is a LogRecord attribute raises KeyError once the level is on
 ignore = [
   "S608",   # SQL built from validated identifiers only (see dcs_common.sqlident)
   "RUF001", "RUF002", "RUF003",  # typographic characters in docs are intentional

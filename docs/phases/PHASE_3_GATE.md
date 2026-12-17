@@ -1,5 +1,5 @@
 # Phase 3 Gate — Floor 3: Engine Bay & Marketplace
-Date: 2026-12-17 | Commits: eff50ca (P3-T1) to the P3-T16b commit | Tag: v0.3.0 (at GO) | Reviewer: founder
+Date: 2026-12-17 | Commits: eff50ca (P3-T1) to the fix after P3-T16b | Tag: v0.3.0 (at GO) | Reviewer: founder
 
 Plan: `docs/phases/PHASE_3_PLAN.md`, approved 2026-12-12. Its decisions:
 - gVisor runs on the build server and in CI. The Kubernetes backend is tested on a k3s on the build server.
@@ -38,8 +38,8 @@ In dev and CI, the mapping model is the fake provider, which echoes the rule dra
 
 ## Test summary
 
-Final run on the build server, 2026-12-17, on the P3-T16b tree. The fast gate is CI's lint, type-check, unit and web
-jobs; the integration run is CI's python-integration job, with every tool under gVisor:
+Final run on the build server, 2026-12-17, on the tree of the fix after P3-T16b (see CI below). The fast gate is CI's
+lint, type-check, unit and web jobs; the integration run is CI's python-integration job, with every tool under gVisor:
 
 unit: services 2512 ✓ (integration tests deselected) · libraries and floors 2806 ✓ (authz 504, vault 57, dsl 849
 and the tool runner's plan, outputs and launcher 96 at 100 % coverage; cbm 84, model gateway 150, tool SDK 78,
@@ -48,12 +48,13 @@ worker 319 at 96.6 %; reference tools 63) · web 373 ✓ · admin 67 ✓ · ui 1
 corpus: 141 ✓ · mapping benchmark: 124 ✓ (floors kept, calibration up to date, every corpus table's acceptance) ·
 security: 96 ✓ · tool fixtures: 5 ✓ (Tool Fixture v1 against its contract)
 integration (testcontainers Postgres, RustFS, Temporal test server, the sandbox images;
-`DCS_TEST_LAUNCHER_RUNTIME=runsc`, so every tool the tests run is under gVisor): control-api 874 ✓ · data-api 138 ✓ ·
-realtime-gw 12 ✓ · parse-sandbox 44 ✓ · parse-worker 1190 ✓ · restore-runner 88 ✓ · mail-in 29 ✓ · sftp-gateway 42 ✓ ·
-transform-worker 37 ✓ · mapping-worker 350 ✓ · parse-docs 88 ✓ · sandbox-launcher 122 ✓ (1 skipped: the Kubernetes
-test, k3s stopped; it passed 8 of 8 with P3-T7e2) · tool-runner 178 ✓ (3192 in all) · service coverage 94 % (floor
-80 %) · `dcs_dsl` on Postgres 438 ✓ · `dcs_tool_sdk` 6 ✓ · reference tools 71 ✓ (95 % floor) · fixture tenants
-rebuilt 1 ✓ · `dcs_transform` 82 ✓
+`DCS_TEST_LAUNCHER_RUNTIME=runsc`, so every tool the tests run is under gVisor): the thirteen services in one pytest
+process, as CI runs them, 3193 ✓ in 53 min (1 skipped: the Kubernetes test, k3s stopped; it passed 8 of 8 with
+P3-T7e2). On the P3-T16b tree, run per service: control-api 874 · data-api 138 · realtime-gw 12 · parse-sandbox 44 ·
+parse-worker 1190 · restore-runner 88 · mail-in 29 · sftp-gateway 42 · transform-worker 37 · mapping-worker 350 ·
+parse-docs 88 · sandbox-launcher 122 · tool-runner 178 · service coverage 94 % (floor 80 %) · `dcs_dsl` on
+Postgres 438 ✓ · `dcs_tool_sdk` 6 ✓ · reference tools 71 ✓ (95 % floor) · fixture tenants rebuilt 1 ✓ ·
+`dcs_transform` 82 ✓
 isolation: 285 ✓ (Phase 2: 231)
 static: ruff clean; import-linter's contracts kept (the LLM boundary, the Tool SDK, the launcher, the assessment);
 `mypy --strict` clean (413 files); `tsc --noEmit` and eslint clean in web and admin; `dcs_cbm.codegen --check` clean
@@ -61,9 +62,14 @@ e2e (the build server's stack, reset, on the P3-T16b tree): 19 ✓ in 3.6 min: t
 Phase 2 5, Phase 3 8 (2.1 min; T-05's eleven snapshots match their baselines) · demo script 7 ✓ (4.3 min on a fresh
 stack), and after its three fixes 5 ✓ with the two staff steps skipped (2.3 min)
 
-CI on GitHub: Milestones A to C are green up to 1e336f7 (P3-T2b3). Milestone D's seven commits, P3-T15 to P3-T16b,
-run when they are pushed; pushing waits for the founder. CI's e2e-smoke then compares the snapshots recorded on arm64
-on x86
+CI on GitHub: Milestones A to C are green up to 1e336f7 (P3-T2b3). Milestone D was pushed on 2026-12-17. On ef055a4
+(P3-T16b) every job passed, e2e-smoke included (the snapshots recorded on arm64 matched on x86), except
+python-integration, twice. CI runs every service's tests in one process, and there mapping-worker's tests turn INFO
+logging on. Then the assessment's `assessed` log line raised `KeyError`: its `created` is a LogRecord attribute. It
+raised after the version was kept, so in a worker that logs at INFO, as the control worker does, every assessment
+failed and was retried, and pages still showed the recommendation. The build server ran each service on its own and
+missed it; it now runs them in one process, as CI does. The fix renames the key, ruff's G101 rejects such a key, and a
+test assesses at INFO. CI on the fix's commit is the gate's last check
 
 ## Demo script result
 

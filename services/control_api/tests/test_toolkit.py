@@ -6,6 +6,7 @@ asks for assessments (the control worker's activities, a profile edit, a tool im
 from __future__ import annotations
 
 import copy
+import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -246,6 +247,18 @@ async def test_a_version_is_kept_when_it_says_something_new(
     statuses = ["primary", "secondary", "locked", "not_relevant"]
     order = [(statuses.index(i["status"]), -i["relevance"], i["tool_id"]) for i in body["items"]]
     assert order == sorted(order)
+
+
+async def test_an_assessment_logs_at_info(
+    control: Any, acts: toolkit.AssessmentActivities, caplog: pytest.LogCaptureFixture
+) -> None:
+    """As the control worker logs: a LogRecord attribute among the extras once raised here, after the version was
+    kept, so every assessment failed and was retried."""
+    _, org = await control.signup("Toolkit Log Co", "IN")
+    caplog.set_level(logging.INFO, logger=toolkit.__name__)
+    result = await assess(acts, org, "person")
+    [record] = [r for r in caplog.records if r.getMessage() == "assessed"]
+    assert (record.__dict__["version"], record.__dict__["new"]) == (result.version, result.created)
 
 
 async def test_the_panels_settings_are_read_and_kept(
