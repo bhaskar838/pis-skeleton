@@ -1,5 +1,5 @@
 # Phase 3 Gate — Floor 3: Engine Bay & Marketplace
-Date: 2026-12-17 | Commits: eff50ca (P3-T1) to the fix after P3-T16b | Tag: v0.3.0 (at GO) | Reviewer: founder
+Date: 2026-12-17 | Commits: eff50ca (P3-T1) to 3577c0e (the fix after P3-T16b) | Tag: v0.3.0 | Reviewer: founder
 
 Plan: `docs/phases/PHASE_3_PLAN.md`, approved 2026-12-12. Its decisions:
 - gVisor runs on the build server and in CI. The Kubernetes backend is tested on a k3s on the build server.
@@ -34,7 +34,7 @@ In dev and CI, the mapping model is the fake provider, which echoes the rule dra
 | Failure paths: `ref.fail` (retries, then failed), `ref.slow` (timeout), `ref.insufficient` ("needs more data") | `test_runs_docker.py`: `test_fail_is_tried_as_often_as_its_manifest_says_then_fails`, `test_slow_is_stopped_at_its_timeout_and_not_retried`, `test_insufficient_needs_more_data_with_its_message`; parameters refused before a sandbox; a proposal kept open | ✅ |
 | Credential lifecycle: the engine DB user exists only during the run (asserted before, during and after) | `test_tool_sandbox.py` `test_a_tool_reaches_its_views_through_its_own_login_and_nothing_else`: the login is the run's own, it has an end, and it exists neither before the attempt nor after it. The runner's credential tests (ADR-0087) | ✅ |
 | Isolation: every new control-api and data-api route classified and attacked with another tenant's IDs | `tests/isolation`: every Phase 3 route, each added with its task (registry, assessments, recommendation, marketplace, activation, pause and schedule, runs, results, logs, artifacts, proposals, pins, insights, H-01) | ✅ 285 passed (Phase 2: 231) |
-| E2E: from a fresh tenant: upload corpus files → mapping → DRP → assessment → activate toolkit → run → revenue chart | `tests/e2e/specs/phase3.spec.ts` (ADR-0115): staff publish the tool; a new customer's Zoho Books invoices are mapped, completed by the owner in D-03 and loaded; the assessment unlocks Revenue by Month; it is activated and run; T-05 draws the chart with December's rupee total as the test computes it from the file; every block type is snapshotted | ✅ 8 passed in 2.1 min on a fresh stack, with phases 0 and 2 (19 in 3.6 min) |
+| E2E: from a fresh tenant: upload corpus files → mapping → DRP → assessment → activate toolkit → run → revenue chart | `tests/e2e/specs/phase3.spec.ts` (ADR-0115): staff publish the tool; a new customer's Zoho Books invoices are mapped, completed by the owner in D-03 and loaded; the assessment unlocks Revenue by Month; it is activated and run; T-05 draws the chart with December's rupee total as the test computes it from the file; every block type is snapshotted | ✅ 8 passed in 2.1 min on a fresh stack, with phases 0 and 2 (19 in 3.6 min); CI run 50066124930 |
 
 ## Test summary
 
@@ -69,7 +69,8 @@ logging on. Then the assessment's `assessed` log line raised `KeyError`: its `cr
 raised after the version was kept, so in a worker that logs at INFO, as the control worker does, every assessment
 failed and was retried, and pages still showed the recommendation. The build server ran each service on its own and
 missed it; it now runs them in one process, as CI does. The fix renames the key, ruff's G101 rejects such a key, and a
-test assesses at INFO. CI on the fix's commit is the gate's last check
+test assesses at INFO. CI run 50066124930 on 3577c0e (the fix) is green in all 8 jobs: security, python-quality,
+python-unit, python-integration, web, keycloak-theme, images and e2e-smoke
 
 ## Demo script result
 
@@ -124,10 +125,14 @@ grows:
 | Open questions | **P3-Q5** (a run login sees the catalogs and can connect to `postgres`) and **P3-Q6** (a run login reads every view, not only the manifest's `reads`) were to be decided with P3-T7e. P3-T7e built gVisor and the Kubernetes backend; both stay open for the founder. **P3-Q7** (percent units), **P3-Q8** (a new minor needs activating again), **P3-Q9** (an `ended` status to free a primary place) and **P3-Q10** (a sample output in the manifest) run on their documented interim answers |
 | Dev stack: Object-Locked test data | The build server's stack was reset for the journey and the demo, its volumes removed each time. Objects written since stay locked for 30 days (compliance lock), so a reset removes the volumes rather than the objects |
 
-## Go / No-Go: ☐ GO ☐ NO-GO   — signed: founder (BHASKAR2411), date
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-18 ("close phase 3", given in the build chat after green CI: run 50066124930 on 3577c0e; recorded by the builder)
 
 Builder's assessment: all six acceptance criteria are met with test evidence. Two hold as P3-Q1 decided: staging is
 P9's, and the gVisor and Kubernetes requirements are proven on the build server and in CI. Every test §13 asks for
 exists and passes. The demo passes end to end on a fresh stack, and the 10th tool was built from the guide alone and
-run with no exoskeleton change. Open for the founder: P3-Q5 and P3-Q6, the two run-login hardening questions, and
-P3-Q9.
+run with no exoskeleton change. CI found one defect the build server's runs had missed (the assessment's log line),
+fixed with a test and a lint rule before GO. Open for the founder: P3-Q5 and P3-Q6, the two run-login hardening
+questions, and P3-Q9.
+
+At GO: the CI run is green (above). Staging comes with deployment in P9 (P3-Q1). P3-Q5, P3-Q6 and P3-Q9 wait for the
+founder; P3-Q7, P3-Q8 and P3-Q10 run on their interim answers (`docs/OPEN_QUESTIONS.md`).
