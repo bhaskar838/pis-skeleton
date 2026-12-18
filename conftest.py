@@ -21,6 +21,10 @@ os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
 PG_IMAGE = os.environ.get("DCS_TEST_PG_IMAGE", "pgvector/pgvector:pg16")
 # MinIO stopped publishing community images in 2025; RustFS (Apache-2.0) is a drop-in S3 server.
 S3_IMAGE = os.environ.get("DCS_TEST_S3_IMAGE", "rustfs/rustfs:latest")
+# docker-py gives each call 60 s. At the session's end a fixture removes its container and the container's volume,
+# and Postgres's then holds every tenant database the run made: on a busy runner that took longer, and CI reported
+# the session's last test as an ERROR after every test had passed (e2ddd72). Session containers wait longer.
+DOCKER_CLIENT_KW: dict[str, Any] = {"timeout": 300}
 
 
 @pytest.fixture(scope="session")
@@ -32,7 +36,12 @@ def pg_container() -> Iterator[Any]:
 
     password = secrets.token_urlsafe(12)
     with PostgresContainer(
-        PG_IMAGE, username="postgres", password=password, dbname="postgres", driver=None
+        PG_IMAGE,
+        username="postgres",
+        password=password,
+        dbname="postgres",
+        driver=None,
+        docker_client_kw=DOCKER_CLIENT_KW,
     ) as pg:
         yield pg
 
@@ -44,7 +53,7 @@ def s3_container() -> Iterator[dict[str, str]]:
 
     user, password = "dcss3test", secrets.token_urlsafe(16)
     container = (
-        DockerContainer(S3_IMAGE)
+        DockerContainer(S3_IMAGE, docker_client_kw=DOCKER_CLIENT_KW)
         .with_env("RUSTFS_ACCESS_KEY", user)
         .with_env("RUSTFS_SECRET_KEY", password)
         .with_exposed_ports(9000)

@@ -17,6 +17,8 @@ import pytest
 CLAMAV_IMAGE = os.environ.get("DCS_TEST_CLAMAV_IMAGE", "clamav/clamav:stable")
 CLAMD_ENV = Path(__file__).resolve().parents[3] / "infra" / "clamav" / "clamd.env"
 START_TIMEOUT_S = 300  # clamd loads ~100 MB of signatures before it listens
+# Removed at the session's end, when the runner may be busy: longer than docker-py's 60 s, as the root conftest's.
+DOCKER_CLIENT_KW: dict[str, Any] = {"timeout": 300}
 
 
 def clamd_conf() -> dict[str, str]:
@@ -60,7 +62,9 @@ def clamd_endpoint() -> Iterator[tuple[str, int]]:
     from testcontainers.core.container import DockerContainer
 
     container = (
-        DockerContainer(CLAMAV_IMAGE).with_env("CLAMAV_NO_FRESHCLAMD", "true").with_exposed_ports(3310)
+        DockerContainer(CLAMAV_IMAGE, docker_client_kw=DOCKER_CLIENT_KW)
+        .with_env("CLAMAV_NO_FRESHCLAMD", "true")
+        .with_exposed_ports(3310)
     )
     for key, value in clamd_conf().items():
         container = container.with_env(key, value)
