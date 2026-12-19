@@ -80,9 +80,14 @@ class Page:
 
 @dataclass(frozen=True)
 class RecordBatch:
+    """A page's records the read keeps (those read before are left out) and where each sat in the page's records
+    (``positions``, 0-based, for Bronze's row locators; empty: in order from 0). Fractions are ``Decimal``, so a
+    number keeps the text the vendor wrote."""
+
     stream: str
     records: tuple[Mapping[str, Any], ...]
     page: Page | None
+    positions: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 # ADR-0116: The Connector SDK and Connector Spec v1
-- Status: Accepted (P4-T4a). Builds on ADR-0003 (open-source components), ADR-0017 (the Ingestion Manifest),
+- Status: Accepted (P4-T4a1; §7 P4-T4a2). Builds on ADR-0003 (open-source components), ADR-0017 (the Ingestion Manifest),
   ADR-0022 (flattening structured data), ADR-0044 (no LLM on the data path). P4-T4b adds the acquire worker that
   runs connectors; P4-T7a the first real one (Razorpay)
 - Date: 2026-12-18
@@ -114,10 +114,55 @@ names the method, path and query keys, never a value. `testing.replay_session`, 
 `collect` are the helpers a connector's tests use.
 
 ### 6. Where it sits
-`packages/py/dcs_connector_sdk` depends on `dcs_contracts`, dlt, requests and jsonschema only. import-linter
+`packages/py/dcs_connector_sdk` depends on `dcs_contracts`, dlt, requests, jsonschema and pyarrow only. import-linter
 forbids every service, the vault, database drivers, boto3, Temporal and model SDKs (plan D3; the acquire worker
 brings S3, the Control DB and credentials), and it sits in the "no LLM on the data path" contract (D4). Its unit
 tests run in `make test`, the gate and CI with a 95% branch-coverage floor.
+
+### 7. Landing, Bronze and the manifest (P4-T4a2)
+What a sync writes, as local files the acquire worker uploads (it holds S3; the SDK does not).
+
+**Landing** (`landing.py`): one `.jsonl.zst` per stream and sync, zstd through pyarrow. Each line is a page as
+received: stream, sequence, status, content type and `body`, the answer's text exactly (`body_base64` when it is
+not UTF-8). The pages hold everything the vendor sent, records read before included, so Bronze can be rebuilt
+without asking the vendor again. No URL or request header is kept, as either can hold a key. The stored bytes'
+SHA-256 is the manifest's `checksums.landing`. `read_landing` reads a file back and refuses lines it did not write.
+
+**Numbers as written.** The SDK's client parses a page with `Decimal` for fractions, never `float`. So `1200.50`
+stays `1200.50` and `1e5` becomes `1E+5`, as a JSON file's numbers do (ADR-0022). A cursor that is a fraction is
+kept as its text, so the state stays JSON.
+
+**Bronze** (`bronze.py`): `BronzeWriter.add` flattens a page's records by ADR-0022's JSON rules:
+- nested objects become dotted columns, in the order first seen;
+- a list in a row is a child table, its rows starting with `_parent_row`;
+- a list of values gives a `value` column; a list in a list is one row with columns `1`, `2`, …;
+- values are kept as received, and a column a record sets twice keeps the last value and says so;
+- the file parser's limits apply (depth 64, 1,000 tables, 16,384 columns), with its reason codes.
+
+Rows spill to local files, so memory stays flat. `finish` writes each table with the parse worker's layout:
+`t001_<name>/part-00000.parquet`, text columns, `__dcs_row_number`, `__dcs_source_locator`, zstd, and the same
+footer metadata (`dcs.bronze_version` 1, `dcs.parser` `<connector>/<version>`, `dcs.table`,
+`dcs.source_locator`, `dcs.original_columns`), plus `dcs.stream`. The registry reads an API dataset as it reads a
+file's.
+
+Only the tables' place differs from a file's:
+- a stream's table is named after the stream, and its children keep that prefix (`payments.refunds`), because one
+  batch holds several streams. A file's top-level table is `data`, and its children drop it;
+- a table's locator is `{"stream", "path": "$[*]…", "parent"}`;
+- a row's locator is `page=<n>,path=$[<i>]…`: the page's sequence in the stream, then the record's place among that
+  page's records as the vendor sent them (`RecordBatch.positions`). Records read before are left out, but they keep
+  their places.
+
+`tests/connector_bronze` checks that this holds. The same records, as a stream's pages and as an NDJSON file through
+the parse worker, give the same tables, columns, header cells, values, row numbers, `_parent_row` and warnings:
+Razorpay-shaped payments and records Hypothesis makes. It found the one other difference: a list under an empty key
+at the top is the file's `data`, its fallback name, and the stream's `payments.`.
+
+**The manifest** (`manifest.py`): `api_manifest` builds and validates Ingestion Manifest v1 with `channel: API`,
+the connector and its version, the window, and the producer. As for a file, every Bronze table is an entry named
+by its dataset ID, and the tables of a stream share its landing file. A stream's own table also carries the spec's
+`primary_key` and `cursor_field`, and `state_after`: the cursor and hashed keys only, never a value. The registry
+registers an API batch as it registers a file's (§5.12).
 
 ## Consequences
 - A connector is mostly declaration: a spec, a stream table, and how it signs in. Paging, retries, backoff and
@@ -126,3 +171,5 @@ tests run in `make test`, the gate and CI with a 95% branch-coverage floor.
 - A cursor kind or parameter format a vendor needs and the SDK lacks is a change to the SDK, with tests.
 - The inclusive start re-reads the records at the cursor on every sync; the boundary drops them, at the cost of one
   page for most streams.
+- The flattening exists twice, in the parse worker and in the SDK, which may not import a service. The parity suite
+  keeps the two alike; a change to ADR-0022's rules changes both and the suite.

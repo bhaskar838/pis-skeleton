@@ -74,8 +74,8 @@ def record_key(record: Mapping[str, Any], primary_key: Sequence[str]) -> str:
 
 
 def _datetime(value: Any) -> datetime:  # never a bool: ``order`` refuses those first
-    if isinstance(value, int | float):
-        return datetime.fromtimestamp(value, tz=UTC)
+    if isinstance(value, int | float | Decimal):
+        return datetime.fromtimestamp(float(value), tz=UTC)
     if isinstance(value, str):
         text = value.strip()
         if text.replace(".", "", 1).isdigit():
@@ -90,7 +90,7 @@ def order(kind: CursorKind, value: Any) -> Any:
     if value is None or isinstance(value, bool):
         raise ValueError("no value")
     if kind == "integer":
-        if isinstance(value, float) and not value.is_integer():
+        if isinstance(value, float | Decimal) and value != int(value):
             raise ValueError("not a whole number")
         return int(value)
     if kind == "number":
@@ -135,7 +135,9 @@ class CursorTracker:
                 self.repeated += 1
                 return False
         if self._best_order is None or at > self._best_order:
-            self._best, self._best_order, self._keys = raw, at, {key}
+            # As received, but JSON-safe: a fraction's text (``Decimal``) is kept as text and reads back alike.
+            self._best = str(raw) if isinstance(raw, Decimal) else raw
+            self._best_order, self._keys = at, {key}
         elif at == self._best_order:
             if len(self._keys) < MAX_BOUNDARY:
                 self._keys.add(key)

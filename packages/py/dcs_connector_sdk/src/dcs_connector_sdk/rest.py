@@ -21,6 +21,7 @@ import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any, ClassVar, Literal
 
 import requests
@@ -316,14 +317,16 @@ class RestConnector:
             for page in pages:
                 sequence += 1
                 response = page.response
-                records = tuple(
-                    r for r in page if isinstance(r, Mapping) and (tracker is None or tracker.admit(r))
-                )
+                kept = [
+                    (i, r)
+                    for i, r in enumerate(page)
+                    if isinstance(r, Mapping) and (tracker is None or tracker.admit(r))
+                ]
                 if strays := sum(1 for r in page if not isinstance(r, Mapping)):
                     yield LogEvent("warning", "record_not_an_object", name, strays)
                 yield RecordBatch(
                     name,
-                    records,
+                    tuple(r for _, r in kept),
                     Page(
                         name,
                         sequence,
@@ -331,6 +334,7 @@ class RestConnector:
                         response.headers.get("Content-Type", ""),
                         response.content,
                     ),
+                    tuple(i for i, _ in kept),
                 )
         except ConnectorError as exc:
             raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
@@ -362,10 +366,20 @@ def _raise(response: requests.Response, *args: Any, **kwargs: Any) -> None:
 
 
 class _Client(RESTClient):
-    """dlt's client, but records missing from where the API documents them are an error, not an empty page: a
-    changed API must not look like a quiet day."""
+    """dlt's client, with two changes to how a page's records are found:
+
+    * numbers keep the text the vendor wrote (``1200.50``, ``1E+5``), as Bronze keeps a file's (ADR-0022): the page
+      is parsed with ``Decimal`` for fractions, never ``float``;
+    * records missing from where the API documents them are an error, not an empty page: a changed API must not
+      look like a quiet day. ``null`` there is an empty page."""
 
     def extract_response(self, response: requests.Response, data_selector: Any) -> list[Any]:
-        if not jsonpath.find_values(data_selector, response.json()):
+        found = jsonpath.find_values(
+            data_selector, json.loads(response.content or b"null", parse_float=Decimal)
+        )
+        if not found:
             raise ValueError("no records where the API documents them")
-        return super().extract_response(response, data_selector)
+        data = found[0] if len(found) == 1 else found
+        if data is None:
+            return []
+        return data if isinstance(data, list) else [data]

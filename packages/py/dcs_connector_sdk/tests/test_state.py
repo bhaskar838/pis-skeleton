@@ -181,3 +181,17 @@ def test_a_boundary_too_wide_with_the_old_one_is_cut_and_says_so(monkeypatch: py
     assert not tracker.boundary_full
     kept = tracker.state()
     assert tracker.boundary_full and len(kept.boundary) == 2 and kept.cursor == 5
+
+
+def test_decimal_cursors_compare_and_are_kept_as_their_text() -> None:
+    from decimal import Decimal
+
+    assert order("datetime", Decimal("1772442000.5")) == datetime(2026, 3, 2, 9, 0, 0, 500000, tzinfo=UTC)
+    assert order("integer", Decimal("7")) == 7
+    with pytest.raises(ValueError):
+        order("integer", Decimal("7.5"))
+    tracker = _tracker(kind="number")
+    assert tracker.admit({"id": "1", "updated_at": Decimal("10.50")})
+    kept = tracker.state()
+    assert kept.cursor == "10.50" and StreamState.from_json(kept.to_json()) == kept
+    assert order("number", kept.cursor) == Decimal("10.50")

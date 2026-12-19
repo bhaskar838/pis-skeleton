@@ -641,6 +641,7 @@ dependencies = [
     { name = "dcs-contracts" },
     { name = "dlt" },
     { name = "jsonschema" },
+    { name = "pyarrow" },
     { name = "requests" },
 ]
 
@@ -649,6 +650,7 @@ requires-dist = [
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dlt", specifier = ">=1.33" },
     { name = "jsonschema", specifier = ">=4.23" },
+    { name = "pyarrow", specifier = ">=18" },
     { name = "requests", specifier = ">=2.32" },
 ]
 

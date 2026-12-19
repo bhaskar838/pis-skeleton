@@ -76,6 +76,8 @@ jobs:
         run: uv run pytest tests/security -q
       - name: The fixture tenants are this release's (ADR-0109)
         run: uv run pytest tests/tool_fixtures -q -m "not integration"
+      - name: API Bronze is a JSON file's Bronze (ADR-0116)
+        run: uv run pytest tests/connector_bronze -q
 
   python-integration:
     runs-on: ubuntu-24.04

@@ -74,7 +74,10 @@ Commit format: conventional commits.
   keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). Errors are `CheckReason`
   codes, never the vendor's words. Tests replay cassettes (`cassette.py`, our own JSON; synthetic ones name their
   `reference`; `scrub_errors` refuses real credentials) on the production session via `testing.replay_session`.
-  import-linter: the contracts, dlt, requests and jsonschema only
+  Writers (ADR-0116 §7), local files the acquire worker uploads: `landing.py` (pages as received, `.jsonl.zst`),
+  `bronze.py` (ADR-0022's flattening into the parse worker's Bronze layout; `tests/connector_bronze` keeps it equal
+  to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). Pages parse with `Decimal`: numbers as
+  written. import-linter: the contracts, dlt, requests, jsonschema and pyarrow only
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as

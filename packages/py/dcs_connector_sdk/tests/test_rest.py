@@ -15,7 +15,14 @@ from dcs_connector_sdk.cassette import load
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session, format_param
 from dcs_connector_sdk.state import StreamState, record_key
 from dcs_connector_sdk.testing import cassette, collect, interaction
-from dcs_connector_sdk.types import CheckResult, LogEvent, ResolvedConfig, StateCheckpoint, StreamSelection
+from dcs_connector_sdk.types import (
+    CheckResult,
+    LogEvent,
+    RecordBatch,
+    ResolvedConfig,
+    StateCheckpoint,
+    StreamSelection,
+)
 
 FIRST = {"updated_since": "1767225600", "until": "1796083200"}  # 2026-01-01 → the sync's start, 2026-12-01
 ORDERS = StreamSelection("orders")
@@ -520,3 +527,49 @@ def test_dlt_never_logs_below_warning_and_sends_no_telemetry(
     assert (
         os.environ["RUNTIME__DLTHUB_TELEMETRY"] == "false" and os.environ["RUNTIME__LOG_LEVEL"] == "WARNING"
     )
+
+
+def test_numbers_keep_the_text_the_vendor_wrote(make_acme: Any, cfg: ResolvedConfig) -> None:
+    from decimal import Decimal
+
+    body = '{"data": [{"id": "pl_1", "price": 1200.50, "units": 3, "big": 1e5, "free": false}]}'
+    acme, _ = make_acme(
+        cassette("acme", interaction("/v1/plans", body=body, headers={"Content-Type": "application/json"}))
+    )
+    (record,) = collect(acme.read(cfg, [StreamSelection("plans")], {})).records["plans"]
+    assert record == {
+        "id": "pl_1",
+        "price": Decimal("1200.50"),
+        "units": 3,
+        "big": Decimal("1E+5"),
+        "free": False,
+    }
+    assert str(record["price"]) == "1200.50"
+
+
+def test_null_where_the_records_are_is_an_empty_page(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, _ = make_acme(cassette("acme", interaction("/v1/plans", json={"data": None})))
+    out = collect(acme.read(cfg, [StreamSelection("plans")], {}))
+    assert out.records["plans"] == [] and len(out.pages["plans"]) == 1
+
+
+def test_a_batch_says_where_each_kept_record_sat_in_its_page(make_acme: Any, cfg: ResolvedConfig) -> None:
+    start = StreamState("2026-03-02T09:00:00Z", frozenset({record_key({"id": "ord_2"}, ["id"])}))
+    acme, _ = make_acme(
+        cassette(
+            "acme",
+            *_orders(
+                (
+                    "0",
+                    [
+                        {"id": "ord_2", "updated_at": "2026-03-02T09:00:00Z"},
+                        {"id": "ord_3", "updated_at": "2026-03-05T10:00:00Z"},
+                    ],
+                    2,
+                ),
+                since="1772442000",
+            ),
+        )
+    )
+    (batch,) = [e for e in acme.read(cfg, [ORDERS], {"orders": start}) if isinstance(e, RecordBatch)]
+    assert [r["id"] for r in batch.records] == ["ord_3"] and batch.positions == (1,)
