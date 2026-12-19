@@ -226,6 +226,7 @@ services:
       DCS_SFTP_HOOK_SECRET: ${DCS_SFTP_HOOK_SECRET:?run make env}
       DCS_TOOL_REGISTRY_URL: http://registry:5000
       DCS_TOOL_SIGNING_KEY: ${DCS_TOOL_SIGNING_KEY:?run make env}  # the public key only (ADR-0110)
+      DCS_ACQUIRE_TRANSIT_PUBLIC_KEY: ${DCS_ACQUIRE_TRANSIT_PUBLIC_KEY:?run make env}  # sources' secrets go to the worker (ADR-0118)
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}
@@ -659,6 +660,7 @@ services:
       DCS_S3_SECRET_KEY: ${S3_SECRET_KEY}
       DCS_OBJECT_LOCK_MODE: compliance  # landing and Bronze are locked (ADR-0016)
       DCS_AWS_REGION: us-east-1
+      DCS_ACQUIRE_TRANSIT_PRIVATE_KEY: ${DCS_ACQUIRE_TRANSIT_PRIVATE_KEY:?run make env}  # only this service holds it
     depends_on:
       control-migrate: {condition: service_completed_successfully}
       temporal: {condition: service_healthy}

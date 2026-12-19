@@ -116,6 +116,11 @@ class ControlSettings(DcsSettings):
     # --- acquire worker (P4-T4b, ADR-0117): host names a connector may reach although they resolve to a private
     # address, for the vendor simulator in dev and CI. Staging and production refuse any (the egress guard, §8.8).
     acquire_private_hosts: list[str] = Field(default_factory=list)
+    # The acquire worker's transit key pair (P4-Q7, ADR-0118), P-384 in base64 DER: control-api encrypts a source's
+    # secret fields to the public half the moment they arrive; only the worker holds the private half and opens them.
+    # Deployment-owned; scripts/gen_env.py makes a pair per dev environment. Empty: API sources cannot be connected.
+    acquire_transit_public_key: str = ""
+    acquire_transit_private_key: SecretStr = SecretStr("")
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -152,6 +157,18 @@ class ControlSettings(DcsSettings):
     def _immutable_raw_zones_in_production(self) -> ControlSettings:
         if self.is_production_like and self.object_lock_mode != "compliance":
             raise ValueError("object_lock_mode must be 'compliance' in staging and prod (ADR-0016)")
+        return self
+
+    @model_validator(mode="after")
+    def _transit_keys_are_p384(self) -> ControlSettings:
+        from dcs_vault.transit import load_private, load_public
+
+        if self.acquire_transit_public_key:
+            load_public(
+                self.acquire_transit_public_key
+            )  # TransitKeyError is a ValueError: settings refuse it
+        if self.acquire_transit_private_key.get_secret_value():
+            load_private(self.acquire_transit_private_key.get_secret_value())
         return self
 
     @model_validator(mode="after")

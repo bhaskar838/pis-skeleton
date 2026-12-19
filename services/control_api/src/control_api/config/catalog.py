@@ -1126,4 +1126,6 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Run login maker password (dcs_engine_runs)", "engine_runs_password", False),
     # Hosts a connector may reach at a private address: the vendor simulator, dev and CI only (ADR-0117).
     DeploymentValue("Vendor hosts at private addresses (simulator)", "acquire_private_hosts", True),
+    DeploymentValue("Acquire worker transit key (public)", "acquire_transit_public_key", True),
+    DeploymentValue("Acquire worker transit key (private)", "acquire_transit_private_key", False),
 )

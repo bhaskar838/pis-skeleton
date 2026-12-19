@@ -180,6 +180,11 @@ Commit format: conventional commits.
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the pinned minor's newest;
     published only, ADR-0112), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
+  - `connectors.py` — API sources (ADR-0118): `POST /v1/sources` (channel `api`) and `PATCH`'s settings, streams
+    and credential, checked against the connector's newest `connector_version` (pointers, never values); the
+    fields are sealed to the acquire worker's transit key (`dcs_vault.transit`, P-384) and stored by
+    `StoreCredentialWorkflow`; no route returns one (`SourceOut.api` says only whether DCS holds it). Tests seed
+    a connector with `testing.seed_connector` and the transit pair `testing.TRANSIT_*` is in the test settings
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -243,8 +248,9 @@ Commit format: conventional commits.
   too, no proxies; `acquire_private_hosts` for the simulator, refused in staging and prod). Connectors ship as
   packages under the `dcs.connectors` entry points, recorded in `connector_version` at start. Control DB login
   `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no
-  model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). Tests replay cassettes through
-  `testing.Replaying` and the `Shop` connector
+  model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). `credentials.py`:
+  `acquire.store_credential` opens control-api's box with the private transit key and seals the fields with the
+  tenant's key (ADR-0118). Tests replay cassettes through `testing.Replaying` and the `Shop` connector
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

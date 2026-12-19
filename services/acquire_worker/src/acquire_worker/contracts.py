@@ -15,6 +15,7 @@ BEGIN_ACTIVITY = "acquire.begin"
 EXTRACT_ACTIVITY = "acquire.extract"
 COMMIT_ACTIVITY = "acquire.commit"
 FINISH_ACTIVITY = "acquire.finish"
+STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 
 SYNC_REFUSED = "SyncRefused"  # error type: this sync cannot happen as asked; retrying cannot help
 INTERNAL_ERROR = "INTERNAL_ERROR"

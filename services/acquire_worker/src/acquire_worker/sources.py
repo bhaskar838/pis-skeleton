@@ -19,9 +19,10 @@ from typing import Any
 
 from dcs_connector_sdk.types import StreamSelection
 from dcs_contracts.connector_spec import ConnectorSpec
+from dcs_contracts.workflows import SOURCE_AUTH_KIND
 from dcs_vault import build_aad
 
-AUTH_CREDENTIAL = "source_auth"
+AUTH_CREDENTIAL = SOURCE_AUTH_KIND
 OAUTH_CREDENTIAL = "oauth_token"
 
 

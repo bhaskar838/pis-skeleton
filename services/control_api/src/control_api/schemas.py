@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -808,7 +808,7 @@ class ConsentIn(Strict):
 
 
 # ---------------------------------------------------------------------------- sources (P1-T12b2, ADR-0039)
-SourceStatus = Literal["active", "paused", "error"]
+SourceStatus = Literal["active", "paused", "error", "needs_reauth"]
 RunStatus = Literal["queued", "running", "succeeded", "partial", "failed", "quarantined", "cancelled"]
 
 
@@ -858,6 +858,19 @@ class RunDetailOut(RunOut):
     )
 
 
+class ApiSourceOut(BaseModel):
+    """What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one."""
+
+    connector: str = Field(description="The connector's ID (Connector Spec v1)")
+    auth_type: str = Field(description="One of the connector's auth types")
+    settings: dict[str, Any] = Field(description="Values of the connector's config_schema (never secrets)")
+    streams: list[str] = Field(description="The streams chosen; empty: the connector's default ones")
+    credential: bool = Field(description="Whether DCS holds the source's credential")
+    credential_updated_at: datetime | None = Field(
+        description="When the credential was stored or last replaced"
+    )
+
+
 class SourceOut(BaseModel):
     """S-01 row and S-08 overview. Numbers come from the source's runs."""
 
@@ -872,24 +885,69 @@ class SourceOut(BaseModel):
     problems: int = Field(description="Failed or quarantined runs in the last 7 days")
     last_success_at: datetime | None
     last_run: RunOut | None
+    api: ApiSourceOut | None = Field(default=None, description="An API source's configuration (channel api)")
+
+
+def _source_name(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = " ".join(v.split())
+    if not v:
+        raise ValueError("name is empty")
+    return v
+
+
+StreamName = Annotated[str, Field(min_length=1, max_length=64)]
+# The auth type's fields: write-only. No route returns them, nothing logs them, and control-api keeps them only
+# until they are sealed to the acquire worker (ADR-0118). Values are checked against the connector's spec there.
+Credentials = Annotated[
+    dict[str, Any],
+    Field(
+        max_length=32,
+        description="The auth type's fields (write-only: never returned)",
+        json_schema_extra={"writeOnly": True},
+    ),
+]
+
+
+class ApiSourceIn(Strict):
+    """A new API source (P4-T5a): a connector this release ships, signed in with one of its key auths."""
+
+    channel: Literal["api"]
+    connector: str = Field(pattern=r"^[a-z][a-z0-9_]{1,47}$")
+    name: str = Field(min_length=1, max_length=120)
+    auth_type: str = Field(min_length=1, max_length=64)
+    settings: dict[str, Any] = Field(default_factory=dict)
+    streams: list[StreamName] = Field(default_factory=list, max_length=100)
+    credentials: Credentials
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return _source_name(v) or ""
 
 
 class SourcePatch(Strict):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     status: Literal["active", "paused"] | None = None
+    settings: dict[str, Any] | None = Field(
+        default=None, description="API sources: all the settings, replaced"
+    )
+    streams: list[StreamName] | None = Field(default=None, max_length=100, description="API sources only")
+    credentials: Credentials | None = None
 
     @field_validator("name")
     @classmethod
     def _strip(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        v = " ".join(v.split())
-        if not v:
-            raise ValueError("name is empty")
-        return v
+        return _source_name(v)
 
     @model_validator(mode="after")
     def _something(self) -> SourcePatch:
-        if self.name is None and self.status is None:
-            raise ValueError("send a name, a status or both")
+        if all(v is None for v in (self.name, self.status, self.settings, self.streams, self.credentials)):
+            raise ValueError("send a name, a status, settings, streams or credentials")
         return self
+
+    @property
+    def api_changes(self) -> bool:
+        """Whether the patch changes what only an API source has."""
+        return any(v is not None for v in (self.settings, self.streams, self.credentials))

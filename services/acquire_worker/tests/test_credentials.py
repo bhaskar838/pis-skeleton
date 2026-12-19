@@ -1,0 +1,217 @@
+"""``acquire.store_credential`` (P4-T5a, ADR-0118) on a real Control DB, as ``dcs_control_acquire``: behind
+control-api's ``POST /v1/sources`` and ``PATCH``, the credential the route sends is sealed with the tenant's key under
+the source's purpose, as the sync opens it, and a new one replaces it; every box that is not for this worker, this
+source or this auth type is refused in words that name no value."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select, update
+from temporalio.exceptions import ApplicationError
+
+from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.contracts import SYNC_REFUSED
+from acquire_worker.credentials import CredentialActivities, transit_key
+from acquire_worker.testing import SHOP_KEY, Shop
+from acquire_worker.worker import record_versions
+from control_api.db import Database
+from control_api.keys import build_key_service
+from control_api.models import Credential, Org, Source, TenantKey
+from control_api.state import WorkflowUnavailableError
+from control_api.testing import TRANSIT_PUBLIC
+from dcs_contracts.workflows import STORE_CREDENTIAL_WORKFLOW, StoreCredentialInput, StoreCredentialResult
+from dcs_vault import Sealed, Vault, build_aad
+from dcs_vault import TenantKey as VaultTenantKey
+from dcs_vault.transit import load_public, new_key_pair, seal_to
+
+pytestmark = pytest.mark.integration
+
+ROTATED = "cassette-key-2"
+
+
+def body(**over: Any) -> dict[str, Any]:
+    return {
+        "channel": "api",
+        "connector": "shop",
+        "name": "Shop",
+        "auth_type": "api_key",
+        "settings": {"start_date": "2026-01-01"},
+        "credentials": {"api_key": SHOP_KEY},
+    } | over
+
+
+@pytest.fixture
+async def worker(control: Any, cluster: Any) -> AsyncIterator[CredentialActivities]:
+    url = cluster.control("dcs_control_acquire")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    db = Database(url, pool_size=2)
+    registry = ConnectorRegistry({"shop": Shop})
+    await record_versions(
+        db, registry
+    )  # what the worker does when it starts: control-api reads the spec there
+    acts = CredentialActivities(
+        settings, db, Vault(build_key_service(settings)), registry, transit_key(settings)
+    )
+
+    async def run(inp: StoreCredentialInput) -> StoreCredentialResult:  # as StoreCredentialWorkflow answers
+        try:
+            return await acts.store_credential(inp)
+        except ApplicationError as exc:
+            raise WorkflowUnavailableError(STORE_CREDENTIAL_WORKFLOW) from exc
+
+    control.state.workflows.handlers[STORE_CREDENTIAL_WORKFLOW] = run
+    yield acts
+    control.state.workflows.handlers.pop(STORE_CREDENTIAL_WORKFLOW, None)
+    await db.dispose()
+
+
+@pytest.fixture
+async def org(control: Any) -> dict[str, Any]:
+    token, o = await control.signup("Credential Traders", "IN")
+    return {"org": o, "id": o["id"], "tenant": o["tenant_id"], "headers": control.auth(token, o["id"])}
+
+
+async def opened(control: Any, org: dict[str, Any], source_id: str) -> tuple[dict[str, str], Credential]:
+    """The source's credential as the sync opens it (``acquire.extract``)."""
+    async with control.state.db.platform_tx() as s:
+        [cred] = (
+            await s.scalars(select(Credential).where(Credential.source_id == uuid.UUID(source_id)))
+        ).all()
+        key = await s.get(TenantKey, uuid.UUID(org["id"]))
+    assert key is not None
+    tkey = VaultTenantKey(org["tenant"], key.kms_key_arn, bytes(key.wrapped_dek))
+    vault = Vault(build_key_service(control.settings))
+    plain = await vault.open(tkey, Sealed(bytes(cred.ciphertext), bytes(cred.nonce), cred.aad))
+    return json.loads(plain), cred
+
+
+async def test_the_route_s_credential_is_sealed_with_the_tenant_key(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    r = await control.client.post("/v1/sources", json=body(), headers=org["headers"])
+    assert r.status_code == 201, r.text
+    src = r.json()
+    fields, cred = await opened(control, org, src["id"])
+    assert fields == {"api_key": SHOP_KEY} and cred.kind == "source_auth" and cred.rotated_at is None
+    assert (
+        cred.aad == build_aad(org["tenant"], "source_auth", src["id"])
+        and SHOP_KEY.encode() not in cred.ciphertext
+    )
+
+    r = await control.client.patch(
+        f"/v1/sources/{src['id']}", json={"credentials": {"api_key": ROTATED}}, headers=org["headers"]
+    )
+    assert r.status_code == 200, r.text
+    fields, again = await opened(control, org, src["id"])
+    assert fields == {"api_key": ROTATED} and again.id == cred.id and again.rotated_at is not None
+    assert r.json()["api"]["credential_updated_at"] is not None
+
+
+async def test_a_refusal_withdraws_the_new_source(
+    control: Any, org: dict[str, Any], worker: CredentialActivities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(worker, "transit", None)  # a worker deployed without its key
+    r = await control.client.post("/v1/sources", json=body(), headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("/credential-not-stored")
+    listed = (
+        await control.client.get("/v1/sources", params={"channel": "api"}, headers=org["headers"])
+    ).json()
+    assert listed == []
+
+
+# ------------------------------------------------------------------------------------------------ refusals
+async def connected(control: Any, org: dict[str, Any]) -> str:
+    r = await control.client.post(
+        "/v1/sources", json=body(name=f"Shop {uuid.uuid4().hex[:6]}"), headers=org["headers"]
+    )
+    assert r.status_code == 201, r.text
+    return str(r.json()["id"])
+
+
+def box_for(
+    org: dict[str, Any],
+    source_id: str,
+    fields: Any,
+    *,
+    aad_source: str | None = None,
+    public: str = TRANSIT_PUBLIC,
+) -> StoreCredentialInput:
+    aad = build_aad(org["tenant"], "source_auth", aad_source or source_id)
+    plain = fields if isinstance(fields, bytes) else json.dumps(fields).encode()
+    box = seal_to(load_public(public), plain, aad).to_text()
+    return StoreCredentialInput(org["id"], org["tenant"], source_id, "source_auth", box)
+
+
+async def refused(worker: CredentialActivities, inp: StoreCredentialInput, match: str) -> None:
+    with pytest.raises(ApplicationError, match=match) as err:
+        await worker.store_credential(inp)
+    assert err.value.type == SYNC_REFUSED and err.value.non_retryable
+    assert "sk_" not in str(err.value) and "secret-value" not in str(err.value)
+
+
+async def set_source(control: Any, source_id: str, **values: Any) -> None:
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == uuid.UUID(source_id)).values(**values))
+
+
+async def test_boxes_not_for_this_worker_or_source_are_refused(
+    control: Any, org: dict[str, Any], worker: CredentialActivities, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = await connected(control, org)
+    good = {"api_key": "secret-value"}
+    await refused(worker, box_for(org, src, good, aad_source=str(uuid.uuid4())), "not sealed to this worker")
+    await refused(worker, box_for(org, src, good, public=new_key_pair()[1]), "not sealed to this worker")
+    await refused(worker, replace(box_for(org, src, good), box="not-a-box"), "not sealed to this worker")
+    await refused(worker, box_for(org, src, b"[1]"), "not an object of text fields")
+    await refused(worker, box_for(org, src, b"{nope"), "not a JSON object")
+    await refused(
+        worker, box_for(org, src, {"api_key": "secret-value", "x": "sk_1"}), "do not fit the auth type"
+    )
+    await refused(
+        worker, replace(box_for(org, src, good), kind="oauth_token"), "kind this route does not store"
+    )
+    await refused(worker, replace(box_for(org, src, good), tenant_id="t_other"), "do not match")
+    await refused(worker, box_for(org, str(uuid.uuid4()), good), "not this organisation's")
+
+    _, other = await control.signup("Other Credential Co", "IN")
+    stranger = {"id": other["id"], "tenant": other["tenant_id"]}
+    await refused(
+        worker, box_for(stranger, src, good), "not this organisation's"
+    )  # RLS: B never reads A's source
+
+    monkeypatch.setattr(worker, "connectors", ConnectorRegistry({}))
+    await refused(worker, box_for(org, src, good), "connector is not shipped")
+    monkeypatch.undo()
+    await set_source(control, src, config={"auth_type": "oauth2", "settings": {}, "streams": []})
+    await refused(worker, box_for(org, src, good), "not of the source's auth type")
+    await set_source(control, src, config={"settings": {}})
+    await refused(worker, box_for(org, src, good), "no auth type")
+    await set_source(control, src, status="deleted")
+    await refused(worker, box_for(org, src, good), "not an API source")
+    async with control.state.db.platform_tx() as s:  # the upload source a first upload makes
+        upload = Source(org_id=uuid.UUID(org["id"]), channel="upload", name="File uploads")
+        s.add(upload)
+        await s.flush()
+        upload_id = str(upload.id)
+    await refused(worker, box_for(org, upload_id, good), "not an API source")
+    monkeypatch.setattr(worker, "transit", None)
+    await refused(worker, box_for(org, src, good), "no transit key")
+
+    fields, _ = await opened(control, org, src)
+    assert fields == {"api_key": SHOP_KEY}, "a refused box replaced the credential"
+
+
+async def test_an_organisation_being_removed_stores_nothing(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    src = await connected(control, org)
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Org).where(Org.id == uuid.UUID(org["id"])).values(status="deprovisioning"))
+    await refused(worker, box_for(org, src, {"api_key": "secret-value"}), "not active")

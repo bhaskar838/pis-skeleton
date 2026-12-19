@@ -31,12 +31,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_api import audit
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
-from control_api.models import InboundAddress, Source, SyncRun, Upload
-from control_api.schemas import RunDetailOut, RunOut, SourceOut, SourcePatch, StaffRunOut, StaffSourceOut
+from control_api.models import Credential, InboundAddress, Source, SyncRun, Upload
+from control_api.schemas import (
+    ApiSourceOut,
+    RunDetailOut,
+    RunOut,
+    SourceOut,
+    SourcePatch,
+    StaffRunOut,
+    StaffSourceOut,
+)
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
-from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, IngestFileInput
+from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, SOURCE_AUTH_KIND, IngestFileInput
 
 # Failure reasons a second attempt may not meet: the pipeline itself (a worker lost, a service down past its
 # retries), the sandbox stopping (out of memory or time while other files were parsed), or a parser family DCS had
@@ -55,6 +63,8 @@ ARCHIVE_COUNTS: Final = (
     "unsupported",
     "handed",
 )
+# Credentials an API source signs in with (ADR-0118): key and basic auth, and OAuth tokens (P4-T5b).
+CREDENTIAL_KINDS: Final = (SOURCE_AUTH_KIND, "oauth_token")
 # Upload states of a file that reached DCS (not a ticket nobody used, an abandoned transfer or a cancelled one).
 RECEIVED: Final = ("uploaded", "ingesting", "ingested", "duplicate", "quarantined", "failed")
 
@@ -165,6 +175,17 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
         )
     ).all()
     last = {run.source_id: _run_out(run, upload) for run, upload in latest}
+    api_ids = [s.id for s in sources if s.channel == "api"]
+    held: dict[uuid.UUID, datetime] = {}
+    if api_ids:  # whether DCS holds each API source's credential; never the credential's columns
+        rows = await session.execute(
+            select(Credential.source_id, func.coalesce(Credential.rotated_at, Credential.created_at)).where(
+                Credential.org_id == org_id,
+                Credential.source_id.in_(api_ids),
+                Credential.kind.in_(CREDENTIAL_KINDS),
+            )
+        )
+        held = {source_id: at for source_id, at in rows.tuples() if source_id is not None}
     out: list[SourceOut] = []
     for s in sources:
         t = totals.get(s.id)
@@ -181,9 +202,22 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
                 problems=t.problems if t else 0,
                 last_success_at=t.last_success_at if t else None,
                 last_run=last.get(s.id),
+                api=api_view(s, held) if s.channel == "api" else None,
             )
         )
     return out
+
+
+def api_view(source: Source, held: dict[uuid.UUID, datetime]) -> ApiSourceOut:
+    config = source.config or {}
+    return ApiSourceOut(
+        connector=source.catalog_id or "",
+        auth_type=str(config.get("auth_type") or ""),
+        settings=dict(config.get("settings") or {}),
+        streams=[str(n) for n in config.get("streams") or []],
+        credential=source.id in held,
+        credential_updated_at=held.get(source.id),
+    )
 
 
 async def staff_overview(
@@ -308,11 +342,14 @@ async def update_source(
                 )
             return (await _summaries(session, ctx.org_id, [source]))[0]
     except IntegrityError as exc:
-        if "source_org_name_uq" in str(exc.orig):
-            raise ProblemError(
-                409, slug="source-name-taken", detail="Another source already has this name."
-            ) from None
-        raise
+        raise name_taken(exc) from None
+
+
+def name_taken(exc: IntegrityError | None) -> Exception:
+    """409 ``source-name-taken`` for the name index (or a name found taken first); any other error as it was."""
+    if exc is not None and "source_org_name_uq" not in str(exc.orig):
+        return exc
+    return ProblemError(409, slug="source-name-taken", detail="Another source already has this name.")
 
 
 async def list_runs(

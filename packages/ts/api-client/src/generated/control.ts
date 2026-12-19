@@ -1207,7 +1207,8 @@ export interface paths {
         /** Sources of the active organisation (S-01) */
         get: operations["list_sources_v1_sources_get"];
         put?: never;
-        post?: never;
+        /** Connect an API source (S-03) */
+        post: operations["create_source_v1_sources_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1228,7 +1229,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename, pause or resume a source */
+        /** Rename, pause or resume a source; an API source's settings */
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
@@ -1578,6 +1579,74 @@ export interface components {
              * @description Each a mailbox (ap@vendor.example) or @domain (@vendor.example); stored lowercase, sorted
              */
             senders: string[];
+        };
+        /**
+         * ApiSourceIn
+         * @description A new API source (P4-T5a): a connector this release ships, signed in with one of its key auths.
+         */
+        ApiSourceIn: {
+            /** Auth Type */
+            auth_type: string;
+            /**
+             * Channel
+             * @constant
+             */
+            channel: "api";
+            /** Connector */
+            connector: string;
+            /**
+             * Credentials
+             * @description The auth type's fields (write-only: never returned)
+             */
+            credentials: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** Streams */
+            streams?: string[];
+        };
+        /**
+         * ApiSourceOut
+         * @description What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one.
+         */
+        ApiSourceOut: {
+            /**
+             * Auth Type
+             * @description One of the connector's auth types
+             */
+            auth_type: string;
+            /**
+             * Connector
+             * @description The connector's ID (Connector Spec v1)
+             */
+            connector: string;
+            /**
+             * Credential
+             * @description Whether DCS holds the source's credential
+             */
+            credential: boolean;
+            /**
+             * Credential Updated At
+             * @description When the credential was stored or last replaced
+             */
+            credential_updated_at: string | null;
+            /**
+             * Settings
+             * @description Values of the connector's config_schema (never secrets)
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * Streams
+             * @description The streams chosen; empty: the connector's default ones
+             */
+            streams: string[];
         };
         /** AssessmentRequested */
         AssessmentRequested: {
@@ -3643,6 +3712,8 @@ export interface components {
          * @description S-01 row and S-08 overview. Numbers come from the source's runs.
          */
         SourceOut: {
+            /** @description An API source's configuration (channel api) */
+            api?: components["schemas"]["ApiSourceOut"] | null;
             /** Channel */
             channel: string;
             /**
@@ -3681,14 +3752,30 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "active" | "paused" | "error";
+            status: "active" | "paused" | "error" | "needs_reauth";
         };
         /** SourcePatch */
         SourcePatch: {
+            /** Credentials */
+            credentials?: {
+                [key: string]: unknown;
+            } | null;
             /** Name */
             name?: string | null;
+            /**
+             * Settings
+             * @description API sources: all the settings, replaced
+             */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
             /** Status */
             status?: ("active" | "paused") | null;
+            /**
+             * Streams
+             * @description API sources only
+             */
+            streams?: string[] | null;
         };
         /** StaffMeOut */
         StaffMeOut: {
@@ -10570,7 +10657,7 @@ export interface operations {
         parameters: {
             query?: {
                 channel?: ("upload" | "email" | "sftp" | "api" | "database" | "bridge" | "browser" | "concierge") | null;
-                status?: ("active" | "paused" | "error") | null;
+                status?: ("active" | "paused" | "error" | "needs_reauth") | null;
             };
             header?: {
                 "X-DCS-Org"?: string | null;
@@ -10587,6 +10674,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceOut"][];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    create_source_v1_sources_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiSourceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Bad request */

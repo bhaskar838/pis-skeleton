@@ -250,6 +250,123 @@
         "title": "AllowedSendersIn",
         "type": "object"
       },
+      "ApiSourceIn": {
+        "additionalProperties": false,
+        "description": "A new API source (P4-T5a): a connector this release ships, signed in with one of its key auths.",
+        "properties": {
+          "auth_type": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Auth Type",
+            "type": "string"
+          },
+          "channel": {
+            "const": "api",
+            "title": "Channel",
+            "type": "string"
+          },
+          "connector": {
+            "pattern": "^[a-z][a-z0-9_]{1,47}$",
+            "title": "Connector",
+            "type": "string"
+          },
+          "credentials": {
+            "additionalProperties": true,
+            "description": "The auth type's fields (write-only: never returned)",
+            "maxProperties": 32,
+            "title": "Credentials",
+            "type": "object",
+            "writeOnly": true
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "title": "Settings",
+            "type": "object"
+          },
+          "streams": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Streams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel",
+          "connector",
+          "name",
+          "auth_type",
+          "credentials"
+        ],
+        "title": "ApiSourceIn",
+        "type": "object"
+      },
+      "ApiSourceOut": {
+        "description": "What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one.",
+        "properties": {
+          "auth_type": {
+            "description": "One of the connector's auth types",
+            "title": "Auth Type",
+            "type": "string"
+          },
+          "connector": {
+            "description": "The connector's ID (Connector Spec v1)",
+            "title": "Connector",
+            "type": "string"
+          },
+          "credential": {
+            "description": "Whether DCS holds the source's credential",
+            "title": "Credential",
+            "type": "boolean"
+          },
+          "credential_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the credential was stored or last replaced",
+            "title": "Credential Updated At"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "description": "Values of the connector's config_schema (never secrets)",
+            "title": "Settings",
+            "type": "object"
+          },
+          "streams": {
+            "description": "The streams chosen; empty: the connector's default ones",
+            "items": {
+              "type": "string"
+            },
+            "title": "Streams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connector",
+          "auth_type",
+          "settings",
+          "streams",
+          "credential",
+          "credential_updated_at"
+        ],
+        "title": "ApiSourceOut",
+        "type": "object"
+      },
       "AssessmentRequested": {
         "additionalProperties": false,
         "properties": {
@@ -5539,6 +5656,17 @@
       "SourceOut": {
         "description": "S-01 row and S-08 overview. Numbers come from the source's runs.",
         "properties": {
+          "api": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An API source's configuration (channel api)"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
@@ -5602,7 +5730,8 @@
             "enum": [
               "active",
               "paused",
-              "error"
+              "error",
+              "needs_reauth"
             ],
             "title": "Status",
             "type": "string"
@@ -5627,6 +5756,21 @@
       "SourcePatch": {
         "additionalProperties": false,
         "properties": {
+          "credentials": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "description": "The auth type's fields (write-only: never returned)",
+                "maxProperties": 32,
+                "type": "object",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credentials"
+          },
           "name": {
             "anyOf": [
               {
@@ -5639,6 +5783,19 @@
               }
             ],
             "title": "Name"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "API sources: all the settings, replaced",
+            "title": "Settings"
           },
           "status": {
             "anyOf": [
@@ -5654,6 +5811,24 @@
               }
             ],
             "title": "Status"
+          },
+          "streams": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "API sources only",
+            "title": "Streams"
           }
         },
         "title": "SourcePatch",
@@ -15788,7 +15963,8 @@
                   "enum": [
                     "active",
                     "paused",
-                    "error"
+                    "error",
+                    "needs_reauth"
                   ],
                   "type": "string"
                 },
@@ -15899,6 +16075,119 @@
           }
         },
         "summary": "Sources of the active organisation (S-01)",
+        "tags": [
+          "sources"
+        ]
+      },
+      "post": {
+        "operationId": "create_source_v1_sources_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiSourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Connect an API source (S-03)",
         "tags": [
           "sources"
         ]
@@ -16136,7 +16425,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "Rename, pause or resume a source",
+        "summary": "Rename, pause or resume a source; an API source's settings",
         "tags": [
           "sources"
         ]

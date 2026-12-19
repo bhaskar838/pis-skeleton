@@ -250,3 +250,19 @@ def test_a_sync_is_named_by_its_source() -> None:
     }
     assert (SYNC_SOURCE_WORKFLOW, ACQUIRE_TASK_QUEUE) == ("SyncSourceWorkflow", "acquire")
     assert sync_workflow_id("t_k3x9a0b2c4", "s") == "wf:sync:t_k3x9a0b2c4:s"  # one sync of a source at a time
+
+
+def test_a_credential_travels_as_a_box_only() -> None:
+    from dataclasses import fields
+
+    from dcs_contracts.workflows import STORE_CREDENTIAL_WORKFLOW, StoreCredentialInput, StoreCredentialResult
+
+    assert STORE_CREDENTIAL_WORKFLOW == "StoreCredentialWorkflow"
+    assert [f.name for f in fields(StoreCredentialInput)] == [
+        "org_id",
+        "tenant_id",
+        "source_id",
+        "kind",
+        "box",
+    ]
+    assert StoreCredentialResult(True) == StoreCredentialResult(True, False, 0)

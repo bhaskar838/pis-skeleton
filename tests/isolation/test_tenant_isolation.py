@@ -123,6 +123,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "PUT /v1/consent": "tenant",
     # sources and runs (P1-T12b2, ADR-0039)
     "GET /v1/sources": "tenant",
+    "POST /v1/sources": "tenant",
     "GET /v1/sources/{source_id}": "tenant",
     "PATCH /v1/sources/{source_id}": "tenant",
     "GET /v1/sources/{source_id}/runs": "tenant",
@@ -249,6 +250,14 @@ BODIES: dict[str, Any] = {
     "POST /v1/sftp/keys": lambda ids: {"name": "intruder", "public_key": ids["sftp_public_key"]},
     "PUT /v1/consent": {"dpa_version": "2026-12-01", "accept_dpa": True, "llm_mode": "off"},
     "PATCH /v1/sources/{source_id}": {"name": "pwned", "status": "paused"},
+    "POST /v1/sources": {  # a connector no test records: A's own request ends at the checks (422)
+        "channel": "api",
+        "connector": "isolation_none",
+        "name": "pwned",
+        "auth_type": "api_key",
+        "settings": {"start_date": "2026-01-01"},
+        "credentials": {"api_key": "pwned"},
+    },
     "POST /internal/sftp/login": lambda ids: {
         "username": ids["slug"],
         "fingerprint": ids["sftp_fingerprint"],

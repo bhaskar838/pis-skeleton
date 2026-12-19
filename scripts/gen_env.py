@@ -5,8 +5,10 @@ appended with fresh values, so `make env` after a pull is enough. ``--force`` re
 
 ``DCS_TOOL_SIGNING_KEY`` and ``DCS_TOOL_SIGNING_PRIVATE_KEY`` are one P-384 key pair (ADR-0110): the public key
 control-api trusts for tool images and the private one ``scripts/push_tools.sh`` signs them with, each base64 DER.
-This script runs before any environment exists, so the pair is made with the standard library alone. They are added
-together; to make a new pair, delete both lines and run ``make env``.
+``DCS_ACQUIRE_TRANSIT_PUBLIC_KEY`` and ``DCS_ACQUIRE_TRANSIT_PRIVATE_KEY`` are another (ADR-0118): control-api
+encrypts a source's secrets to the public key, and only the acquire worker holds the private one. This script runs
+before any environment exists, so the pairs are made with the standard library alone. Each pair is added together;
+to make a new one, delete both its lines and run ``make env``.
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SIGNING_KEYS = ("DCS_TOOL_SIGNING_KEY", "DCS_TOOL_SIGNING_PRIVATE_KEY")  # public, private
+TRANSIT_KEYS = ("DCS_ACQUIRE_TRANSIT_PUBLIC_KEY", "DCS_ACQUIRE_TRANSIT_PRIVATE_KEY")  # public, private
+PAIRS = (SIGNING_KEYS, TRANSIT_KEYS)
 
 # P-384 (FIPS 186-4, curve a = -3): the field's prime and the base point.
 _P = 2**384 - 2**128 - 2**96 + 2**32 - 1
@@ -79,11 +83,12 @@ def signing_pair(d: int | None = None) -> tuple[str, str]:
     return base64.b64encode(public).decode(), base64.b64encode(private).decode()
 
 
-def _value(key: str, value: str, pair: tuple[str, str]) -> str:
+def _value(key: str, value: str, pairs: dict[tuple[str, str], tuple[str, str]]) -> str:
     if key == "DCS_LOCAL_MASTER_KEY":
         return base64.b64encode(os.urandom(32)).decode()
-    if key in SIGNING_KEYS:
-        return pair[SIGNING_KEYS.index(key)]
+    for names, pair in pairs.items():
+        if key in names:
+            return pair[names.index(key)]
     if value == "change-me":
         return secrets.token_urlsafe(24)
     return value
@@ -94,19 +99,20 @@ def _keys(lines: list[str]) -> set[str]:
 
 
 def render(example: list[str]) -> list[str]:
-    pair, out = signing_pair(), []
+    pairs, out = {names: signing_pair() for names in PAIRS}, []
     for line in example:
         if "=" in line and not line.lstrip().startswith("#"):
             key, value = line.split("=", 1)
-            line = f"{key}={_value(key, value, pair)}"
+            line = f"{key}={_value(key, value, pairs)}"
         out.append(line)
     return out
 
 
 def missing(example: list[str], existing: list[str]) -> list[str]:
     have = _keys(existing)
-    if any(k in have for k in SIGNING_KEYS):
-        have |= set(SIGNING_KEYS)  # one half of the pair alone is never completed with another pair's
+    for names in PAIRS:
+        if any(k in have for k in names):
+            have |= set(names)  # one half of a pair alone is never completed with another pair's
     added = []
     for line in render(example):
         if "=" in line and not line.lstrip().startswith("#") and line.split("=", 1)[0] not in have:

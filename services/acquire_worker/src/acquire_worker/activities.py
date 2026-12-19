@@ -391,26 +391,11 @@ class SyncActivities:
     # ----------------------------------------------------------------------------------------------- helpers
     @staticmethod
     async def _org(s: Any, inp: SyncSourceInput) -> None:
-        org = (
-            await s.execute(select(Org.tenant_id, Org.status).where(Org.id == uuid.UUID(inp.org_id)))
-        ).one_or_none()
-        if org is None or org.tenant_id != inp.tenant_id:
-            raise refused("the organisation and the tenant do not match")
-        if org.status != "active":
-            raise refused("the organisation is not active")
+        await check_org(s, inp.org_id, inp.tenant_id)
 
     @staticmethod
     async def _source(s: Any, inp: SyncSourceInput) -> Any:
-        source = (
-            await s.execute(
-                select(Source.catalog_id, Source.channel, Source.config, Source.status).where(
-                    Source.id == uuid.UUID(inp.source_id)
-                )
-            )
-        ).one_or_none()
-        if source is None:
-            raise refused("the source is not this organisation's")
-        return source
+        return await api_source(s, inp.source_id)
 
     @staticmethod
     async def _states(s: Any, source_id: uuid.UUID) -> dict[str, StreamState]:
@@ -449,6 +434,31 @@ class SyncActivities:
             )
         except Exception:  # noqa: BLE001 - the database is the record; events only spare polling
             log.warning("could not publish the sync's status")
+
+
+async def check_org(s: Any, org_id: str, tenant_id: str) -> None:
+    """The organisation the activity was given is active and owns ``tenant_id``; refused otherwise."""
+    org = (
+        await s.execute(select(Org.tenant_id, Org.status).where(Org.id == uuid.UUID(org_id)))
+    ).one_or_none()
+    if org is None or org.tenant_id != tenant_id:
+        raise refused("the organisation and the tenant do not match")
+    if org.status != "active":
+        raise refused("the organisation is not active")
+
+
+async def api_source(s: Any, source_id: str) -> Any:
+    """The source's row as this login reads it (RLS: the organisation's only); refused when there is none."""
+    source = (
+        await s.execute(
+            select(Source.catalog_id, Source.channel, Source.config, Source.status).where(
+                Source.id == uuid.UUID(source_id)
+            )
+        )
+    ).one_or_none()
+    if source is None:
+        raise refused("the source is not this organisation's")
+    return source
 
 
 def _now() -> datetime:

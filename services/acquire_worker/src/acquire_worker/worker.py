@@ -2,7 +2,8 @@
 
 Least privilege: the Control DB as ``dcs_control_acquire`` (API sources, their runs and cursors, their own credentials
 and the tenant keys that open them, consent, panel values, connector versions), the key service to open those
-credentials, the platform bucket for landing and Bronze, Redis for the runs' live status, Temporal. No tenant
+credentials, the transit key that opens what control-api sends (ADR-0118: only this service holds it), the platform
+bucket for landing and Bronze, Redis for the runs' live status, Temporal. No tenant
 database (the control worker registers batches on queue ``registry``) and no model gateway (import-linter, plan D4).
 
 At start it loads the connectors the image ships (``connectors.load_connectors``) and records each version in
@@ -23,6 +24,7 @@ from temporalio.worker import Worker
 
 from acquire_worker.activities import SyncActivities
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
+from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.workflows import WORKFLOWS
 from control_api.config import ConfigRegistry
 from control_api.db import Database
@@ -100,19 +102,27 @@ def build_activities(settings: ControlSettings, connectors: ConnectorRegistry) -
     )
 
 
+def build_credentials(settings: ControlSettings, acts: SyncActivities) -> CredentialActivities:
+    """``acquire.store_credential`` on the same login, key service and connectors as the syncs."""
+    return CredentialActivities(settings, acts.db, acts.vault, acts.connectors, transit_key(settings))
+
+
 async def main() -> None:
     settings = get_settings()
     configure_logging("acquire-worker", settings.log_level)
     setup_telemetry(settings, "acquire-worker")
     connectors = load_connectors()
     acts = build_activities(settings, connectors)
+    credentials = build_credentials(settings, acts)
+    if credentials.transit is None:
+        log.warning("no transit key: API sources cannot store credentials")
     added = await record_versions(acts.db, connectors, os.environ.get("DCS_IMAGE_DIGEST") or None)
     client = await connect(settings)
     worker = Worker(
         client,
         task_queue=ACQUIRE_TASK_QUEUE,
         workflows=WORKFLOWS,
-        activities=acts.all(),
+        activities=[*acts.all(), *credentials.all()],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=SYNCS_AT_ONCE,
     )

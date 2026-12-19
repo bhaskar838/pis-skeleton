@@ -209,3 +209,53 @@ def test_the_command_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     assert cs.main([str(bad)]) == 1
     assert "/streams/4/name: unique" in capsys.readouterr().out
     assert cs.main([]) == 2
+
+
+def test_a_sources_settings_are_checked_against_its_config_schema() -> None:
+    spec = cs.validate_spec(example())
+    props = spec["config_schema"]["properties"]
+    good: dict[str, Any] = {}
+    for name in spec["config_schema"].get("required", []):
+        good[name] = props[name].get("default", "2026-01-01" if props[name].get("format") == "date" else "x")
+    assert cs.settings_errors(spec, good) == []
+    assert cs.settings_errors(spec, {**good, "nope": 1}) == ["/: additionalProperties"]
+    assert cs.settings_errors(spec, []) == ["/: type"]
+    dated = [n for n, p in props.items() if p.get("format") == "date"]
+    if dated:
+        assert cs.settings_errors(spec, {**good, dated[0]: "tomorrow"}) == [f"/{dated[0]}: format"]
+
+
+def test_a_key_auths_fields_are_checked_without_their_values() -> None:
+    spec = cs.validate_spec(example())
+    auth = cs.key_auth(spec, "api_key_pair")
+    assert auth is not None and cs.key_auth(spec, "oauth2") is None and cs.key_auth(spec, "basic") is None
+    good = {
+        f["name"]: "rzp_test_ABCDEFGHIJKLMN" if f["name"] == "key_id" else "s3cr3t" for f in auth["fields"]
+    }
+    assert cs.credential_errors(spec, "api_key_pair", good) == []
+    assert cs.credential_errors(spec, "oauth2", good) == ["/auth_type: not one of the connector's key auths"]
+    assert cs.credential_errors(spec, "api_key_pair", "s3cr3t") == ["/credentials: an object"]
+    secret = next(f["name"] for f in auth["fields"] if f["secret"])
+    for fields, error in (
+        ({k: v for k, v in good.items() if k != secret}, f"/credentials/{secret}: required"),
+        ({**good, secret: ""}, f"/credentials/{secret}: a string"),
+        ({**good, secret: 7}, f"/credentials/{secret}: a string"),
+        ({**good, secret: "x" * (cs.MAX_FIELD + 1)}, f"/credentials/{secret}: maxLength"),
+        ({**good, "my password is hunter2": "x"}, "/credentials: only the auth type's fields"),
+    ):
+        errors = cs.credential_errors(spec, "api_key_pair", fields)
+        assert errors == [error] and "s3cr3t" not in str(errors) and "hunter2" not in str(errors)
+    patterned = [f for f in auth["fields"] if "pattern" in f]
+    if patterned:
+        name = patterned[0]["name"]
+        assert cs.credential_errors(spec, "api_key_pair", {**good, name: "!!"}) == [
+            f"/credentials/{name}: pattern"
+        ]
+    limited = copy.deepcopy(example())
+    limited["auth"][0]["fields"][0]["max_length"] = 3
+    spec2 = cs.validate_spec(limited)
+    first = spec2["auth"][0]
+    if first["type"] != "oauth2":
+        name = first["fields"][0]["name"]
+        fields = {f["name"]: "abcd" for f in first["fields"]}
+        assert f"/credentials/{name}: maxLength" in cs.credential_errors(spec2, first["type"], fields)

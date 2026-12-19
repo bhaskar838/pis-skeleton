@@ -11,12 +11,15 @@ spec against the schema and then what a schema cannot say:
 - ``config_schema.required`` names its properties, and a default fits its property;
 - each host is a string setting with format ``uri`` (the egress guard checks what the owner types).
 
-Errors name the JSON path and the rule, never the value.
+Errors name the JSON path and the rule, never the value. ``settings_errors`` and ``credential_errors`` check what an
+owner sends for a source (control-api when it arrives, the acquire worker again before it stores it): the same rules
+in both places, and the same words.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections.abc import Sequence
 from typing import Any, Literal, NotRequired, TypedDict
@@ -27,6 +30,7 @@ SCHEMA_FILE = "connector_spec.v1.json"
 SCHEMA_ID = "urn:dcs-pis:contract:connector_spec:v1"
 SPEC_VERSION = "1.0"
 KEY_AUTH = ("api_key", "api_key_pair", "basic", "bearer_token")
+MAX_FIELD = 4096  # a key field's length when its spec names none (the schema's maximum)
 
 
 class ConnectorSpecError(ContractError):
@@ -173,12 +177,52 @@ def validate_spec(doc: Any) -> ConnectorSpec:
 
 def secret_fields(spec: ConnectorSpec, auth_type: str) -> frozenset[str]:
     """The write-only fields of one of the spec's key auths (empty for OAuth, whose tokens are all secret)."""
+    auth = key_auth(spec, auth_type)
+    return frozenset() if auth is None else frozenset(f["name"] for f in auth["fields"] if f["secret"])
+
+
+def key_auth(spec: ConnectorSpec, auth_type: str) -> KeyAuth | None:
+    """One of the spec's key auths by type; ``None`` for OAuth (P4-T5b) and a type the spec does not have."""
     for auth in spec["auth"]:
-        if auth["type"] == "oauth2":
-            continue
-        if auth["type"] == auth_type:
-            return frozenset(f["name"] for f in auth["fields"] if f["secret"])
-    return frozenset()
+        if auth["type"] != "oauth2" and auth["type"] == auth_type:
+            return auth
+    return None
+
+
+def settings_errors(spec: ConnectorSpec, settings: Any) -> list[str]:
+    """What a source's ``settings`` break in the spec's ``config_schema``, formats included (path and rule, never a
+    value)."""
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    from dcs_contracts._contract import pointer
+
+    validator = Draft202012Validator(dict(spec["config_schema"]), format_checker=FormatChecker())
+    found = {(pointer(list(e.absolute_path)), str(e.validator)) for e in validator.iter_errors(settings)}
+    return finish([f"{path}: {rule}" for path, rule in found])
+
+
+def credential_errors(spec: ConnectorSpec, auth_type: str, fields: Any) -> list[str]:
+    """What the fields an owner sends for a key auth break: every field the auth lists, each a non-empty string
+    within its length that matches its pattern, and nothing else. Never a value, nor a name the owner made up."""
+    auth = key_auth(spec, auth_type)
+    if auth is None:
+        return ["/auth_type: not one of the connector's key auths"]
+    if not isinstance(fields, dict):
+        return ["/credentials: an object"]
+    errors: list[str] = []
+    for field in auth["fields"]:
+        at, value = f"/credentials/{field['name']}", fields.get(field["name"])
+        if value is None:
+            errors.append(f"{at}: required")
+        elif not isinstance(value, str) or not value:
+            errors.append(f"{at}: a string")
+        elif len(value) > field.get("max_length", MAX_FIELD):
+            errors.append(f"{at}: maxLength")
+        elif "pattern" in field and re.search(field["pattern"], value) is None:
+            errors.append(f"{at}: pattern")
+    if set(fields) - {f["name"] for f in auth["fields"]}:
+        errors.append("/credentials: only the auth type's fields")
+    return finish(errors)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

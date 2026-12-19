@@ -649,3 +649,33 @@ class SyncSourceInput:
     source_id: str
     sync_run_id: str
     full_refresh: list[str] = field(default_factory=list)
+
+
+# A source's secret fields, stored (P4-T5a, P4-Q7, ADR-0118): control-api encrypts them to the acquire worker's
+# transit key the moment they arrive and waits for this workflow, on queue ``acquire``. The worker opens the box,
+# checks the fields against the connector's spec, seals them with the tenant's key and keeps one credential per source
+# and kind. The input holds the box (``dcs_vault.transit.TransitBox.to_text``), which only that worker can open: never
+# a secret. The result names a reason code when nothing was stored.
+STORE_CREDENTIAL_WORKFLOW = "StoreCredentialWorkflow"
+SOURCE_AUTH_KIND = "source_auth"  # a credential of key or basic auth; OAuth tokens are ``oauth_token``
+
+
+@dataclass(frozen=True)
+class StoreCredentialInput:
+    """``kind``: ``source_auth`` (key and basic auth); ``box``: the auth type's fields as a JSON object, sealed to the
+    worker's transit key for ``dcs:v1:<tenant>:<kind>:<source>``."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    kind: str
+    box: str
+
+
+@dataclass(frozen=True)
+class StoreCredentialResult:
+    """``stored``: the credential is the one sent; ``rotated``: it replaced an earlier one. ``fields``: how many."""
+
+    stored: bool
+    rotated: bool = False
+    fields: int = 0

@@ -44,12 +44,15 @@ from control_api.workflows.inputs import (
 )
 from dcs_common.auth import IssuerConfig, JwksCache, TokenValidator, static_jwks_fetcher
 from dcs_vault import LocalKeyService, Vault
+from dcs_vault.transit import new_key_pair
 
 CUSTOMER_ISSUER = "http://kc.test/realms/dcs"
 STAFF_ISSUER = "http://kc.test/realms/dcs-staff"
 TUS_HOOK_SECRET = "test-hook-secret-0123456789abcdef"  # noqa: S105 - test-only value
 MAIL_HOOK_SECRET = "test-mail-secret-0123456789abcdef"  # noqa: S105 - test-only value
 SFTP_HOOK_SECRET = "test-sftp-secret-0123456789abcdef"  # noqa: S105 - test-only value
+# The acquire worker's transit pair (ADR-0118): control-api seals to the public half, the worker opens with the other.
+TRANSIT_PRIVATE, TRANSIT_PUBLIC = new_key_pair()
 
 
 class TokenFactory:
@@ -143,6 +146,8 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "mail_hook_secret": MAIL_HOOK_SECRET,
         "sftp_hook_secret": SFTP_HOOK_SECRET,
         "tool_signing_key": public_der(TEST_KEY),  # oci_testing.FakeRegistry signs with it (ADR-0110)
+        "acquire_transit_public_key": TRANSIT_PUBLIC,
+        "acquire_transit_private_key": TRANSIT_PRIVATE,
     }
     values.update(overrides)
     return ControlSettings(**values)
@@ -726,6 +731,32 @@ async def publish(control: Any, tool_id: str, version: str) -> dict[str, Any]:
         raise AssertionError(r.text)
     published: dict[str, Any] = r.json()
     return published
+
+
+async def seed_connector(cluster: ClusterUrls, spec: dict[str, Any]) -> None:
+    """A connector version as the acquire worker records it when it starts (ADR-0117): once per ID and version."""
+    import hashlib
+    import json
+
+    from sqlalchemy.dialects.postgresql import insert
+
+    from control_api.models import ConnectorVersion
+
+    db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
+    try:
+        async with db.platform_tx() as s:
+            await s.execute(
+                insert(ConnectorVersion)
+                .values(
+                    connector_id=spec["connector"],
+                    version=spec["version"],
+                    spec=spec,
+                    spec_sha256=hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest(),
+                )
+                .on_conflict_do_nothing()
+            )
+    finally:
+        await db.dispose()
 
 
 async def seed_activation(

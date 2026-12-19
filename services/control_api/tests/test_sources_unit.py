@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
 
-from control_api.models import SyncRun, Upload
-from control_api.schemas import SourcePatch
-from control_api.sources import RETRYABLE, _reason, _retryable, _run_out
+from control_api.connectors import config_problems, credential_problems, transit_recipient
+from control_api.models import Source, SyncRun, Upload
+from control_api.schemas import ApiSourceIn, SourcePatch
+from control_api.sources import RETRYABLE, _reason, _retryable, _run_out, api_view
+from dcs_contracts.connector_spec import ConnectorSpec
 
 
 def run(
@@ -92,3 +95,134 @@ def test_source_patch() -> None:
     ):
         with pytest.raises(ValidationError):
             SourcePatch.model_validate(bad)
+
+
+def test_source_patch_for_api_sources() -> None:
+    assert SourcePatch(status="paused").api_changes is False
+    assert SourcePatch(settings={}).api_changes is True
+    assert SourcePatch(streams=[]).api_changes is True
+    assert SourcePatch(credentials={"api_key": "k"}).api_changes is True
+    for bad in (
+        {"settings": None, "streams": None, "credentials": None},
+        {"streams": ["x" * 65]},
+        {"streams": [""]},
+        {"credentials": {f"f{i}": "v" for i in range(33)}},
+        {"credentials": "key"},
+    ):
+        with pytest.raises(ValidationError):
+            SourcePatch.model_validate(bad)
+
+
+def test_api_source_body() -> None:
+    body = ApiSourceIn.model_validate(
+        {
+            "channel": "api",
+            "connector": "shop",
+            "name": "  My \n shop ",
+            "auth_type": "api_key",
+            "credentials": {},
+        }
+    )
+    assert body.name == "My shop" and body.settings == {} and body.streams == []
+    good = {"channel": "api", "connector": "shop", "name": "Shop", "auth_type": "api_key", "credentials": {}}
+    for over in (
+        {"channel": "upload"},
+        {"connector": "S"},
+        {"connector": "1shop"},
+        {"name": " "},
+        {"auth_type": ""},
+        {"credentials": None},
+        {"streams": ["a"] * 101},
+        {"other": 1},
+    ):
+        with pytest.raises(ValidationError):
+            ApiSourceIn.model_validate(good | over)
+    with pytest.raises(ValidationError):
+        ApiSourceIn.model_validate({k: v for k, v in good.items() if k != "credentials"})
+    schema = ApiSourceIn.model_json_schema()
+    assert schema["properties"]["credentials"]["writeOnly"] is True
+
+
+SPEC: dict[str, Any] = {
+    "connector_spec_version": "1.0",
+    "connector": "shop",
+    "version": "1.0.0",
+    "auth": [
+        {"type": "api_key", "fields": [{"name": "api_key", "title": "API key", "secret": True}]},
+        {"type": "oauth2", "provider": "shop"},
+    ],
+    "config_schema": {
+        "type": "object",
+        "properties": {"start_date": {"type": "string", "title": "From", "format": "date"}},
+        "additionalProperties": False,
+    },
+    "streams": [
+        {"name": "orders", "title": "Orders", "primary_key": ["id"], "cursor_field": None, "default": True},
+        {
+            "name": "refunds",
+            "title": "Refunds",
+            "primary_key": ["id"],
+            "cursor_field": None,
+            "default": False,
+        },
+    ],
+    "rate_limit": {"strategy": "fixed", "default_rps": 1, "scope": "credential"},
+}
+
+
+def test_config_problems() -> None:
+    spec = cast(ConnectorSpec, SPEC)
+    assert config_problems(spec, "api_key", {"start_date": "2026-01-01"}, ["refunds", "orders"]) == []
+    assert config_problems(spec, "oauth2", {}, []) == ["/auth_type: not one of the connector's key auths"]
+    assert config_problems(spec, "api_key", {"start_date": "x", "y": 1}, ["orders", "nope", "orders"]) == [
+        "/settings: additionalProperties",
+        "/settings/start_date: format",
+        "/streams/1: not one of the connector's streams",
+        "/streams: a stream named twice",
+    ]
+    assert config_problems(spec, "api_key", {"start_date": "é" * 9000}, []) == [
+        "/settings: larger than 16384 bytes"
+    ]
+    assert credential_problems(spec, "api_key", {"api_key": "k"}) == []
+    assert credential_problems(spec, "api_key", {}) == ["/credentials/api_key: required"]
+    assert credential_problems(spec, "oauth2", {"api_key": "k"}) == []  # config_problems says it
+
+
+def test_the_transit_recipient_is_the_deployments() -> None:
+    from control_api.testing import TRANSIT_PUBLIC
+    from dcs_common.problem import ProblemError
+
+    settings = SimpleNamespace(acquire_transit_public_key="")
+    with pytest.raises(ProblemError) as caught:
+        transit_recipient(settings)  # type: ignore[arg-type]
+    assert caught.value.status == 503 and caught.value.slug == "api-sources-unavailable"
+    key = transit_recipient(SimpleNamespace(acquire_transit_public_key=TRANSIT_PUBLIC))  # type: ignore[arg-type]
+    assert key.curve.name == "secp384r1"
+
+
+def test_api_view_holds_no_credential() -> None:
+    source = Source(
+        id=uuid.uuid4(),
+        catalog_id="shop",
+        channel="api",
+        name="Shop",
+        config={"auth_type": "api_key", "settings": {"start_date": "2026-01-01"}, "streams": ["orders"]},
+    )
+    at = datetime.now(UTC)
+    view = api_view(source, {source.id: at})
+    assert view.model_dump() == {
+        "connector": "shop",
+        "auth_type": "api_key",
+        "settings": {"start_date": "2026-01-01"},
+        "streams": ["orders"],
+        "credential": True,
+        "credential_updated_at": at,
+    }
+    bare = api_view(Source(id=uuid.uuid4(), channel="api", name="x", config={}), {})
+    assert (bare.connector, bare.auth_type, bare.settings, bare.streams, bare.credential) == (
+        "",
+        "",
+        {},
+        [],
+        False,
+    )

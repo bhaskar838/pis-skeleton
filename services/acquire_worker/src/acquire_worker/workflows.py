@@ -35,6 +35,7 @@ with workflow.unsafe.imports_passed_through():
         FINISH_ACTIVITY,
         INTERNAL_ERROR,
         REFUSED,
+        STORE_CREDENTIAL_ACTIVITY,
         SYNC_REFUSED,
         BeginResult,
         CommitInput,
@@ -52,12 +53,15 @@ with workflow.unsafe.imports_passed_through():
         PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
+        STORE_CREDENTIAL_WORKFLOW,
         SYNC_SOURCE_WORKFLOW,
         MappingInput,
         ProfileBatchInput,
         ProfileBatchResult,
         RegisterBatchInput,
         RegisterBatchResult,
+        StoreCredentialInput,
+        StoreCredentialResult,
         SyncSourceInput,
     )
 
@@ -189,4 +193,25 @@ class SyncSourceWorkflow:
         return result
 
 
-WORKFLOWS = [SyncSourceWorkflow]
+@workflow.defn(name=STORE_CREDENTIAL_WORKFLOW)
+class StoreCredentialWorkflow:
+    """One credential stored (P4-T5a, ADR-0118); control-api waits for it. A refusal is not retried and fails the
+    workflow, which control-api answers as a credential not stored."""
+
+    @workflow.run
+    async def run(self, inp: StoreCredentialInput) -> StoreCredentialResult:
+        result: StoreCredentialResult = await workflow.execute_activity(
+            STORE_CREDENTIAL_ACTIVITY,
+            inp,
+            result_type=StoreCredentialResult,
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(
+                initial_interval=timedelta(seconds=1),
+                maximum_attempts=3,
+                non_retryable_error_types=[SYNC_REFUSED],
+            ),
+        )
+        return result
+
+
+WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow]

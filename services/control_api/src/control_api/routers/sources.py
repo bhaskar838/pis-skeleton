@@ -1,7 +1,9 @@
 """Sources (P1-T12b2, ADR-0039): S-01 overview, S-08 source detail, S-09 run detail.
 
 - ``GET /v1/sources``: the organisation's sources with their numbers and latest run (``sources:read``).
-- ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``).
+- ``POST /v1/sources``: connect an API source with a connector's key or basic auth (``sources:write``, ADR-0118).
+- ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``); an API
+  source's settings, streams and credential too. Credentials are write-only: no route returns them.
 - ``GET /v1/sources/{id}/runs``: its runs, newest first; ``GET .../runs/{run_id}``: what each step found.
 - ``POST .../runs/{run_id}/retry``: run a stored file again after a passing failure (``sources:write``).
 """
@@ -13,9 +15,9 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from control_api import sources
+from control_api import connectors, sources
 from control_api.deps import OrgContext, StateDep, require
-from control_api.schemas import Page, RunDetailOut, RunOut, SourceOut, SourcePatch, SourceStatus
+from control_api.schemas import ApiSourceIn, Page, RunDetailOut, RunOut, SourceOut, SourcePatch, SourceStatus
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/sources", tags=["sources"], responses=PROBLEM_RESPONSES)
@@ -32,13 +34,24 @@ async def list_sources(
     return await sources.list_sources(state, ctx, channel=channel, status=status)
 
 
+@router.post("", status_code=201, response_model=SourceOut, summary="Connect an API source (S-03)")
+async def create_source(body: ApiSourceIn, state: StateDep, ctx: Writer) -> SourceOut:
+    return await connectors.create(state, ctx, body)
+
+
 @router.get("/{source_id}", response_model=SourceOut, summary="One source (S-08 overview)")
 async def get_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceOut:
     return await sources.get_source(state, ctx, source_id)
 
 
-@router.patch("/{source_id}", response_model=SourceOut, summary="Rename, pause or resume a source")
+@router.patch(
+    "/{source_id}",
+    response_model=SourceOut,
+    summary="Rename, pause or resume a source; an API source's settings",
+)
 async def update_source(source_id: uuid.UUID, body: SourcePatch, state: StateDep, ctx: Writer) -> SourceOut:
+    if body.api_changes:
+        return await connectors.update_api(state, ctx, source_id, body)
     return await sources.update_source(state, ctx, source_id, body)
 
 
