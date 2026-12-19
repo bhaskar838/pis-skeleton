@@ -141,6 +141,9 @@ class RestConnector:
     BASE_URL: ClassVar[str]
     STREAMS: ClassVar[Mapping[str, RestStream]]
     CHECK: ClassVar[tuple[str, Mapping[str, str]]]  # a cheap read that needs the credentials: (path, params)
+    HOSTS: ClassVar[
+        tuple[str, ...]
+    ] = ()  # other hosts it reaches (a report's download), for the egress guard
     START_SETTING: ClassVar[str | None] = "start_date"
     SPEC_DOC: ClassVar[Mapping[str, Any] | None] = None  # the spec inline instead of spec.json (tests)
 

@@ -285,6 +285,27 @@ def test_a_value_that_is_not_json_is_a_bug() -> None:
 def test_parts_must_hold_a_row(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="rows_per_part"):
         BronzeWriter(tmp_path, parser=PARSER).finish(tmp_path, rows_per_part=0)
+    with pytest.raises(ValueError, match="first"):
+        BronzeWriter(tmp_path, parser=PARSER).finish(tmp_path, first=0)
+
+
+def test_a_writer_per_stream_numbers_on_from_the_tables_before(tmp_path: Path) -> None:
+    """The acquire worker writes each stream with its own writer, so a failed stream leaves the others whole; the
+    batch's datasets are named as one writer would have named them."""
+    records = {"orders": [{"id": "o1", "lines": [{"sku": "A"}]}], "plans": [{"id": "p1"}]}
+    one = BronzeWriter(tmp_path / "one", parser=PARSER)
+    for stream, rows in records.items():
+        one.add(stream, rows, page=1)
+    (tmp_path / "one").mkdir(exist_ok=True)
+    (tmp_path / "all").mkdir()
+    together = [t.dataset for t in one.finish(tmp_path / "all")]
+    apart: list[str] = []
+    for stream, rows in records.items():
+        writer = BronzeWriter(tmp_path / stream, parser=PARSER)
+        writer.add(stream, rows, page=1)
+        (tmp_path / f"{stream}-out").mkdir()
+        apart += [t.dataset for t in writer.finish(tmp_path / f"{stream}-out", first=len(apart) + 1)]
+    assert apart == together == ["t001_orders", "t002_orders_lines", "t003_plans"]
 
 
 def test_dataset_directories_are_safe_names() -> None:

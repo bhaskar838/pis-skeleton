@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-import base64
 from dataclasses import dataclass, field
 from datetime import timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 from control_api.config import ConfigRegistry
 from control_api.db import Database
+from control_api.keys import build_key_service
 from control_api.mailer import Mailer, MemoryMailer, SmtpMailer
 from control_api.realtime import Publisher, RedisPublisher
 from control_api.settings import ControlSettings
 from dcs_authz import Policy, default_policy
 from dcs_common.auth import JwksCache, TokenValidator
-from dcs_vault import AwsKmsKeyService, KeyService, LocalKeyService, Vault
+from dcs_vault import Vault
 
 if TYPE_CHECKING:
     import httpx
@@ -132,15 +131,6 @@ def build_vault(settings: ControlSettings) -> Vault | None:
     if settings.key_service == "local" and not settings.local_master_key.get_secret_value():
         return None
     return Vault(build_key_service(settings))
-
-
-def build_key_service(settings: ControlSettings) -> KeyService:
-    if settings.key_service == "aws":
-        return AwsKmsKeyService.from_region(settings.aws_region)
-    raw = settings.local_master_key.get_secret_value()
-    if not raw:
-        raise RuntimeError("DCS_LOCAL_MASTER_KEY is required when DCS_KEY_SERVICE=local")
-    return LocalKeyService(base64.b64decode(raw), Path(settings.local_key_dir))
 
 
 @dataclass

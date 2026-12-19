@@ -26,12 +26,12 @@ from control_api.contract_tests import ContractTestActivities
 from control_api.db import Database
 from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore, build_client
+from control_api.keys import build_key_service
 from control_api.mailer import SmtpMailer
 from control_api.quota import QuotaActivities
 from control_api.realtime import RedisPublisher
 from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
-from control_api.state import build_key_service
 from control_api.temporal import connect
 from control_api.toolkit import AssessmentActivities, ClientStarter
 from control_api.workflows.activities import ProvisioningActivities

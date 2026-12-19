@@ -24,9 +24,9 @@ from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.entitlements import RedisCache
 from control_api.infra.objectstore import build_client
+from control_api.keys import build_key_service
 from control_api.realtime import RedisPublisher
 from control_api.settings import ControlSettings, get_settings
-from control_api.state import build_key_service
 from control_api.temporal import connect
 from control_api.tenant_rw import TenantRw
 from dcs_common.logging import configure_logging

@@ -9,8 +9,8 @@ everything the vendor sent, records read before included, so Bronze can be rebui
 vendor again. No request URL or header is kept: a query string or a header can hold a key.
 
 The acquire worker writes the file locally and uploads it to the tenant's landing zone (Object Lock), named
-``<stream>/<sync>.jsonl.zst``. ``LandingFile.sha256`` is the stored bytes' digest, which the manifest's
-``checksums.landing`` carries.
+``landing/<source>/<stream>/batch=<batch>.jsonl.zst``. ``LandingFile.sha256`` is the stored bytes' digest, which
+the manifest's ``checksums.landing`` carries.
 """
 
 from __future__ import annotations

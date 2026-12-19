@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
-from control_api import consent
+from control_api import consent, consent_records
 from control_api.audit import Actor
 from control_api.models import AuditEvent, ConsentRecord
 from control_api.testing import MAIL_HOOK_SECRET, SFTP_HOOK_SECRET
@@ -304,8 +304,8 @@ async def test_the_record_in_force_at_an_instant(control: Any, panel: Any) -> No
         return uuid.UUID(next(r["id"] for r in out["records"] if r["purpose"] == "data_processing"))
 
     async with control.state.db.platform_tx() as s:
-        assert await consent.record_at(s, org_id, source_id, before) is None
-        assert await consent.record_at(s, org_id, source_id, between) == dp(first)
-        assert await consent.record_at(s, org_id, source_id, later) == dp(second)
+        assert await consent_records.record_at(s, org_id, source_id, before) is None
+        assert await consent_records.record_at(s, org_id, source_id, between) == dp(first)
+        assert await consent_records.record_at(s, org_id, source_id, later) == dp(second)
         assert await consent.has_consent(s, org_id) is True
         assert await consent.has_consent(s, uuid.uuid4()) is False

@@ -1,0 +1,285 @@
+"""The egress guard (ADR-0117, SPEC §8.8): a sync connects only to the hosts it may reach, at public addresses it
+checked itself, redirects included; a local server stands in for a vendor the deployment allows at a private
+address (the simulator's case)."""
+
+from __future__ import annotations
+
+import ipaddress
+import socket
+import threading
+from collections.abc import Iterator, Mapping, Sequence
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, ClassVar
+
+import pytest
+import requests
+
+from acquire_worker.egress import (
+    EgressPolicy,
+    GuardedAdapter,
+    guarded_session,
+    host_of,
+    is_public,
+    policy_for,
+)
+from control_api.settings import ControlSettings
+from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
+from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
+
+PUBLIC = [
+    "8.8.8.8",
+    "93.184.216.34",
+    "2606:4700:4700::1111",
+    "::ffff:8.8.8.8",  # IPv4-mapped: judged as its IPv4
+    "64:ff9b::808:808",  # NAT64 of 8.8.8.8
+    "2002:808:808::1",  # 6to4 of 8.8.8.8
+]
+REFUSED = [
+    "10.0.0.1",
+    "172.16.5.4",
+    "192.168.1.1",
+    "127.0.0.1",
+    "169.254.169.254",  # the cloud metadata address
+    "100.64.0.1",  # shared address space (CGNAT)
+    "0.0.0.0",  # noqa: S104 - a test value
+    "224.0.0.1",
+    "239.255.255.250",
+    "240.0.0.1",
+    "255.255.255.255",
+    "198.18.0.1",
+    "::",
+    "::1",
+    "fe80::1",
+    "fc00::1",
+    "fd00:ec2::254",  # the metadata address over IPv6
+    "ff02::1",
+    "::ffff:127.0.0.1",
+    "::ffff:169.254.169.254",
+    "64:ff9b::a00:1",  # NAT64 of 10.0.0.1
+    "64:ff9b:1::a00:1",  # local-use NAT64
+    "2002:a00:1::1",  # 6to4 of 10.0.0.1
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2",  # Teredo
+]
+
+
+@pytest.mark.parametrize("address", PUBLIC)
+def test_public_addresses_may_be_reached(address: str) -> None:
+    assert is_public(ipaddress.ip_address(address))
+
+
+@pytest.mark.parametrize("address", REFUSED)
+def test_private_and_special_addresses_never_are(address: str) -> None:
+    assert not is_public(ipaddress.ip_address(address))
+
+
+def answers(table: Mapping[str, Sequence[str]]) -> Any:
+    """A resolver answering from ``table`` (getaddrinfo's shape); an unknown name does not resolve."""
+
+    def resolver(host: str, port: int) -> list[tuple[Any, ...]]:
+        if host not in table:
+            raise socket.gaierror(socket.EAI_NONAME, "unknown name")
+        out = []
+        for a in table[host]:
+            family = socket.AF_INET6 if ":" in a else socket.AF_INET
+            out.append((family, socket.SOCK_STREAM, 6, "", (a, port)))
+        return out
+
+    return resolver
+
+
+def test_a_host_must_be_allowed_and_every_answer_public() -> None:
+    policy = EgressPolicy(
+        frozenset({"api.vendor.test", "mixed.test", "sim.test", "scoped.test", "nothing.test"}),
+        frozenset({"sim.test"}),
+        answers(
+            {
+                "api.vendor.test": ["93.184.216.34", "93.184.216.34", "2606:4700:4700::1111"],
+                "mixed.test": ["93.184.216.34", "10.0.0.7"],
+                "sim.test": ["172.18.0.5"],
+                "scoped.test": ["2606:4700:4700::1111%eth0"],
+                "nothing.test": [],
+            }
+        ),
+    )
+    assert policy.addresses("API.Vendor.test.", 443, "https") == ["93.184.216.34", "2606:4700:4700::1111"]
+    assert policy.addresses("scoped.test", 443, "https") == ["2606:4700:4700::1111"]
+    assert policy.addresses("sim.test", 8080, "http") == ["172.18.0.5"]  # the deployment's own host
+    for host, scheme in (
+        ("other.test", "https"),  # not one of the sync's hosts
+        ("api.vendor.test", "http"),  # https only
+        ("mixed.test", "https"),  # one private answer is enough
+    ):
+        with pytest.raises(ConnectorError) as refused:
+            policy.addresses(host, 443, scheme)
+        assert refused.value.reason == "blocked_address"
+    with pytest.raises(OSError, match="no address"):
+        policy.addresses("nothing.test", 443, "https")
+
+
+class Shop(RestConnector):
+    id = "shop"
+    version = "1.0.0"
+    BASE_URL = "https://API.Shop.test/v1"
+    HOSTS = ("files.shop.test.",)
+    CHECK = ("/me", {})
+    SPEC_DOC: ClassVar[dict[str, Any]] = {
+        "connector_spec_version": "1.0",
+        "connector": "shop",
+        "version": "1.0.0",
+        "auth": [{"type": "api_key", "fields": [{"name": "api_key", "title": "API key", "secret": True}]}],
+        "config_schema": {
+            "type": "object",
+            "properties": {"store_url": {"type": "string", "title": "Store", "format": "uri"}},
+            "additionalProperties": False,
+        },
+        "hosts": ["store_url"],
+        "streams": [
+            {
+                "name": "orders",
+                "title": "Orders",
+                "primary_key": ["id"],
+                "cursor_field": None,
+                "default": True,
+            }
+        ],
+        "rate_limit": {"strategy": "fixed", "default_rps": 5, "scope": "credential"},
+    }
+    STREAMS: ClassVar[Mapping[str, RestStream]] = {"orders": RestStream("/orders", None, "single_page")}
+
+    def auth(self, cfg: ResolvedConfig) -> requests.auth.AuthBase | None:
+        return None
+
+
+def cfg(**settings: Any) -> ResolvedConfig:
+    return ResolvedConfig(settings=settings, auth_type="api_key", credentials={"api_key": "egress-test"})
+
+
+def test_a_sync_reaches_its_connectors_hosts_its_base_url_and_the_hosts_the_owner_typed() -> None:
+    spec = Shop().spec()
+    plain = policy_for(Shop, spec, cfg())
+    assert plain.hosts == {"api.shop.test", "files.shop.test"} and plain.private_ok == frozenset()
+    typed = policy_for(
+        Shop,
+        spec,
+        ResolvedConfig(
+            {"store_url": "https://Mine.example/shop"}, "api_key", {}, base_url="http://sim.test:8080"
+        ),
+        private_hosts=["sim.test.", "elsewhere.test"],
+    )
+    assert typed.hosts == {"api.shop.test", "files.shop.test", "mine.example", "sim.test"}
+    assert typed.private_ok == {"sim.test"}  # only a host this sync reaches anyway
+    with pytest.raises(ConnectorError) as bad:
+        policy_for(Shop, spec, cfg(store_url="ftp://mine.example/"))
+    assert bad.value.reason == "invalid_settings"
+    assert host_of("https://[2606:4700::1]:8443/x") == "2606:4700::1"
+
+
+def test_no_private_vendor_host_in_staging_or_production() -> None:
+    with pytest.raises(ValueError, match="acquire_private_hosts"):
+        ControlSettings(env="prod", object_lock_mode="compliance", acquire_private_hosts=["sim.test"])
+    assert ControlSettings(env="ci", acquire_private_hosts=["sim.test"]).acquire_private_hosts == ["sim.test"]
+
+
+# ---------------------------------------------------------------------------------------------- over the wire
+class _Vendor(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        if self.path.startswith("/redirect"):
+            self.send_response(302)
+            self.send_header("Location", self.path.split("to=", 1)[1])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = b'{"ok": true, "host": "%s"}' % self.headers["Host"].encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def vendor() -> Iterator[int]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Vendor)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield server.server_address[1]
+    server.shutdown()
+    server.server_close()
+
+
+def guarded(*, resolve: Mapping[str, Sequence[str]], hosts: set[str], private: set[str]) -> requests.Session:
+    policy = EgressPolicy(frozenset(hosts), frozenset(private), answers(resolve))
+    return guarded_session(policy, max_attempts=1, backoff=0, max_delay_s=0)
+
+
+def test_a_connection_goes_to_the_address_the_guard_checked(vendor: int) -> None:
+    """``sim.test`` exists only in the guard's resolver: the request arrives, so urllib3 never asked DNS again."""
+    session = guarded(resolve={"sim.test": ["127.0.0.1"]}, hosts={"sim.test"}, private={"sim.test"})
+    answer = session.get(f"http://sim.test:{vendor}/ok", timeout=5)
+    assert answer.status_code == 200 and answer.json() == {"ok": True, "host": f"sim.test:{vendor}"}
+
+
+def test_the_next_checked_address_is_tried_when_one_refuses(vendor: int) -> None:
+    session = guarded(
+        resolve={"sim.test": ["127.0.0.3", "127.0.0.1"]}, hosts={"sim.test"}, private={"sim.test"}
+    )
+    assert session.get(f"http://sim.test:{vendor}/ok", timeout=5).status_code == 200
+
+
+def test_a_connection_nobody_answers_fails_as_unreachable(vendor: int) -> None:
+    session = guarded(resolve={"sim.test": ["127.0.0.3"]}, hosts={"sim.test"}, private={"sim.test"})
+    with pytest.raises(requests.ConnectionError):
+        session.get(f"http://sim.test:{vendor}/ok", timeout=5)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "http://169.254.169.254/latest/meta-data/",  # the metadata address, not a host of the sync
+        "http://inside.test:{port}/ok",  # a host of the sync that resolves to a private address
+        "https://vendor.test/ok",  # allowed and public, but the redirect is followed only where it may go
+    ],
+)
+def test_each_redirect_is_checked_again(vendor: int, target: str) -> None:
+    session = guarded(
+        resolve={"sim.test": ["127.0.0.1"], "inside.test": ["10.1.2.3"], "vendor.test": ["10.9.9.9"]},
+        hosts={"sim.test", "inside.test", "vendor.test"},
+        private={"sim.test"},
+    )
+    with pytest.raises(ConnectorError) as refused:
+        session.get(f"http://sim.test:{vendor}/redirect?to={target.format(port=vendor)}", timeout=5)
+    assert refused.value.reason == "blocked_address"
+
+
+def test_a_name_that_does_not_resolve_is_unreachable_and_a_private_answer_blocked() -> None:
+    session = guarded(resolve={"shop.test": ["10.0.0.5"]}, hosts={"shop.test", "gone.test"}, private=set())
+    with pytest.raises(requests.ConnectionError):
+        session.get("https://gone.test/x", timeout=5)
+    with pytest.raises(ConnectorError) as refused:
+        session.get("https://shop.test/x", timeout=5)
+    assert refused.value.reason == "blocked_address"
+
+
+def test_proxies_are_refused_and_the_environment_ignored(
+    monkeypatch: pytest.MonkeyPatch, vendor: int
+) -> None:
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")  # would break the request if it were read
+    session = guarded(resolve={"sim.test": ["127.0.0.1"]}, hosts={"sim.test"}, private={"sim.test"})
+    assert session.get(f"http://sim.test:{vendor}/ok", timeout=5).status_code == 200
+    with pytest.raises(ConnectorError):
+        session.get(f"http://sim.test:{vendor}/ok", proxies={"http": "http://proxy.test:3128"}, timeout=5)
+    assert isinstance(session.get_adapter("https://x.test"), GuardedAdapter)
+
+
+def test_a_connectors_check_and_read_say_blocked_address() -> None:
+    """The SDK hears the guard as a reason code, never retried, never the vendor's words."""
+    session = guarded(resolve={"api.shop.test": ["192.168.0.10"]}, hosts={"api.shop.test"}, private=set())
+    shop = Shop(session)
+    check = shop.check(cfg())
+    assert (check.ok, check.reason) == (False, "blocked_address")
+    with pytest.raises(ConnectorError) as refused:
+        list(shop.read(cfg(), [StreamSelection("orders")], {}))
+    assert (refused.value.reason, refused.value.stream) == ("blocked_address", "orders")

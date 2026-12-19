@@ -1,6 +1,7 @@
 # One image for every Python service (control-api, control-worker, data-api, realtime-gw, migrations, parse-worker,
-# parse-docs-worker, restore-worker, parse-sandbox, transform-worker). The parse-docs and restore sandboxes have their
-# own images (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034).
+# parse-docs-worker, restore-worker, parse-sandbox, transform-worker, acquire-worker). The parse-docs and restore
+# sandboxes have their own images (parse-docs.Dockerfile, ADR-0028; restore.Dockerfile, ADR-0034). The acquire
+# worker's connectors are workspace packages too: each names its class under the `dcs.connectors` entry points.
 # The compose `command` selects the process. Non-root, no dev dependencies.
 # Target `mapping` is the same image plus the mapping worker's embedding model (ADR-0060); the default target, the
 # last stage, has no model.
@@ -19,6 +20,7 @@ COPY packages/py/dcs_transform/pyproject.toml packages/py/dcs_transform/pyprojec
 COPY packages/py/dcs_model_gateway/pyproject.toml packages/py/dcs_model_gateway/pyproject.toml
 COPY packages/py/dcs_contracts/pyproject.toml packages/py/dcs_contracts/pyproject.toml
 COPY packages/py/dcs_tool_sdk/pyproject.toml packages/py/dcs_tool_sdk/pyproject.toml
+COPY packages/py/dcs_connector_sdk/pyproject.toml packages/py/dcs_connector_sdk/pyproject.toml
 COPY services/control_api/pyproject.toml services/control_api/pyproject.toml
 COPY services/data_api/pyproject.toml services/data_api/pyproject.toml
 COPY services/realtime_gw/pyproject.toml services/realtime_gw/pyproject.toml
@@ -32,6 +34,7 @@ COPY services/transform_worker/pyproject.toml services/transform_worker/pyprojec
 COPY services/mapping_worker/pyproject.toml services/mapping_worker/pyproject.toml
 COPY services/sandbox_launcher/pyproject.toml services/sandbox_launcher/pyproject.toml
 COPY services/tool_runner/pyproject.toml services/tool_runner/pyproject.toml
+COPY services/acquire_worker/pyproject.toml services/acquire_worker/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -49,6 +52,7 @@ COPY services/transform_worker services/transform_worker
 COPY services/mapping_worker services/mapping_worker
 COPY services/sandbox_launcher services/sandbox_launcher
 COPY services/tool_runner services/tool_runner
+COPY services/acquire_worker services/acquire_worker
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

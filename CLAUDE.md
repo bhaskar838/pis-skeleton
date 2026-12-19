@@ -180,6 +180,8 @@ Commit format: conventional commits.
   - `tool_runs.py` — `POST /v1/tools/{tool_id}/runs` (ADR-0089): the version (named, else the pinned minor's newest;
     published only, ADR-0112), the params checked with `dcs_contracts.tool_manifest.params_errors` (pointers and rules, never
     values), audited, then `ToolRunWorkflow` as `wf:tool-run:<tenant>:<run ID>`; 202 without waiting
+  - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
+    workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
   `/v1/core` routes (ADR-0051) take every table, column and filter name from the CBM (`core_query`); values are bind
   parameters. `/v1/reviews` lists review items (ADR-0063); `/v1/drp` returns the latest Data Readiness Profile
@@ -232,6 +234,17 @@ Commit format: conventional commits.
   security suite (P3-T14): `hostile_tool/` goes around the Tool SDK, and each attack is blocked or the run killed, and
   asserted (a new sandbox rule gets a probe there). In compose it runs as `dcs` with group
   10001, the launcher's socket and no Docker socket; import-linter keeps the container runtime and the Tool SDK out
+- `services/acquire_worker` — queue `acquire` (P4-T4b, ADR-0117): `SyncSourceWorkflow`, one per source
+  (`wf:sync:<tenant>:<source>`): `acquire.begin`, `acquire.extract` (opens the source's credential, checks, reads each
+  chosen stream into landing and Bronze with the Connector SDK, uploads under Object Lock with a batch ID per attempt,
+  writes the manifest), the registry's `register_batch`, `acquire.commit` (cursors into `sync_state` from the stored
+  manifest, only after the commit), `acquire.finish`; then profiles and mappings, as for files. A failed stream fails
+  alone (`partial`). `egress.py`: every connection goes to an address checked when it is made (public only, redirects
+  too, no proxies; `acquire_private_hosts` for the simulator, refused in staging and prod). Connectors ship as
+  packages under the `dcs.connectors` entry points, recorded in `connector_version` at start. Control DB login
+  `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no
+  model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). Tests replay cassettes through
+  `testing.Replaying` and the `Shop` connector
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

@@ -228,3 +228,25 @@ def test_workflow_inputs_are_plain_strings() -> None:
         "sync_run_id": "r",
     }
     assert (INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE) == ("IngestFileWorkflow", "ingest")
+
+
+def test_a_sync_is_named_by_its_source() -> None:
+    from dataclasses import asdict
+
+    from dcs_contracts.workflows import (
+        ACQUIRE_TASK_QUEUE,
+        SYNC_SOURCE_WORKFLOW,
+        SyncSourceInput,
+        sync_workflow_id,
+    )
+
+    inp = SyncSourceInput("o", "t_k3x9a0b2c4", "s", "r")
+    assert asdict(inp) == {
+        "org_id": "o",
+        "tenant_id": "t_k3x9a0b2c4",
+        "source_id": "s",
+        "sync_run_id": "r",
+        "full_refresh": [],
+    }
+    assert (SYNC_SOURCE_WORKFLOW, ACQUIRE_TASK_QUEUE) == ("SyncSourceWorkflow", "acquire")
+    assert sync_workflow_id("t_k3x9a0b2c4", "s") == "wf:sync:t_k3x9a0b2c4:s"  # one sync of a source at a time

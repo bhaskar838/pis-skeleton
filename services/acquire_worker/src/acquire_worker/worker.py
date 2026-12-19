@@ -1,0 +1,131 @@
+"""acquire-worker: syncs API sources on task queue ``acquire`` (P4-T4b, plan D3, ADR-0117).
+
+Least privilege: the Control DB as ``dcs_control_acquire`` (API sources, their runs and cursors, their own credentials
+and the tenant keys that open them, consent, panel values, connector versions), the key service to open those
+credentials, the platform bucket for landing and Bronze, Redis for the runs' live status, Temporal. No tenant
+database (the control worker registers batches on queue ``registry``) and no model gateway (import-linter, plan D4).
+
+At start it loads the connectors the image ships (``connectors.load_connectors``) and records each version in
+``connector_version``; a version already released with another spec stops it. ``SYNCS_AT_ONCE`` syncs run at a time.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from temporalio.contrib.opentelemetry import TracingInterceptor
+from temporalio.worker import Worker
+
+from acquire_worker.activities import SyncActivities
+from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
+from acquire_worker.workflows import WORKFLOWS
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.infra.objectstore import build_client
+from control_api.keys import build_key_service
+from control_api.models import ConnectorVersion
+from control_api.realtime import RedisPublisher
+from control_api.settings import ControlSettings, get_settings
+from control_api.temporal import connect
+from dcs_common.logging import configure_logging
+from dcs_common.telemetry import setup_telemetry
+from dcs_contracts.workflows import ACQUIRE_TASK_QUEUE
+from dcs_vault import Vault
+
+log = logging.getLogger(__name__)
+
+SYNCS_AT_ONCE = 4
+
+
+async def record_versions(
+    db: Database, connectors: ConnectorRegistry, image_digest: str | None = None
+) -> int:
+    """Each shipped version into ``connector_version`` once; returns how many were new. A version released before
+    with another spec raises ``ConnectorLoadError``: a changed spec needs a new version."""
+    added = 0
+    async with db.platform_tx() as s:  # a platform table: every scope reads it, only platform scope inserts
+        for shipped in connectors.shipped():
+            inserted = await s.execute(
+                insert(ConnectorVersion)
+                .values(
+                    connector_id=shipped.id,
+                    version=shipped.version,
+                    spec=dict(shipped.spec),
+                    spec_sha256=shipped.sha256,
+                    image_digest=image_digest,
+                )
+                .on_conflict_do_nothing()
+                .returning(ConnectorVersion.connector_id)
+            )
+            if inserted.first() is not None:
+                added += 1
+                continue
+            stored = await s.scalar(
+                select(ConnectorVersion.spec_sha256).where(
+                    ConnectorVersion.connector_id == shipped.id, ConnectorVersion.version == shipped.version
+                )
+            )
+            if stored != shipped.sha256:
+                raise ConnectorLoadError(
+                    f"connector {shipped.id} {shipped.version} was released with another spec"
+                )
+    return added
+
+
+def build_activities(settings: ControlSettings, connectors: ConnectorRegistry) -> SyncActivities:
+    db = Database(settings.control_db_url.get_secret_value(), pool_size=2)
+    # Panel values only: this role cannot read sealed platform secrets.
+    config = ConfigRegistry(db, settings, lambda: None, values_only=True)
+    s3 = build_client(
+        settings.s3_endpoint,
+        settings.s3_access_key.get_secret_value(),
+        settings.s3_secret_key.get_secret_value(),
+        settings.aws_region,
+    )
+    workdir = os.environ.get("TMPDIR")
+    return SyncActivities(
+        settings,
+        db,
+        Vault(build_key_service(settings)),
+        s3,
+        config,
+        connectors,
+        publisher=RedisPublisher(settings.redis_url),
+        workdir=Path(workdir) if workdir else None,
+    )
+
+
+async def main() -> None:
+    settings = get_settings()
+    configure_logging("acquire-worker", settings.log_level)
+    setup_telemetry(settings, "acquire-worker")
+    connectors = load_connectors()
+    acts = build_activities(settings, connectors)
+    added = await record_versions(acts.db, connectors, os.environ.get("DCS_IMAGE_DIGEST") or None)
+    client = await connect(settings)
+    worker = Worker(
+        client,
+        task_queue=ACQUIRE_TASK_QUEUE,
+        workflows=WORKFLOWS,
+        activities=acts.all(),
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=SYNCS_AT_ONCE,
+    )
+    log.info(
+        "acquire-worker started",
+        extra={"task_queue": ACQUIRE_TASK_QUEUE, "connectors": len(connectors), "versions_added": added},
+    )
+    await worker.run()
+
+
+def run() -> None:
+    asyncio.run(main())
+
+
+if __name__ == "__main__":
+    run()

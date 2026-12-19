@@ -1,0 +1,579 @@
+"""The acquire worker's activities against the Control DB as ``dcs_control_acquire`` and MinIO (P4-T4b, ADR-0117):
+a sync from begin to finish, its batch registered by the registry, its cursors moved on only after that, and the next
+sync reading from them; what each activity refuses, with reason codes only."""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import json
+import threading
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+import requests
+from pydantic import SecretStr
+from requests.adapters import BaseAdapter
+from sqlalchemy import insert, select, update
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment
+
+from acquire_worker.activities import SyncActivities, batch_id_for, producer_version
+from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.contracts import (
+    SYNC_REFUSED,
+    BeginResult,
+    CommitInput,
+    CommitResult,
+    ExtractInput,
+    FinishInput,
+    StreamOutcome,
+    SyncOutcome,
+)
+from acquire_worker.storage import landing_key, manifest_key
+from acquire_worker.testing import ORDERS, SHOP_KEY, Replaying, Shop, customers, me, orders, shop_cassette
+from control_api.config import ConfigRegistry
+from control_api.db import Database
+from control_api.keys import build_key_service
+from control_api.models import ConsentRecord, Credential, Org, Source, SyncRun, SyncState, TenantKey
+from control_api.realtime import MemoryPublisher
+from control_api.registry import RegistryActivities
+from control_api.settings import ControlSettings
+from dcs_connector_sdk.manifest import timestamp
+from dcs_connector_sdk.rest import format_param
+from dcs_connector_sdk.testing import interaction
+from dcs_contracts.manifest import manifest_bytes, validate_manifest
+from dcs_contracts.workflows import RegisterBatchInput, RegisterBatchResult, SyncSourceInput, sync_workflow_id
+from dcs_vault import TenantKey as VaultTenantKey
+from dcs_vault import Vault, build_aad
+
+pytestmark = pytest.mark.integration
+
+BUCKET = "dcs-test"
+CONFIG: dict[str, Any] = {"auth_type": "api_key", "settings": {"start_date": "2026-01-01"}, "streams": []}
+FIELDS = {"api_key": SHOP_KEY}
+
+
+@dataclass
+class Rig:
+    control: Any
+    s3: Any
+    db: Database  # the Control DB as dcs_control_acquire
+    settings: ControlSettings
+    events: MemoryPublisher
+    workdir: Path
+
+    def acts(self, replaying: Replaying | None = None, **settings: Any) -> SyncActivities:
+        s = self.settings.model_copy(update=settings)
+        return SyncActivities(
+            s,
+            self.db,
+            Vault(build_key_service(s)),
+            self.s3,
+            ConfigRegistry(self.db, s, lambda: None, values_only=True),
+            ConnectorRegistry({"shop": Shop}),
+            self.events,
+            self.workdir,
+            sessions=replaying or Replaying(shop_cassette(me())),
+            heartbeat_s=0.05,
+        )
+
+
+@pytest.fixture
+async def rig(control: Any, cluster: Any, s3_client: Any, tmp_path: Path) -> AsyncIterator[Rig]:
+    url = cluster.control("dcs_control_acquire")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    db = Database(url, pool_size=2)
+    yield Rig(control, s3_client, db, settings, MemoryPublisher(), tmp_path)
+    await db.dispose()
+
+
+@dataclass(frozen=True)
+class ApiSource:
+    org: dict[str, Any]
+    id: str
+
+    @property
+    def tenant(self) -> str:
+        return str(self.org["tenant_id"])
+
+    @property
+    def workflow_id(self) -> str:
+        return sync_workflow_id(self.tenant, self.id)
+
+    def sync(self, run_id: str, full_refresh: tuple[str, ...] = ()) -> SyncSourceInput:
+        return SyncSourceInput(self.org["id"], self.tenant, self.id, run_id, list(full_refresh))
+
+
+async def api_source(
+    control: Any,
+    org: dict[str, Any],
+    *,
+    config: dict[str, Any] | None = None,
+    channel: str = "api",
+    catalog: str = "shop",
+    status: str = "active",
+    plaintext: bytes | None = json.dumps(FIELDS).encode(),
+    sealed_for: str | None = None,
+) -> ApiSource:
+    """A source row and its credential, sealed with the tenant's key as the connection flow will (P4-T5a)."""
+    source_id, org_id = uuid.uuid4(), uuid.UUID(org["id"])
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            insert(Source).values(
+                id=source_id,
+                org_id=org_id,
+                catalog_id=catalog,
+                channel=channel,
+                name=f"Shop {source_id.hex[:8]}",  # an organisation's sources have names of their own
+                config=CONFIG if config is None else config,
+                status=status,
+            )
+        )
+        key = await s.get(TenantKey, org_id)
+    if plaintext is not None:
+        assert key is not None
+        tkey = VaultTenantKey(org["tenant_id"], key.kms_key_arn, bytes(key.wrapped_dek))
+        aad = build_aad(org["tenant_id"], "source_auth", sealed_for or str(source_id))
+        sealed = await Vault(build_key_service(control.settings)).seal(tkey, plaintext, aad)
+        async with control.state.db.platform_tx() as s:
+            await s.execute(
+                insert(Credential).values(
+                    org_id=org_id,
+                    source_id=source_id,
+                    kind="source_auth",
+                    ciphertext=sealed.ciphertext,
+                    nonce=sealed.nonce,
+                    aad=sealed.aad,
+                )
+            )
+    return ApiSource(org, str(source_id))
+
+
+async def queued(control: Any, src: ApiSource, status: str = "queued") -> str:
+    run_id = uuid.uuid4()
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            insert(SyncRun).values(
+                id=run_id,
+                org_id=uuid.UUID(src.org["id"]),
+                source_id=uuid.UUID(src.id),
+                trigger="manual",
+                status=status,
+                stats={},
+            )
+        )
+    return str(run_id)
+
+
+async def run_of(control: Any, run_id: str) -> Any:
+    async with control.state.db.platform_tx() as s:
+        return (await s.execute(select(SyncRun).where(SyncRun.id == uuid.UUID(run_id)))).scalar_one()
+
+
+async def source_of(control: Any, src: ApiSource) -> Any:
+    async with control.state.db.platform_tx() as s:
+        return (await s.execute(select(Source).where(Source.id == uuid.UUID(src.id)))).scalar_one()
+
+
+async def states(control: Any, src: ApiSource) -> dict[str, Any]:
+    async with control.state.db.platform_tx() as s:
+        rows = (await s.execute(select(SyncState).where(SyncState.source_id == uuid.UUID(src.id)))).scalars()
+        return {r.stream: r for r in rows}
+
+
+def env(src: ApiSource, attempt: int = 1) -> ActivityEnvironment:
+    e = ActivityEnvironment()
+    e.info = dataclasses.replace(e.info, workflow_id=src.workflow_id, attempt=attempt)
+    return e
+
+
+def keys_under(s3: Any, prefix: str) -> list[str]:
+    """What is stored under the prefix, but the zone markers provisioning writes (``<zone>/.dcs-prefix``)."""
+    found = s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix).get("Contents", [])
+    return sorted(o["Key"] for o in found if not o["Key"].endswith("/.dcs-prefix"))
+
+
+def registry(control: Any, s3: Any) -> RegistryActivities:
+    return RegistryActivities(control.settings, s3, control.state.workflows.activities.role_password)
+
+
+async def refused_with(coro: Any, match: str) -> None:
+    with pytest.raises(ApplicationError, match=match) as err:
+        await coro
+    assert err.value.type == SYNC_REFUSED and err.value.non_retryable
+
+
+# ------------------------------------------------------------------------------------------- the whole sync
+async def test_a_sync_lands_registers_and_moves_its_cursors_on(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    _, org = await control.signup("Acquire Co", "IN")
+    src = await api_source(control, org)
+    run = await queued(control, src)
+    sync = src.sync(run)
+    replaying = Replaying(shop_cassette(me(), *orders(), customers()))
+    acts, e = rig.acts(replaying), env(src)
+
+    begun = await e.run(acts.begin, sync)
+    assert begun == BeginResult(True, connector="shop", version="1.0.0")
+    assert await e.run(acts.begin, sync) == begun  # a retried begin finds the run its own
+    row = await run_of(control, run)
+    assert (row.status, row.workflow_id) == ("running", src.workflow_id) and row.started_at is not None
+
+    result = await e.run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert (result.batch_id, result.check) == (batch_id_for(run, 1), None)
+    assert [(o.stream, o.status, o.pages, o.records, o.tables) for o in result.streams] == [
+        ("orders", "read", 2, 3, 2),
+        ("customers", "read", 1, 1, 1),
+    ]
+    assert replaying.replay.unplayed() == []
+    (policy,) = replaying.policies
+    assert policy.hosts == frozenset({"api.shop.test"}) and policy.private_ok == frozenset()
+
+    batch = result.batch_id
+    assert result.manifest_key == manifest_key(src.tenant, src.id, batch)
+    raw = s3_client.get_object(Bucket=BUCKET, Key=result.manifest_key)["Body"].read()
+    doc = validate_manifest(json.loads(raw))
+    assert (doc["batch_id"], doc["tenant_id"], doc["source_id"], doc["channel"]) == (
+        batch,
+        src.tenant,
+        src.id,
+        "API",
+    )
+    assert doc["connector"] == {"id": "shop", "version": "1.0.0"}
+    assert doc["producer"] == {
+        "service": "acquire-worker",
+        "version": producer_version(),
+        "workflow_id": src.workflow_id,
+    }
+    assert datetime.fromisoformat(doc["extracted_at"]) == row.started_at
+    assert doc.get("window") == {"mode": "full", "to": timestamp(row.started_at)}
+    async with control.state.db.platform_tx() as s:  # the owner accepted the DPA at sign-up (ADR-0038)
+        accepted = (
+            await s.execute(
+                select(ConsentRecord.id).where(
+                    ConsentRecord.org_id == uuid.UUID(org["id"]), ConsentRecord.purpose == "data_processing"
+                )
+            )
+        ).scalar_one()
+    assert doc.get("consent_record_id") == str(accepted)
+    by_stream = {s["stream"]: s for s in doc["streams"]}
+    assert sorted(by_stream) == ["t001_orders", "t002_orders_lines", "t003_customers"]
+    landed = landing_key(src.tenant, src.id, "orders", batch)
+    assert by_stream["t001_orders"]["landing_uris"] == [f"s3://{BUCKET}/{landed}"]
+    assert by_stream["t001_orders"].get("state_after", {}).get("cursor") == "2026-03-05T00:00:00Z"
+    assert (
+        "state_after" not in by_stream["t002_orders_lines"]
+    )  # a child table: its stream's state is the parent's
+    head = s3_client.head_object(Bucket=BUCKET, Key=landed)
+    assert head["Metadata"] == {
+        "dcs-tenant": src.tenant,
+        "dcs-batch": batch,
+        "dcs-sha256": head["Metadata"]["dcs-sha256"],
+    }
+    assert "ObjectLockMode" not in head  # this deployment does not lock
+
+    assert await states(control, src) == {}  # nothing moves on before the batch is committed
+    registered = await registry(control, s3_client).register_batch(
+        RegisterBatchInput(org["id"], src.tenant, result.manifest_key)
+    )
+    assert registered == RegisterBatchResult(batch, 3, True)
+    assert await e.run(acts.commit, CommitInput(sync, result.manifest_key)) == CommitResult(2)
+    assert await e.run(acts.commit, CommitInput(sync, result.manifest_key)) == CommitResult(2)  # a retry
+    kept = await states(control, src)
+    assert sorted(kept) == ["customers", "orders"]
+    assert kept["orders"].cursor["cursor"] == "2026-03-05T00:00:00Z"
+    assert (kept["orders"].connector_version, str(kept["orders"].batch_id)) == ("shop/1.0.0", batch)
+    assert str(kept["orders"].sync_run_id) == run and kept["customers"].cursor["cursor"] is None
+
+    stats = {"batch_id": batch, "streams": {"orders": {"records": 3}}}
+    done = await e.run(acts.finish, FinishInput(sync, "succeeded", None, stats))
+    assert done == SyncOutcome("succeeded", None, batch)
+    row = await run_of(control, run)
+    assert (row.status, row.error) == ("succeeded", None) and row.finished_at is not None
+    assert row.stats == {**stats, "outcome": "succeeded"}
+    assert (await source_of(control, src)).last_sync_at is not None
+    assert [ev["status"] for _, ev in rig.events.events] == ["running", "succeeded"]
+    assert all(
+        ch == f"t:{src.tenant}:events" and set(ev) <= {"type", "source_id", "sync_run_id", "status", "reason"}
+        for ch, ev in rig.events.events
+    )
+
+    # The next sync reads orders from the kept cursor (inclusive: o3 comes back and is left out) and customers whole.
+    o4 = {"id": "o4", "updated_at": "2026-03-09T10:00:00Z", "amount": 5}
+    since = format_param("2026-03-05T00:00:00Z", "datetime", "unix")
+    again = Replaying(
+        shop_cassette(me(), *orders(since, [ORDERS[2], o4]), customers({"id": "c2", "name": "Ravi"}))
+    )
+    second = await queued(control, src)
+    acts2 = rig.acts(again)
+    assert (await e.run(acts2.begin, src.sync(second))).go
+    result2 = await e.run(acts2.extract, ExtractInput(src.sync(second), src.workflow_id))
+    assert [(o.stream, o.status, o.records, o.logs) for o in result2.streams] == [
+        ("orders", "read", 1, {"records_read_again": 1}),
+        ("customers", "read", 1, {}),
+    ]
+    doc2 = json.loads(s3_client.get_object(Bucket=BUCKET, Key=result2.manifest_key)["Body"].read())
+    assert doc2["window"]["mode"] == "incremental"
+    assert [s["stream"] for s in doc2["streams"]] == ["t001_orders", "t002_customers"]
+
+
+async def test_a_retried_extract_writes_under_its_own_batch(rig: Rig, control: Any, s3_client: Any) -> None:
+    """Object Lock keeps what an attempt wrote; the next attempt never mixes its parts with those."""
+    _, org = await control.signup("Retry Co", "IN")
+    src = await api_source(control, org, config={**CONFIG, "streams": ["customers"]})
+    run = await queued(control, src)
+    sync = src.sync(run)
+    cassette = shop_cassette({**me(), "repeat": True}, {**customers(), "repeat": True})
+    acts = rig.acts(Replaying(cassette), object_lock_mode="compliance")
+    await env(src).run(acts.begin, sync)
+    first = await env(src, 1).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    second = await env(src, 2).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert first.batch_id != second.batch_id and {first.batch_id, second.batch_id} == {
+        batch_id_for(run, 1),
+        batch_id_for(run, 2),
+    }
+    assert first.manifest_key and second.manifest_key and first.manifest_key != second.manifest_key
+    head = s3_client.head_object(Bucket=BUCKET, Key=second.manifest_key)
+    assert head["ObjectLockMode"] == "COMPLIANCE"
+    prefix = f"tenants/{src.tenant}/bronze/{src.id}/t001_customers/"
+    assert len(keys_under(s3_client, prefix)) == 2  # one part a batch
+    versions = s3_client.list_object_versions(Bucket=BUCKET, Prefix=first.manifest_key)["Versions"]
+    again = await env(src, 1).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert again.manifest_key == first.manifest_key
+    later = s3_client.list_object_versions(Bucket=BUCKET, Prefix=first.manifest_key)["Versions"]
+    assert [v["VersionId"] for v in later] == [v["VersionId"] for v in versions]  # same bytes: no new version
+
+
+# ---------------------------------------------------------------------------------------------------- begin
+async def test_begin_runs_only_an_active_api_source_of_a_shipped_connector(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Begin Co", "IN")
+    acts = rig.acts()
+
+    async def begin(src: ApiSource, run: str | None = None) -> BeginResult:
+        result: BeginResult = await env(src).run(acts.begin, src.sync(run or await queued(control, src)))
+        return result
+
+    assert await begin(await api_source(control, org, status="paused")) == BeginResult(
+        False, "cancelled", "source_paused"
+    )
+    assert await begin(await api_source(control, org, status="deleted")) == BeginResult(
+        False, "cancelled", "source_deleted"
+    )
+    assert await begin(await api_source(control, org, status="needs_reauth")) == BeginResult(
+        False, "failed", "source_needs_reauth"
+    )
+    assert await begin(await api_source(control, org, channel="upload")) == BeginResult(
+        False, "failed", "not_an_api_source"
+    )
+    assert await begin(await api_source(control, org, catalog="nope")) == BeginResult(
+        False, "failed", "connector_unknown"
+    )
+
+    src = await api_source(control, org)
+    done = await queued(control, src, "succeeded")
+    assert await begin(src, done) == BeginResult(
+        False, None, "run_succeeded"
+    )  # ended before: nothing to write
+    theirs = await queued(control, src, "running")  # another workflow's
+    assert await begin(src, theirs) == BeginResult(False, None, "run_running")
+    other = await api_source(control, org)
+    await refused_with(env(src).run(acts.begin, other.sync(await queued(control, src))), "not this source's")
+    await refused_with(env(src).run(acts.begin, src.sync(str(uuid.uuid4()))), "not this source's")
+
+
+async def test_activities_stay_in_the_organisation_they_were_given(rig: Rig, control: Any) -> None:
+    _, mine = await control.signup("Mine Co", "IN")
+    _, theirs = await control.signup("Theirs Co", "IN")
+    src = await api_source(control, theirs)
+    run = await queued(control, src)
+    acts = rig.acts()
+    wrong_tenant = dataclasses.replace(src.sync(run), tenant_id=mine["tenant_id"])
+    await refused_with(env(src).run(acts.begin, wrong_tenant), "do not match")
+    as_mine = dataclasses.replace(src.sync(run), org_id=mine["id"], tenant_id=mine["tenant_id"])
+    await refused_with(
+        env(src).run(acts.begin, as_mine), "not this source's"
+    )  # RLS: their run is not visible
+    await refused_with(env(src).run(acts.extract, ExtractInput(as_mine, "wf")), "not this organisation's")
+    await refused_with(env(src).run(acts.finish, FinishInput(as_mine, "failed", "x")), "not this source's")
+    assert (await run_of(control, run)).status == "queued"
+
+    leaving = await api_source(control, mine)
+    run = await queued(control, leaving)
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Org).where(Org.id == uuid.UUID(mine["id"])).values(status="deprovisioning"))
+    try:
+        await refused_with(env(leaving).run(acts.begin, leaving.sync(run)), "not active")
+    finally:
+        async with control.state.db.platform_tx() as s:
+            await s.execute(update(Org).where(Org.id == uuid.UUID(mine["id"])).values(status="active"))
+
+
+# -------------------------------------------------------------------------------------------------- extract
+async def test_extract_refuses_a_source_it_cannot_open(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Sealed Co", "IN")
+    acts = rig.acts()
+
+    async def extract(src: ApiSource) -> Any:
+        sync = src.sync(await queued(control, src, "running"))
+        return env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+
+    await refused_with(await extract(await api_source(control, org, plaintext=None)), "no credential")
+    await refused_with(
+        await extract(await api_source(control, org, sealed_for=str(uuid.uuid4()))), "another source"
+    )
+    await refused_with(await extract(await api_source(control, org, plaintext=b"[1, 2]")), "credential")
+    await refused_with(await extract(await api_source(control, org, config={"settings": {}})), "no auth type")
+    await refused_with(await extract(await api_source(control, org, catalog="nope")), "not shipped")
+
+
+async def test_a_source_that_fails_its_check_keeps_nothing(rig: Rig, control: Any, s3_client: Any) -> None:
+    _, org = await control.signup("Check Co", "IN")
+    src = await api_source(control, org)
+    sync = src.sync(await queued(control, src))
+    acts = rig.acts(Replaying(shop_cassette(me(401))))
+    await env(src).run(acts.begin, sync)
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert (result.manifest_key, result.streams, result.check) == (None, [], "unauthorized")
+    assert keys_under(s3_client, f"tenants/{src.tenant}/") == []
+
+
+async def test_streams_it_does_not_have_fail_and_nothing_new_keeps_no_manifest(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    _, org = await control.signup("Streams Co", "IN")
+    src = await api_source(control, org, config={**CONFIG, "streams": ["refunds", "payouts"]})
+    sync = src.sync(await queued(control, src))
+    refunds = interaction(
+        "/v1/refunds", json={"data": []}, request_headers={"Authorization": f"Bearer {SHOP_KEY}"}
+    )
+    acts = rig.acts(Replaying(shop_cassette(me(), refunds)))
+    await env(src).run(acts.begin, sync)
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert result.manifest_key is None and result.check is None
+    assert result.streams == [
+        StreamOutcome("refunds", "empty", pages=1),
+        StreamOutcome("payouts", "failed", reason="invalid_settings"),
+    ]
+    assert keys_under(s3_client, f"tenants/{src.tenant}/") == []
+
+
+class Hangs(BaseAdapter):
+    """A vendor that never answers until the test lets it go."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def send(self, request: requests.PreparedRequest, *args: Any, **kwargs: Any) -> requests.Response:
+        self.entered.set()
+        self.release.wait(10)
+        raise requests.ConnectionError("let go")
+
+    def close(self) -> None:
+        return None
+
+
+async def test_a_cancelled_extract_stops_its_read(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Cancel Co", "IN")
+    src = await api_source(control, org, config={**CONFIG, "streams": ["customers"]})
+    sync = src.sync(await queued(control, src))
+    hangs = Hangs()
+
+    def hanging(policy: Any) -> requests.Session:
+        session = requests.Session()
+        session.mount("https://", hangs)
+        return session
+
+    acts = dataclasses.replace(rig.acts(), sessions=hanging)
+    await env(src).run(acts.begin, sync)
+    e = env(src)
+    beats: list[Any] = []
+    e.on_heartbeat = lambda *details: beats.append(details)
+    task = asyncio.ensure_future(e.run(acts.extract, ExtractInput(sync, src.workflow_id)))
+    await asyncio.to_thread(hangs.entered.wait, 10)
+    while not beats:
+        await asyncio.sleep(0.01)
+    assert beats[0] == ({"stream": "", "pages": 0, "records": 0},)  # counts only: no stream yet, in the check
+    e.cancel()
+    hangs.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+# --------------------------------------------------------------------------------------------------- commit
+async def test_commit_reads_only_this_sources_manifest(rig: Rig, control: Any, s3_client: Any) -> None:
+    _, org = await control.signup("Commit Co", "IN")
+    src = await api_source(control, org)
+    other = await api_source(control, org)
+    sync = src.sync(await queued(control, src))
+    acts = rig.acts()
+    zone = f"tenants/{src.tenant}/bronze/{src.id}/_manifests/"
+
+    async def commit(key: str) -> Any:
+        return env(src).run(acts.commit, CommitInput(sync, key))
+
+    await refused_with(
+        await commit(manifest_key(src.tenant, other.id, str(uuid.uuid4()))), "not this source's"
+    )
+    await refused_with(await commit(f"{zone}../../{other.id}/_manifests/batch=x.json"), "not this source's")
+    junk = f"{zone}batch=junk.json"
+    s3_client.put_object(Bucket=BUCKET, Key=junk, Body=b'{"manifest_version": "9"}')
+    await refused_with(await commit(junk), "does not keep to the contract")
+
+    batch = str(uuid.uuid4())
+    doc: dict[str, Any] = {
+        "manifest_version": "1.0",
+        "batch_id": batch,
+        "tenant_id": src.tenant,
+        "source_id": other.id,  # another source's manifest, stored under this one's zone
+        "channel": "API",
+        "connector": {"id": "shop", "version": "1.0.0"},
+        "extracted_at": "2026-12-04T09:30:00.250000Z",
+        "window": {"mode": "full", "to": "2026-12-04T09:30:00.250000Z"},
+        "streams": [
+            {
+                "stream": "orders",
+                "landing_uris": [
+                    f"s3://{BUCKET}/tenants/{src.tenant}/landing/{other.id}/orders/p-0001.jsonl.zst"
+                ],
+                "bronze_uri": f"s3://{BUCKET}/tenants/{src.tenant}/bronze/{other.id}/orders/batch={batch}/",
+                "row_count": 0,
+                "schema_snapshot_hash": "sha256:" + "0" * 64,
+                "checksums": {"bronze": "sha256:" + "0" * 64},
+                "warnings": [],
+            }
+        ],
+        "consent_record_id": None,
+        "producer": {"service": "acquire-worker", "version": "0.0.1", "workflow_id": "wf"},
+    }
+    s3_client.put_object(Bucket=BUCKET, Key=f"{zone}batch={batch}.json", Body=manifest_bytes(doc))
+    await refused_with(await commit(f"{zone}batch={batch}.json"), "another source's")
+    assert await states(control, src) == {}
+
+
+# --------------------------------------------------------------------------------------------------- finish
+async def test_finish_records_an_outcome_once(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Finish Co", "IN")
+    src = await api_source(control, org)
+    run = await queued(control, src, "running")
+    acts = rig.acts()
+    sync = src.sync(run)
+    assert await env(src).run(acts.finish, FinishInput(sync, "failed", "vendor_error")) == SyncOutcome(
+        "failed", "vendor_error", None
+    )
+    row = await run_of(control, run)
+    assert (row.status, row.error, row.stats) == (
+        "failed",
+        {"code": "vendor_error"},
+        {"outcome": "failed", "reason": "vendor_error"},
+    )
+    assert (await source_of(control, src)).last_sync_at is None  # nothing synced
+    await env(src).run(acts.finish, FinishInput(sync, "succeeded"))  # a later call changes nothing
+    assert (await run_of(control, run)).status == "failed"

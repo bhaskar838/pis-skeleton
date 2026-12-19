@@ -11,6 +11,7 @@ Creates the Control DB roles and database if missing, then applies Alembic migra
   and the ``llm_call`` meter, ADR-0050).
 * ``dcs_control_tools``   tool-runner (what the transform worker reads, plus the tool registry and the org's country and
   business profile, ADR-0088).
+* ``dcs_control_acquire`` acquire-worker (API sources, their sync state and their own credentials only, ADR-0117).
 
 And one cluster login outside the Control DB, ``dcs_engine_runs`` (ADR-0087): the tool runner makes and drops each
 run's own database login with it. CREATEROLE, and every tenant's ``engine_ro`` WITH ADMIN OPTION but neither INHERIT
@@ -19,7 +20,7 @@ nor SET, so it reads no tenant data; provisioning grants a new tenant's, and thi
 Usage: ``python -m control_api.bootstrap`` with ``DCS_TENANT_ADMIN_URL`` and the role passwords in
 ``DCS_CONTROL_OWNER_PASSWORD`` / ``DCS_CONTROL_APP_PASSWORD`` / ``DCS_CONTROL_READER_PASSWORD`` /
 ``DCS_CONTROL_TRANSFORM_PASSWORD`` / ``DCS_CONTROL_MAPPING_PASSWORD`` / ``DCS_CONTROL_TOOLS_PASSWORD`` /
-``DCS_ENGINE_RUNS_PASSWORD``.
+``DCS_CONTROL_ACQUIRE_PASSWORD`` / ``DCS_ENGINE_RUNS_PASSWORD``.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ ROLES = (
     "dcs_control_transform",
     "dcs_control_mapping",
     "dcs_control_tools",
+    "dcs_control_acquire",
 )
 ENGINE_RUNS_ROLE = "dcs_engine_runs"
 ENGINE_RO = r"^t_[a-z0-9]{10}_engine_ro$"
@@ -158,6 +160,7 @@ def main() -> None:
         "dcs_control_transform": os.environ["DCS_CONTROL_TRANSFORM_PASSWORD"],
         "dcs_control_mapping": os.environ["DCS_CONTROL_MAPPING_PASSWORD"],
         "dcs_control_tools": os.environ["DCS_CONTROL_TOOLS_PASSWORD"],
+        "dcs_control_acquire": os.environ["DCS_CONTROL_ACQUIRE_PASSWORD"],
     }
     asyncio.run(ensure_roles_and_db(admin_url, passwords))
     asyncio.run(ensure_engine_runs_role(admin_url, os.environ["DCS_ENGINE_RUNS_PASSWORD"]))

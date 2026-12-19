@@ -10,6 +10,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "dcs-acquire-worker",
     "dcs-authz",
     "dcs-cbm",
     "dcs-common",
@@ -565,6 +566,37 @@ wheels = [
 ]
 
 [[package]]
+name = "dcs-acquire-worker"
+version = "0.0.1"
+source = { editable = "services/acquire_worker" }
+dependencies = [
+    { name = "boto3" },
+    { name = "dcs-common" },
+    { name = "dcs-connector-sdk" },
+    { name = "dcs-contracts" },
+    { name = "dcs-control-api" },
+    { name = "dcs-vault" },
+    { name = "requests" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "temporalio" },
+    { name = "urllib3" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.35" },
+    { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
+    { name = "dcs-control-api", editable = "services/control_api" },
+    { name = "dcs-vault", editable = "packages/py/dcs_vault" },
+    { name = "requests", specifier = ">=2.32" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "temporalio", specifier = ">=1.8" },
+    { name = "urllib3", specifier = ">=2.2" },
+]
+
+[[package]]
 name = "dcs-authz"
 version = "0.0.1"
 source = { editable = "packages/py/dcs_authz" }
@@ -958,6 +990,7 @@ name = "dcs-pis-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "dcs-acquire-worker" },
     { name = "dcs-authz" },
     { name = "dcs-cbm" },
     { name = "dcs-common" },
@@ -1010,6 +1043,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dcs-acquire-worker", editable = "services/acquire_worker" },
     { name = "dcs-authz", editable = "packages/py/dcs_authz" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },

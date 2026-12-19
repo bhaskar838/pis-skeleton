@@ -1,0 +1,138 @@
+"""One sync's reading (ADR-0117 §3): the connector's check, then each chosen stream into a landing file and Bronze
+tables on local disk. Blocking (requests): the extract activity runs it in a thread and heartbeats meanwhile.
+
+Streams are read one after another, each with a Bronze writer of its own, so a stream that fails (the vendor
+refused, a page was not what the API documents, Bronze's limits) leaves nothing in the batch and the others whole;
+its cursor stays where it was and the next sync reads it again. A stream with no new record lands nothing. The
+batch's tables are numbered across its streams as one writer would number them.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import requests
+
+from acquire_worker.contracts import StreamOutcome
+from dcs_connector_sdk.bronze import ROWS_PER_PART, BronzeError, BronzeTable, BronzeWriter
+from dcs_connector_sdk.landing import SUFFIX, LandingFile, LandingWriter
+from dcs_connector_sdk.rest import ConnectorError, RestConnector
+from dcs_connector_sdk.state import StreamState
+from dcs_connector_sdk.types import CheckResult, RecordBatch, ResolvedConfig, StateCheckpoint, StreamSelection
+
+
+class StoppedError(Exception):
+    """The activity was cancelled: the reading stops at the next page."""
+
+
+@dataclass
+class Progress:
+    """What the reading thread has done, for the activity's heartbeats (names and counts only)."""
+
+    stream: str = ""
+    pages: int = 0
+    records: int = 0
+    stop: threading.Event = field(default_factory=threading.Event)
+
+    def details(self) -> dict[str, str | int]:
+        return {"stream": self.stream, "pages": self.pages, "records": self.records}
+
+
+@dataclass(frozen=True)
+class StreamRead:
+    outcome: StreamOutcome
+    landing: LandingFile | None = None
+    tables: list[BronzeTable] = field(default_factory=list)
+    state: StreamState | None = None
+    out: Path | None = None  # where the tables' parts are: ``out/<dataset>/part-NNNNN.parquet``
+
+
+@dataclass(frozen=True)
+class Reading:
+    check: CheckResult
+    streams: list[StreamRead]
+
+
+def read_source(
+    connector: RestConnector,
+    cfg: ResolvedConfig,
+    chosen: Sequence[StreamSelection],
+    states: Mapping[str, StreamState],
+    work: Path,
+    progress: Progress,
+    *,
+    rows_per_part: int = ROWS_PER_PART,
+) -> Reading:
+    """Check, then read every chosen stream into ``work``. Raises ``StoppedError`` when ``progress.stop`` is set."""
+    try:
+        check = connector.check(cfg)
+    except requests.RequestException:  # a redirect loop, a URL the vendor made up: the vendor's fault
+        check = CheckResult(False, "vendor_error")
+    if not check.ok:
+        return Reading(check, [])
+    reads: list[StreamRead] = []
+    for n, selection in enumerate(chosen, start=1):
+        if progress.stop.is_set():
+            raise StoppedError
+        first = 1 + sum(len(r.tables) for r in reads)
+        reads.append(
+            read_stream(connector, cfg, selection, states, work / f"s{n:03d}", progress, first, rows_per_part)
+        )
+    return Reading(check, reads)
+
+
+def read_stream(
+    connector: RestConnector,
+    cfg: ResolvedConfig,
+    selection: StreamSelection,
+    states: Mapping[str, StreamState],
+    work: Path,
+    progress: Progress,
+    first: int = 1,
+    rows_per_part: int = ROWS_PER_PART,
+) -> StreamRead:
+    name = selection.name
+    (work / "out").mkdir(parents=True)
+    writer = BronzeWriter(work / "spill", parser=f"{connector.id}/{connector.version}")
+    landing = LandingWriter(work / f"{name}{SUFFIX}")
+    pages = records = 0
+    logs: Counter[str] = Counter()
+    state: StreamState | None = None
+    progress.stream, progress.pages, progress.records = name, 0, 0
+
+    def failed(reason: str) -> StreamRead:
+        return StreamRead(StreamOutcome(name, "failed", pages, records, reason=reason, logs=dict(logs)))
+
+    try:
+        with landing:
+            for event in connector.read(cfg, [selection], states):
+                if progress.stop.is_set():
+                    raise StoppedError
+                if isinstance(event, RecordBatch):
+                    pages += 1
+                    if event.page is not None:
+                        landing.write(event.page)
+                    page = event.page.sequence if event.page is not None else pages
+                    writer.add(name, event.records, page=page, positions=event.positions)
+                    records += len(event.records)
+                    progress.pages, progress.records = pages, records
+                elif isinstance(event, StateCheckpoint):
+                    state = event.state
+                else:
+                    logs[event.code] += event.count or 1
+        landed = landing.close()
+        tables = writer.finish(work / "out", rows_per_part=rows_per_part, first=first) if records else []
+    except ConnectorError as exc:
+        return failed(exc.reason)
+    except requests.RequestException:
+        return failed("vendor_error")
+    except BronzeError as exc:
+        return failed(exc.reason.lower())  # structure_too_complex, too_many_columns
+    if not tables:  # nothing new, or records without a single value
+        return StreamRead(StreamOutcome(name, "empty", pages, records, logs=dict(logs)), state=state)
+    outcome = StreamOutcome(name, "read", pages, records, len(tables), logs=dict(logs))
+    return StreamRead(outcome, landed, tables, state, work / "out")

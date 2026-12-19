@@ -19,10 +19,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, Final, cast
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit
+from control_api.consent_records import DATA_PROCESSING
 from control_api.deps import OrgContext
 from control_api.models import AppUser, ConsentRecord
 from control_api.schemas import ConsentIn, ConsentOut, ConsentPurpose, ConsentRecordOut, DpaOut
@@ -30,7 +31,6 @@ from control_api.state import AppState
 from dcs_common.problem import ProblemError
 from dcs_contracts.llm import LlmMode
 
-DATA_PROCESSING: Final = "data_processing"
 LLM_PROCESSING: Final = "llm_processing"
 RETENTION: Final = "retention"
 PURPOSES: Final = (DATA_PROCESSING, LLM_PROCESSING, RETENTION)
@@ -84,27 +84,6 @@ async def has_consent(session: AsyncSession, org_id: uuid.UUID) -> bool:
     except ProblemError:
         return False
     return True
-
-
-async def record_at(
-    session: AsyncSession, org_id: uuid.UUID, source_id: uuid.UUID, at: datetime
-) -> uuid.UUID | None:
-    """The ``data_processing`` record in force at ``at`` (the source's own first, then the organisation's): what an
-    ingestion that began then ran under. A fixed instant, so a retried manifest names the same record."""
-    rows = await session.execute(
-        select(ConsentRecord.id, ConsentRecord.source_id)
-        .where(
-            ConsentRecord.org_id == org_id,
-            ConsentRecord.purpose == DATA_PROCESSING,
-            or_(ConsentRecord.source_id.is_(None), ConsentRecord.source_id == source_id),
-            ConsentRecord.granted_at <= at,
-            or_(ConsentRecord.revoked_at.is_(None), ConsentRecord.revoked_at > at),
-        )
-        .order_by(ConsentRecord.source_id.is_(None), ConsentRecord.granted_at.desc())
-        .limit(1)
-    )
-    row = rows.first()
-    return None if row is None else row[0]
 
 
 # --------------------------------------------------------------------------------------------- O-04

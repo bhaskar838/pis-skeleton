@@ -1,0 +1,455 @@
+"""The acquire worker's activities (P4-T4b, ADR-0117).
+
+* ``acquire.begin``    the run is ours: the source is an active API source of a connector this image ships, its run
+  ``queued`` (or already ours), and it becomes ``running``.
+* ``acquire.extract``  opens the source's credential, checks the source, reads each chosen stream from its cursor
+  into landing and Bronze (``sync``), uploads them and the batch's Ingestion Manifest (``storage``). Its batch ID is
+  derived from the run and the attempt, so a retried attempt writes under a prefix of its own.
+* ``acquire.commit``   after the registry committed the batch: each stream's cursor from the stored manifest's
+  ``state_after`` into ``sync_state``.
+* ``acquire.finish``   the run's outcome and counts; a source that synced records when it last did.
+
+Every query runs in the organisation's scope as ``dcs_control_acquire`` (Control migration 0019): RLS keeps each
+activity inside the organisation it was given, and the login reaches no tenant database. Errors and history hold IDs,
+names, counts and reason codes, never a setting, a credential or a record.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import tempfile
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import requests
+from sqlalchemy import select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.contracts import (
+    BEGIN_ACTIVITY,
+    COMMIT_ACTIVITY,
+    EXTRACT_ACTIVITY,
+    FINISH_ACTIVITY,
+    SYNC_REFUSED,
+    BeginResult,
+    CommitInput,
+    CommitResult,
+    ExtractInput,
+    ExtractResult,
+    FinishInput,
+    StreamOutcome,
+    SyncOutcome,
+)
+from acquire_worker.egress import EgressPolicy, guarded_session, policy_for
+from acquire_worker.sources import (
+    SourceConfigError,
+    api_config,
+    credential_aad,
+    credential_fields,
+    credential_kind,
+    selections,
+)
+from acquire_worker.storage import get_bytes, manifest_key, put_args, put_bytes, store_stream
+from acquire_worker.sync import Progress, Reading, StoppedError, read_source
+from control_api.config import ConfigRegistry
+from control_api.consent_records import record_at
+from control_api.db import Database
+from control_api.infra.objectstore import lock_args
+from control_api.models import Org, Source, SyncRun, SyncState, TenantKey
+from control_api.realtime import Publisher, org_channel
+from control_api.settings import ControlSettings
+from dcs_common import context
+from dcs_connector_sdk.manifest import StoredTable, api_manifest, timestamp
+from dcs_connector_sdk.rest import RestConnector
+from dcs_connector_sdk.state import StateError, StreamState
+from dcs_connector_sdk.types import ResolvedConfig
+from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
+from dcs_contracts.workflows import SyncSourceInput
+from dcs_vault import Sealed, Vault
+from dcs_vault import TenantKey as VaultTenantKey
+
+if TYPE_CHECKING:
+    from mypy_boto3_s3 import S3Client
+
+log = logging.getLogger(__name__)
+
+PRODUCER = "acquire-worker"
+EVENT_TYPE = "sync.status"
+BATCH_NAMESPACE = uuid.UUID("0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17")  # batch IDs: uuid5(run, attempt)
+HEARTBEAT_S = 10.0
+SessionFactory = Callable[[EgressPolicy], requests.Session]
+
+
+def batch_id_for(sync_run_id: str, attempt: int) -> str:
+    return str(uuid.uuid5(BATCH_NAMESPACE, f"{sync_run_id}:{attempt}"))
+
+
+def refused(message: str) -> ApplicationError:
+    return ApplicationError(message, type=SYNC_REFUSED, non_retryable=True)
+
+
+def producer_version() -> str:
+    from importlib import metadata
+
+    return metadata.version("dcs-acquire-worker")
+
+
+@dataclass
+class SyncActivities:
+    settings: ControlSettings
+    db: Database  # the Control DB as dcs_control_acquire
+    vault: Vault
+    s3: S3Client
+    config: ConfigRegistry  # panel values only (wheels.raw_lock_days)
+    connectors: ConnectorRegistry
+    publisher: Publisher | None = None
+    workdir: Path | None = None  # where a sync's files wait for upload; None: the temporary directory
+    sessions: SessionFactory = guarded_session  # tests replay cassettes instead
+    heartbeat_s: float = HEARTBEAT_S
+
+    def all(self) -> list[Any]:
+        return [self.begin, self.extract, self.commit, self.finish]
+
+    # ------------------------------------------------------------------------------------------------- begin
+    @activity.defn(name=BEGIN_ACTIVITY)
+    async def begin(self, inp: SyncSourceInput) -> BeginResult:
+        context.tenant_id_var.set(inp.tenant_id)
+        org_id, workflow_id = uuid.UUID(inp.org_id), activity.info().workflow_id
+        async with self.db.org_tx(org_id, None) as s:
+            await self._org(s, inp)
+            run = (
+                await s.execute(
+                    select(SyncRun.source_id, SyncRun.status, SyncRun.workflow_id).where(
+                        SyncRun.id == uuid.UUID(inp.sync_run_id)
+                    )
+                )
+            ).one_or_none()
+            if run is None or str(run.source_id) != inp.source_id:
+                raise refused("the sync run is not this source's")
+            # An earlier attempt of this activity began it: the run keeps its start (the manifest's extracted_at)
+            # and the event that attempt published.
+            resumed = run.status == "running" and run.workflow_id == workflow_id
+            if not resumed and run.status != "queued":
+                return BeginResult(False, None, f"run_{run.status}")
+            source = await self._source(s, inp)
+            shipped = self.connectors.get(source.catalog_id)
+            if source.channel != "api":
+                return BeginResult(False, "failed", "not_an_api_source")
+            if source.status != "active":  # paused or deleted since it was asked for: nothing went wrong
+                gone = source.status in ("paused", "deleted")
+                return BeginResult(False, "cancelled" if gone else "failed", f"source_{source.status}")
+            if shipped is None:
+                return BeginResult(False, "failed", "connector_unknown")
+            if not resumed:
+                await s.execute(
+                    update(SyncRun)
+                    .where(SyncRun.id == uuid.UUID(inp.sync_run_id))
+                    .values(status="running", started_at=_now(), workflow_id=workflow_id)
+                )
+        if not resumed:
+            await self._publish(inp, "running")
+        return BeginResult(True, connector=shipped.id, version=shipped.version)
+
+    # ----------------------------------------------------------------------------------------------- extract
+    @activity.defn(name=EXTRACT_ACTIVITY)
+    async def extract(self, inp: ExtractInput) -> ExtractResult:
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        batch_id = batch_id_for(sync.sync_run_id, activity.info().attempt)
+        org_id, source_id = uuid.UUID(sync.org_id), uuid.UUID(sync.source_id)
+        async with self.db.org_tx(org_id, None) as s:
+            await self._org(s, sync)
+            source = await self._source(s, sync)
+            shipped = self.connectors.get(source.catalog_id)
+            if shipped is None:
+                raise refused("the source's connector is not shipped")
+            try:
+                config = api_config(source.config)
+            except SourceConfigError as exc:
+                raise refused(str(exc)) from None
+            kind = credential_kind(config.auth_type)
+            cred = (
+                await s.execute(
+                    text(
+                        "SELECT ciphertext, nonce, aad FROM credential WHERE org_id = :o AND source_id = :s "
+                        "AND kind = :k"
+                    ),
+                    {"o": org_id, "s": source_id, "k": kind},
+                )
+            ).one_or_none()
+            key = await s.get(TenantKey, org_id)
+            states = await self._states(s, source_id)
+            started = (
+                await s.execute(select(SyncRun.started_at).where(SyncRun.id == uuid.UUID(sync.sync_run_id)))
+            ).scalar_one_or_none() or _now()
+            consent = await record_at(s, org_id, source_id, started)
+        if key is None:
+            raise refused("the organisation has no tenant key")
+        if cred is None:
+            raise refused("the source has no credential")
+        if cred.aad != credential_aad(sync.tenant_id, kind, sync.source_id):
+            raise refused("the credential was sealed for another source")
+        tkey = VaultTenantKey(sync.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        try:
+            fields = credential_fields(
+                await self.vault.open(tkey, Sealed(bytes(cred.ciphertext), bytes(cred.nonce), cred.aad))
+            )
+        except SourceConfigError as exc:
+            raise refused(str(exc)) from None
+        cfg = ResolvedConfig(config.settings, config.auth_type, fields)
+        chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
+        policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
+        incremental = any(c.name in states and not c.full_refresh for c in chosen)
+        lock = await self._lock()
+        extra = put_args(
+            sync.tenant_id, batch_id, key.kms_key_arn if self.settings.s3_sse == "aws:kms" else None, lock
+        )
+
+        with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
+            session = self.sessions(policy)
+            try:
+                # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window.
+                connector = shipped.cls(session, clock=lambda: started)
+                reading = await self._read(connector, cfg, chosen, states, Path(tmp))
+            finally:
+                session.close()
+            outcomes = [r.outcome for r in reading.streams]
+            outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
+            if not reading.check.ok:
+                return ExtractResult(batch_id, None, [], check=reading.check.reason)
+            stored = await asyncio.to_thread(self._store, reading, sync, batch_id, extra)
+            if not stored:
+                return ExtractResult(batch_id, None, outcomes)
+            states_after = {r.outcome.stream: r.state for r in reading.streams if r.state is not None}
+            try:
+                doc = api_manifest(
+                    batch_id=batch_id,
+                    tenant_id=sync.tenant_id,
+                    source_id=sync.source_id,
+                    spec=shipped.spec,
+                    extracted_at=started,
+                    window={"mode": "incremental" if incremental else "full", "to": timestamp(started)},
+                    tables=stored,
+                    states=states_after,
+                    producer={
+                        "service": PRODUCER,
+                        "version": producer_version(),
+                        "workflow_id": inp.workflow_id,
+                    },
+                    consent_record_id=None if consent is None else str(consent),
+                )
+                data = manifest_bytes(doc)
+            except (ManifestError, ValueError) as exc:  # our own output breaking the contract: a bug
+                raise refused(f"the manifest does not keep to the contract: {exc}") from None
+            key_name = manifest_key(sync.tenant_id, sync.source_id, batch_id)
+            await asyncio.to_thread(put_bytes, self.s3, self.settings.s3_bucket, key_name, data, extra)
+        return ExtractResult(batch_id, key_name, outcomes)
+
+    async def _read(
+        self,
+        connector: RestConnector,
+        cfg: ResolvedConfig,
+        chosen: list[Any],
+        states: dict[str, StreamState],
+        work: Path,
+    ) -> Reading:
+        """The blocking read in a thread; heartbeats with its progress meanwhile; stops it when cancelled."""
+        progress = Progress()
+        task = asyncio.ensure_future(
+            asyncio.to_thread(read_source, connector, cfg, chosen, states, work, progress)
+        )
+        try:
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=self.heartbeat_s)
+                if done:
+                    return task.result()
+                activity.heartbeat(progress.details())
+        except asyncio.CancelledError:
+            progress.stop.set()
+            with contextlib.suppress(StoppedError, Exception):
+                await task  # the thread ends at its next page
+            raise
+
+    def _store(
+        self, reading: Reading, sync: SyncSourceInput, batch_id: str, extra: dict[str, Any]
+    ) -> list[StoredTable]:
+        stored: list[StoredTable] = []
+        for read in reading.streams:
+            stored += store_stream(
+                self.s3,
+                self.settings.s3_bucket,
+                read,
+                tenant_id=sync.tenant_id,
+                source_id=sync.source_id,
+                batch_id=batch_id,
+                extra=extra,
+            )
+        return stored
+
+    # ------------------------------------------------------------------------------------------------ commit
+    @activity.defn(name=COMMIT_ACTIVITY)
+    async def commit(self, inp: CommitInput) -> CommitResult:
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        zone = f"tenants/{sync.tenant_id}/bronze/{sync.source_id}/_manifests/"
+        if not inp.manifest_key.startswith(zone) or ".." in inp.manifest_key.split("/"):
+            raise refused("the manifest is not this source's")
+        raw = await asyncio.to_thread(get_bytes, self.s3, self.settings.s3_bucket, inp.manifest_key)
+        try:
+            doc = validate_manifest(json.loads(raw))
+        except (ValueError, ManifestError):
+            raise refused("the stored manifest does not keep to the contract") from None
+        if (doc["tenant_id"], doc["source_id"], doc["channel"]) != (sync.tenant_id, sync.source_id, "API"):
+            raise refused("the manifest is another source's")
+        version = f"{doc['connector']['id']}/{doc['connector']['version']}"
+        rows = []
+        for entry in doc["streams"]:
+            state = entry.get("state_after")
+            stream = entry.get("source_locator", {}).get("stream")
+            if state is None or not isinstance(stream, str):
+                continue
+            try:
+                StreamState.from_json(state)  # only a state the next sync can read
+            except StateError:
+                raise refused("a stream's state_after cannot be read") from None
+            rows.append({"stream": stream, "cursor": state})
+        if rows:
+            org_id = uuid.UUID(sync.org_id)
+            async with self.db.org_tx(org_id, None) as s:
+                for row in rows:
+                    values = {
+                        "source_id": uuid.UUID(sync.source_id),
+                        "stream": row["stream"],
+                        "org_id": org_id,
+                        "cursor": row["cursor"],
+                        "connector_version": version,
+                        "batch_id": uuid.UUID(doc["batch_id"]),
+                        "sync_run_id": uuid.UUID(sync.sync_run_id),
+                        "updated_at": _now(),
+                    }
+                    stmt = insert(SyncState).values(**values)
+                    await s.execute(
+                        stmt.on_conflict_do_update(
+                            index_elements=[SyncState.source_id, SyncState.stream],
+                            set_={
+                                k: stmt.excluded[k]
+                                for k in values
+                                if k not in ("source_id", "stream", "org_id")
+                            },
+                        )
+                    )
+        return CommitResult(len(rows))
+
+    # ------------------------------------------------------------------------------------------------ finish
+    @activity.defn(name=FINISH_ACTIVITY)
+    async def finish(self, inp: FinishInput) -> SyncOutcome:
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        org_id = uuid.UUID(sync.org_id)
+        async with self.db.org_tx(org_id, None) as s:
+            run = (
+                await s.execute(
+                    select(SyncRun.status, SyncRun.stats).where(
+                        SyncRun.id == uuid.UUID(sync.sync_run_id),
+                        SyncRun.source_id == uuid.UUID(sync.source_id),
+                    )
+                )
+            ).one_or_none()
+            if run is None:
+                raise refused("the sync run is not this source's")
+            if run.status in ("queued", "running"):
+                reason = {"reason": inp.reason} if inp.reason else {}
+                await s.execute(
+                    update(SyncRun)
+                    .where(SyncRun.id == uuid.UUID(sync.sync_run_id))
+                    .values(
+                        status=inp.outcome,
+                        finished_at=_now(),
+                        stats={**(run.stats or {}), **inp.stats, "outcome": inp.outcome, **reason},
+                        error={"code": inp.reason} if inp.outcome == "failed" and inp.reason else None,
+                    )
+                )
+                if inp.outcome in ("succeeded", "partial"):
+                    await s.execute(
+                        update(Source)
+                        .where(Source.id == uuid.UUID(sync.source_id))
+                        .values(last_sync_at=_now(), updated_at=_now())
+                    )
+        await self._publish(sync, inp.outcome, inp.reason)
+        return SyncOutcome(inp.outcome, inp.reason, inp.stats.get("batch_id"))
+
+    # ----------------------------------------------------------------------------------------------- helpers
+    @staticmethod
+    async def _org(s: Any, inp: SyncSourceInput) -> None:
+        org = (
+            await s.execute(select(Org.tenant_id, Org.status).where(Org.id == uuid.UUID(inp.org_id)))
+        ).one_or_none()
+        if org is None or org.tenant_id != inp.tenant_id:
+            raise refused("the organisation and the tenant do not match")
+        if org.status != "active":
+            raise refused("the organisation is not active")
+
+    @staticmethod
+    async def _source(s: Any, inp: SyncSourceInput) -> Any:
+        source = (
+            await s.execute(
+                select(Source.catalog_id, Source.channel, Source.config, Source.status).where(
+                    Source.id == uuid.UUID(inp.source_id)
+                )
+            )
+        ).one_or_none()
+        if source is None:
+            raise refused("the source is not this organisation's")
+        return source
+
+    @staticmethod
+    async def _states(s: Any, source_id: uuid.UUID) -> dict[str, StreamState]:
+        rows = (
+            await s.execute(
+                select(SyncState.stream, SyncState.cursor).where(SyncState.source_id == source_id)
+            )
+        ).all()
+        states: dict[str, StreamState] = {}
+        for row in rows:
+            try:
+                states[row.stream] = StreamState.from_json(row.cursor)
+            except StateError:  # read the stream again from its start date
+                log.warning("a stream's state cannot be read", extra={"stream": row.stream})
+        return states
+
+    async def _lock(self) -> dict[str, Any]:
+        if self.settings.object_lock_mode != "compliance":
+            return {}
+        return lock_args("compliance", await self.config.get_int("wheels.raw_lock_days"))
+
+    async def _publish(self, inp: SyncSourceInput, status: str, reason: str | None = None) -> None:
+        """The run's state on the organisation's channel (S-08), best effort: IDs, states and codes only."""
+        if self.publisher is None:
+            return
+        try:
+            await self.publisher.publish(
+                org_channel(inp.tenant_id),
+                {
+                    "type": EVENT_TYPE,
+                    "source_id": inp.source_id,
+                    "sync_run_id": inp.sync_run_id,
+                    "status": status,
+                    "reason": reason,
+                },
+            )
+        except Exception:  # noqa: BLE001 - the database is the record; events only spare polling
+            log.warning("could not publish the sync's status")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)

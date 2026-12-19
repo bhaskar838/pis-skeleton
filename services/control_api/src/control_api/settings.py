@@ -113,6 +113,10 @@ class ControlSettings(DcsSettings):
     launcher_socket: str = "/run/dcs-launcher/launcher.sock"
     engine_runs_password: SecretStr | None = None
 
+    # --- acquire worker (P4-T4b, ADR-0117): host names a connector may reach although they resolve to a private
+    # address, for the vendor simulator in dev and CI. Staging and production refuse any (the egress guard, §8.8).
+    acquire_private_hosts: list[str] = Field(default_factory=list)
+
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"
@@ -148,6 +152,12 @@ class ControlSettings(DcsSettings):
     def _immutable_raw_zones_in_production(self) -> ControlSettings:
         if self.is_production_like and self.object_lock_mode != "compliance":
             raise ValueError("object_lock_mode must be 'compliance' in staging and prod (ADR-0016)")
+        return self
+
+    @model_validator(mode="after")
+    def _no_private_vendor_hosts_in_production(self) -> ControlSettings:
+        if self.is_production_like and self.acquire_private_hosts:
+            raise ValueError("acquire_private_hosts must be empty in staging and prod (ADR-0117)")
         return self
 
     def issuers(self) -> list[IssuerConfig]:

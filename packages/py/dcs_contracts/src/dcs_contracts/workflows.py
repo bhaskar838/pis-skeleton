@@ -624,3 +624,28 @@ class AssessAllInput:
     """``reasons``: asked for and not yet passed on, carried across continue-as-new."""
 
     reasons: list[str] = field(default_factory=list)
+
+
+# A sync of one API source (P4-T4b, ADR-0117), by the acquire worker on queue ``acquire``: the only process that opens
+# a source's credentials and reaches a vendor. It reads the chosen streams from the cursors in ``sync_state``, writes
+# landing pages, Bronze and the Ingestion Manifest, registers the batch on queue ``registry`` as files do, then moves
+# the cursors on. One sync of a source at a time: the workflow ID names the source (``sync_workflow_id``), so a second
+# start while one runs finds it running.
+ACQUIRE_TASK_QUEUE = "acquire"
+SYNC_SOURCE_WORKFLOW = "SyncSourceWorkflow"
+
+
+def sync_workflow_id(tenant_id: str, source_id: str) -> str:
+    return f"wf:sync:{tenant_id}:{source_id}"
+
+
+@dataclass(frozen=True)
+class SyncSourceInput:
+    """``sync_run_id``: the ``sync_run`` row (status ``queued``) the caller made for this sync. ``full_refresh``: the
+    streams read again from their start, whatever their cursor says."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    sync_run_id: str
+    full_refresh: list[str] = field(default_factory=list)

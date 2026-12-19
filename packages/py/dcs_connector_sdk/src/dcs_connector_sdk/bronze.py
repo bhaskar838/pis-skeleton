@@ -344,10 +344,16 @@ class BronzeWriter:
         table.chunk = []
 
     # -- writing --------------------------------------------------------------------------------------------------
-    def finish(self, out_dir: Path, *, rows_per_part: int = ROWS_PER_PART) -> list[BronzeTable]:
-        """Every table with at least one column, parents before children, each into ``out_dir/t<nnn>_<name>/``."""
+    def finish(
+        self, out_dir: Path, *, rows_per_part: int = ROWS_PER_PART, first: int = 1
+    ) -> list[BronzeTable]:
+        """Every table with at least one column, parents before children, each into ``out_dir/t<nnn>_<name>/``,
+        numbered from ``first``: a batch that writes each stream with a writer of its own numbers on from the tables
+        before, so its datasets are named as one writer would have named them."""
         if rows_per_part < 1:
             raise ValueError("rows_per_part must be positive")
+        if first < 1:
+            raise ValueError("first must be positive")
         written: list[BronzeTable] = []
         names: dict[int, str] = {}
         taken: set[str] = set()
@@ -362,7 +368,7 @@ class BronzeWriter:
             headers: list[str | None] = [PARENT] if linked else []
             headers.extend(table.columns)
             columns = normalise_columns(headers)
-            dataset = dataset_dir(len(written) + 1, name)
+            dataset = dataset_dir(first + len(written), name)
             schema = _schema(columns, name, table.stream, locator, headers, self.parser)
             directory = out_dir / dataset
             directory.mkdir()

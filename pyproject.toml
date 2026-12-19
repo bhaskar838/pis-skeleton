@@ -27,6 +27,7 @@ dependencies = [
   "dcs-transform-worker",
   "dcs-tool-runner",
   "dcs-mapping-worker",
+  "dcs-acquire-worker",
 ]
 
 [tool.uv]
@@ -58,6 +59,7 @@ members = [
   "services/transform_worker",
   "services/tool_runner",
   "services/mapping_worker",
+  "services/acquire_worker",
 ]
 
 [tool.uv.sources]
@@ -85,6 +87,7 @@ dcs-sftp-gateway = { workspace = true }
 dcs-transform-worker = { workspace = true }
 dcs-tool-runner = { workspace = true }
 dcs-mapping-worker = { workspace = true }
+dcs-acquire-worker = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -135,7 +138,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "acquire_worker"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -162,7 +165,7 @@ warn_required_dynamic_aliases = false
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
   "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher",
-  "tool_runner"]
+  "tool_runner", "acquire_worker"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -171,7 +174,8 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
-source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner", "dcs_connector_sdk"]
+source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner", "dcs_connector_sdk",
+  "acquire_worker"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # Plan D3 (ADR-0048): the Model Gateway is a library of the mapping worker (P2-T6a) and of nothing else. control-api in
@@ -181,7 +185,7 @@ name = "Only the mapping worker uses the Model Gateway (D3)"
 type = "forbidden"
 source_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_contracts", "dcs_tool_sdk", "ref_tools",
   "control_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
-  "sftp_gateway", "sandbox_launcher", "tool_runner"]
+  "sftp_gateway", "sandbox_launcher", "tool_runner", "acquire_worker"]
 forbidden_modules = ["dcs_model_gateway"]
 
 # Plan D12 (ADR-0083): the Tool SDK goes into every tool image, built by the engine team. It stands on the contracts
@@ -203,7 +207,7 @@ source_modules = ["dcs_connector_sdk"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
   "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner",
-  "sqlalchemy", "asyncpg", "psycopg", "boto3", "temporalio", "anthropic", "openai"]
+  "acquire_worker", "sqlalchemy", "asyncpg", "psycopg", "boto3", "temporalio", "anthropic", "openai"]
 
 # Plan D4 (ADR-0086): the sandbox launcher holds the container runtime, so it holds nothing else: no tenant keys, no
 # database code, no other service. It reads requests with the contracts and logs with dcs_common.
@@ -213,8 +217,8 @@ type = "forbidden"
 source_modules = ["sandbox_launcher"]
 forbidden_modules = ["dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_tool_sdk",
   "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner",
-  "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "tool_runner", "sqlalchemy", "asyncpg", "psycopg",
-  "boto3", "anthropic", "openai"]
+  "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "tool_runner", "acquire_worker", "sqlalchemy",
+  "asyncpg", "psycopg", "boto3", "anthropic", "openai"]
 
 # The tool runner reaches containers only through the launcher's socket (plan D4, ADR-0088): no Docker client, no
 # launcher code, no other worker.
@@ -224,6 +228,16 @@ type = "forbidden"
 source_modules = ["tool_runner"]
 forbidden_modules = ["sandbox_launcher", "docker", "transform_worker", "mapping_worker", "parse_worker",
   "parse_sandbox", "restore_runner", "dcs_tool_sdk", "ref_tools"]
+
+# Plan D3 of Phase 4 (ADR-0117): the acquire worker is the one process that opens a source's credentials and reaches
+# a vendor. It opens no tenant DB (the control worker registers its batches) and runs no other worker's code.
+[[tool.importlinter.contracts]]
+name = "The acquire worker reaches vendors and nothing else (P4 D3)"
+type = "forbidden"
+source_modules = ["acquire_worker"]
+forbidden_modules = ["control_api.tenant_rw", "control_api.registry", "asyncpg", "transform_worker", "mapping_worker",
+  "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "tool_runner", "sandbox_launcher", "dcs_transform",
+  "dcs_tool_sdk", "ref_tools", "docker"]
 
 # Plan D7 (ADR-0091): assessment is rules over the manifest, the Business Profile and the DRP. No model ranks a tool
 # or writes its explanation, and the functions do no I/O: the AssessmentWorkflow (P3-T5b) reads and writes around them.

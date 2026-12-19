@@ -1,4 +1,4 @@
-"""Control DB ORM models (SPEC §11.1): P0 core, P0.5 control panel, P1 sources and files, P2 LLM, P3 tools."""
+"""Control DB ORM models (SPEC §11.1): P0 core, P0.5 control panel, P1 sources and files, P2 LLM, P3 tools, P4 syncs."""
 
 from __future__ import annotations
 
@@ -285,7 +285,8 @@ class Source(Base):
     channel: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     config: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)  # never secrets
-    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active|paused|error|deleted
+    # active | paused | error | needs_reauth (a refused token, ADR-0117) | deleted
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     freshness_slo: Mapped[timedelta | None] = mapped_column(Interval)
@@ -302,7 +303,9 @@ class SyncRun(Base):
     # The received file this run ingested (ADR-0039); null for runs not about one file (scheduled syncs, P4).
     upload_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("upload.id", ondelete="SET NULL"))
     workflow_id: Mapped[str | None] = mapped_column(Text)
-    trigger: Mapped[str] = mapped_column(Text, nullable=False)  # upload|email|sftp|schedule|manual|concierge
+    trigger: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )  # upload|email|sftp|schedule|manual|concierge|webhook
     # queued | running | succeeded | partial | failed | quarantined | cancelled
     status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -310,6 +313,41 @@ class SyncRun(Base):
     stats: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     error: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _created()
+
+
+class ConnectorVersion(Base):
+    """A connector version a release ships (SPEC §11.1, ADR-0117): its Connector Spec v1, never changed."""
+
+    __tablename__ = "connector_version"
+    connector_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    version: Mapped[str] = mapped_column(Text, primary_key=True)
+    spec: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    spec_sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    image_digest: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")  # active | retired
+    released_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SyncState(Base):
+    """A stream's cursor (SPEC §5.4, ADR-0117): moved on only once the batch that read up to it is committed."""
+
+    __tablename__ = "sync_state"
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("source.id", ondelete="CASCADE"), primary_key=True
+    )
+    stream: Mapped[str] = mapped_column(Text, primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    cursor: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False
+    )  # StreamState v1: cursor, hashed keys
+    connector_version: Mapped[str] = mapped_column(Text, nullable=False)
+    batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    sync_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sync_run.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class Upload(Base):

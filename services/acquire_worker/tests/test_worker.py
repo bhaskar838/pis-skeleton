@@ -1,0 +1,81 @@
+"""The acquire worker at start (ADR-0117): each connector version it ships recorded once, as ``dcs_control_acquire``;
+a version released before with another spec stops it."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry
+from acquire_worker.testing import SHOP_SPEC, Shop
+from acquire_worker.worker import build_activities, record_versions
+from control_api.db import Database
+from control_api.models import ConnectorVersion
+
+pytestmark = pytest.mark.integration
+
+DIGEST = "sha256:" + "cd" * 32
+
+
+def connector(name: str, **spec: Any) -> type[Shop]:
+    return type(name, (Shop,), {"id": name, "SPEC_DOC": {**SHOP_SPEC, "connector": name, **spec}})
+
+
+@pytest.fixture
+async def acquire_db(cluster: Any) -> AsyncIterator[Database]:
+    db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
+    yield db
+    await db.dispose()
+
+
+async def test_each_shipped_version_is_recorded_once(acquire_db: Database, control: Any) -> None:
+    name = f"shop_{uuid.uuid4().hex[:8]}"
+    registry = ConnectorRegistry({name: connector(name)})
+    assert await record_versions(acquire_db, registry, DIGEST) == 1
+    assert await record_versions(acquire_db, registry, None) == 0  # the next start: already released
+    async with control.state.db.platform_tx() as s:
+        row = (
+            await s.execute(select(ConnectorVersion).where(ConnectorVersion.connector_id == name))
+        ).scalar_one()
+    (shipped,) = registry.shipped()
+    assert (row.version, row.spec_sha256, row.image_digest, row.status) == (
+        "1.0.0",
+        shipped.sha256,
+        DIGEST,
+        "active",
+    )
+    assert row.spec == shipped.spec
+
+
+async def test_a_version_released_with_another_spec_stops_the_worker(acquire_db: Database) -> None:
+    name = f"shop_{uuid.uuid4().hex[:8]}"
+    await record_versions(acquire_db, ConnectorRegistry({name: connector(name)}))
+    changed = ConnectorRegistry({name: connector(name, rate_limit={"strategy": "fixed", "default_rps": 1})})
+    with pytest.raises(ConnectorLoadError, match="released with another spec"):
+        await record_versions(acquire_db, changed)
+
+
+async def test_the_worker_builds_its_activities_from_its_settings(
+    control: Any, cluster: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    url = cluster.control("dcs_control_acquire")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    acts = build_activities(settings, ConnectorRegistry({"shop": Shop}))
+    try:
+        assert acts.workdir == tmp_path and acts.publisher is not None
+        assert [a.__name__ for a in acts.all()] == ["begin", "extract", "commit", "finish"]
+        assert await acts.config.get_int("wheels.raw_lock_days") > 0  # panel values, as this login
+    finally:
+        await acts.db.dispose()
+        await acts.publisher.close()  # type: ignore[union-attr]
+    monkeypatch.delenv("TMPDIR")
+    acts = build_activities(settings, ConnectorRegistry({}))
+    assert acts.workdir is None
+    await acts.db.dispose()

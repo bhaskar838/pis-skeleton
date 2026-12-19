@@ -26,7 +26,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from control_api.config import ConfigRegistry
-from control_api.consent import record_at
+from control_api.consent_records import record_at
 from control_api.db import Database
 from control_api.models import SyncRun, Upload
 from control_api.realtime import Publisher
