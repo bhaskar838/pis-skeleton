@@ -1,0 +1,21 @@
+[project]
+name = "dcs-connector-sdk"
+version = "0.0.1"
+description = "The DCS Connector SDK: spec/check/discover/read over dlt's REST client, cursor state, cassettes (SPEC §5.4, ADR-0116)"
+requires-python = ">=3.12,<3.13"
+# What a connector needs: the contracts, dlt's REST client and paginators (Apache-2.0, ADR-0003), requests, which
+# dlt's client is built on, and jsonschema for the settings. No service code, no vault, no database driver: the
+# acquire worker brings those (ADR-0116).
+dependencies = [
+  "dcs-contracts",
+  "dlt>=1.33",
+  "jsonschema>=4.23",
+  "requests>=2.32",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_sdk"]

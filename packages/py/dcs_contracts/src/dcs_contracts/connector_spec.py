@@ -1,0 +1,198 @@
+"""Connector Spec v1 (SPEC §5.4, §17.7; ``contracts/connector_spec.v1.json``; ADR-0116).
+
+What a connector's ``spec()`` returns. S-03 draws its form from ``auth`` and ``config_schema``, the acquire worker reads
+the streams, the rate limit and the webhooks, and the connector contract suite checks it. ``spec_errors`` checks a
+spec against the schema and then what a schema cannot say:
+
+- stream names are unique, at least one is chosen by default, and each webhook stream is one of them;
+- an auth type appears once, and field names are unique within it;
+- no name is both an auth field and a setting: a secret never travels as a setting, and a setting is never written
+  only (P4-Q7);
+- ``config_schema.required`` names its properties, and a default fits its property;
+- each host is a string setting with format ``uri`` (the egress guard checks what the owner types).
+
+Errors name the JSON path and the rule, never the value.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Sequence
+from typing import Any, Literal, NotRequired, TypedDict
+
+from dcs_contracts._contract import ContractError, finish, load, schema_errors
+
+SCHEMA_FILE = "connector_spec.v1.json"
+SCHEMA_ID = "urn:dcs-pis:contract:connector_spec:v1"
+SPEC_VERSION = "1.0"
+KEY_AUTH = ("api_key", "api_key_pair", "basic", "bearer_token")
+
+
+class ConnectorSpecError(ContractError):
+    pass
+
+
+class OAuth(TypedDict):
+    type: Literal["oauth2"]
+    provider: str
+
+
+class AuthField(TypedDict):
+    name: str
+    title: str
+    secret: bool
+    pattern: NotRequired[str]
+    max_length: NotRequired[int]
+
+
+class KeyAuth(TypedDict):
+    type: Literal["api_key", "api_key_pair", "basic", "bearer_token"]
+    fields: list[AuthField]
+    help: NotRequired[str]
+
+
+class ConfigSchema(TypedDict):
+    type: Literal["object"]
+    properties: dict[str, dict[str, Any]]
+    required: NotRequired[list[str]]
+    additionalProperties: Literal[False]
+
+
+class Stream(TypedDict):
+    name: str
+    title: str
+    primary_key: list[str]
+    cursor_field: str | None
+    default: bool
+    description: NotRequired[str]
+    history: NotRequired[str | dict[str, int]]
+
+
+class RateLimit(TypedDict):
+    strategy: Literal["header_retry_after", "fixed"]
+    default_rps: float
+    burst: NotRequired[int]
+    scope: NotRequired[Literal["credential", "app"]]
+
+
+class Signature(TypedDict):
+    scheme: str
+    header: str
+    secret: Literal["app", "source"]
+    encoding: NotRequired[Literal["hex", "base64"]]
+
+
+class Webhooks(TypedDict):
+    streams: list[str]
+    signature: Signature
+
+
+class ConnectorSpec(TypedDict):
+    connector_spec_version: Literal["1.0"]
+    connector: str
+    version: str
+    auth: list[OAuth | KeyAuth]
+    config_schema: ConfigSchema
+    streams: list[Stream]
+    rate_limit: RateLimit
+    hosts: NotRequired[list[str]]
+    webhooks: NotRequired[Webhooks]
+
+
+def schema() -> dict[str, Any]:
+    return load(SCHEMA_FILE)
+
+
+def _default_errors(name: str, prop: dict[str, Any]) -> list[str]:
+    if "default" not in prop:
+        return []
+    at, default = f"/config_schema/properties/{name}/default", prop["default"]
+    if "enum" in prop and default not in prop["enum"]:
+        return [f"{at}: not one of the property's values"]
+    if prop["type"] == "array" and any(v not in prop["items"]["enum"] for v in default):
+        return [f"{at}: not one of the property's values"]
+    if prop["type"] not in ("integer", "number"):
+        return []
+    if prop["type"] == "integer" and default != int(default):
+        return [f"{at}: not a whole number"]
+    if "minimum" in prop and default < prop["minimum"]:
+        return [f"{at}: below the minimum"]
+    if "maximum" in prop and default > prop["maximum"]:
+        return [f"{at}: above the maximum"]
+    return []
+
+
+def spec_errors(doc: Any) -> list[str]:
+    """Every rule ``doc`` breaks, at most 20."""
+    errors = schema_errors(SCHEMA_FILE, doc)
+    if errors:
+        return errors
+    names = [s["name"] for s in doc["streams"]]
+    errors += [f"/streams/{i}/name: unique" for i, n in enumerate(names) if n in names[:i]]
+    if not any(s["default"] for s in doc["streams"]):
+        errors.append("/streams: at least one chosen by default")
+    for i, stream in enumerate(doc["streams"]):
+        if stream.get("history") == "from_connection" and stream["cursor_field"] is None:
+            errors.append(f"/streams/{i}/cursor_field: a stream served from connection reads changes")
+    types = [a["type"] for a in doc["auth"]]
+    errors += [f"/auth/{i}/type: unique" for i, t in enumerate(types) if t in types[:i]]
+    settings = doc["config_schema"]["properties"]
+    for i, auth in enumerate(doc["auth"]):
+        if auth["type"] == "oauth2":
+            continue
+        fields = [f["name"] for f in auth["fields"]]
+        errors += [f"/auth/{i}/fields/{j}/name: unique" for j, n in enumerate(fields) if n in fields[:j]]
+        errors += [
+            f"/auth/{i}/fields/{j}/name: also a setting" for j, n in enumerate(fields) if n in settings
+        ]
+        if not any(f["secret"] for f in auth["fields"]):
+            errors.append(f"/auth/{i}/fields: at least one secret")
+    for j, name in enumerate(doc["config_schema"].get("required", [])):
+        if name not in settings:
+            errors.append(f"/config_schema/required/{j}: not a property")
+    for name, prop in settings.items():
+        errors += _default_errors(name, prop)
+    for j, host in enumerate(doc.get("hosts", [])):
+        prop = settings.get(host)
+        if prop is None or prop["type"] != "string" or prop.get("format") != "uri":
+            errors.append(f"/hosts/{j}: a string setting with format uri")
+    for j, stream in enumerate(doc.get("webhooks", {}).get("streams", [])):
+        if stream not in names:
+            errors.append(f"/webhooks/streams/{j}: not a stream")
+    return finish(errors)
+
+
+def validate_spec(doc: Any) -> ConnectorSpec:
+    errors = spec_errors(doc)
+    if errors:
+        raise ConnectorSpecError(errors)
+    spec: ConnectorSpec = doc
+    return spec
+
+
+def secret_fields(spec: ConnectorSpec, auth_type: str) -> frozenset[str]:
+    """The write-only fields of one of the spec's key auths (empty for OAuth, whose tokens are all secret)."""
+    for auth in spec["auth"]:
+        if auth["type"] == "oauth2":
+            continue
+        if auth["type"] == auth_type:
+            return frozenset(f["name"] for f in auth["fields"] if f["secret"])
+    return frozenset()
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """``python -m dcs_contracts.connector_spec spec.json``: prints the errors, exits 1 when there are any."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 1:
+        print("usage: python -m dcs_contracts.connector_spec <spec.json>", file=sys.stderr)
+        return 2
+    with open(args[0], encoding="utf-8") as handle:
+        errors = spec_errors(json.load(handle))
+    for error in errors:
+        print(error)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

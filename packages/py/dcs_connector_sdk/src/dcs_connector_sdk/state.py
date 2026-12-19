@@ -1,0 +1,156 @@
+"""A stream's cursor state, kept by DCS, not by dlt (plan D2, ADR-0116).
+
+An incremental read asks the vendor for records from the stream's cursor *inclusive*, so a record written in the same
+second as the last one read is never missed. Records at exactly that value were read before, so the state also keeps
+the keys of the records at its cursor (``boundary``, hashed: no value is kept), and ``CursorTracker`` drops those
+when they come back. A record before the cursor was committed earlier too and is dropped. The new state is the
+highest cursor read, whatever order the vendor answered in, so it is only kept when the stream is read to its end.
+
+Cursor values are kept as received and compared by kind: integers, numbers, date-times (ISO 8601 text or Unix seconds;
+text without an offset is UTC) or plain text.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Literal
+
+CursorKind = Literal["integer", "number", "datetime", "string"]
+CursorValue = str | int | float
+STATE_VERSION = 1
+# Records sharing the highest cursor value whose keys are kept. Past this, a record at the boundary may be read twice
+# (core loads by source key, so it is updated, never doubled) and the tracker says so.
+MAX_BOUNDARY = 10_000
+
+
+class StateError(ValueError):
+    """A stored state cannot be read; the stream is read again from its start date."""
+
+
+@dataclass(frozen=True)
+class StreamState:
+    cursor: CursorValue | None = None
+    boundary: frozenset[str] = field(default_factory=frozenset)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"v": STATE_VERSION, "cursor": self.cursor, "boundary": sorted(self.boundary)}
+
+    @classmethod
+    def from_json(cls, doc: Any) -> StreamState:
+        if not isinstance(doc, dict) or doc.get("v") != STATE_VERSION:
+            raise StateError("unknown state version")
+        cursor, boundary = doc.get("cursor"), doc.get("boundary")
+        if cursor is not None and (isinstance(cursor, bool) or not isinstance(cursor, str | int | float)):
+            raise StateError("cursor: a string or a number")
+        if not isinstance(boundary, list) or len(boundary) > MAX_BOUNDARY:
+            raise StateError("boundary: a list of keys")
+        if not all(isinstance(k, str) and len(k) == 32 for k in boundary):
+            raise StateError("boundary: hashed keys")
+        if boundary and cursor is None:
+            raise StateError("boundary without a cursor")
+        return cls(cursor, frozenset(boundary))
+
+
+def value_at(record: Mapping[str, Any], path: str) -> Any:
+    """``updatedAt`` or ``properties.hs_lastmodifieddate``: None when any step is missing."""
+    node: Any = record
+    for part in path.split("."):
+        if not isinstance(node, Mapping):
+            return None
+        node = node.get(part)
+    return node
+
+
+def record_key(record: Mapping[str, Any], primary_key: Sequence[str]) -> str:
+    """A record's identity, hashed (its key values never enter the state)."""
+    values = [value_at(record, k) for k in primary_key]
+    text = json.dumps(values, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def _datetime(value: Any) -> datetime:  # never a bool: ``order`` refuses those first
+    if isinstance(value, int | float):
+        return datetime.fromtimestamp(value, tz=UTC)
+    if isinstance(value, str):
+        text = value.strip()
+        if text.replace(".", "", 1).isdigit():
+            return datetime.fromtimestamp(float(text), tz=UTC)
+        parsed = datetime.fromisoformat(text)
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    raise ValueError("not a date-time")
+
+
+def order(kind: CursorKind, value: Any) -> Any:
+    """``value`` in a form that compares as its kind does. ValueError when it cannot be read."""
+    if value is None or isinstance(value, bool):
+        raise ValueError("no value")
+    if kind == "integer":
+        if isinstance(value, float) and not value.is_integer():
+            raise ValueError("not a whole number")
+        return int(value)
+    if kind == "number":
+        try:
+            return Decimal(str(value))
+        except InvalidOperation as exc:
+            raise ValueError("not a number") from exc
+    if kind == "datetime":
+        return _datetime(value)
+    if not isinstance(value, str):
+        raise ValueError("not text")
+    return value
+
+
+class CursorTracker:
+    """Admits the records of one stream's read and works out its next state."""
+
+    def __init__(self, kind: CursorKind, field: str, primary_key: Sequence[str], start: StreamState) -> None:
+        self.kind, self.field, self.primary_key, self.start = kind, field, tuple(primary_key), start
+        self._start = order(kind, start.cursor) if start.cursor is not None else None
+        self._best: CursorValue | None = None
+        self._best_order: Any = None
+        self._keys: set[str] = set()
+        self.unreadable = 0  # records whose cursor could not be read: kept, but they do not move the cursor
+        self.before_cursor = 0  # records the vendor sent from before the cursor: committed earlier, dropped
+        self.repeated = 0  # records at the cursor read before: dropped
+        self.boundary_full = False
+
+    def admit(self, record: Mapping[str, Any]) -> bool:
+        raw = value_at(record, self.field)
+        try:
+            at = order(self.kind, raw)
+        except (ValueError, OverflowError, OSError):
+            self.unreadable += 1
+            return True
+        key = record_key(record, self.primary_key)
+        if self._start is not None:
+            if at < self._start:
+                self.before_cursor += 1
+                return False
+            if at == self._start and key in self.start.boundary:
+                self.repeated += 1
+                return False
+        if self._best_order is None or at > self._best_order:
+            self._best, self._best_order, self._keys = raw, at, {key}
+        elif at == self._best_order:
+            if len(self._keys) < MAX_BOUNDARY:
+                self._keys.add(key)
+            else:
+                self.boundary_full = True
+        return True
+
+    def state(self) -> StreamState:
+        """The state to keep once every admitted record is committed: unchanged when nothing new was read."""
+        if self._best is None:
+            return self.start
+        keys = set(self._keys)
+        if self._start is not None and self._best_order == self._start:
+            keys |= self.start.boundary
+        if len(keys) > MAX_BOUNDARY:
+            self.boundary_full = True
+            keys = set(sorted(keys)[:MAX_BOUNDARY])
+        return StreamState(self._best, frozenset(keys))

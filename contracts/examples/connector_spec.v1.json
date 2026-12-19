@@ -1,0 +1,42 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "razorpay",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        { "name": "key_id", "title": "Key ID", "secret": false, "pattern": "^rzp_(live|test)_[A-Za-z0-9]+$" },
+        { "name": "key_secret", "title": "Key secret", "secret": true, "max_length": 64 }
+      ],
+      "help": "Razorpay Dashboard → Account & Settings → API Keys. A test-mode key reads test data only."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "description": "The first sync reads everything created on or after this day.",
+        "format": "date"
+      }
+    },
+    "required": ["start_date"],
+    "additionalProperties": false
+  },
+  "streams": [
+    { "name": "payments", "title": "Payments", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "orders", "title": "Orders", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "refunds", "title": "Refunds", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "settlements", "title": "Settlements", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "invoices", "title": "Invoices", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "customers", "title": "Customers", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" },
+    { "name": "subscriptions", "title": "Subscriptions", "primary_key": ["id"], "cursor_field": "created_at", "default": true, "history": "all" }
+  ],
+  "rate_limit": { "strategy": "header_retry_after", "default_rps": 5, "scope": "credential" },
+  "webhooks": {
+    "streams": ["payments", "refunds", "orders", "settlements", "subscriptions"],
+    "signature": { "scheme": "hmac_sha256_body", "encoding": "hex", "header": "X-Razorpay-Signature", "secret": "source" }
+  }
+}

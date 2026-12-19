@@ -1,0 +1,209 @@
+"""Cassettes: a vendor's answers, kept as files, replayed in tests and by the vendor simulator (plan D10, ADR-0116).
+
+CI never calls a vendor (§14.2). A cassette is JSON::
+
+    {"cassette_version": 1, "connector": "razorpay", "synthetic": true,
+     "reference": "https://razorpay.com/docs/api/...",          # where a synthetic cassette's shapes come from
+     "interactions": [
+       {"request": {"method": "GET", "path": "/v1/payments", "query": {"from": "0", "count": "100"},
+                    "headers": {"Authorization": "Basic ..."}},   # optional: only these headers must match
+        "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "json": {...}},
+        "repeat": false}]}                                        # true: may answer any number of times
+
+A request plays the first interaction not yet played whose method and path are equal, whose query is the request's
+query exactly (as text) and whose headers are among the request's; a repeating one plays every time. A request no
+interaction answers is a ``CassetteMissError``: a test fails, and the simulator answers 501. ``synthetic`` cassettes are
+written from the vendor's reference (P4-Q1) and say where; recorded ones replace them, with credentials scrubbed:
+``scrub_errors`` finds a cassette whose requests carry anything but the fake credentials tests use.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, urlsplit
+
+import requests
+from requests.adapters import BaseAdapter
+from requests.structures import CaseInsensitiveDict
+
+CASSETTE_VERSION = 1
+METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+# The only credential values a cassette may hold: what tests and the simulator use. Anything else in a request header
+# that signs in is a real credential that was not scrubbed.
+FAKE_MARKERS = ("cassette", "Y2Fzc2V0dGU")  # "cassette", and its base64 inside Basic auth
+AUTH_HEADERS = frozenset({"authorization", "x-api-key", "api-key", "x-shopify-access-token", "cookie"})
+
+
+class CassetteError(ValueError):
+    """A cassette file is malformed."""
+
+
+class CassetteMissError(AssertionError):
+    """No interaction answers a request. Says what was asked (method, path, query keys), never header values."""
+
+
+@dataclass(frozen=True)
+class Interaction:
+    method: str
+    path: str
+    query: Mapping[str, str]
+    headers: Mapping[str, str]
+    status: int
+    response_headers: Mapping[str, str]
+    body: bytes = field(repr=False)
+    repeat: bool = False
+
+
+@dataclass(frozen=True)
+class Cassette:
+    connector: str
+    synthetic: bool
+    reference: str | None
+    interactions: tuple[Interaction, ...]
+
+
+def _text_map(value: Any, at: str) -> dict[str, str]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in value.items()
+    ):
+        raise CassetteError(f"{at}: an object of strings")
+    return dict(value)
+
+
+def _interaction(doc: Any, at: str) -> Interaction:
+    if (
+        not isinstance(doc, dict)
+        or not isinstance(doc.get("request"), dict)
+        or not isinstance(doc.get("response"), dict)
+    ):
+        raise CassetteError(f"{at}: request and response")
+    req, resp = doc["request"], doc["response"]
+    method, path = req.get("method"), req.get("path")
+    if method not in METHODS or not isinstance(path, str) or not path.startswith("/"):
+        raise CassetteError(f"{at}/request: a method and a path from /")
+    status = resp.get("status")
+    if not isinstance(status, int) or isinstance(status, bool) or not 100 <= status <= 599:
+        raise CassetteError(f"{at}/response/status: an HTTP status")
+    if ("json" in resp) == ("body" in resp) and status != 204:
+        raise CassetteError(f"{at}/response: json or body")
+    if "json" in resp:
+        body = json.dumps(resp["json"], ensure_ascii=False).encode()
+    elif isinstance(resp.get("body"), str):
+        body = resp["body"].encode()
+    else:
+        body = b""
+    headers = _text_map(resp.get("headers"), f"{at}/response/headers")
+    if "json" in resp and not any(k.lower() == "content-type" for k in headers):
+        headers["Content-Type"] = "application/json"
+    repeat = doc.get("repeat", False)
+    if not isinstance(repeat, bool):
+        raise CassetteError(f"{at}/repeat: a boolean")
+    return Interaction(
+        method=method,
+        path=path,
+        query=_text_map(req.get("query"), f"{at}/request/query"),
+        headers=_text_map(req.get("headers"), f"{at}/request/headers"),
+        status=status,
+        response_headers=headers,
+        body=body,
+        repeat=repeat,
+    )
+
+
+def parse(doc: Any) -> Cassette:
+    if not isinstance(doc, dict) or doc.get("cassette_version") != CASSETTE_VERSION:
+        raise CassetteError("/cassette_version: 1")
+    connector, synthetic, reference = doc.get("connector"), doc.get("synthetic"), doc.get("reference")
+    if not isinstance(connector, str) or not isinstance(synthetic, bool):
+        raise CassetteError("/: connector and synthetic")
+    if synthetic and not (isinstance(reference, str) and reference.startswith("https://")):
+        raise CassetteError("/reference: a synthetic cassette names the vendor reference it follows")
+    items = doc.get("interactions")
+    if not isinstance(items, list) or not items:
+        raise CassetteError("/interactions: at least one")
+    return Cassette(
+        connector=connector,
+        synthetic=synthetic,
+        reference=reference if isinstance(reference, str) else None,
+        interactions=tuple(_interaction(item, f"/interactions/{i}") for i, item in enumerate(items)),
+    )
+
+
+def load(path: Path) -> Cassette:
+    return parse(json.loads(path.read_text(encoding="utf-8")))
+
+
+def scrub_errors(cassette: Cassette) -> list[str]:
+    """Request headers that sign in with anything but the fake credentials: a recording that kept a real one."""
+    errors = []
+    for i, item in enumerate(cassette.interactions):
+        for name, value in item.headers.items():
+            if name.lower() in AUTH_HEADERS and not any(marker in value for marker in FAKE_MARKERS):
+                errors.append(f"/interactions/{i}/request/headers/{name}: not a fake credential")
+    return errors
+
+
+class ReplayAdapter(BaseAdapter):
+    """A ``requests`` transport that answers from cassettes; mount it on a connector's session."""
+
+    def __init__(self, *cassettes: Cassette) -> None:
+        super().__init__()
+        self.interactions = [i for c in cassettes for i in c.interactions]
+        self._played: set[int] = set()
+        self._lock = threading.Lock()
+        self.calls: list[
+            tuple[str, str, dict[str, str]]
+        ] = []  # what was asked, in order (method, path, query)
+
+    def match(
+        self, method: str, path: str, query: Mapping[str, str], headers: Mapping[str, str]
+    ) -> Interaction:
+        lowered = {k.lower(): v for k, v in headers.items()}
+        with self._lock:
+            self.calls.append((method, path, dict(query)))
+            for index, item in enumerate(self.interactions):
+                if index in self._played or item.method != method or item.path != path or item.query != query:
+                    continue
+                if any(lowered.get(k.lower()) != v for k, v in item.headers.items()):
+                    continue
+                if not item.repeat:
+                    self._played.add(index)
+                return item
+        raise CassetteMissError(f"no interaction answers {method} {path} with query keys {sorted(query)}")
+
+    def unplayed(self) -> list[int]:
+        """Interactions that never answered: a test that expects a whole cassette to be read checks this is empty."""
+        return [i for i, item in enumerate(self.interactions) if not item.repeat and i not in self._played]
+
+    def send(
+        self,
+        request: requests.PreparedRequest,
+        stream: bool = False,
+        timeout: float | tuple[float | None, float | None] | None = None,
+        verify: bool | str = True,
+        cert: str | tuple[str, str] | None = None,
+        proxies: dict[str, str] | None = None,
+    ) -> requests.Response:
+        parts = urlsplit(request.url or "")
+        query = dict(parse_qsl(parts.query, keep_blank_values=True))
+        headers = {k: v if isinstance(v, str) else v.decode("latin-1") for k, v in request.headers.items()}
+        item = self.match(request.method or "GET", parts.path or "/", query, headers)
+        response = requests.Response()
+        response.status_code = item.status
+        response.headers = CaseInsensitiveDict(item.response_headers)
+        response._content = item.body
+        response.url = request.url or ""
+        response.request = request
+        response.reason = "cassette"
+        response.encoding = "utf-8"
+        return response
+
+    def close(self) -> None:
+        return None

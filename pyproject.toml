@@ -13,6 +13,7 @@ dependencies = [
   "dcs-model-gateway",
   "dcs-contracts",
   "dcs-tool-sdk",
+  "dcs-connector-sdk",
   "dcs-control-api",
   "dcs-data-api",
   "dcs-realtime-gw",
@@ -42,6 +43,7 @@ members = [
   "packages/py/dcs_model_gateway",
   "packages/py/dcs_contracts",
   "packages/py/dcs_tool_sdk",
+  "packages/py/dcs_connector_sdk",
   "engine/reference_tools",
   "services/control_api",
   "services/data_api",
@@ -68,6 +70,7 @@ dcs-transform = { workspace = true }
 dcs-model-gateway = { workspace = true }
 dcs-contracts = { workspace = true }
 dcs-tool-sdk = { workspace = true }
+dcs-connector-sdk = { workspace = true }
 dcs-reference-tools = { workspace = true }
 dcs-control-api = { workspace = true }
 dcs-data-api = { workspace = true }
@@ -132,7 +135,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -157,7 +160,7 @@ warn_required_dynamic_aliases = false
 # Every first-party package is a root, so an import of a forbidden module through another one of ours is caught too.
 [tool.importlinter]
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
-  "dcs_contracts", "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
+  "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
   "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher",
   "tool_runner"]
 include_external_packages = true
@@ -168,7 +171,7 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
-source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner"]
+source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner", "dcs_connector_sdk"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # Plan D3 (ADR-0048): the Model Gateway is a library of the mapping worker (P2-T6a) and of nothing else. control-api in
@@ -190,6 +193,17 @@ source_modules = ["dcs_tool_sdk", "ref_tools"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in",
   "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "anthropic", "openai", "boto3"]
+
+# Plan D3 of Phase 4 (ADR-0116): connectors read vendors' APIs and hand records back. The SDK stands on the contracts
+# and dlt: no keys, no database, no service, so a connector never reaches a secret or a tenant DB by itself.
+[[tool.importlinter.contracts]]
+name = "The Connector SDK depends on the contracts and dlt only (P4 D3)"
+type = "forbidden"
+source_modules = ["dcs_connector_sdk"]
+forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
+  "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
+  "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner",
+  "sqlalchemy", "asyncpg", "psycopg", "boto3", "temporalio", "anthropic", "openai"]
 
 # Plan D4 (ADR-0086): the sandbox launcher holds the container runtime, so it holds nothing else: no tenant keys, no
 # database code, no other service. It reads requests with the contracts and logs with dcs_common.

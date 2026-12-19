@@ -1,0 +1,119 @@
+"""What a connector takes and gives (SPEC §5.4, ADR-0116).
+
+``read`` yields events in order: a ``RecordBatch`` per page (the records and the page's raw bytes, for landing), a
+``StateCheckpoint`` once a stream is read to its end, and ``LogEvent`` lines that carry codes, never values. The
+acquire worker writes what it was given, then keeps the checkpoint: a checkpoint is only kept after everything
+yielded before it is committed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
+
+from dcs_connector_sdk.state import StreamState
+from dcs_contracts.connector_spec import ConnectorSpec
+
+# Why a connection check failed, in the words S-03 shows. Never the vendor's message: it can echo what was sent.
+CheckReason = Literal[
+    "unauthorized",  # 401: wrong or revoked credentials
+    "forbidden",  # 403: signed in, but the account or plan may not read this
+    "not_found",  # 404: wrong address or account
+    "rate_limited",  # 429 after every retry
+    "unreachable",  # no answer: DNS, connection, timeout
+    "vendor_error",  # 5xx after every retry, or an answer that is not what the API documents
+    "invalid_settings",  # the settings or credentials do not fit the spec
+    "blocked_address",  # an address the owner typed is private, link-local or the metadata address
+]
+LogLevel = Literal["info", "warning", "error"]
+
+
+@dataclass(frozen=True)
+class ResolvedConfig:
+    """A source's settings and credentials, as the acquire worker hands them to a connector.
+
+    ``credentials`` holds the values of the chosen auth's fields (secret or not) or, for OAuth, the access token;
+    only the acquire worker ever builds one (P4-Q7). ``base_url`` replaces the vendor's address for the vendor
+    simulator (dev and CI only): it comes from the deployment, never from a tenant.
+    """
+
+    settings: Mapping[str, Any]
+    auth_type: str
+    credentials: Mapping[str, str] = field(repr=False)
+    base_url: str | None = None
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    ok: bool
+    reason: CheckReason | None = None
+
+
+@dataclass(frozen=True)
+class StreamDescriptor:
+    name: str
+    title: str
+    primary_key: tuple[str, ...]
+    cursor_field: str | None
+    supports_incremental: bool
+    json_schema: Mapping[str, Any] | None = None
+    estimated_rows: int | None = None
+
+
+@dataclass(frozen=True)
+class StreamSelection:
+    name: str
+    full_refresh: bool = False  # read from the start date again, ignoring the stream's cursor
+
+
+@dataclass(frozen=True)
+class Page:
+    """One answer as received, for the landing zone. No URL: a query string may hold a key."""
+
+    stream: str
+    sequence: int  # 1, 2, ... within the stream in this sync
+    status: int
+    content_type: str
+    body: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
+class RecordBatch:
+    stream: str
+    records: tuple[Mapping[str, Any], ...]
+    page: Page | None
+
+
+@dataclass(frozen=True)
+class StateCheckpoint:
+    stream: str
+    state: StreamState
+
+
+@dataclass(frozen=True)
+class LogEvent:
+    level: LogLevel
+    code: str
+    stream: str | None = None
+    count: int | None = None  # how many records the code is about: a count, never a value
+
+
+Event = RecordBatch | StateCheckpoint | LogEvent
+
+
+class Connector(Protocol):
+    """§5.4's interface. ``read`` takes each selected stream's state (missing: never synced) and yields events."""
+
+    id: str
+    version: str
+
+    def spec(self) -> ConnectorSpec: ...
+
+    def check(self, cfg: ResolvedConfig) -> CheckResult: ...
+
+    def discover(self, cfg: ResolvedConfig) -> list[StreamDescriptor]: ...
+
+    def read(
+        self, cfg: ResolvedConfig, streams: Sequence[StreamSelection], state: Mapping[str, StreamState]
+    ) -> Iterator[Event]: ...

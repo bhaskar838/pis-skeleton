@@ -1,0 +1,57 @@
+{
+  "cassette_version": 1,
+  "connector": "acme",
+  "synthetic": true,
+  "reference": "https://api.acme.test/docs/orders",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders",
+        "query": { "updated_since": "1767225600", "until": "1796083200", "offset": "0", "limit": "2" },
+        "headers": { "Authorization": "Bearer cassette-key" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json; charset=utf-8" },
+        "json": {
+          "data": [
+            { "id": "ord_1", "updated_at": "2026-02-01T08:00:00Z", "amount": "1200.50", "customer": { "city": "Pune" } },
+            { "id": "ord_2", "updated_at": "2026-03-02T09:00:00Z", "amount": "80", "lines": [{ "sku": "A" }, { "sku": "B" }] }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders",
+        "query": { "updated_since": "1767225600", "until": "1796083200", "offset": "2", "limit": "2" },
+        "headers": { "Authorization": "Bearer cassette-key" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            { "id": "ord_3", "updated_at": "2026-03-02T09:00:00+00:00", "amount": "15" },
+            { "id": "ord_4", "updated_at": "2026-02-15T12:30:00Z", "amount": "999" }
+          ],
+          "total": 5
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders",
+        "query": { "updated_since": "1767225600", "until": "1796083200", "offset": "4", "limit": "2" },
+        "headers": { "Authorization": "Bearer cassette-key" }
+      },
+      "response": {
+        "status": 200,
+        "json": { "data": [{ "id": "ord_5", "updated_at": "2026-01-20T00:00:00Z", "amount": "1" }], "total": 5 }
+      }
+    }
+  ]
+}

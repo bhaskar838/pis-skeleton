@@ -1,0 +1,522 @@
+"""``RestConnector`` on dlt's REST client: pages, cursors from DCS's state, retries and errors by reason (ADR-0116)."""
+
+from __future__ import annotations
+
+import dataclasses
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+import requests
+from requests.adapters import BaseAdapter
+
+from dcs_connector_sdk.cassette import load
+from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session, format_param
+from dcs_connector_sdk.state import StreamState, record_key
+from dcs_connector_sdk.testing import cassette, collect, interaction
+from dcs_connector_sdk.types import CheckResult, LogEvent, ResolvedConfig, StateCheckpoint, StreamSelection
+
+FIRST = {"updated_since": "1767225600", "until": "1796083200"}  # 2026-01-01 → the sync's start, 2026-12-01
+ORDERS = StreamSelection("orders")
+
+
+def _orders(*pages: tuple[str, list[dict[str, Any]], int], since: str = "1767225600", **kw: Any) -> list[Any]:
+    return [
+        interaction(
+            "/v1/orders",
+            {"updated_since": since, "until": "1796083200", "offset": offset, "limit": "2"},
+            json={"data": data, "total": total},
+            **kw,
+        )
+        for offset, data, total in pages
+    ]
+
+
+class Refuse(BaseAdapter):
+    """A transport that fails before any answer, as a DNS failure, a timeout or the egress guard does."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error, self.sent = error, 0
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        self.sent += 1
+        raise self.error
+
+    def close(self) -> None:
+        return None
+
+
+# -- the spec ---------------------------------------------------------------------------------------------------------
+
+
+def test_the_spec_is_the_connectors_and_streams_come_from_it(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, _ = make_acme()
+    assert acme.spec()["connector"] == "acme" and acme.spec() is acme.spec()
+    orders, plans = acme.discover(cfg)
+    assert (orders.name, orders.primary_key, orders.cursor_field, orders.supports_incremental) == (
+        "orders",
+        ("id",),
+        "updated_at",
+        True,
+    )
+    assert (plans.name, plans.cursor_field, plans.supports_incremental) == ("plans", None, False)
+
+
+def test_a_spec_that_names_another_connector_or_other_streams_is_refused(acme_cls: Any) -> None:
+    other_version = type("Other", (acme_cls,), {"version": "2.0.0"})
+    with pytest.raises(ValueError, match="another connector or version"):
+        other_version(requests.Session()).spec()
+    fewer = type("Fewer", (acme_cls,), {"STREAMS": {"orders": acme_cls.STREAMS["orders"]}})
+    with pytest.raises(ValueError, match="different streams"):
+        fewer(requests.Session()).spec()
+
+
+def test_a_connector_without_an_inline_spec_reads_spec_json_beside_its_module(acme_cls: Any) -> None:
+    # The SDK's own package has no spec.json: a connector module there finds none.
+    beside = type("Beside", (acme_cls,), {"SPEC_DOC": None, "__module__": "dcs_connector_sdk.rest"})
+    with pytest.raises(FileNotFoundError):
+        beside(requests.Session()).spec()
+
+
+def test_a_subclass_must_say_how_it_signs_in(cfg: ResolvedConfig) -> None:
+    with pytest.raises(NotImplementedError):
+        RestConnector(requests.Session()).auth(cfg)
+    assert RestConnector(requests.Session()).headers(cfg) == {}
+
+
+def test_the_default_session_is_dlts_retrying_one() -> None:
+    session = default_session()
+    assert isinstance(session, requests.Session)
+    assert hasattr(vars(session)["send"], "__wrapped__")  # dlt wraps the session's send in its retry
+
+
+# -- settings ---------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("settings", "auth_type", "credentials", "errors"),
+    [
+        ({"start_date": "2026-01-01"}, "api_key", {"api_key": "k"}, []),
+        ({}, "api_key", {"api_key": "k"}, []),
+        ({"start_date": "first of may"}, "api_key", {"api_key": "k"}, ["/settings/start_date: format"]),
+        (
+            {"region": "us", "extra": 1},
+            "api_key",
+            {"api_key": "k"},
+            ["/settings/: additionalProperties", "/settings/region: enum"],
+        ),
+        ({}, "api_key", {}, ["/credentials/api_key: required"]),
+        ({}, "api_key", {"api_key": ""}, ["/credentials/api_key: required"]),
+        ({}, "oauth2", {"access_token": "t"}, []),
+        ({}, "oauth2", {}, ["/credentials/access_token: required"]),
+        ({}, "basic", {"username": "u"}, ["/auth_type: not offered by the connector"]),
+    ],
+)
+def test_settings_errors_name_paths_and_rules_never_values(
+    make_acme: Any, settings: dict[str, Any], auth_type: str, credentials: dict[str, str], errors: list[str]
+) -> None:
+    acme, _ = make_acme()
+    assert acme.settings_errors(ResolvedConfig(settings, auth_type, credentials)) == errors
+
+
+def test_credentials_never_show_in_a_config_repr(cfg: ResolvedConfig) -> None:
+    assert "cassette-key" not in repr(cfg)
+
+
+# -- check ------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "result"),
+    [
+        (200, None, CheckResult(True)),
+        (401, None, CheckResult(False, "unauthorized")),
+        (403, None, CheckResult(False, "forbidden")),
+        (404, None, CheckResult(False, "not_found")),
+        (429, None, CheckResult(False, "rate_limited")),
+        (500, None, CheckResult(False, "vendor_error")),
+        (200, "<html>maintenance</html>", CheckResult(False, "vendor_error")),
+    ],
+)
+def test_a_check_says_why_it_failed_by_reason(
+    make_acme: Any, cfg: ResolvedConfig, status: int, body: str | None, result: CheckResult
+) -> None:
+    acme, replay = make_acme(
+        cassette("acme", interaction("/v1/me", status=status, body=body, json={"id": "acct_1"}, repeat=True)),
+    )
+    assert acme.check(cfg) == result
+    assert replay.calls[0] == ("GET", "/v1/me", {})
+
+
+def test_a_check_with_bad_settings_asks_nothing(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, replay = make_acme()
+    assert acme.check(dataclasses.replace(cfg, credentials={})) == CheckResult(False, "invalid_settings")
+    assert replay.calls == []
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (requests.ConnectionError("no route"), "unreachable"),
+        (requests.Timeout("slow"), "unreachable"),
+        (ConnectorError("blocked_address"), "blocked_address"),
+    ],
+)
+def test_a_check_that_gets_no_answer_says_so(
+    make_acme: Any, cfg: ResolvedConfig, error: Exception, reason: str
+) -> None:
+    acme, _ = make_acme(adapter=Refuse(error))
+    assert acme.check(cfg) == CheckResult(False, reason)  # type: ignore[arg-type]
+
+
+def test_a_check_goes_to_the_deployments_address_when_it_has_one(make_acme: Any, cfg: ResolvedConfig) -> None:
+    seen: list[str] = []
+
+    class Record(Refuse):
+        def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+            seen.append(request.url or "")
+            return super().send(request, **kwargs)
+
+    acme, _ = make_acme(adapter=Record(requests.ConnectionError()))
+    acme.session.mount("http://", Record(requests.ConnectionError()))
+    acme.check(dataclasses.replace(cfg, base_url="http://simulator:8080/acme/"))
+    assert seen[0] == "http://simulator:8080/acme/v1/me"
+
+
+# -- read: first sync, next sync --------------------------------------------------------------------------------------
+
+
+def test_a_first_sync_reads_every_page_from_the_start_date(
+    make_acme: Any, cfg: ResolvedConfig, cassettes: Path
+) -> None:
+    acme, replay = make_acme(load(cassettes / "acme_orders.json"))
+    out = collect(acme.read(cfg, [ORDERS], {}))
+    assert replay.unplayed() == []
+    assert [r["id"] for r in out.records["orders"]] == ["ord_1", "ord_2", "ord_3", "ord_4", "ord_5"]
+    assert out.order == ["batch:orders", "batch:orders", "batch:orders", "state:orders"]
+    pages = out.pages["orders"]
+    assert [p.sequence for p in pages] == [1, 2, 3]
+    assert pages[0].status == 200 and pages[0].content_type == "application/json; charset=utf-8"
+    assert b'"ord_1"' in pages[0].body  # the answer as received, for the landing zone
+    assert out.records["orders"][0]["customer"] == {"city": "Pune"}  # records as the vendor sent them
+    state = out.states["orders"]
+    assert state.cursor == "2026-03-02T09:00:00Z"
+    assert state.boundary == {record_key({"id": "ord_2"}, ["id"]), record_key({"id": "ord_3"}, ["id"])}
+    assert out.logs == []
+
+
+def test_the_next_sync_starts_at_the_cursor_and_drops_what_it_read_before(
+    make_acme: Any, cfg: ResolvedConfig
+) -> None:
+    start = StreamState("2026-03-02T09:00:00Z", frozenset({record_key({"id": "ord_2"}, ["id"])}))
+    acme, replay = make_acme(
+        cassette(
+            "acme",
+            *_orders(
+                (
+                    "0",
+                    [
+                        {"id": "ord_2", "updated_at": "2026-03-02T09:00:00Z"},
+                        {"id": "ord_3", "updated_at": "2026-03-05T10:00:00Z"},
+                    ],
+                    4,
+                ),
+                (
+                    "2",
+                    [
+                        {"id": "ord_6", "updated_at": "2026-03-02T09:00:00Z"},
+                        {"id": "ord_0", "updated_at": "2026-02-01T00:00:00Z"},
+                    ],
+                    4,
+                ),
+                since="1772442000",
+            ),
+        )
+    )
+    out = collect(acme.read(cfg, [ORDERS], {"orders": start}))
+    assert replay.unplayed() == []
+    assert [r["id"] for r in out.records["orders"]] == ["ord_3", "ord_6"]
+    assert out.logs == [
+        LogEvent("warning", "records_before_cursor", "orders", 1),
+        LogEvent("info", "records_read_again", "orders", 1),
+    ]
+    assert out.states["orders"] == StreamState(
+        "2026-03-05T10:00:00Z", frozenset({record_key({"id": "ord_3"}, ["id"])})
+    )
+
+
+def test_a_full_refresh_reads_from_the_start_date_again(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, replay = make_acme(
+        cassette("acme", *_orders(("0", [{"id": "ord_1", "updated_at": "2026-02-01T08:00:00Z"}], 1)))
+    )
+    old = StreamState("2026-03-02T09:00:00Z", frozenset())
+    out = collect(acme.read(cfg, [StreamSelection("orders", full_refresh=True)], {"orders": old}))
+    assert replay.unplayed() == []
+    assert out.states["orders"].cursor == "2026-02-01T08:00:00Z"
+
+
+def test_a_stream_without_a_start_reads_from_the_beginning(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, replay = make_acme(
+        cassette(
+            "acme",
+            interaction(
+                "/v1/orders",
+                {"until": "1796083200", "offset": "0", "limit": "2"},
+                json={"data": [], "total": 0},
+            ),
+        )
+    )
+    out = collect(acme.read(dataclasses.replace(cfg, settings={}), [ORDERS], {}))
+    assert replay.unplayed() == [] and out.records["orders"] == []
+    assert out.states["orders"] == StreamState()  # nothing read: nothing to start from next time
+
+
+def test_a_stream_without_a_cursor_is_read_whole_every_time(make_acme: Any, cfg: ResolvedConfig) -> None:
+    acme, replay = make_acme(
+        cassette("acme", interaction("/v1/plans", json={"data": [{"id": "pl_1"}, "stray", {"id": "pl_2"}]}))
+    )
+    out = collect(acme.read(cfg, [StreamSelection("plans")], {"plans": StreamState(5)}))
+    assert replay.calls == [("GET", "/v1/plans", {})]
+    assert [r["id"] for r in out.records["plans"]] == ["pl_1", "pl_2"]
+    assert out.logs == [LogEvent("warning", "record_not_an_object", "plans", 1)]
+    assert out.states["plans"] == StreamState()
+
+
+def test_streams_are_read_in_the_order_asked_each_ending_with_its_checkpoint(
+    make_acme: Any, cfg: ResolvedConfig
+) -> None:
+    acme, _ = make_acme(
+        cassette(
+            "acme",
+            interaction("/v1/plans", json={"data": [{"id": "pl_1"}]}),
+            *_orders(("0", [{"id": "ord_1", "updated_at": "2026-02-01T08:00:00Z"}], 1)),
+        )
+    )
+    out = collect(acme.read(cfg, [StreamSelection("plans"), ORDERS], {}))
+    assert out.order == ["batch:plans", "state:plans", "batch:orders", "state:orders"]
+
+
+def test_cursors_that_cannot_be_read_and_a_full_boundary_are_logged(
+    make_acme: Any, cfg: ResolvedConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dcs_connector_sdk import state as state_module
+
+    monkeypatch.setattr(state_module, "MAX_BOUNDARY", 1)
+    acme, _ = make_acme(
+        cassette(
+            "acme",
+            *_orders(
+                (
+                    "0",
+                    [
+                        {"id": "a", "updated_at": "2026-02-01T08:00:00Z"},
+                        {"id": "b", "updated_at": "2026-02-01T08:00:00Z"},
+                    ],
+                    3,
+                ),
+                ("2", [{"id": "c", "updated_at": "later"}], 3),
+            ),
+        )
+    )
+    out = collect(acme.read(cfg, [ORDERS], {}))
+    assert len(out.records["orders"]) == 3
+    assert out.logs == [
+        LogEvent("warning", "cursor_unreadable", "orders", 1),
+        LogEvent("warning", "boundary_full", "orders"),
+    ]
+
+
+# -- read: errors -----------------------------------------------------------------------------------------------------
+
+
+def test_a_read_with_bad_settings_or_an_unknown_stream_is_refused(
+    make_acme: Any, cfg: ResolvedConfig
+) -> None:
+    acme, replay = make_acme()
+    with pytest.raises(ConnectorError) as bad:
+        list(acme.read(dataclasses.replace(cfg, settings={"start_date": "soon"}), [ORDERS], {}))
+    assert bad.value.reason == "invalid_settings"
+    with pytest.raises(ConnectorError) as unknown:
+        list(acme.read(cfg, [StreamSelection("refunds")], {}))
+    assert (unknown.value.reason, unknown.value.stream) == ("invalid_settings", "refunds")
+    assert replay.calls == []
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (401, "unauthorized"),
+        (403, "forbidden"),
+        (404, "not_found"),
+        (429, "rate_limited"),
+        (503, "vendor_error"),
+    ],
+)
+def test_an_error_answer_ends_the_read_with_its_reason_and_no_checkpoint(
+    make_acme: Any, cfg: ResolvedConfig, status: int, reason: str
+) -> None:
+    page_two = {"updated_since": "1767225600", "until": "1796083200", "offset": "2", "limit": "2"}
+    acme, _ = make_acme(
+        cassette(
+            "acme",
+            *_orders(("0", [{"id": "ord_1", "updated_at": "2026-02-01T08:00:00Z"}], 3)),
+            interaction(
+                "/v1/orders", page_two, status=status, json={"error": "key rzp_live_x is wrong"}, repeat=True
+            ),
+        )
+    )
+    events: list[Any] = []
+    with pytest.raises(ConnectorError) as caught:
+        events.extend(acme.read(cfg, [ORDERS], {}))
+    assert (caught.value.reason, caught.value.stream, caught.value.status) == (reason, "orders", status)
+    assert "rzp_live_x" not in str(caught.value)
+    assert not any(isinstance(e, StateCheckpoint) for e in events)
+
+
+def test_a_429_with_retry_after_is_retried_on_dlts_session(make_acme: Any, cfg: ResolvedConfig) -> None:
+    first = {"updated_since": "1767225600", "until": "1796083200", "offset": "0", "limit": "2"}
+    acme, replay = make_acme(
+        cassette(
+            "acme",
+            interaction("/v1/orders", first, status=429, headers={"Retry-After": "0"}),
+            *_orders(("0", [{"id": "ord_1", "updated_at": "2026-02-01T08:00:00Z"}], 1)),
+        ),
+        attempts=3,
+    )
+    out = collect(acme.read(cfg, [ORDERS], {}))
+    assert replay.unplayed() == [] and len(replay.calls) == 2
+    assert [r["id"] for r in out.records["orders"]] == ["ord_1"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ({"body": "<html>busy</html>", "headers": {"Content-Type": "text/html"}}, "vendor_error"),
+        ({"json": {"items": "not a list", "total": 1}}, "vendor_error"),
+    ],
+)
+def test_an_answer_that_is_not_what_the_api_documents_is_a_vendor_error(
+    make_acme: Any, cfg: ResolvedConfig, answer: dict[str, Any], reason: str
+) -> None:
+    acme, _ = make_acme(cassette("acme", interaction("/v1/plans", **answer)))
+    with pytest.raises(ConnectorError) as caught:
+        collect(acme.read(cfg, [StreamSelection("plans")], {}))
+    assert (caught.value.reason, caught.value.stream) == (reason, "plans")
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (requests.ConnectionError("dns"), "unreachable"),
+        (ConnectorError("blocked_address"), "blocked_address"),
+    ],
+)
+def test_a_read_that_gets_no_answer_says_so(
+    make_acme: Any, cfg: ResolvedConfig, error: Exception, reason: str
+) -> None:
+    refuse = Refuse(error)
+    acme, _ = make_acme(adapter=refuse)
+    with pytest.raises(ConnectorError) as caught:
+        collect(acme.read(cfg, [StreamSelection("plans")], {}))
+    assert (caught.value.reason, caught.value.stream) == (reason, "plans")
+    assert refuse.sent == (
+        2 if reason == "unreachable" else 1
+    )  # a connection error is retried, a refusal never
+
+
+def test_a_connector_error_says_its_reason_status_and_stream() -> None:
+    assert str(ConnectorError("rate_limited", stream="orders", status=429)) == "rate_limited (429) in orders"
+    assert str(ConnectorError("unreachable")) == "unreachable"
+
+
+# -- parameters -------------------------------------------------------------------------------------------------------
+
+MOMENT = datetime(2026, 3, 2, 9, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "how", "text"),
+    [
+        (MOMENT, "datetime", "unix", "1772442000"),
+        (MOMENT, "datetime", "unix_ms", "1772442000000"),
+        (MOMENT, "datetime", "iso", "2026-03-02T09:00:00Z"),
+        (MOMENT, "datetime", "date", "2026-03-02"),
+        ("2026-03-02T14:30:00+05:30", "datetime", "iso", "2026-03-02T09:00:00Z"),
+        ("1772442000", "datetime", "unix", "1772442000"),
+        ("cur_42", "string", "raw", "cur_42"),
+        (17, "integer", "raw", "17"),
+    ],
+)
+def test_a_cursor_goes_into_the_request_as_the_vendor_wants_it(
+    value: Any, kind: Any, how: Any, text: str
+) -> None:
+    assert format_param(value, kind, how) == text
+
+
+def test_a_date_time_format_needs_a_date_time() -> None:
+    with pytest.raises(ValueError, match="not a date-time"):
+        format_param(17, "integer", "unix")
+
+
+def test_params_without_a_cursor_are_sent_as_written(acme_cls: Any, cfg: ResolvedConfig) -> None:
+    from dcs_connector_sdk.rest import RestStream
+
+    acme = acme_cls(requests.Session())
+    fixed = RestStream(path="/v1/x", data_selector=None, paginator="single_page", params={"status": "all"})
+    assert acme._params(cfg, fixed, StreamState(), MOMENT) == {"status": "all"}
+    raw = RestStream(
+        path="/v1/x",
+        data_selector=None,
+        paginator="single_page",
+        params={"after": "{start}", "before": "{end}"},
+        cursor_kind="string",
+    )
+    assert acme._params(cfg, raw, StreamState("cur_9"), MOMENT) == {
+        "after": "cur_9",
+        "before": "2026-03-02T09:00:00Z",
+    }
+
+
+def test_a_stream_without_a_selector_takes_the_body_as_its_records(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    from dcs_connector_sdk.rest import RestStream
+    from dcs_connector_sdk.testing import replay_session
+
+    bare = type(
+        "Bare",
+        (acme_cls,),
+        {"STREAMS": {**acme_cls.STREAMS, "plans": RestStream("/v1/plans", None, "single_page")}},
+    )
+    session, _ = replay_session(
+        cassette("acme", interaction("/v1/plans", json=[{"id": "pl_1"}, {"id": "pl_2"}]))
+    )
+    out = collect(bare(session).read(cfg, [StreamSelection("plans")], {}))
+    assert [r["id"] for r in out.records["plans"]] == ["pl_1", "pl_2"]
+
+
+def test_dlt_never_logs_below_warning_and_sends_no_telemetry(
+    make_acme: Any, cfg: ResolvedConfig, cassettes: Path
+) -> None:
+    """dlt logs request headers at DEBUG and URLs at INFO: the SDK keeps its logger at WARNING."""
+    import logging
+    import os
+
+    seen: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = seen.append  # type: ignore[method-assign]
+    dlt_logger = logging.getLogger("dlt")  # its own handler, never propagated: caplog would not see it
+    dlt_logger.setLevel(logging.DEBUG)  # as a stray configuration might
+    dlt_logger.addHandler(handler)
+    try:
+        acme, _ = make_acme(load(cassettes / "acme_orders.json"))
+        collect(acme.read(cfg, [ORDERS], {}))
+    finally:
+        dlt_logger.removeHandler(handler)
+    assert dlt_logger.level == logging.WARNING
+    assert [r.levelname for r in seen] == []
+    assert (
+        os.environ["RUNTIME__DLTHUB_TELEMETRY"] == "false" and os.environ["RUNTIME__LOG_LEVEL"] == "WARNING"
+    )

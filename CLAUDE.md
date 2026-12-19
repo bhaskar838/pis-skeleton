@@ -67,6 +67,14 @@ Commit format: conventional commits.
   suite (P3-T2b). `empty` comes from the CBM lock; `tenant_a` is Northwind Fitness through parsing, the corpus
   acceptance's accepted specs (`test_acceptance.accept`) and the loader, an integration test (ADR-0109 §5): rebuild
   it after a change to the CBM, the corpus, the mapping step or the loader
+- `packages/py/dcs_connector_sdk` — the Connector SDK (§5.4, ADR-0116): a connector subclasses `RestConnector`
+  (`spec.json` beside its module, checked by `dcs_contracts.connector_spec`; a `RestStream` per stream; `auth`,
+  `CHECK`) and `read` yields `RecordBatch` / `StateCheckpoint` / `LogEvent`. dlt's `RESTClient`, paginators and
+  retrying session only: the cursor state is DCS's (`state.CursorTracker`: from the cursor inclusive, hashed boundary
+  keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). Errors are `CheckReason`
+  codes, never the vendor's words. Tests replay cassettes (`cassette.py`, our own JSON; synthetic ones name their
+  `reference`; `scrub_errors` refuses real credentials) on the production session via `testing.replay_session`.
+  import-linter: the contracts, dlt, requests and jsonschema only
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as

@@ -1,0 +1,371 @@
+"""``RestConnector``: a connector over a REST API, on dlt's REST client and paginators (plan D2, ADR-0116).
+
+The P4-T4a spike found that dlt's declarative source runs without a pipeline and takes a cursor start from us, but
+its incremental machinery then keeps no state at all. So the SDK uses the parts that need none: ``RESTClient`` (whose
+pages carry the raw response, for landing), dlt's paginators built from their declarative config
+(``create_paginator``), and dlt's retrying session (429 and 5xx, ``Retry-After``, backoff with jitter). The cursor is
+DCS's (``state.CursorTracker``): the start goes into the request as the stream's parameters say, and records the
+vendor returns again are dropped.
+
+A connector is a subclass: its ``spec.json`` beside its module, a ``RestStream`` per stream (path, records, paginator,
+parameters with ``{start}`` and ``{end}``), how it signs in and where a check asks. Errors leave ``read`` as a
+``ConnectorError`` with a reason code; the vendor's words never do (they can echo what was sent).
+"""
+
+from __future__ import annotations
+
+import importlib.resources
+import json
+import logging
+import os
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Any, ClassVar, Literal
+
+import requests
+
+# dlt, as the SDK runs it: no anonymous telemetry, ever, and its own logger at WARNING, whatever the environment says
+# (at DEBUG it logs request headers; its warnings name settings and paths, never values).
+os.environ["RUNTIME__DLTHUB_TELEMETRY"] = "false"
+os.environ["RUNTIME__LOG_LEVEL"] = "WARNING"
+
+from dlt.common import jsonpath
+from dlt.sources.helpers.requests import Client
+from dlt.sources.helpers.rest_client.client import RESTClient
+from dlt.sources.rest_api.config_setup import create_paginator
+
+from dcs_connector_sdk.state import CursorKind, CursorTracker, StreamState, order
+from dcs_connector_sdk.types import (
+    CheckReason,
+    CheckResult,
+    Event,
+    LogEvent,
+    Page,
+    RecordBatch,
+    ResolvedConfig,
+    StateCheckpoint,
+    StreamDescriptor,
+    StreamSelection,
+)
+from dcs_contracts.connector_spec import ConnectorSpec, Stream, validate_spec
+
+ParamFormat = Literal["unix", "unix_ms", "iso", "date", "raw"]
+REQUEST_TIMEOUT_S = 60
+
+
+class ConnectorError(Exception):
+    """A read or check that cannot go on. ``reason`` is a ``CheckReason``; ``status`` the HTTP status if any."""
+
+    def __init__(self, reason: CheckReason, *, stream: str | None = None, status: int | None = None) -> None:
+        super().__init__(f"{reason}{f' ({status})' if status else ''}{f' in {stream}' if stream else ''}")
+        self.reason, self.stream, self.status = reason, stream, status
+
+
+@dataclass(frozen=True)
+class RestStream:
+    """How one stream is read. ``params`` may hold ``{start}`` (the cursor to read from, inclusive) and ``{end}`` (the
+    moment the sync started), formatted as ``param_format`` says; a stream without a cursor is read whole."""
+
+    path: str
+    data_selector: (
+        str | None
+    )  # a JSONPath to the records; None: the body is the records (a list, or one object)
+    paginator: (
+        Any  # a dlt paginator config: "single_page", {"type": "offset", ...}, {"type": "json_link", ...}
+    )
+    params: Mapping[str, str] = field(default_factory=dict)
+    cursor_kind: CursorKind | None = None
+    param_format: ParamFormat = "raw"
+
+
+def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
+    """A cursor value (as received, or a start date) as the vendor's parameter wants it."""
+    if how == "raw":
+        return str(value)
+    moment = (
+        value if isinstance(value, datetime) else order("datetime", value) if kind == "datetime" else None
+    )
+    if moment is None:
+        raise ValueError("a date-time format for a cursor that is not a date-time")
+    if how == "unix":
+        return str(int(moment.timestamp()))
+    if how == "unix_ms":
+        return str(int(moment.timestamp() * 1000))
+    if how == "date":
+        return moment.date().isoformat()
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _reason_for(status: int) -> CheckReason:
+    if status == 401:
+        return "unauthorized"
+    if status == 403:
+        return "forbidden"
+    if status == 404:
+        return "not_found"
+    if status == 429:
+        return "rate_limited"
+    return "vendor_error"
+
+
+def default_session(
+    *, max_attempts: int = 5, backoff: float = 1.0, max_delay_s: float = 300
+) -> requests.Session:
+    """dlt's retrying session: 429 and 5xx retried with backoff and jitter, ``Retry-After`` honoured."""
+    session: requests.Session = Client(
+        request_timeout=REQUEST_TIMEOUT_S,
+        request_max_attempts=max_attempts,
+        request_backoff_factor=backoff,
+        request_max_retry_delay=max_delay_s,
+        respect_retry_after_header=True,
+        raise_for_status=False,
+    ).session  # the first session starts dlt's logger
+    quiet_dlt()
+    return session
+
+
+def quiet_dlt() -> None:
+    """dlt's logger at WARNING or above: at DEBUG it logs request headers, at INFO request URLs."""
+    dlt_logger = logging.getLogger("dlt")
+    dlt_logger.setLevel(max(logging.WARNING, dlt_logger.level))
+
+
+class RestConnector:
+    """Subclass, set ``id``, ``version``, ``BASE_URL`` and ``STREAMS``, put ``spec.json`` beside the module, and say
+    how the connector signs in (``auth``) and where a check asks (``CHECK``)."""
+
+    id: ClassVar[str]
+    version: ClassVar[str]
+    BASE_URL: ClassVar[str]
+    STREAMS: ClassVar[Mapping[str, RestStream]]
+    CHECK: ClassVar[tuple[str, Mapping[str, str]]]  # a cheap read that needs the credentials: (path, params)
+    START_SETTING: ClassVar[str | None] = "start_date"
+    SPEC_DOC: ClassVar[Mapping[str, Any] | None] = None  # the spec inline instead of spec.json (tests)
+
+    def __init__(
+        self, session: requests.Session | None = None, *, clock: Callable[[], datetime] | None = None
+    ) -> None:
+        self.session = session if session is not None else default_session()
+        quiet_dlt()
+        self.clock = clock or (lambda: datetime.now(UTC))
+        self._spec: ConnectorSpec | None = None
+
+    # -- what a subclass says ---------------------------------------------------------------------------------------
+    def auth(self, cfg: ResolvedConfig) -> requests.auth.AuthBase | None:
+        raise NotImplementedError
+
+    def headers(self, cfg: ResolvedConfig) -> dict[str, str]:
+        return {}
+
+    # -- the Protocol -----------------------------------------------------------------------------------------------
+    def spec(self) -> ConnectorSpec:
+        if self._spec is None:
+            if self.SPEC_DOC is not None:
+                doc: Any = json.loads(json.dumps(self.SPEC_DOC))
+            else:
+                package = type(self).__module__.rsplit(".", 1)[0]
+                doc = json.loads(
+                    importlib.resources.files(package).joinpath("spec.json").read_text(encoding="utf-8")
+                )
+            spec = validate_spec(doc)
+            if spec["connector"] != self.id or spec["version"] != self.version:
+                raise ValueError("spec.json names another connector or version")
+            missing = {s["name"] for s in spec["streams"]} ^ set(self.STREAMS)
+            if missing:
+                raise ValueError("spec.json and STREAMS name different streams")
+            self._spec = spec
+        return self._spec
+
+    def discover(self, cfg: ResolvedConfig) -> list[StreamDescriptor]:
+        return [
+            StreamDescriptor(
+                name=s["name"],
+                title=s["title"],
+                primary_key=tuple(s["primary_key"]),
+                cursor_field=s["cursor_field"],
+                supports_incremental=s["cursor_field"] is not None,
+            )
+            for s in self.spec()["streams"]
+        ]
+
+    def settings_errors(self, cfg: ResolvedConfig) -> list[str]:
+        """What the settings and credentials break in the spec (paths and rules, never values)."""
+        from jsonschema import Draft202012Validator
+
+        spec = self.spec()
+        checker = Draft202012Validator(
+            dict(spec["config_schema"]), format_checker=Draft202012Validator.FORMAT_CHECKER
+        )
+        errors = sorted(
+            {
+                f"/settings/{'/'.join(map(str, e.absolute_path))}: {e.validator}"
+                for e in checker.iter_errors(dict(cfg.settings))
+            }
+        )
+        auth = next((a for a in spec["auth"] if a["type"] == cfg.auth_type), None)
+        if auth is None:
+            return [*errors, "/auth_type: not offered by the connector"]
+        if auth["type"] != "oauth2":
+            errors += [
+                f"/credentials/{f['name']}: required"
+                for f in auth["fields"]
+                if not cfg.credentials.get(f["name"])
+            ]
+        elif not cfg.credentials.get("access_token"):
+            errors.append("/credentials/access_token: required")
+        return errors
+
+    def check(self, cfg: ResolvedConfig) -> CheckResult:
+        if self.settings_errors(cfg):
+            return CheckResult(False, "invalid_settings")
+        path, params = self.CHECK
+        try:
+            response = self.session.get(
+                self._url(cfg, path),
+                params=dict(params),
+                auth=self.auth(cfg),
+                headers=self.headers(cfg),
+                timeout=REQUEST_TIMEOUT_S,
+            )
+        except (requests.ConnectionError, requests.Timeout):
+            return CheckResult(False, "unreachable")
+        except ConnectorError as exc:  # the egress guard refuses an address before any request
+            return CheckResult(False, exc.reason)
+        if response.status_code >= 400:
+            return CheckResult(False, _reason_for(response.status_code))
+        try:
+            response.json()
+        except ValueError:
+            return CheckResult(False, "vendor_error")
+        return CheckResult(True)
+
+    def read(
+        self, cfg: ResolvedConfig, streams: Sequence[StreamSelection], state: Mapping[str, StreamState]
+    ) -> Iterator[Event]:
+        if self.settings_errors(cfg):
+            raise ConnectorError("invalid_settings")
+        by_name = {s["name"]: s for s in self.spec()["streams"]}
+        started = self.clock()
+        for selection in streams:
+            if selection.name not in by_name:
+                raise ConnectorError("invalid_settings", stream=selection.name)
+            yield from self._read_stream(cfg, by_name[selection.name], selection, state, started)
+
+    # -- reading ----------------------------------------------------------------------------------------------------
+    def _url(self, cfg: ResolvedConfig, path: str) -> str:
+        return (cfg.base_url or self.BASE_URL).rstrip("/") + "/" + path.lstrip("/")
+
+    def start_value(self, cfg: ResolvedConfig) -> datetime | None:
+        """Where a stream never read before starts: the start date setting, at midnight UTC."""
+        raw = cfg.settings.get(self.START_SETTING) if self.START_SETTING else None
+        if not raw:
+            return None
+        day = date.fromisoformat(str(raw))
+        return datetime(day.year, day.month, day.day, tzinfo=UTC)
+
+    def _params(
+        self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
+    ) -> dict[str, str]:
+        if rest.cursor_kind is None:
+            return dict(rest.params)
+        begin: Any = start.cursor if start.cursor is not None else self.start_value(cfg)
+        values = {
+            "start": "" if begin is None else format_param(begin, rest.cursor_kind, rest.param_format),
+            "end": format_param(
+                started, "datetime", rest.param_format if rest.param_format != "raw" else "iso"
+            ),
+        }
+        params = {}
+        for key, template in rest.params.items():
+            if "{start}" in template and begin is None:
+                continue  # nothing to start from: read from the beginning
+            params[key] = template.replace("{start}", values["start"]).replace("{end}", values["end"])
+        return params
+
+    def _read_stream(
+        self,
+        cfg: ResolvedConfig,
+        stream: Stream,
+        selection: StreamSelection,
+        state: Mapping[str, StreamState],
+        started: datetime,
+    ) -> Iterator[Event]:
+        name, rest = stream["name"], self.STREAMS[stream["name"]]
+        start = StreamState() if selection.full_refresh else state.get(name, StreamState())
+        tracker = (
+            CursorTracker(rest.cursor_kind, stream["cursor_field"], stream["primary_key"], start)
+            if rest.cursor_kind is not None and stream["cursor_field"] is not None
+            else None
+        )
+        client = _Client(
+            base_url=(cfg.base_url or self.BASE_URL),
+            headers=self.headers(cfg),
+            auth=self.auth(cfg),
+            paginator=create_paginator(
+                rest.paginator
+            ),  # a new one per read: dlt's paginators keep their place
+            data_selector=rest.data_selector or "$",
+            session=self.session,
+        )
+        pages = client.paginate(
+            rest.path, params=self._params(cfg, rest, start, started), hooks={"response": [_raise]}
+        )
+        sequence = 0
+        try:
+            for page in pages:
+                sequence += 1
+                response = page.response
+                records = tuple(
+                    r for r in page if isinstance(r, Mapping) and (tracker is None or tracker.admit(r))
+                )
+                if strays := sum(1 for r in page if not isinstance(r, Mapping)):
+                    yield LogEvent("warning", "record_not_an_object", name, strays)
+                yield RecordBatch(
+                    name,
+                    records,
+                    Page(
+                        name,
+                        sequence,
+                        response.status_code,
+                        response.headers.get("Content-Type", ""),
+                        response.content,
+                    ),
+                )
+        except ConnectorError as exc:
+            raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
+        except requests.HTTPError as exc:  # after dlt's retries
+            status = exc.response.status_code if exc.response is not None else None
+            raise ConnectorError(_reason_for(status or 0), stream=name, status=status) from None
+        except (requests.ConnectionError, requests.Timeout):
+            raise ConnectorError("unreachable", stream=name) from None
+        except ValueError:  # a body that is not JSON, or records not where the API documents them
+            raise ConnectorError("vendor_error", stream=name) from None
+        if tracker is not None:
+            for code, count in (
+                ("cursor_unreadable", tracker.unreadable),
+                ("records_before_cursor", tracker.before_cursor),
+                ("records_read_again", tracker.repeated),
+            ):
+                if count:
+                    yield LogEvent("info" if code == "records_read_again" else "warning", code, name, count)
+            if tracker.boundary_full:
+                yield LogEvent("warning", "boundary_full", name)
+        yield StateCheckpoint(name, tracker.state() if tracker is not None else StreamState())
+
+
+def _raise(response: requests.Response, *args: Any, **kwargs: Any) -> None:
+    """An error status as an ``HTTPError`` holding the response, which dlt's retry reads (429 and 5xx are tried
+    again); the message is the status alone, never the vendor's words."""
+    if response.status_code >= 400:
+        raise requests.HTTPError(f"HTTP {response.status_code}", response=response)
+
+
+class _Client(RESTClient):
+    """dlt's client, but records missing from where the API documents them are an error, not an empty page: a
+    changed API must not look like a quiet day."""
+
+    def extract_response(self, response: requests.Response, data_selector: Any) -> list[Any]:
+        if not jsonpath.find_values(data_selector, response.json()):
+            raise ValueError("no records where the API documents them")
+        return super().extract_response(response, data_selector)

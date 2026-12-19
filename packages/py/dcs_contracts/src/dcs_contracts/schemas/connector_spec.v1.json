@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:contract:connector_spec:v1",
+  "title": "Connector Spec v1 (SPEC §5.4, §17.7; ADR-0116)",
+  "description": "What a connector's spec() returns: how it signs in, the settings S-03 asks the owner for, its streams, its rate limit and its webhooks. A secret is named here, never held: its value reaches only the acquire worker (P4-Q7).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["connector_spec_version", "connector", "version", "auth", "config_schema", "streams", "rate_limit"],
+  "properties": {
+    "connector_spec_version": { "const": "1.0" },
+    "connector": { "$ref": "#/$defs/connector_id" },
+    "version": { "$ref": "#/$defs/semver" },
+    "auth": {
+      "description": "The ways an owner can sign in, the preferred first. At most one of each type.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/auth" }
+    },
+    "config_schema": { "$ref": "#/$defs/config_schema" },
+    "hosts": {
+      "description": "The config properties that hold an address the owner types (a self-hosted shop). Each is a string property with format uri, and the egress guard checks it before every request.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "streams": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/stream" }
+    },
+    "rate_limit": { "$ref": "#/$defs/rate_limit" },
+    "webhooks": { "$ref": "#/$defs/webhooks" }
+  },
+  "$defs": {
+    "connector_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,47}$" },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$" },
+    "stream_name": {
+      "description": "Safe in object keys: it names the Bronze directory (the Ingestion Manifest's stream).",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$"
+    },
+    "semver": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "help": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "auth": {
+      "oneOf": [
+        {
+          "description": "Signing in at the vendor through DCS's OAuth app; the provider names a file in oauth_providers/.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "provider"],
+          "properties": {
+            "type": { "const": "oauth2" },
+            "provider": { "$ref": "#/$defs/connector_id" }
+          }
+        },
+        {
+          "description": "Values the owner pastes from the vendor's settings: one key, a key pair, a user and password or a token.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "fields"],
+          "properties": {
+            "type": { "enum": ["api_key", "api_key_pair", "basic", "bearer_token"] },
+            "fields": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": { "$ref": "#/$defs/auth_field" }
+            },
+            "help": { "$ref": "#/$defs/help" }
+          }
+        }
+      ]
+    },
+    "auth_field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "secret"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/title" },
+        "secret": {
+          "description": "A secret field is write-only: no route returns it and the UI never shows it again.",
+          "type": "boolean"
+        },
+        "pattern": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "max_length": { "type": "integer", "minimum": 1, "maximum": 4096 }
+      }
+    },
+    "config_schema": {
+      "description": "The settings S-03 draws as a form: a flat object of plain values, never a secret.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "properties", "additionalProperties"],
+      "properties": {
+        "type": { "const": "object" },
+        "properties": {
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/config_property" }
+        },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/name" }
+        },
+        "additionalProperties": { "const": false }
+      }
+    },
+    "config_property": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title"],
+          "properties": {
+            "type": { "const": "string" },
+            "title": { "$ref": "#/$defs/title" },
+            "description": { "$ref": "#/$defs/help" },
+            "format": { "enum": ["date", "date-time", "uri", "email"] },
+            "enum": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+            },
+            "pattern": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "maxLength": { "type": "integer", "minimum": 1, "maximum": 2048 },
+            "default": { "type": "string", "maxLength": 2048 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title"],
+          "properties": {
+            "type": { "enum": ["integer", "number"] },
+            "title": { "$ref": "#/$defs/title" },
+            "description": { "$ref": "#/$defs/help" },
+            "minimum": { "type": "number" },
+            "maximum": { "type": "number" },
+            "default": { "type": "number" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title"],
+          "properties": {
+            "type": { "const": "boolean" },
+            "title": { "$ref": "#/$defs/title" },
+            "description": { "$ref": "#/$defs/help" },
+            "default": { "type": "boolean" }
+          }
+        },
+        {
+          "description": "A choice of several values from a list.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "items", "uniqueItems"],
+          "properties": {
+            "type": { "const": "array" },
+            "title": { "$ref": "#/$defs/title" },
+            "description": { "$ref": "#/$defs/help" },
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "enum"],
+              "properties": {
+                "type": { "const": "string" },
+                "enum": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+                }
+              }
+            },
+            "uniqueItems": { "const": true },
+            "default": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "primary_key", "cursor_field", "default"],
+      "properties": {
+        "name": { "$ref": "#/$defs/stream_name" },
+        "title": { "$ref": "#/$defs/title" },
+        "description": { "$ref": "#/$defs/help" },
+        "primary_key": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "cursor_field": {
+          "description": "The field a sync reads changes by; null when the stream is read whole every time.",
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 128 }]
+        },
+        "default": {
+          "description": "Chosen when the owner connects, unless they change the choice.",
+          "type": "boolean"
+        },
+        "history": {
+          "description": "How far back the vendor serves the stream: all of it, a window of days, or only from the moment of connection.",
+          "oneOf": [
+            { "enum": ["all", "from_connection"] },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["days"],
+              "properties": { "days": { "type": "integer", "minimum": 1, "maximum": 36500 } }
+            }
+          ]
+        }
+      }
+    },
+    "rate_limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "default_rps"],
+      "properties": {
+        "strategy": {
+          "description": "header_retry_after: wait as the vendor's Retry-After (or rate-limit reset) header says; fixed: keep to default_rps.",
+          "enum": ["header_retry_after", "fixed"]
+        },
+        "default_rps": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "burst": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "scope": {
+          "description": "Whose quota the vendor counts: each owner's credential (the default), or DCS's app across every owner.",
+          "enum": ["credential", "app"]
+        }
+      }
+    },
+    "webhooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["streams", "signature"],
+      "properties": {
+        "streams": {
+          "description": "The streams a webhook event becomes a micro-batch of.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/stream_name" }
+        },
+        "signature": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scheme", "header", "secret"],
+          "properties": {
+            "scheme": {
+              "description": "A signature scheme the SDK implements (hmac_sha256_body, stripe_v1, hubspot_v3, ...); the contract test checks that it does.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,31}$"
+            },
+            "encoding": { "enum": ["hex", "base64"] },
+            "header": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$" },
+            "secret": {
+              "description": "Whose secret signs: DCS's app (a panel secret) or the source's own (set by the owner, kept in the vault).",
+              "enum": ["app", "source"]
+            }
+          }
+        }
+      }
+    }
+  }
+}
