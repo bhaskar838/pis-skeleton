@@ -66,6 +66,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) packages/py/dcs_contracts -q --cov=dcs_contracts --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_tool_sdk -q -m "not integration" --cov=dcs_tool_sdk --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_connector_sdk -q -m "not integration" --cov=dcs_connector_sdk --cov-branch --cov-fail-under=95
+	$(PYTEST) connectors/razorpay -q --cov=dcs_connector_razorpay --cov-branch --cov-fail-under=95
 	$(PYTEST) engine/reference_tools -q -m "not integration"
 	$(PYTEST) packages/py/dcs_cbm -q --cov=dcs_cbm --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
@@ -81,6 +82,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) tests/security -q
 	$(PYTEST) tests/tool_fixtures -q -m "not integration"
 	$(PYTEST) tests/connector_bronze -q
+	$(PYTEST) tests/connector_templates -q
 
 test-integration: model ## Service integration tests (Docker required: testcontainers)
 	$(PYTEST) services -q -W ignore::DeprecationWarning \
@@ -106,18 +108,18 @@ test-perf: ## P1-T15 timings and resumable 2 GiB upload, P2-T16 the live dry run
 
 # ------------------------------------------------------------------------------------------- quality
 lint: ## ruff + import-linter + eslint
-	$(UV) run ruff check packages services engine tests conftest.py
-	$(UV) run ruff format --check packages services engine tests conftest.py
+	$(UV) run ruff check packages services engine connectors tests conftest.py
+	$(UV) run ruff format --check packages services engine connectors tests conftest.py
 	$(UV) run lint-imports
 	$(PNPM) -r --if-present lint
 
 fmt: ## Auto-format
-	$(UV) run ruff format packages services engine tests conftest.py
-	$(UV) run ruff check --fix packages services engine tests conftest.py
+	$(UV) run ruff format packages services engine connectors tests conftest.py
+	$(UV) run ruff check --fix packages services engine connectors tests conftest.py
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, export OpenAPI specs and the TS client

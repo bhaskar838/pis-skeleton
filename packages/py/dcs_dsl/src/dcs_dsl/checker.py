@@ -94,8 +94,8 @@ class Typed:
     """A checked expression. ``option`` holds what is fixed at compile time: the column name of ``col``, the value
     of ``lit``, the target type of ``cast``, the format of ``parse_date`` and ``parse_datetime``, whether
     ``parse_amount``'s locale writes a decimal comma, the region of ``phone_e164``, the pattern of the ``regex_``
-    functions, the separator and part of ``split_part``, the pairs of ``map_values``, the unit of ``date_trunc``
-    and the dataset and columns of ``lookup``."""
+    functions, the separator and part of ``split_part``, the pairs of ``map_values``, the unit of ``date_trunc``,
+    the zone of ``local_date`` and the dataset and columns of ``lookup``."""
 
     fn: str
     type: DslType
@@ -112,6 +112,7 @@ NUMBER = frozenset({T.INT, T.DECIMAL})
 KEY = frozenset({T.TEXT, T.INT, T.DATE, T.BOOL})
 BOOL = frozenset({T.BOOL})
 DATE = frozenset({T.DATE})
+TIMESTAMP = frozenset({T.TIMESTAMP})
 SERIAL = frozenset({T.TEXT, T.INT, T.DECIMAL})
 
 CAST_TARGETS = (T.TEXT, T.INT, T.DECIMAL, T.BOOL, T.DATE)
@@ -164,6 +165,8 @@ class _Checker:
             "hash_id": self.hash_id,
             "parse_datetime": self.parse_datetime,
             "excel_serial_to_date": self.excel_serial_to_date,
+            "from_unix": self.from_unix,
+            "local_date": self.local_date,
             "date_trunc": self.date_trunc,
             "regex_match": self.regex_match,
             "regex_extract": self.regex_extract,
@@ -372,6 +375,20 @@ class _Checker:
         self.arity(call, 1, 1)
         value = self.arg(call, 0, SERIAL)
         return self.typed(call, T.DATE, (value,), (12 if value.type is T.TEXT else 6,))
+
+    def from_unix(self, call: Call) -> Typed:
+        self.arity(call, 1, 1)
+        value = self.arg(call, 0, SERIAL)
+        return self.typed(call, T.TIMESTAMP, (value,), (8 if value.type is T.TEXT else 4,))
+
+    def local_date(self, call: Call) -> Typed:
+        self.arity(call, 2, 2)
+        value = self.arg(call, 0, TIMESTAMP)
+        try:
+            zone = time_zone(self.option(call, 1, "time zone"))
+        except ValueError as error:
+            raise DslError(str(error), *_position(call.args[1])) from None
+        return self.typed(call, T.DATE, (value,), (1,), zone)
 
     def date_trunc(self, call: Call) -> Typed:
         self.arity(call, 2, 2)

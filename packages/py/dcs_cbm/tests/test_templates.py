@@ -9,7 +9,7 @@ import pytest
 
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import FieldType
-from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Role, Template, match, normalise
+from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Role, Template, match, normalise, razorpay
 from dcs_cbm.templates.generic import CUSTOMER_LIST, INVOICE_REGISTER
 from dcs_cbm.templates.tally import LEDGER_ENTRIES, VOUCHERS
 
@@ -150,6 +150,60 @@ def test_a_tally_template_needs_the_tally_parser_and_its_stream() -> None:
     assert found(TALLY, parser=None, stream="vouchers")[0] is None
     assert found(TALLY, parser="structured", stream="vouchers")[0] is None
     assert found(TALLY, parser="tally", stream="ledgers")[0] is None
+
+
+# Bronze's columns for each Razorpay stream, as the connector's cassettes flatten them (the bookkeeping columns
+# ``__dcs_*`` left out); tests/connector_templates maps the cassettes themselves
+RAZORPAY = {
+    "payments": [
+        "id", "entity", "amount", "currency", "status", "order_id", "invoice_id", "method", "amount_refunded",
+        "refund_status", "captured", "email", "contact", "fee", "tax", "error_code", "created_at",
+        "acquirer_data.rrn", "card.last4", "card.network", "notes.channel", "upi.vpa",
+    ],
+    "orders": ["id", "entity", "amount", "amount_paid", "amount_due", "currency", "receipt", "status", "created_at"],
+    "refunds": ["id", "entity", "amount", "currency", "payment_id", "receipt", "created_at", "status"],
+    "settlements": ["id", "entity", "amount", "status", "fees", "tax", "utr", "created_at"],
+    "invoices": [
+        "id", "entity", "invoice_number", "customer_id", "customer_details.name", "customer_details.gstin",
+        "order_id", "status", "expire_by", "issued_at", "date", "gross_amount", "tax_amount", "taxable_amount",
+        "amount", "amount_paid", "amount_due", "currency", "type", "created_at",
+    ],
+    "customers": ["id", "entity", "name", "email", "contact", "gstin", "notes.segment", "created_at"],
+    "subscriptions": [
+        "id", "entity", "plan_id", "customer_id", "status", "current_start", "current_end", "quantity",
+        "start_at", "end_at", "total_count", "paid_count", "created_at",
+    ],
+}  # fmt: skip
+BY_STREAM = {t.stream: t for t in razorpay.TEMPLATES}
+
+
+@pytest.mark.parametrize("stream", sorted(RAZORPAY))
+def test_each_razorpay_stream_has_its_template(stream: str) -> None:
+    template, columns = found(RAZORPAY[stream], parser="razorpay", stream=stream)
+    assert template == BY_STREAM[stream].id
+    assert columns == {role.name: role.name for role in BY_STREAM[stream].roles}  # each role, by its own name
+
+
+def test_every_razorpay_template_is_tested() -> None:
+    assert frozenset(RAZORPAY) == razorpay.STREAMS
+
+
+def test_a_razorpay_batch_without_the_optional_fields_still_maps() -> None:
+    # a batch of failed payments has no fee, tax or bank reference: Bronze has only the fields its records hold
+    template, columns = found(
+        ["id", "amount", "currency", "status", "created_at"], parser="razorpay", stream="payments"
+    )
+    assert template == razorpay.PAYMENTS.id and "fee" not in columns
+    assert found(["id", "amount", "status", "created_at"], parser="razorpay", stream="payments")[0] is None
+
+
+def test_a_razorpay_template_needs_the_connector_and_its_stream() -> None:
+    assert found(RAZORPAY["payments"], parser=None, stream="payments")[0] is None
+    assert found(RAZORPAY["payments"], parser="structured", stream="payments")[0] is None
+    assert found(RAZORPAY["payments"], parser="razorpay", stream="disputes")[0] is None  # a stream with none
+    # an invoice's line items are a child table: the rules and the reviewer map them
+    items = ["_parent_row", "id", "name", "amount", "unit_amount", "currency", "quantity", "tax_rate"]
+    assert found(items, parser="razorpay", stream="invoices line items")[0] is None
 
 
 def test_an_invoice_register() -> None:

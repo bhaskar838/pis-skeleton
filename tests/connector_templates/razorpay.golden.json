@@ -1,0 +1,867 @@
+{
+ "customers": {
+  "children": {
+   "identifier": {
+    "party_id": "ref(party)",
+    "scheme": "\"gstin\"",
+    "value": "gstin_norm(col(\"gstin\"))"
+   }
+  },
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    },
+    {
+     "entity": "identifier",
+     "fields": [
+      {
+       "field": "scheme",
+       "misfits": 0,
+       "present": 1
+      }
+     ],
+     "loaded": 1,
+     "reasons": {},
+     "rows": 1,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"email\"))",
+   "first_seen_at": "from_unix(col(\"created_at\"))",
+   "name": "trim(col(\"name\"))",
+   "phone_e164": "phone_e164(col(\"contact\"), \"IN\")"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "code": "cust_QbW9hE7sCu4Qv1",
+    "email": "accounts@lotus.example",
+    "first_seen_at": "2026-01-13T06:30:00+00:00",
+    "name": "Lotus Wellness Studio",
+    "phone_e164": "+919800000004",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "cust_QaV8gD6rBt3Pu9",
+    "email": "vikram.iyer@example.com",
+    "first_seen_at": "2026-01-11T06:30:00+00:00",
+    "name": "Vikram Iyer",
+    "phone_e164": "+919800000002",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "cust_QZU7fC5qAs2Ot8",
+    "email": "asha.rao@example.com",
+    "first_seen_at": "2026-01-09T06:30:00+00:00",
+    "name": "Asha Rao",
+    "phone_e164": "+919800000001",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:razorpay_customers@1"
+ },
+ "invoices": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "invoice",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 2,
+     "reasons": {},
+     "rows": 2,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 1449900,
+       "read": 1449900,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 0,
+       "read": 0,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 1449900,
+       "read": 1449900,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 1200000,
+       "read": 1200000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 2
+  },
+  "fields": {
+   "balance_due_minor": "cast(col(\"amount_due\"), int)",
+   "currency": "upper(trim(col(\"currency\")))",
+   "due_on": "local_date(from_unix(col(\"expire_by\")), \"Asia/Kolkata\")",
+   "issued_on": "local_date(from_unix(coalesce(col(\"date\"), col(\"created_at\"))), \"Asia/Kolkata\")",
+   "number": "trim(col(\"invoice_number\"))",
+   "status": "map_values(col(\"status\"), {\"draft\": \"draft\", \"issued\": \"issued\", \"partially_paid\": \"partially_paid\", \"paid\": \"paid\", \"cancelled\": \"cancelled\"}, \"other\")",
+   "subtotal_minor": "cast(col(\"taxable_amount\"), int)",
+   "tax_minor": "cast(col(\"tax_amount\"), int)",
+   "total_minor": "cast(col(\"amount\"), int)"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "1200000",
+    "currency": "INR",
+    "due_on": null,
+    "issued_on": "2026-03-03",
+    "number": "KN/INV/0003",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "subtotal_minor": "1200000",
+    "tax_minor": "0",
+    "total_minor": "1200000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "INR",
+    "due_on": null,
+    "issued_on": "2026-02-14",
+    "number": "KN/INV/0002",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "subtotal_minor": "249900",
+    "tax_minor": "0",
+    "total_minor": "249900"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "invoice",
+  "template": "template:razorpay_invoices@1"
+ },
+ "invoices.line_items": {
+  "template": null
+ },
+ "orders": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "order",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "ordered_at",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "payment_status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 4
+      }
+     ],
+     "loaded": 4,
+     "reasons": {},
+     "rows": 4,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 519600,
+       "read": 519600,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 4
+  },
+  "fields": {
+   "currency": "upper(trim(col(\"currency\")))",
+   "number": "trim(col(\"receipt\"))",
+   "ordered_at": "from_unix(col(\"created_at\"))",
+   "payment_status": "map_values(col(\"status\"), {\"created\": \"pending\", \"attempted\": \"pending\", \"paid\": \"paid\"}, \"other\")",
+   "status": "map_values(col(\"status\"), {\"created\": \"pending\", \"attempted\": \"pending\", \"paid\": \"paid\"}, \"other\")",
+   "total_minor": "cast(col(\"amount\"), int)"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "currency": "INR",
+    "number": "KN-1004",
+    "ordered_at": "2026-03-05T08:43:00+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 1,
+    "status": "paid",
+    "total_minor": "49900"
+   },
+   {
+    "currency": "INR",
+    "number": "KN-1003",
+    "ordered_at": "2026-03-03T11:58:30+00:00",
+    "payment_status": "pending",
+    "reasons": [],
+    "row": 2,
+    "status": "pending",
+    "total_minor": "89900"
+   },
+   {
+    "currency": "INR",
+    "number": "KN-1002",
+    "ordered_at": "2026-02-14T09:10:00+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 3,
+    "status": "paid",
+    "total_minor": "249900"
+   },
+   {
+    "currency": "INR",
+    "number": "KN-1001",
+    "ordered_at": "2026-01-10T06:29:00+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 4,
+    "status": "paid",
+    "total_minor": "129900"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "order",
+  "template": "template:razorpay_orders@1"
+ },
+ "payments": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "method",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "fee_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_on_fee_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 4,
+     "reasons": {},
+     "rows": 4,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 519600,
+       "read": 519600,
+       "total_row": null
+      },
+      {
+       "field": "fee_minor",
+       "loaded": 10142,
+       "read": 10142,
+       "total_row": null
+      },
+      {
+       "field": "tax_on_fee_minor",
+       "loaded": 1548,
+       "read": 1548,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 4
+  },
+  "fields": {
+   "amount_minor": "cast(col(\"amount\"), int)",
+   "code": "trim(col(\"id\"))",
+   "currency": "upper(trim(col(\"currency\")))",
+   "direction": "\"received\"",
+   "fee_minor": "cast(col(\"fee\"), int)",
+   "gateway": "\"razorpay\"",
+   "method": "map_values(col(\"method\"), {\"card\": \"card\", \"netbanking\": \"netbanking\", \"wallet\": \"wallet\", \"upi\": \"upi\", \"emi\": \"emi\", \"cardless_emi\": \"emi\", \"bank_transfer\": \"bank_transfer\", \"emandate\": \"direct_debit\", \"nach\": \"direct_debit\"}, \"other\")",
+   "paid_at": "from_unix(col(\"created_at\"))",
+   "reference": "trim(col(\"acquirer_data.rrn\"))",
+   "status": "if_(regex_match(col(\"refund_status\"), \"^partial$\"), \"partially_refunded\", map_values(col(\"status\"), {\"created\": \"pending\", \"authorized\": \"authorised\", \"captured\": \"captured\", \"refunded\": \"refunded\", \"failed\": \"failed\"}, \"other\"))",
+   "tax_on_fee_minor": "cast(col(\"tax\"), int)"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "49900",
+    "code": "pay_QkN4wR8mYb2Tz1",
+    "currency": "INR",
+    "direction": "received",
+    "fee_minor": "1178",
+    "gateway": "razorpay",
+    "method": "wallet",
+    "paid_at": "2026-03-05T08:45:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 1,
+    "status": "refunded",
+    "tax_on_fee_minor": "180"
+   },
+   {
+    "amount_minor": "89900",
+    "code": "pay_QiP7nC3dLq5Vx8",
+    "currency": "INR",
+    "direction": "received",
+    "fee_minor": null,
+    "gateway": "razorpay",
+    "method": "netbanking",
+    "paid_at": "2026-03-03T12:00:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 2,
+    "status": "failed",
+    "tax_on_fee_minor": null
+   },
+   {
+    "amount_minor": "249900",
+    "code": "pay_QfR2kH9sGt6Jw4",
+    "currency": "INR",
+    "direction": "received",
+    "fee_minor": "5898",
+    "gateway": "razorpay",
+    "method": "card",
+    "paid_at": "2026-02-14T09:15:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 3,
+    "status": "captured",
+    "tax_on_fee_minor": "900"
+   },
+   {
+    "amount_minor": "129900",
+    "code": "pay_QcT9eB4pZr1Ns6",
+    "currency": "INR",
+    "direction": "received",
+    "fee_minor": "3066",
+    "gateway": "razorpay",
+    "method": "upi",
+    "paid_at": "2026-01-10T06:30:00+00:00",
+    "reasons": [],
+    "reference": "601012345678",
+    "row": 4,
+    "status": "captured",
+    "tax_on_fee_minor": "468"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:razorpay_payments@1"
+ },
+ "refunds": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "refund",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "refunded_at",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 1
+      }
+     ],
+     "loaded": 1,
+     "reasons": {},
+     "rows": 1,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 49900,
+       "read": 49900,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 1
+  },
+  "fields": {
+   "amount_minor": "cast(col(\"amount\"), int)",
+   "code": "trim(col(\"id\"))",
+   "currency": "upper(trim(col(\"currency\")))",
+   "refunded_at": "from_unix(col(\"created_at\"))",
+   "status": "map_values(col(\"status\"), {\"pending\": \"pending\", \"processed\": \"processed\", \"failed\": \"failed\"}, \"other\")"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "49900",
+    "code": "rfnd_QkW1sD5fGh8Jk2",
+    "currency": "INR",
+    "reasons": [],
+    "refunded_at": "2026-03-06T08:45:00+00:00",
+    "row": 1,
+    "status": "processed"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "refund",
+  "template": "template:razorpay_refunds@1"
+ },
+ "settlements": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "settlement",
+     "fields": [
+      {
+       "field": "settled_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "net_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "fee_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 2,
+     "reasons": {},
+     "rows": 2,
+     "totals": [
+      {
+       "field": "net_minor",
+       "loaded": 370836,
+       "read": 370836,
+       "total_row": null
+      },
+      {
+       "field": "fee_minor",
+       "loaded": 8964,
+       "read": 8964,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 1368,
+       "read": 1368,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 2
+  },
+  "fields": {
+   "bank_reference": "trim(col(\"utr\"))",
+   "code": "trim(col(\"id\"))",
+   "currency": "\"INR\"",
+   "fee_minor": "cast(col(\"fees\"), int)",
+   "gateway": "\"razorpay\"",
+   "net_minor": "cast(col(\"amount\"), int)",
+   "settled_on": "local_date(from_unix(col(\"created_at\")), \"Asia/Kolkata\")",
+   "status": "map_values(col(\"status\"), {\"created\": \"pending\", \"processed\": \"processed\", \"failed\": \"failed\"}, \"other\")",
+   "tax_minor": "cast(col(\"tax\"), int)"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "bank_reference": "HDFCN52026021600012345",
+    "code": "setl_QgS3tE6uIv9Ly7",
+    "currency": "INR",
+    "fee_minor": "5898",
+    "gateway": "razorpay",
+    "net_minor": "244002",
+    "reasons": [],
+    "row": 1,
+    "settled_on": "2026-02-16",
+    "status": "processed",
+    "tax_minor": "900"
+   },
+   {
+    "bank_reference": "HDFCN52026011200098765",
+    "code": "setl_QdU0fC5qAs2Ot8",
+    "currency": "INR",
+    "fee_minor": "3066",
+    "gateway": "razorpay",
+    "net_minor": "126834",
+    "reasons": [],
+    "row": 2,
+    "settled_on": "2026-01-12",
+    "status": "processed",
+    "tax_minor": "468"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "settlement",
+  "template": "template:razorpay_settlements@1"
+ },
+ "subscriptions": {
+  "children": {},
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "subscription",
+     "fields": [
+      {
+       "field": "quantity",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "started_on",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "current_period_end",
+       "misfits": 0,
+       "present": 1
+      }
+     ],
+     "loaded": 1,
+     "reasons": {},
+     "rows": 1,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 1
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "current_period_end": "local_date(from_unix(col(\"current_end\")), \"Asia/Kolkata\")",
+   "quantity": "cast(col(\"quantity\"), int)",
+   "started_on": "local_date(from_unix(coalesce(col(\"start_at\"), col(\"created_at\"))), \"Asia/Kolkata\")",
+   "status": "map_values(col(\"status\"), {\"active\": \"active\", \"pending\": \"past_due\", \"halted\": \"past_due\", \"cancelled\": \"cancelled\", \"completed\": \"expired\", \"expired\": \"expired\"}, \"other\")"
+  },
+  "problems": [],
+  "rows": [
+   {
+    "code": "sub_QjY5kH0vFx7Ty4",
+    "current_period_end": "2026-04-02",
+    "quantity": "1",
+    "reasons": [],
+    "row": 1,
+    "started_on": "2026-03-03",
+    "status": "active"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "subscription",
+  "template": "template:razorpay_subscriptions@1"
+ }
+}

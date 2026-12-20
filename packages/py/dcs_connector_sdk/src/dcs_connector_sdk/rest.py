@@ -162,6 +162,11 @@ class RestConnector:
     def headers(self, cfg: ResolvedConfig) -> dict[str, str]:
         return {}
 
+    def reason_for(self, response: requests.Response) -> CheckReason:
+        """The reason code for an error answer, by its status. A vendor that answers a bad key with another status
+        (Razorpay: 400) reads its own error code here; only the code leaves, never the vendor's words."""
+        return _reason_for(response.status_code)
+
     # -- the Protocol -----------------------------------------------------------------------------------------------
     def spec(self) -> ConnectorSpec:
         if self._spec is None:
@@ -237,7 +242,7 @@ class RestConnector:
         except ConnectorError as exc:  # the egress guard refuses an address before any request
             return CheckResult(False, exc.reason)
         if response.status_code >= 400:
-            return CheckResult(False, _reason_for(response.status_code))
+            return CheckResult(False, self.reason_for(response))
         try:
             response.json()
         except ValueError:
@@ -342,8 +347,10 @@ class RestConnector:
         except ConnectorError as exc:
             raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
         except requests.HTTPError as exc:  # after dlt's retries
-            status = exc.response.status_code if exc.response is not None else None
-            raise ConnectorError(_reason_for(status or 0), stream=name, status=status) from None
+            if exc.response is None:
+                raise ConnectorError("vendor_error", stream=name) from None
+            status = exc.response.status_code
+            raise ConnectorError(self.reason_for(exc.response), stream=name, status=status) from None
         except (requests.ConnectionError, requests.Timeout):
             raise ConnectorError("unreachable", stream=name) from None
         except ValueError:  # a body that is not JSON, or records not where the API documents them

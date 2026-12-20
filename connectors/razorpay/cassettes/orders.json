@@ -1,0 +1,108 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/orders/fetch-all/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 4,
+          "items": [
+            {
+              "id": "order_QkN4vX1aB7cD9e",
+              "entity": "order",
+              "amount": 49900,
+              "amount_paid": 49900,
+              "amount_due": 0,
+              "currency": "INR",
+              "receipt": "KN-1004",
+              "offer_id": null,
+              "status": "paid",
+              "attempts": 1,
+              "notes": {
+                "gift_wrap": "yes"
+              },
+              "created_at": 1772700180
+            },
+            {
+              "id": "order_QiP7mB2cKp4Uw7",
+              "entity": "order",
+              "amount": 89900,
+              "amount_paid": 0,
+              "amount_due": 89900,
+              "currency": "INR",
+              "receipt": "KN-1003",
+              "offer_id": null,
+              "status": "attempted",
+              "attempts": 1,
+              "notes": [],
+              "created_at": 1772539110
+            },
+            {
+              "id": "order_QfR2jG8rFs5Iv3",
+              "entity": "order",
+              "amount": 249900,
+              "amount_paid": 249900,
+              "amount_due": 0,
+              "currency": "INR",
+              "receipt": "KN-1002",
+              "offer_id": "offer_QeA1bC2dE3fG4h",
+              "status": "paid",
+              "attempts": 2,
+              "notes": [],
+              "created_at": 1771060200
+            },
+            {
+              "id": "order_QcT9dA3oYq0Mr5",
+              "entity": "order",
+              "amount": 129900,
+              "amount_paid": 129900,
+              "amount_due": 0,
+              "currency": "INR",
+              "receipt": "KN-1001",
+              "offer_id": null,
+              "status": "paid",
+              "attempts": 1,
+              "notes": [],
+              "created_at": 1768026540
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/orders",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

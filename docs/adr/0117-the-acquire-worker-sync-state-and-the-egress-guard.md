@@ -1,7 +1,8 @@
 # ADR-0117: The acquire worker, sync state and the egress guard
 - Status: Accepted (P4-T4b). Builds on ADR-0016 (Object Lock), ADR-0017 (the Ingestion Manifest), ADR-0038 (consent),
   ADR-0116 (the Connector SDK). P4-T5a adds how a source's credential is stored (plan D4); P4-T5c the token
-  lifecycle and `needs_reauth`; P4-T6b rate limits and resuming a sync mid-stream
+  lifecycle and `needs_reauth`; P4-T6b rate limits and resuming a sync mid-stream. Amended by ADR-0119 §4: tables
+  are no longer numbered across the batch's streams
 - Date: 2026-12-19
 - Spec references: §5.4 (connectors, incremental cursors), §5.5 ("only the acquire worker decrypts"), §5.12 (the
   registry commits every channel's batches), §8.8 (SSRF), §11.1 (`connector_version`); Phase 4 plan D2, D3

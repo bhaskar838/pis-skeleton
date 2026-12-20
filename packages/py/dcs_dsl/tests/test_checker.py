@@ -231,6 +231,10 @@ def test_assignable_and_unify(a: DslType, b: DslType, assign: bool, joined: DslT
         ('excel_serial_to_date(col("a"))', T.DATE),
         ('excel_serial_to_date(col("n"))', T.DATE),
         ("excel_serial_to_date(45000.5)", T.DATE),
+        ('from_unix(col("a"))', T.TIMESTAMP),
+        ("from_unix(1767225600)", T.TIMESTAMP),
+        ('local_date(from_unix(col("a")), "Asia/Kolkata")', T.DATE),
+        ('local_date(parse_datetime(col("a"), "ISO 8601"), "utc")', T.DATE),
         ('date_trunc("month", col("d"))', T.DATE),
         ('date_trunc("Year", parse_date(col("a"), "%d/%m/%Y"))', T.DATE),
         (r'regex_match(col("a"), "^\\d+$")', T.BOOL),
@@ -297,6 +301,11 @@ def test_options_of_the_new_functions() -> None:
             "excel_serial_to_date needs decimal or int or text here, not date",
             22,
         ),
+        ('from_unix(col("d"))', "from_unix needs decimal or int or text here, not date", 11),
+        ('from_unix(col("a"), "ms")', "from_unix takes 1 argument", 1),
+        ('local_date(col("d"), "UTC")', "local_date needs timestamp here, not date", 12),
+        ('local_date(from_unix(col("n")), "Asia/Calcutta")', "unknown time zone 'Asia/Calcutta'", 33),
+        ('local_date(from_unix(col("n")), 5)', "the time zone of local_date is written as text", 33),
         (
             'date_trunc("hour", col("d"))',
             "unknown unit 'hour': use one of day, week, month, quarter, year",
@@ -388,6 +397,9 @@ def test_weights_of_the_new_functions() -> None:
     assert check('parse_datetime(col("a"), "ISO 8601")', COLUMNS).weight == 1 + 73 * 3
     assert check('excel_serial_to_date(col("a"))', COLUMNS).weight == 1 + 12 * 3
     assert check('excel_serial_to_date(col("n"))', COLUMNS).weight == 1 + 6
+    assert check('from_unix(col("a"))', COLUMNS).weight == 1 + 8 * 3
+    assert check('from_unix(col("n"))', COLUMNS).weight == 1 + 4
+    assert check('local_date(from_unix(col("n")), "UTC")', COLUMNS).weight == 1 + (1 + 4)
     assert check('gstin_norm(col("a"))', COLUMNS).weight == 1 + 45 * 3
     # map_values looks the value up once, whatever the number of keys, and checks it for null before a default
     assert check('map_values(col("a"), {"x": 1, "y": 2})', COLUMNS).weight == 1 + 3
@@ -464,6 +476,6 @@ def test_a_lookup_weighs_as_a_column_where_it_is_read_and_once_for_its_join(
 
 
 def test_functions_lists_every_function() -> None:
-    assert len(FUNCTIONS) == 29
+    assert len(FUNCTIONS) == 31
     assert list(FUNCTIONS) == sorted(FUNCTIONS)
     assert {"parse_datetime", "map_values", "regex_extract", "sum_cols", "if_"} <= set(FUNCTIONS)

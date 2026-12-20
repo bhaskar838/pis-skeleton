@@ -57,6 +57,8 @@ CATALOG: Final[Mapping[str, Function]] = {
         'A timestamp read with the format (or "ISO 8601"), local to the zone unless it has %z.',
     ),
     "excel_serial_to_date": Function("excel_serial_to_date(x)", "A spreadsheet's day number as a date."),
+    "from_unix": Function("from_unix(x)", "A timestamp from seconds since 1970-01-01 UTC (Unix time)."),
+    "local_date": Function('local_date(ts, "Asia/Kolkata")', "The day the timestamp falls on in the zone."),
     "date_trunc": Function(
         'date_trunc("month", date)', "The first day of the day, week, month, quarter or year."
     ),
@@ -85,6 +87,7 @@ _TABLES: Final[Mapping[tuple[str, int], tuple[Kind, Sequence[str]]]] = {
     ("parse_amount", 1): ("locale", tuple(AMOUNT_LOCALES)),
     ("phone_e164", 1): ("region", tuple(PHONE_REGIONS)),
     ("parse_datetime", 2): ("zone", TIME_ZONES),
+    ("local_date", 1): ("zone", TIME_ZONES),
     ("date_trunc", 0): ("unit", DATE_UNITS),
 }
 

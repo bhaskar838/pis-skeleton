@@ -1,0 +1,62 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/authentication/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/payments",
+        "query": {
+          "count": "1"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 1,
+          "items": [
+            {
+              "id": "pay_QkN4wR8mYb2Tz1",
+              "entity": "payment",
+              "amount": 49900,
+              "currency": "INR",
+              "status": "refunded",
+              "order_id": "order_QkN4vX1aB7cD9e",
+              "invoice_id": null,
+              "international": false,
+              "method": "wallet",
+              "amount_refunded": 49900,
+              "refund_status": "full",
+              "captured": true,
+              "description": "Order KN-1004",
+              "card_id": null,
+              "bank": null,
+              "wallet": "freecharge",
+              "vpa": null,
+              "email": "meera.shah@example.com",
+              "contact": "+919800000003",
+              "notes": [],
+              "fee": 1178,
+              "tax": 180,
+              "error_code": null,
+              "error_description": null,
+              "error_source": null,
+              "error_step": null,
+              "error_reason": null,
+              "acquirer_data": {
+                "transaction_id": null
+              },
+              "created_at": 1772700300
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

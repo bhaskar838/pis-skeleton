@@ -418,6 +418,7 @@ def test_an_answer_that_is_not_what_the_api_documents_is_a_vendor_error(
     [
         (requests.ConnectionError("dns"), "unreachable"),
         (ConnectorError("blocked_address"), "blocked_address"),
+        (requests.HTTPError("a transport's own error, without an answer"), "vendor_error"),
     ],
 )
 def test_a_read_that_gets_no_answer_says_so(

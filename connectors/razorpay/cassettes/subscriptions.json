@@ -1,0 +1,77 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/payments/subscriptions/fetch-subscriptions/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/subscriptions",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 1,
+          "items": [
+            {
+              "id": "sub_QjY5kH0vFx7Ty4",
+              "entity": "subscription",
+              "plan_id": "plan_QjA1bC2dE3fG4h",
+              "customer_id": "cust_QaV8gD6rBt3Pu9",
+              "status": "active",
+              "current_start": 1772539200,
+              "current_end": 1775131200,
+              "ended_at": null,
+              "quantity": 1,
+              "notes": [],
+              "charge_at": 1775131200,
+              "offer_id": null,
+              "start_at": 1772539200,
+              "end_at": 1804075200,
+              "auth_attempts": 0,
+              "total_count": 12,
+              "paid_count": 1,
+              "remaining_count": 11,
+              "customer_notify": true,
+              "created_at": 1772535600,
+              "expire_by": null,
+              "short_url": "https://rzp.io/i/QjY5kH0v",
+              "has_scheduled_changes": false,
+              "change_scheduled_at": null,
+              "source": "api"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/subscriptions",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

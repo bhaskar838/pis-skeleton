@@ -72,12 +72,20 @@ Commit format: conventional commits.
   `CHECK`) and `read` yields `RecordBatch` / `StateCheckpoint` / `LogEvent`. dlt's `RESTClient`, paginators and
   retrying session only: the cursor state is DCS's (`state.CursorTracker`: from the cursor inclusive, hashed boundary
   keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). Errors are `CheckReason`
-  codes, never the vendor's words. Tests replay cassettes (`cassette.py`, our own JSON; synthetic ones name their
-  `reference`; `scrub_errors` refuses real credentials) on the production session via `testing.replay_session`.
+  codes, never the vendor's words (`reason_for` maps an answer a vendor gives instead of 401). Tests replay
+  cassettes (`cassette.py`, our own JSON; synthetic ones name their `reference`; `scrub_errors` refuses real
+  credentials) on the production session via `testing.replay_session`.
   Writers (ADR-0116 §7), local files the acquire worker uploads: `landing.py` (pages as received, `.jsonl.zst`),
   `bronze.py` (ADR-0022's flattening into the parse worker's Bronze layout; `tests/connector_bronze` keeps it equal
-  to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). Pages parse with `Decimal`: numbers as
-  written. import-linter: the contracts, dlt, requests, jsonschema and pyarrow only
+  to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). A table's dataset is named after it,
+  never numbered (`payments`, `invoices-line_items`; ADR-0119 §4): core IDs are made from it. Pages parse with
+  `Decimal`: numbers as written. import-linter: the contracts, dlt, requests, jsonschema and pyarrow only
+- `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
+  (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
+  the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
+  Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
+  `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
+  against golden core rows (`DCS_UPDATE_GOLDEN=1`). `razorpay` is the first
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as

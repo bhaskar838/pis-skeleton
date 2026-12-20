@@ -18,9 +18,11 @@ batch holds several streams. A row locator is ``page=<n>,path=$[<i>]…``: the p
 record's place among that page's records.
 
 ``BronzeWriter.add`` flattens records as they arrive and spills the rows to local files, so memory stays flat;
-``finish`` writes each table's Parquet parts with the parse worker's layout and metadata (``t001_<name>/part-…``,
-``dcs.bronze_version`` 1, text columns, ``__dcs_row_number``, ``__dcs_source_locator``). A table without a single
-value is not written. If anything fails, the work and output directories must be discarded.
+``finish`` writes each table's Parquet parts with the parse worker's metadata (``dcs.bronze_version`` 1, text
+columns, ``__dcs_row_number``, ``__dcs_source_locator``), each into a directory named after the table, not numbered
+(``payments/``, ``invoices-line_items/``; ADR-0119): the dataset's name in every batch, whatever else the batch
+holds. A table without a single value is not written. If anything fails, the work and output directories must be
+discarded.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ MAX_COLUMNS = 16_384
 MAX_COLUMN_CHARS = 128
 MAX_NAME = 200
 MAX_LOCATOR = 1024
+MAX_DATASET = 128  # the Ingestion Manifest's stream
 EXACT_INT = 2**53
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -125,10 +128,28 @@ def normalise_columns(headers: Sequence[str | None]) -> list[str]:
     return out
 
 
-def dataset_dir(index: int, name: str) -> str:
-    """``t001_orders_lines``: ordered, unique within the batch, safe in S3 keys and URLs."""
-    slug = _SLUG.sub("_", name.lower()).strip("_")[:48].strip("_")
-    return f"t{index:03d}_{slug}" if slug else f"t{index:03d}"
+def stream_dataset(name: str) -> str:
+    """``invoices.line_items`` -> ``invoices-line_items``: a table's dataset, safe in S3 keys and URLs, and the same
+    in every batch, whatever else the batch holds. Core IDs are made from it (ADR-0045) and a stream's later batches
+    keep its mapping (plan D9), so it may not be numbered among the batch's tables (ADR-0119). A stream's name holds
+    no ``-`` (Connector Spec v1), so the tables of one stream never take another stream's dataset."""
+    parts = [_SLUG.sub("_", part.lower()).strip("_") or "empty" for part in name.split(".")]
+    dataset = "-".join(parts)
+    if len(dataset) > MAX_DATASET:
+        digest = hashlib.sha256(name.encode()).hexdigest()[:8]
+        dataset = f"{dataset[: MAX_DATASET - len(digest) - 1].rstrip('_-')}-{digest}"
+    return dataset
+
+
+def _dataset(name: str, taken: set[str]) -> str:
+    """``stream_dataset``, told apart from the writer's other tables (names that differ only in punctuation)."""
+    base = stream_dataset(name)
+    candidate, n = base, 1
+    while candidate in taken:
+        n += 1
+        candidate = f"{base[: MAX_DATASET - len(str(n)) - 1].rstrip('_-')}-{n}"
+    taken.add(candidate)
+    return candidate
 
 
 def schema_hash(schema: pa.Schema) -> str:
@@ -344,19 +365,15 @@ class BronzeWriter:
         table.chunk = []
 
     # -- writing --------------------------------------------------------------------------------------------------
-    def finish(
-        self, out_dir: Path, *, rows_per_part: int = ROWS_PER_PART, first: int = 1
-    ) -> list[BronzeTable]:
-        """Every table with at least one column, parents before children, each into ``out_dir/t<nnn>_<name>/``,
-        numbered from ``first``: a batch that writes each stream with a writer of its own numbers on from the tables
-        before, so its datasets are named as one writer would have named them."""
+    def finish(self, out_dir: Path, *, rows_per_part: int = ROWS_PER_PART) -> list[BronzeTable]:
+        """Every table with at least one column, parents before children, each into ``out_dir/<dataset>/``
+        (``stream_dataset``)."""
         if rows_per_part < 1:
             raise ValueError("rows_per_part must be positive")
-        if first < 1:
-            raise ValueError("first must be positive")
         written: list[BronzeTable] = []
         names: dict[int, str] = {}
         taken: set[str] = set()
+        datasets: set[str] = set()
         for table in sorted(self._tables.values(), key=lambda t: t.index):
             if not table.columns:
                 continue
@@ -368,7 +385,7 @@ class BronzeWriter:
             headers: list[str | None] = [PARENT] if linked else []
             headers.extend(table.columns)
             columns = normalise_columns(headers)
-            dataset = dataset_dir(first + len(written), name)
+            dataset = _dataset(name, datasets)
             schema = _schema(columns, name, table.stream, locator, headers, self.parser)
             directory = out_dir / dataset
             directory.mkdir()

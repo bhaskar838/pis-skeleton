@@ -1,0 +1,69 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/refunds/fetch-all/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/refunds",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 1,
+          "items": [
+            {
+              "id": "rfnd_QkW1sD5fGh8Jk2",
+              "entity": "refund",
+              "amount": 49900,
+              "currency": "INR",
+              "payment_id": "pay_QkN4wR8mYb2Tz1",
+              "notes": {
+                "comment": "Returned unopened"
+              },
+              "receipt": null,
+              "acquirer_data": {
+                "arn": null
+              },
+              "created_at": 1772786700,
+              "batch_id": null,
+              "status": "processed",
+              "speed_processed": "normal",
+              "speed_requested": "normal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/refunds",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

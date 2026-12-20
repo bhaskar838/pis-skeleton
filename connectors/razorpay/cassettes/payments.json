@@ -1,0 +1,200 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/payments/fetch-all-payments/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/payments",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 4,
+          "items": [
+            {
+              "id": "pay_QkN4wR8mYb2Tz1",
+              "entity": "payment",
+              "amount": 49900,
+              "currency": "INR",
+              "status": "refunded",
+              "order_id": "order_QkN4vX1aB7cD9e",
+              "invoice_id": null,
+              "international": false,
+              "method": "wallet",
+              "amount_refunded": 49900,
+              "refund_status": "full",
+              "captured": true,
+              "description": "Order KN-1004",
+              "card_id": null,
+              "bank": null,
+              "wallet": "freecharge",
+              "vpa": null,
+              "email": "meera.shah@example.com",
+              "contact": "+919800000003",
+              "notes": [],
+              "fee": 1178,
+              "tax": 180,
+              "error_code": null,
+              "error_description": null,
+              "error_source": null,
+              "error_step": null,
+              "error_reason": null,
+              "acquirer_data": {
+                "transaction_id": null
+              },
+              "created_at": 1772700300
+            },
+            {
+              "id": "pay_QiP7nC3dLq5Vx8",
+              "entity": "payment",
+              "amount": 89900,
+              "currency": "INR",
+              "status": "failed",
+              "order_id": "order_QiP7mB2cKp4Uw7",
+              "invoice_id": null,
+              "international": false,
+              "method": "netbanking",
+              "amount_refunded": 0,
+              "refund_status": null,
+              "captured": false,
+              "description": null,
+              "card_id": null,
+              "bank": "SBIN",
+              "wallet": null,
+              "vpa": null,
+              "email": "vikram.iyer@example.com",
+              "contact": "+919800000002",
+              "notes": [],
+              "fee": null,
+              "tax": null,
+              "error_code": "BAD_REQUEST_ERROR",
+              "error_description": "Payment was cancelled by the customer.",
+              "error_source": "customer",
+              "error_step": "payment_authentication",
+              "error_reason": "payment_cancelled",
+              "acquirer_data": {},
+              "created_at": 1772539200
+            },
+            {
+              "id": "pay_QfR2kH9sGt6Jw4",
+              "entity": "payment",
+              "amount": 249900,
+              "currency": "INR",
+              "status": "captured",
+              "order_id": "order_QfR2jG8rFs5Iv3",
+              "invoice_id": "inv_QfR2iF7qEr4Hu2",
+              "international": false,
+              "method": "card",
+              "amount_refunded": 0,
+              "refund_status": null,
+              "captured": true,
+              "description": "Invoice KN/INV/0002",
+              "card_id": "card_QfR2kJ0tHu7Kx5",
+              "bank": null,
+              "wallet": null,
+              "vpa": null,
+              "email": "vikram.iyer@example.com",
+              "contact": "+919800000002",
+              "notes": [],
+              "fee": 5898,
+              "tax": 900,
+              "error_code": null,
+              "error_description": null,
+              "error_source": null,
+              "error_step": null,
+              "error_reason": null,
+              "acquirer_data": {
+                "auth_code": "123456"
+              },
+              "created_at": 1771060500,
+              "card": {
+                "id": "card_QfR2kJ0tHu7Kx5",
+                "entity": "card",
+                "name": "Vikram Iyer",
+                "last4": "1111",
+                "network": "Visa",
+                "type": "credit",
+                "issuer": "HDFC",
+                "international": false,
+                "emi": false,
+                "sub_type": "consumer"
+              }
+            },
+            {
+              "id": "pay_QcT9eB4pZr1Ns6",
+              "entity": "payment",
+              "amount": 129900,
+              "currency": "INR",
+              "status": "captured",
+              "order_id": "order_QcT9dA3oYq0Mr5",
+              "invoice_id": null,
+              "international": false,
+              "method": "upi",
+              "amount_refunded": 0,
+              "refund_status": null,
+              "captured": true,
+              "description": "Order KN-1001",
+              "card_id": null,
+              "bank": null,
+              "wallet": null,
+              "vpa": "asha.rao@exampleupi",
+              "email": "asha.rao@example.com",
+              "contact": "+919800000001",
+              "notes": {
+                "channel": "website"
+              },
+              "fee": 3066,
+              "tax": 468,
+              "error_code": null,
+              "error_description": null,
+              "error_source": null,
+              "error_step": null,
+              "error_reason": null,
+              "acquirer_data": {
+                "rrn": "601012345678",
+                "upi_transaction_id": "AXIS0A1B2C3D4E5F"
+              },
+              "created_at": 1768026600,
+              "upi": {
+                "payer_account_type": "bank_account",
+                "vpa": "asha.rao@exampleupi",
+                "flow": "collect"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/payments",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

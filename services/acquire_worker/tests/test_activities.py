@@ -271,13 +271,11 @@ async def test_a_sync_lands_registers_and_moves_its_cursors_on(
         ).scalar_one()
     assert doc.get("consent_record_id") == str(accepted)
     by_stream = {s["stream"]: s for s in doc["streams"]}
-    assert sorted(by_stream) == ["t001_orders", "t002_orders_lines", "t003_customers"]
+    assert sorted(by_stream) == ["customers", "orders", "orders-lines"]
     landed = landing_key(src.tenant, src.id, "orders", batch)
-    assert by_stream["t001_orders"]["landing_uris"] == [f"s3://{BUCKET}/{landed}"]
-    assert by_stream["t001_orders"].get("state_after", {}).get("cursor") == "2026-03-05T00:00:00Z"
-    assert (
-        "state_after" not in by_stream["t002_orders_lines"]
-    )  # a child table: its stream's state is the parent's
+    assert by_stream["orders"]["landing_uris"] == [f"s3://{BUCKET}/{landed}"]
+    assert by_stream["orders"].get("state_after", {}).get("cursor") == "2026-03-05T00:00:00Z"
+    assert "state_after" not in by_stream["orders-lines"]  # a child table: its stream's state is the parent's
     head = s3_client.head_object(Bucket=BUCKET, Key=landed)
     assert head["Metadata"] == {
         "dcs-tenant": src.tenant,
@@ -328,7 +326,7 @@ async def test_a_sync_lands_registers_and_moves_its_cursors_on(
     ]
     doc2 = json.loads(s3_client.get_object(Bucket=BUCKET, Key=result2.manifest_key)["Body"].read())
     assert doc2["window"]["mode"] == "incremental"
-    assert [s["stream"] for s in doc2["streams"]] == ["t001_orders", "t002_customers"]
+    assert [s["stream"] for s in doc2["streams"]] == ["orders", "customers"]
 
 
 async def test_a_retried_extract_writes_under_its_own_batch(rig: Rig, control: Any, s3_client: Any) -> None:
@@ -349,7 +347,7 @@ async def test_a_retried_extract_writes_under_its_own_batch(rig: Rig, control: A
     assert first.manifest_key and second.manifest_key and first.manifest_key != second.manifest_key
     head = s3_client.head_object(Bucket=BUCKET, Key=second.manifest_key)
     assert head["ObjectLockMode"] == "COMPLIANCE"
-    prefix = f"tenants/{src.tenant}/bronze/{src.id}/t001_customers/"
+    prefix = f"tenants/{src.tenant}/bronze/{src.id}/customers/"
     assert len(keys_under(s3_client, prefix)) == 2  # one part a batch
     versions = s3_client.list_object_versions(Bucket=BUCKET, Prefix=first.manifest_key)["Versions"]
     again = await env(src, 1).run(acts.extract, ExtractInput(sync, src.workflow_id))

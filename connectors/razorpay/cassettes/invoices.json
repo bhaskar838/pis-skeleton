@@ -1,0 +1,245 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/payments/invoices/fetch-all/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/invoices",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 2,
+          "items": [
+            {
+              "id": "inv_QhX4jG9uEw6Sx3",
+              "entity": "invoice",
+              "receipt": null,
+              "invoice_number": "KN/INV/0003",
+              "customer_id": "cust_QbW9hE7sCu4Qv1",
+              "customer_details": {
+                "id": "cust_QbW9hE7sCu4Qv1",
+                "name": "Lotus Wellness Studio",
+                "email": "accounts@lotus.example",
+                "contact": "+919800000004",
+                "gstin": "29AAGCL1234K1ZE",
+                "billing_address": {
+                  "id": "addr_QbW9iF8tDv5Rw2",
+                  "type": "billing_address",
+                  "primary": true,
+                  "line1": "4 Lavelle Road",
+                  "line2": "Floor 2",
+                  "zipcode": "560001",
+                  "city": "Bengaluru",
+                  "state": "Karnataka",
+                  "country": "in"
+                },
+                "shipping_address": null,
+                "customer_name": "Lotus Wellness Studio",
+                "customer_email": "accounts@lotus.example",
+                "customer_contact": "+919800000004"
+              },
+              "order_id": null,
+              "payment_id": null,
+              "status": "issued",
+              "expire_by": null,
+              "issued_at": 1772539800,
+              "paid_at": null,
+              "cancelled_at": null,
+              "expired_at": null,
+              "sms_status": "sent",
+              "email_status": "sent",
+              "date": 1772539800,
+              "terms": null,
+              "partial_payment": false,
+              "gross_amount": 1200000,
+              "tax_amount": 0,
+              "taxable_amount": 1200000,
+              "amount": 1200000,
+              "amount_paid": 0,
+              "amount_due": 1200000,
+              "currency": "INR",
+              "currency_symbol": "₹",
+              "description": null,
+              "notes": [],
+              "comment": null,
+              "short_url": "https://rzp.io/i/QhX4jG9u",
+              "view_less": true,
+              "billing_start": null,
+              "billing_end": null,
+              "type": "invoice",
+              "group_taxes_discounts": false,
+              "created_at": 1772539800,
+              "idempotency_key": null,
+              "line_items": [
+                {
+                  "id": "li_QhX4kH0vFx7Ty4",
+                  "item_id": null,
+                  "ref_id": null,
+                  "ref_type": null,
+                  "name": "Wellness hamper (bulk)",
+                  "description": null,
+                  "amount": 400000,
+                  "unit_amount": 400000,
+                  "gross_amount": 1200000,
+                  "tax_amount": 0,
+                  "taxable_amount": 1200000,
+                  "net_amount": 1200000,
+                  "currency": "INR",
+                  "type": "invoice",
+                  "tax_inclusive": false,
+                  "hsn_code": "33049990",
+                  "sac_code": null,
+                  "tax_rate": null,
+                  "unit": null,
+                  "quantity": 3,
+                  "taxes": []
+                }
+              ]
+            },
+            {
+              "id": "inv_QfR2iF7qEr4Hu2",
+              "entity": "invoice",
+              "receipt": null,
+              "invoice_number": "KN/INV/0002",
+              "customer_id": "cust_QaV8gD6rBt3Pu9",
+              "customer_details": {
+                "id": "cust_QaV8gD6rBt3Pu9",
+                "name": "Vikram Iyer",
+                "email": "vikram.iyer@example.com",
+                "contact": "+919800000002",
+                "gstin": null,
+                "billing_address": {
+                  "id": "addr_QaV8hE7sCu4Qv0",
+                  "type": "billing_address",
+                  "primary": true,
+                  "line1": "12 Residency Road",
+                  "line2": null,
+                  "zipcode": "560025",
+                  "city": "Bengaluru",
+                  "state": "Karnataka",
+                  "country": "in"
+                },
+                "shipping_address": null,
+                "customer_name": "Vikram Iyer",
+                "customer_email": "vikram.iyer@example.com",
+                "customer_contact": "+919800000002"
+              },
+              "order_id": "order_QfR2jG8rFs5Iv3",
+              "payment_id": "pay_QfR2kH9sGt6Jw4",
+              "status": "paid",
+              "expire_by": null,
+              "issued_at": 1771059900,
+              "paid_at": 1771063500,
+              "cancelled_at": null,
+              "expired_at": null,
+              "sms_status": "sent",
+              "email_status": "sent",
+              "date": 1771059900,
+              "terms": null,
+              "partial_payment": false,
+              "gross_amount": 249900,
+              "tax_amount": 0,
+              "taxable_amount": 249900,
+              "amount": 249900,
+              "amount_paid": 249900,
+              "amount_due": 0,
+              "currency": "INR",
+              "currency_symbol": "₹",
+              "description": null,
+              "notes": [],
+              "comment": null,
+              "short_url": "https://rzp.io/i/QfR2iF7q",
+              "view_less": true,
+              "billing_start": null,
+              "billing_end": null,
+              "type": "invoice",
+              "group_taxes_discounts": false,
+              "created_at": 1771059900,
+              "idempotency_key": null,
+              "line_items": [
+                {
+                  "id": "li_QfR2iG8rFs5Iv4",
+                  "item_id": null,
+                  "ref_id": null,
+                  "ref_type": null,
+                  "name": "Kumkumadi face oil 30 ml",
+                  "description": null,
+                  "amount": 149900,
+                  "unit_amount": 149900,
+                  "gross_amount": 149900,
+                  "tax_amount": 0,
+                  "taxable_amount": 149900,
+                  "net_amount": 149900,
+                  "currency": "INR",
+                  "type": "invoice",
+                  "tax_inclusive": false,
+                  "hsn_code": "33049990",
+                  "sac_code": null,
+                  "tax_rate": null,
+                  "unit": null,
+                  "quantity": 1,
+                  "taxes": []
+                },
+                {
+                  "id": "li_QfR2iH9sGt6Jw5",
+                  "item_id": null,
+                  "ref_id": null,
+                  "ref_type": null,
+                  "name": "Saffron soap, pack of 4",
+                  "description": null,
+                  "amount": 100000,
+                  "unit_amount": 100000,
+                  "gross_amount": 100000,
+                  "tax_amount": 0,
+                  "taxable_amount": 100000,
+                  "net_amount": 100000,
+                  "currency": "INR",
+                  "type": "invoice",
+                  "tax_inclusive": false,
+                  "hsn_code": "34011190",
+                  "sac_code": null,
+                  "tax_rate": null,
+                  "unit": null,
+                  "quantity": 1,
+                  "taxes": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/invoices",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

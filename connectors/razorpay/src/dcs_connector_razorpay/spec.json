@@ -1,0 +1,98 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "razorpay",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        {
+          "name": "key_id",
+          "title": "Key ID",
+          "secret": false,
+          "pattern": "^rzp_(live|test)_[A-Za-z0-9]{6,40}$",
+          "max_length": 64
+        },
+        {"name": "key_secret", "title": "Key secret", "secret": true, "max_length": 128}
+      ],
+      "help": "In the Razorpay Dashboard: Account & Settings, then API Keys. A live key reads live data; a test key reads test-mode data only."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "format": "date",
+        "description": "Records created on or after this day (UTC). Leave it empty to read all history."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "payments",
+      "title": "Payments",
+      "description": "Every payment attempt: captured, failed, refunded. Read by creation time.",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "orders",
+      "title": "Orders",
+      "description": "Orders created for checkout, with what was paid and what is due.",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "refunds",
+      "title": "Refunds",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "settlements",
+      "title": "Settlements",
+      "description": "Payouts to the business's bank account, after fees and tax.",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "invoices",
+      "title": "Invoices",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "customers",
+      "title": "Customers",
+      "description": "Read whole on every sync: Razorpay filters customers by nothing.",
+      "primary_key": ["id"],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "subscriptions",
+      "title": "Subscriptions",
+      "description": "Only for accounts that use Razorpay Subscriptions.",
+      "primary_key": ["id"],
+      "cursor_field": "created_at",
+      "default": false,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {"strategy": "header_retry_after", "default_rps": 5, "scope": "credential"}
+}

@@ -49,7 +49,7 @@ def shop(*interactions: dict[str, Any]) -> tuple[Shop, Replaying]:
 STREAMS = [StreamSelection("orders"), StreamSelection("customers")]
 
 
-def test_each_stream_lands_its_pages_and_its_tables_numbered_across_the_batch(tmp_path: Path) -> None:
+def test_each_stream_lands_its_pages_and_its_tables_named_after_them(tmp_path: Path) -> None:
     connector, replaying = shop(me(), *orders(), customers())
     reading = read_source(connector, CFG, STREAMS, {}, tmp_path, Progress())
     assert reading.check.ok and replaying.replay.unplayed() == []
@@ -57,17 +57,13 @@ def test_each_stream_lands_its_pages_and_its_tables_numbered_across_the_batch(tm
     o, c = by_stream["orders"], by_stream["customers"]
     assert (o.outcome.status, o.outcome.pages, o.outcome.records, o.outcome.tables) == ("read", 2, 3, 2)
     assert (c.outcome.status, c.outcome.pages, c.outcome.records, c.outcome.tables) == ("read", 1, 1, 1)
-    assert [t.dataset for r in reading.streams for t in r.tables] == [
-        "t001_orders",
-        "t002_orders_lines",
-        "t003_customers",
-    ]
+    assert [t.dataset for r in reading.streams for t in r.tables] == ["orders", "orders-lines", "customers"]
     assert o.state is not None and o.state.cursor == "2026-03-05T00:00:00Z"
     assert c.state == StreamState()  # read whole: no cursor to keep
     assert o.landing is not None and o.landing.pages == 2
     assert [p.sequence for p in read_landing(o.landing.path)] == [1, 2]
     assert o.out is not None
-    rows = pq.read_table(o.out / "t001_orders").to_pylist()
+    rows = pq.read_table(o.out / "orders").to_pylist()
     assert [(r["id"], r["amount"], r["__dcs_source_locator"]) for r in rows] == [
         ("o1", "1200.5", "page=1,path=$[0]"),
         ("o2", "80", "page=1,path=$[1]"),
@@ -96,7 +92,7 @@ def test_a_failed_stream_leaves_nothing_and_the_others_whole(tmp_path: Path) -> 
         [],
         None,
     )
-    assert c.outcome.status == "read" and [t.dataset for t in c.tables] == ["t001_customers"]
+    assert c.outcome.status == "read" and [t.dataset for t in c.tables] == ["customers"]  # as in every batch
 
 
 def test_a_stream_with_nothing_new_lands_nothing(tmp_path: Path) -> None:

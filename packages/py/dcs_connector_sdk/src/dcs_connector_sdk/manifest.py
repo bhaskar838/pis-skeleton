@@ -1,10 +1,10 @@
 """The Ingestion Manifest v1 of an API batch (P4-T4a2, ADR-0116 §7, ADR-0017).
 
 What a sync wrote, in the contract the registry reads for every channel. As for a file, each Bronze table is an
-entry, named by its dataset ID (``t001_payments``, ``t002_payments_notes``), with its table locator
-(``{"stream": "payments", "path": "$[*]"}``, children adding ``parent``). The entries of a stream share its landing
-file. Only the stream's own table carries the stream's ``primary_key``, ``cursor_field`` and ``state_after``: the
-state the next incremental sync starts from, cursor and hashed keys only, never a value.
+entry, named by its dataset (``payments``, ``payments-notes``: the same in every batch, ADR-0119), with its table
+locator (``{"stream": "payments", "path": "$[*]"}``, children adding ``parent``). The entries of a stream share its
+landing file. Only the stream's own table carries the stream's ``primary_key``, ``cursor_field`` and
+``state_after``: the state the next incremental sync starts from, cursor and hashed keys only, never a value.
 """
 
 from __future__ import annotations
@@ -49,11 +49,15 @@ def api_manifest(
     """The batch's manifest, validated against the contract (``ManifestError`` when it does not fit)."""
     by_stream = {s["name"]: s for s in spec["streams"]}
     entries: list[Stream] = []
+    seen: set[str] = set()
     for stored in tables:
         table = stored.table
         stream = by_stream.get(table.stream)
         if stream is None:
             raise ValueError("a table of a stream the connector does not have")
+        if table.dataset in seen:  # the registry keeps one dataset per name and batch
+            raise ValueError("two of the batch's tables have one dataset name")
+        seen.add(table.dataset)
         entry: Stream = {
             "stream": table.dataset,
             "source_locator": dict(table.locator),

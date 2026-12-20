@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,10 +17,10 @@ from dcs_connector_sdk.bronze import (
     BronzeError,
     BronzeTable,
     BronzeWriter,
-    dataset_dir,
     normalise_columns,
     path_key,
     row_locator,
+    stream_dataset,
     value_text,
 )
 
@@ -62,11 +63,7 @@ def test_records_flatten_into_a_table_per_stream_and_list(tmp_path: Path) -> Non
     assert list(tables) == ["orders", "orders.customer.tags", "orders.lines"]
     orders, tags, lines = tables["orders"], tables["orders.customer.tags"], tables["orders.lines"]
     assert orders.columns == ["id", "amount", "paid", "note", "customer.city", "big"]
-    assert [t.dataset for t in tables.values()] == [
-        "t001_orders",
-        "t002_orders_customer_tags",
-        "t003_orders_lines",
-    ]
+    assert [t.dataset for t in tables.values()] == ["orders", "orders-customer-tags", "orders-lines"]
     assert orders.locator == {"stream": "orders", "path": "$[*]"}
     assert lines.locator == {"stream": "orders", "path": "$[*].lines[*]", "parent": "orders"}
     assert tags.locator == {"stream": "orders", "path": "$[*].customer.tags[*]", "parent": "orders"}
@@ -147,9 +144,9 @@ def test_records_across_pages_and_streams_share_tables_in_first_seen_order(tmp_p
         ("orders", [{"id": "2", "notes": ["late"], "status": "open"}]),
     )
     assert [(t.dataset, t.name) for t in tables] == [
-        ("t001_orders", "orders"),
-        ("t002_plans", "plans"),
-        ("t003_orders_notes", "orders.notes"),
+        ("orders", "orders"),
+        ("plans", "plans"),
+        ("orders-notes", "orders.notes"),
     ]
     orders = tables[0]
     assert orders.columns == ["id", "status"]
@@ -189,7 +186,7 @@ def test_lists_in_lists_are_rows_with_columns_by_position(tmp_path: Path) -> Non
 def test_a_table_without_a_value_is_not_written_and_its_children_stand_alone(tmp_path: Path) -> None:
     tables = _write(tmp_path, ("orders", [{"lines": [{"sku": "A"}]}, {"lines": []}]))
     (lines,) = tables
-    assert lines.name == "orders.lines" and lines.dataset == "t001_orders_lines"
+    assert lines.name == "orders.lines" and lines.dataset == "orders-lines"
     assert lines.columns == ["sku"] and "parent" not in lines.locator
 
 
@@ -285,13 +282,12 @@ def test_a_value_that_is_not_json_is_a_bug() -> None:
 def test_parts_must_hold_a_row(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="rows_per_part"):
         BronzeWriter(tmp_path, parser=PARSER).finish(tmp_path, rows_per_part=0)
-    with pytest.raises(ValueError, match="first"):
-        BronzeWriter(tmp_path, parser=PARSER).finish(tmp_path, first=0)
 
 
-def test_a_writer_per_stream_numbers_on_from_the_tables_before(tmp_path: Path) -> None:
-    """The acquire worker writes each stream with its own writer, so a failed stream leaves the others whole; the
-    batch's datasets are named as one writer would have named them."""
+def test_a_streams_datasets_have_the_same_names_in_every_batch(tmp_path: Path) -> None:
+    """Core IDs are made from the dataset's name and a stream's later batches keep its mapping (ADR-0119): a
+    stream's tables are named alike whatever else the batch holds, and whether one writer writes them or a writer
+    per stream, as the acquire worker does."""
     records = {"orders": [{"id": "o1", "lines": [{"sku": "A"}]}], "plans": [{"id": "p1"}]}
     one = BronzeWriter(tmp_path / "one", parser=PARSER)
     for stream, rows in records.items():
@@ -300,23 +296,41 @@ def test_a_writer_per_stream_numbers_on_from_the_tables_before(tmp_path: Path) -
     (tmp_path / "all").mkdir()
     together = [t.dataset for t in one.finish(tmp_path / "all")]
     apart: list[str] = []
-    for stream, rows in records.items():
+    for stream, rows in reversed(records.items()):
         writer = BronzeWriter(tmp_path / stream, parser=PARSER)
         writer.add(stream, rows, page=1)
         (tmp_path / f"{stream}-out").mkdir()
-        apart += [t.dataset for t in writer.finish(tmp_path / f"{stream}-out", first=len(apart) + 1)]
-    assert apart == together == ["t001_orders", "t002_orders_lines", "t003_plans"]
+        apart += [t.dataset for t in writer.finish(tmp_path / f"{stream}-out")]
+    assert together == ["orders", "orders-lines", "plans"]
+    assert apart == ["plans", "orders", "orders-lines"]
 
 
-def test_dataset_directories_are_safe_names() -> None:
-    assert dataset_dir(1, "orders.line items") == "t001_orders_line_items"
-    assert dataset_dir(12, "…") == "t012"
+def test_dataset_names_are_safe_and_a_streams_children_keep_its_name() -> None:
+    assert stream_dataset("orders.line items") == "orders-line_items"
+    assert stream_dataset("orders.Café.Ünïcode") == "orders-caf-n_code"
+    assert stream_dataset("payments.") == "payments-empty"  # a list under an empty key
+    assert stream_dataset("orders_lines") != stream_dataset("orders.lines")  # a stream's name has no "-"
+    long = stream_dataset("orders." + "x" * 300)
+    assert len(long) == bronze.MAX_DATASET and long.startswith("orders-xxx")
+    assert long != stream_dataset("orders." + "x" * 301)  # cut, then told apart by a hash of the whole name
+    assert all(re.fullmatch(r"[a-z0-9]+([_-][a-z0-9]+)*", d) for d in (long, stream_dataset("a..b")))
+
+
+def test_tables_whose_datasets_would_be_one_are_told_apart(tmp_path: Path) -> None:
+    tables = _write(
+        tmp_path, ("orders", [{"id": "1", "line items": ["a"], "line_items": ["b"], "x": {"y": ["c"]}}])
+    )
+    assert [t.dataset for t in tables] == ["orders", "orders-line_items", "orders-line_items-2", "orders-x-y"]
+    taken: set[str] = set()
+    long = [bronze._dataset("orders." + "a" * 118 + ".bb", taken) for _ in range(2)]  # cut where a "-" was
+    assert long == ["orders-" + "a" * 118 + "-bb", "orders-" + "a" * 118 + "-2"]
+    assert all(re.fullmatch(r"[a-z0-9]+([_-][a-z0-9]+)*", d) for d in long)
 
 
 def test_tables_whose_names_differ_only_in_case_are_told_apart(tmp_path: Path) -> None:
     tables = _write(tmp_path, ("orders", [{"id": "1", "Lines": ["a"], "lines": ["b"]}]))
     assert [t.name for t in tables] == ["orders", "orders.Lines", "orders.lines (2)"]
-    assert [t.dataset for t in tables] == ["t001_orders", "t002_orders_lines", "t003_orders_lines_2"]
+    assert [t.dataset for t in tables] == ["orders", "orders-lines", "orders-lines_2"]
 
 
 def test_a_column_set_twice_in_a_record_keeps_the_last_value_and_says_so(tmp_path: Path) -> None:

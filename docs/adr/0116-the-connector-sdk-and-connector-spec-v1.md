@@ -1,7 +1,8 @@
 # ADR-0116: The Connector SDK and Connector Spec v1
 - Status: Accepted (P4-T4a1; §7 P4-T4a2). Builds on ADR-0003 (open-source components), ADR-0017 (the Ingestion Manifest),
   ADR-0022 (flattening structured data), ADR-0044 (no LLM on the data path). P4-T4b adds the acquire worker that
-  runs connectors; P4-T7a the first real one (Razorpay)
+  runs connectors; P4-T7a the first real one (Razorpay). Amended by ADR-0119 §4: a table's dataset is named after
+  it (`payments`, `invoices-line_items`), not numbered
 - Date: 2026-12-18
 - Spec references: §5.4 (the connector interface: `spec`, `check`, `discover`, `read`; incremental cursors; rate
   limits), §5.5 (only the acquire worker decrypts credentials), §14.2 (CI never calls a vendor), §17 (versioned

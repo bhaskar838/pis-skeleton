@@ -16,6 +16,7 @@ import hashlib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal as Engine
 
@@ -37,6 +38,9 @@ from dcs_dsl.types import SQL_TYPES, DslType
 T = DslType
 
 WS = "(" + " || ".join(f"chr({ord(c)})" for c in WHITESPACE) + ")"  # what trim removes
+# from_unix's range, parse_datetime's years in UTC: from 1900-01-01 to the last fraction that rounds inside 9998.
+UNIX_FIRST = int(datetime(FIRST_YEAR, 1, 1, tzinfo=UTC).timestamp())
+UNIX_LAST = f"{int(datetime(LAST_YEAR + 1, 1, 1, tzinfo=UTC).timestamp()) - 1}.9999994999"
 _SCHEMA = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
 
@@ -679,6 +683,24 @@ class _Compiler:
         if arg.type is T.TEXT:
             return f"{self.d.fn('serial')}({self.d.fn('decimal')}({self.sql(arg)}))"
         return f"{self.d.fn('serial')}({self.sql(arg, T.DECIMAL)})"
+
+    def _from_unix(self, t: Typed) -> str:
+        """Seconds since 1970-01-01 UTC, fractions to the microsecond, inline over released helpers (no new body,
+        ADR-0119). The whole seconds (exact as a double in this range) and the microseconds are added apart, so
+        neither engine rounds the fraction through a float."""
+        (arg,) = t.args
+        n = f"{self.d.fn('decimal')}({self.sql(arg)})" if arg.type is T.TEXT else self.sql(arg, T.DECIMAL)
+        whole = f"floor({n})"
+        return (
+            f"CASE WHEN {n} BETWEEN {UNIX_FIRST} AND {UNIX_LAST} THEN to_timestamp(CAST({whole} AS DOUBLE PRECISION)) "
+            f"+ CAST(round(({n} - {whole}) * 1000000) AS INTEGER) * INTERVAL '1 microsecond' END"
+        )
+
+    def _local_date(self, t: Typed) -> str:
+        """The day the timestamp falls on in the zone (inline, ADR-0119)."""
+        if not isinstance(t.option, str):  # pragma: no cover
+            raise TypeError("local_date")
+        return f"CAST(({self.sql(t.args[0], T.TIMESTAMP)}) AT TIME ZONE {quote_text(t.option)} AS DATE)"
 
     def _date_trunc(self, t: Typed) -> str:
         if not isinstance(t.option, str):  # pragma: no cover

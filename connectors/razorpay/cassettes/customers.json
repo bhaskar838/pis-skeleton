@@ -1,0 +1,80 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/customers/fetch-all/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 3,
+          "items": [
+            {
+              "id": "cust_QbW9hE7sCu4Qv1",
+              "entity": "customer",
+              "name": "Lotus Wellness Studio",
+              "email": "accounts@lotus.example",
+              "contact": "+919800000004",
+              "gstin": "29AAGCL1234K1ZE",
+              "notes": {
+                "segment": "b2b"
+              },
+              "created_at": 1768285800
+            },
+            {
+              "id": "cust_QaV8gD6rBt3Pu9",
+              "entity": "customer",
+              "name": "Vikram Iyer",
+              "email": "vikram.iyer@example.com",
+              "contact": "+919800000002",
+              "gstin": null,
+              "notes": [],
+              "created_at": 1768113000
+            },
+            {
+              "id": "cust_QZU7fC5qAs2Ot8",
+              "entity": "customer",
+              "name": "Asha Rao",
+              "email": "asha.rao@example.com",
+              "contact": "+919800000001",
+              "gstin": null,
+              "notes": [],
+              "created_at": 1767940200
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "items": []
+        }
+      }
+    }
+  ]
+}

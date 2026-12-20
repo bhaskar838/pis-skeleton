@@ -68,7 +68,7 @@ def test_an_api_batch_has_an_entry_per_table_and_state_on_the_streams_own(
     assert doc["channel"] == "API" and doc["connector"] == {"id": "acme", "version": "1.0.0"}
     assert doc["extracted_at"] == "2026-12-01T00:00:00Z"
     orders, lines, plans = doc["streams"]
-    assert [s["stream"] for s in doc["streams"]] == ["t001_orders", "t002_orders_lines", "t003_plans"]
+    assert [s["stream"] for s in doc["streams"]] == ["orders", "orders-lines", "plans"]
     assert orders["primary_key"] == ["id"] and orders["cursor_field"] == "updated_at"
     assert orders["state_after"] == {"v": 1, "cursor": "2026-03-02T09:00:00Z", "boundary": ["a" * 32]}
     assert orders["checksums"]["landing"] == "sha256:" + "ab" * 32
@@ -96,6 +96,12 @@ def test_a_table_of_another_connectors_stream_is_refused(tmp_path: Path, acme_cl
     writer.add("refunds", [{"id": "r"}], page=1)
     with pytest.raises(ValueError, match="does not have"):
         _manifest(acme_cls, _stored_any(writer.finish(out)))
+
+
+def test_two_tables_of_one_dataset_name_are_refused(tmp_path: Path, acme_cls: Any) -> None:
+    stored = _stored(_tables(tmp_path))
+    with pytest.raises(ValueError, match="one dataset name"):
+        _manifest(acme_cls, [*stored, stored[0]])  # the registry would keep only one of them
 
 
 def _stored_any(tables: list[BronzeTable]) -> list[StoredTable]:

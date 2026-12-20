@@ -30,8 +30,13 @@ def test_connectors_load_from_their_entry_points() -> None:
     assert registry.get(None) is None and registry.get("hubspot") is None
 
 
-def test_an_image_without_connectors_loads_none() -> None:
-    assert len(load_connectors()) == 0  # this workspace installs no connector package yet
+def test_the_image_ships_the_workspaces_connectors() -> None:
+    registry = (
+        load_connectors()
+    )  # every workspace member under the dcs.connectors entry points, as the image has
+    assert [s.id for s in registry.shipped()] == ["razorpay"]
+    shipped = registry.get("razorpay")
+    assert shipped is not None and shipped.version == "1.0.0" and len(shipped.sha256) == 64
 
 
 def test_the_spec_hash_ignores_key_order() -> None:

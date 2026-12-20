@@ -1,0 +1,72 @@
+{
+  "cassette_version": 1,
+  "connector": "razorpay",
+  "synthetic": true,
+  "reference": "https://razorpay.com/docs/api/settlements/fetch-all/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/settlements",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "0"
+        },
+        "headers": {
+          "Authorization": "Basic cnpwX3Rlc3RfY2Fzc2V0dGU6Y2Fzc2V0dGUtc2VjcmV0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 2,
+          "has_more": false,
+          "items": [
+            {
+              "id": "setl_QgS3tE6uIv9Ly7",
+              "entity": "settlement",
+              "amount": 244002,
+              "status": "processed",
+              "fees": 5898,
+              "tax": 900,
+              "utr": "HDFCN52026021600012345",
+              "created_at": 1771233300
+            },
+            {
+              "id": "setl_QdU0fC5qAs2Ot8",
+              "entity": "settlement",
+              "amount": 126834,
+              "status": "processed",
+              "fees": 3066,
+              "tax": 468,
+              "utr": "HDFCN52026011200098765",
+              "created_at": 1768199400
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/settlements",
+        "query": {
+          "from": "1767225600",
+          "count": "100",
+          "skip": "100"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entity": "collection",
+          "count": 0,
+          "has_more": false,
+          "items": []
+        }
+      }
+    }
+  ]
+}

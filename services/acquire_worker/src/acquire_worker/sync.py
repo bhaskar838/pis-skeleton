@@ -3,8 +3,9 @@ tables on local disk. Blocking (requests): the extract activity runs it in a thr
 
 Streams are read one after another, each with a Bronze writer of its own, so a stream that fails (the vendor
 refused, a page was not what the API documents, Bronze's limits) leaves nothing in the batch and the others whole;
-its cursor stays where it was and the next sync reads it again. A stream with no new record lands nothing. The
-batch's tables are numbered across its streams as one writer would number them.
+its cursor stays where it was and the next sync reads it again. A stream with no new record lands nothing. Each
+table's dataset is named after it (``orders``, ``orders-lines``), the same in every batch whatever else the batch
+holds: core IDs are made from it (ADR-0119).
 """
 
 from __future__ import annotations
@@ -78,9 +79,8 @@ def read_source(
     for n, selection in enumerate(chosen, start=1):
         if progress.stop.is_set():
             raise StoppedError
-        first = 1 + sum(len(r.tables) for r in reads)
         reads.append(
-            read_stream(connector, cfg, selection, states, work / f"s{n:03d}", progress, first, rows_per_part)
+            read_stream(connector, cfg, selection, states, work / f"s{n:03d}", progress, rows_per_part)
         )
     return Reading(check, reads)
 
@@ -92,7 +92,6 @@ def read_stream(
     states: Mapping[str, StreamState],
     work: Path,
     progress: Progress,
-    first: int = 1,
     rows_per_part: int = ROWS_PER_PART,
 ) -> StreamRead:
     name = selection.name
@@ -125,7 +124,7 @@ def read_stream(
                 else:
                     logs[event.code] += event.count or 1
         landed = landing.close()
-        tables = writer.finish(work / "out", rows_per_part=rows_per_part, first=first) if records else []
+        tables = writer.finish(work / "out", rows_per_part=rows_per_part) if records else []
     except ConnectorError as exc:
         return failed(exc.reason)
     except requests.RequestException:

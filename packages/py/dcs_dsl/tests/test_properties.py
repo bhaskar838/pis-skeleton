@@ -257,6 +257,7 @@ def _nodes(kind: DslType, sub: Callable[[DslType], S]) -> list[S]:
             _fn("cast", t, st.just("date")),
             _fn("excel_serial_to_date", t | i | x),
             _fn("date_trunc", st.sampled_from(DATE_UNITS).map(_q), d),
+            _fn("local_date", sub(T.TIMESTAMP), st.sampled_from(TIME_ZONES).map(_q)),
         ]
     if kind is T.BOOL:
         return [
@@ -266,7 +267,7 @@ def _nodes(kind: DslType, sub: Callable[[DslType], S]) -> list[S]:
             _fn("is_null", st.one_of(t, i, x, d, b)),
             _map_values(t, st.sampled_from(["true", "false", "null"]), b),
         ]
-    return [*shared, _datetime(t)]
+    return [*shared, _datetime(t), _fn("from_unix", t | i | x)]
 
 
 @cache

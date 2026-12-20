@@ -14,6 +14,7 @@ members = [
     "dcs-authz",
     "dcs-cbm",
     "dcs-common",
+    "dcs-connector-razorpay",
     "dcs-connector-sdk",
     "dcs-contracts",
     "dcs-control-api",
@@ -666,6 +667,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-razorpay"
+version = "1.0.0"
+source = { editable = "connectors/razorpay" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-sdk"
 version = "0.0.1"
 source = { editable = "packages/py/dcs_connector_sdk" }
@@ -994,6 +1010,7 @@ dependencies = [
     { name = "dcs-authz" },
     { name = "dcs-cbm" },
     { name = "dcs-common" },
+    { name = "dcs-connector-razorpay" },
     { name = "dcs-connector-sdk" },
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
@@ -1047,6 +1064,7 @@ requires-dist = [
     { name = "dcs-authz", editable = "packages/py/dcs_authz" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-connector-razorpay", editable = "connectors/razorpay" },
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },
