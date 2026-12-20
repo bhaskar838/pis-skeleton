@@ -605,6 +605,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connectors this release ships */
+        get: operations["list_connectors_v1_connectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connectors/{connector_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One connector's spec (S-03) */
+        get: operations["get_connector_v1_connectors__connector_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/consent": {
         parameters: {
             query?: never;
@@ -1233,6 +1267,40 @@ export interface paths {
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
+    "/v1/sources/{source_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Try an API source's sign-in now */
+        post: operations["check_source_v1_sources__source_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The streams an API source can read */
+        post: operations["discover_source_v1_sources__source_id__discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/runs": {
         parameters: {
             query?: never;
@@ -1278,6 +1346,23 @@ export interface paths {
         put?: never;
         /** Run a stored file again after a passing failure */
         post: operations["retry_run_v1_sources__source_id__runs__run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync an API source now */
+        post: operations["sync_source_v1_sources__source_id__sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1920,6 +2005,84 @@ export interface components {
             /** Settings */
             settings: components["schemas"]["SettingOut"][];
         };
+        /** ConnectorAuthFieldOut */
+        ConnectorAuthFieldOut: {
+            /** Max Length */
+            max_length?: number | null;
+            /** Name */
+            name: string;
+            /** Pattern */
+            pattern?: string | null;
+            /**
+             * Secret
+             * @description Write-only: never shown again once sent
+             */
+            secret: boolean;
+            /** Title */
+            title: string;
+        };
+        /** ConnectorAuthOut */
+        ConnectorAuthOut: {
+            /**
+             * Fields
+             * @description Empty for oauth2
+             */
+            fields?: components["schemas"]["ConnectorAuthFieldOut"][];
+            /** Help */
+            help?: string | null;
+            /**
+             * Provider
+             * @description oauth2: the OAuth provider
+             */
+            provider?: string | null;
+            /**
+             * Type
+             * @description api_key | api_key_pair | basic | bearer_token | oauth2
+             */
+            type: string;
+        };
+        /**
+         * ConnectorOut
+         * @description A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from.
+         */
+        ConnectorOut: {
+            /** Auth */
+            auth: components["schemas"]["ConnectorAuthOut"][];
+            /**
+             * Config Schema
+             * @description JSON Schema of the source's settings
+             */
+            config_schema: {
+                [key: string]: unknown;
+            };
+            /** Connector */
+            connector: string;
+            /** Streams */
+            streams: components["schemas"]["ConnectorStreamOut"][];
+            /** Version */
+            version: string;
+        };
+        /** ConnectorStreamOut */
+        ConnectorStreamOut: {
+            /**
+             * Cursor Field
+             * @description What a sync reads changes by; null: read whole every time
+             */
+            cursor_field: string | null;
+            /**
+             * Default
+             * @description Chosen when a source is connected, unless the owner changes the choice
+             */
+            default: boolean;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Primary Key */
+            primary_key: string[];
+            /** Title */
+            title: string;
+        };
         /** ConsentIn */
         ConsentIn: {
             /**
@@ -2120,6 +2283,32 @@ export interface components {
             pending_days?: number | null;
             /** Reason */
             reason: string;
+        };
+        /** DiscoveredStreamOut */
+        DiscoveredStreamOut: {
+            /**
+             * Chosen
+             * @description Whether the source reads it
+             */
+            chosen: boolean;
+            /**
+             * Cursor Field
+             * @description What a sync reads changes by; null: read whole every time
+             */
+            cursor_field: string | null;
+            /**
+             * Default
+             * @description Chosen when a source is connected, unless the owner changes the choice
+             */
+            default: boolean;
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Primary Key */
+            primary_key: string[];
+            /** Title */
+            title: string;
         };
         /** DpaOut */
         DpaOut: {
@@ -3708,6 +3897,31 @@ export interface components {
             name: string;
         };
         /**
+         * SourceCheckOut
+         * @description A source's sign-in tried now (ADR-0118): the vendor's answer as a reason code, never its words.
+         */
+        SourceCheckOut: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Reason
+             * @description When not ok: unauthorized | forbidden | not_found | rate_limited | unreachable | vendor_error | invalid_settings | blocked_address
+             */
+            reason: string | null;
+        };
+        /**
+         * SourceDiscoverOut
+         * @description The streams a source's connector offers and which of them the source reads.
+         */
+        SourceDiscoverOut: {
+            /** Connector */
+            connector: string;
+            /** Streams */
+            streams: components["schemas"]["DiscoveredStreamOut"][];
+            /** Version */
+            version: string;
+        };
+        /**
          * SourceOut
          * @description S-01 row and S-08 overview. Numbers come from the source's runs.
          */
@@ -3776,6 +3990,14 @@ export interface components {
              * @description API sources only
              */
             streams?: string[] | null;
+        };
+        /** SourceSyncIn */
+        SourceSyncIn: {
+            /**
+             * Full Refresh
+             * @description Streams to read again from their start date
+             */
+            full_refresh?: string[];
         };
         /** StaffMeOut */
         StaffMeOut: {
@@ -7814,6 +8036,172 @@ export interface operations {
             };
         };
     };
+    list_connectors_v1_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorOut"][];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_connector_v1_connectors__connector_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                connector_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     get_consent_v1_consent_get: {
         parameters: {
             query?: never;
@@ -10996,6 +11384,174 @@ export interface operations {
             };
         };
     };
+    check_source_v1_sources__source_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceCheckOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    discover_source_v1_sources__source_id__discover_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDiscoverOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_runs_v1_sources__source_id__runs_get: {
         parameters: {
             query?: {
@@ -11189,6 +11745,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunDetailOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    sync_source_v1_sources__source_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SourceSyncIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Bad request */

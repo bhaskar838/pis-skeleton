@@ -655,7 +655,7 @@ class SyncSourceInput:
 # transit key the moment they arrive and waits for this workflow, on queue ``acquire``. The worker opens the box,
 # checks the fields against the connector's spec, seals them with the tenant's key and keeps one credential per source
 # and kind. The input holds the box (``dcs_vault.transit.TransitBox.to_text``), which only that worker can open: never
-# a secret. The result names a reason code when nothing was stored.
+# a secret. A refusal fails the workflow and is not retried; control-api answers it as a credential not stored.
 STORE_CREDENTIAL_WORKFLOW = "StoreCredentialWorkflow"
 SOURCE_AUTH_KIND = "source_auth"  # a credential of key or basic auth; OAuth tokens are ``oauth_token``
 
@@ -679,3 +679,25 @@ class StoreCredentialResult:
     stored: bool
     rotated: bool = False
     fields: int = 0
+
+
+# A source's sign-in tried now (P4-T5a, ADR-0118): control-api waits for this workflow on queue ``acquire``; the worker
+# opens the source's credential and runs the connector's ``check`` (one cheap request) behind the egress guard. The
+# result is a ``CheckReason`` code, never the vendor's words.
+CHECK_SOURCE_WORKFLOW = "CheckSourceWorkflow"
+
+
+@dataclass(frozen=True)
+class CheckSourceInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+
+
+@dataclass(frozen=True)
+class CheckSourceResult:
+    """``ok``: the vendor answered the check as its API documents; otherwise ``reason`` says why (``unauthorized``,
+    ``unreachable`` ...)."""
+
+    ok: bool
+    reason: str | None = None

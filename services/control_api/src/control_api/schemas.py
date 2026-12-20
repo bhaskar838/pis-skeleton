@@ -927,6 +927,70 @@ class ApiSourceIn(Strict):
         return _source_name(v) or ""
 
 
+class SourceCheckOut(BaseModel):
+    """A source's sign-in tried now (ADR-0118): the vendor's answer as a reason code, never its words."""
+
+    ok: bool
+    reason: str | None = Field(
+        description="When not ok: unauthorized | forbidden | not_found | rate_limited | unreachable | vendor_error | "
+        "invalid_settings | blocked_address"
+    )
+
+
+class SourceSyncIn(Strict):
+    full_refresh: list[StreamName] = Field(
+        default_factory=list, max_length=100, description="Streams to read again from their start date"
+    )
+
+
+class ConnectorStreamOut(BaseModel):
+    name: str
+    title: str
+    description: str | None = None
+    primary_key: list[str]
+    cursor_field: str | None = Field(description="What a sync reads changes by; null: read whole every time")
+    default: bool = Field(
+        description="Chosen when a source is connected, unless the owner changes the choice"
+    )
+
+
+class DiscoveredStreamOut(ConnectorStreamOut):
+    chosen: bool = Field(description="Whether the source reads it")
+
+
+class SourceDiscoverOut(BaseModel):
+    """The streams a source's connector offers and which of them the source reads."""
+
+    connector: str
+    version: str
+    streams: list[DiscoveredStreamOut]
+
+
+class ConnectorAuthFieldOut(BaseModel):
+    name: str
+    title: str
+    secret: bool = Field(description="Write-only: never shown again once sent")
+    pattern: str | None = None
+    max_length: int | None = None
+
+
+class ConnectorAuthOut(BaseModel):
+    type: str = Field(description="api_key | api_key_pair | basic | bearer_token | oauth2")
+    fields: list[ConnectorAuthFieldOut] = Field(default_factory=list, description="Empty for oauth2")
+    help: str | None = None
+    provider: str | None = Field(default=None, description="oauth2: the OAuth provider")
+
+
+class ConnectorOut(BaseModel):
+    """A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from."""
+
+    connector: str
+    version: str
+    auth: list[ConnectorAuthOut]
+    config_schema: dict[str, Any] = Field(description="JSON Schema of the source's settings")
+    streams: list[ConnectorStreamOut]
+
+
 class SourcePatch(Strict):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     status: Literal["active", "paused"] | None = None

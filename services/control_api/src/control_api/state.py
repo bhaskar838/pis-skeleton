@@ -29,6 +29,10 @@ class WorkflowUnavailableError(Exception):
     """A workflow the API waits for did not answer in time, or failed: the caller may try again later."""
 
 
+class WorkflowRunningError(Exception):
+    """A workflow with this ID is running, and its key allows one at a time (a source's sync, ADR-0117)."""
+
+
 class WorkflowStarter:
     """Lazily connects to Temporal; replaced by a fake in unit tests."""
 
@@ -72,6 +76,29 @@ class WorkflowStarter:
             return handle.id
         except WorkflowAlreadyStartedError:
             return workflow_id  # idempotent: the same natural key is already running / done
+
+    async def start_exclusive(self, workflow: str, arg: object, *, workflow_id: str, task_queue: str) -> str:
+        """Start a workflow whose ID serves run after run: refused with ``WorkflowRunningError`` while one with the
+        ID runs, allowed again once it has closed; ``WorkflowUnavailableError`` when Temporal cannot be reached."""
+        from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
+        from temporalio.exceptions import WorkflowAlreadyStartedError
+        from temporalio.service import RPCError
+
+        try:
+            client = await self.client()
+            handle = await client.start_workflow(
+                workflow,
+                arg,
+                id=workflow_id,
+                task_queue=task_queue,
+                id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
+                id_conflict_policy=WorkflowIDConflictPolicy.FAIL,
+            )
+        except WorkflowAlreadyStartedError:
+            raise WorkflowRunningError(workflow_id) from None
+        except (RPCError, OSError) as exc:
+            raise WorkflowUnavailableError(workflow) from exc
+        return handle.id
 
     async def signal_with_start(
         self,

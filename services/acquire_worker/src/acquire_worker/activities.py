@@ -37,6 +37,7 @@ from temporalio.exceptions import ApplicationError
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
+    CHECK_SOURCE_ACTIVITY,
     COMMIT_ACTIVITY,
     EXTRACT_ACTIVITY,
     FINISH_ACTIVITY,
@@ -74,7 +75,7 @@ from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
-from dcs_contracts.workflows import SyncSourceInput
+from dcs_contracts.workflows import CheckSourceInput, CheckSourceResult, SyncSourceInput
 from dcs_vault import Sealed, Vault
 from dcs_vault import TenantKey as VaultTenantKey
 
@@ -118,7 +119,7 @@ class SyncActivities:
     heartbeat_s: float = HEARTBEAT_S
 
     def all(self) -> list[Any]:
-        return [self.begin, self.extract, self.commit, self.finish]
+        return [self.begin, self.extract, self.commit, self.finish, self.check_source]
 
     # ------------------------------------------------------------------------------------------------- begin
     @activity.defn(name=BEGIN_ACTIVITY)
@@ -160,6 +161,38 @@ class SyncActivities:
             await self._publish(inp, "running")
         return BeginResult(True, connector=shipped.id, version=shipped.version)
 
+    # ------------------------------------------------------------------------------------------------- check
+    @activity.defn(name=CHECK_SOURCE_ACTIVITY)
+    async def check_source(self, inp: CheckSourceInput) -> CheckSourceResult:
+        """The connector's ``check`` with the source's credential, behind the egress guard (P4-T5a, ADR-0118)."""
+        context.tenant_id_var.set(inp.tenant_id)
+        org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
+        async with self.db.org_tx(org_id, None) as s:
+            await check_org(s, inp.org_id, inp.tenant_id)
+            source = await api_source(s, inp.source_id)
+            if source.channel != "api" or source.status == "deleted":
+                raise refused("the source is not an API source")
+            shipped = self.connectors.get(source.catalog_id)
+            if shipped is None:
+                raise refused("the source's connector is not shipped")
+            try:
+                config = api_config(source.config)
+            except SourceConfigError as exc:
+                raise refused(str(exc)) from None
+            kind = credential_kind(config.auth_type)
+            cred = await credential_row(s, org_id, source_id, kind)
+            key = await s.get(TenantKey, org_id)
+        fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
+        cfg = ResolvedConfig(config.settings, config.auth_type, fields)
+        session = self.sessions(
+            policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
+        )
+        try:
+            result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, cfg)
+        finally:
+            session.close()
+        return CheckSourceResult(result.ok, result.reason)
+
     # ----------------------------------------------------------------------------------------------- extract
     @activity.defn(name=EXTRACT_ACTIVITY)
     async def extract(self, inp: ExtractInput) -> ExtractResult:
@@ -178,34 +211,15 @@ class SyncActivities:
             except SourceConfigError as exc:
                 raise refused(str(exc)) from None
             kind = credential_kind(config.auth_type)
-            cred = (
-                await s.execute(
-                    text(
-                        "SELECT ciphertext, nonce, aad FROM credential WHERE org_id = :o AND source_id = :s "
-                        "AND kind = :k"
-                    ),
-                    {"o": org_id, "s": source_id, "k": kind},
-                )
-            ).one_or_none()
+            cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
             states = await self._states(s, source_id)
             started = (
                 await s.execute(select(SyncRun.started_at).where(SyncRun.id == uuid.UUID(sync.sync_run_id)))
             ).scalar_one_or_none() or _now()
             consent = await record_at(s, org_id, source_id, started)
-        if key is None:
-            raise refused("the organisation has no tenant key")
-        if cred is None:
-            raise refused("the source has no credential")
-        if cred.aad != credential_aad(sync.tenant_id, kind, sync.source_id):
-            raise refused("the credential was sealed for another source")
-        tkey = VaultTenantKey(sync.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
-        try:
-            fields = credential_fields(
-                await self.vault.open(tkey, Sealed(bytes(cred.ciphertext), bytes(cred.nonce), cred.aad))
-            )
-        except SourceConfigError as exc:
-            raise refused(str(exc)) from None
+        fields = await open_fields(self.vault, sync.tenant_id, sync.source_id, kind, key, cred)
+        assert key is not None  # noqa: S101 - open_fields refused a missing key
         cfg = ResolvedConfig(config.settings, config.auth_type, fields)
         chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
         policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
@@ -434,6 +448,37 @@ class SyncActivities:
             )
         except Exception:  # noqa: BLE001 - the database is the record; events only spare polling
             log.warning("could not publish the sync's status")
+
+
+async def credential_row(s: Any, org_id: uuid.UUID, source_id: uuid.UUID, kind: str) -> Any:
+    """The source's sealed credential of ``kind`` (the restrictive policy lets this login read only those)."""
+    return (
+        await s.execute(
+            text(
+                "SELECT ciphertext, nonce, aad FROM credential WHERE org_id = :o AND source_id = :s AND kind = :k"
+            ),
+            {"o": org_id, "s": source_id, "k": kind},
+        )
+    ).one_or_none()
+
+
+async def open_fields(
+    vault: Vault, tenant_id: str, source_id: str, kind: str, key: Any, cred: Any
+) -> dict[str, str]:
+    """The credential's fields, opened with the tenant's key for the source's own purpose; refused otherwise."""
+    if key is None:
+        raise refused("the organisation has no tenant key")
+    if cred is None:
+        raise refused("the source has no credential")
+    if cred.aad != credential_aad(tenant_id, kind, source_id):
+        raise refused("the credential was sealed for another source")
+    tkey = VaultTenantKey(tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+    try:
+        return credential_fields(
+            await vault.open(tkey, Sealed(bytes(cred.ciphertext), bytes(cred.nonce), cred.aad))
+        )
+    except SourceConfigError as exc:
+        raise refused(str(exc)) from None
 
 
 async def check_org(s: Any, org_id: str, tenant_id: str) -> None:

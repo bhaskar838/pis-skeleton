@@ -33,7 +33,7 @@ from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore
 from control_api.mailer import MemoryMailer
 from control_api.realtime import MemoryPublisher
 from control_api.settings import ControlSettings
-from control_api.state import AppState, WorkflowUnavailableError
+from control_api.state import AppState, WorkflowRunningError, WorkflowUnavailableError
 from control_api.workflows.activities import ProvisioningActivities
 from control_api.workflows.definitions import DEPROVISION_STEPS, PROVISION_STEPS
 from control_api.workflows.inputs import (
@@ -167,6 +167,9 @@ class InlineWorkflows:
     signalled: list[tuple[str, Any, str, Any]] = field(
         default_factory=list
     )  # (workflow, arg, id, signal's arg)
+    # ``start_exclusive``: workflow IDs that are running, and workflows Temporal cannot start just now.
+    running: set[str] = field(default_factory=set)
+    unavailable: set[str] = field(default_factory=set)
 
     async def execute(
         self,
@@ -183,6 +186,14 @@ class InlineWorkflows:
         if handler is None:
             raise WorkflowUnavailableError(workflow)
         return await handler(arg)
+
+    async def start_exclusive(self, workflow: str, arg: object, *, workflow_id: str, task_queue: str) -> str:
+        if workflow in self.unavailable:
+            raise WorkflowUnavailableError(workflow)
+        if workflow_id in self.running:
+            raise WorkflowRunningError(workflow_id)
+        self.started.append((workflow, arg, workflow_id, task_queue))
+        return workflow_id
 
     async def signal_with_start(
         self,

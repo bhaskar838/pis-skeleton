@@ -1,5 +1,5 @@
 # ADR-0118: API sources and the secrets write path
-- Status: Accepted (P4-T5a). Builds on `dcs_vault`'s envelope encryption (a key per tenant), ADR-0011 (deployment
+- Status: Accepted (P4-T5a1, §7 P4-T5a2). Builds on `dcs_vault`'s envelope encryption (a key per tenant), ADR-0011 (deployment
   values), ADR-0038 (consent), ADR-0116 (Connector Spec v1), ADR-0117 (the acquire worker). P4-T5b adds OAuth sources (the provider's
   sign-in, the code exchanged by the worker), P4-T5c the token lifecycle
 - Date: 2026-12-19
@@ -81,6 +81,28 @@ otherwise the plan's: an ephemeral key agreement, HKDF, AES-256-GCM, the private
 been built on X25519. A later move to ML-KEM is a new `INFO` label and a new key pair; boxes live only as long as one
 request, so no stored data needs re-encrypting.
 
+### 7. Check, discover and sync (P4-T5a2)
+- `POST /v1/sources/{id}/check` (`sources:write`): `CheckSourceWorkflow` on queue `acquire`, waited for (30 s): the
+  worker opens the credential as a sync does and runs the connector's `check` behind the egress guard, once (the
+  person can ask again). The answer is `{ok, reason}`, a `CheckReason` code, never the vendor's words; audited as
+  `source.checked`. A source without a credential is 409 `credential-missing`; a worker that does not answer, 503.
+  The check reports only: whether a refused key moves a source to `needs_reauth` is P4-T5c's.
+- `POST /v1/sources/{id}/discover` (`sources:read`): the connector's streams (name, title, keys, cursor, default) and
+  which the source reads. Connector Spec v1's streams are the spec's own (`RestConnector.discover`), so the newest
+  version in `connector_version` answers without asking the vendor; a connector whose streams depend on the account
+  (P4-T7c) will discover through the worker.
+- `POST /v1/sources/{id}/sync` (`sources:write`, 202): a `queued` run (trigger `manual`), then `SyncSourceWorkflow`
+  under the source's one ID (`wf:sync:<tenant>:<source>`, ADR-0117), started after the commit with
+  `WorkflowStarter.start_exclusive`: an ID may serve again once its workflow has closed, never while it runs. A run
+  already `running`, or `queued` in the last 15 minutes, is 409 `sync-running` with its ID; a sync another way (a
+  schedule, P4-T6a) that starts in between ends the new run `cancelled` (`sync_running`), and a Temporal that cannot
+  be reached ends it `failed` (`INTERNAL_ERROR`, 503 `sync-not-started`). A paused source, one that `needs_reauth`,
+  one without a credential or an organisation without the DPA cannot sync; `full_refresh` names only the connector's
+  streams. Audited as `source.sync_requested` (the run, how many streams read again).
+- `GET /v1/connectors` and `GET /v1/connectors/{id}` (`sources:read`): each connector at its newest active version,
+  with its auth types and their fields (names, titles, whether secret, patterns and lengths), the settings' JSON
+  Schema and the streams: what S-03 draws its form from (P4-T9a). The same for every organisation.
+
 ## Consequences
 - A compromised control-api process sees the fields of the requests it serves while it is compromised, but no stored
   credential: those open only with the tenant's key through the acquire worker's login.
@@ -88,4 +110,4 @@ request, so no stored data needs re-encrypting.
   credentials changed (503), though nothing else stops.
 - A store that times out may still finish after the answer: the withdrawn source's credential is deleted first, and a
   late write lands on a deleted source the worker refuses to sync.
-- `POST .../check`, `.../discover` and `.../sync` follow (P4-T5a2), then S-03's form (P4-T9a).
+- S-03's form (P4-T9a) draws from `GET /v1/connectors/{id}` and drives these routes.

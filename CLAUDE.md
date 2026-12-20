@@ -183,8 +183,11 @@ Commit format: conventional commits.
   - `connectors.py` — API sources (ADR-0118): `POST /v1/sources` (channel `api`) and `PATCH`'s settings, streams
     and credential, checked against the connector's newest `connector_version` (pointers, never values); the
     fields are sealed to the acquire worker's transit key (`dcs_vault.transit`, P-384) and stored by
-    `StoreCredentialWorkflow`; no route returns one (`SourceOut.api` says only whether DCS holds it). Tests seed
-    a connector with `testing.seed_connector` and the transit pair `testing.TRANSIT_*` is in the test settings
+    `StoreCredentialWorkflow`; no route returns one (`SourceOut.api` says only whether DCS holds it). `.../check`
+    (`CheckSourceWorkflow`, waited for), `.../discover` (from the spec) and `.../sync` (a queued run, then
+    `WorkflowStarter.start_exclusive` under the source's one sync ID; tests set `InlineWorkflows.running`);
+    `GET /v1/connectors[/{id}]` for S-03's form. Tests seed a connector with `testing.seed_connector`; the
+    transit pair `testing.TRANSIT_*` is in the test settings
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -250,7 +253,7 @@ Commit format: conventional commits.
   `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no
   model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). `credentials.py`:
   `acquire.store_credential` opens control-api's box with the private transit key and seals the fields with the
-  tenant's key (ADR-0118). Tests replay cassettes through `testing.Replaying` and the `Shop` connector
+  tenant's key (ADR-0118); `acquire.check_source` runs a connector's `check` with the stored credential. Tests replay cassettes through `testing.Replaying` and the `Shop` connector
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

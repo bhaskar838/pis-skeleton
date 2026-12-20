@@ -36,26 +36,47 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from control_api import audit
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
-from control_api.models import ConnectorVersion, Credential, Source
-from control_api.schemas import ApiSourceIn, SourceOut, SourcePatch
+from control_api.models import ConnectorVersion, Credential, Source, SyncRun
+from control_api.schemas import (
+    ApiSourceIn,
+    ConnectorAuthFieldOut,
+    ConnectorAuthOut,
+    ConnectorOut,
+    ConnectorStreamOut,
+    DiscoveredStreamOut,
+    RunOut,
+    SourceCheckOut,
+    SourceDiscoverOut,
+    SourceOut,
+    SourcePatch,
+    SourceSyncIn,
+)
 from control_api.settings import ControlSettings
-from control_api.sources import _source, _summaries, name_taken
-from control_api.state import AppState, WorkflowUnavailableError
+from control_api.sources import CREDENTIAL_KINDS, _run_out, _source, _summaries, name_taken
+from control_api.state import AppState, WorkflowRunningError, WorkflowUnavailableError
 from control_api.tool_registry import semver_key
 from dcs_common.ids import workflow_id
-from dcs_common.problem import ProblemError
+from dcs_common.problem import ProblemError, not_found
 from dcs_contracts.connector_spec import ConnectorSpec, credential_errors, key_auth, settings_errors
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    CHECK_SOURCE_WORKFLOW,
     SOURCE_AUTH_KIND,
     STORE_CREDENTIAL_WORKFLOW,
+    SYNC_SOURCE_WORKFLOW,
+    CheckSourceInput,
+    CheckSourceResult,
     StoreCredentialInput,
     StoreCredentialResult,
+    SyncSourceInput,
+    sync_workflow_id,
 )
 from dcs_vault import build_aad
 from dcs_vault.transit import load_public, seal_to
 
 CREDENTIAL_WAIT: Final = timedelta(seconds=30)
+CHECK_WAIT: Final = timedelta(seconds=30)
+QUEUED_FOR: Final = timedelta(minutes=15)  # a queued run older than this never started: it holds nothing up
 MAX_SETTINGS_BYTES: Final = 16 * 1024
 # Statuses a source's configuration may change in; a stored credential also mends these two.
 EDITABLE: Final = frozenset({"active", "paused"})
@@ -353,3 +374,241 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
             return (await _summaries(session, ctx.org_id, [source]))[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
+
+
+# ------------------------------------------------------------------------------------- connector ops (P4-T5a2)
+async def _api_source(
+    session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, *, lock: bool = False
+) -> Source:
+    source = await _source(session, ctx, source_id, lock=lock)
+    if source.channel != "api":
+        raise ProblemError(
+            409, slug="not-an-api-source", detail="Only an API source does this; files run when they arrive."
+        )
+    return source
+
+
+async def _holds_credential(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID) -> bool:
+    found = await session.scalar(
+        select(Credential.id).where(
+            Credential.org_id == ctx.org_id,
+            Credential.source_id == source_id,
+            Credential.kind.in_(CREDENTIAL_KINDS),
+        )
+    )
+    return found is not None
+
+
+def _no_credential() -> ProblemError:
+    return ProblemError(409, slug="credential-missing", detail="Sign in to the source first.")
+
+
+async def check(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceCheckOut:
+    """The source's sign-in tried now by the acquire worker (``CheckSourceWorkflow``), audited by outcome."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await _api_source(session, ctx, source_id)
+        if not await _holds_credential(session, ctx, source_id):
+            raise _no_credential()
+    try:
+        result = await state.workflows.execute(
+            CHECK_SOURCE_WORKFLOW,
+            CheckSourceInput(str(ctx.org_id), ctx.tenant_id, str(source_id)),
+            workflow_id=workflow_id("check", ctx.tenant_id, f"{source_id}.{uuid.uuid4().hex[:12]}"),
+            task_queue=ACQUIRE_TASK_QUEUE,
+            result_type=CheckSourceResult,
+            execution_timeout=CHECK_WAIT,
+        )
+    except WorkflowUnavailableError:
+        raise ProblemError(
+            503,
+            slug="check-unavailable",
+            detail="The source could not be checked just now. Try again in a minute.",
+        ) from None
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="source.checked",
+            org_id=ctx.org_id,
+            target_type="source",
+            target_id=str(source_id),
+            details={"ok": result.ok, "reason": result.reason},
+        )
+    return SourceCheckOut(ok=result.ok, reason=result.reason)
+
+
+def _stream(s: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "name": s["name"],
+        "title": s["title"],
+        "description": s.get("description"),
+        "primary_key": list(s["primary_key"]),
+        "cursor_field": s.get("cursor_field"),
+        "default": bool(s["default"]),
+    }
+
+
+async def discover(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceDiscoverOut:
+    """The streams the source's connector offers and which the source reads. Connector Spec v1's streams are the
+    spec's own (``RestConnector.discover``), so the newest version answers without asking the vendor."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _api_source(session, ctx, source_id)
+        version = await released(session, source.catalog_id or "")
+    if version is None:
+        raise _not_shipped()
+    chosen = set(source.config.get("streams") or [])
+    streams = [
+        DiscoveredStreamOut(**_stream(s), chosen=s["name"] in chosen if chosen else bool(s["default"]))
+        for s in version.spec["streams"]
+    ]
+    return SourceDiscoverOut(connector=version.connector_id, version=version.version, streams=streams)
+
+
+def _not_shipped() -> ProblemError:
+    return ProblemError(
+        409, slug="connector-not-shipped", detail="This release no longer ships the source's connector."
+    )
+
+
+async def sync(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourceSyncIn) -> RunOut:
+    """A sync now: a ``queued`` run, then ``SyncSourceWorkflow`` under the source's one workflow ID (ADR-0117)."""
+    _active(ctx)
+    wf_id = sync_workflow_id(ctx.tenant_id, str(source_id))
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _api_source(
+            session, ctx, source_id, lock=True
+        )  # two requests for one source queue here
+        if source.status == "paused":
+            raise ProblemError(409, slug="source-paused", detail="Resume the source first.")
+        if source.status == "needs_reauth":
+            raise ProblemError(409, slug="source-needs-reauth", detail="Sign in to the source again first.")
+        await require_consent(session, ctx.org_id)
+        version = await released(session, source.catalog_id or "")
+        if version is None:
+            raise _not_shipped()
+        names = {s["name"] for s in version.spec["streams"]}
+        unknown = [
+            f"/full_refresh/{i}: not one of the connector's streams"
+            for i, n in enumerate(body.full_refresh)
+            if n not in names
+        ]
+        if unknown:
+            raise invalid(unknown)
+        if not await _holds_credential(session, ctx, source_id):
+            raise _no_credential()
+        busy = await session.scalar(
+            select(SyncRun.id)
+            .where(
+                SyncRun.org_id == ctx.org_id,
+                SyncRun.source_id == source_id,
+                (SyncRun.status == "running")
+                | ((SyncRun.status == "queued") & (SyncRun.created_at > _now() - QUEUED_FOR)),
+            )
+            .order_by(SyncRun.created_at.desc())
+            .limit(1)
+        )
+        if busy is not None:
+            raise _running(busy)
+        run = SyncRun(
+            org_id=ctx.org_id, source_id=source_id, trigger="manual", status="queued", workflow_id=wf_id
+        )
+        session.add(run)
+        await session.flush()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="source.sync_requested",
+            org_id=ctx.org_id,
+            target_type="source",
+            target_id=str(source_id),
+            details={"sync_run_id": str(run.id), "full_refresh": len(body.full_refresh)},
+        )
+        out = _run_out(run, None)
+    inp = SyncSourceInput(
+        str(ctx.org_id), ctx.tenant_id, str(source_id), str(run.id), list(body.full_refresh)
+    )
+    try:  # after the commit, so the workflow finds its run
+        await state.workflows.start_exclusive(
+            SYNC_SOURCE_WORKFLOW, inp, workflow_id=wf_id, task_queue=ACQUIRE_TASK_QUEUE
+        )
+    except WorkflowRunningError:  # a sync another way (a schedule) started between the check and here
+        await _end_run(state, ctx, run.id, "cancelled", "sync_running")
+        raise _running(None) from None
+    except WorkflowUnavailableError:
+        await _end_run(state, ctx, run.id, "failed", "INTERNAL_ERROR")
+        raise ProblemError(
+            503,
+            slug="sync-not-started",
+            detail="The sync could not be started just now. Try again in a minute.",
+        ) from None
+    return out
+
+
+def _running(run_id: uuid.UUID | None) -> ProblemError:
+    """409 ``sync-running``, with the run under way when this request found it."""
+    detail = "This source is syncing now."
+    if run_id is None:
+        return ProblemError(409, slug="sync-running", detail=detail)
+    return ProblemError(409, slug="sync-running", detail=detail, run_id=str(run_id))
+
+
+async def _end_run(state: AppState, ctx: OrgContext, run_id: uuid.UUID, status: str, reason: str) -> None:
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await session.execute(
+            update(SyncRun)
+            .where(SyncRun.id == run_id, SyncRun.org_id == ctx.org_id, SyncRun.status == "queued")
+            .values(status=status, finished_at=_now(), error={"code": reason})
+        )
+
+
+# ------------------------------------------------------------------------------------------ connectors (S-03)
+def connector_out(version: ConnectorVersion) -> ConnectorOut:
+    spec = version.spec
+    auth = [
+        ConnectorAuthOut(
+            type=a["type"],
+            fields=[
+                ConnectorAuthFieldOut(
+                    name=f["name"],
+                    title=f["title"],
+                    secret=bool(f["secret"]),
+                    pattern=f.get("pattern"),
+                    max_length=f.get("max_length"),
+                )
+                for f in a.get("fields", [])
+            ],
+            help=a.get("help"),
+            provider=a.get("provider"),
+        )
+        for a in spec["auth"]
+    ]
+    return ConnectorOut(
+        connector=version.connector_id,
+        version=version.version,
+        auth=auth,
+        config_schema=dict(spec["config_schema"]),
+        streams=[ConnectorStreamOut(**_stream(s)) for s in spec["streams"]],
+    )
+
+
+async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut]:
+    """Each connector this release ships, at its newest active version, by ID."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        rows = (
+            await session.scalars(select(ConnectorVersion).where(ConnectorVersion.status == "active"))
+        ).all()
+    newest: dict[str, ConnectorVersion] = {}
+    for row in rows:
+        if row.connector_id not in newest or semver_key(row.version) > semver_key(
+            newest[row.connector_id].version
+        ):
+            newest[row.connector_id] = row
+    return [connector_out(newest[k]) for k in sorted(newest)]
+
+
+async def get_connector(state: AppState, ctx: OrgContext, connector_id: str) -> ConnectorOut:
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        version = await released(session, connector_id)
+    if version is None:
+        raise not_found()
+    return connector_out(version)

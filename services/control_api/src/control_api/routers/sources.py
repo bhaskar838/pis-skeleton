@@ -6,6 +6,8 @@
   source's settings, streams and credential too. Credentials are write-only: no route returns them.
 - ``GET /v1/sources/{id}/runs``: its runs, newest first; ``GET .../runs/{run_id}``: what each step found.
 - ``POST .../runs/{run_id}/retry``: run a stored file again after a passing failure (``sources:write``).
+- ``POST .../check``: an API source's sign-in tried now; ``POST .../sync``: a sync now (``sources:write``);
+  ``POST .../discover``: the streams its connector offers and which it reads (``sources:read``). ADR-0118.
 """
 
 from __future__ import annotations
@@ -17,7 +19,18 @@ from fastapi import APIRouter, Depends, Query
 
 from control_api import connectors, sources
 from control_api.deps import OrgContext, StateDep, require
-from control_api.schemas import ApiSourceIn, Page, RunDetailOut, RunOut, SourceOut, SourcePatch, SourceStatus
+from control_api.schemas import (
+    ApiSourceIn,
+    Page,
+    RunDetailOut,
+    RunOut,
+    SourceCheckOut,
+    SourceDiscoverOut,
+    SourceOut,
+    SourcePatch,
+    SourceStatus,
+    SourceSyncIn,
+)
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/sources", tags=["sources"], responses=PROBLEM_RESPONSES)
@@ -80,3 +93,22 @@ async def get_run(source_id: uuid.UUID, run_id: uuid.UUID, state: StateDep, ctx:
 )
 async def retry_run(source_id: uuid.UUID, run_id: uuid.UUID, state: StateDep, ctx: Writer) -> RunDetailOut:
     return await sources.retry_run(state, ctx, source_id, run_id)
+
+
+@router.post("/{source_id}/check", response_model=SourceCheckOut, summary="Try an API source's sign-in now")
+async def check_source(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> SourceCheckOut:
+    return await connectors.check(state, ctx, source_id)
+
+
+@router.post(
+    "/{source_id}/discover", response_model=SourceDiscoverOut, summary="The streams an API source can read"
+)
+async def discover_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceDiscoverOut:
+    return await connectors.discover(state, ctx, source_id)
+
+
+@router.post("/{source_id}/sync", status_code=202, response_model=RunOut, summary="Sync an API source now")
+async def sync_source(
+    source_id: uuid.UUID, state: StateDep, ctx: Writer, body: SourceSyncIn | None = None
+) -> RunOut:
+    return await connectors.sync(state, ctx, source_id, body or SourceSyncIn())

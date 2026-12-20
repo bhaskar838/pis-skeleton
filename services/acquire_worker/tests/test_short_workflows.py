@@ -14,11 +14,14 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from acquire_worker.contracts import STORE_CREDENTIAL_ACTIVITY, SYNC_REFUSED
+from acquire_worker.contracts import CHECK_SOURCE_ACTIVITY, STORE_CREDENTIAL_ACTIVITY, SYNC_REFUSED
 from acquire_worker.workflows import WORKFLOWS
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    CHECK_SOURCE_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
+    CheckSourceInput,
+    CheckSourceResult,
     StoreCredentialInput,
     StoreCredentialResult,
 )
@@ -70,3 +73,29 @@ async def test_a_refused_credential_fails_at_once(env: WorkflowEnvironment) -> N
     with pytest.raises(WorkflowFailureError):
         await run(env, STORE_CREDENTIAL_WORKFLOW, STORE, StoreCredentialResult, [store])
     assert attempts == [1]
+
+
+CHECK = CheckSourceInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))
+
+
+async def test_check_source_answers_the_connector_s_check(env: WorkflowEnvironment) -> None:
+    @activity.defn(name=CHECK_SOURCE_ACTIVITY)
+    async def check(inp: CheckSourceInput) -> CheckSourceResult:
+        assert inp == CHECK
+        return CheckSourceResult(False, "unauthorized")
+
+    out = await run(env, CHECK_SOURCE_WORKFLOW, CHECK, CheckSourceResult, [check])
+    assert out == CheckSourceResult(False, "unauthorized")
+
+
+async def test_a_check_is_tried_once(env: WorkflowEnvironment) -> None:
+    attempts: list[int] = []
+
+    @activity.defn(name=CHECK_SOURCE_ACTIVITY)
+    async def check(inp: CheckSourceInput) -> CheckSourceResult:
+        attempts.append(activity.info().attempt)
+        raise RuntimeError("the vault was unreachable")
+
+    with pytest.raises(WorkflowFailureError):
+        await run(env, CHECK_SOURCE_WORKFLOW, CHECK, CheckSourceResult, [check])
+    assert attempts == [1]  # the person who asked can ask again

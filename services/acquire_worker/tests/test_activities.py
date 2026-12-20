@@ -48,7 +48,14 @@ from dcs_connector_sdk.manifest import timestamp
 from dcs_connector_sdk.rest import format_param
 from dcs_connector_sdk.testing import interaction
 from dcs_contracts.manifest import manifest_bytes, validate_manifest
-from dcs_contracts.workflows import RegisterBatchInput, RegisterBatchResult, SyncSourceInput, sync_workflow_id
+from dcs_contracts.workflows import (
+    CheckSourceInput,
+    CheckSourceResult,
+    RegisterBatchInput,
+    RegisterBatchResult,
+    SyncSourceInput,
+    sync_workflow_id,
+)
 from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault import Vault, build_aad
 
@@ -431,6 +438,54 @@ async def test_extract_refuses_a_source_it_cannot_open(rig: Rig, control: Any) -
     await refused_with(await extract(await api_source(control, org, plaintext=b"[1, 2]")), "credential")
     await refused_with(await extract(await api_source(control, org, config={"settings": {}})), "no auth type")
     await refused_with(await extract(await api_source(control, org, catalog="nope")), "not shipped")
+
+
+# ---------------------------------------------------------------------------------------------------- check
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (200, CheckSourceResult(True)),
+        (401, CheckSourceResult(False, "unauthorized")),
+        (403, CheckSourceResult(False, "forbidden")),
+    ],
+)
+async def test_check_source_signs_in_with_the_stored_credential(
+    rig: Rig, control: Any, status: int, expected: CheckSourceResult
+) -> None:
+    _, org = await control.signup("Checked Co", "IN")
+    src = await api_source(control, org)
+    acts = rig.acts(
+        Replaying(shop_cassette(me(status)))
+    )  # the cassette matches the Authorization header it sent
+    result = await ActivityEnvironment().run(
+        acts.check_source, CheckSourceInput(org["id"], src.tenant, src.id)
+    )
+    assert result == expected
+
+
+async def test_check_source_refuses_what_it_cannot_open(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Unchecked Co", "IN")
+    acts = rig.acts()
+
+    async def check(src: ApiSource) -> Any:
+        return ActivityEnvironment().run(acts.check_source, CheckSourceInput(org["id"], src.tenant, src.id))
+
+    await refused_with(await check(await api_source(control, org, plaintext=None)), "no credential")
+    await refused_with(
+        await check(await api_source(control, org, sealed_for=str(uuid.uuid4()))), "another source"
+    )
+    await refused_with(await check(await api_source(control, org, config={"settings": {}})), "no auth type")
+    await refused_with(await check(await api_source(control, org, catalog="nope")), "not shipped")
+    await refused_with(await check(await api_source(control, org, channel="upload")), "not an API source")
+    await refused_with(await check(await api_source(control, org, status="deleted")), "not an API source")
+    _, other = await control.signup("Other Checked Co", "IN")
+    theirs = await api_source(control, other)
+    await refused_with(
+        ActivityEnvironment().run(
+            acts.check_source, CheckSourceInput(org["id"], org["tenant_id"], theirs.id)
+        ),
+        "not this organisation's",
+    )
 
 
 async def test_a_source_that_fails_its_check_keeps_nothing(rig: Rig, control: Any, s3_client: Any) -> None:

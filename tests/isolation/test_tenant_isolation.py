@@ -129,6 +129,11 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/sources/{source_id}/runs": "tenant",
     "GET /v1/sources/{source_id}/runs/{run_id}": "tenant",
     "POST /v1/sources/{source_id}/runs/{run_id}/retry": "tenant",
+    "POST /v1/sources/{source_id}/check": "tenant",
+    "POST /v1/sources/{source_id}/discover": "tenant",
+    "POST /v1/sources/{source_id}/sync": "tenant",
+    "GET /v1/connectors": "tenant",
+    "GET /v1/connectors/{connector_id}": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
     "PUT /v1/mappings/{dataset_id}": "tenant",
     "POST /v1/mappings/{dataset_id}/dry-run": "tenant",
@@ -193,7 +198,7 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/proposals": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
-SELECTORS = {"entity", "tool_id"}
+SELECTORS = {"entity", "tool_id", "connector_id"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
@@ -250,6 +255,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/sftp/keys": lambda ids: {"name": "intruder", "public_key": ids["sftp_public_key"]},
     "PUT /v1/consent": {"dpa_version": "2026-12-01", "accept_dpa": True, "llm_mode": "off"},
     "PATCH /v1/sources/{source_id}": {"name": "pwned", "status": "paused"},
+    "POST /v1/sources/{source_id}/sync": {"full_refresh": []},
     "POST /v1/sources": {  # a connector no test records: A's own request ends at the checks (422)
         "channel": "api",
         "connector": "isolation_none",
@@ -707,6 +713,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "token": "x" * 43,
         "key": "system.maintenance",
         "tool_id": "ref.revenue_by_month",
+        "connector_id": "shop",
         "tool_run_id": b["tool_run"],
         "artifact_key": "main",
         "proposal_id": b["proposal"],

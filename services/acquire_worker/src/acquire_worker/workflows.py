@@ -30,6 +30,7 @@ from temporalio.exceptions import ActivityError, ApplicationError, WorkflowAlrea
 with workflow.unsafe.imports_passed_through():
     from acquire_worker.contracts import (
         BEGIN_ACTIVITY,
+        CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
@@ -48,6 +49,7 @@ with workflow.unsafe.imports_passed_through():
         outcome_stats,
     )
     from dcs_contracts.workflows import (
+        CHECK_SOURCE_WORKFLOW,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         PROFILE_BATCH_ACTIVITY,
@@ -55,6 +57,8 @@ with workflow.unsafe.imports_passed_through():
         REGISTRY_TASK_QUEUE,
         STORE_CREDENTIAL_WORKFLOW,
         SYNC_SOURCE_WORKFLOW,
+        CheckSourceInput,
+        CheckSourceResult,
         MappingInput,
         ProfileBatchInput,
         ProfileBatchResult,
@@ -214,4 +218,21 @@ class StoreCredentialWorkflow:
         return result
 
 
-WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow]
+@workflow.defn(name=CHECK_SOURCE_WORKFLOW)
+class CheckSourceWorkflow:
+    """A source's sign-in tried once (P4-T5a, ADR-0118); control-api waits for it. Not retried: the person who asked
+    can ask again. A refusal fails the workflow."""
+
+    @workflow.run
+    async def run(self, inp: CheckSourceInput) -> CheckSourceResult:
+        result: CheckSourceResult = await workflow.execute_activity(
+            CHECK_SOURCE_ACTIVITY,
+            inp,
+            result_type=CheckSourceResult,
+            start_to_close_timeout=timedelta(seconds=25),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result
+
+
+WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow, CheckSourceWorkflow]

@@ -10,9 +10,9 @@ from typing import Any, cast
 import pytest
 from pydantic import ValidationError
 
-from control_api.connectors import config_problems, credential_problems, transit_recipient
-from control_api.models import Source, SyncRun, Upload
-from control_api.schemas import ApiSourceIn, SourcePatch
+from control_api.connectors import config_problems, connector_out, credential_problems, transit_recipient
+from control_api.models import ConnectorVersion, Source, SyncRun, Upload
+from control_api.schemas import ApiSourceIn, SourcePatch, SourceSyncIn
 from control_api.sources import RETRYABLE, _reason, _retryable, _run_out, api_view
 from dcs_contracts.connector_spec import ConnectorSpec
 
@@ -225,4 +225,41 @@ def test_api_view_holds_no_credential() -> None:
         {},
         [],
         False,
+    )
+
+
+def test_sync_body() -> None:
+    assert SourceSyncIn().full_refresh == []
+    assert SourceSyncIn(full_refresh=["orders"]).full_refresh == ["orders"]
+    for bad in ({"full_refresh": "orders"}, {"full_refresh": [""]}, {"full_refresh": ["a"] * 101}, {"x": 1}):
+        with pytest.raises(ValidationError):
+            SourceSyncIn.model_validate(bad)
+
+
+def test_connector_out_keeps_names_and_rules_only() -> None:
+    version = ConnectorVersion(connector_id="shop", version="1.0.0", spec=SPEC, spec_sha256="ab" * 32)
+    out = connector_out(version).model_dump()
+    assert out["auth"] == [
+        {
+            "type": "api_key",
+            "fields": [
+                {"name": "api_key", "title": "API key", "secret": True, "pattern": None, "max_length": None}
+            ],
+            "help": None,
+            "provider": None,
+        },
+        {"type": "oauth2", "fields": [], "help": None, "provider": "shop"},
+    ]
+    assert out["streams"][1] == {
+        "name": "refunds",
+        "title": "Refunds",
+        "description": None,
+        "primary_key": ["id"],
+        "cursor_field": None,
+        "default": False,
+    }
+    assert (out["connector"], out["version"], out["config_schema"]) == (
+        "shop",
+        "1.0.0",
+        SPEC["config_schema"],
     )
