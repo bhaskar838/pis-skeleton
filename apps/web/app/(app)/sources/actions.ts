@@ -2,9 +2,11 @@
 
 /**
  * S-08 and S-09 server actions (ADR-0039): rename, pause or resume a source, and run a stored file again. The API has
- * the final word on each (permissions, names unique per organisation, which runs may be retried).
+ * the final word on each (permissions, names unique per organisation, which runs may be retried). S-03's and an API
+ * source's (P4-T9a, ADR-0118): connect one, test its sign-in, sync it now, and change its streams, settings or
+ * credential. A credential goes to control-api and nowhere else: never into a result, a log or a revalidated page.
  */
-import type { Source, SourceRunDetail } from "@dcs/api-client";
+import type { ApiSourceIn, Source, SourceCheck, SourceRun, SourceRunDetail } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -49,3 +51,77 @@ export async function retryRun(sourceId: string, runId: string): Promise<RetryRe
   revalidatePath(`/sources/${sid.data}`);
   return { ok: true, runId: result.data.id };
 }
+
+// ---------------------------------------------------------------- API sources (S-03, S-08; P4-T9a)
+
+export type CheckResult = { ok: true; check: SourceCheck } | { ok: false; error: string };
+export type SyncResult = { ok: true; runId: string } | { ok: false; error: string; runId?: string };
+
+const FIELD_MAX = 4096;
+const streamsSchema = z.array(z.string().min(1).max(64)).max(200);
+const credentialsSchema = z.record(z.string().min(1, "Fill in every field.").max(FIELD_MAX));
+const settingsSchema = z.record(z.unknown());
+const connectSchema = z.object({
+  channel: z.literal("api"),
+  connector: z.string().regex(/^[a-z][a-z0-9_]{1,47}$/),
+  auth_type: z.string().min(1).max(64),
+  credentials: credentialsSchema,
+  name: z.string().trim().min(1, "Give the source a name.").max(120, "Use at most 120 characters."),
+  settings: settingsSchema.default({}),
+  streams: streamsSchema.min(1, "Choose at least one kind of data to read."),
+});
+const connectionSchema = z
+  .object({
+    streams: streamsSchema.min(1, "Choose at least one kind of data to read.").optional(),
+    settings: settingsSchema.optional(),
+    credentials: credentialsSchema.optional(),
+  })
+  .refine((p) => p.streams !== undefined || p.settings !== undefined || p.credentials !== undefined, "Nothing to change.");
+
+export async function connectApiSource(body: ApiSourceIn): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const parsed = connectSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Source>("/v1/sources", { method: "POST", org: membership.org_id, body: parsed.data });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath("/sources");
+  return { ok: true, source: result.data };
+}
+
+export async function updateConnection(
+  sourceId: string,
+  patch: { streams?: string[]; settings?: Record<string, unknown>; credentials?: Record<string, string> },
+): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  const body = connectionSchema.safeParse(patch);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  if (!body.success) return { ok: false, error: body.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Source>(`/v1/sources/${sid.data}`, { method: "PATCH", org: membership.org_id, body: body.data });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, source: result.data };
+}
+
+export async function checkSource(sourceId: string): Promise<CheckResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<SourceCheck>(`/v1/sources/${sid.data}/check`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, check: result.data };
+}
+
+export async function syncSource(sourceId: string): Promise<SyncResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<SourceRun>(`/v1/sources/${sid.data}/sync`, { method: "POST", org: membership.org_id, body: {} });
+  revalidatePath(`/sources/${sid.data}`);
+  if (result.ok) return { ok: true, runId: result.data.id };
+  const running = (result.problem as { run_id?: unknown }).run_id;
+  const runId = typeof running === "string" && id.safeParse(running).success ? running : undefined;
+  return { ok: false, error: problemMessage(result.problem), runId };
+}
+

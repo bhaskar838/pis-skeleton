@@ -1,10 +1,12 @@
 /**
  * Sources (S-01, S-08, S-09; ADR-0039): what each channel is, the states of a source and of a run, and the steps a
- * received file went through, read from the run's counts and verdicts (never the file's content).
+ * received file went through, read from the run's counts and verdicts (never the file's content). An API source's
+ * sync (P4-T9a) has its own steps and a line per stream, read from the run's counts and reason codes.
  */
-import type { SourceRun, SourceRunDetail } from "@dcs/api-client";
+import type { Source, SourceRun, SourceRunDetail, SourceRunStream } from "@dcs/api-client";
 
-import { formatBytes, parserLabel, reasonText, type Tone } from "./ingest";
+import { checkReason, connectorLabel } from "./connectors";
+import { formatBytes, parserLabel, type ReasonText, reasonText, type Tone } from "./ingest";
 
 export const CHANNELS: Record<string, { label: string; how: string }> = {
   upload: { label: "Browser upload", how: "Files your team uploads in the upload centre." },
@@ -17,8 +19,21 @@ export const CHANNELS: Record<string, { label: string; how: string }> = {
   browser: { label: "Assisted browser", how: "Reports downloaded in an assisted browser session." },
 };
 
-/** Channels a source can be listed by in S-01 (Phase 1 sources are file channels). */
+/** Channels a source can be listed by in S-01: the file channels (Phase 1) and app connections (P4-T9a). */
 export const FILE_CHANNELS = ["upload", "email", "sftp"] as const;
+export const LISTED_CHANNELS = [...FILE_CHANNELS, "api"] as const;
+
+/** A source's line under its name in S-01: its channel, then its files or its connector. */
+export function sourceSummary(source: Pick<Source, "channel" | "files" | "api">): string {
+  const channel = sourceChannel(source.channel).label;
+  if (source.channel === "api") return source.api ? `${channel} · ${connectorLabel(source.api.connector)}` : channel;
+  return `${channel} · ${source.files.toLocaleString("en-IN")} ${source.files === 1 ? "file" : "files"}`;
+}
+
+/** When a source's data is new: files when they arrive; an app's when it syncs (schedules arrive with P4-T6a). */
+export function freshnessText(channel: string): string {
+  return channel === "api" ? "When synced" : "When files arrive";
+}
 
 export function sourceChannel(channel: string): { label: string; how: string } {
   return CHANNELS[channel] ?? { label: channel, how: "" };
@@ -28,6 +43,7 @@ export const SOURCE_STATUS: Record<string, { label: string; tone: Tone }> = {
   active: { label: "Active", tone: "success" },
   paused: { label: "Paused", tone: "warning" },
   error: { label: "Error", tone: "danger" },
+  needs_reauth: { label: "Sign in again", tone: "danger" },
 };
 
 export function sourceStatus(status: string): { label: string; tone: Tone } {
@@ -53,8 +69,9 @@ export function isRunFinished(status: string): boolean {
   return status !== "queued" && status !== "running";
 }
 
-/** How the run started. A manual run is a retry, or a duplicate processed anyway. */
-export function triggerLabel(run: Pick<SourceRun, "trigger" | "retry_of">): string {
+/** How the run started. A file's manual run is a retry, or a duplicate processed anyway; an API source's, a sync now. */
+export function triggerLabel(run: Pick<SourceRun, "trigger" | "retry_of">, channel?: string): string {
+  if (run.trigger === "manual" && channel === "api") return "Synced now";
   if (run.trigger === "manual") return run.retry_of ? "Run again" : "Processed anyway";
   return (
     { upload: "Uploaded", email: "Sent by e-mail", sftp: "Sent by SFTP", concierge: "Added by DCS", schedule: "Scheduled" }[
@@ -139,3 +156,104 @@ export function runSteps(d: SourceRunDetail): RunStep[] {
     return step;
   });
 }
+
+// ---------------------------------------------------------------- API sources (P4-T9a)
+
+/** Why a run stopped, in words: an API source's reasons are the connector's codes, a file's are the parser's. */
+export function runReason(code: string | null | undefined, channel: string): ReasonText | undefined {
+  return channel === "api" ? checkReason(code) : reasonText(code);
+}
+
+export const STREAM_STATUS: Record<SourceRunStream["status"], { label: string; tone: Tone }> = {
+  read: { label: "Read", tone: "success" },
+  empty: { label: "Nothing new", tone: "neutral" },
+  failed: { label: "Failed", tone: "danger" },
+};
+
+export function streamStatus(status: string): { label: string; tone: Tone } {
+  return STREAM_STATUS[status as SourceRunStream["status"]] ?? { label: status, tone: "neutral" };
+}
+
+/** A stream's log lines by level, in words ("2 warnings · 1 error"); empty when it logged nothing worth a look. */
+export function logText(logs: Record<string, number>): string {
+  const words: [string, string, string][] = [
+    ["error", "error", "errors"],
+    ["warning", "warning", "warnings"],
+  ];
+  return words
+    .filter(([level]) => (logs[level] ?? 0) > 0)
+    .map(([level, one, many]) => plural(logs[level] ?? 0, one, many))
+    .join(" · ");
+}
+
+export interface SyncTotals {
+  streams: number;
+  read: number;
+  failed: number;
+  records: number;
+}
+
+export function syncTotals(streams: SourceRunStream[]): SyncTotals {
+  return {
+    streams: streams.length,
+    read: streams.filter((s) => s.status !== "failed").length,
+    failed: streams.filter((s) => s.status === "failed").length,
+    records: streams.reduce((n, s) => n + s.records, 0),
+  };
+}
+
+export interface SyncStep {
+  key: "queued" | "signed_in" | "read" | "recorded";
+  label: string;
+  state: StepState;
+  note?: string;
+}
+
+const SYNC_LABELS: Record<SyncStep["key"], string> = {
+  queued: "Sync asked for",
+  signed_in: "Signed in to the app",
+  read: "Data read and stored",
+  recorded: "Datasets recorded",
+};
+
+/**
+ * S-09's timeline for an API sync. A sync that got no stream read stopped at signing in (the check failed, or it never
+ * began); one with streams read and no batch stopped before recording. A partial sync recorded what it read.
+ */
+export function syncSteps(d: SourceRunDetail): SyncStep[] {
+  const streams = d.streams ?? [];
+  const totals = syncTotals(streams);
+  const finished = isRunFinished(d.status);
+  const done: Record<SyncStep["key"], boolean> = {
+    queued: true,
+    signed_in: streams.length > 0 || Boolean(d.batch_id),
+    read: totals.read > 0 || Boolean(d.batch_id),
+    recorded: Boolean(d.batch_id),
+  };
+  const notes: Partial<Record<SyncStep["key"], string>> = {
+    signed_in: done.signed_in ? undefined : (checkReason(d.reason)?.title ?? undefined),
+    read: streams.length
+      ? `${plural(totals.read, "stream", "streams")} of ${totals.streams} · ${plural(totals.records, "record", "records")}`
+      : undefined,
+    recorded: d.batch_id ? `${plural(d.datasets ?? 0, "table", "tables")} · ready in Data Studio` : undefined,
+  };
+  const keys = Object.keys(SYNC_LABELS) as SyncStep["key"][];
+  let reached = false;
+  return keys.map((key) => {
+    const step: SyncStep = { key, label: SYNC_LABELS[key], state: "done", note: notes[key] };
+    if (done[key] && !reached) return step;
+    if (reached) {
+      step.state = finished ? "skipped" : "pending";
+      return step;
+    }
+    reached = true;
+    if (!finished) step.state = "current";
+    else if (d.status === "cancelled") step.state = "skipped";
+    else if (d.status === "succeeded" || d.status === "partial") {
+      step.state = "skipped"; // finished well without this step: nothing new came, so nothing was recorded
+      step.note = "Nothing new to record";
+    } else step.state = "failed";
+    return step;
+  });
+}
+

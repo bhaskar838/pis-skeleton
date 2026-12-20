@@ -8,7 +8,7 @@ import { LiveRefresh } from "@/components/shell/live";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
-import { FILE_CHANNELS, runStatus, sourceChannel, sourceStatus } from "@/lib/sources";
+import { freshnessText, LISTED_CHANNELS, runStatus, sourceChannel, sourceStatus, sourceSummary } from "@/lib/sources";
 
 export const metadata: Metadata = { title: "Data sources" };
 
@@ -42,7 +42,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
   const params = await searchParams;
-  const channel = FILE_CHANNELS.find((c) => c === params.channel);
+  const channel = LISTED_CHANNELS.find((c) => c === params.channel);
   const status = STATUSES.find((s) => s === params.status);
   const qs = new URLSearchParams();
   if (channel) qs.set("channel", channel);
@@ -59,18 +59,23 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
         description="Where your data comes from, and how each source is doing."
         actions={
           can(membership, "sources:write") ? (
-            <Button asChild size="sm">
-              <Link href="/sources/upload">Add files</Link>
-            </Button>
+            <div className="flex gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/sources/new/api">Connect an app</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link href="/sources/upload">Add files</Link>
+              </Button>
+            </div>
           ) : undefined
         }
       />
-      <LiveRefresh orgId={membership.org_id} events={["ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filters">
         <Chip href={filterHref(undefined, status)} active={!channel}>
           All channels
         </Chip>
-        {FILE_CHANNELS.map((c) => (
+        {LISTED_CHANNELS.map((c) => (
           <Chip key={c} href={filterHref(c, status)} active={channel === c}>
             {sourceChannel(c).label}
           </Chip>
@@ -91,7 +96,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           description={
             filtered
               ? "Try another channel or status."
-              : "A source appears when your first file arrives: upload one, send it by e-mail or drop it on the SFTP server."
+              : "A source appears when your first file arrives (upload one, send it by e-mail or drop it on the SFTP server) or when you connect an app."
           }
           action={
             !filtered && can(membership, "sources:write") ? (
@@ -124,15 +129,13 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
                     <Link href={`/sources/${s.id}`} className="font-medium text-primary hover:underline">
                       {s.name}
                     </Link>
-                    <div className="text-xs text-muted-foreground">
-                      {sourceChannel(s.channel).label} · {formatNumber(s.files)} {s.files === 1 ? "file" : "files"}
-                    </div>
+                    <div className="text-xs text-muted-foreground">{sourceSummary(s)}</div>
                   </TD>
                   <TD>
                     <Badge tone={st.tone}>{st.label}</Badge>
                   </TD>
                   <TD>{s.last_success_at ? relativeTime(s.last_success_at) : <span className="text-muted-foreground">Never</span>}</TD>
-                  <TD className="text-muted-foreground">When files arrive</TD>
+                  <TD className="text-muted-foreground">{freshnessText(s.channel)}</TD>
                   <TD className="text-right tabular-nums">{formatNumber(s.rows)}</TD>
                   <TD>
                     {s.problems > 0 ? (

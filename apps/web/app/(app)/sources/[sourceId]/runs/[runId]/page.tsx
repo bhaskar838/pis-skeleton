@@ -30,7 +30,19 @@ import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { formatBytes, reasonText } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { isRunFinished, type RunStep, runStatus, runSteps, triggerLabel } from "@/lib/sources";
+import {
+  isRunFinished,
+  logText,
+  runReason,
+  type RunStep,
+  runStatus,
+  runSteps,
+  streamStatus,
+  type SyncStep,
+  syncSteps,
+  syncTotals,
+  triggerLabel,
+} from "@/lib/sources";
 
 import { retryRun } from "../../../actions";
 
@@ -60,7 +72,8 @@ interface Props {
 }
 
 // S-09: what happened to one received file, step by step, the tables it gave, and "run again" after a passing
-// failure (ADR-0039). Counts and verdicts only: never the file's content.
+// failure (ADR-0039). Counts and verdicts only: never the file's content. An API sync (P4-T9a) has its own steps and
+// a line per stream: its pages, records and tables, why it failed, and how many warnings and errors it logged.
 export default async function RunPage({ params }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -79,8 +92,11 @@ export default async function RunPage({ params }: Props) {
         })
       : undefined;
   const st = runStatus(d);
-  const reason = reasonText(d.reason);
-  const steps = runSteps(d);
+  const api = d.channel === "api";
+  const reason = runReason(d.reason, d.channel);
+  const steps: (RunStep | SyncStep)[] = api ? syncSteps(d) : runSteps(d);
+  const streams = d.streams ?? [];
+  const totals = syncTotals(streams);
   const finished = isRunFinished(d.status);
   const quarantinedCounts = Object.entries((d.archive?.quarantined as Record<string, number> | undefined) ?? {});
   const unsupportedCounts = Object.entries((d.archive?.unsupported as Record<string, number> | undefined) ?? {});
@@ -97,8 +113,8 @@ export default async function RunPage({ params }: Props) {
         </Link>
       </nav>
       <PageHeader
-        title={d.filename ?? "Run"}
-        description={`${triggerLabel(d)} · ${formatDateTime(d.created_at)}${d.attempt > 1 ? ` · attempt ${d.attempt}` : ""}`}
+        title={api ? "Sync" : (d.filename ?? "Run")}
+        description={`${triggerLabel(d, d.channel)} · ${formatDateTime(d.created_at)}${d.attempt > 1 ? ` · attempt ${d.attempt}` : ""}`}
         actions={
           <div className="flex items-start gap-3">
             <Badge tone={st.tone}>{st.label}</Badge>
@@ -107,7 +123,7 @@ export default async function RunPage({ params }: Props) {
         }
       />
       {!finished ? (
-        <LiveRefresh orgId={org} events={["ingest.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+        <LiveRefresh orgId={org} events={["ingest.status", "sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       ) : null}
       {reason && (d.status === "failed" || d.status === "quarantined") ? (
         <div className="mb-6">
@@ -115,6 +131,14 @@ export default async function RunPage({ params }: Props) {
             <p className="font-medium">{reason.title}</p>
             <p className="mt-1">{reason.help}</p>
             {d.retryable ? <p className="mt-1">The original is stored safely: running it again needs nothing sent again.</p> : null}
+          </Notice>
+        </div>
+      ) : null}
+      {api && d.status === "partial" ? (
+        <div className="mb-6">
+          <Notice tone="warning">
+            {totals.failed === 1 ? "One stream" : `${totals.failed} streams`} failed: the rest were read and recorded. The
+            next sync tries the failed ones again from where they stopped.
           </Notice>
         </div>
       ) : null}
@@ -155,6 +179,29 @@ export default async function RunPage({ params }: Props) {
             </p>
           </CardContent>
         </Card>
+        {api ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>The sync</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-3 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Streams read</dt>
+                  <dd className="tabular-nums">{streams.length ? `${formatNumber(totals.read)} of ${formatNumber(totals.streams)}` : "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Records</dt>
+                  <dd className="tabular-nums">{streams.length ? formatNumber(totals.records) : "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Tables</dt>
+                  <dd className="tabular-nums">{d.datasets !== null ? formatNumber(d.datasets) : "—"}</dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+        ) : (
         <Card>
           <CardHeader>
             <CardTitle>The file</CardTitle>
@@ -190,7 +237,46 @@ export default async function RunPage({ params }: Props) {
             </dl>
           </CardContent>
         </Card>
+        )}
       </div>
+
+      {api && streams.length > 0 ? (
+        <section className="mt-6" aria-labelledby="streams-heading">
+          <h2 id="streams-heading" className="mb-3 text-lg font-semibold">
+            Streams
+          </h2>
+          <Table aria-label="Streams in this sync">
+            <THead>
+              <TR>
+                <TH>Stream</TH>
+                <TH>Status</TH>
+                <TH className="text-right">Pages</TH>
+                <TH className="text-right">Records</TH>
+                <TH className="text-right">Tables</TH>
+                <TH>Notes</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {streams.map((s) => {
+                const sst = streamStatus(s.status);
+                const notes = [runReason(s.reason, "api")?.title, logText(s.logs)].filter(Boolean).join(" · ");
+                return (
+                  <TR key={s.name} data-stream={s.name}>
+                    <TD className="font-medium">{s.name}</TD>
+                    <TD>
+                      <Badge tone={sst.tone}>{sst.label}</Badge>
+                    </TD>
+                    <TD className="text-right tabular-nums">{formatNumber(s.pages)}</TD>
+                    <TD className="text-right tabular-nums">{formatNumber(s.records)}</TD>
+                    <TD className="text-right tabular-nums">{formatNumber(s.tables)}</TD>
+                    <TD className="text-muted-foreground">{notes || "—"}</TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </section>
+      ) : null}
 
       {d.archive ? (
         <Card className="mt-4">

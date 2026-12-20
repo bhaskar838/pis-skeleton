@@ -5193,6 +5193,14 @@
             "title": "Status",
             "type": "string"
           },
+          "streams": {
+            "description": "An API source's sync: each stream it read, by name (P4-T9a)",
+            "items": {
+              "$ref": "#/components/schemas/RunStreamOut"
+            },
+            "title": "Streams",
+            "type": "array"
+          },
           "trigger": {
             "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge",
             "title": "Trigger",
@@ -5413,6 +5421,69 @@
           "finished_at"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "RunStreamOut": {
+        "description": "One stream of an API source's sync (S-09): counts and codes only, never a record or the vendor's words.",
+        "properties": {
+          "logs": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The connector's log codes and how often each came",
+            "title": "Logs",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When failed: a reason code (CheckReason or Bronze's limit)",
+            "title": "Reason"
+          },
+          "records": {
+            "title": "Records",
+            "type": "integer"
+          },
+          "status": {
+            "description": "read: records landed; empty: nothing new; failed: nothing kept, its cursor stays",
+            "enum": [
+              "read",
+              "empty",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tables": {
+            "description": "Bronze tables the stream's records filled (a child table per list field)",
+            "title": "Tables",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "pages",
+          "records",
+          "tables",
+          "reason",
+          "logs"
+        ],
+        "title": "RunStreamOut",
         "type": "object"
       },
       "ScheduleIn": {

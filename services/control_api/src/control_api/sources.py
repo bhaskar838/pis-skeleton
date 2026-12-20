@@ -4,9 +4,11 @@ A source is where files come from: the browser upload source, the e-mail-in addr
 per organisation in Phase 1; staff attach concierge files to a source of their own). Each received file is one
 ``sync_run``; its stats (``scan``, ``sniff``, ``parse``, ``archive``, ``register``) are written by ``ingest.finish``.
 
-- **Overview numbers** come from the runs: ``rows`` adds up ``stats.parse.rows`` of the succeeded runs, ``problems``
-  counts the failed and quarantined runs of the last :data:`PROBLEM_WINDOW`, ``last_success_at`` is the newest
-  succeeded run. File sources have no schedule, so no freshness target either (P4 brings both).
+- **Overview numbers** come from the runs: ``rows`` adds up ``stats.parse.rows`` of the succeeded runs (an API sync's
+  ``stats.records``, its partial ones too), ``problems`` counts the failed, quarantined and partial runs of the last
+  :data:`PROBLEM_WINDOW`, ``last_success_at`` is the newest succeeded run. An API sync's run detail lists its
+  streams' counts (``stats.streams``, P4-T9a). File sources have no schedule, so no freshness target either (P4
+  brings both).
 - **Pause / resume** (``sources:write``): a paused source accepts no new files on its channel: browser upload
   tickets are refused (409 ``source-paused``), the e-mail address is switched off (its switch in S-05 and this one
   are the same) and SFTP ``open`` is refused (``source-not-active``). Files already received finish. Renaming keeps
@@ -36,6 +38,7 @@ from control_api.schemas import (
     ApiSourceOut,
     RunDetailOut,
     RunOut,
+    RunStreamOut,
     SourceOut,
     SourcePatch,
     StaffRunOut,
@@ -96,8 +99,35 @@ def _retryable(run: SyncRun, upload: Upload | None, reason: str | None) -> bool:
     )
 
 
+def _counts(stats: dict[str, Any]) -> tuple[int | None, int | None]:
+    """A run's rows and datasets: a file's parse counts, else an API sync's records and datasets (P4-T9a)."""
+    parse: dict[str, Any] = stats.get("parse") or {}
+    if parse:
+        return parse.get("rows"), parse.get("datasets")
+    return stats.get("records"), stats.get("datasets")
+
+
+def _streams(stats: dict[str, Any]) -> list[RunStreamOut]:
+    found = stats.get("streams")
+    if not isinstance(found, dict):
+        return []
+    return [
+        RunStreamOut(
+            name=name,
+            status=s.get("status", "failed"),
+            pages=int(s.get("pages") or 0),
+            records=int(s.get("records") or 0),
+            tables=int(s.get("tables") or 0),
+            reason=s.get("reason"),
+            logs={str(k): int(v) for k, v in (s.get("logs") or {}).items()},
+        )
+        for name, s in sorted(found.items())
+        if isinstance(s, dict)
+    ]
+
+
 def _run_out(run: SyncRun, upload: Upload | None) -> RunOut:
-    parse: dict[str, Any] = run.stats.get("parse") or {}
+    rows, datasets = _counts(run.stats or {})
     reason = _reason(run, upload)
     return RunOut(
         id=run.id,
@@ -108,8 +138,8 @@ def _run_out(run: SyncRun, upload: Upload | None) -> RunOut:
         reason=reason,
         upload_id=upload.id if upload is not None else None,
         filename=upload.filename if upload is not None else None,
-        rows=parse.get("rows"),
-        datasets=parse.get("datasets"),
+        rows=rows,
+        datasets=datasets,
         retry_of=run.stats.get("retry_of"),
         retryable=_retryable(run, upload, reason),
         created_at=run.created_at,
@@ -133,7 +163,11 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
         return []
     ids = [s.id for s in sources]
     since = _now() - PROBLEM_WINDOW
-    rows_expr = SyncRun.stats["parse"]["rows"].astext.cast(BigInteger)
+    rows_expr = func.coalesce(  # a file's parsed rows, or the records an API sync landed (P4-T9a)
+        SyncRun.stats["parse"]["rows"].astext.cast(BigInteger),
+        SyncRun.stats["records"].astext.cast(BigInteger),
+    )
+    landed = SyncRun.status.in_(("succeeded", "partial"))  # partial: some streams failed, the rest landed
     totals = {
         r.source_id: r
         for r in (
@@ -142,9 +176,11 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
                     SyncRun.source_id,
                     func.count().label("runs"),
                     func.count()
-                    .filter(SyncRun.status.in_(("failed", "quarantined")), SyncRun.created_at >= since)
+                    .filter(
+                        SyncRun.status.in_(("failed", "quarantined", "partial")), SyncRun.created_at >= since
+                    )
                     .label("problems"),
-                    func.coalesce(func.sum(rows_expr).filter(SyncRun.status == "succeeded"), 0).label("rows"),
+                    func.coalesce(func.sum(rows_expr).filter(landed), 0).label("rows"),
                     func.max(SyncRun.finished_at)
                     .filter(SyncRun.status == "succeeded")
                     .label("last_success_at"),
@@ -264,6 +300,7 @@ async def staff_overview(
     for run, upload, channel in rows:
         stats = run.stats or {}
         parse: dict[str, Any] = stats.get("parse") or {}
+        records, datasets = _counts(stats)
         runs.append(
             StaffRunOut(
                 id=run.id,
@@ -277,8 +314,8 @@ async def staff_overview(
                 size=upload.size if upload is not None else None,
                 format=(stats.get("sniff") or {}).get("format"),
                 parser=parse.get("parser"),
-                rows=parse.get("rows"),
-                datasets=parse.get("datasets"),
+                rows=records,
+                datasets=datasets,
                 created_at=run.created_at,
                 finished_at=run.finished_at,
             )
@@ -407,7 +444,8 @@ def _detail(run: SyncRun, upload: Upload | None, source: Source) -> RunDetailOut
         parts=(stats.get("parse") or {}).get("parts"),
         detail=(stats.get("parse") or {}).get("detail") or None,
         archive={k: v for k, v in archive.items() if k in ARCHIVE_COUNTS} or None,
-        batch_id=register.get("batch_id"),
+        batch_id=register.get("batch_id") or stats.get("batch_id"),
+        streams=_streams(stats),
     )
 
 

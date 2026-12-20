@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from control_api.connectors import config_problems, connector_out, credential_problems, transit_recipient
 from control_api.models import ConnectorVersion, Source, SyncRun, Upload
 from control_api.schemas import ApiSourceIn, SourcePatch, SourceSyncIn
-from control_api.sources import RETRYABLE, _reason, _retryable, _run_out, api_view
+from control_api.sources import RETRYABLE, _reason, _retryable, _run_out, _streams, api_view
 from dcs_contracts.connector_spec import ConnectorSpec
 
 
@@ -80,6 +80,44 @@ def test_run_out_reads_the_parse_counts() -> None:
     assert out.retry_of is not None and out.retryable is False
     bare = _run_out(run("queued"), None)
     assert bare.rows is None and bare.upload_id is None and bare.filename is None
+
+
+def test_an_api_syncs_run_counts_its_records_and_lists_its_streams() -> None:
+    """P4-T9a: S-08 and S-09 for API sources: the records landed are the run's rows; each stream's counts by name."""
+    stats = {
+        "connector": "razorpay/1.0.0",
+        "batch_id": str(uuid.uuid4()),
+        "datasets": 3,
+        "records": 12,
+        "streams": {
+            "payments": {
+                "status": "read",
+                "pages": 2,
+                "records": 12,
+                "tables": 1,
+                "reason": None,
+                "logs": {},
+            },
+            "customers": {
+                "status": "failed",
+                "pages": 0,
+                "records": 0,
+                "tables": 0,
+                "reason": "rate_limited",
+            },
+            "orders": {"status": "empty", "logs": {"skipped_record": 2}},
+            "broken": "not a stream",
+        },
+    }
+    out = _run_out(run("partial", stats), None)
+    assert (out.rows, out.datasets, out.filename) == (12, 3, None)
+    found = [(s.name, s.status, s.pages, s.records, s.tables, s.reason, s.logs) for s in _streams(stats)]
+    assert found == [
+        ("customers", "failed", 0, 0, 0, "rate_limited", {}),
+        ("orders", "empty", 0, 0, 0, None, {"skipped_record": 2}),
+        ("payments", "read", 2, 12, 1, None, {}),
+    ]
+    assert _streams({}) == [] and _streams({"streams": []}) == []
 
 
 def test_source_patch() -> None:

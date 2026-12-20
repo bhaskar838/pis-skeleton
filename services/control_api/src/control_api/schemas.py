@@ -834,6 +834,22 @@ class RunOut(BaseModel):
     finished_at: datetime | None
 
 
+class RunStreamOut(BaseModel):
+    """One stream of an API source's sync (S-09): counts and codes only, never a record or the vendor's words."""
+
+    name: str
+    status: Literal["read", "empty", "failed"] = Field(
+        description="read: records landed; empty: nothing new; failed: nothing kept, its cursor stays"
+    )
+    pages: int
+    records: int
+    tables: int = Field(
+        description="Bronze tables the stream's records filled (a child table per list field)"
+    )
+    reason: str | None = Field(description="When failed: a reason code (CheckReason or Bronze's limit)")
+    logs: dict[str, int] = Field(description="The connector's log codes and how often each came")
+
+
 class RunDetailOut(RunOut):
     """S-09: what each step found. Counts and verdicts only: never the file's content."""
 
@@ -855,6 +871,9 @@ class RunDetailOut(RunOut):
     archive: dict[str, Any] | None = Field(description="An archive's counts: entries, members, parsed ...")
     batch_id: uuid.UUID | None = Field(
         description="The datasets' batch in data-api (GET /v1/datasets?batch_id=)"
+    )
+    streams: list[RunStreamOut] = Field(
+        default_factory=list, description="An API source's sync: each stream it read, by name (P4-T9a)"
     )
 
 

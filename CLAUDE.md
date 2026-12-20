@@ -333,7 +333,12 @@ Commit format: conventional commits.
   `InsightView` under its tool, run and pin, with Copy link (`/insights/{id}`, members only) and Pin
   (`insight-controls.tsx`), and the open proposals with ADR-0106's card. H-01 (`app/(app)/page.tsx`, ADR-0108) reads
   the other pages' routes, each with its permission and only once the workspace is active; `lib/home.ts` counts its
-  tiles, attention tasks and toolkit summary (never a guessed figure), `components/home/` draws them
+  tiles, attention tasks and toolkit summary (never a guessed figure), `components/home/` draws them.
+  API sources (ADR-0121): S-03 `sources/new/api/[connector]` draws its form from the connector's spec
+  (`lib/connectors.ts`: key auths, the API's credential rules, the settings through T-04's `paramFields`, reasons'
+  words); connect, then the sign-in is tried; a credential lives only in the form until a server action sends it, then
+  is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`; S-09 an API sync's steps
+  (`syncSteps`) and its streams' counts
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

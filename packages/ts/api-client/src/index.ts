@@ -39,6 +39,17 @@ export type SourceRun = Schemas["RunOut"];
 export type SourceRunDetail = Schemas["RunDetailOut"];
 export type SourceRunPage = Schemas["Page_RunOut_"];
 export type SourcePatch = Schemas["SourcePatch"];
+/** API sources (S-03, S-08, S-09; P4-T5a, P4-T9a). */
+export type ApiSourceIn = Schemas["ApiSourceIn"];
+export type ApiSource = Schemas["ApiSourceOut"];
+export type Connector = Schemas["ConnectorOut"];
+export type ConnectorAuth = Schemas["ConnectorAuthOut"];
+export type ConnectorAuthField = Schemas["ConnectorAuthFieldOut"];
+export type ConnectorStream = Schemas["ConnectorStreamOut"];
+export type SourceCheck = Schemas["SourceCheckOut"];
+export type SourceDiscover = Schemas["SourceDiscoverOut"];
+export type DiscoveredStream = Schemas["DiscoveredStreamOut"];
+export type SourceRunStream = Schemas["RunStreamOut"];
 
 /** data-api schemas (raw registry datasets, P1-T11b). */
 export type DataSchemas = DataComponents["schemas"];

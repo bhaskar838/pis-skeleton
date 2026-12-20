@@ -1,4 +1,4 @@
-import type { DatasetList, Source, SourceRunPage } from "@dcs/api-client";
+import type { Connector, DatasetList, Source, SourceDiscover, SourceRunPage } from "@dcs/api-client";
 import {
   Badge,
   Button,
@@ -27,43 +27,55 @@ import { notFound } from "next/navigation";
 
 import { ApiState } from "@/components/api-state";
 import { LiveRefresh } from "@/components/shell/live";
+import { ConnectionSettings, StreamSettings, SyncControls } from "@/components/sources/api-source-controls";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
+import { authLabel, connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
-import { parserLabel, reasonText } from "@/lib/ingest";
+import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { runStatus, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
+import { freshnessText, runReason, runStatus, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
-import { updateSource } from "../actions";
+import { checkSource, syncSource, updateConnection, updateSource } from "../actions";
 
 export const metadata: Metadata = { title: "Source" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "streams", label: "Streams" },
   { id: "tables", label: "Tables" },
   { id: "history", label: "Sync history" },
   { id: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
+/** A file source has no streams: its tables are what each file gave. */
+function tabsFor(channel: string) {
+  return TABS.filter((t) => t.id !== "streams" || channel === "api");
+}
+
 interface Props {
   params: Promise<{ sourceId: string }>;
   searchParams: Promise<{ tab?: string; cursor?: string }>;
 }
 
-// S-08 (file-source variant, ADR-0039): overview, the tables it brought in, its runs and its settings. Files arrive
-// when they are sent, so there is no schedule tab; schema drift arrives with Phase 7.
+// S-08 (ADR-0039): overview, the tables it brought in, its runs and its settings. Files arrive when they are sent, so a
+// file source has no schedule tab; schema drift arrives with Phase 7. An API source (P4-T9a, ADR-0118) adds its
+// connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; its schedule
+// arrives with P4-T6a.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
   const { sourceId } = await params;
   if (!UUID.test(sourceId)) notFound();
   const sp = await searchParams;
-  const tab: Tab = TABS.find((t) => t.id === sp.tab)?.id ?? "overview";
   const result = await call<Source>(`/v1/sources/${sourceId}`, { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/${sourceId}`} />;
   const source = result.data;
+  const tabs = tabsFor(source.channel);
+  const tab: Tab = tabs.find((t) => t.id === sp.tab)?.id ?? "overview";
+  const canWrite = can(membership, "sources:write");
   const st = sourceStatus(source.status);
   const base = `/sources/${source.id}`;
 
@@ -79,9 +91,9 @@ export default async function SourcePage({ params, searchParams }: Props) {
         description={`${sourceChannel(source.channel).label} · added ${formatDateTime(source.created_at)}`}
         actions={<Badge tone={st.tone}>{st.label}</Badge>}
       />
-      <LiveRefresh orgId={membership.org_id} events={["ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <nav aria-label="Source sections" className="mb-6 flex gap-1 border-b border-border text-sm">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Link
             key={t.id}
             href={t.id === "overview" ? base : `${base}?tab=${t.id}`}
@@ -95,10 +107,16 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Link>
         ))}
       </nav>
-      {tab === "overview" ? <Overview source={source} /> : null}
+      {tab === "overview" ? <Overview source={source} canWrite={canWrite} /> : null}
+      {tab === "streams" ? <Streams source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "tables" ? <Tables source={source} orgId={membership.org_id} canView={can(membership, "studio:read")} /> : null}
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
-      {tab === "settings" ? <SourceSettings source={source} canWrite={can(membership, "sources:write")} update={updateSource} /> : null}
+      {tab === "settings" ? (
+        <div className="flex flex-col gap-4">
+          {source.channel === "api" ? <ApiSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
+          <SourceSettings source={source} canWrite={canWrite} update={updateSource} />
+        </div>
+      ) : null}
     </>
   );
 }
@@ -112,9 +130,11 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Overview({ source }: { source: Source }) {
+function Overview({ source, canWrite }: { source: Source; canWrite: boolean }) {
   const last = source.last_run;
   const lastStatus = last ? runStatus(last) : undefined;
+  const api = source.channel === "api" ? source.api : undefined;
+  const lastReason = last ? runReason(last.reason, source.channel) : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -123,12 +143,20 @@ function Overview({ source }: { source: Source }) {
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-4 text-sm">
-            <Fact label="Files received">{formatNumber(source.files)}</Fact>
-            <Fact label="Rows read">{formatNumber(source.rows)}</Fact>
-            <Fact label="Runs">{formatNumber(source.runs)}</Fact>
+            {source.channel === "api" ? (
+              <Fact label="Records read">{formatNumber(source.rows)}</Fact>
+            ) : (
+              <>
+                <Fact label="Files received">{formatNumber(source.files)}</Fact>
+                <Fact label="Rows read">{formatNumber(source.rows)}</Fact>
+              </>
+            )}
+            <Fact label={source.channel === "api" ? "Syncs" : "Runs"}>{formatNumber(source.runs)}</Fact>
             <Fact label="Problems in the last 7 days">{formatNumber(source.problems)}</Fact>
-            <Fact label="Last successful run">{source.last_success_at ? relativeTime(source.last_success_at) : "Never"}</Fact>
-            <Fact label="Freshness">When files arrive</Fact>
+            <Fact label={source.channel === "api" ? "Last successful sync" : "Last successful run"}>
+              {source.last_success_at ? relativeTime(source.last_success_at) : "Never"}
+            </Fact>
+            <Fact label="Freshness">{freshnessText(source.channel)}</Fact>
           </dl>
         </CardContent>
       </Card>
@@ -138,7 +166,36 @@ function Overview({ source }: { source: Source }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
           <p>{sourceChannel(source.channel).how}</p>
-          {source.status === "paused" ? <Notice tone="warning">This source is paused: it takes no new files.</Notice> : null}
+          {api ? (
+            <>
+              <dl className="grid grid-cols-2 gap-4">
+                <Fact label="App">{connectorLabel(api.connector)}</Fact>
+                <Fact label="Signed in with">{authLabel(api.auth_type)}</Fact>
+                <Fact label="Credential">
+                  {api.credential
+                    ? `Held${api.credential_updated_at ? `, saved ${relativeTime(api.credential_updated_at)}` : ""}`
+                    : "None: save one in Settings"}
+                </Fact>
+                <Fact label="Streams read">{formatNumber(api.streams.length)}</Fact>
+              </dl>
+              {source.status === "needs_reauth" ? (
+                <Notice tone="danger">The app stopped accepting the credential. Save a new one in Settings.</Notice>
+              ) : null}
+              {canWrite ? (
+                <SyncControls
+                  sourceId={source.id}
+                  ready={source.status === "active" && api.credential}
+                  sync={syncSource}
+                  check={checkSource}
+                />
+              ) : null}
+            </>
+          ) : null}
+          {source.status === "paused" ? (
+            <Notice tone="warning">
+              {source.channel === "api" ? "This source is paused: it is not synced." : "This source is paused: it takes no new files."}
+            </Notice>
+          ) : null}
           {["upload", "email", "sftp"].includes(source.channel) ? (
             <Link href="/sources/upload" className="w-fit text-primary hover:underline">
               {source.channel === "upload" ? "Upload files" : source.channel === "email" ? "See the e-mail-in address" : "Manage SFTP keys"}
@@ -154,9 +211,12 @@ function Overview({ source }: { source: Source }) {
           {last && lastStatus ? (
             <div className="flex flex-wrap items-center gap-3">
               <Badge tone={lastStatus.tone}>{lastStatus.label}</Badge>
-              <span>{last.filename ?? "—"}</span>
+              <span>{source.channel === "api" ? triggerLabel(last, source.channel) : (last.filename ?? "—")}</span>
               <span className="text-muted-foreground">{relativeTime(last.created_at)}</span>
-              {last.reason ? <span className="text-muted-foreground">{reasonText(last.reason)?.title}</span> : null}
+              {source.channel === "api" && last.rows !== null ? (
+                <span className="text-muted-foreground">{formatNumber(last.rows)} records</span>
+              ) : null}
+              {lastReason ? <span className="text-muted-foreground">{lastReason.title}</span> : null}
               <Link href={`/sources/${source.id}/runs/${last.id}`} className="ml-auto text-primary hover:underline">
                 Details
               </Link>
@@ -225,18 +285,21 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
   const page = await call<SourceRunPage>(`/v1/sources/${source.id}/runs?${qs}`, { org: orgId });
   if (!page.ok) return <ApiState result={page} returnTo={`/sources/${source.id}?tab=history`} />;
   const runs = page.data.items;
-  if (runs.length === 0) return <EmptyState title="No runs yet" description="Each file this source receives is one run." />;
+  const api = source.channel === "api";
+  if (runs.length === 0) {
+    return <EmptyState title="No runs yet" description={api ? "Each sync is one run." : "Each file this source receives is one run."} />;
+  }
   return (
     <>
       <Table aria-label="Sync history">
         <THead>
           <TR>
             <TH>When</TH>
-            <TH>File</TH>
+            {api ? null : <TH>File</TH>}
             <TH>How</TH>
             <TH>Status</TH>
             <TH className="text-right">Tables</TH>
-            <TH className="text-right">Rows</TH>
+            <TH className="text-right">{api ? "Records" : "Rows"}</TH>
             <TH>
               <span className="sr-only">Details</span>
             </TH>
@@ -245,14 +308,15 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
         <TBody>
           {runs.map((r) => {
             const st = runStatus(r);
+            const reason = runReason(r.reason, source.channel);
             return (
               <TR key={r.id}>
                 <TD title={formatDateTime(r.created_at)}>{relativeTime(r.created_at)}</TD>
-                <TD className="max-w-xs truncate">{r.filename ?? "—"}</TD>
-                <TD className="text-muted-foreground">{triggerLabel(r)}</TD>
+                {api ? null : <TD className="max-w-xs truncate">{r.filename ?? "—"}</TD>}
+                <TD className="text-muted-foreground">{triggerLabel(r, source.channel)}</TD>
                 <TD>
                   <Badge tone={st.tone}>{st.label}</Badge>
-                  {r.reason ? <div className="text-xs text-muted-foreground">{reasonText(r.reason)?.title}</div> : null}
+                  {reason ? <div className="text-xs text-muted-foreground">{reason.title}</div> : null}
                 </TD>
                 <TD className="text-right tabular-nums">{r.datasets ?? "—"}</TD>
                 <TD className="text-right tabular-nums">{r.rows !== null ? formatNumber(r.rows) : "—"}</TD>
@@ -275,4 +339,27 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
       ) : null}
     </>
   );
+}
+
+// The streams the source's connector offers, and which it reads (P4-T9a): `discover` reads the spec, never the app.
+async function Streams({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  const found = await call<SourceDiscover>(`/v1/sources/${source.id}/discover`, { method: "POST", org: orgId });
+  if (!found.ok) return <ApiState result={found} returnTo={`/sources/${source.id}?tab=streams`} />;
+  return (
+    <div className="flex max-w-2xl flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
+        What DCS reads from {connectorLabel(found.data.connector)} (connector version {found.data.version}). Each stream
+        becomes a table; one read from where the last sync stopped brings only new and changed records.
+      </p>
+      <StreamSettings sourceId={source.id} streams={found.data.streams} canWrite={canWrite} save={updateConnection} />
+    </div>
+  );
+}
+
+// An API source's settings and credential (P4-T9a): the form is drawn from its connector's spec.
+async function ApiSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  if (!source.api || !/^[a-z][a-z0-9_]{1,47}$/.test(source.api.connector)) return null;
+  const connector = await call<Connector>(`/v1/connectors/${source.api.connector}`, { org: orgId });
+  if (!connector.ok) return <ApiState result={connector} returnTo={`/sources/${source.id}?tab=settings`} />;
+  return <ConnectionSettings source={source} connector={connector.data} canWrite={canWrite} save={updateConnection} />;
 }

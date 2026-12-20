@@ -176,6 +176,7 @@ async def test_a_sync_registers_commits_finishes_then_profiles_and_maps(env: Wor
     assert stubs.extract_inputs == [ExtractInput(inp, sync_workflow_id(inp.tenant_id, inp.source_id))]
     stats = stubs.finished[0].stats
     assert stats["connector"] == "shop/1.0.0" and (stats["batch_id"], stats["datasets"]) == ("b", 3)
+    assert stats["records"] == sum(s["records"] for s in stats["streams"].values() if s["status"] == "read")
     assert stats["streams"]["orders"] == {
         "status": "read",
         "pages": 2,

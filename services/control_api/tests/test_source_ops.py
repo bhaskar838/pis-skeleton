@@ -260,6 +260,58 @@ async def test_sync_queues_a_run_and_starts_the_source_s_workflow(control: Any, 
     assert (await control.client.post(f"/v1/sources/{src}/sync", headers=org["headers"])).status_code == 202
 
 
+async def test_a_finished_syncs_run_shows_each_streams_counts(control: Any, org: dict[str, Any]) -> None:
+    """P4-T9a: S-09 for an API source lists its streams' counts; S-01 and S-08 count the records landed as rows,
+    a partial sync's too, and a partial sync is a problem."""
+    src = await api_source(control, org)
+    run = (await control.client.post(f"/v1/sources/{src}/sync", headers=org["headers"])).json()
+    batch = uuid.uuid4()
+    streams = {
+        "orders": {"status": "read", "pages": 2, "records": 5, "tables": 2, "reason": None, "logs": {}},
+        "refunds": {
+            "status": "failed",
+            "pages": 0,
+            "records": 0,
+            "tables": 0,
+            "reason": "rate_limited",
+            "logs": {},
+        },
+    }
+    async with control.state.db.platform_tx() as s:  # as the acquire worker's finish leaves it
+        await s.execute(
+            update(SyncRun)
+            .where(SyncRun.id == uuid.UUID(run["id"]))
+            .values(
+                status="partial",
+                finished_at=datetime.now(UTC),
+                stats={
+                    "connector": "tallyho/2.0.0",
+                    "streams": streams,
+                    "records": 5,
+                    "batch_id": str(batch),
+                    "datasets": 2,
+                    "outcome": "partial",
+                    "reason": "rate_limited",
+                },
+            )
+        )
+    r = await control.client.get(f"/v1/sources/{src}/runs/{run['id']}", headers=org["headers"])
+    assert r.status_code == 200, r.text
+    detail = r.json()
+    assert (detail["status"], detail["rows"], detail["datasets"], detail["batch_id"]) == (
+        "partial",
+        5,
+        2,
+        str(batch),
+    )
+    assert detail["reason"] == "rate_limited" and detail["filename"] is None
+    assert detail["streams"] == [{"name": n} | s for n, s in sorted(streams.items())]
+    listed = (await control.client.get(f"/v1/sources/{src}/runs", headers=org["headers"])).json()["items"]
+    assert [(x["id"], x["rows"], x["datasets"]) for x in listed] == [(run["id"], 5, 2)]
+    source = (await control.client.get(f"/v1/sources/{src}", headers=org["headers"])).json()
+    assert (source["rows"], source["runs"], source["problems"]) == (5, 1, 1)
+
+
 async def test_a_sync_that_cannot_start_ends_its_run(control: Any, org: dict[str, Any]) -> None:
     src = await api_source(control, org)
     wf = sync_workflow_id(org["tenant"], src)

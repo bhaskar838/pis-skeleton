@@ -134,7 +134,7 @@ export function RunNow({ toolId, name, schema, run }: { toolId: string; name: st
   );
 }
 
-function FieldInput({
+export function FieldInput({
   id,
   field,
   value,

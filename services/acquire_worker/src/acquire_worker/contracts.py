@@ -101,5 +101,9 @@ class SyncOutcome:
 
 
 def outcome_stats(outcomes: list[StreamOutcome]) -> dict[str, Any]:
-    """The streams' outcomes as the run's ``stats`` keep them: ``{"streams": {name: {status, pages, ...}}}``."""
-    return {"streams": {o.stream: {k: v for k, v in asdict(o).items() if k != "stream"} for o in outcomes}}
+    """The streams' outcomes as the run's ``stats`` keep them: ``{"streams": {name: {status, pages, ...}}}``, and
+    ``records``, the records the streams that were read landed (S-01 and S-08 count them as the run's rows)."""
+    return {
+        "streams": {o.stream: {k: v for k, v in asdict(o).items() if k != "stream"} for o in outcomes},
+        "records": sum(o.records for o in outcomes if o.status == "read"),
+    }

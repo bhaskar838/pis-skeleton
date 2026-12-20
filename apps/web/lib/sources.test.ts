@@ -1,7 +1,21 @@
-import type { SourceRunDetail } from "@dcs/api-client";
+import type { SourceRunDetail, SourceRunStream } from "@dcs/api-client";
 import { describe, expect, it } from "vitest";
 
-import { isRunFinished, runStatus, runSteps, sourceChannel, sourceStatus, triggerLabel } from "./sources";
+import {
+  freshnessText,
+  isRunFinished,
+  logText,
+  runReason,
+  runStatus,
+  runSteps,
+  sourceChannel,
+  sourceStatus,
+  sourceSummary,
+  streamStatus,
+  syncSteps,
+  syncTotals,
+  triggerLabel,
+} from "./sources";
 
 function detail(extra: Partial<SourceRunDetail> = {}): SourceRunDetail {
   return {
@@ -98,3 +112,99 @@ describe("runSteps", () => {
     expect(states(d)).toEqual(["done", "done", "done", "current", "pending", "pending"]);
   });
 });
+
+// ---------------------------------------------------------------- API sources (P4-T9a)
+
+function stream(name: string, extra: Partial<SourceRunStream> = {}): SourceRunStream {
+  return { name, status: "read", pages: 2, records: 150, tables: 1, reason: null, logs: {}, ...extra };
+}
+
+function sync(extra: Partial<SourceRunDetail> = {}): SourceRunDetail {
+  return detail({
+    channel: "api",
+    trigger: "manual",
+    outcome: null,
+    upload_id: null,
+    filename: null,
+    size: null,
+    sha256: null,
+    scan_verdict: null,
+    scan_engine: null,
+    format: null,
+    mime: null,
+    parser: null,
+    parts: null,
+    rows: 300,
+    datasets: 2,
+    streams: [stream("orders"), stream("payments")],
+    ...extra,
+  });
+}
+
+const syncStates = (d: SourceRunDetail) => syncSteps(d).map((s) => s.state);
+
+describe("API sources", () => {
+  it("says what an app connection is and when its data is new", () => {
+    expect(sourceStatus("needs_reauth")).toEqual({ label: "Sign in again", tone: "danger" });
+    expect(sourceSummary({ channel: "api", files: 0, api: { connector: "razorpay", auth_type: "api_key_pair", settings: {}, streams: [], credential: true, credential_updated_at: null } })).toBe(
+      "App connection · Razorpay",
+    );
+    expect(sourceSummary({ channel: "api", files: 0, api: null })).toBe("App connection");
+    expect(sourceSummary({ channel: "upload", files: 1 })).toBe("Browser upload · 1 file");
+    expect(sourceSummary({ channel: "sftp", files: 1200 })).toBe("SFTP · 1,200 files");
+    expect([freshnessText("api"), freshnessText("email")]).toEqual(["When synced", "When files arrive"]);
+    expect(triggerLabel({ trigger: "manual", retry_of: null }, "api")).toBe("Synced now");
+    expect(triggerLabel({ trigger: "schedule", retry_of: null }, "api")).toBe("Scheduled");
+  });
+
+  it("words a run's reason by its channel", () => {
+    expect(runReason("unauthorized", "api")?.title).toBe("Sign-in refused");
+    expect(runReason("something_new", "api")?.help).toMatch(/something_new/);
+    expect(runReason(null, "api")).toBeUndefined();
+    expect(runReason("unauthorized", "upload")?.title).toBe("Stopped"); // a file's reasons are the parser's
+  });
+
+  it("labels streams and counts their log lines", () => {
+    expect(streamStatus("empty")).toEqual({ label: "Nothing new", tone: "neutral" });
+    expect(streamStatus("odd").tone).toBe("neutral");
+    expect(logText({ info: 4, warning: 2, error: 1 })).toBe("1 error · 2 warnings");
+    expect(logText({ info: 9 })).toBe("");
+    expect(syncTotals([stream("a"), stream("b", { status: "failed", records: 0 }), stream("c", { status: "empty", records: 0 })])).toEqual({
+      streams: 3,
+      read: 2,
+      failed: 1,
+      records: 150,
+    });
+  });
+
+  it("walks a finished sync's steps", () => {
+    const done = syncSteps(sync());
+    expect(done.map((s) => s.state)).toEqual(["done", "done", "done", "done"]);
+    expect(done[2]?.note).toBe("2 streams of 2 · 300 records");
+    expect(done[3]?.note).toBe("2 tables · ready in Data Studio");
+    // nothing new: every stream empty, no batch
+    const quiet = sync({ batch_id: null, datasets: null, streams: [stream("orders", { status: "empty", records: 0 })] });
+    expect(syncStates(quiet)).toEqual(["done", "done", "done", "skipped"]);
+    expect(syncSteps(quiet)[3]?.note).toBe("Nothing new to record");
+    // partial: one stream failed, the rest recorded
+    expect(syncStates(sync({ status: "partial", streams: [stream("orders"), stream("payments", { status: "failed", reason: "rate_limited" })] }))).toEqual([
+      "done",
+      "done",
+      "done",
+      "done",
+    ]);
+  });
+
+  it("stops at signing in when the check failed, and follows a sync under way", () => {
+    const refused = sync({ status: "failed", reason: "unauthorized", batch_id: null, datasets: null, rows: null, streams: [] });
+    expect(syncStates(refused)).toEqual(["done", "failed", "skipped", "skipped"]);
+    expect(syncSteps(refused)[1]?.note).toBe("Sign-in refused");
+    const cancelled = sync({ status: "cancelled", reason: "source_paused", batch_id: null, streams: [] });
+    expect(syncStates(cancelled)).toEqual(["done", "skipped", "skipped", "skipped"]);
+    const queued = sync({ status: "queued", started_at: null, finished_at: null, batch_id: null, streams: [] });
+    expect(syncStates(queued)).toEqual(["done", "current", "pending", "pending"]);
+    const failedEverywhere = sync({ status: "failed", batch_id: null, streams: [stream("orders", { status: "failed", records: 0 })] });
+    expect(syncStates(failedEverywhere)).toEqual(["done", "done", "failed", "skipped"]);
+  });
+});
+

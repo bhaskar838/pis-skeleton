@@ -3619,6 +3619,11 @@ export interface components {
              */
             status: "queued" | "running" | "succeeded" | "partial" | "failed" | "quarantined" | "cancelled";
             /**
+             * Streams
+             * @description An API source's sync: each stream it read, by name (P4-T9a)
+             */
+            streams?: components["schemas"]["RunStreamOut"][];
+            /**
              * Trigger
              * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge
              */
@@ -3685,6 +3690,41 @@ export interface components {
             trigger: string;
             /** Upload Id */
             upload_id: string | null;
+        };
+        /**
+         * RunStreamOut
+         * @description One stream of an API source's sync (S-09): counts and codes only, never a record or the vendor's words.
+         */
+        RunStreamOut: {
+            /**
+             * Logs
+             * @description The connector's log codes and how often each came
+             */
+            logs: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Pages */
+            pages: number;
+            /**
+             * Reason
+             * @description When failed: a reason code (CheckReason or Bronze's limit)
+             */
+            reason: string | null;
+            /** Records */
+            records: number;
+            /**
+             * Status
+             * @description read: records landed; empty: nothing new; failed: nothing kept, its cursor stays
+             * @enum {string}
+             */
+            status: "read" | "empty" | "failed";
+            /**
+             * Tables
+             * @description Bronze tables the stream's records filled (a child table per list field)
+             */
+            tables: number;
         };
         /** ScheduleIn */
         ScheduleIn: {
