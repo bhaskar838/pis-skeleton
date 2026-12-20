@@ -16,6 +16,7 @@ import {
   qualityScore,
   qualityTile,
   readinessTile,
+  signInDue,
   sourcesTile,
   toolkitSummary,
 } from "./home";
@@ -72,6 +73,14 @@ describe("H-01's pipeline health strip (P3-T9d)", () => {
     expect(failing(source({ last_run: run("running") }))).toBe(false);
   });
 
+  it("puts a source waiting for a new sign-in first (P4-T5c)", () => {
+    const sources = [source({ status: "needs_reauth" }), source({ status: "error" }), source({ status: "paused" })];
+    expect(sourcesTile(sources)).toMatchObject({ value: "3 sources", detail: "1 needs a new sign-in", tone: "danger" });
+    expect(sourcesTile([...sources, source({ status: "needs_reauth" })]).detail).toBe("2 need a new sign-in");
+    expect(signInDue(source({ status: "needs_reauth" }))).toBe(true);
+    expect(signInDue(source({ status: "error" }))).toBe(false);
+  });
+
   it("dates the newest data from the profile, else from the files received", () => {
     const drp = snapshot({ party: entity(10, null, 4), sales_order: entity(5, null, 30), item: { present: false } });
     expect(newestData(drp, null, NOW)).toEqual({ hours: 6, at: "2026-12-16T06:00:00.000Z" }); // 4 h before the profile
@@ -116,6 +125,12 @@ describe("H-01's attention and toolkit (P3-T9d)", () => {
       { text: "2 mapping reviews wait for a person", href: "/studio/reviews" },
       { text: "Shop: its last file needs attention", href: "/sources/src_9" },
       { text: "1 action proposal waits for your decision", href: "/insights" },
+    ]);
+    // A source to sign in to again comes before failing ones, and is not listed twice when its sync failed too.
+    const signIn = source({ id: "src_7", name: "CRM", status: "needs_reauth", last_run: run("failed") });
+    expect(attentionTasks({ reviews: null, sources: [signIn, source({ id: "src_9", name: "Shop", last_run: run("failed") })], proposals: null, deciding: { basic: false, elevated: false } })).toEqual([
+      { text: "CRM: sign in to its app again to keep it syncing", href: "/sources/src_7" },
+      { text: "Shop: its last file needs attention", href: "/sources/src_9" },
     ]);
     const more = { items: [{}], next_cursor: "c" } as unknown as ReviewList;
     expect(attentionTasks({ reviews: more, sources: null, proposals: null, deciding: { basic: false, elevated: false } })).toEqual([

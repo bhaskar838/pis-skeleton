@@ -27,6 +27,7 @@ from acquire_worker.activities import SyncActivities
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
 from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
+from acquire_worker.tokens import TokenActivities
 from acquire_worker.workflows import WORKFLOWS
 from control_api.config import ConfigRegistry
 from control_api.db import Database
@@ -128,6 +129,7 @@ async def main() -> None:
     acts = build_activities(settings, connectors)
     credentials = build_credentials(settings, acts)
     oauth = build_oauth(settings, acts, credentials.transit)
+    tokens = TokenActivities(oauth)  # each OAuth source's refresh and probe (ADR-0123)
     if credentials.transit is None:
         log.warning("no transit key: API sources cannot store credentials")
     added = await record_versions(acts.db, connectors, os.environ.get("DCS_IMAGE_DIGEST") or None)
@@ -136,7 +138,7 @@ async def main() -> None:
         client,
         task_queue=ACQUIRE_TASK_QUEUE,
         workflows=WORKFLOWS,
-        activities=[*acts.all(), *credentials.all(), *oauth.all()],
+        activities=[*acts.all(), *credentials.all(), *oauth.all(), *tokens.all()],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=SYNCS_AT_ONCE,
     )

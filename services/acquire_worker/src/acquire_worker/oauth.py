@@ -52,7 +52,7 @@ from control_api.models import Credential, TenantKey
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_connector_sdk import simulator
-from dcs_connector_sdk.oauth import Provider, TokenAnswerError, load_providers, token_set
+from dcs_connector_sdk.oauth import Provider, TokenAnswerError, TokenSet, load_providers, token_set
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_contracts.connector_spec import oauth_auth
 from dcs_contracts.workflows import (
@@ -119,6 +119,70 @@ def call_token_endpoint(
     except OAuthError as exc:
         return None, reason_for(exc.error)
     except ConnectorError as exc:  # the egress guard refused the address before a byte was sent
+        return None, exc.reason
+    except (requests.ConnectionError, requests.Timeout):
+        return None, "unreachable"
+    except (requests.HTTPError, requests.TooManyRedirects, ValueError):
+        return None, "vendor_error"
+    finally:
+        session.close()
+    return dict(answer), None
+
+
+async def store_tokens(
+    db: Database,
+    vault: Vault,
+    tenant_id: str,
+    org_id: uuid.UUID,
+    source_id: uuid.UUID,
+    key: Any,
+    tokens: TokenSet,
+) -> bool:
+    """The tokens sealed with the tenant's key as the source's one ``oauth_token`` credential, replacing an earlier
+    one in place (``rotated_at``), their expiry in ``expires_at``; whether one was replaced."""
+    aad = credential_aad(tenant_id, OAUTH_CREDENTIAL, str(source_id))
+    tkey = VaultTenantKey(tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+    sealed = await vault.seal(tkey, json.dumps(tokens.fields(), sort_keys=True).encode(), aad)
+    async with db.org_tx(org_id, None) as s:
+        earlier = await s.scalar(
+            select(Credential.id).where(
+                Credential.source_id == source_id, Credential.kind == OAUTH_CREDENTIAL
+            )
+        )
+        stmt = insert(Credential).values(
+            org_id=org_id,
+            source_id=source_id,
+            kind=OAUTH_CREDENTIAL,
+            ciphertext=sealed.ciphertext,
+            nonce=sealed.nonce,
+            aad=sealed.aad,
+            expires_at=tokens.expires_at,
+        )
+        await s.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[Credential.source_id, Credential.kind],
+                index_where=Credential.source_id.isnot(None),
+                set_={
+                    "ciphertext": stmt.excluded.ciphertext,
+                    "nonce": stmt.excluded.nonce,
+                    "aad": stmt.excluded.aad,
+                    "expires_at": stmt.excluded.expires_at,
+                    "rotated_at": _now(),
+                },
+            )
+        )
+    return earlier is not None
+
+
+def call_refresh(
+    session: OAuth2Session, url: str, refresh_token: str
+) -> tuple[dict[str, Any] | None, str | None]:
+    """A refresh grant at the token endpoint (RFC 6749 §6); the answer, or ``None`` and a reason code."""
+    try:
+        answer = session.refresh_token(url, refresh_token=refresh_token, timeout=TOKEN_TIMEOUT_S)
+    except OAuthError as exc:
+        return None, reason_for(exc.error)
+    except ConnectorError as exc:
         return None, exc.reason
     except (requests.ConnectionError, requests.Timeout):
         return None, "unreachable"
@@ -231,36 +295,6 @@ class OAuthActivities:
             log.info("a token answer DCS cannot keep", extra={"provider": provider.id, "why": str(exc)})
             return ExchangeCodeResult(False, "vendor_error")
 
-        aad = credential_aad(inp.tenant_id, OAUTH_CREDENTIAL, inp.source_id)
-        tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
-        sealed = await self.vault.seal(tkey, json.dumps(tokens.fields(), sort_keys=True).encode(), aad)
-        async with self.db.org_tx(org_id, None) as s:
-            earlier = await s.scalar(
-                select(Credential.id).where(
-                    Credential.source_id == source_id, Credential.kind == OAUTH_CREDENTIAL
-                )
-            )
-            stmt = insert(Credential).values(
-                org_id=org_id,
-                source_id=source_id,
-                kind=OAUTH_CREDENTIAL,
-                ciphertext=sealed.ciphertext,
-                nonce=sealed.nonce,
-                aad=sealed.aad,
-                expires_at=tokens.expires_at,
-            )
-            await s.execute(
-                stmt.on_conflict_do_update(
-                    index_elements=[Credential.source_id, Credential.kind],
-                    index_where=Credential.source_id.isnot(None),
-                    set_={
-                        "ciphertext": stmt.excluded.ciphertext,
-                        "nonce": stmt.excluded.nonce,
-                        "aad": stmt.excluded.aad,
-                        "expires_at": stmt.excluded.expires_at,
-                        "rotated_at": _now(),
-                    },
-                )
-            )
+        earlier = await store_tokens(self.db, self.vault, inp.tenant_id, org_id, source_id, key, tokens)
         expires = tokens.expires_at.isoformat() if tokens.expires_at is not None else None
         return ExchangeCodeResult(True, rotated=earlier is not None, expires_at=expires)

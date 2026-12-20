@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-from dcs_contracts.workflows import SyncSourceInput
+from dcs_contracts.workflows import SyncSourceInput, TokenInput
 
 BEGIN_ACTIVITY = "acquire.begin"
 EXTRACT_ACTIVITY = "acquire.extract"
@@ -18,6 +18,8 @@ FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
 EXCHANGE_CODE_ACTIVITY = "acquire.exchange_code"
+REFRESH_TOKEN_ACTIVITY = "acquire.refresh_token"  # noqa: S105 - names, not secrets
+PROBE_TOKEN_ACTIVITY = "acquire.probe_token"  # noqa: S105
 
 SYNC_REFUSED = "SyncRefused"  # error type: this sync cannot happen as asked; retrying cannot help
 INTERNAL_ERROR = "INTERNAL_ERROR"
@@ -39,6 +41,9 @@ class BeginResult:
     reason: str | None = None
     connector: str | None = None
     version: str | None = None
+    oauth: bool = (
+        False  # the source signs in with OAuth: its TokenWorkflow refreshes a refused token (ADR-0123)
+    )
 
 
 @dataclass(frozen=True)
@@ -108,3 +113,39 @@ def outcome_stats(outcomes: list[StreamOutcome]) -> dict[str, Any]:
         "streams": {o.stream: {k: v for k, v in asdict(o).items() if k != "stream"} for o in outcomes},
         "records": sum(o.records for o in outcomes if o.status == "read"),
     }
+
+
+# --- the token lifecycle (P4-T5c, ADR-0123)
+TokenStatus = Literal["refreshed", "fresh", "refused", "retry", "gone"]
+ProbeStatus = Literal["ok", "refused", "retry", "paused", "gone"]
+
+
+@dataclass(frozen=True)
+class RefreshTokenInput:
+    """``force``: refresh now (a refused probe, a sync's request); else only when the access token expires within
+    the refresh-ahead window."""
+
+    token: TokenInput
+    force: bool = False
+
+
+@dataclass(frozen=True)
+class RefreshTokenResult:
+    """``refreshed``: new tokens stored; ``fresh``: none needed (or none possible: ``can_refresh`` false, no refresh
+    token); ``refused``: the vendor refused the refresh token (``invalid_grant``), so only a new sign-in helps;
+    ``retry``: try again later (``reason``: ``unreachable``, ``vendor_error``, ``app_refused``, ``app_missing``,
+    ``blocked_address``); ``gone``: no OAuth source or tokens to keep. ``expires_at``: ISO 8601, if known."""
+
+    status: TokenStatus
+    reason: str | None = None
+    expires_at: str | None = None
+    can_refresh: bool = True
+
+
+@dataclass(frozen=True)
+class ProbeTokenResult:
+    """The connector's cheap check with the stored access token: ``ok``; ``refused`` (401); ``retry`` (anything else
+    the vendor answers, ``reason`` its code); ``paused`` (not probed); ``gone``."""
+
+    status: ProbeStatus
+    reason: str | None = None

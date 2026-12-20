@@ -125,9 +125,7 @@ class SyncActivities:
         return [self.begin, self.extract, self.commit, self.finish, self.check_source]
 
     def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
-        """The connector's address at the vendor simulator when the deployment names one; else its own."""
-        url = self.settings.vendor_simulator_url
-        return simulator.simulated_base_url(connector_id or "", cls.BASE_URL, url) if url else None
+        return vendor_base_url(self.settings, connector_id, cls)
 
     # ------------------------------------------------------------------------------------------------- begin
     @activity.defn(name=BEGIN_ACTIVITY)
@@ -167,7 +165,8 @@ class SyncActivities:
                 )
         if not resumed:
             await self._publish(inp, "running")
-        return BeginResult(True, connector=shipped.id, version=shipped.version)
+        oauth = (source.config or {}).get("auth_type") == "oauth2"
+        return BeginResult(True, connector=shipped.id, version=shipped.version, oauth=oauth)
 
     # ------------------------------------------------------------------------------------------------- check
     @activity.defn(name=CHECK_SOURCE_ACTIVITY)
@@ -472,6 +471,14 @@ async def credential_row(s: Any, org_id: uuid.UUID, source_id: uuid.UUID, kind: 
             {"o": org_id, "s": source_id, "k": kind},
         )
     ).one_or_none()
+
+
+def vendor_base_url(
+    settings: ControlSettings, connector_id: str | None, cls: type[RestConnector]
+) -> str | None:
+    """The connector's address at the vendor simulator when the deployment names one; else its own (``None``)."""
+    url = settings.vendor_simulator_url
+    return simulator.simulated_base_url(connector_id or "", cls.BASE_URL, url) if url else None
 
 
 async def open_fields(

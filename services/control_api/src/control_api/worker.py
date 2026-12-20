@@ -30,6 +30,7 @@ from control_api.keys import build_key_service
 from control_api.mailer import SmtpMailer
 from control_api.quota import QuotaActivities
 from control_api.realtime import RedisPublisher
+from control_api.reauth import ReauthActivities, ensure
 from control_api.registry import RegistryActivities
 from control_api.settings import ControlSettings, get_settings
 from control_api.temporal import connect
@@ -144,6 +145,13 @@ async def ensure_tool_schedules(client: Client) -> None:
     await schedules.ask(ClientStarter(client))
 
 
+async def ensure_token_workflows(client: Client, db: Database) -> None:
+    """Every OAuth source's ``TokenWorkflow`` running (ADR-0123): one that ended, or a sign-in whose signal could not
+    be sent (Temporal out of reach just then), is kept again here."""
+    asked = await ensure(db, ClientStarter(client))
+    log.info("token workflows ensured", extra={"sources": asked})
+
+
 async def main() -> None:
     settings = get_settings()
     configure_logging("control-worker", settings.log_level)
@@ -158,11 +166,17 @@ async def main() -> None:
         raise RuntimeError("the control worker needs the panel")
     minutes = QuotaActivities(settings, acts.db, acts.config, acts.publisher, acts.mailer)
     contract = ContractTestActivities(settings, acts.db)  # the contract test's fixtures and report (ADR-0111)
+    reauth = ReauthActivities(acts.db, acts.publisher, acts.mailer)  # OAuth sources refused (ADR-0123)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
         workflows=WORKFLOWS,
-        activities=acts.all() + assessment.all() + tool_schedules.all() + minutes.all() + contract.all(),
+        activities=acts.all()
+        + assessment.all()
+        + tool_schedules.all()
+        + minutes.all()
+        + contract.all()
+        + reauth.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(
@@ -172,6 +186,7 @@ async def main() -> None:
         interceptors=[TracingInterceptor()],
     )
     await ensure_tool_schedules(client)
+    await ensure_token_workflows(client, acts.db)
     log.info(
         "control-worker started", extra={"task_queues": [settings.temporal_task_queue, REGISTRY_TASK_QUEUE]}
     )

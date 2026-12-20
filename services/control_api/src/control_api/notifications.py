@@ -22,6 +22,8 @@ EVENT_TYPES: dict[str, str] = {
     # the sandbox-minute quota (P3-T7d2, ADR-0104), to people who manage tools
     "toolkit.minutes_alert": "Your tools have used 80% of this month's sandbox minutes",
     "toolkit.minutes_spent": "Your tools have used all of this month's sandbox minutes",
+    # an OAuth source the vendor stopped accepting (P4-T5c, ADR-0123), to people who manage sources
+    "source.needs_reauth": "A data source needs you to sign in to its app again",
 }
 
 

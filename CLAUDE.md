@@ -213,7 +213,11 @@ Commit format: conventional commits.
     to the transit key; `GET /v1/oauth/callback` refuses forged, borrowed, expired and used states, seals the code and
     waits for `ExchangeCodeWorkflow`; a refusal once the state is the caller's carries `source_id`. With
     `vendor_simulator_url` set, start uses the simulator's sign-in page and app. Tests replace
-    `state.oauth_providers["hubspot"]` and set its client ID panel value; `testing.OAUTH_STATE_SECRET` signs states
+    `state.oauth_providers["hubspot"]` and set its client ID panel value; `testing.OAUTH_STATE_SECRET` signs states.
+    `reauth.py` (ADR-0123): a callback that stored tokens `keep`s the source's `TokenWorkflow` (signal-with-start
+    `stored`), the control worker `ensure`s one per OAuth source holding tokens at start; `sources.needs_reauth` (the
+    control worker) turns an active source `needs_reauth`, audits it and notifies the roles holding `sources:write`
+    once, then publishes `source.status`
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -285,7 +289,12 @@ Commit format: conventional commits.
   `ConfigRegistry` with `secret_prefix`), and seals the `TokenSet` as the `oauth_token` credential (ADR-0122). With
   `vendor_simulator_url` set, the token endpoint and app are the simulator's and every connector's `base_url` is its
   `/api/<connector>`. Tests replay cassettes through `testing.Replaying` and the `Shop` connector; token endpoints are
-  stand-in adapters; `test_simulator_flow.py` signs in, exchanges and checks through a real in-process simulator
+  stand-in adapters; `test_simulator_flow.py` signs in, exchanges and checks through a real in-process simulator.
+  `TokenWorkflow` (`wf:token:<tenant>:<source>`, ADR-0123) is an OAuth source's only refresher: `tokens.py`'s
+  `acquire.refresh_token` ten minutes before expiry and `acquire.probe_token` (the connector's `CHECK`) every five; a
+  sync's 401 signals it `refresh` and waits for `token_answer` (one refresh however many ask, by generation); refused
+  for good, it asks the control worker for `sources.needs_reauth` and waits for a sign-in. Its tests run on the
+  time-skipping server with stand-in activities (`test_token_workflow.py`)
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -362,7 +371,8 @@ Commit format: conventional commits.
   (`syncSteps`) and its streams' counts. OAuth (ADR-0122 §9): S-03's "Sign in with <provider>" creates the source and
   `startSignIn` sends the browser to the provider; `app/oauth/callback/route.ts` passes state, code and error to
   control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only
-  a table's own keys); S-08's `SignInControl`
+  a table's own keys); S-08's `SignInControl`. A source waiting for a new sign-in (ADR-0123) leads H-01's Sources
+  tile and attention tasks (`signInDue`); S-01 and S-08 refresh on `source.status`
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

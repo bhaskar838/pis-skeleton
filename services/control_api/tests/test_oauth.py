@@ -26,6 +26,7 @@ from control_api.bootstrap import CONTROL_DB
 from control_api.config.catalog import oauth_client_id_key
 from control_api.models import AuditEvent, Credential, OAuthState, Source
 from control_api.oauth import StateClaims, read_state, sign_state
+from control_api.reauth import token_workflow_id
 from control_api.testing import OAUTH_STATE_SECRET, TRANSIT_PRIVATE, seed_connector
 from dcs_connector_sdk.oauth import Provider, challenge_of
 from dcs_contracts.workflows import (
@@ -35,10 +36,12 @@ from dcs_contracts.workflows import (
     OAUTH_TOKEN_KIND,
     OAUTH_VERIFIER_KIND,
     STORE_CREDENTIAL_WORKFLOW,
+    TOKEN_WORKFLOW,
     ExchangeCodeInput,
     ExchangeCodeResult,
     StoreCredentialInput,
     StoreCredentialResult,
+    TokenInput,
 )
 from dcs_vault import VaultIntegrityError, build_aad
 from dcs_vault.transit import TransitBox, load_private, open_box
@@ -246,6 +249,11 @@ def slug(r: Any) -> str:
     return str(r.json()["type"]).rsplit("/", 1)[-1]
 
 
+def kept(control: Any, source_id: str) -> list[tuple[str, Any, str, Any]]:
+    """The source's ``TokenWorkflow`` signals (ADR-0123): what a finished sign-in asks for."""
+    return [s for s in control.state.workflows.signalled if s[0] == TOKEN_WORKFLOW and source_id in s[2]]
+
+
 # ---------------------------------------------------------------------------------------------- connecting
 async def test_an_oauth_source_is_connected_without_fields_and_waits_for_its_sign_in(
     control: Any, org: dict[str, Any]
@@ -401,6 +409,15 @@ async def test_the_callback_exchanges_the_code_sealed_and_mends_the_source(
 
     row = await state_row(control, state)
     assert row is not None and row.used_at is not None
+    # The source's TokenWorkflow keeps the new tokens from now on (ADR-0123).
+    assert kept(control, source["id"]) == [
+        (
+            TOKEN_WORKFLOW,
+            TokenInput(org["id"], tenant, source["id"]),
+            token_workflow_id(tenant, source["id"]),
+            "signed_in",
+        )
+    ]
     events = await audit_of(control, org["id"])
     assert events[-2:] == [
         ("source.credential_stored", {"kind": "oauth_token", "provider": "hubspot", "rotated": False}),
@@ -557,6 +574,7 @@ async def test_an_exchange_that_fails_leaves_the_source_waiting(
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": refusal}) in await audit_of(
         control, org["id"]
     )
+    assert kept(control, source["id"]) == []  # no tokens: nothing to keep
     assert slug(await finish(control, org, state)) == "oauth-state-used"  # a new sign-in starts again
 
 

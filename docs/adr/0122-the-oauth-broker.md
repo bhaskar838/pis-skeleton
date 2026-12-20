@@ -27,7 +27,8 @@ form, or HTTP Basic), refresh semantics (`none`, `static`, `rotating`), the scop
 connector and stream, extra sign-in parameters, a default access-token lifetime and a revocation address. The files
 live in the SDK because control-api (the sign-in address) and the acquire worker (the exchange) must read the same
 ones, and the SDK is already a dependency of both; a separate package would need its own wiring in the Dockerfile,
-Makefile, CI and gate for a directory of YAML. D5's probe address arrives with the probe (P4-T5c).
+Makefile, CI and gate for a directory of YAML. D5's probe address is not needed: the probe is the connector's own
+check (ADR-0123 §3).
 
 HubSpot is the first (`hubspot.yaml`): the dated token endpoint HubSpot's migration guide names, the secret in the
 form, a refresh token that does not change, 30-minute access tokens, no PKCE (HubSpot documents none for public apps).

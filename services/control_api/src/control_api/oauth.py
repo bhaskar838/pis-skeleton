@@ -19,6 +19,8 @@
 * Audit: ``source.oauth_started`` (provider, how many scopes), ``source.credential_stored`` (kind ``oauth_token``),
   ``source.oauth_refused`` (why); never a code, a state, a verifier or a token, and no log line holds one either.
 * A refusal after the state is known to be the caller's carries ``source_id``, so the web app returns to the source.
+* Once the tokens are stored, the source's ``TokenWorkflow`` (P4-T5c, ADR-0123) is signalled, or started: it keeps them
+  usable from then on.
 * Where the deployment names the vendor simulator (dev and CI, ADR-0122 §8), every provider's sign-in page is the
   simulator's and the app is the simulator's own: the panel's app is a real vendor's.
 """
@@ -38,7 +40,7 @@ from typing import Final, Literal, cast
 
 from sqlalchemy import delete, select
 
-from control_api import audit
+from control_api import audit, reauth
 from control_api.config.catalog import oauth_client_id_key
 from control_api.connectors import MENDABLE, _api_source, _not_shipped, released, transit_recipient
 from control_api.deps import OrgContext
@@ -431,4 +433,6 @@ async def callback(
                 target_id=str(source.id),
                 details={"status": "active"},
             )
-        return (await _summaries(session, ctx.org_id, [source]))[0]
+        out = (await _summaries(session, ctx.org_id, [source]))[0]
+    await reauth.keep(state.workflows, ctx.org_id, ctx.tenant_id, claims.source_id)  # after the commit
+    return out

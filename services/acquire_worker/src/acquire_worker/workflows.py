@@ -9,6 +9,9 @@
                                     → finish(succeeded | partial) → profile (queue registry)
                                     → map (queue mapping, not waited for)
 
+An OAuth source's check refused (401) asks the source's ``TokenWorkflow`` for a fresh token once and, given one,
+extracts again; ``TokenWorkflow`` (P4-T5c, ADR-0123) is described with its class.
+
 A failed stream fails alone: the others land, the run is ``partial``, and the failed stream's cursor stays. The run
 is ``failed`` when the check fails or every stream does, and ``REFUSED`` when the source cannot sync as it stands
 (no credential, a stored setting a person must change). Cursors move on only after the registry committed the
@@ -20,7 +23,7 @@ imports no I/O code.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from temporalio import workflow
@@ -36,6 +39,8 @@ with workflow.unsafe.imports_passed_through():
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
         INTERNAL_ERROR,
+        PROBE_TOKEN_ACTIVITY,
+        REFRESH_TOKEN_ACTIVITY,
         REFUSED,
         STORE_CREDENTIAL_ACTIVITY,
         SYNC_REFUSED,
@@ -45,25 +50,36 @@ with workflow.unsafe.imports_passed_through():
         ExtractInput,
         ExtractResult,
         FinishInput,
+        ProbeTokenResult,
+        RefreshTokenInput,
+        RefreshTokenResult,
         RunOutcome,
         SyncOutcome,
         outcome_stats,
     )
+    from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
         CHECK_SOURCE_WORKFLOW,
+        CONTROL_TASK_QUEUE,
         EXCHANGE_CODE_WORKFLOW,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
+        NEEDS_REAUTH_ACTIVITY,
         PROFILE_BATCH_ACTIVITY,
         REGISTER_BATCH_ACTIVITY,
         REGISTRY_TASK_QUEUE,
         STORE_CREDENTIAL_WORKFLOW,
         SYNC_SOURCE_WORKFLOW,
+        TOKEN_ANSWER_SIGNAL,
+        TOKEN_REFRESH_SIGNAL,
+        TOKEN_STORED_SIGNAL,
+        TOKEN_WORKFLOW,
         CheckSourceInput,
         CheckSourceResult,
         ExchangeCodeInput,
         ExchangeCodeResult,
         MappingInput,
+        NeedsReauthInput,
         ProfileBatchInput,
         ProfileBatchResult,
         RegisterBatchInput,
@@ -71,6 +87,8 @@ with workflow.unsafe.imports_passed_through():
         StoreCredentialInput,
         StoreCredentialResult,
         SyncSourceInput,
+        TokenAnswer,
+        TokenInput,
     )
 
 RETRY = RetryPolicy(
@@ -95,14 +113,45 @@ def _opts(minutes: int) -> dict[str, Any]:
     return {"start_to_close_timeout": timedelta(minutes=minutes), "retry_policy": RETRY}
 
 
+def token_workflow_id(tenant_id: str, source_id: str) -> str:
+    """The one ``TokenWorkflow`` of an OAuth source (ADR-0123)."""
+    return workflow_id("token", tenant_id, source_id)
+
+
+TOKEN_ANSWER_WAIT = timedelta(minutes=2)  # a sync waits this long for its source's TokenWorkflow
+
+
 @workflow.defn(name=SYNC_SOURCE_WORKFLOW)
 class SyncSourceWorkflow:
     def __init__(self) -> None:
         self.step = "queued"
+        self.token_answer: TokenAnswer | None = None
 
     @workflow.query
     def progress(self) -> str:
         return self.step
+
+    @workflow.signal(name=TOKEN_ANSWER_SIGNAL)
+    def on_token_answer(self, answer: TokenAnswer) -> None:
+        self.token_answer = answer
+
+    async def _fresh_token(self, inp: SyncSourceInput) -> bool:
+        """Ask the source's ``TokenWorkflow`` for a fresh access token (ADR-0123): whether it answered with one."""
+        self.step = "token"
+        self.token_answer = None
+        handle = workflow.get_external_workflow_handle(token_workflow_id(inp.tenant_id, inp.source_id))
+        try:
+            await handle.signal(TOKEN_REFRESH_SIGNAL, workflow.info().workflow_id)
+        except Exception:  # noqa: BLE001 - no TokenWorkflow runs for the source: nobody may refresh
+            return False
+        try:
+            await workflow.wait_condition(lambda: self.token_answer is not None, timeout=TOKEN_ANSWER_WAIT)
+        except TimeoutError:
+            return False
+        return self._usable()
+
+    def _usable(self) -> bool:
+        return self.token_answer is not None and self.token_answer.usable
 
     @workflow.run
     async def run(self, inp: SyncSourceInput) -> SyncOutcome:
@@ -116,15 +165,9 @@ class SyncSourceWorkflow:
                     return SyncOutcome("skipped", begun.reason)
                 return await self._finish(inp, begun.outcome, begun.reason, {})
 
-            self.step = "extract"
-            extracted: ExtractResult = await workflow.execute_activity(
-                EXTRACT_ACTIVITY,
-                ExtractInput(inp, workflow.info().workflow_id),
-                result_type=ExtractResult,
-                start_to_close_timeout=timedelta(hours=12),
-                heartbeat_timeout=timedelta(minutes=2),
-                retry_policy=EXTRACT_RETRY,
-            )
+            extracted = await self._extract(inp)
+            if extracted.check == "unauthorized" and begun.oauth and await self._fresh_token(inp):
+                extracted = await self._extract(inp)  # once: the token the source's TokenWorkflow refreshed
             stats: dict[str, Any] = {"connector": f"{begun.connector}/{begun.version}"}
             stats.update(outcome_stats(extracted.streams))
             if extracted.check is not None:
@@ -160,6 +203,18 @@ class SyncSourceWorkflow:
             refused = isinstance(cause, ApplicationError) and cause.type == SYNC_REFUSED
             await self._finish(inp, "failed", REFUSED if refused else INTERNAL_ERROR, {})
             raise
+
+    async def _extract(self, inp: SyncSourceInput) -> ExtractResult:
+        self.step = "extract"
+        extracted: ExtractResult = await workflow.execute_activity(
+            EXTRACT_ACTIVITY,
+            ExtractInput(inp, workflow.info().workflow_id),
+            result_type=ExtractResult,
+            start_to_close_timeout=timedelta(hours=12),
+            heartbeat_timeout=timedelta(minutes=2),
+            retry_policy=EXTRACT_RETRY,
+        )
+        return extracted
 
     async def _profile(self, inp: SyncSourceInput, batch_id: str) -> None:
         """The batch's profiles, then a mapping per dataset; never fails the run (its batch is committed)."""
@@ -262,4 +317,233 @@ class ExchangeCodeWorkflow:
         return result
 
 
-WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow, CheckSourceWorkflow, ExchangeCodeWorkflow]
+REFRESH_AHEAD = timedelta(minutes=10)
+PROBE_EVERY = timedelta(minutes=5)
+RETRY_EVERY = timedelta(minutes=5)
+IDLE_TURN = timedelta(days=1)  # with nothing due it still wakes daily: a turn, so history stays bounded
+TURNS = 200  # loop turns before continue-as-new: about a day of probes
+TOKEN_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=2,  # a rotating refresh token is spent once the vendor answers: never tried twice in a row
+    non_retryable_error_types=[SYNC_REFUSED],
+)
+
+
+class SourceGoneError(Exception):
+    """The source has no OAuth tokens to keep any more: the workflow ends."""
+
+
+@workflow.defn(name=TOKEN_WORKFLOW)
+class TokenWorkflow:
+    """An OAuth source's tokens kept usable (P4-T5c, plan D5, ADR-0123): its only refresher, so two refreshes never
+    race over a rotating refresh token.
+
+    * Refresh ahead: ``REFRESH_AHEAD`` before the access token expires (``acquire.refresh_token``, which refreshes
+      only when it must unless forced). A refresh that fails for a reason that may pass (the vendor out of reach, an
+      error) is tried again ``RETRY_EVERY`` later.
+    * Probe: every ``PROBE_EVERY``, the connector's cheap check with the stored access token (``acquire.probe_token``;
+      not while the source is paused). A refused probe forces a refresh and probes again.
+    * A sync's request (``TOKEN_REFRESH_SIGNAL`` with the sync's workflow ID): answered with ``TOKEN_ANSWER_SIGNAL``.
+      One forced refresh serves every request that arrived before it began; one that arrives while it runs is served
+      by its result. So the vendor sees one refresh, whoever asks.
+    * The vendor refuses the refresh token, or a fresh access token is still refused: the control worker marks the
+      source ``needs_reauth``, audits it and tells the people who manage sources (``sources.needs_reauth``), and the
+      workflow waits for its owner to sign in again (``TOKEN_STORED_SIGNAL`` ``signed_in``), answering every request
+      ``needs_reauth`` meanwhile. It wakes once a day (``IDLE_TURN``) only to count a turn; it asks nobody.
+    * No OAuth source or tokens any more (deleted, another auth, the organisation gone): it ends.
+
+    Continue-as-new after ``TURNS`` turns, carrying its generation (how many token sets it has known) and whether it
+    waits for a sign-in. Its history holds IDs, statuses, reason codes and expiry times, never a token.
+    """
+
+    def __init__(self) -> None:
+        self.generation = 0
+        self.waiting = False
+        self.signed_in = False
+        self.requests: list[tuple[str, int]] = []  # (the sync's workflow ID, the generation when it asked)
+        self.can_refresh = True
+        self.refresh_due: datetime | None = None
+        self.probe_due: datetime | None = None
+        self.expires_at: str | None = None
+
+    @workflow.signal(name=TOKEN_STORED_SIGNAL)
+    def on_stored(self, why: str) -> None:
+        if why != "ensure":  # ``ensure`` only starts the workflow where none runs
+            self.signed_in = True
+
+    @workflow.signal(name=TOKEN_REFRESH_SIGNAL)
+    def on_refresh(self, requester: str) -> None:
+        self.requests.append((requester, self.generation))
+
+    @workflow.query
+    def state(self) -> dict[str, Any]:
+        return {"generation": self.generation, "waiting": self.waiting, "expires_at": self.expires_at}
+
+    @workflow.run
+    async def run(self, inp: TokenInput) -> str:
+        self.generation, self.waiting = inp.generation, inp.waiting
+        token = TokenInput(inp.org_id, inp.tenant_id, inp.source_id)
+        try:
+            if not self.waiting and not self.signed_in:
+                await self._refresh(token, force=False)
+                self.probe_due = workflow.now() + PROBE_EVERY
+            turns = 0
+            while True:
+                if self.signed_in:
+                    self.signed_in, self.waiting = False, False
+                    self.generation += 1
+                    await self._refresh(token, force=False)  # learns the new tokens' expiry
+                    self.probe_due = workflow.now() + PROBE_EVERY
+                elif self.waiting:
+                    await self._answer_all(TokenAnswer(False, self.generation, "needs_reauth"))
+                    await self._signalled(IDLE_TURN)
+                elif self.requests:
+                    await self._serve(token)
+                elif not await self._wait():
+                    if self.refresh_due is not None and workflow.now() >= self.refresh_due:
+                        await self._refresh(token, force=False)
+                    if self.probe_due is not None and workflow.now() >= self.probe_due:
+                        await self._probe(token)
+                turns += 1
+                if turns >= TURNS and not (self.signed_in or self.requests):
+                    await workflow.wait_condition(workflow.all_handlers_finished)
+                    workflow.continue_as_new(
+                        TokenInput(inp.org_id, inp.tenant_id, inp.source_id, self.generation, self.waiting)
+                    )
+        except SourceGoneError:
+            await self._answer_all(TokenAnswer(False, self.generation, "gone"))
+            return "gone"
+
+    async def _wait(self) -> bool:
+        """Until the next refresh or probe is due, or a signal comes: whether a signal came."""
+        due = [d for d in (self.refresh_due, self.probe_due) if d is not None]
+        left = min(due) - workflow.now() if due else IDLE_TURN
+        if left <= timedelta(0):
+            return False
+        return await self._signalled(left)
+
+    async def _signalled(self, at_most: timedelta) -> bool:
+        """Waits for a sign-in or a sync's request, at most ``at_most``: whether one came."""
+        try:
+            await workflow.wait_condition(lambda: self.signed_in or bool(self.requests), timeout=at_most)
+        except TimeoutError:
+            return False
+        return True
+
+    async def _refresh(self, token: TokenInput, *, force: bool) -> str:
+        """``acquire.refresh_token``, and what its answer means for the schedule; its status."""
+        try:
+            result: RefreshTokenResult = await workflow.execute_activity(
+                REFRESH_TOKEN_ACTIVITY,
+                RefreshTokenInput(token, force),
+                result_type=RefreshTokenResult,
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=TOKEN_RETRY,
+            )
+        except ActivityError as exc:
+            if isinstance(exc.cause, ApplicationError) and exc.cause.type == SYNC_REFUSED:
+                raise SourceGoneError from None
+            workflow.logger.warning("a token refresh failed", extra={"cause": type(exc.cause).__name__})
+            result = RefreshTokenResult("retry", INTERNAL_ERROR)
+        if result.status == "gone":
+            raise SourceGoneError
+        if result.status == "refused":
+            await self._needs_reauth(token, "refresh_refused")
+            return result.status
+        if result.status == "retry":
+            if not force or self.refresh_due is None:
+                self.refresh_due = workflow.now() + RETRY_EVERY
+            return result.status
+        if result.status == "refreshed":
+            self.generation += 1
+        self.can_refresh = result.can_refresh
+        self.expires_at = result.expires_at
+        expires = datetime.fromisoformat(result.expires_at) if result.expires_at else None
+        self.refresh_due = expires - REFRESH_AHEAD if expires is not None and result.can_refresh else None
+        return result.status
+
+    async def _probe(self, token: TokenInput) -> None:
+        self.probe_due = workflow.now() + PROBE_EVERY
+        probed = await self._probe_once(token)
+        if probed != "refused":
+            return
+        if not self.can_refresh:
+            await self._needs_reauth(token, "token_refused")
+            return
+        status = await self._refresh(token, force=True)
+        if status == "fresh" or (status == "refreshed" and await self._probe_once(token) == "refused"):
+            await self._needs_reauth(
+                token, "token_refused"
+            )  # nothing to refresh with, or the new token refused too
+
+    async def _probe_once(self, token: TokenInput) -> str:
+        try:
+            result: ProbeTokenResult = await workflow.execute_activity(
+                PROBE_TOKEN_ACTIVITY,
+                token,
+                result_type=ProbeTokenResult,
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=TOKEN_RETRY,
+            )
+        except ActivityError as exc:
+            if isinstance(exc.cause, ApplicationError) and exc.cause.type == SYNC_REFUSED:
+                raise SourceGoneError from None
+            workflow.logger.warning("a token probe failed", extra={"cause": type(exc.cause).__name__})
+            return "retry"
+        if result.status == "gone":
+            raise SourceGoneError
+        return result.status
+
+    async def _serve(self, token: TokenInput) -> None:
+        """Answer the syncs that asked: one forced refresh for those who asked before the latest token set."""
+        asked, self.requests = self.requests, []
+        served = [r for r, seen in asked if seen < self.generation]
+        waiting = [r for r, seen in asked if seen >= self.generation]
+        if served:
+            await self._answer([*served], TokenAnswer(True, self.generation))
+        if not waiting:
+            return
+        status = await self._refresh(token, force=True)
+        if status == "refreshed":
+            answer = TokenAnswer(True, self.generation)
+        elif status == "refused":
+            answer = TokenAnswer(False, self.generation, "needs_reauth")
+        else:
+            answer = TokenAnswer(False, self.generation, "refresh_failed")
+        await self._answer(waiting, answer)
+
+    async def _answer(self, requesters: list[str], answer: TokenAnswer) -> None:
+        for requester in requesters:
+            try:
+                await workflow.get_external_workflow_handle(requester).signal(TOKEN_ANSWER_SIGNAL, answer)
+            except Exception:  # noqa: BLE001 - the sync gave up waiting or ended: nothing to answer
+                workflow.logger.info("a sync that asked for a token is gone")
+
+    async def _answer_all(self, answer: TokenAnswer) -> None:
+        asked, self.requests = self.requests, []
+        await self._answer([r for r, _ in asked], answer)
+
+    async def _needs_reauth(self, token: TokenInput, reason: str) -> None:
+        """The control worker marks the source, audits it and tells its managers; then only a sign-in helps."""
+        self.waiting = True
+        try:
+            await workflow.execute_activity(
+                NEEDS_REAUTH_ACTIVITY,
+                NeedsReauthInput(token.org_id, token.tenant_id, token.source_id, reason),
+                task_queue=CONTROL_TASK_QUEUE,
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("needs_reauth not recorded", extra={"cause": type(exc.cause).__name__})
+
+
+WORKFLOWS = [
+    SyncSourceWorkflow,
+    StoreCredentialWorkflow,
+    CheckSourceWorkflow,
+    ExchangeCodeWorkflow,
+    TokenWorkflow,
+]

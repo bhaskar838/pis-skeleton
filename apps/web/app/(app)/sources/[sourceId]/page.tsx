@@ -101,7 +101,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Notice>
         </div>
       ) : null}
-      <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <nav aria-label="Source sections" className="mb-6 flex gap-1 border-b border-border text-sm">
         {tabs.map((t) => (
           <Link

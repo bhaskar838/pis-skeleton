@@ -2,7 +2,10 @@
 page, ``acquire.exchange_code`` through the real egress guard to the simulator's token endpoint, then
 ``acquire.check_source`` reading the connector's cassette from the simulator with the tokens it issued, and refused
 once they are revoked there. The deployment names the simulator (``vendor_simulator_url``) and lets the worker reach
-its private address (``acquire_private_hosts``), as compose does; no panel app is set: the simulator's own is used."""
+its private address (``acquire_private_hosts``), as compose does; no panel app is set: the simulator's own is used.
+Then the token lifecycle's activities (P4-T5c, ADR-0123) against it: a token far from expiry left alone, one due
+refreshed and sealed again, an expired one refused by the probe and mended by a forced refresh, a revoked sign-in
+refused for good, a paused source not probed, a deleted one gone."""
 
 from __future__ import annotations
 
@@ -11,24 +14,27 @@ import json
 import logging
 import uuid
 from collections.abc import AsyncIterator, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from temporalio.exceptions import ApplicationError
 
 from acquire_worker.activities import SyncActivities
 from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.contracts import RefreshTokenInput
 from acquire_worker.credentials import transit_key
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
+from acquire_worker.tokens import TokenActivities
 from acquire_worker.worker import record_versions
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.keys import build_key_service
-from control_api.models import Credential
+from control_api.models import Credential, Source
 from control_api.state import WorkflowUnavailableError
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.rest import RestConnector, RestStream
@@ -39,6 +45,7 @@ from dcs_contracts.workflows import (
     CheckSourceInput,
     ExchangeCodeInput,
     ExchangeCodeResult,
+    TokenInput,
 )
 from dcs_vault import Vault
 
@@ -239,3 +246,78 @@ async def test_a_sign_in_denied_at_the_simulator_stores_nothing(
         assert (
             await s.scalar(select(Credential.id).where(Credential.source_id == uuid.UUID(source_id))) is None
         )
+
+
+async def sealed(control: Any, source_id: str) -> bytes:
+    async with control.state.db.platform_tx() as s:
+        cred = await s.scalar(select(Credential).where(Credential.source_id == uuid.UUID(source_id)))
+    assert cred is not None
+    return bytes(cred.ciphertext)
+
+
+async def set_status(control: Any, source_id: str, status: str) -> None:
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == uuid.UUID(source_id)).values(status=status))
+
+
+async def test_the_token_lifecycle_keeps_a_sign_in_usable_until_the_vendor_revokes_it(
+    control: Any,
+    org: dict[str, Any],
+    sim: tuple[simulator.Simulator, str],
+    stack: tuple[OAuthActivities, SyncActivities],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    state, _ = sim
+    oauth, _ = stack
+    source_id = await oauth_source(control, org)
+    back = await at_the_vendor(control, org, source_id, "allow")
+    assert (
+        await control.client.get("/v1/oauth/callback", params=back, headers=org["headers"])
+    ).status_code == 200
+    token = TokenInput(org["id"], org["tenant"], source_id)
+    later = timedelta()
+    tokens = TokenActivities(oauth, clock=lambda: datetime.now(UTC) + later)
+
+    # Thirty minutes to go: nothing to do, the vendor is not asked.
+    fresh = await tokens.refresh_token(RefreshTokenInput(token))
+    assert (fresh.status, fresh.can_refresh) == ("fresh", True) and len(state.access) == 1
+    assert (await tokens.probe_token(token)).status == "ok"
+
+    # Due (25 minutes on): refreshed, the new set sealed in place of the old; the static refresh token kept.
+    before = await sealed(control, source_id)
+    later = timedelta(minutes=25)
+    due = await tokens.refresh_token(RefreshTokenInput(token))
+    assert due.status == "refreshed" and due.can_refresh and len(state.access) == 2
+    assert due.expires_at is not None and datetime.fromisoformat(due.expires_at) > datetime.now(UTC) + later
+    assert await sealed(control, source_id) != before and len(state.refresh) == 1
+    assert (await tokens.probe_token(token)).status == "ok"
+
+    # The access token expired at the vendor: the probe is refused, a forced refresh mends it.
+    clock = state.clock
+    state.clock = lambda: clock() + 3600
+    assert (await tokens.probe_token(token)).status == "refused"
+    assert (await tokens.refresh_token(RefreshTokenInput(token, force=True))).status == "refreshed"
+    assert (await tokens.probe_token(token)).status == "ok"
+    issued = list(state.access)
+
+    # Revoked at the vendor: the probe and the refresh are refused; only a new sign-in helps.
+    assert state.revoke("hubspot") >= 1
+    assert (await tokens.probe_token(token)).status == "refused"
+    refused = await tokens.refresh_token(RefreshTokenInput(token, force=True))
+    assert (refused.status, refused.reason) == ("refused", "refresh_refused")
+
+    # Paused: not probed. Deleted: nothing to keep.
+    await set_status(control, source_id, "paused")
+    assert (await tokens.probe_token(token)).status == "paused"
+    await set_status(control, source_id, "deleted")
+    assert (await tokens.probe_token(token)).status == "gone"
+    assert (await tokens.refresh_token(RefreshTokenInput(token, force=True))).status == "gone"
+
+    logged = " ".join(
+        f"{rec.getMessage()} {json.dumps(rec.__dict__, default=str)}"
+        for rec in caplog.records
+        if not rec.name.startswith(("httpx", "httpcore", "urllib3"))
+    )
+    secrets_seen = [*issued, *state.refresh, simulator.CLIENT_SECRET]
+    assert not [t for t in secrets_seen if t in logged]

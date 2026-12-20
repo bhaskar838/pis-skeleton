@@ -739,3 +739,50 @@ class ExchangeCodeResult:
     reason: str | None = None
     rotated: bool = False
     expires_at: str | None = None  # ISO 8601, when the access token expires, if the vendor said
+
+
+# --- the token lifecycle (P4-T5c, ADR-0123): one ``TokenWorkflow`` per OAuth source, queue ``acquire``, ID
+# ``wf:token:<tenant>:<source>``. It is the source's only refresher: it refreshes ahead of expiry, probes the token
+# every five minutes, and answers a sync's request (``TOKEN_REFRESH_SIGNAL``, the sync's workflow ID) with
+# ``TOKEN_ANSWER_SIGNAL`` on the sync's workflow. control-api signals-with-start ``TOKEN_STORED_SIGNAL`` after a sign-in
+# stored tokens. A refresh or probe the vendor refuses asks the control worker for ``NEEDS_REAUTH_ACTIVITY``.
+# ``TOKEN_STORED_SIGNAL``'s argument: ``signed_in`` (new tokens), or ``ensure`` (only start it where none runs).
+TOKEN_WORKFLOW = "TokenWorkflow"  # noqa: S105 - names, not secrets
+TOKEN_STORED_SIGNAL = "stored"  # noqa: S105
+TOKEN_REFRESH_SIGNAL = "refresh"  # noqa: S105
+TOKEN_ANSWER_SIGNAL = "token_answer"  # noqa: S105
+NEEDS_REAUTH_ACTIVITY = "sources.needs_reauth"  # on queue control
+
+
+@dataclass(frozen=True)
+class TokenInput:
+    """``generation`` and ``waiting`` carry the workflow across continue-as-new: how many token sets it has known,
+    and whether it waits for its owner to sign in again."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    generation: int = 0
+    waiting: bool = False
+
+
+@dataclass(frozen=True)
+class TokenAnswer:
+    """What a sync's request came to: ``usable``, the stored access token is fresh enough to use now (refreshed for
+    the request, or by a refresh that finished after it arrived); otherwise ``reason`` (``needs_reauth``,
+    ``refresh_failed``, ``gone``)."""
+
+    usable: bool
+    generation: int
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class NeedsReauthInput:
+    """``reason``: ``refresh_refused`` (the vendor refused the refresh token) or ``token_refused`` (the access token,
+    fresh, is refused and no refresh helps)."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    reason: str

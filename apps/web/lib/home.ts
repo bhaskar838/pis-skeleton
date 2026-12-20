@@ -43,14 +43,21 @@ export function failing(source: Pick<Source, "status" | "last_run">): boolean {
   return source.status === "error" || (source.last_run !== null && FAILED_RUNS.has(source.last_run.status));
 }
 
+/** An API source waiting for its owner to sign in to its app again (ADR-0123): nothing syncs until they do. */
+export function signInDue(source: Pick<Source, "status">): boolean {
+  return source.status === "needs_reauth";
+}
+
 export function sourcesTile(sources: Source[]): Tile {
   const href = "/sources";
   if (sources.length === 0) {
     return { title: "Sources", value: "None yet", detail: "Send a file to start", tone: "neutral", href: "/sources/upload" };
   }
+  const signIn = sources.filter(signInDue).length;
   const broken = sources.filter(failing).length;
   const paused = sources.filter((s) => s.status === "paused").length;
   const value = plural(sources.length, "source");
+  if (signIn > 0) return { title: "Sources", value, detail: `${signIn} need${signIn === 1 ? "s" : ""} a new sign-in`, tone: "danger", href };
   if (broken > 0) return { title: "Sources", value, detail: `${broken} need${broken === 1 ? "s" : ""} attention`, tone: "danger", href };
   if (paused > 0) return { title: "Sources", value, detail: `${paused} paused`, tone: "warning", href };
   return { title: "Sources", value, detail: "All received well", tone: "success", href };
@@ -141,7 +148,7 @@ export function qualityTile(snapshot: DrpSnapshot | null): Tile {
   };
 }
 
-/** Mapping reviews waiting, sources whose last file failed, proposals this person may decide. */
+/** Mapping reviews waiting, sources to sign in to again, sources whose last file failed, proposals this person may decide. */
 export function attentionTasks(parts: {
   reviews: ReviewList | null;
   sources: Source[] | null;
@@ -157,7 +164,10 @@ export function attentionTasks(parts: {
       href: "/studio/reviews",
     });
   }
-  for (const s of (parts.sources ?? []).filter(failing).slice(0, 3)) {
+  for (const s of (parts.sources ?? []).filter(signInDue).slice(0, 3)) {
+    tasks.push({ text: `${s.name}: sign in to its app again to keep it syncing`, href: `/sources/${s.id}` });
+  }
+  for (const s of (parts.sources ?? []).filter((s) => failing(s) && !signInDue(s)).slice(0, 3)) {
     tasks.push({ text: `${s.name}: its last file needs attention`, href: `/sources/${s.id}` });
   }
   const mine = (parts.proposals ?? []).filter((p) => mayDecide(p.governance_level, parts.deciding)).length;

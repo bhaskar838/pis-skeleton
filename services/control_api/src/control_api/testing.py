@@ -747,14 +747,19 @@ async def publish(control: Any, tool_id: str, version: str) -> dict[str, Any]:
 
 
 async def seed_connector(cluster: ClusterUrls, spec: dict[str, Any]) -> None:
-    """A connector version as the acquire worker records it when it starts (ADR-0117): once per ID and version."""
+    """A connector version as the acquire worker records it when it starts (ADR-0117): once per ID and version.
+
+    The spec must keep to the contract, as a shipped connector's does: every route that lists connectors reads it.
+    """
     import hashlib
     import json
 
     from sqlalchemy.dialects.postgresql import insert
 
     from control_api.models import ConnectorVersion
+    from dcs_contracts.connector_spec import validate_spec
 
+    validate_spec(spec)
     db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
     try:
         async with db.platform_tx() as s:

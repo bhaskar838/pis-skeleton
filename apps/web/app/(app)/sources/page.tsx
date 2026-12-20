@@ -101,7 +101,7 @@ export default async function SourcesPage({
           </Notice>
         </div>
       ) : null}
-      <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filters">
         <Chip href={filterHref(undefined, status)} active={!channel}>
           All channels
