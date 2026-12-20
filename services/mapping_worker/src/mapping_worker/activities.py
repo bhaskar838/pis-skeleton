@@ -4,6 +4,10 @@
    version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
    committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
+   A later dataset of an API stream whose earlier dataset has a live mapping (``dcs_transform.carry.root``) gets a
+   copy of it, carried from it, when it has the columns the mapping needs (``carry.needs``; P4-T7a2, ADR-0120): no
+   template, rules or model, and it is auto-acceptable while ``fuel_lines.auto_accept`` is on. One that lacks some is
+   mapped afresh below and waits for a person whatever its confidence, with a note naming the columns.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
    the classifier's confidence has meant on the corpus. Mapping Memory (P2-T8c, ADR-0063 §5) says which fields people
@@ -114,7 +118,7 @@ from dcs_model_gateway import (
     ProviderUnavailableError,
     Route,
 )
-from dcs_transform import TransformError, prepare_document, tps
+from dcs_transform import TransformError, carry, prepare_document, tps
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
 from mapping_worker import memory, store, templated, wide
@@ -146,6 +150,8 @@ MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
+CARRIED = "carried from the stream's mapping {spec_id} (version {version} of dataset {dataset_id})"
+CANNOT_CARRY = "the stream's mapping needs columns this dataset lacks ({columns}): it waits for a person"
 
 
 @dataclass(frozen=True)
@@ -293,22 +299,35 @@ class MappingActivities:
         async with self.tenant_db(ctx) as conn:
             found = await store.latest(conn, dataset_id)
             data = await store.dataset(conn, dataset_id) if found is None else None
+            root = await carry.root(conn, dataset_id) if data is not None else None
         if found is not None:  # this run's own version (an earlier attempt stored it) or an earlier run's
             return _stored(inp.dataset_id, found, created=found.spec_id == str(spec_id))
         if data is None:
             raise refused("the dataset is not committed and profiled")
+        review: str | None = None  # why the version waits for a person whatever its confidence
+        if (
+            root is not None
+        ):  # an API stream's later dataset: its stream's mapping, if it can load it (ADR-0120)
+            missing = sorted(carry.needs(root.document, self.entities) - set(data.source_columns))
+            if not missing:
+                return await self._carried(ctx, data, spec_id, root)
+            review = CANNOT_CARRY.format(columns=", ".join(missing))
         locale = await self.org.locale(ctx.org_id)
         if locale is None:
             raise refused("no such organisation")
 
         decision = await self._templated(
-            ctx, data, locale
+            ctx, data, locale, review=review is not None
         )  # a known export: no classifier, no model (P2-T10)
         if decision is None:
             data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
-            decision, notes = await self._proposed(ctx, data, locale)
+            decision, notes = await self._proposed(ctx, data, locale, review=review is not None)
             if decision is None:
-                return await self._unmapped(ctx, data, notes)
+                return await self._unmapped(ctx, data, [*notes, *([review] if review else [])])
+        if review is not None:
+            decision = replace(
+                decision, proposal=replace(decision.proposal, notes=(*decision.proposal.notes, review))
+            )
 
         async with self.tenant_db(ctx) as conn:
             created = await store.insert(conn, spec_id, decision, cbm_version=CBM_VERSION)
@@ -354,9 +373,63 @@ class MappingActivities:
         )
         return result
 
-    async def _templated(self, ctx: TenantContext, data: Dataset, locale: Locale) -> Decision | None:
+    async def _carried(
+        self, ctx: TenantContext, data: Dataset, spec_id: uuid.UUID, root: carry.Root
+    ) -> MappingResult:
+        """The dataset's first version, a draft copied from its stream's mapping (``store.insert_carried``)."""
+        dataset_id = uuid.UUID(data.dataset_id)
+        acceptable = await self.config.get_bool(AUTO_ACCEPT)
+        async with self.tenant_db(ctx) as conn:
+            created = await store.insert_carried(conn, spec_id, root, dataset_id, acceptable=acceptable)
+            found = None if created else await store.latest(conn, dataset_id)
+        if found is not None:  # another writer got there first
+            return _stored(data.dataset_id, found, created=False)
+        if not created:  # pragma: no cover - a conflict always leaves a version to read
+            raise ApplicationError("the version was neither stored nor found")
+        confidence = root.document.get("confidence")
+        note = CARRIED.format(
+            spec_id=root.spec_id, version=root.document.get("version"), dataset_id=root.dataset_id
+        )
+        result = MappingResult(
+            data.dataset_id,
+            store.DRAFT,
+            str(spec_id),
+            FIRST_VERSION,
+            float(confidence) if isinstance(confidence, int | float) else 0.0,
+            root.proposed_by,
+            True,
+            [],
+            [note],
+        )
+        log.info(
+            "mapping spec carried",
+            extra={
+                "dataset_id": result.dataset_id,
+                "spec_id": result.spec_id,
+                "carried_from": str(root.spec_id),
+            },
+        )
+        await self._publish(
+            ctx,
+            {
+                "type": PROPOSED_EVENT,
+                "dataset_id": result.dataset_id,
+                "spec_id": result.spec_id,
+                "version": result.version,
+                "status": result.status,
+                "auto_acceptable": acceptable,
+                "confidence": result.confidence,
+                "target_entity": root.target_entity,
+            },
+        )
+        return result
+
+    async def _templated(
+        self, ctx: TenantContext, data: Dataset, locale: Locale, *, review: bool = False
+    ) -> Decision | None:
         """The version a mapping template writes (ADR-0067); None when no template knows the dataset, or the one
-        that does writes no valid spec from its columns."""
+        that does writes no valid spec from its columns. ``review``: it waits for a person, whatever its
+        confidence."""
         proposal = templated.propose(data, self.entities, locale)
         if proposal is None:
             return None
@@ -364,16 +437,17 @@ class MappingActivities:
             proposal,
             data,
             version=FIRST_VERSION,
-            threshold=await self.threshold(),
+            threshold=math.inf if review else await self.threshold(),
             tenant_id=ctx.tenant_id,
             entities=self.entities,
             dictionary=self.dictionary,
         )
 
     async def _proposed(
-        self, ctx: TenantContext, data: Dataset, locale: Locale
+        self, ctx: TenantContext, data: Dataset, locale: Locale, *, review: bool = False
     ) -> tuple[Decision | None, list[str]]:
-        """The rules' and the model's version, or None with the notes that say why there is none."""
+        """The rules' and the model's version, or None with the notes that say why there is none. ``review``: it
+        waits for a person, whatever its confidence."""
         similarity = await asyncio.to_thread(self.index.similarities, data) if self.index else None
         recalled = await self._recall(ctx, data)
         classification = classify(data, self.entities, similarity, self.calibration, recalled)
@@ -387,7 +461,7 @@ class MappingActivities:
             rules,
             data,
             version=FIRST_VERSION,
-            threshold=math.inf if asked.review else await self.threshold(),
+            threshold=math.inf if asked.review or review else await self.threshold(),
             tenant_id=ctx.tenant_id,
             entities=self.entities,
             dictionary=self.dictionary,

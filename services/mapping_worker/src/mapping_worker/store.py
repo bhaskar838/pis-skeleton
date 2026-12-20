@@ -6,15 +6,18 @@
 * ``insert``: the version and its audit event in one transaction, as a draft; ``auto_acceptable`` when the mapping
   decided it needs no person (ADR-0062). ``False`` when the dataset got a version in the meantime (any unique rule:
   the version number, the ID, one live version per dataset): the caller returns that one instead.
+* ``insert_carried``: a later dataset of an API stream gets a copy of the stream's mapping as its first version, a
+  draft ``carried_from`` it (P4-T7a2, ADR-0120), auto-acceptable while auto-acceptance is on.
 * ``accept``: an auto-acceptable draft whose dry run passed (the transform worker wrote it) becomes
-  ``AUTO_ACCEPTED``, with its audit event. Anything else keeps its status, and a draft that stays one gets a review
-  item in the same transaction (ADR-0063).
+  ``AUTO_ACCEPTED``, with its audit event; a carried draft only while the version it copies is still live. Anything
+  else keeps its status, and a draft that stays one gets a review item in the same transaction (ADR-0063).
 * ``unmapped``: the review item of a dataset nothing could be proposed for.
 * ``record``: a person's decision (P2-T8b1): the status, who decided and when (also in the document's
   ``provenance``), the version's review item resolved and the audit event, in one transaction. A person accepts a
   draft or an auto-accepted version and rejects a draft. An accepted version replaces the dataset's live one, which
-  becomes ``SUPERSEDED`` in the same transaction (P2-T13b2, ADR-0072); a live version is otherwise undone by
-  restoring an earlier TPS version and replaying (ADR-0068).
+  becomes ``SUPERSEDED`` in the same transaction (P2-T13b2, ADR-0072), and the versions carried from that one are
+  carried again from the accepted one (``dcs_transform.carry.follow``, ADR-0120); a live version is otherwise undone
+  by restoring an earlier TPS version and replaying (ADR-0068).
 * ``save``: a person's edit (P2-T13b2) as a new draft version, after the latest version, with its audit event.
 * ``accepted``: a version a person accepted, with its dataset's facts, for Mapping Memory (P2-T8b2).
 * ``subject``: what DCS staff may see of a dataset a person asks them about (P2-T13d3, ADR-0078): counts, the
@@ -34,12 +37,14 @@ import json
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
 
 from control_api import semantics
 from dcs_cbm.model import Pii
+from dcs_transform import carry
 from mapping_worker.facts import Column, Dataset
 from mapping_worker.spec import Decision
 
@@ -352,14 +357,50 @@ async def insert(
     return True
 
 
+async def insert_carried(
+    conn: asyncpg.Connection, spec_id: uuid.UUID, root: carry.Root, dataset_id: uuid.UUID, *, acceptable: bool
+) -> bool:
+    """The dataset's first version, a draft copied from ``root`` (``carried_from`` it), with its audit event; False
+    when the dataset got a version in the meantime."""
+    doc = carry.document(root.document, dataset_id, 1, DRAFT)
+    async with conn.transaction():
+        inserted = await conn.fetchval(
+            "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+            "proposed_by, auto_acceptable, carried_from) VALUES ($1, $2, 1, $3, $4, $5::jsonb, $6, $7, $8, $9) "
+            "ON CONFLICT DO NOTHING RETURNING id",
+            spec_id,
+            dataset_id,
+            DRAFT,
+            root.target_entity,
+            json.dumps(doc, ensure_ascii=False),
+            root.cbm_version,
+            root.proposed_by,
+            acceptable,
+            root.spec_id,
+        )
+        if inserted is None:
+            return False
+        details = {
+            "dataset_id": str(dataset_id),
+            "version": 1,
+            "status": DRAFT,
+            "auto_acceptable": acceptable,
+            "carried_from": str(root.spec_id),
+        }
+        await carry.audit(conn, spec_id, ACTOR, details)
+    return True
+
+
 async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None:
     """Accept the version without a person if the mapping found it auto-acceptable and its dry run passed; its
     status afterwards (None: no such version). It stays a draft while another version of its dataset is live. A
     draft that stays one gets its review item, which says why."""
     async with conn.transaction():
         row = await conn.fetchrow(
-            "SELECT dataset_id, version, status, target_entity, auto_acceptable, dry_run, proposed_by, "
-            "spec -> 'confidence' AS confidence FROM mapping.mapping_spec WHERE id = $1 FOR UPDATE",
+            "SELECT s.dataset_id, s.version, s.status, s.target_entity, s.auto_acceptable, s.dry_run, s.proposed_by, "
+            "s.spec -> 'confidence' AS confidence, s.carried_from, r.status AS root_status "
+            "FROM mapping.mapping_spec s LEFT JOIN mapping.mapping_spec r ON r.id = s.carried_from "
+            "WHERE s.id = $1 FOR UPDATE OF s",
             spec_id,
         )
         if row is None:
@@ -369,7 +410,11 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
         if row["status"] != DRAFT:
             return settled
         live = False
-        if row["auto_acceptable"] and (dry_run or {}).get("passed") is True:
+        # a carried draft whose root was replaced meanwhile copies a mapping that no longer holds: a person decides
+        acceptable = row["auto_acceptable"] and (
+            row["carried_from"] is None or row["root_status"] in (AUTO_ACCEPTED, ACCEPTED)
+        )
+        if acceptable and (dry_run or {}).get("passed") is True:
             try:
                 async with conn.transaction():  # a savepoint: the live-version rule may refuse it
                     await conn.execute(
@@ -410,7 +455,7 @@ async def accept(conn: asyncpg.Connection, spec_id: uuid.UUID) -> Settled | None
                 "target_entity": row["target_entity"],
                 "confidence": confidence if isinstance(confidence, int | float) else None,
                 "reasons": review_reasons(
-                    row["auto_acceptable"], dry_run, live=live, edited=row["proposed_by"].startswith("user:")
+                    acceptable, dry_run, live=live, edited=row["proposed_by"].startswith("user:")
                 ),
                 "failed_checks": failed_checks(dry_run),
             },
@@ -496,6 +541,8 @@ async def record(conn: asyncpg.Connection, spec_id: uuid.UUID, decision: str, us
                 )
         except asyncpg.UniqueViolationError:
             return replace(found, outcome=LIVE_VERSION)
+        if superseded:  # the stream's later datasets carried the replaced version: they carry this one now
+            await carry.follow(conn, uuid.UUID(superseded), spec_id, actor=actor, now=datetime.now(UTC))
         await conn.execute(
             "UPDATE raw_registry.review_item SET status = 'resolved', resolved_at = now(), resolved_by = $2 "
             "WHERE id = $1 AND status = 'open'",

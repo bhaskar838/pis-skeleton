@@ -1,6 +1,7 @@
 """Tenant Pipeline Spec versions in the tenant DB (``mapping.tps_version``; ADR-0068), as ``<tenant>_rw``.
 
-* ``live``: the datasets the tenant's live Mapping Spec versions (``AUTO_ACCEPTED`` or ``ACCEPTED``) make now.
+* ``live``: the datasets the tenant's live Mapping Spec versions (``AUTO_ACCEPTED`` or ``ACCEPTED``) make now,
+  carried versions left out: they compute what the version they copy computes (``dcs_transform.carry``, ADR-0120).
 * ``current``: the current stored version, or None before the first; ``stored``: any stored version.
 * ``record``: a new version when the live datasets are not the current version's (another spec version, a dataset
   more or less, another CBM version), made current, with its audit event; nothing otherwise. Call it in the
@@ -8,7 +9,9 @@
 * ``restore``: an older version's mappings become live again. A dataset whose live version computes something else
   (another spec hash) gets a new ``ACCEPTED`` version, a copy of the one the older TPS names, accepted in the name
   of whoever restores, and its live version is superseded; a live dataset the older TPS does not hold has its live
-  version superseded. Then ``record``: the new TPS version has the older one's hash when the CBM is the same.
+  version superseded. The versions carried from a superseded one follow it (``carry.follow``), and the API dataset
+  of one that is not replaced is carried from its stream's root again, as it was before it had a mapping of its
+  own. Then ``record``: the new TPS version has the older one's hash when the CBM is the same.
 
 Nothing is deleted or changed in place: spec and TPS versions are immutable (tenant schema 0005), so a restore writes
 forward. A transaction-scoped lock keeps two writers from racing for one version number.
@@ -26,6 +29,7 @@ import asyncpg
 
 from dcs_cbm import CBM_VERSION
 from dcs_cbm.tps import Tps, TpsDataset, bump, document, spec_hash
+from dcs_transform import carry
 from dcs_transform.compiler import TransformError
 
 LOCK = "mapping:tps"
@@ -84,7 +88,7 @@ async def live(conn: asyncpg.Connection) -> tuple[TpsDataset, ...]:
     rows = await conn.fetch(
         "SELECT s.id, s.version, s.dataset_id, s.target_entity, s.spec, d.batch_id, d.source_id, d.stream "
         "FROM mapping.mapping_spec s JOIN raw_registry.raw_dataset d ON d.id = s.dataset_id "
-        "WHERE s.status = ANY($1::text[]) ORDER BY s.dataset_id",
+        "WHERE s.status = ANY($1::text[]) AND s.carried_from IS NULL ORDER BY s.dataset_id",
         list(LIVE),
     )
     return tuple(
@@ -208,17 +212,28 @@ async def restore(
         now_live = {d.dataset_id: d for d in await live(conn)}
         wanted = {d.dataset_id: d for d in target.datasets}
         superseded: list[uuid.UUID] = []
+        replaced: dict[uuid.UUID, uuid.UUID] = {}  # dataset -> its live version, superseded
         for dataset_id, d in now_live.items():
             w = wanted.get(dataset_id)
             if w is None or w.spec_hash != d.spec_hash:
                 await _supersede(conn, d.mapping_spec_id)
                 superseded.append(d.mapping_spec_id)
+                replaced[dataset_id] = d.mapping_spec_id
         now = datetime.now(UTC)
         written: list[uuid.UUID] = []
+        copies: dict[uuid.UUID, uuid.UUID] = {}  # dataset -> its new version
         for dataset_id, w in wanted.items():
             found = now_live.get(dataset_id)
             if found is None or found.spec_hash != w.spec_hash:
-                written.append(await _copy(conn, w.mapping_spec_id, actor, now))
+                copies[dataset_id] = await _copy(conn, w.mapping_spec_id, actor, now)
+                written.append(copies[dataset_id])
+        for dataset_id, old in replaced.items():  # what was carried from a superseded version follows it
+            written.extend(await carry.follow(conn, old, copies.get(dataset_id), actor=actor, now=now))
+        for dataset_id in sorted(
+            replaced.keys() - copies.keys()
+        ):  # an API dataset: its stream's mapping again
+            if (again := await carry.again(conn, dataset_id, actor=actor, now=now)) is not None:
+                written.append(again)
         recorded = await record(conn, reason=f"restored {version}", actor=actor, cbm_version=cbm_version)
         restored = Restored(recorded.tps, version, tuple(superseded), tuple(written))
         if restored.changed:

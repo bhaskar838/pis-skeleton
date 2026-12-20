@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from dcs_transform.compiler import COMPILER_VERSION, Protect, TransformError
+from dcs_transform.compiler import COMPILER_VERSION, Protect, TransformError, absent_columns
 from dcs_transform.ids import core_id, keyed_pk
 
 
@@ -114,6 +114,30 @@ def test_values_reach_their_fields_only_when_they_fit(bronze: Any, compile_for: 
     assert (
         a3["reasons"] == [] and a3["v_country_code"] == "ZZ" and a3["v_is_deleted"] is True
     )  # ZZ is a valid shape
+
+
+def test_a_carried_version_reads_the_columns_its_batch_lacks_as_null(
+    members: Any, members_spec: dict[str, Any], bronze: Any, compile_for: Any, run: Any
+) -> None:
+    """A stream's later batch keeps its mapping (ADR-0120), and an API batch's Bronze has only the fields its
+    records hold: compiled ``sparse``, what it lacks reads as null."""
+    columns = [c for c in members.columns if c not in ("DOB", "Fee", "Remarks")]
+    rows = [tuple(v for c, v in zip(members.columns, r, strict=True) if c in columns) for r in members.rows]
+    with pytest.raises(TransformError, match="DOB"):
+        compile_for(members_spec, columns)
+    assert absent_columns(members_spec, columns) == ["DOB", "Fee"]
+    assert absent_columns({**members_spec, "source_pk": "trim("}, columns) == ["DOB", "Fee"]
+    person, membership = compile_for(members_spec, columns, sparse=True).entities
+    assert person.attribute_keys == ("branch_code",)  # nothing absent is kept as an attribute
+    workdir, files = bronze(columns, rows)
+    (m2,) = by_pk(run(person, workdir, files))["M2"]
+    assert (m2["reasons"], m2["v_date_of_birth"], m2["v_full_name"]) == ([], None, "Ravi Kumar")
+    last = by_pk(run(membership, workdir, files))["M1"][1]
+    assert (last["v_plan_name"], last["v_fee_minor"], last["reasons"]) == ("Silver", None, [])
+    assert compile_for(members_spec, sparse=True) == compile_for(members_spec)  # nothing absent: the same
+    # An unpivot's name and value are made from its columns, never read from the Bronze: they are not absent.
+    wide = {**members_spec, "unpivot": {"columns": ["Fee"], "name": "Month", "value": "DOB"}}
+    assert absent_columns(wide, columns) == ["Fee"]
 
 
 def test_required_fields(bronze: Any, compile_for: Any, run: Any) -> None:

@@ -47,7 +47,7 @@ from dcs_model_gateway import ModelGateway, ProviderFailedError, ProviderUnavail
 from dcs_model_gateway.masking import Masker, scan
 from dcs_model_gateway.providers.fake import FakeProvider, text_reply
 from dcs_model_gateway.testing import FixedPolicy, ListMeter
-from dcs_transform import TransformError
+from dcs_transform import TransformError, carry
 from dcs_vault import TenantKey as VaultTenantKey
 from mapping_worker import activities as acts_module
 from mapping_worker import store
@@ -55,6 +55,8 @@ from mapping_worker.activities import (
     ACCEPTED_EVENT,
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
+    CANNOT_CARRY,
+    CARRIED,
     DECIDED_EVENT,
     MAPPING_MEMORY,
     MAPPING_MEMORY_SHARED,
@@ -134,8 +136,21 @@ class FakeConn:
         self.events: list[tuple[Any, ...]] = []
         self.reviews: dict[uuid.UUID, dict[str, Any]] = {}
         self.rival: dict[str, Any] | None = None  # written by someone else just before our insert
+        self.root: dict[str, Any] | None = (
+            None  # the stream's mapping a later API dataset carries (carry.root)
+        )
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any] | None:
+        if "FROM me, mapping.mapping_spec s" in sql:  # carry.root: what the test made the stream's mapping
+            return self.root
+        if "LEFT JOIN mapping.mapping_spec r ON r.id = s.carried_from WHERE s.id = $1 FOR UPDATE OF s" in sql:
+            found = next((dict(s) for s in self.specs if s["id"] == args[0]), None)  # a snapshot, as a row is
+            if found is None:
+                return None
+            root = next((s for s in self.specs if s["id"] == found.get("carried_from")), None)
+            return found | {"carried_from": found.get("carried_from"), "root_status": root and root["status"]}
+        if "cbm_version, proposed_by FROM mapping.mapping_spec WHERE id = $1" in sql:  # the version carried
+            return next((dict(s) for s in self.specs if s["id"] == args[0]), None)
         if "JOIN raw_registry.raw_dataset d ON d.id = m.dataset_id WHERE m.id = $1 FOR UPDATE OF m" in sql:
             found = next((dict(s) for s in self.specs if s["id"] == args[0]), None)
             return None if found is None else found | {"batch_id": BATCH}
@@ -169,6 +184,9 @@ class FakeConn:
         return self.dataset
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        if "WHERE carried_from = $1 AND status = ANY($2::text[])" in sql:  # carry.follow: what was carried
+            mine = [s for s in self.specs if s.get("carried_from") == args[0] and s["status"] in args[1]]
+            return [{"id": s["id"], "dataset_id": s["dataset_id"]} for s in mine]
         if "FROM raw_registry.review_item WHERE dataset_id = $1 AND status = 'open'" in sql:
             mine = [r for r in self.reviews.values() if r["dataset_id"] == args[0] and r["status"] == "open"]
             return [{"kind": r["kind"], "payload": json.dumps(r["payload"])} for r in reversed(mine)]
@@ -207,14 +225,24 @@ class FakeConn:
                 "status": "open",
             }
             return ident
+        if sql.startswith(
+            "SELECT coalesce(max(version), 0) + 1 FROM mapping.mapping_spec WHERE dataset_id = $1"
+        ):
+            return max((s["version"] for s in self.specs if s["dataset_id"] == args[0]), default=0) + 1
         assert sql.startswith("INSERT INTO mapping.mapping_spec") and "ON CONFLICT DO NOTHING" in sql
         if self.rival is not None:
             self.specs.append(self.rival)
             return None
+        if "carried_from" in sql:  # store.insert_carried: the first version, copied
+            spec_id, dataset_id, status, target, doc, cbm, proposer, acceptable, root = args
+            args = (spec_id, dataset_id, 1, status, target, doc, cbm, proposer, acceptable)
+            self.specs.append({"carried_from": root})
+        else:
+            self.specs.append({})
         if len(args) == 8:  # a person's edit: never auto-acceptable
             args = (*args, False)
         spec_id, dataset_id, version, status, target, doc, cbm, proposer, acceptable = args
-        self.specs.append(
+        self.specs[-1].update(
             {
                 "id": spec_id,
                 "dataset_id": dataset_id,
@@ -233,6 +261,30 @@ class FakeConn:
         return spec_id
 
     async def execute(self, sql: str, *args: Any) -> str:
+        if sql.startswith("UPDATE mapping.mapping_spec SET status = 'SUPERSEDED'"):  # carry.follow
+            [spec] = [s for s in self.specs if s["id"] == args[0]]
+            spec |= {"status": "SUPERSEDED", "spec": spec["spec"] | {"status": "SUPERSEDED"}}
+            return "UPDATE 1"
+        if sql.startswith("INSERT INTO mapping.mapping_spec"):  # carry.carry: a live version, carried
+            spec_id, dataset_id, version, status, target, doc, cbm, proposer, root, _, actor = args
+            self.specs.append(
+                {
+                    "id": spec_id,
+                    "dataset_id": dataset_id,
+                    "version": version,
+                    "status": status,
+                    "target_entity": target,
+                    "spec": json.loads(doc),
+                    "confidence": json.loads(doc).get("confidence"),
+                    "cbm_version": cbm,
+                    "proposed_by": proposer,
+                    "auto_acceptable": True,
+                    "carried_from": root,
+                    "dry_run": None,
+                    "decided_by": actor,
+                }
+            )
+            return "INSERT 0 1"
         if sql.startswith("UPDATE mapping.mapping_spec SET status = $2") and len(args) == 2:  # superseded
             spec_id, status = args
             [spec] = [s for s in self.specs if s["id"] == spec_id]
@@ -738,6 +790,101 @@ async def test_a_version_written_meanwhile_wins(h: Harness, members: Dataset) ->
     assert h.conn.events == [] and published(h) == []
 
 
+async def stream_mapping(h: Harness, members: Dataset, **changes: Any) -> dict[str, Any]:
+    """The members dataset's version, live, as the mapping its API stream's later datasets carry (``carry.root``)."""
+    await h.run(h.inp(members.dataset_id))
+    [root] = h.conn.specs
+    root |= {"status": "AUTO_ACCEPTED", "decided_by": store.ACTOR}
+    root["spec"] = root["spec"] | changes | {"status": "AUTO_ACCEPTED"}
+    h.conn.root = {k: root[k] for k in ("id", "dataset_id", "target_entity", "cbm_version", "proposed_by")}
+    h.conn.root["spec"] = json.dumps(root["spec"])
+    return root
+
+
+async def test_an_api_streams_later_dataset_carries_its_mapping(h: Harness, members: Dataset) -> None:
+    """P4-T7a2 (ADR-0120): no template, rules or model; a draft copied from the stream's mapping, dry-run and then
+    accepted like any auto-acceptable version."""
+    root = await stream_mapping(h, members)
+    asked = len(h.provider.requests)
+    later = str(uuid.uuid4())
+    inp = h.inp(later)
+    result = await h.run(inp)
+    note = CARRIED.format(spec_id=root["id"], version=1, dataset_id=members.dataset_id)
+    assert result == MappingResult(
+        later, "DRAFT", inp.spec_id, 1, root["confidence"], root["proposed_by"], True, [], [note]
+    )
+    assert len(h.provider.requests) == asked
+    carried = h.conn.specs[-1]
+    assert (carried["carried_from"], carried["auto_acceptable"], carried["status"], carried["version"]) == (
+        root["id"],
+        True,
+        "DRAFT",
+        1,
+    )
+    assert carried["spec"] == carry.document(root["spec"], uuid.UUID(later), 1, "DRAFT")
+    assert carried["proposed_by"] == carried["spec"]["provenance"]["proposer"] == root["proposed_by"]
+    assert mapping_spec_errors(carried["spec"]) == []
+    (actor_type, actor, action, target_id, details) = h.conn.events[-1]  # target type: mapping_spec
+    assert (actor_type, actor, action, target_id) == (
+        "system",
+        store.ACTOR,
+        carry.CARRIED_ACTION,
+        inp.spec_id,
+    )
+    assert json.loads(details) == {
+        "dataset_id": later,
+        "version": 1,
+        "status": "DRAFT",
+        "auto_acceptable": True,
+        "carried_from": str(root["id"]),
+    }
+    assert published(h)[-1] == {
+        "type": PROPOSED_EVENT,
+        "dataset_id": later,
+        "spec_id": inp.spec_id,
+        "version": 1,
+        "status": "DRAFT",
+        "auto_acceptable": True,
+        "confidence": root["confidence"],
+        "target_entity": "person",
+    }
+    assert await h.run(inp) == dataclasses.replace(result, notes=[])  # a retry: its own version
+    carried["dry_run"] = {"passed": True, "sample_rows": 6}
+    assert await decide(h, inp.spec_id) == "AUTO_ACCEPTED"
+
+
+async def test_a_carried_version_waits_for_a_person_without_auto_acceptance_or_its_root(
+    h: Harness, members: Dataset
+) -> None:
+    root = await stream_mapping(h, members)
+    h.config.values[AUTO_ACCEPT] = False  # every proposal waits in the Workbench
+    off = h.inp(str(uuid.uuid4()))
+    await h.run(off)
+    assert h.conn.specs[-1]["auto_acceptable"] is False
+    h.conn.specs[-1]["dry_run"] = {"passed": True, "sample_rows": 6}
+    assert await decide(h, off.spec_id) == "DRAFT"
+    assert review_of(h, off.spec_id)["payload"]["reasons"] == [store.NOT_AUTO_ACCEPTABLE]
+    h.config.values[AUTO_ACCEPT] = True
+    replaced = h.inp(str(uuid.uuid4()))
+    await h.run(replaced)
+    h.conn.specs[-1]["dry_run"] = {"passed": True, "sample_rows": 6}
+    root["status"] = "SUPERSEDED"  # a person replaced the stream's mapping meanwhile: the copy is out of date
+    assert await decide(h, replaced.spec_id) == "DRAFT"
+    assert review_of(h, replaced.spec_id)["payload"]["reasons"] == [store.NOT_AUTO_ACCEPTABLE]
+
+
+async def test_a_later_dataset_without_the_columns_its_stream_needs_is_mapped_afresh_for_review(
+    h: Harness, members: Dataset
+) -> None:
+    await stream_mapping(h, members, source_pk='trim(col("Customer No"))')
+    later = str(uuid.uuid4())
+    result = await h.run(h.inp(later))
+    assert result.notes[-1] == CANNOT_CARRY.format(columns="Customer No")
+    fresh = h.conn.specs[-1]
+    assert fresh.get("carried_from") is None and len(h.provider.requests) == 2  # mapped as any dataset is
+    assert result.confidence == 1.0 and fresh["auto_acceptable"] is False  # confident, yet a person decides
+
+
 async def decide(h: Harness, spec_id: str) -> str:
     status: str = await ActivityEnvironment().run(
         h.acts.decide_version, DecideInput(str(ORG), TENANT, spec_id)
@@ -1006,6 +1153,48 @@ async def test_an_accepted_version_replaces_the_live_one(h: Harness, members: Da
     assert h.recorded == [(f"mapping spec {spec_id} accepted", f"user:{PERSON}")]  # one TPS version
     assert await record(h, spec_id, "accept") == result  # a retry: the same answer, nothing written
     assert len([e for e in h.conn.events if e[2] == store.SUPERSEDED_ACTION]) == 1
+
+
+async def test_what_was_carried_from_a_replaced_version_carries_its_replacement(
+    h: Harness, members: Dataset
+) -> None:
+    """ADR-0120: in the transaction of a person's acceptance, each live version carried from the replaced one is
+    superseded and carried again from the accepted one."""
+    root = await stream_mapping(h, members)
+    later = str(uuid.uuid4())
+    await h.run(h.inp(later))
+    carried = h.conn.specs[-1]
+    carried |= {"status": "AUTO_ACCEPTED", "spec": carried["spec"] | {"status": "AUTO_ACCEPTED"}}
+    new_id = uuid.uuid4()
+    draft = root | {
+        "id": new_id,
+        "version": 2,
+        "status": "DRAFT",
+        "spec": root["spec"] | {"version": 2, "status": "DRAFT"},
+        "proposed_by": f"user:{PERSON}",
+        "decided_by": None,
+    }
+    h.conn.specs.append(draft)
+    result = await record(h, str(new_id), "accept")
+    assert (result.superseded, root["status"], carried["status"]) == (
+        str(root["id"]),
+        "SUPERSEDED",
+        "SUPERSEDED",
+    )
+    moved = h.conn.specs[-1]
+    assert (moved["dataset_id"], moved["version"], moved["status"], moved["carried_from"]) == (
+        uuid.UUID(later),
+        2,
+        "AUTO_ACCEPTED",
+        new_id,
+    )
+    assert moved["decided_by"] == f"user:{PERSON}"
+    assert moved["spec"] == carry.document(draft["spec"], uuid.UUID(later), 2, "AUTO_ACCEPTED")
+    assert mapping_spec_errors(moved["spec"]) == []
+    (actor_type, actor, action, _, details) = next(e for e in h.conn.events if e[3] == str(moved["id"]))
+    assert (actor_type, actor, action) == ("user", str(PERSON), carry.CARRIED_ACTION)
+    assert json.loads(details) == {"dataset_id": later, "version": 2, "carried_from": str(new_id)}
+    assert h.recorded == [(f"mapping spec {new_id} accepted", f"user:{PERSON}")]
 
 
 async def test_a_rejection_leaves_the_live_version(h: Harness, members: Dataset) -> None:

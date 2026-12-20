@@ -2,7 +2,7 @@
 - Status: Accepted (P4-T7a1). Builds on ADR-0043 and ADR-0064 (the Transform DSL), ADR-0044 (a released helper
   never changes), ADR-0045 (core IDs), ADR-0062 (the dry run), ADR-0067 (mapping templates), ADR-0116 (the
   Connector SDK), ADR-0117 (the acquire worker). Amends ADR-0116 §7 and ADR-0117 §3 (§4 below). P4-T7a2 adds the
-  carried specs of plan D9
+  carried specs of plan D9 (ADR-0120)
 - Date: 2026-12-19
 - Spec references: §5.4 (connectors), §6.4 (mapping templates), R7 (no model where a template knows the data),
   §14.2 (CI never calls a vendor); Phase 4 plan D9, P4-Q1

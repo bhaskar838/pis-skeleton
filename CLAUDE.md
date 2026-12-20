@@ -47,7 +47,10 @@ Commit format: conventional commits.
   same value writes the same bytes), `_hmac` and `_hint`; an employee's personal fields, attributes and
   source key become pseudonyms whose values go to `core.pii_vault` (insert-only for workers), and its IDs
   are keyed. `drp` (ADR-0070) builds the Data Readiness Profile from core and keeps it in `drp.snapshot`
-  when it changes. No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
+  when it changes. `carry` (ADR-0120): an API stream's later dataset copies its stream's live version
+  (`mapping_spec.carried_from`, never `carried:` in the provenance) when it has the columns `needs` names; a copy
+  compiles `sparse` (a missing optional column is null), `tps.live` leaves copies out, and `follow` moves them when
+  their root is replaced (a person's acceptance, a restore). No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
   Bronze, and the tenant's `Keys`)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`.
@@ -273,7 +276,9 @@ Commit format: conventional commits.
   Control DB login `dcs_control_transform` reads tenant keys (it derives the keys that protect core from them),
   panel values, `rw` credentials and the org's base
   currency (its business profile, ADR-0058) only; no model gateway
-- `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. A
+- `services/mapping_worker` — queue `mapping` (ADR-0049, ADR-0050): profiled dataset → Mapping Spec version. An
+  API stream's later dataset first carries its stream's mapping (`dcs_transform.carry`, ADR-0120: a draft, dry-run,
+  accepted while auto-acceptance is on; one lacking a needed column is mapped afresh for review). Else a
   mapping template first (`templated`, ADR-0067: a known export gets the template's version, with no classifier and
   no model). Otherwise rules first (`classify`, `rules`: timestamps through `parse_datetime`, subtotal row filters,
   children the rows cannot fill left out, the records a row names as parents; `wide`: a sheet with a column per

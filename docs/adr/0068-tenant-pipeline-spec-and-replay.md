@@ -1,6 +1,6 @@
 # ADR-0068: Tenant Pipeline Spec versions, replay from Bronze and restore
 - Status: Accepted (P2-T11). Builds on ADR-0044 (`mapping.tps_version`), ADR-0045 (deterministic core IDs) and
-  ADR-0046 (the loader)
+  ADR-0046 (the loader). Amended by ADR-0120: the TPS leaves carried versions out, and a restore moves them along
 - Date: 2026-12-10
 - Spec references: §6.5 (Tenant Pipeline Spec, replay), §17.8 (TPS skeleton); Phase 2 plan D10, P2-T11 and §4
   (determinism and replay tests); ADR-0063 (decisions), ADR-0065 (lookups pin their dataset)

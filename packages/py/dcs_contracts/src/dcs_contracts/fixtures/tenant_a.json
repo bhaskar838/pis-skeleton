@@ -2,7 +2,7 @@
   "fixture_version": "1.0",
   "name": "tenant_a",
   "description": "Northwind Fitness, a gym chain with three branches in Bengaluru (the corpus's company A): its members, check-ins, classes, payments, leads, trainers and the front desk's messages, through parsing, each table's accepted mapping spec and the loader. The data is synthetic.",
-  "cbm_version": "0.15",
+  "cbm_version": "0.16",
   "views": {
     "activity": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["occurred_at", "timestamptz"], ["duration_minutes", "bigint"], ["direction", "text"], ["outcome", "text"], ["status", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["lead_id", "uuid"], ["opportunity_id", "uuid"], ["employee_id", "uuid"]],
     "ad": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_group_id", "uuid"], ["campaign_id", "uuid"], ["code", "text"], ["name", "text"], ["format", "text"], ["status", "text"], ["landing_url", "text"]],
@@ -1976,7 +1976,7 @@
     "tenant_id": "t_fixture000",
     "generated_at": "2026-01-01T00:00:00Z",
     "tps_version": "0.0.0",
-    "cbm_version": "0.15",
+    "cbm_version": "0.16",
     "business_signals": {
       "revenue_model": [
         "subscription",

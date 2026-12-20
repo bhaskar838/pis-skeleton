@@ -2,7 +2,7 @@
   "fixture_version": "1.0",
   "name": "empty",
   "description": "A tenant whose core has no rows: every engine_api_v1 view, empty, and the DRP that says so.",
-  "cbm_version": "0.15",
+  "cbm_version": "0.16",
   "views": {
     "activity": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["occurred_at", "timestamptz"], ["duration_minutes", "bigint"], ["direction", "text"], ["outcome", "text"], ["status", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["lead_id", "uuid"], ["opportunity_id", "uuid"], ["employee_id", "uuid"]],
     "ad": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_group_id", "uuid"], ["campaign_id", "uuid"], ["code", "text"], ["name", "text"], ["format", "text"], ["status", "text"], ["landing_url", "text"]],
@@ -82,7 +82,7 @@
     "tenant_id": "t_fixture000",
     "generated_at": "2026-01-01T00:00:00Z",
     "tps_version": "0.0.0",
-    "cbm_version": "0.15",
+    "cbm_version": "0.16",
     "business_signals": {
       "revenue_model": [],
       "b2c_ratio": null,

@@ -129,9 +129,10 @@ async def prepare(
     trial: bool = False,
 ) -> Prepared:
     """Read and compile; ``TransformError`` when the spec cannot load this dataset (retrying cannot help).
-    ``trial``: a version of any status, for a dry run (ADR-0062); never pass the result to ``load``."""
+    ``trial``: a version of any status, for a dry run (ADR-0062); never pass the result to ``load``. A carried
+    version compiles ``sparse`` (ADR-0120)."""
     spec = await conn.fetchrow(
-        "SELECT spec, version, dataset_id FROM mapping.mapping_spec WHERE id = $1", spec_id
+        "SELECT spec, version, dataset_id, carried_from FROM mapping.mapping_spec WHERE id = $1", spec_id
     )
     if spec is None:
         raise TransformError(["no such mapping spec"])
@@ -144,6 +145,7 @@ async def prepare(
         entities=entities,
         dictionary=dictionary,
         trial=trial,
+        sparse=spec["carried_from"] is not None,
     )
 
 
@@ -157,6 +159,7 @@ async def prepare_document(
     entities: Mapping[str, EntityDef] | None = None,
     dictionary: Mapping[str, Any] | None = None,
     trial: bool = False,
+    sparse: bool = False,
 ) -> Prepared:
     """Compile a Mapping Spec document for ``dataset_id``, stored or not: a person's edit is checked, and dry-run,
     before it is a version (P2-T13b2, ADR-0072). ``TransformError`` with the problems (spec paths, columns, fields
@@ -176,6 +179,7 @@ async def prepare_document(
         stream=dataset.stream,
         trial=trial,
         lookups={str(d.id): d.columns for d in lookups},
+        sparse=sparse,
     )
     found = {str(d.id): d for d in lookups}
     used = tuple(found[i] for i in compiled.lookup_datasets)

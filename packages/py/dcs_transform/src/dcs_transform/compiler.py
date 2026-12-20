@@ -23,6 +23,10 @@ source key must read ``name``, and the locator gets ``,column="<header>"``. Its 
 tenant: each lookup is a table made from the dataset's Bronze (``CompiledSpec.stage_lookups``, before the entity
 queries), and its value a column computed once per row before the expressions read it (``dcs_dsl.with_lookups``).
 
+A carried version (a stream's later batch keeping its mapping, plan D9, ADR-0120) compiles ``sparse``: a column it
+reads that the dataset's Bronze lacks reads as null, since an API batch's Bronze has only the fields its records hold
+(a batch of failed payments has no ``fee``). Whether the version may still load is the dry run's to say.
+
 Protected values (§8.6, ADR-0069) are staged as read and protected by the loader (``dcs_transform.protect``) before
 they reach Postgres, and are never ``shown``: a secret field, and every personal field, attribute and source key of a
 pseudonymous entity (``PSEUDONYMOUS``; nothing of its rows is shown). The entities of one spec share the source key,
@@ -318,6 +322,7 @@ class _Compiler:
         self.lookups = lookups or {}  # alias -> the dataset's columns
         self.relations: dict[str, Lookup] = {}  # the lookup tables the plans read
         self.problems: list[str] = []
+        self.absent: tuple[str, ...] = ()  # columns a sparse spec reads that the Bronze lacks: null
 
     def parse(self, where: str, text: str) -> Expr | None:
         try:
@@ -438,7 +443,8 @@ class _Compiler:
             read += f"looked AS ({with_lookups(params, last)}),\n"
             last = "looked"
         sql = (
-            f"WITH src AS (SELECT * FROM read_parquet(${files})),\n{read}"
+            f"WITH src AS (SELECT *{''.join(f', CAST(NULL AS VARCHAR) AS {quote_ident(a)}' for a in self.absent)}"
+            f" FROM read_parquet(${files})),\n{read}"
             f"kept AS (SELECT * FROM {last}{f' WHERE NOT ({dropped})' if dropped else ''}),\n"
             f"keyed AS (SELECT *, {pk_sql} AS {PK} FROM kept),\n"
             f"hashed AS (SELECT *, {hashes}, {dup} FROM keyed),\n"
@@ -573,10 +579,12 @@ def compile_spec(
     stream: str,
     trial: bool = False,
     lookups: Mapping[str, Sequence[str]] | None = None,
+    sparse: bool = False,
 ) -> CompiledSpec:
     """Check an accepted spec against its contract, the CBM and the dataset's Bronze columns, and compile it.
     ``trial``: a spec of any status, for a dry run (ADR-0062), which writes nothing. ``lookups``: the Bronze columns
-    of the tenant's committed datasets that the spec's lookups name, by dataset ID."""
+    of the tenant's committed datasets that the spec's lookups name, by dataset ID. ``sparse``: a carried version,
+    whose columns the dataset lacks read as null (``absent_columns``)."""
     problems = mapping_spec_errors(dict(doc), dict(dictionary))
     if problems:
         raise TransformError(problems)
@@ -588,10 +596,14 @@ def compile_spec(
     if missing:
         raise TransformError([f"{n}: not an entity of this CBM version" for n in missing])
     chosen = {n: entities[n] for n in names}
-    unpivot, rows, problems = _unpivot(doc.get("unpivot"), [x for x in columns if not _reserved(x)])
+    absent = absent_columns(doc, columns) if sparse else []
+    unpivot, rows, problems = _unpivot(
+        doc.get("unpivot"), [x for x in [*columns, *absent] if not _reserved(x)]
+    )
     aliases, missing_datasets = _lookup_columns(doc.get("lookups", {}), lookups or {})
     problems += missing_datasets
     c = _Compiler(rows, (tenant_id, source_id, stream), chosen, unpivot, aliases)
+    c.absent = tuple(absent)
     pk = c.parse("/source_pk", doc["source_pk"])
     if unpivot is not None and pk is not None and unpivot.name not in set(columns_in(pk)):
         problems.append(
@@ -630,7 +642,7 @@ def compile_spec(
         raise TransformError(_unique(problems + c.problems))
     c.protect_keys = bool(secret & set(columns_in(pk))) or any(n in PSEUDONYMOUS for n in names)
 
-    kept = [x for x in c.columns if x not in used]
+    kept = [x for x in c.columns if x not in used and x not in c.absent]
     valid = [f for f in filters if f is not None]
     plans = [
         c.plan(chosen[n], *parsed[n], [] if n != target else kept, pk, valid, n != target) for n in names
@@ -648,3 +660,35 @@ def compile_spec(
 
 def _unique(items: list[str]) -> list[str]:
     return list(dict.fromkeys(items))
+
+
+def expressions(doc: Mapping[str, Any]) -> Iterator[str]:
+    """A valid spec's expressions: the source key, the row filters and every field of every entity it writes."""
+    yield doc["source_pk"]
+    for item in doc.get("row_filters", []):
+        yield item["exclude"]
+    for item in doc["fields"].values():
+        yield item["expr"]
+    for mapping in doc.get("child_mappings", {}).values():
+        for item in mapping["fields"].values():
+            yield item["expr"]
+
+
+def made_columns(doc: Mapping[str, Any]) -> set[str]:
+    """The columns a spec's unpivot makes (its name and value): read by its expressions, never in its Bronze."""
+    unpivot = doc.get("unpivot") or {}
+    return {unpivot[k] for k in ("name", "value") if isinstance(unpivot.get(k), str)}
+
+
+def absent_columns(doc: Mapping[str, Any], columns: Sequence[str]) -> list[str]:
+    """The columns a valid spec reads that are not among ``columns``, in the order it reads them first. An
+    expression that does not parse is left out: ``compile_spec`` says what is wrong with it."""
+    have = set(columns) | made_columns(doc)
+    found: dict[str, None] = {}
+    for text in expressions(doc):
+        try:
+            node = parse(text)
+        except DslError:
+            continue
+        found.update((name, None) for name in columns_in(node) if name not in have and not _reserved(name))
+    return list(found)

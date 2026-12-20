@@ -120,6 +120,7 @@ def compile_for() -> Compile:
         *,
         trial: bool = False,
         lookups: dict[str, Sequence[str]] | None = None,
+        sparse: bool = False,
     ) -> CompiledSpec:
         return compile_spec(
             spec,
@@ -131,6 +132,7 @@ def compile_for() -> Compile:
             stream=STREAM,
             trial=trial,
             lookups=lookups,
+            sparse=sparse,
         )
 
     return make

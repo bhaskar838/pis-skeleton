@@ -1,6 +1,6 @@
 """Tenant schemas 0002 (raw registry, P1-T11a), 0003 (documents store, P1-T7e), 0004 (first CBM entities,
-P2-T2a), 0005 (mapping, P2-T9a), 0011 (the PII vault, P2-T9c) and 0014 (tool results, P3-T7b1), and their rollout to
-existing tenants, against real Postgres."""
+P2-T2a), 0005 (mapping, P2-T9a), 0011 (the PII vault, P2-T9c), 0014 (tool results, P3-T7b1) and 0017 (carried
+versions, P4-T7a2), and their rollout to existing tenants, against real Postgres."""
 
 from __future__ import annotations
 
@@ -467,6 +467,34 @@ async def test_spec_versions_keep_their_dry_run(control: Any, cluster: Any) -> N
         later = await insert_spec(rw, mapping_spec(dataset, 2))
         # a person decides unless told otherwise
         assert tuple(await rw.fetchrow(read, later)) == (False, None)
+    finally:
+        await rw.close()
+
+
+async def test_a_version_names_the_version_it_was_carried_from(control: Any, cluster: Any) -> None:
+    """Tenant schema 0017 (P4-T7a2, ADR-0120): an API stream's later dataset keeps its mapping as a copy that says
+    what it copies; a version that exists, never itself, and never changed afterwards."""
+    _, org = await control.signup("Carried Co", "IN")
+    rw = await connect(control, cluster, org, "rw")
+    try:
+        root = await insert_spec(rw, mapping_spec(await insert_batch(rw, uuid.uuid4()), 1, "AUTO_ACCEPTED"))
+        later = await insert_batch(rw, uuid.uuid4())
+        copied = await insert_spec(rw, mapping_spec(later, 1, "AUTO_ACCEPTED"), carried_from=root)
+        read = "SELECT carried_from FROM mapping.mapping_spec WHERE id = $1"
+        assert (await rw.fetchval(read, copied), await rw.fetchval(read, root)) == (root, None)
+        with pytest.raises(asyncpg.ForeignKeyViolationError):
+            await insert_spec(rw, mapping_spec(later, 2), carried_from=uuid.uuid4())
+        ident = uuid.uuid4()
+        with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_not_carried_from_itself"):
+            await insert_spec(rw, mapping_spec(later, 2), id=ident, carried_from=ident)
+        for change in ("carried_from = NULL", f"carried_from = '{copied}'", "auto_acceptable = true"):
+            with pytest.raises(asyncpg.RaiseError, match="immutable"):
+                await rw.execute(f"UPDATE mapping.mapping_spec SET {change} WHERE id = $1", copied)
+        await rw.execute(  # its status still moves on, as any version's does
+            "UPDATE mapping.mapping_spec SET status = 'SUPERSEDED', "
+            "spec = jsonb_set(spec, '{status}', '\"SUPERSEDED\"') WHERE id = $1",
+            copied,
+        )
     finally:
         await rw.close()
 

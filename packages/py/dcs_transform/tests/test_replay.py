@@ -1,4 +1,4 @@
-"""TPS versions, restores and replays in a real tenant DB, as the worker role (ADR-0068).
+"""TPS versions, restores, replays and carried versions in a real tenant DB, as the worker role (ADR-0068, ADR-0120).
 
 The replays here run as the transform worker's ``transform.replay`` does (``replay.begin``, one ``prepare`` and
 ``load`` per planned dataset, ``replay.finish``, all in one transaction), with local Bronze parts instead of S3.
@@ -11,8 +11,8 @@ import hashlib
 import json
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,7 @@ import pytest
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import qi
 from dcs_cbm.tps import spec_hash
-from dcs_transform import TransformError, core_id, load, prepare, replay, tps
+from dcs_transform import TransformError, carry, core_id, load, prepare, replay, tps
 
 pytestmark = pytest.mark.integration
 
@@ -67,15 +67,18 @@ class Pipeline:
     parts: dict[uuid.UUID, tuple[Path, list[Path]]]
     write: Any  # the conftest's write_parts
 
-    async def dataset(self, shape: Any, rows: Any, extracted_at: datetime) -> uuid.UUID:
+    async def dataset(
+        self, shape: Any, rows: Any, extracted_at: datetime, channel: str = "FILE"
+    ) -> uuid.UUID:
         batch, dataset = uuid.uuid4(), uuid.uuid4()
         await self.t.rw.execute(
             "INSERT INTO raw_registry.ingestion_batch (id, source_id, channel, manifest_version, manifest, "
-            "manifest_uri, extracted_at, status) VALUES ($1, $2, 'FILE', '1.0', '{}'::jsonb, 's3://b/m.json', $3, "
+            "manifest_uri, extracted_at, status) VALUES ($1, $2, $4, '1.0', '{}'::jsonb, 's3://b/m.json', $3, "
             "'committed')",
             batch,
             shape.source,
             extracted_at,
+            channel,
         )
         snapshot = {"columns": [{"name": c, "original": c, "type": "string"} for c in shape.columns]}
         await self.t.rw.execute(
@@ -433,3 +436,155 @@ async def test_a_replay_from_a_batch_rebuilds_from_there(
 async def test_a_replay_needs_its_own_transaction(pipe: Pipeline) -> None:
     with pytest.raises(TransformError, match="a replay runs in one transaction"):
         await replay.begin(pipe.t.rw, actor=PERSON)
+
+
+NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+ENTITIES = {e.table: e for e in CBM.entities}
+
+
+def without(members: Any, rows: Any, *dropped: str) -> tuple[Any, list[tuple[str | None, ...]]]:
+    """The members sheet without some columns, as an API batch whose records do not hold those fields."""
+    kept = [c for c in members.columns if c not in dropped]
+    picked = [tuple(v for c, v in zip(members.columns, r, strict=True) if c in kept) for r in rows]
+    return replace(members, columns=kept), picked
+
+
+async def spec_row(t: Tenant, spec_id: uuid.UUID) -> dict[str, Any]:
+    row = await t.rw.fetchrow(
+        "SELECT dataset_id, version, status, carried_from, auto_acceptable, proposed_by, decided_by, spec "
+        "FROM mapping.mapping_spec WHERE id = $1",
+        spec_id,
+    )
+    assert row is not None
+    return dict(row) | {"spec": json.loads(row["spec"])}
+
+
+async def test_an_api_streams_later_datasets_carry_its_mapping(
+    pipe: Pipeline, members: Any, members_spec: dict[str, Any]
+) -> None:
+    """ADR-0120: the stream's live mapping, copied for its later dataset; left out of the TPS; loaded sparse."""
+    t = pipe.t
+    first = await pipe.dataset(members, members.rows, T1, channel="API")
+    a1 = await pipe.spec(members_spec, first)
+    await tps.record(t.rw, reason="a", actor="mapping-worker", cbm_version="0.9")  # 1.0.0
+    sparse, rows = without(members, LATER, "DOB", "Fee")
+    second = await pipe.dataset(sparse, rows, T2, channel="API")
+    found = await carry.root(t.rw, second)
+    assert found is not None and (found.spec_id, found.dataset_id, found.proposed_by) == (
+        a1,
+        first,
+        "template:members@1",
+    )
+    assert carry.needs(found.document, ENTITIES) <= set(sparse.columns)
+    c2 = await carry.carry(t.rw, a1, second, actor="mapping-worker", now=NOW)
+    row = await spec_row(t, c2)
+    assert (row["dataset_id"], row["version"], row["status"], row["carried_from"]) == (
+        second,
+        1,
+        "AUTO_ACCEPTED",
+        a1,
+    )
+    assert (row["auto_acceptable"], row["proposed_by"], row["decided_by"]) == (
+        True,
+        "template:members@1",
+        "mapping-worker",
+    )
+    assert row["spec"] == members_spec | {"dataset_id": str(second), "version": 1, "status": "AUTO_ACCEPTED"}
+    audited = await t.rw.fetchrow(
+        "SELECT actor_type, actor_id, target_id, details FROM audit_local.event WHERE action = $1",
+        carry.CARRIED_ACTION,
+    )
+    assert (audited["actor_type"], audited["actor_id"], audited["target_id"]) == (
+        "system",
+        "mapping-worker",
+        str(c2),
+    )
+    assert json.loads(audited["details"]) == {
+        "dataset_id": str(second),
+        "version": 1,
+        "carried_from": str(a1),
+    }
+    # The TPS leaves it out: it computes what the version it copies computes.
+    assert not (await tps.record(t.rw, reason="c", actor="mapping-worker", cbm_version="0.9")).created
+    assert [d.dataset_id for d in await tps.live(t.rw)] == [first]
+    # A later dataset's root is still the stream's own mapping, never a copy of it.
+    third = await pipe.dataset(members, LATER, T2 + timedelta(days=1), channel="API")
+    assert (root := await carry.root(t.rw, third)) is not None and root.spec_id == a1
+    # A stream's first dataset, a file's and one extracted before the root's carry nothing.
+    assert await carry.root(t.rw, first) is None
+    assert await carry.root(t.rw, await pipe.dataset(members, LATER, T2 + timedelta(days=2))) is None
+    assert await carry.root(t.rw, await pipe.dataset(members, LATER, T1 - timedelta(days=1), "API")) is None
+    # Loaded sparse: what the batch lacks is null, and nothing goes to quarantine for it.
+    await pipe.load(a1)
+    await pipe.load(c2)
+    batch = await t.rw.fetchval("SELECT batch_id FROM raw_registry.raw_dataset WHERE id = $1", second)
+    people = await t.rw.fetch(
+        "SELECT full_name, date_of_birth FROM core.person WHERE batch_id = $1 ORDER BY full_name", batch
+    )
+    assert [tuple(p) for p in people] == [("Asha Iyer", None), ("Kabir", None)]
+    fees = await t.rw.fetch("SELECT fee_minor FROM core.membership WHERE batch_id = $1", batch)
+    assert fees and {f["fee_minor"] for f in fees} == {None}
+    assert await t.rw.fetchval("SELECT count(*) FROM core_quarantine.person WHERE batch_id = $1", batch) == 0
+    # A carried version names another, never itself, and never changes.
+    with pytest.raises(asyncpg.RaiseError, match="a mapping spec version is immutable"):
+        await t.rw.execute("UPDATE mapping.mapping_spec SET carried_from = NULL WHERE id = $1", c2)
+    with pytest.raises(asyncpg.CheckViolationError, match="mapping_spec_not_carried_from_itself"):
+        await t.rw.execute(
+            "INSERT INTO mapping.mapping_spec (id, dataset_id, version, status, target_entity, spec, cbm_version, "
+            "proposed_by, carried_from) SELECT $2, dataset_id, 9, 'DRAFT', target_entity, "
+            "jsonb_set(jsonb_set(spec, '{version}', '9'), '{status}', '\"DRAFT\"'), cbm_version, proposed_by, "
+            "$2 FROM mapping.mapping_spec WHERE id = $1",
+            c2,
+            uuid.uuid4(),
+        )
+
+
+async def test_carried_versions_follow_the_mapping_they_copy(
+    pipe: Pipeline, members: Any, members_spec: dict[str, Any]
+) -> None:
+    """A replaced root takes what was carried from it along (a person's decision, a restore); a dataset whose own
+    mapping a restore takes out carries its stream's again; a replay loads carried versions."""
+    t = pipe.t
+    first = await pipe.dataset(members, members.rows, T1, channel="API")
+    a1 = await pipe.spec(members_spec, first)
+    await tps.record(t.rw, reason="a", actor="mapping-worker", cbm_version="0.9")  # 1.0.0
+    second = await pipe.dataset(members, LATER, T2, channel="API")
+    c2 = await carry.carry(t.rw, a1, second, actor="mapping-worker", now=NOW)
+    # A person replaces the stream's mapping: what was carried from it carries the new one.
+    await pipe.supersede(a1)
+    changed = copy.deepcopy(members_spec)
+    changed["fields"]["full_name"]["expr"] = 'upper(trim(col("Name")))'
+    a2 = await pipe.spec(changed, first, version=2, status="ACCEPTED")
+    (c3,) = await carry.follow(t.rw, a1, a2, actor=PERSON, now=NOW)
+    assert (await spec_row(t, c2))["status"] == "SUPERSEDED"
+    row = await spec_row(t, c3)
+    assert (row["version"], row["status"], row["carried_from"], row["decided_by"]) == (
+        2,
+        "AUTO_ACCEPTED",
+        a2,
+        PERSON,
+    )
+    assert row["spec"]["fields"] == changed["fields"] and row["spec"]["provenance"] == {
+        "proposer": "template:members@1"
+    }
+    assert (await tps.record(t.rw, reason="a2", actor=PERSON, cbm_version="0.9")).tps.tps_version == "1.0.1"
+    # A restore makes the first mapping live again, and its follower with it.
+    restored = await tps.restore(t.rw, "1.0.0", actor=PERSON, cbm_version="0.9")
+    assert restored.superseded == (a2,) and restored.tps.tps_version == "1.0.2"
+    a3, c4 = restored.written
+    assert (await spec_row(t, c4))["carried_from"] == a3 and (await spec_row(t, c3))["status"] == "SUPERSEDED"
+    assert (await spec_row(t, a3))["spec"]["fields"] == members_spec["fields"]
+    # The second dataset gets a mapping of its own, a person's; a restore from before it takes that out, and the
+    # dataset carries its stream's mapping again.
+    await pipe.supersede(c4)
+    b1 = await pipe.spec(members_spec, second, version=4, status="ACCEPTED")
+    assert (await tps.record(t.rw, reason="b", actor=PERSON, cbm_version="0.9")).tps.tps_version == "1.1.0"
+    back = await tps.restore(t.rw, "1.0.2", actor=PERSON, cbm_version="0.9")
+    assert back.superseded == (b1,) and back.tps.tps_version == "1.2.0"  # a dataset less
+    (c5,) = back.written
+    assert (await spec_row(t, c5))["carried_from"] == a3
+    # A replay loads every live version, the carried ones too.
+    begun = await pipe.replay()
+    assert [(p.dataset_id, p.spec_id) for p in begun.plan] == [(first, a3), (second, c5)]
+    kabir = core_id(t.id, "person", members.source, members.stream, "M5")
+    assert [p[1] for p in await pipe.people() if p[0] == kabir] == ["Kabir"]
