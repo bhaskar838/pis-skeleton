@@ -18,6 +18,9 @@
   that needed a new sign-in (``needs_reauth``, ``error``) is active again.
 * Audit: ``source.oauth_started`` (provider, how many scopes), ``source.credential_stored`` (kind ``oauth_token``),
   ``source.oauth_refused`` (why); never a code, a state, a verifier or a token, and no log line holds one either.
+* A refusal after the state is known to be the caller's carries ``source_id``, so the web app returns to the source.
+* Where the deployment names the vendor simulator (dev and CI, ADR-0122 §8), every provider's sign-in page is the
+  simulator's and the app is the simulator's own: the panel's app is a real vendor's.
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ from control_api.sources import _source, _summaries
 from control_api.state import AppState, WorkflowUnavailableError
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
+from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import Provider, authorize_url, challenge_of, new_verifier, scopes_for
 from dcs_contracts.connector_spec import ConnectorSpec
 from dcs_contracts.workflows import (
@@ -177,7 +181,17 @@ def _provider(state: AppState, provider_id: str) -> Provider:
     provider = state.oauth_providers.get(provider_id)
     if provider is None:
         raise not_found()
+    if state.settings.vendor_simulator_url:
+        return simulator.simulated(
+            provider, state.settings.vendor_simulator_url, state.settings.vendor_simulator_public_url or None
+        )
     return provider
+
+
+async def _client_id(state: AppState, provider: Provider) -> str:
+    if state.settings.vendor_simulator_url:
+        return simulator.CLIENT_ID
+    return await state.config.get_str(oauth_client_id_key(provider.id))
 
 
 def _not_oauth() -> ProblemError:
@@ -196,7 +210,7 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
     recipient = transit_recipient(
         state.settings
     )  # the code goes to the worker sealed: refuse before anything
-    client_id = await state.config.get_str(oauth_client_id_key(provider.id))
+    client_id = await _client_id(state, provider)
     now = _now()
     state_id = uuid.UUID(bytes=secrets.token_bytes(16), version=4)
     expires = now + STATE_TTL
@@ -331,8 +345,14 @@ async def callback(
             400,
             slug="oauth-state-expired",
             detail="The sign-in took longer than ten minutes. Start it again.",
+            source_id=str(claims.source_id),
         )
-    row = await _claim(state, ctx, claims)
+    try:
+        row = await _claim(state, ctx, claims)
+    except ProblemError as exc:
+        if exc.slug == "oauth-state-used":
+            exc.extensions["source_id"] = str(claims.source_id)
+        raise
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         await _api_source(session, ctx, claims.source_id)  # deleted meanwhile: 404
     if error is not None:
@@ -343,10 +363,16 @@ async def callback(
             slug="oauth-denied",
             detail=f"The sign-in at {provider.title} was not completed.",
             reason=reason,
+            source_id=str(claims.source_id),
         )
     if not code or len(code) > MAX_CODE or not _printable(code):
         await _refused(state, ctx, claims.source_id, provider.id, "code_invalid")
-        raise ProblemError(400, slug="oauth-code-invalid", detail="The app sent no usable sign-in code.")
+        raise ProblemError(
+            400,
+            slug="oauth-code-invalid",
+            detail="The app sent no usable sign-in code.",
+            source_id=str(claims.source_id),
+        )
 
     recipient = transit_recipient(state.settings)
     box = seal_to(recipient, code.encode(), build_aad(ctx.tenant_id, OAUTH_CODE_KIND, str(claims.source_id)))
@@ -379,6 +405,7 @@ async def callback(
             slug="oauth-not-completed",
             detail=f"DCS could not finish signing in to {provider.title}. Start the sign-in again.",
             reason=reason,
+            source_id=str(claims.source_id),
         )
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, claims.source_id, lock=True)

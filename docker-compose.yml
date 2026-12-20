@@ -1,7 +1,7 @@
 # DCS-PIS local stack (SPEC §15 "local"). `make dev` boots everything; `make reset` wipes volumes.
 # Secrets come from .env (generate with `make env`). Ports: web 3000 · admin 3001 · control-api 8001 ·
 # data-api 8002 · realtime-gw 8003 · Keycloak 8080 · Temporal UI 8088 · Mailpit 8025 · Grafana 3002 · S3 9000 ·
-# tusd (browser uploads) 1080 · tool registry 5000 (127.0.0.1 only).
+# tusd (browser uploads) 1080 · tool registry 5000 (127.0.0.1 only) · vendor simulator 8090.
 
 name: dcs-pis
 
@@ -228,6 +228,9 @@ services:
       DCS_TOOL_SIGNING_KEY: ${DCS_TOOL_SIGNING_KEY:?run make env}  # the public key only (ADR-0110)
       DCS_ACQUIRE_TRANSIT_PUBLIC_KEY: ${DCS_ACQUIRE_TRANSIT_PUBLIC_KEY:?run make env}  # sources' secrets go to the worker (ADR-0118)
       DCS_OAUTH_STATE_SECRET: ${DCS_OAUTH_STATE_SECRET:?run make env}  # signs OAuth sign-in states (ADR-0122)
+      # Every vendor is the simulator in the local stack (ADR-0122 §8): the browser reaches it on the host's port.
+      DCS_VENDOR_SIMULATOR_URL: http://vendor-sim:8090
+      DCS_VENDOR_SIMULATOR_PUBLIC_URL: http://localhost:8090
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}
@@ -644,6 +647,23 @@ services:
   # Control DB as dcs_control_acquire (API sources, their sync state and their own credentials only), the key volume
   # to open those credentials, landing and Bronze writes under Object Lock as the parse worker writes them. It opens
   # no tenant database (the control worker registers its batches) and imports no model gateway (plan D4).
+  # The vendor simulator (P4-T5b2, ADR-0122 §8): every OAuth provider's sign-in page and token endpoint, and the
+  # connectors' cassettes served as their APIs. Local and CI only; staging and production refuse it.
+  vendor-sim:
+    <<: *python-service
+    command: ["python", "-m", "dcs_connector_sdk.simulator", "--host", "0.0.0.0", "--port", "8090", "--cassettes", "/connectors"]
+    volumes:
+      - ./connectors:/connectors:ro
+    environment:
+      <<: *python-env
+      DCS_SERVICE_NAME: vendor-sim
+    ports: ["8090:8090"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/_sim/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
   acquire-worker:
     <<: *python-service
     command: ["python", "-m", "acquire_worker.worker"]
@@ -662,11 +682,14 @@ services:
       DCS_OBJECT_LOCK_MODE: compliance  # landing and Bronze are locked (ADR-0016)
       DCS_AWS_REGION: us-east-1
       DCS_ACQUIRE_TRANSIT_PRIVATE_KEY: ${DCS_ACQUIRE_TRANSIT_PRIVATE_KEY:?run make env}  # only this service holds it
+      DCS_VENDOR_SIMULATOR_URL: http://vendor-sim:8090  # every vendor is the simulator locally (ADR-0122 §8)
+      DCS_ACQUIRE_PRIVATE_HOSTS: '["vendor-sim"]'
     depends_on:
       control-migrate: {condition: service_completed_successfully}
       temporal: {condition: service_healthy}
       redis: {condition: service_healthy}
       s3: {condition: service_healthy}
+      vendor-sim: {condition: service_healthy}
 
   data-api:
     <<: *python-service

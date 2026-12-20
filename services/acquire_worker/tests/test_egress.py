@@ -9,11 +9,12 @@ import socket
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 import requests
 
+from acquire_worker.activities import SyncActivities
 from acquire_worker.egress import (
     EgressPolicy,
     GuardedAdapter,
@@ -22,7 +23,10 @@ from acquire_worker.egress import (
     is_public,
     policy_for,
 )
+from acquire_worker.oauth import OAuthActivities
 from control_api.settings import ControlSettings
+from dcs_connector_sdk import simulator
+from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
 from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
 
@@ -178,6 +182,35 @@ def test_no_private_vendor_host_in_staging_or_production() -> None:
     with pytest.raises(ValueError, match="acquire_private_hosts"):
         ControlSettings(env="prod", object_lock_mode="compliance", acquire_private_hosts=["sim.test"])
     assert ControlSettings(env="ci", acquire_private_hosts=["sim.test"]).acquire_private_hosts == ["sim.test"]
+
+
+@pytest.mark.parametrize("field", ["vendor_simulator_url", "vendor_simulator_public_url"])
+def test_no_vendor_simulator_in_staging_or_production(field: str) -> None:
+    with pytest.raises(ValueError, match="vendor_simulator_url"):
+        ControlSettings(env="staging", object_lock_mode="compliance", **{field: "http://vendor-sim:8090"})
+
+
+async def test_the_simulator_stands_in_for_every_vendor_when_the_deployment_names_it() -> None:
+    """The connector's address, the provider's token endpoint and the app (P4-T5b2, ADR-0122 §8); without a simulator
+    the vendor's own, and the panel's app."""
+    on = ControlSettings(env="ci", vendor_simulator_url="http://vendor-sim:8090/")
+    off = ControlSettings(env="ci")
+    nothing = cast(Any, None)
+
+    def sync(settings: ControlSettings) -> SyncActivities:
+        return SyncActivities(settings, nothing, nothing, nothing, nothing, nothing)
+
+    assert sync(on)._base_url("shop", Shop) == "http://vendor-sim:8090/api/shop/v1"
+    assert sync(off)._base_url("shop", Shop) is None
+    hubspot = load_providers()["hubspot"]
+
+    def oauth(settings: ControlSettings) -> OAuthActivities:
+        return OAuthActivities(settings, nothing, nothing, nothing, nothing, None, {"hubspot": hubspot})
+
+    at_sim = oauth(on).provider("hubspot")
+    assert at_sim is not None and at_sim.token_url == "http://vendor-sim:8090/oauth/hubspot/token"
+    assert oauth(off).provider("hubspot") == hubspot and oauth(on).provider("other") is None
+    assert await oauth(on).app(hubspot) == (simulator.CLIENT_ID, simulator.CLIENT_SECRET)
 
 
 # ---------------------------------------------------------------------------------------------- over the wire

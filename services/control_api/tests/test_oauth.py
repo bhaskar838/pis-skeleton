@@ -424,6 +424,7 @@ async def test_a_state_is_used_once(control: Any, org: dict[str, Any], exchange:
     assert (await finish(control, org, state)).status_code == 200
     replay = await finish(control, org, state, code="hc_another-code")
     assert replay.status_code == 400 and slug(replay) == "oauth-state-used"
+    assert replay.json()["source_id"] == source["id"]  # the web app goes back to the source
     assert len(exchange.seen) == 1
 
 
@@ -447,6 +448,7 @@ async def test_tampered_and_foreign_states_are_invalid(
     ):
         r = await finish(control, org, forged)
         assert r.status_code == 400 and slug(r) == "oauth-state-invalid", (forged[:40], r.text)
+        assert "source_id" not in r.json()  # a state not known to be the caller's names nothing
     assert (await finish(control, org, "x" * 1025)).status_code == 422
     assert exchange.seen == []
     row = await state_row(control, state)
@@ -464,6 +466,7 @@ async def test_another_organisation_or_person_cannot_finish_a_sign_in(
     for intruder in (other_org, colleague):
         r = await finish(control, intruder, state)
         assert r.status_code == 400 and slug(r) == "oauth-state-invalid", r.text
+        assert source["id"] not in r.text
     # Another organisation's header on the owner's token is no membership at all.
     r = await control.client.get(
         "/v1/oauth/callback",
@@ -487,7 +490,7 @@ async def test_an_expired_state_is_refused_before_it_is_used(
     claims = read_state(KEY, state)
     stale = sign_state(KEY, dataclasses.replace(claims, expires=int(datetime.now(UTC).timestamp()) - 1))
     r = await finish(control, org, stale)
-    assert r.status_code == 400 and slug(r) == "oauth-state-expired"
+    assert r.status_code == 400 and slug(r) == "oauth-state-expired" and r.json()["source_id"] == source["id"]
     assert exchange.seen == []
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": "state_expired"}) in await audit_of(
         control, org["id"]
@@ -515,6 +518,7 @@ async def test_the_vendors_refusal_uses_the_state_and_repeats_only_oauths_code(
         "/v1/oauth/callback", params={"state": state, "error": error}, headers=org["headers"]
     )
     assert r.status_code == 400 and slug(r) == "oauth-denied" and r.json()["reason"] == reason
+    assert r.json()["source_id"] == source["id"]
     assert "pwned" not in r.text and exchange.seen == []
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": f"vendor_{reason}"}) in await audit_of(
         control, org["id"]
@@ -532,7 +536,7 @@ async def test_an_unusable_code_is_refused(
     r = await control.client.get("/v1/oauth/callback", params=params, headers=org["headers"])
     assert r.status_code in (400, 422), r.text
     if r.status_code == 400:
-        assert slug(r) == "oauth-code-invalid"
+        assert slug(r) == "oauth-code-invalid" and r.json()["source_id"] == source["id"]
     assert exchange.seen == []
 
 
@@ -545,6 +549,7 @@ async def test_an_exchange_that_fails_leaves_the_source_waiting(
     state = await signed_in(control, org, source["id"])
     r = await finish(control, org, state)
     assert r.status_code == 409 and slug(r) == "oauth-not-completed" and r.json()["reason"] == refusal
+    assert r.json()["source_id"] == source["id"]
     async with control.state.db.platform_tx() as s:
         src = await s.get(Source, uuid.UUID(source["id"]))
         tokens = await s.scalar(select(Credential.id).where(Credential.source_id == uuid.UUID(source["id"])))

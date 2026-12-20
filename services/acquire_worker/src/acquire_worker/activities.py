@@ -11,7 +11,9 @@
 
 Every query runs in the organisation's scope as ``dcs_control_acquire`` (Control migration 0019): RLS keeps each
 activity inside the organisation it was given, and the login reaches no tenant database. Errors and history hold IDs,
-names, counts and reason codes, never a setting, a credential or a record.
+names, counts and reason codes, never a setting, a credential or a record. Where the deployment names the vendor
+simulator (``vendor_simulator_url``: dev and CI, ADR-0122 §8), a connector reads its cassettes from it instead of the
+vendor.
 """
 
 from __future__ import annotations
@@ -70,6 +72,7 @@ from control_api.models import Org, Source, SyncRun, SyncState, TenantKey
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
+from dcs_connector_sdk import simulator
 from dcs_connector_sdk.manifest import StoredTable, api_manifest, timestamp
 from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.state import StateError, StreamState
@@ -120,6 +123,11 @@ class SyncActivities:
 
     def all(self) -> list[Any]:
         return [self.begin, self.extract, self.commit, self.finish, self.check_source]
+
+    def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
+        """The connector's address at the vendor simulator when the deployment names one; else its own."""
+        url = self.settings.vendor_simulator_url
+        return simulator.simulated_base_url(connector_id or "", cls.BASE_URL, url) if url else None
 
     # ------------------------------------------------------------------------------------------------- begin
     @activity.defn(name=BEGIN_ACTIVITY)
@@ -183,7 +191,9 @@ class SyncActivities:
             cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
         fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
-        cfg = ResolvedConfig(config.settings, config.auth_type, fields)
+        cfg = ResolvedConfig(
+            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
+        )
         session = self.sessions(
             policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
         )
@@ -220,7 +230,9 @@ class SyncActivities:
             consent = await record_at(s, org_id, source_id, started)
         fields = await open_fields(self.vault, sync.tenant_id, sync.source_id, kind, key, cred)
         assert key is not None  # noqa: S101 - open_fields refused a missing key
-        cfg = ResolvedConfig(config.settings, config.auth_type, fields)
+        cfg = ResolvedConfig(
+            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
+        )
         chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
         policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
         incremental = any(c.name in states and not c.full_refresh for c in chosen)

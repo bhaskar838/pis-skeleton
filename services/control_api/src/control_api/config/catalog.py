@@ -1176,4 +1176,7 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
         "OAuth callback address (empty: web address + /oauth/callback)", "oauth_callback_url", True
     ),
     DeploymentValue("OAuth state signing key", "oauth_state_secret", False),
+    # The vendor simulator stands in for every vendor in dev and CI; staging and prod refuse it (ADR-0122 §8).
+    DeploymentValue("Vendor simulator (services)", "vendor_simulator_url", True),
+    DeploymentValue("Vendor simulator (browser)", "vendor_simulator_public_url", True),
 )

@@ -1,5 +1,5 @@
 # ADR-0122: The OAuth broker
-- Status: Accepted (P4-T5b1). Builds on ADR-0004 (an in-house broker), ADR-0011 (panel and deployment values), ADR-0116
+- Status: Accepted (P4-T5b1; §8 and §9 P4-T5b2). Builds on ADR-0004 (an in-house broker), ADR-0011 (panel and deployment values), ADR-0116
   (Connector Spec v1: an `oauth2` auth names a provider), ADR-0117 (the acquire worker and its egress guard), ADR-0118
   (the transit key and the secrets write path). P4-T5b2 adds the vendor simulator, S-03's sign-in button and the web
   app's `/oauth/callback`; P4-T5c the token lifecycle (refresh, probe, `needs_reauth`)
@@ -86,6 +86,10 @@ own session (`sources:write`). The checks, in order:
 3. Single use: the row is read `FOR UPDATE` and marked used in that transaction, before the code goes anywhere; a
    second callback is 400 `oauth-state-used`.
 4. The source still exists (404).
+
+From here on (and for an expired state) the problem carries the source's ID as `source_id`: the state is known to be
+the caller's, so the web app can return them to the source. An invalid state never names one.
+
 5. The vendor's refusal (`error=`): 400 `oauth-denied` with `reason`, the error only when it is one of RFC 6749
    §4.1.2.1's codes, else `other`; never the description. Audited (`vendor_<reason>`).
 6. The code: present, at most 2048 printable characters without spaces, else 400 `oauth-code-invalid`.
@@ -119,6 +123,40 @@ P4-T5c's refresh.
 503 `oauth-unavailable`) and `DCS_OAUTH_CALLBACK_URL` (empty: the web address with `/oauth/callback`), both in the
 panel's catalog as deployment-owned (ADR-0011). Each vendor's app must register exactly that callback address.
 
+### 8. The vendor simulator (P4-T5b2)
+`dcs_connector_sdk.simulator`, a standard-library server (`python -m dcs_connector_sdk.simulator`, compose's
+`vendor-sim` on port 8090), stands in for every vendor in the local stack, CI and the demo:
+- a mock authorisation server per provider file: `GET /oauth/<provider>/authorize` checks what a vendor checks (`code`,
+  the simulator's own client ID, a callback address, a state, S256 PKCE where the provider takes it) and shows Allow
+  and Deny; `POST /oauth/<provider>/token` exchanges a code once, bound to its client, callback address, scope and
+  challenge, within five minutes, and refreshes by the provider's semantics (a static refresh token stays; a rotating
+  one is replaced and the old one refused); `POST /oauth/<provider>/revoke` and `POST /_sim/revoke?provider=` revoke one
+  token or all of a provider's (P4-T5c's "revoked at the vendor");
+- the connectors' cassettes (`connectors/*/cassettes/*.json`) served as their APIs under `/api/<connector>`, each
+  interaction answering any number of times whatever the sign-in, except a bearer token it issued that was revoked or
+  expired (401 `invalid_token`). A request no cassette holds is 501. It logs method and path only, never a query or a
+  body.
+
+Two deployment values point at it: `DCS_VENDOR_SIMULATOR_URL` (where the services reach it) and
+`DCS_VENDOR_SIMULATOR_PUBLIC_URL` (where a browser does; empty: the same). Set, control-api's start sends the browser
+to the simulator's sign-in page with the simulator's app, and the acquire worker exchanges codes at its token endpoint
+with the simulator's app and gives every connector `ResolvedConfig.base_url` at `/api/<connector>` plus the vendor
+address's own path, so the paths a connector asks for are its cassettes' paths. The worker reaches the simulator only
+because its host is in `acquire_private_hosts`. Staging and production refuse both values, as they refuse
+`acquire_private_hosts`; a tenant never chooses any of them. The panel's apps stay real vendors' apps: with the
+simulator named they are not read.
+
+### 9. The web app
+S-03 offers "Sign in with <provider>" beside the key auths: the source is created without a credential
+(`needs_reauth`), the `startSignIn` server action asks control-api to start the sign-in, and the browser goes to the
+answer's address (http or https only). The provider sends it back to `/oauth/callback`, a route handler that passes the
+state, the code and OAuth's error, nothing else, to control-api with the person's own session and the selected
+organisation, then answers 303 to the source (`?signin=ok`, or the outcome and a reason code), or to S-01 when the
+answer names no source, with `no-store` and `no-referrer`. The vendor's redirect is cross-site by nature, so the route
+does not refuse cross-site navigations as the downloads route does: the state's binding is what makes it safe. The
+pages turn `signin` and `reason` into fixed words and say nothing for a value they did not put there. S-08 offers the
+sign-in to an OAuth source without a credential or in `needs_reauth`, and "Sign in again" in Settings.
+
 ## Consequences
 - A stolen state is worth nothing without its owner's session, and a stolen code nothing without the app's secret,
   which only the worker opens; a replayed callback is refused before anything is sent.
@@ -129,6 +167,8 @@ panel's catalog as deployment-owned (ADR-0011). Each vendor's app must register 
   an infrastructure access log that does finds a code already redeemed.
 - A provider is a YAML file and two panel settings; a connector that signs in with it names it in its spec. More than
   sixty providers would reopen ADR-0004.
+- With the simulator, `make dev` and CI sign in, sync and revoke without a vendor account or the internet; a cassette is
+  the whole of what it answers, so a cursor query no cassette holds is 501 (seen as `vendor_error`).
 - Isolation: both routes are tenant routes in `test_tenant_isolation.py` (A with B's source is 404; B's state, signed by
   this deployment, is `oauth-state-invalid` for A); `test_acquire_role.py` proves the worker's login reads the OAuth
   secrets and no other platform secret, and writes none.

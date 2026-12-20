@@ -5,12 +5,15 @@
  * the final word on each (permissions, names unique per organisation, which runs may be retried). S-03's and an API
  * source's (P4-T9a, ADR-0118): connect one, test its sign-in, sync it now, and change its streams, settings or
  * credential. A credential goes to control-api and nowhere else: never into a result, a log or a revalidated page.
+ * An OAuth source (P4-T5b2, ADR-0122) is created without one; `startSignIn` asks control-api for the provider's sign-in
+ * page, which the browser is sent to.
  */
-import type { ApiSourceIn, Source, SourceCheck, SourceRun, SourceRunDetail } from "@dcs/api-client";
+import type { ApiSourceIn, OAuthStart, Source, SourceCheck, SourceRun, SourceRunDetail } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { call } from "@/lib/api";
+import { PROVIDER_ID } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { problemMessage } from "@/lib/problem";
 
@@ -56,6 +59,7 @@ export async function retryRun(sourceId: string, runId: string): Promise<RetryRe
 
 export type CheckResult = { ok: true; check: SourceCheck } | { ok: false; error: string };
 export type SyncResult = { ok: true; runId: string } | { ok: false; error: string; runId?: string };
+export type SignInResult = { ok: true; url: string } | { ok: false; error: string };
 
 const FIELD_MAX = 4096;
 const streamsSchema = z.array(z.string().min(1).max(64)).max(200);
@@ -65,7 +69,7 @@ const connectSchema = z.object({
   channel: z.literal("api"),
   connector: z.string().regex(/^[a-z][a-z0-9_]{1,47}$/),
   auth_type: z.string().min(1).max(64),
-  credentials: credentialsSchema,
+  credentials: credentialsSchema.optional(), // none for an OAuth source: it signs in at the provider's page
   name: z.string().trim().min(1, "Give the source a name.").max(120, "Use at most 120 characters."),
   settings: settingsSchema.default({}),
   streams: streamsSchema.min(1, "Choose at least one kind of data to read."),
@@ -125,3 +129,20 @@ export async function syncSource(sourceId: string): Promise<SyncResult> {
   return { ok: false, error: problemMessage(result.problem), runId };
 }
 
+/** The provider's sign-in page for the source (ADR-0122): where the browser goes next. Only an http(s) address. */
+export async function startSignIn(sourceId: string, provider: string): Promise<SignInResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success || !PROVIDER_ID.test(provider)) return { ok: false, error: "Invalid request." };
+  const qs = new URLSearchParams({ source_id: sid.data });
+  const result = await call<OAuthStart>(`/v1/oauth/${provider}/start?${qs}`, { org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  let url: URL;
+  try {
+    url = new URL(result.data.authorize_url);
+  } catch {
+    return { ok: false, error: "The app's sign-in page could not be opened." };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false, error: "The app's sign-in page could not be opened." };
+  return { ok: true, url: url.toString() };
+}

@@ -128,6 +128,12 @@ class ControlSettings(DcsSettings):
     # every vendor's app.
     oauth_state_secret: SecretStr = SecretStr("")
     oauth_callback_url: str = ""
+    # --- the vendor simulator (P4-T5b2, ADR-0122 §8): dev, CI and the demo only. Set, every OAuth provider signs in
+    # and exchanges codes at the simulator, and every connector reads its cassettes from it: ``vendor_simulator_url``
+    # where the services reach it, ``vendor_simulator_public_url`` where a browser does (empty: the same). Staging and
+    # production refuse both; its host must also be in ``acquire_private_hosts`` for the worker to reach it.
+    vendor_simulator_url: str = ""
+    vendor_simulator_public_url: str = ""
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -182,6 +188,12 @@ class ControlSettings(DcsSettings):
     def _no_private_vendor_hosts_in_production(self) -> ControlSettings:
         if self.is_production_like and self.acquire_private_hosts:
             raise ValueError("acquire_private_hosts must be empty in staging and prod (ADR-0117)")
+        return self
+
+    @model_validator(mode="after")
+    def _no_vendor_simulator_in_production(self) -> ControlSettings:
+        if self.is_production_like and (self.vendor_simulator_url or self.vendor_simulator_public_url):
+            raise ValueError("vendor_simulator_url must be empty in staging and prod (ADR-0122)")
         return self
 
     @model_validator(mode="after")

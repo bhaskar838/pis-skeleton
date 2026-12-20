@@ -15,6 +15,9 @@ credential, its access token's expiry in ``credential.expires_at`` for the token
 What goes back is a reason code (``code_refused``, ``app_refused``, ``app_missing``, ``unreachable``, ``vendor_error``,
 ``blocked_address``): never the vendor's words, which can echo the code, and no log line holds a code, a verifier,
 a secret or a token. A request that cannot be honoured as it stands is ``SyncRefused``.
+
+Where the deployment names the vendor simulator (``vendor_simulator_url``: dev and CI, ADR-0122 §8), every provider's
+token endpoint is the simulator's and the app is the simulator's own; its host must be in ``acquire_private_hosts``.
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ from control_api.db import Database
 from control_api.models import Credential, TenantKey
 from control_api.settings import ControlSettings
 from dcs_common import context
+from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import Provider, TokenAnswerError, load_providers, token_set
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_contracts.connector_spec import oauth_auth
@@ -140,6 +144,13 @@ class OAuthActivities:
     def all(self) -> list[Any]:
         return [self.exchange_code]
 
+    def provider(self, provider_id: str) -> Provider | None:
+        """A provider this image ships, at the vendor simulator when the deployment names one."""
+        provider = self.providers.get(provider_id)
+        if provider is not None and self.settings.vendor_simulator_url:
+            return simulator.simulated(provider, self.settings.vendor_simulator_url)
+        return provider
+
     def policy(self, url: str) -> EgressPolicy:
         """The one host a token call may reach: the provider's token endpoint."""
         host = host_of(url)
@@ -148,6 +159,8 @@ class OAuthActivities:
 
     async def app(self, provider: Provider) -> tuple[str, str] | None:
         """The provider's app on this deployment: its client ID and secret, or ``None`` when either is missing."""
+        if self.settings.vendor_simulator_url:
+            return simulator.CLIENT_ID, simulator.CLIENT_SECRET
         client_id = await self.config.get_str(oauth_client_id_key(provider.id))
         secret = await self.config.secret(oauth_client_secret_key(provider.id))
         return (client_id, secret) if client_id and secret else None
@@ -157,7 +170,7 @@ class OAuthActivities:
         context.tenant_id_var.set(inp.tenant_id)
         if self.transit is None:
             raise refused("this worker has no transit key")
-        provider = self.providers.get(inp.provider)
+        provider = self.provider(inp.provider)
         if provider is None:
             raise refused("not a provider this image ships")
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)

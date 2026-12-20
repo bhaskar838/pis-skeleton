@@ -5,6 +5,8 @@
  * its settings, the streams to read), then "Connect and test": the source is created with the credential, DCS tries to
  * sign in, and the person syncs it now. A refused sign-in keeps the source and asks for the credential again. The
  * credential is cleared from the form once control-api has it; the API decides everything and its words are shown.
+ * A connector that signs in with OAuth (P4-T5b2, ADR-0122) offers "Sign in with <provider>": the source is created
+ * without a credential and the browser goes to the provider's own page, which sends it back to `/oauth/callback`.
  */
 import type { ApiSourceIn, Connector, Source } from "@dcs/api-client";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Notice, Select } from "@dcs/ui";
@@ -12,18 +14,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
-import type { CheckResult, SourceResult, SyncResult } from "@/app/(app)/sources/actions";
+import type { CheckResult, SignInResult, SourceResult, SyncResult } from "@/app/(app)/sources/actions";
 import {
-  authLabel,
+  authOption,
   checkReason,
   connectBody,
   connectorLabel,
   credentialErrors,
   credentialValues,
   defaultStreams,
-  keyAuths,
+  providerLabel,
   readSettings,
   settingsForm,
+  signInAuths,
   SOURCE_NAME_MAX,
 } from "@/lib/connectors";
 import type { Values } from "@/lib/mytools";
@@ -36,13 +39,28 @@ export interface ConnectApiSourceProps {
   check: (sourceId: string) => Promise<CheckResult>;
   sync: (sourceId: string) => Promise<SyncResult>;
   saveCredential: (sourceId: string, patch: { credentials: Record<string, string> }) => Promise<SourceResult>;
+  startSignIn: (sourceId: string, provider: string) => Promise<SignInResult>;
+  /** Sends the browser to the provider's page; tests watch it instead. */
+  navigate?: (url: string) => void;
+}
+
+function leave(url: string) {
+  window.location.assign(url);
 }
 
 type Checked = { state: "idle" } | { state: "ok" } | { state: "refused"; reason: string | null } | { state: "error"; error: string };
 
-export function ConnectApiSource({ connector, connect, check, sync, saveCredential }: ConnectApiSourceProps) {
+export function ConnectApiSource({
+  connector,
+  connect,
+  check,
+  sync,
+  saveCredential,
+  startSignIn,
+  navigate = leave,
+}: ConnectApiSourceProps) {
   const router = useRouter();
-  const auths = keyAuths(connector);
+  const auths = signInAuths(connector);
   const [authType, setAuthType] = useState(auths[0]?.type ?? "");
   const auth = auths.find((a) => a.type === authType) ?? auths[0];
   const [form] = useState(() => settingsForm(connector.config_schema));
@@ -55,19 +73,25 @@ export function ConnectApiSource({ connector, connect, check, sync, saveCredenti
   const [failure, setFailure] = useState<string>();
   const [source, setSource] = useState<Source>();
   const [checked, setChecked] = useState<Checked>({ state: "idle" });
+  const [signinError, setSigninError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const [syncing, startSync] = useTransition();
 
   if (!auth) {
-    return (
-      <Notice>
-        {connectorLabel(connector.connector)} signs in through its own page (OAuth), which DCS does not offer yet. It arrives
-        in a later release.
-      </Notice>
-    );
+    return <Notice>{connectorLabel(connector.connector)} has no way to sign in that DCS offers yet.</Notice>;
   }
-  const fields = auth.fields ?? [];
+  const oauth = auth.type === "oauth2";
+  const provider = providerLabel(auth.provider);
+  const fields = oauth ? [] : (auth.fields ?? []);
   const chosenAuth = auth;
+
+  /** To the provider's page; it sends the browser back to /oauth/callback, which returns to the source. */
+  async function signIn(sourceId: string) {
+    setSigninError(undefined);
+    const started = await startSignIn(sourceId, chosenAuth.provider ?? "");
+    if (started.ok) navigate(started.url);
+    else setSigninError(started.error);
+  }
 
   function test(sourceId: string) {
     startTransition(async () => {
@@ -104,6 +128,10 @@ export function ConnectApiSource({ connector, connect, check, sync, saveCredenti
       }
       setCredentials({}); // control-api holds it now; the form keeps nothing
       setSource(result.source);
+      if (oauth) {
+        await signIn(result.source.id);
+        return;
+      }
       const tested = await check(result.source.id);
       if (!tested.ok) setChecked({ state: "error", error: tested.error });
       else setChecked(tested.check.ok ? { state: "ok" } : { state: "refused", reason: tested.check.reason });
@@ -146,6 +174,32 @@ export function ConnectApiSource({ connector, connect, check, sync, saveCredenti
       .filter(([k]) => k.startsWith("credentials."))
       .map(([k, v]) => [k.slice("credentials.".length), v]),
   );
+
+  if (source && oauth) {
+    return (
+      <div className="flex max-w-2xl flex-col gap-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign in with {provider}</CardTitle>
+            <CardDescription>
+              {source.name} is added. DCS reads nothing until you sign in at {provider} and allow it.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm">
+            {signinError ? <Notice tone="danger">{signinError}</Notice> : <p className="text-muted-foreground">Opening {provider}…</p>}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button disabled={pending} onClick={() => startTransition(() => signIn(source.id))}>
+                Sign in with {provider}
+              </Button>
+              <Link href={`/sources/${source.id}`} className="text-sm text-primary hover:underline">
+                Open the source
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (source) {
     const reason = checked.state === "refused" ? checkReason(checked.reason) : undefined;
@@ -249,24 +303,33 @@ export function ConnectApiSource({ connector, connect, check, sync, saveCredenti
               >
                 {auths.map((a) => (
                   <option key={a.type} value={a.type}>
-                    {authLabel(a.type)}
+                    {authOption(a)}
                   </option>
                 ))}
               </Select>
             </Field>
           ) : null}
-          <CredentialFields
-            idPrefix="credential"
-            fields={fields}
-            values={credentials}
-            errors={credentialErrorsShown}
-            disabled={pending}
-            onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
-          />
-          <p className="text-xs text-muted-foreground">
-            Sent to DCS over an encrypted connection and stored encrypted with your organisation&apos;s key. No page shows it
-            again.
-          </p>
+          {oauth ? (
+            <p className="text-sm text-muted-foreground">
+              You sign in at {provider}&apos;s own page and allow DCS to read your data. DCS never sees your password: it keeps
+              only {provider}&apos;s sign-in, encrypted with your organisation&apos;s key.
+            </p>
+          ) : (
+            <>
+              <CredentialFields
+                idPrefix="credential"
+                fields={fields}
+                values={credentials}
+                errors={credentialErrorsShown}
+                disabled={pending}
+                onChange={(k, v) => setCredentials((old) => ({ ...old, [k]: v }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Sent to DCS over an encrypted connection and stored encrypted with your organisation&apos;s key. No page shows
+                it again.
+              </p>
+            </>
+          )}
         </CardContent>
       </Card>
       {form.fields.length > 0 || !form.simple ? (
@@ -305,7 +368,7 @@ export function ConnectApiSource({ connector, connect, check, sync, saveCredenti
       {failure ? <Notice tone="danger">{failure}</Notice> : null}
       <div>
         <Button type="submit" disabled={pending}>
-          {pending ? "Connecting…" : "Connect and test"}
+          {pending ? "Connecting…" : oauth ? `Connect and sign in with ${provider}` : "Connect and test"}
         </Button>
       </div>
     </form>

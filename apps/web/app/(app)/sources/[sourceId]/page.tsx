@@ -27,16 +27,16 @@ import { notFound } from "next/navigation";
 
 import { ApiState } from "@/components/api-state";
 import { LiveRefresh } from "@/components/shell/live";
-import { ConnectionSettings, StreamSettings, SyncControls } from "@/components/sources/api-source-controls";
+import { ConnectionSettings, SignInControl, StreamSettings, SyncControls } from "@/components/sources/api-source-controls";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
-import { authLabel, connectorLabel } from "@/lib/connectors";
+import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import { freshnessText, runReason, runStatus, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
-import { checkSource, syncSource, updateConnection, updateSource } from "../actions";
+import { checkSource, startSignIn, syncSource, updateConnection, updateSource } from "../actions";
 
 export const metadata: Metadata = { title: "Source" };
 
@@ -57,13 +57,14 @@ function tabsFor(channel: string) {
 
 interface Props {
   params: Promise<{ sourceId: string }>;
-  searchParams: Promise<{ tab?: string; cursor?: string }>;
+  searchParams: Promise<{ tab?: string; cursor?: string; signin?: string; reason?: string }>;
 }
 
 // S-08 (ADR-0039): overview, the tables it brought in, its runs and its settings. Files arrive when they are sent, so a
 // file source has no schedule tab; schema drift arrives with Phase 7. An API source (P4-T9a, ADR-0118) adds its
 // connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; its schedule
-// arrives with P4-T6a.
+// arrives with P4-T6a. An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
+// here with `signin` (and `reason`), which only ever pick fixed words.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -78,6 +79,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
   const canWrite = can(membership, "sources:write");
   const st = sourceStatus(source.status);
   const base = `/sources/${source.id}`;
+  const signin = signinNotice(sp.signin, sp.reason);
 
   return (
     <>
@@ -91,6 +93,14 @@ export default async function SourcePage({ params, searchParams }: Props) {
         description={`${sourceChannel(source.channel).label} · added ${formatDateTime(source.created_at)}`}
         actions={<Badge tone={st.tone}>{st.label}</Badge>}
       />
+      {signin ? (
+        <div className="mb-4">
+          <Notice tone={signin.tone}>
+            <p className="font-medium">{signin.title}</p>
+            <p className="mt-1">{signin.help}</p>
+          </Notice>
+        </div>
+      ) : null}
       <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <nav aria-label="Source sections" className="mb-6 flex gap-1 border-b border-border text-sm">
         {tabs.map((t) => (
@@ -107,7 +117,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Link>
         ))}
       </nav>
-      {tab === "overview" ? <Overview source={source} canWrite={canWrite} /> : null}
+      {tab === "overview" ? <Overview source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "streams" ? <Streams source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "tables" ? <Tables source={source} orgId={membership.org_id} canView={can(membership, "studio:read")} /> : null}
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
@@ -130,7 +140,15 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Overview({ source, canWrite }: { source: Source; canWrite: boolean }) {
+/** The provider an OAuth source signs in with, from its connector's spec; none for any other source. */
+async function providerOf(source: Source, orgId: string): Promise<string | undefined> {
+  if (source.api?.auth_type !== "oauth2" || !/^[a-z][a-z0-9_]{1,47}$/.test(source.api.connector)) return undefined;
+  const connector = await call<Connector>(`/v1/connectors/${source.api.connector}`, { org: orgId });
+  return connector.ok ? (oauthAuth(connector.data)?.provider ?? undefined) : undefined;
+}
+
+async function Overview({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  const provider = await providerOf(source, orgId);
   const last = source.last_run;
   const lastStatus = last ? runStatus(last) : undefined;
   const api = source.channel === "api" ? source.api : undefined;
@@ -170,16 +188,25 @@ function Overview({ source, canWrite }: { source: Source; canWrite: boolean }) {
             <>
               <dl className="grid grid-cols-2 gap-4">
                 <Fact label="App">{connectorLabel(api.connector)}</Fact>
-                <Fact label="Signed in with">{authLabel(api.auth_type)}</Fact>
+                <Fact label="Signed in with">{provider ? `${providerLabel(provider)} sign-in` : authLabel(api.auth_type)}</Fact>
                 <Fact label="Credential">
                   {api.credential
                     ? `Held${api.credential_updated_at ? `, saved ${relativeTime(api.credential_updated_at)}` : ""}`
-                    : "None: save one in Settings"}
+                    : api.auth_type === "oauth2"
+                      ? "None: sign in to the app"
+                      : "None: save one in Settings"}
                 </Fact>
                 <Fact label="Streams read">{formatNumber(api.streams.length)}</Fact>
               </dl>
-              {source.status === "needs_reauth" ? (
-                <Notice tone="danger">The app stopped accepting the credential. Save a new one in Settings.</Notice>
+              {source.status === "needs_reauth" && api.credential ? (
+                <Notice tone="danger">
+                  {api.auth_type === "oauth2"
+                    ? "The app stopped accepting DCS's sign-in. Sign in again."
+                    : "The app stopped accepting the credential. Save a new one in Settings."}
+                </Notice>
+              ) : null}
+              {canWrite && provider && needsSignIn(source) ? (
+                <SignInControl sourceId={source.id} provider={provider} start={startSignIn} />
               ) : null}
               {canWrite ? (
                 <SyncControls
@@ -361,5 +388,13 @@ async function ApiSettings({ source, orgId, canWrite }: { source: Source; orgId:
   if (!source.api || !/^[a-z][a-z0-9_]{1,47}$/.test(source.api.connector)) return null;
   const connector = await call<Connector>(`/v1/connectors/${source.api.connector}`, { org: orgId });
   if (!connector.ok) return <ApiState result={connector} returnTo={`/sources/${source.id}?tab=settings`} />;
-  return <ConnectionSettings source={source} connector={connector.data} canWrite={canWrite} save={updateConnection} />;
+  return (
+    <ConnectionSettings
+      source={source}
+      connector={connector.data}
+      canWrite={canWrite}
+      save={updateConnection}
+      startSignIn={startSignIn}
+    />
+  );
 }

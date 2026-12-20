@@ -2,7 +2,7 @@ import type { Connector, DiscoveredStream, Source } from "@dcs/api-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectionSettings, StreamSettings, SyncControls } from "./sources/api-source-controls";
+import { ConnectionSettings, SignInControl, StreamSettings, SyncControls } from "./sources/api-source-controls";
 import { ConnectApiSource } from "./sources/connect-api-source";
 import { RetryButton } from "./sources/retry-button";
 import { pauseEffect, SourceSettings } from "./sources/source-settings";
@@ -142,7 +142,16 @@ describe("ConnectApiSource", () => {
     const check = vi.fn(async () => ({ ok: true as const, check: { ok: checkOk, reason: checkOk ? null : "unauthorized" } }));
     const sync = vi.fn(async () => ({ ok: true as const, runId: "r9" }));
     const saveCredential = vi.fn(async () => ({ ok: true as const, source: apiSource() }));
-    render(<ConnectApiSource connector={CONNECTOR} connect={connect} check={check} sync={sync} saveCredential={saveCredential} />);
+    render(
+      <ConnectApiSource
+        connector={CONNECTOR}
+        connect={connect}
+        check={check}
+        sync={sync}
+        saveCredential={saveCredential}
+        startSignIn={vi.fn()}
+      />,
+    );
     return { connect, check, sync, saveCredential };
   }
 
@@ -210,24 +219,109 @@ describe("ConnectApiSource", () => {
 
   it("shows the API's refusal to connect", async () => {
     const connect = vi.fn(async () => ({ ok: false as const, error: "Another source already has this name." }));
-    render(<ConnectApiSource connector={CONNECTOR} connect={connect} check={vi.fn()} sync={vi.fn()} saveCredential={vi.fn()} />);
+    render(
+      <ConnectApiSource connector={CONNECTOR} connect={connect} check={vi.fn()} sync={vi.fn()} saveCredential={vi.fn()} startSignIn={vi.fn()} />,
+    );
     typeKeys();
     fireEvent.click(screen.getByRole("button", { name: "Connect and test" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Another source already has this name.");
   });
 
-  it("says when a connector signs in only through OAuth", () => {
+  it("says when a connector has no sign-in DCS offers", () => {
     render(
       <ConnectApiSource
-        connector={{ ...CONNECTOR, auth: [{ type: "oauth2", provider: "razorpay" }] }}
+        connector={{ ...CONNECTOR, auth: [{ type: "oauth2" }] }}
         connect={vi.fn()}
         check={vi.fn()}
         sync={vi.fn()}
         saveCredential={vi.fn()}
+        startSignIn={vi.fn()}
       />,
     );
-    expect(screen.getByText(/does not offer yet/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Connect and test" })).not.toBeInTheDocument();
+    expect(screen.getByText(/no way to sign in that DCS offers/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect/ })).not.toBeInTheDocument();
+  });
+
+  describe("with OAuth (P4-T5b2)", () => {
+    const HUBSPOT: Connector = { ...CONNECTOR, connector: "hubspot", auth: [{ type: "oauth2", provider: "hubspot" }] };
+    const created = apiSource({ id: "h1", name: "Hubspot", status: "needs_reauth" });
+
+    it("creates the source without a credential and sends the browser to the provider's page", async () => {
+      const connect = vi.fn(async () => ({ ok: true as const, source: created }));
+      const startSignIn = vi.fn(async () => ({ ok: true as const, url: "https://app.hubspot.com/oauth/authorize?state=s" }));
+      const navigate = vi.fn();
+      const check = vi.fn();
+      render(
+        <ConnectApiSource
+          connector={HUBSPOT}
+          connect={connect}
+          check={check}
+          sync={vi.fn()}
+          saveCredential={vi.fn()}
+          startSignIn={startSignIn}
+          navigate={navigate}
+        />,
+      );
+      expect(screen.getByText(/DCS never sees your password/)).toBeInTheDocument();
+      expect(screen.queryByLabelText("Key secret")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Connect and sign in with HubSpot" }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://app.hubspot.com/oauth/authorize?state=s"));
+      expect(connect).toHaveBeenCalledWith({
+        channel: "api",
+        connector: "hubspot",
+        auth_type: "oauth2",
+        name: "Hubspot",
+        settings: {},
+        streams: ["payments"],
+      });
+      expect(startSignIn).toHaveBeenCalledWith("h1", "hubspot");
+      expect(check).not.toHaveBeenCalled(); // nothing to test before the sign-in
+    });
+
+    it("keeps the source and offers the sign-in again when it cannot start", async () => {
+      const startSignIn = vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, error: "DCS's HubSpot app is not set up on this deployment yet." })
+        .mockResolvedValueOnce({ ok: true, url: "https://app.hubspot.com/oauth/authorize?state=t" });
+      const navigate = vi.fn();
+      render(
+        <ConnectApiSource
+          connector={HUBSPOT}
+          connect={vi.fn(async () => ({ ok: true as const, source: created }))}
+          check={vi.fn()}
+          sync={vi.fn()}
+          saveCredential={vi.fn()}
+          startSignIn={startSignIn}
+          navigate={navigate}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Connect and sign in with HubSpot" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("not set up on this deployment");
+      expect(screen.getByRole("link", { name: "Open the source" })).toHaveAttribute("href", "/sources/h1");
+      const again = screen.getByRole("button", { name: "Sign in with HubSpot" });
+      await waitFor(() => expect(again).toBeEnabled());
+      fireEvent.click(again);
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://app.hubspot.com/oauth/authorize?state=t"));
+    });
+  });
+});
+
+describe("SignInControl", () => {
+  it("starts the sign-in and goes to the provider's page, or says why not", async () => {
+    const start = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "The organisation is not ready to connect sources." })
+      .mockResolvedValueOnce({ ok: true, url: "http://localhost:8090/oauth/hubspot/authorize?state=s" });
+    const navigate = vi.fn();
+    render(<SignInControl sourceId="h1" provider="hubspot" start={start} navigate={navigate} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with HubSpot" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not ready");
+    expect(navigate).not.toHaveBeenCalled();
+    const button = screen.getByRole("button", { name: "Sign in with HubSpot" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("http://localhost:8090/oauth/hubspot/authorize?state=s"));
+    expect(start).toHaveBeenCalledWith("h1", "hubspot");
   });
 });
 
@@ -304,6 +398,21 @@ describe("ConnectionSettings", () => {
     expect(await screen.findByText(/Credential replaced/)).toBeInTheDocument();
     expect(save).toHaveBeenCalledWith("a1", { credentials: { key_id: "rzp_test_ABC123def", key_secret: "s3cret" } });
     expect(screen.getByLabelText("Key secret")).toHaveValue("");
+  });
+
+  it("offers an OAuth source a new sign-in instead of a credential form", async () => {
+    const hubspot: Connector = { ...CONNECTOR, connector: "hubspot", auth: [{ type: "oauth2", provider: "hubspot" }] };
+    const keyed = apiSource().api;
+    if (!keyed) throw new Error("an API source has its connection");
+    const oauthSource = apiSource({ api: { ...keyed, connector: "hubspot", auth_type: "oauth2" } });
+    const start = vi.fn(async () => ({ ok: true as const, url: "https://app.hubspot.com/oauth/authorize" }));
+    const { unmount } = render(<ConnectionSettings source={oauthSource} connector={hubspot} canWrite save={vi.fn()} startSignIn={start} />);
+    expect(screen.getByText("Sign in again")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in with HubSpot" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save credential" })).not.toBeInTheDocument();
+    unmount();
+    render(<ConnectionSettings source={oauthSource} connector={hubspot} canWrite={false} save={vi.fn()} startSignIn={start} />);
+    expect(screen.queryByRole("button", { name: "Sign in with HubSpot" })).not.toBeInTheDocument();
   });
 
   it("offers no credential form without sources:write", () => {

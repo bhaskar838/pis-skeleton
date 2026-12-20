@@ -50,6 +50,8 @@ export type SourceCheck = Schemas["SourceCheckOut"];
 export type SourceDiscover = Schemas["SourceDiscoverOut"];
 export type DiscoveredStream = Schemas["DiscoveredStreamOut"];
 export type SourceRunStream = Schemas["RunStreamOut"];
+/** An OAuth sign-in at the vendor, started (P4-T5b, ADR-0122). */
+export type OAuthStart = Schemas["OAuthStartOut"];
 
 /** data-api schemas (raw registry datasets, P1-T11b). */
 export type DataSchemas = DataComponents["schemas"];

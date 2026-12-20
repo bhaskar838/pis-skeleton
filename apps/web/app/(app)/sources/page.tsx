@@ -1,11 +1,28 @@
 import type { Source } from "@dcs/api-client";
-import { Badge, Button, EmptyState, ForbiddenState, formatNumber, PageHeader, relativeTime, Table, TBody, TD, TH, THead, TR, cn } from "@dcs/ui";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ForbiddenState,
+  formatNumber,
+  Notice,
+  PageHeader,
+  relativeTime,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  cn,
+} from "@dcs/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ApiState } from "@/components/api-state";
 import { LiveRefresh } from "@/components/shell/live";
 import { call } from "@/lib/api";
+import { signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 import { freshnessText, LISTED_CHANNELS, runStatus, sourceChannel, sourceStatus, sourceSummary } from "@/lib/sources";
@@ -37,8 +54,13 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
   );
 }
 
-// S-01: every source with its status, last successful run, rows and recent problems (ADR-0039).
-export default async function SourcesPage({ searchParams }: { searchParams: Promise<{ channel?: string; status?: string }> }) {
+// S-01: every source with its status, last successful run, rows and recent problems (ADR-0039). A sign-in whose answer
+// named no source lands here with `signin` (ADR-0122), which only picks fixed words.
+export default async function SourcesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ channel?: string; status?: string; signin?: string; reason?: string }>;
+}) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
   const params = await searchParams;
@@ -51,6 +73,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   if (!result.ok) return <ApiState result={result} returnTo="/sources" />;
   const sources = result.data;
   const filtered = Boolean(channel || status);
+  const signin = signinNotice(params.signin, params.reason);
 
   return (
     <>
@@ -70,6 +93,14 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
           ) : undefined
         }
       />
+      {signin ? (
+        <div className="mb-4">
+          <Notice tone={signin.tone}>
+            <p className="font-medium">{signin.title}</p>
+            <p className="mt-1">{signin.help}</p>
+          </Notice>
+        </div>
+      ) : null}
       <LiveRefresh orgId={membership.org_id} events={["sync.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filters">
         <Chip href={filterHref(undefined, status)} active={!channel}>

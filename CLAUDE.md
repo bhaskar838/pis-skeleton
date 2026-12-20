@@ -85,8 +85,12 @@ Commit format: conventional commits.
   `Decimal`: numbers as written. `oauth.py` + `oauth_providers/<provider>.yaml` (ADR-0122): the OAuth providers
   (sign-in and token addresses, PKCE, refresh semantics, scopes per connector and stream), read by control-api and
   the acquire worker alike, and Authlib's sign-in address, PKCE and `TokenSet`; each provider's app is a pair of
-  panel settings generated from the files (`config/catalog.oauth_apps`). import-linter: the contracts, dlt, requests,
-  jsonschema, pyarrow, Authlib and PyYAML only
+  panel settings generated from the files (`config/catalog.oauth_apps`). `simulator.py` (ADR-0122 §8): the vendor
+  simulator, standard library only (compose's `vendor-sim`, port 8090): every provider's sign-in page (Allow/Deny),
+  token and revoke endpoints with the simulator's own app, and `connectors/*/cassettes` served under
+  `/api/<connector>`; control-api and the worker point at it when `vendor_simulator_url` is set (refused in staging
+  and prod; its host in `acquire_private_hosts`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow,
+  Authlib and PyYAML only
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
@@ -207,8 +211,9 @@ Commit format: conventional commits.
     `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
     bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
     to the transit key; `GET /v1/oauth/callback` refuses forged, borrowed, expired and used states, seals the code and
-    waits for `ExchangeCodeWorkflow`. Tests replace `state.oauth_providers["hubspot"]` and set its client ID panel
-    value; `testing.OAUTH_STATE_SECRET` signs states
+    waits for `ExchangeCodeWorkflow`; a refusal once the state is the caller's carries `source_id`. With
+    `vendor_simulator_url` set, start uses the simulator's sign-in page and app. Tests replace
+    `state.oauth_providers["hubspot"]` and set its client ID panel value; `testing.OAUTH_STATE_SECRET` signs states
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -277,8 +282,10 @@ Commit format: conventional commits.
   tenant's key (ADR-0118); `acquire.check_source` runs a connector's `check` with the stored credential. `oauth.py`:
   `acquire.exchange_code` opens the code's and verifier's boxes, exchanges the code with Authlib behind the egress
   guard (the token host only) with the panel's app, whose secret this login alone reads (migration 0020's policy; a
-  `ConfigRegistry` with `secret_prefix`), and seals the `TokenSet` as the `oauth_token` credential (ADR-0122). Tests
-  replay cassettes through `testing.Replaying` and the `Shop` connector; token endpoints are stand-in adapters
+  `ConfigRegistry` with `secret_prefix`), and seals the `TokenSet` as the `oauth_token` credential (ADR-0122). With
+  `vendor_simulator_url` set, the token endpoint and app are the simulator's and every connector's `base_url` is its
+  `/api/<connector>`. Tests replay cassettes through `testing.Replaying` and the `Shop` connector; token endpoints are
+  stand-in adapters; `test_simulator_flow.py` signs in, exchanges and checks through a real in-process simulator
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -352,7 +359,10 @@ Commit format: conventional commits.
   (`lib/connectors.ts`: key auths, the API's credential rules, the settings through T-04's `paramFields`, reasons'
   words); connect, then the sign-in is tried; a credential lives only in the form until a server action sends it, then
   is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`; S-09 an API sync's steps
-  (`syncSteps`) and its streams' counts
+  (`syncSteps`) and its streams' counts. OAuth (ADR-0122 §9): S-03's "Sign in with <provider>" creates the source and
+  `startSignIn` sends the browser to the provider; `app/oauth/callback/route.ts` passes state, code and error to
+  control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only
+  a table's own keys); S-08's `SignInControl`
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

@@ -2,6 +2,8 @@
  * API sources (S-03, S-08; P4-T9a, ADR-0118): the form a connector's spec draws (its key auths, their fields, its
  * settings and streams), what each sign-in check's reason means, and the body `POST /v1/sources` takes. The API checks
  * everything again; these checks only spare a round trip. A credential's value never leaves the form but to the API.
+ * An OAuth sign-in (P4-T5b2, ADR-0122) has no fields: the person signs in at the provider's own page, which sends them
+ * back to `/oauth/callback`; `signinTarget` says where that route goes next and `signinNotice` what the page says.
  */
 import type { ApiSourceIn, Connector, ConnectorAuth, ConnectorAuthField, ConnectorStream } from "@dcs/api-client";
 
@@ -11,6 +13,30 @@ import { type ParamField, paramFields, parseParams, readParams, type Values } fr
 /** The auths a person can sign in with by typing: every one but OAuth (P4-T5b), which has no fields to type. */
 export function keyAuths(connector: Pick<Connector, "auth">): ConnectorAuth[] {
   return connector.auth.filter((a) => a.type !== "oauth2" && (a.fields ?? []).length > 0);
+}
+
+/** The connector's OAuth sign-in, if it has one: the provider's own page, no fields (P4-T5b2, ADR-0122). */
+export function oauthAuth(connector: Pick<Connector, "auth">): ConnectorAuth | undefined {
+  return connector.auth.find((a) => a.type === "oauth2" && typeof a.provider === "string" && a.provider !== "");
+}
+
+/** Every way S-03 offers to sign in: the key auths, then OAuth. */
+export function signInAuths(connector: Pick<Connector, "auth">): ConnectorAuth[] {
+  const oauth = oauthAuth(connector);
+  return [...keyAuths(connector), ...(oauth ? [oauth] : [])];
+}
+
+const PROVIDERS: Record<string, string> = { hubspot: "HubSpot" };
+
+/** An OAuth provider's name in words: the files name providers by ID. */
+export function providerLabel(id: string | null | undefined): string {
+  if (!id) return "the app";
+  return PROVIDERS[id] ?? connectorLabel(id);
+}
+
+/** An auth as S-03's choice names it: OAuth by its provider. */
+export function authOption(auth: Pick<ConnectorAuth, "type" | "provider">): string {
+  return auth.type === "oauth2" ? `Sign in with ${providerLabel(auth.provider)}` : authLabel(auth.type);
 }
 
 /** An auth type in words: the spec names types, not titles. */
@@ -118,7 +144,8 @@ export function connectBody(input: {
   settings: Record<string, unknown>;
   streams: string[];
 }): { body: ApiSourceIn } | { errors: Record<string, string> } {
-  const fields = input.auth.fields ?? [];
+  const oauth = input.auth.type === "oauth2"; // signs in at the provider's page: no credential in the body
+  const fields = oauth ? [] : (input.auth.fields ?? []);
   const errors: Record<string, string> = Object.fromEntries(
     Object.entries(credentialErrors(fields, credentialValues(fields, input.values))).map(([k, v]) => [`credentials.${k}`, v]),
   );
@@ -132,7 +159,7 @@ export function connectBody(input: {
       channel: "api",
       connector: input.connector,
       auth_type: input.auth.type,
-      credentials: credentialValues(fields, input.values),
+      ...(oauth ? {} : { credentials: credentialValues(fields, input.values) }),
       name,
       settings: input.settings,
       streams: [...input.streams].sort(),
@@ -168,4 +195,109 @@ export const CHECK_REASONS: Record<string, ReasonText> = {
 export function checkReason(code: string | null | undefined): ReasonText | undefined {
   if (!code) return undefined;
   return CHECK_REASONS[code] ?? { title: "Stopped", help: `The sync stopped (${code}).` };
+}
+
+// ---------------------------------------------------------------- OAuth sign-in (P4-T5b2, ADR-0122)
+
+/** A provider ID as the API names one: the route's path segment. */
+export const PROVIDER_ID = /^[a-z][a-z0-9_]{1,47}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SigninKey = "ok" | "denied" | "expired" | "used" | "invalid" | "code_invalid" | "not_completed" | "unavailable" | "failed";
+
+/** What the callback's answer means, by control-api's problem slug. */
+const SIGNIN_SLUGS: Record<string, SigninKey> = {
+  "oauth-denied": "denied",
+  "oauth-state-expired": "expired",
+  "oauth-state-used": "used",
+  "oauth-state-invalid": "invalid",
+  "oauth-code-invalid": "code_invalid",
+  "oauth-not-completed": "not_completed",
+  "oauth-unavailable": "unavailable",
+  "oauth-app-missing": "unavailable",
+};
+
+export interface SigninText {
+  tone: "success" | "danger" | "warning";
+  title: string;
+  help: string;
+}
+
+export const SIGNIN_OUTCOMES: Record<SigninKey, SigninText> = {
+  ok: { tone: "success", title: "Signed in", help: "DCS holds the app's sign-in, encrypted. Test it or sync now." },
+  denied: {
+    tone: "warning",
+    title: "Sign-in not allowed",
+    help: "The sign-in was cancelled or refused at the app. Sign in again when you are ready.",
+  },
+  expired: { tone: "warning", title: "The sign-in took too long", help: "It must finish within ten minutes. Sign in again." },
+  used: { tone: "warning", title: "That sign-in was finished already", help: "Sign in again if the source still asks for it." },
+  invalid: {
+    tone: "danger",
+    title: "This sign-in was not started for you",
+    help: "Start it again from the source's page, signed in to DCS as yourself and in the same organisation.",
+  },
+  code_invalid: { tone: "danger", title: "The app sent no usable sign-in", help: "Sign in again." },
+  not_completed: {
+    tone: "danger",
+    title: "DCS could not finish signing in",
+    help: "Sign in again. If it keeps failing, the app may be unavailable.",
+  },
+  unavailable: { tone: "danger", title: "Signing in to apps is not available", help: "It is not set up on this deployment yet." },
+  failed: { tone: "danger", title: "The sign-in did not finish", help: "Sign in again from the source's page." },
+};
+
+/** Why an exchange did not finish, by the acquire worker's reason code (never the vendor's words). */
+const SIGNIN_REASONS: Record<string, string> = {
+  code_refused: "The app refused the sign-in code. Sign in again.",
+  app_refused: "The app did not accept DCS's registration with it. Ask the DCS team.",
+  app_missing: "DCS's registration with this app is not set up on this deployment yet.",
+  unreachable: "The app did not answer. Try again in a few minutes.",
+  vendor_error: "The app answered with something DCS could not use. Try again later.",
+  blocked_address: "DCS only connects to public internet addresses.",
+  unavailable: "DCS could not finish it just now. Try again shortly.",
+};
+
+/** Whether `key` is one of the table's own words (never a name the prototype brings, such as `toString`). */
+function own(table: object, key: unknown): key is string {
+  return typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
+}
+
+/** The callback's query for control-api: only the state, the code and OAuth's error, each within its length. */
+export function callbackQuery(params: URLSearchParams): URLSearchParams | undefined {
+  const state = params.get("state");
+  if (!state || state.length > 1024) return undefined;
+  const out = new URLSearchParams({ state });
+  const code = params.get("code");
+  const error = params.get("error");
+  if (code !== null) out.set("code", code.slice(0, 4096));
+  if (error !== null) out.set("error", error.slice(0, 64));
+  return out;
+}
+
+/**
+ * Where `/oauth/callback` sends the browser: the source, with what happened, or the sources list when the answer names
+ * no source. Only fixed words go into the address: never the state, the code or the app's words.
+ */
+export function signinTarget(
+  outcome: { ok: true; sourceId: string } | { ok: false; slug?: string; sourceId?: unknown; reason?: unknown },
+): string {
+  if (outcome.ok) return UUID.test(outcome.sourceId) ? `/sources/${outcome.sourceId}?signin=ok` : "/sources?signin=ok";
+  const key: SigninKey = (own(SIGNIN_SLUGS, outcome.slug) && SIGNIN_SLUGS[outcome.slug]) || "failed";
+  const qs = new URLSearchParams({ signin: key });
+  if (own(SIGNIN_REASONS, outcome.reason)) qs.set("reason", outcome.reason);
+  return typeof outcome.sourceId === "string" && UUID.test(outcome.sourceId) ? `/sources/${outcome.sourceId}?${qs}` : `/sources?${qs}`;
+}
+
+/** What a page says after a sign-in, from its address; a value this app did not put there says nothing. */
+export function signinNotice(signin: string | undefined, reason?: string): SigninText | undefined {
+  if (!own(SIGNIN_OUTCOMES, signin)) return undefined;
+  const text = SIGNIN_OUTCOMES[signin as SigninKey];
+  const why = own(SIGNIN_REASONS, reason) ? SIGNIN_REASONS[reason] : undefined;
+  return why ? { ...text, help: why } : text;
+}
+
+/** An OAuth source that needs its owner to sign in: none held yet, or the app stopped accepting it. */
+export function needsSignIn(source: { status: string; api?: { auth_type: string; credential: boolean } | null }): boolean {
+  return source.api?.auth_type === "oauth2" && (!source.api.credential || source.status === "needs_reauth");
 }

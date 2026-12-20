@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   authLabel,
+  authOption,
+  callbackQuery,
   checkReason,
   connectBody,
   connectorLabel,
@@ -10,9 +12,16 @@ import {
   credentialValues,
   defaultStreams,
   keyAuths,
+  needsSignIn,
+  oauthAuth,
+  providerLabel,
   readMode,
   readSettings,
   settingsForm,
+  SIGNIN_OUTCOMES,
+  signInAuths,
+  signinNotice,
+  signinTarget,
 } from "./connectors";
 
 // The shape of connectors/razorpay's spec.json (a key pair) with an OAuth auth beside it.
@@ -125,5 +134,83 @@ describe("checkReason", () => {
     }
     expect(checkReason("new_code")).toEqual({ title: "Stopped", help: "The sync stopped (new_code)." });
     expect(checkReason(undefined)).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------- OAuth sign-in (P4-T5b2, ADR-0122)
+
+const SOURCE = "6f1c2b8e-4d3a-4f5b-9c7d-0e1f2a3b4c5d";
+
+describe("OAuth sign-in", () => {
+  it("offers the provider's page beside the key auths, named by the provider", () => {
+    const hubspot = { auth: [{ type: "oauth2", provider: "hubspot" }] };
+    expect(oauthAuth(CONNECTOR)?.provider).toBe("razorpay");
+    expect(oauthAuth({ auth: [{ type: "oauth2" }] })).toBeUndefined(); // no provider: nothing to sign in at
+    expect(signInAuths(CONNECTOR).map((a) => a.type)).toEqual(["api_key_pair", "oauth2"]);
+    expect(signInAuths(hubspot).map(authOption)).toEqual(["Sign in with HubSpot"]);
+    expect([providerLabel("hubspot"), providerLabel("zoho_crm"), providerLabel(null)]).toEqual(["HubSpot", "Zoho crm", "the app"]);
+    expect(authOption(KEYS)).toBe("Key ID and secret");
+  });
+
+  it("creates an OAuth source without a credential", () => {
+    const built = connectBody({
+      connector: "razorpay",
+      name: "Razorpay",
+      auth: { type: "oauth2", provider: "razorpay" },
+      values: { key_id: "typed-before-switching" },
+      settings: {},
+      streams: ["payments"],
+    });
+    expect(built).toEqual({
+      body: { channel: "api", connector: "razorpay", auth_type: "oauth2", name: "Razorpay", settings: {}, streams: ["payments"] },
+    });
+    expect(JSON.stringify(built)).not.toContain("typed-before-switching");
+  });
+
+  it("passes only the state, the code and OAuth's error on to control-api", () => {
+    const q = callbackQuery(new URLSearchParams({ state: "v1.abc.def", code: "c0de", scope: "x", next: "https://evil.test" }));
+    expect(q?.toString()).toBe("state=v1.abc.def&code=c0de");
+    expect(callbackQuery(new URLSearchParams({ state: "s", error: "access_denied" }))?.toString()).toBe("state=s&error=access_denied");
+    expect(callbackQuery(new URLSearchParams({ code: "c0de" }))).toBeUndefined();
+    expect(callbackQuery(new URLSearchParams({ state: "s".repeat(1025) }))).toBeUndefined();
+  });
+
+  it("returns to the source with fixed words, never the app's or the code", () => {
+    expect(signinTarget({ ok: true, sourceId: SOURCE })).toBe(`/sources/${SOURCE}?signin=ok`);
+    expect(signinTarget({ ok: false, slug: "oauth-denied", sourceId: SOURCE, reason: "access_denied" })).toBe(
+      `/sources/${SOURCE}?signin=denied`,
+    );
+    expect(signinTarget({ ok: false, slug: "oauth-not-completed", sourceId: SOURCE, reason: "unreachable" })).toBe(
+      `/sources/${SOURCE}?signin=not_completed&reason=unreachable`,
+    );
+    // no source named, a source that is not an ID, a slug or reason this app does not know
+    expect(signinTarget({ ok: false, slug: "oauth-state-invalid" })).toBe("/sources?signin=invalid");
+    expect(signinTarget({ ok: false, slug: "oauth-state-used", sourceId: "../../admin" })).toBe("/sources?signin=used");
+    expect(signinTarget({ ok: false, slug: "something-else", sourceId: SOURCE, reason: "<b>x</b>" })).toBe(
+      `/sources/${SOURCE}?signin=failed`,
+    );
+    expect(signinTarget({ ok: false })).toBe("/sources?signin=failed");
+    expect(signinTarget({ ok: false, slug: "constructor", sourceId: SOURCE, reason: "toString" })).toBe(
+      `/sources/${SOURCE}?signin=failed`,
+    );
+  });
+
+  it("says what happened from the address, and nothing for a value it did not put there", () => {
+    expect(signinNotice("ok")).toEqual(SIGNIN_OUTCOMES.ok);
+    expect(signinNotice("not_completed", "app_missing")?.help).toMatch(/not set up on this deployment/);
+    expect(signinNotice("not_completed", "<script>")).toEqual(SIGNIN_OUTCOMES.not_completed);
+    expect(signinNotice("<script>alert(1)</script>")).toBeUndefined();
+    expect(signinNotice("toString")).toBeUndefined();
+    expect(signinNotice("denied", "hasOwnProperty")).toEqual(SIGNIN_OUTCOMES.denied);
+    expect(signinNotice(undefined)).toBeUndefined();
+  });
+
+  it("knows when an OAuth source needs its owner to sign in", () => {
+    const api = { auth_type: "oauth2", credential: false };
+    expect(needsSignIn({ status: "needs_reauth", api })).toBe(true);
+    expect(needsSignIn({ status: "active", api: { ...api, credential: true } })).toBe(false);
+    expect(needsSignIn({ status: "needs_reauth", api: { ...api, credential: true } })).toBe(true);
+    expect(needsSignIn({ status: "needs_reauth", api: { auth_type: "api_key", credential: false } })).toBe(false);
+    expect(needsSignIn({ status: "active", api: null })).toBe(false);
   });
 });

@@ -11,14 +11,14 @@ import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 
-import { checkSource, connectApiSource, syncSource, updateConnection } from "../../../actions";
+import { checkSource, connectApiSource, startSignIn, syncSource, updateConnection } from "../../../actions";
 
 export const metadata: Metadata = { title: "Connect an app" };
 
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
 
-// S-03 for key-auth connectors (P4-T9a, ADR-0118): the form drawn from the connector's spec, the sign-in test, the
-// streams to read, and a sync now. OAuth arrives with P4-T5b, the schedule with P4-T6a.
+// S-03 (P4-T9a, ADR-0118): the form drawn from the connector's spec, the sign-in test, the streams to read, and a sync
+// now; an OAuth connector signs in at its provider's page instead (P4-T5b2, ADR-0122). The schedule arrives with P4-T6a.
 export default async function ConnectPage({ params }: { params: Promise<{ connector: string }> }) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
@@ -48,6 +48,7 @@ export default async function ConnectPage({ params }: { params: Promise<{ connec
         check={checkSource}
         sync={syncSource}
         saveCredential={updateConnection}
+        startSignIn={startSignIn}
       />
     </>
   );
