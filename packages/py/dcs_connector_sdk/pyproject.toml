@@ -4,13 +4,16 @@ version = "0.0.1"
 description = "The DCS Connector SDK: spec/check/discover/read over dlt's REST client, cursor state, cassettes (SPEC §5.4, ADR-0116)"
 requires-python = ">=3.12,<3.13"
 # What a connector needs: the contracts, dlt's REST client and paginators (Apache-2.0, ADR-0003), requests, which
-# dlt's client is built on, jsonschema for the settings and pyarrow for Bronze. No service code, no vault, no
-# database driver: the acquire worker brings those (ADR-0116).
+# dlt's client is built on, jsonschema for the settings and pyarrow for Bronze. Authlib (BSD-3-Clause, ADR-0004) and
+# PyYAML (MIT) for the OAuth providers (ADR-0122). No service code, no vault, no database driver: the acquire worker
+# brings those (ADR-0116).
 dependencies = [
+  "authlib>=1.3",
   "dcs-contracts",
   "dlt>=1.33",
   "jsonschema>=4.23",
   "pyarrow>=18",
+  "pyyaml>=6.0",
   "requests>=2.32",
 ]
 

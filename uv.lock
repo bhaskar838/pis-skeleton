@@ -239,6 +239,19 @@ wheels = [
 ]
 
 [[package]]
+name = "authlib"
+version = "1.9.12"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "joserfc" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/80/71/c9c93ab116069720d99643768e7099ad47b2792c95abf0be47be1f228e93/authlib-1.9.12.tar.gz", hash = "sha256:b963a6dec9d0412ec1566432083d2772c7b06e6fc617192043381a031386b44e", size = 184624, upload-time = "2026-12-16T13:43:16.583Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/76/d0/699367b4ff583f98c030297382296c7b272bfe16be0084f7db572856c613/authlib-1.9.12-py2.py3-none-any.whl", hash = "sha256:a280b16ca395aedf037c8e0137349f2302369a8f0b07b66cf184c9b10f7108e0", size = 267995, upload-time = "2026-12-16T13:43:15.287Z" },
+]
+
+[[package]]
 name = "backports-zstd"
 version = "1.8.1"
 source = { registry = "https://pypi.org/simple" }
@@ -571,6 +584,7 @@ name = "dcs-acquire-worker"
 version = "0.0.1"
 source = { editable = "services/acquire_worker" }
 dependencies = [
+    { name = "authlib" },
     { name = "boto3" },
     { name = "dcs-common" },
     { name = "dcs-connector-sdk" },
@@ -585,6 +599,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "authlib", specifier = ">=1.3" },
     { name = "boto3", specifier = ">=1.35" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
@@ -686,19 +701,23 @@ name = "dcs-connector-sdk"
 version = "0.0.1"
 source = { editable = "packages/py/dcs_connector_sdk" }
 dependencies = [
+    { name = "authlib" },
     { name = "dcs-contracts" },
     { name = "dlt" },
     { name = "jsonschema" },
     { name = "pyarrow" },
+    { name = "pyyaml" },
     { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "authlib", specifier = ">=1.3" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dlt", specifier = ">=1.33" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pyarrow", specifier = ">=18" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.32" },
 ]
 
@@ -725,6 +744,7 @@ dependencies = [
     { name = "dcs-authz" },
     { name = "dcs-cbm" },
     { name = "dcs-common" },
+    { name = "dcs-connector-sdk" },
     { name = "dcs-contracts" },
     { name = "dcs-dsl" },
     { name = "dcs-vault", extra = ["aws"] },
@@ -751,6 +771,7 @@ requires-dist = [
     { name = "dcs-authz", editable = "packages/py/dcs_authz" },
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-dsl", editable = "packages/py/dcs_dsl" },
     { name = "dcs-vault", extras = ["aws"], editable = "packages/py/dcs_vault" },
@@ -2026,6 +2047,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
+]
+
+[[package]]
+name = "joserfc"
+version = "1.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/74/31/5c3f27e82c92a7bbe1f028033ff19e0251540395c9be244c01a50de42bdb/joserfc-1.8.0.tar.gz", hash = "sha256:cbf03cb2c6db8cc5289f1ef8718842e53dba244b4c0de5fefa0c0eaee4bde8db", size = 241023, upload-time = "2026-11-03T10:45:57.948Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/7e/7ffaae13415e8f51c8e8d5d1845f2de7a27ebf2717e97a38d7e7446d6030/joserfc-1.8.0-py3-none-any.whl", hash = "sha256:176b836ac7ed9a46a88629e24076314b475f33a75d0bad7f26146e572eed7c79", size = 73147, upload-time = "2026-11-03T10:45:56.531Z" },
 ]
 
 [[package]]

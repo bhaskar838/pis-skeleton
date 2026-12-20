@@ -1,5 +1,6 @@
 """The acquire worker at start (ADR-0117): each connector version it ships recorded once, as ``dcs_control_acquire``;
-a version released before with another spec stops it."""
+a version released before with another spec stops it. Its OAuth activity reads the OAuth apps' secrets and no other
+panel secret (ADR-0122)."""
 
 from __future__ import annotations
 
@@ -13,8 +14,13 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry
+from acquire_worker.credentials import transit_key
+from acquire_worker.oauth import OAUTH_SECRETS
 from acquire_worker.testing import SHOP_SPEC, Shop
-from acquire_worker.worker import build_activities, record_versions
+from acquire_worker.worker import build_activities, build_oauth, record_versions
+from control_api.audit import Actor
+from control_api.config.catalog import CATALOG, oauth_client_secret_key
+from control_api.config.registry import SecretsUnavailableError
 from control_api.db import Database
 from control_api.models import ConnectorVersion
 
@@ -79,3 +85,23 @@ async def test_the_worker_builds_its_activities_from_its_settings(
     acts = build_activities(settings, ConnectorRegistry({}))
     assert acts.workdir is None
     await acts.db.dispose()
+
+
+async def test_the_oauth_activity_opens_the_oauth_apps_secrets_only(control: Any, cluster: Any) -> None:
+    url = cluster.control("dcs_control_acquire")
+    settings = control.settings.model_copy(update={"control_db_url": SecretStr(url)})
+    acts = build_activities(settings, ConnectorRegistry({"shop": Shop}))
+    oauth = build_oauth(settings, acts, transit_key(settings))
+    actor = Actor.system("test")
+    key = oauth_client_secret_key("hubspot")
+    await control.state.config.set_secret(key, "app-secret-for-the-worker", actor=actor)
+    try:
+        assert [a.__name__ for a in oauth.all()] == ["exchange_code"] and oauth.transit is not None
+        assert await oauth.config.secret(key) == "app-secret-for-the-worker"  # as this login, through RLS
+        other = next(d.key for d in CATALOG if d.is_secret and not d.key.startswith(OAUTH_SECRETS))
+        with pytest.raises(SecretsUnavailableError):
+            await oauth.config.secret(other)
+    finally:
+        await control.state.config.clear_secret(key, actor=actor)
+        await acts.db.dispose()
+        await acts.publisher.close()  # type: ignore[union-attr]

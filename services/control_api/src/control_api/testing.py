@@ -51,6 +51,7 @@ STAFF_ISSUER = "http://kc.test/realms/dcs-staff"
 TUS_HOOK_SECRET = "test-hook-secret-0123456789abcdef"  # noqa: S105 - test-only value
 MAIL_HOOK_SECRET = "test-mail-secret-0123456789abcdef"  # noqa: S105 - test-only value
 SFTP_HOOK_SECRET = "test-sftp-secret-0123456789abcdef"  # noqa: S105 - test-only value
+OAUTH_STATE_SECRET = "test-oauth-state-0123456789abcdef"  # noqa: S105 - test-only value (ADR-0122)
 # The acquire worker's transit pair (ADR-0118): control-api seals to the public half, the worker opens with the other.
 TRANSIT_PRIVATE, TRANSIT_PUBLIC = new_key_pair()
 
@@ -148,6 +149,7 @@ def make_settings(urls: ClusterUrls, key_dir: Path, **overrides: Any) -> Control
         "tool_signing_key": public_der(TEST_KEY),  # oci_testing.FakeRegistry signs with it (ADR-0110)
         "acquire_transit_public_key": TRANSIT_PUBLIC,
         "acquire_transit_private_key": TRANSIT_PRIVATE,
+        "oauth_state_secret": OAUTH_STATE_SECRET,
     }
     values.update(overrides)
     return ControlSettings(**values)

@@ -14,6 +14,7 @@ from control_api.realtime import Publisher, RedisPublisher
 from control_api.settings import ControlSettings
 from dcs_authz import Policy, default_policy
 from dcs_common.auth import JwksCache, TokenValidator
+from dcs_connector_sdk.oauth import Provider, load_providers
 from dcs_vault import Vault
 
 if TYPE_CHECKING:
@@ -174,6 +175,8 @@ class AppState:
     tool_registry_transport: httpx.AsyncBaseTransport | None = None
     # the entitlement cache (ADR-0094): Redis; None is one in memory, for tests
     cache: Cache | None = None
+    # the OAuth providers this release ships (ADR-0122), by ID; tests add their own
+    oauth_providers: dict[str, Provider] = field(default_factory=load_providers)
     config: ConfigRegistry = field(init=False)
     entitlements: Entitlements = field(init=False)
 

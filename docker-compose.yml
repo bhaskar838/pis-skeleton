@@ -227,6 +227,7 @@ services:
       DCS_TOOL_REGISTRY_URL: http://registry:5000
       DCS_TOOL_SIGNING_KEY: ${DCS_TOOL_SIGNING_KEY:?run make env}  # the public key only (ADR-0110)
       DCS_ACQUIRE_TRANSIT_PUBLIC_KEY: ${DCS_ACQUIRE_TRANSIT_PUBLIC_KEY:?run make env}  # sources' secrets go to the worker (ADR-0118)
+      DCS_OAUTH_STATE_SECRET: ${DCS_OAUTH_STATE_SECRET:?run make env}  # signs OAuth sign-in states (ADR-0122)
     ports: ["8001:8000"]
     depends_on:
       control-migrate: {condition: service_completed_successfully}

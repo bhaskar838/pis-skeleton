@@ -1,0 +1,239 @@
+"""OAuth providers as data (ADR-0122): the shipped files load and keep to their schema and rules, a source's scopes,
+PKCE (RFC 7636's own example), the vendor's sign-in address, and token answers kept as a ``TokenSet``."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from dcs_connector_sdk.oauth import (
+    Provider,
+    ProviderError,
+    TokenAnswerError,
+    TokenSet,
+    authorize_url,
+    challenge_of,
+    load_providers,
+    new_verifier,
+    parse_provider,
+    provider_errors,
+    scopes_for,
+    token_set,
+)
+
+NOW = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
+DOC: dict[str, Any] = {
+    "provider": "ledgerly",
+    "title": "Ledgerly",
+    "reference": "https://example.com/oauth",
+    "authorize_url": "https://login.ledgerly.test/authorize",
+    "token_url": "https://api.ledgerly.test/oauth/token",
+    "pkce": True,
+    "client_auth": "basic",
+    "refresh": "rotating",
+    "scopes": {
+        "base": ["offline_access"],
+        "connectors": {
+            "ledgerly": {"invoices": ["invoices.read"], "payments": ["payments.read", "invoices.read"]}
+        },
+    },
+    "authorize_params": {"prompt": "consent"},
+}
+
+
+def provider(**over: Any) -> Provider:
+    return parse_provider(DOC | over, "ledgerly")
+
+
+def test_the_shipped_providers_load() -> None:
+    shipped = load_providers()
+    assert "hubspot" in shipped
+    hubspot = shipped["hubspot"]
+    assert hubspot.token_url.startswith("https://api.hubapi.com/")
+    assert hubspot.client_auth == "body" and hubspot.token_auth_method == "client_secret_post"
+    assert hubspot.refresh == "static" and not hubspot.pkce and hubspot.access_lifetime_s == 1800
+    assert hubspot.token_host == "api.hubapi.com"
+    assert scopes_for(hubspot, "hubspot", ["contacts", "deals", "pipelines"]) == [
+        "crm.objects.contacts.read",
+        "crm.objects.deals.read",
+        "oauth",
+    ]
+    assert load_providers() == shipped  # loaded once
+
+
+def test_a_directory_of_providers(tmp_path: Path) -> None:
+    import yaml
+
+    (tmp_path / "ledgerly.yaml").write_text(yaml.safe_dump(DOC), encoding="utf-8")
+    (tmp_path / "notes.txt").write_text("not a provider", encoding="utf-8")
+    assert list(load_providers(tmp_path)) == ["ledgerly"]
+    (tmp_path / "other.yaml").write_text(yaml.safe_dump(DOC), encoding="utf-8")
+    with pytest.raises(ProviderError) as exc:
+        load_providers(tmp_path)
+    assert exc.value.errors == ["/provider: the file's name"]
+
+
+@pytest.mark.parametrize(
+    ("over", "error"),
+    [
+        ({"token_url": "http://api.ledgerly.test/token"}, "/token_url: https"),
+        ({"revoke_url": "http://api.ledgerly.test/revoke"}, "/revoke_url: https"),
+        ({"scope_separator": ","}, None),
+        ({"scope_separator": ",", "scopes": {"base": ["a,b"]}}, "/scopes: a scope holds the separator"),
+        ({"refresh": "none"}, "/tokens/access_lifetime_s: required when there is no refresh token"),
+        ({"refresh": "none", "tokens": {"access_lifetime_s": 3600}}, None),
+        (
+            {"scopes": {"connectors": {"ledgerly": {"invoices": []}}}},
+            "/scopes/connectors/ledgerly/invoices: at least one scope",
+        ),
+        ({"surprise": True}, "/: additionalProperties"),
+        ({"authorize_params": {"redirect_uri": "https://evil.test"}}, "/authorize_params: not"),
+        ({"client_auth": "jwt"}, "/client_auth: enum"),
+    ],
+)
+def test_rules_a_provider_keeps(over: dict[str, Any], error: str | None) -> None:
+    errors = provider_errors(DOC | over, "ledgerly")
+    assert errors == ([] if error is None else [error])
+    if error is not None:
+        with pytest.raises(ProviderError):
+            parse_provider(DOC | over, "ledgerly")
+
+
+def test_errors_never_hold_a_value() -> None:
+    errors = provider_errors(DOC | {"token_url": "http://secret-host.test/x"}, "ledgerly")
+    assert errors and not any("secret-host" in e for e in errors)
+
+
+def test_scopes_follow_the_chosen_streams() -> None:
+    p = provider()
+    assert scopes_for(p, "ledgerly", ["payments"]) == ["invoices.read", "offline_access", "payments.read"]
+    assert scopes_for(p, "ledgerly", []) == ["offline_access"]
+    assert scopes_for(p, "other", ["payments"]) == ["offline_access"]  # another connector's streams
+    assert scopes_for(p, "ledgerly", ["journals"]) == ["offline_access"]  # a stream that needs nothing more
+
+
+def test_pkce_is_s256_as_rfc_7636_shows() -> None:
+    # RFC 7636, Appendix B
+    assert (
+        challenge_of("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+        == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+    )
+    verifiers = {new_verifier() for _ in range(20)}
+    assert len(verifiers) == 20
+    for v in verifiers:
+        assert 43 <= len(v) <= 128 and set(v) <= set(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        )
+
+
+def test_the_sign_in_address() -> None:
+    p = provider()
+    url = authorize_url(
+        p,
+        client_id="app-1",
+        redirect_uri="https://web.test/oauth/callback",
+        state="v1.abc.def",
+        scopes=scopes_for(p, "ledgerly", ["invoices"]),
+        challenge=challenge_of("v" * 64),
+    )
+    parts = urlsplit(url)
+    assert (parts.scheme, parts.netloc, parts.path) == ("https", "login.ledgerly.test", "/authorize")
+    query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+    assert query == {
+        "response_type": "code",
+        "client_id": "app-1",
+        "redirect_uri": "https://web.test/oauth/callback",
+        "scope": "invoices.read offline_access",
+        "state": "v1.abc.def",
+        "code_challenge": challenge_of("v" * 64),
+        "code_challenge_method": "S256",
+        "prompt": "consent",
+    }
+    with pytest.raises(ValueError, match="challenge"):
+        authorize_url(p, client_id="a", redirect_uri="https://w.test/cb", state="s", scopes=[])
+    sim = authorize_url(
+        provider(pkce=False, scopes={}),
+        client_id="a",
+        redirect_uri="https://w.test/cb",
+        state="s",
+        scopes=[],
+        endpoint="http://vendor-sim:8090/oauth/ledgerly/authorize",
+    )
+    sim_query = parse_qs(urlsplit(sim).query)
+    assert sim.startswith("http://vendor-sim:8090/oauth/ledgerly/authorize?")
+    assert "scope" not in sim_query and "code_challenge" not in sim_query
+
+
+def test_a_token_answer_kept() -> None:
+    p = provider()
+    tokens = token_set(
+        {
+            "access_token": "at-1",
+            "refresh_token": "rt-1",
+            "token_type": "Bearer",
+            "expires_in": 3600,
+            "scope": "a b",
+        },
+        provider=p,
+        now=NOW,
+    )
+    assert tokens == TokenSet("at-1", "rt-1", NOW + timedelta(hours=1), "a b")
+    fields = tokens.fields()
+    assert fields == {
+        "access_token": "at-1",
+        "token_type": "bearer",
+        "refresh_token": "rt-1",
+        "expires_at": "2026-12-20T10:00:00+00:00",
+        "scope": "a b",
+    }
+    assert TokenSet.from_fields(fields) == tokens
+    assert "at-1" not in repr(tokens) and "rt-1" not in repr(tokens)
+    assert "rt-1" not in tokens.fingerprint() and len(tokens.fingerprint()) == 12
+
+
+def test_refresh_answers() -> None:
+    earlier = TokenSet("at-1", "rt-1", NOW, "a b")
+    static = provider(refresh="static")
+    kept = token_set({"access_token": "at-2", "expires_in": "60"}, provider=static, now=NOW, earlier=earlier)
+    assert kept == TokenSet(
+        "at-2", "rt-1", NOW + timedelta(seconds=60), "a b"
+    )  # the same refresh token and scope
+    with pytest.raises(TokenAnswerError, match="rotating"):
+        token_set({"access_token": "at-2"}, provider=provider(), now=NOW, earlier=earlier)
+    rotated = token_set(
+        {"access_token": "at-2", "refresh_token": "rt-2"}, provider=provider(), now=NOW, earlier=earlier
+    )
+    assert rotated.refresh_token == "rt-2" and rotated.expires_at is None
+
+
+def test_lifetimes_and_scopes() -> None:
+    lasting = provider(refresh="none", tokens={"access_lifetime_s": 600})
+    tokens = token_set({"access_token": "at", "scope": ["x", "y"]}, provider=lasting, now=NOW)
+    assert tokens.expires_at == NOW + timedelta(minutes=10) and tokens.scope == "x y"
+    assert token_set({"access_token": "at", "expires_in": 0}, provider=provider(), now=NOW).expires_at is None
+    assert TokenSet.from_fields({"access_token": "at"}) == TokenSet("at")
+
+
+@pytest.mark.parametrize(
+    ("answer", "words"),
+    [
+        ({}, "no access token"),
+        ({"access_token": ""}, "no access token"),
+        ({"access_token": "x" * 9000}, "no access token"),
+        ({"access_token": "at", "token_type": "mac"}, "not a bearer token"),
+        ({"access_token": "at", "refresh_token": 7}, "refresh token is not text"),
+        ({"access_token": "at", "expires_in": "soon"}, "expires_in is not a number"),
+    ],
+)
+def test_answers_that_are_not_tokens(answer: dict[str, Any], words: str) -> None:
+    with pytest.raises(TokenAnswerError, match=words):
+        token_set(answer, provider=provider(), now=NOW)
+
+
+def test_a_credential_without_an_access_token() -> None:
+    with pytest.raises(TokenAnswerError):
+        TokenSet.from_fields({"refresh_token": "rt"})

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dcs-pis:internal:oauth_provider:v1",
+  "title": "OAuth provider (internal data, ADR-0122)",
+  "description": "How DCS's app signs in at one vendor (SPEC §5.5): one YAML file per provider in oauth_providers/, named after it. Internal data shipped with the Connector SDK, not a cross-team contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "title", "reference", "authorize_url", "token_url", "pkce", "client_auth", "refresh"],
+  "properties": {
+    "provider": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,47}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 80},
+    "reference": {"type": "string", "format": "uri", "description": "The vendor's documentation these values come from"},
+    "authorize_url": {"type": "string", "format": "uri", "maxLength": 300},
+    "token_url": {"type": "string", "format": "uri", "maxLength": 300},
+    "revoke_url": {"type": "string", "format": "uri", "maxLength": 300},
+    "pkce": {"type": "boolean", "description": "Whether the vendor takes an S256 code challenge (RFC 7636)"},
+    "client_auth": {
+      "enum": ["body", "basic"],
+      "description": "How the app's secret goes to the token endpoint: in the form (client_secret_post) or as Basic auth"
+    },
+    "refresh": {
+      "enum": ["none", "static", "rotating"],
+      "description": "none: no refresh token; static: the same refresh token each time; rotating: each refresh returns a new one and the old stops working"
+    },
+    "scope_separator": {"enum": [" ", ","], "default": " "},
+    "scopes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": {"$ref": "#/$defs/scope_list"},
+        "connectors": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]{1,47}$"},
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {"pattern": "^[a-z0-9]+([_-][a-z0-9]+)*$", "maxLength": 64},
+            "additionalProperties": {"$ref": "#/$defs/scope_list"}
+          }
+        }
+      }
+    },
+    "authorize_params": {
+      "type": "object",
+      "description": "Fixed parameters the vendor's sign-in address needs (Google: access_type=offline)",
+      "propertyNames": {"pattern": "^[a-z_]{1,40}$", "not": {"enum": ["client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method"]}},
+      "additionalProperties": {"type": "string", "maxLength": 100}
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "access_lifetime_s": {"type": "integer", "minimum": 60, "description": "How long an access token lasts when the answer has no expires_in"}
+      }
+    }
+  },
+  "$defs": {
+    "scope_list": {
+      "type": "array",
+      "maxItems": 40,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[\\x21-\\x7e]+$"}
+    }
+  }
+}

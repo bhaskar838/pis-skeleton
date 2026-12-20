@@ -930,7 +930,8 @@ Credentials = Annotated[
 
 
 class ApiSourceIn(Strict):
-    """A new API source (P4-T5a): a connector this release ships, signed in with one of its key auths."""
+    """A new API source (P4-T5a): a connector this release ships, signed in with one of its key auths, or its OAuth
+    sign-in afterwards (``auth_type`` ``oauth2``, no ``credentials``; ADR-0122)."""
 
     channel: Literal["api"]
     connector: str = Field(pattern=r"^[a-z][a-z0-9_]{1,47}$")
@@ -938,12 +939,21 @@ class ApiSourceIn(Strict):
     auth_type: str = Field(min_length=1, max_length=64)
     settings: dict[str, Any] = Field(default_factory=dict)
     streams: list[StreamName] = Field(default_factory=list, max_length=100)
-    credentials: Credentials
+    credentials: Credentials = Field(default_factory=dict)
 
     @field_validator("name")
     @classmethod
     def _strip(cls, v: str) -> str:
         return _source_name(v) or ""
+
+
+class OAuthStartOut(BaseModel):
+    """A sign-in at the vendor, started (ADR-0122): where to send the browser, and until when the sign-in holds."""
+
+    authorize_url: str = Field(
+        description="The vendor's sign-in page for DCS's app, with this sign-in's state"
+    )
+    expires_at: datetime = Field(description="The sign-in must finish before this (ten minutes)")
 
 
 class SourceCheckOut(BaseModel):

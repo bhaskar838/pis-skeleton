@@ -1,12 +1,14 @@
 """The acquire worker's Control DB role (Control migration 0019, ADR-0117): one organisation at a time, it reads its
 API sources, their runs, cursors and consent, the tenant key and its sources' own credentials (never another kind);
 it writes runs' progress, cursors and its sources' credentials for that organisation alone, and connector versions;
-it deletes nothing and reads nothing else."""
+of the panel's sealed secrets it reads the OAuth apps' only (Control migration 0020, ADR-0122); it deletes nothing
+and reads nothing else."""
 
 from __future__ import annotations
 
 import json
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
@@ -27,6 +29,12 @@ async def as_org(conn: asyncpg.Connection, org_id: str, sql: str, *args: Any) ->
         await scoped(conn, org_id)
         status: str = await conn.execute(sql, *args)
         return status
+
+
+async def as_platform(conn: asyncpg.Connection, sql: str) -> None:
+    async with conn.transaction():
+        await conn.execute("SELECT set_config('app.scope', 'platform', true)")
+        await conn.execute(sql)
 
 
 async def api_source(control: Any, org: dict[str, Any]) -> tuple[uuid.UUID, uuid.UUID]:
@@ -124,13 +132,59 @@ async def test_the_acquire_role_reads_one_org_and_only_its_sources_credentials(
             "SELECT count(*) FROM tenant_db",
             "SELECT count(*) FROM app_user",
             "SELECT count(*) FROM upload",
-            "SELECT count(*) FROM platform_secret",
+            "SELECT count(*) FROM platform_setting_history",
             "SELECT count(*) FROM llm_call",
             "SELECT count(*) FROM audit_event",
             "SELECT count(*) FROM tool_activation",
         ):
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await conn.execute(sql)
+    finally:
+        await conn.close()
+
+
+async def test_the_acquire_role_reads_the_oauth_apps_secrets_and_no_other(control: Any, cluster: Any) -> None:
+    from sqlalchemy.dialects.postgresql import insert
+
+    from control_api.models import PlatformSecret
+
+    keys = (
+        "electricals.oauth_isoprov_client_secret",
+        "electricals.smtp_password",
+        "electricals.oauth_x_client_id",
+    )
+    async with control.state.db.platform_tx() as s:
+        for key in keys:
+            await s.execute(
+                insert(PlatformSecret)
+                .values(
+                    key=key,
+                    ciphertext=b"c",
+                    nonce=b"n" * 12,
+                    key_ref="local:platform",
+                    wrapped_dek=b"w",
+                    version=1,
+                    updated_by="test",
+                    updated_at=datetime.now(UTC),
+                )
+                .on_conflict_do_nothing()
+            )
+    conn = await asyncpg.connect(cluster.control(ROLE).replace("postgresql+asyncpg", "postgresql"))
+    try:
+        assert await conn.fetchval("SELECT count(*) FROM platform_secret") == 0  # platform scope only
+        async with conn.transaction():
+            await conn.execute("SELECT set_config('app.scope', 'platform', true)")
+            seen = {r[0] for r in await conn.fetch("SELECT key FROM platform_secret")}
+        assert "electricals.oauth_isoprov_client_secret" in seen
+        assert all(k.startswith("electricals.oauth_") and k.endswith("_client_secret") for k in seen), seen
+        for sql in (
+            "UPDATE platform_secret SET version = 2",
+            "DELETE FROM platform_secret",
+            "INSERT INTO platform_secret (key, ciphertext, nonce, key_ref, wrapped_dek, version, updated_by, "
+            "updated_at) VALUES ('electricals.oauth_evil_client_secret', 'c', 'n', 'k', 'w', 1, 'x', now())",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await as_platform(conn, sql)
     finally:
         await conn.close()
 

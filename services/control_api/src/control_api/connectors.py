@@ -1,20 +1,22 @@
-"""API sources (P4-T5a, ADR-0118): connected with a connector's key or basic auth, their secrets passed on sealed.
+"""API sources (P4-T5a, ADR-0118): connected with a connector's key or basic auth, their secrets passed on sealed, or
+with its OAuth sign-in (P4-T5b, ADR-0122), signed in afterwards through the broker (``control_api.oauth``).
 
 - **The connector** is the newest active version in ``connector_version`` (the acquire worker records each version it
   ships when it starts, ADR-0117); a source keeps only the connector's ID, so a new release's version reads it next.
 - **Checks** (422 ``invalid-source``, pointers into the body with the rule broken, never a value): the auth type is
-  one of the spec's key auths (OAuth sources connect through the provider's sign-in, P4-T5b), ``settings`` fit its
-  ``config_schema``, each chosen stream is one of its streams, and ``credentials`` are the auth type's fields, each
-  within its length and pattern.
+  one of the spec's auths, ``settings`` fit its ``config_schema``, each chosen stream is one of its streams, and
+  ``credentials`` are a key auth's fields, each within its length and pattern; an OAuth source sends none: its tokens
+  come from the vendor's sign-in.
 - **Secrets** never rest here (plan D4): the fields are encrypted to the acquire worker's transit key the moment they
   are checked (``dcs_vault.transit``, P-384 ECDH, HKDF, AES-256-GCM, for ``dcs:v1:<tenant>:source_auth:<source>``)
   and passed to ``StoreCredentialWorkflow``, whose worker opens them, checks them again and seals them with the
   tenant's key. control-api cannot open what it sent, Temporal's history holds only the box, and no route returns a
   field: :class:`~control_api.schemas.ApiSourceOut` says only whether DCS holds a credential and since when.
 - **Creating** writes the source, then stores its credential; a credential that is not stored withdraws the source
-  (``deleted``, its name free again) and answers 503 ``credential-not-stored``. **Changing** a credential stores it
-  first, so a change that fails changes nothing; a stored credential lets a ``needs_reauth`` source run again. The
-  auth type stays as connected: another way of signing in is a new source.
+  (``deleted``, its name free again) and answers 503 ``credential-not-stored``. An OAuth source is created without
+  one, as ``needs_reauth``: it syncs once its sign-in stored tokens (``GET /v1/oauth/{provider}/start``).
+  **Changing** a credential stores it first, so a change that fails changes nothing; a stored credential lets a
+  ``needs_reauth`` source run again. The auth type stays as connected: another way of signing in is a new source.
 - **Audit**: ``source.created`` (connector, version, auth type, how many streams), ``source.updated`` (what changed,
   never the name or a value), ``source.credential_stored`` (kind, how many fields, whether it replaced one) and
   ``source.deleted`` when a source is withdrawn.
@@ -57,7 +59,13 @@ from control_api.state import AppState, WorkflowRunningError, WorkflowUnavailabl
 from control_api.tool_registry import semver_key
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
-from dcs_contracts.connector_spec import ConnectorSpec, credential_errors, key_auth, settings_errors
+from dcs_contracts.connector_spec import (
+    ConnectorSpec,
+    credential_errors,
+    key_auth,
+    oauth_auth,
+    settings_errors,
+)
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     CHECK_SOURCE_WORKFLOW,
@@ -129,8 +137,8 @@ def config_problems(
 ) -> list[str]:
     """Where a source's auth type, settings and streams break the spec (pointers and rules, never a value)."""
     problems: list[str] = []
-    if key_auth(spec, auth_type) is None:
-        problems.append("/auth_type: not one of the connector's key auths")
+    if key_auth(spec, auth_type) is None and not (auth_type == "oauth2" and oauth_auth(spec) is not None):
+        problems.append("/auth_type: not one of the connector's auths")
     if len(json.dumps(settings, ensure_ascii=False).encode()) > MAX_SETTINGS_BYTES:
         problems.append(f"/settings: larger than {MAX_SETTINGS_BYTES} bytes")
     else:
@@ -145,6 +153,8 @@ def config_problems(
 
 
 def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, Any]) -> list[str]:
+    if auth_type == "oauth2" and oauth_auth(spec) is not None:
+        return ["/credentials: an OAuth source signs in at the vendor, never with fields"] if fields else []
     if key_auth(spec, auth_type) is None:
         return []  # config_problems says so
     return credential_errors(spec, auth_type, fields)
@@ -221,7 +231,8 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
                 channel="api",
                 name=body.name,
                 config={"auth_type": body.auth_type, "settings": body.settings, "streams": body.streams},
-                status="active",
+                # An OAuth source cannot sync until its owner signs in at the vendor (ADR-0122).
+                status="needs_reauth" if body.auth_type == "oauth2" else "active",
                 created_by=ctx.user.id,
             )
             session.add(source)
@@ -245,6 +256,10 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
     except IntegrityError as exc:
         raise name_taken(exc) from None
 
+    if body.auth_type == "oauth2":  # its tokens come from the vendor's sign-in (ADR-0122)
+        async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+            source = await _source(session, ctx, source_id)
+            return (await _summaries(session, ctx.org_id, [source]))[0]
     try:
         result = await store_credential(state, ctx, source_id, body.credentials)
     except ProblemError:

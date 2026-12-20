@@ -261,8 +261,11 @@ async def test_basic_auth_and_the_default_streams(control: Any, org: dict[str, A
     ("over", "errors"),
     [
         ({"connector": "nobody"}, ["/connector: not a connector this release ships"]),
-        ({"auth_type": "oauth2"}, ["/auth_type: not one of the connector's key auths"]),
-        ({"auth_type": "bearer_token"}, ["/auth_type: not one of the connector's key auths"]),
+        (
+            {"auth_type": "oauth2"},
+            ["/credentials: an OAuth source signs in at the vendor, never with fields"],
+        ),
+        ({"auth_type": "bearer_token"}, ["/auth_type: not one of the connector's auths"]),
         ({"settings": {}}, ["/settings: required"]),
         ({"settings": {"start_date": "1 Jan"}}, ["/settings/start_date: format"]),
         ({"settings": {"start_date": "2026-01-01", "x": 1}}, ["/settings: additionalProperties"]),

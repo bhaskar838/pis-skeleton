@@ -32,6 +32,7 @@ with workflow.unsafe.imports_passed_through():
         BEGIN_ACTIVITY,
         CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
+        EXCHANGE_CODE_ACTIVITY,
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
         INTERNAL_ERROR,
@@ -50,6 +51,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from dcs_contracts.workflows import (
         CHECK_SOURCE_WORKFLOW,
+        EXCHANGE_CODE_WORKFLOW,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         PROFILE_BATCH_ACTIVITY,
@@ -59,6 +61,8 @@ with workflow.unsafe.imports_passed_through():
         SYNC_SOURCE_WORKFLOW,
         CheckSourceInput,
         CheckSourceResult,
+        ExchangeCodeInput,
+        ExchangeCodeResult,
         MappingInput,
         ProfileBatchInput,
         ProfileBatchResult,
@@ -235,4 +239,27 @@ class CheckSourceWorkflow:
         return result
 
 
-WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow, CheckSourceWorkflow]
+@workflow.defn(name=EXCHANGE_CODE_WORKFLOW)
+class ExchangeCodeWorkflow:
+    """An OAuth sign-in's code exchanged and its tokens stored (P4-T5b, ADR-0122); control-api waits for it. A code
+    works once, so an exchange the vendor answered is never tried again: its answer is the result. Only an attempt
+    that failed before or after the vendor (the database, the key service) is retried, once. A refusal fails the
+    workflow."""
+
+    @workflow.run
+    async def run(self, inp: ExchangeCodeInput) -> ExchangeCodeResult:
+        result: ExchangeCodeResult = await workflow.execute_activity(
+            EXCHANGE_CODE_ACTIVITY,
+            inp,
+            result_type=ExchangeCodeResult,
+            start_to_close_timeout=timedelta(seconds=25),
+            retry_policy=RetryPolicy(
+                initial_interval=timedelta(seconds=1),
+                maximum_attempts=2,
+                non_retryable_error_types=[SYNC_REFUSED],
+            ),
+        )
+        return result
+
+
+WORKFLOWS = [SyncSourceWorkflow, StoreCredentialWorkflow, CheckSourceWorkflow, ExchangeCodeWorkflow]

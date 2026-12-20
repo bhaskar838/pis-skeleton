@@ -701,3 +701,41 @@ class CheckSourceResult:
 
     ok: bool
     reason: str | None = None
+
+
+# An OAuth sign-in finished (P4-T5b, ADR-0122): the vendor sent the owner back with a code, and control-api waits for
+# this workflow on queue ``acquire``. The worker opens the code's box (and the PKCE verifier's, sealed when the
+# sign-in began) with its transit key, exchanges the code at the provider's token endpoint with the app's secret,
+# behind the egress guard, and stores the tokens as the source's ``oauth_token`` credential, sealed with the tenant's
+# key. The input holds boxes only that worker can open; the result a reason code, never the vendor's words.
+EXCHANGE_CODE_WORKFLOW = "ExchangeCodeWorkflow"
+OAUTH_TOKEN_KIND = "oauth_token"  # noqa: S105 - a credential kind, not a secret
+OAUTH_CODE_KIND = "oauth_code"  # the code's box: ``dcs:v1:<tenant>:oauth_code:<source>``
+OAUTH_VERIFIER_KIND = "oauth_verifier"  # the verifier's box: ``dcs:v1:<tenant>:oauth_verifier:<state ID>``
+
+
+@dataclass(frozen=True)
+class ExchangeCodeInput:
+    """``state_id``: the sign-in (``oauth_state``); ``verifier_box``: empty when the provider takes no PKCE;
+    ``redirect_uri``: the callback address the vendor was given, which the exchange must repeat."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    provider: str
+    state_id: str
+    code_box: str
+    verifier_box: str
+    redirect_uri: str
+
+
+@dataclass(frozen=True)
+class ExchangeCodeResult:
+    """``stored``: the source's tokens are the ones the code gave; ``rotated``: they replaced earlier ones. When not
+    stored, ``reason``: ``code_refused`` (the vendor refused the code or verifier), ``app_refused`` (the app's client ID
+    or secret), ``app_missing`` (no app on this deployment), ``unreachable``, ``vendor_error``, ``blocked_address``."""
+
+    stored: bool
+    reason: str | None = None
+    rotated: bool = False
+    expires_at: str | None = None  # ISO 8601, when the access token expires, if the vendor said

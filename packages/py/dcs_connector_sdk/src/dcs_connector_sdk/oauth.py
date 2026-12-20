@@ -1,0 +1,299 @@
+"""OAuth providers (SPEC §5.5, plan D5, ADR-0004, ADR-0122): how DCS's app signs in at a vendor, as data.
+
+A provider is one YAML file in ``oauth_providers/`` beside this module (SPEC §5.5's ``oauth_providers/*.yaml``, kept in
+the SDK so that control-api and the acquire worker ship the same files), checked against ``oauth_providers/schema.json``
+and the rules below when it is loaded. A connector's spec names its provider (``{"type": "oauth2", "provider": …}``);
+one provider may serve several connectors (Google's), so scopes are per connector and stream.
+
+* control-api builds the vendor's sign-in address (``authorize_url``): the app's client ID, DCS's callback, the state,
+  the scopes the source's streams need (``scopes_for``) and, where the provider takes it, a PKCE challenge
+  (``challenge_of``, S256 only).
+* the acquire worker exchanges the code and later refreshes (Authlib's client, behind the egress guard), and keeps the
+  answer as a :class:`TokenSet` (``token_set``): the access token, the refresh token, when the access token expires.
+
+Rules a schema cannot say: the file is named after its ``provider``; every URL is https; a scope never holds the
+separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again).
+Errors name the path and the rule, never a value. Nothing here performs I/O beyond reading the files.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.resources
+import json
+import secrets
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from functools import cache
+from importlib.resources.abc import Traversable
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+import yaml
+from authlib.oauth2.rfc6749.parameters import prepare_grant_uri
+from authlib.oauth2.rfc7636 import create_s256_code_challenge
+
+PROVIDERS_DIR = "oauth_providers"
+SCHEMA_FILE = "schema.json"
+VERIFIER_BYTES = 48  # 64 characters of base64url: within RFC 7636's 43 to 128
+MAX_TOKEN = 8192  # an access or refresh token longer than this is not one
+
+
+class ProviderError(ValueError):
+    """A provider file breaks the schema or a rule; ``errors`` name each path and rule."""
+
+    def __init__(self, provider: str, errors: list[str]) -> None:
+        super().__init__(f"oauth provider {provider}: " + "; ".join(errors))
+        self.errors = errors
+
+
+class TokenAnswerError(ValueError):
+    """A token endpoint's answer is not a bearer token DCS can keep. The message names what is missing, never a
+    value."""
+
+
+ClientAuth = Literal["body", "basic"]
+Refresh = Literal["none", "static", "rotating"]
+
+
+@dataclass(frozen=True)
+class Provider:
+    id: str
+    title: str
+    reference: str
+    authorize_url: str
+    token_url: str
+    pkce: bool
+    client_auth: ClientAuth  # client_secret_post ("body") or client_secret_basic ("basic")
+    refresh: (
+        Refresh  # none: no refresh token; static: the same one each time; rotating: a new one each refresh
+    )
+    scope_separator: str = " "
+    base_scopes: tuple[str, ...] = ()
+    connector_scopes: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
+    authorize_params: Mapping[str, str] = field(default_factory=dict)
+    access_lifetime_s: int | None = None  # when the token answer has no expires_in
+    revoke_url: str | None = None
+
+    @property
+    def token_host(self) -> str:
+        return (urlsplit(self.token_url).hostname or "").lower()
+
+    @property
+    def token_auth_method(self) -> str:
+        """Authlib's name for how the app's secret goes to the token endpoint."""
+        return "client_secret_basic" if self.client_auth == "basic" else "client_secret_post"
+
+
+def _schema() -> dict[str, Any]:
+    text = _files().joinpath(SCHEMA_FILE).read_text(encoding="utf-8")
+    schema: dict[str, Any] = json.loads(text)
+    return schema
+
+
+def _files() -> Traversable:
+    return importlib.resources.files("dcs_connector_sdk").joinpath(PROVIDERS_DIR)
+
+
+def provider_errors(doc: Any, name: str | None = None) -> list[str]:
+    """Every rule a provider document breaks (``name``: the file's stem, which must be its ``provider``)."""
+    from jsonschema import Draft202012Validator
+
+    validator = Draft202012Validator(_schema())
+    errors = sorted(
+        {f"/{'/'.join(map(str, e.absolute_path))}: {e.validator}" for e in validator.iter_errors(doc)}
+    )
+    if errors:
+        return errors[:20]
+    if name is not None and doc["provider"] != name:
+        errors.append("/provider: the file's name")
+    for key in ("authorize_url", "token_url", "revoke_url"):
+        if key in doc and urlsplit(doc[key]).scheme != "https":
+            errors.append(f"/{key}: https")
+    sep = doc.get("scope_separator", " ")
+    scopes = list(doc.get("scopes", {}).get("base", []))
+    for connector, streams in doc.get("scopes", {}).get("connectors", {}).items():
+        for stream, names in streams.items():
+            scopes += names
+            if not names:
+                errors.append(f"/scopes/connectors/{connector}/{stream}: at least one scope")
+    if any(sep in s for s in scopes):
+        errors.append("/scopes: a scope holds the separator")
+    if doc["refresh"] == "none" and "access_lifetime_s" not in doc.get("tokens", {}):
+        errors.append("/tokens/access_lifetime_s: required when there is no refresh token")
+    return errors
+
+
+def parse_provider(doc: Any, name: str | None = None) -> Provider:
+    errors = provider_errors(doc, name)
+    if errors:
+        raise ProviderError(name or str(doc.get("provider", "?")), errors)
+    scopes = doc.get("scopes", {})
+    return Provider(
+        id=doc["provider"],
+        title=doc["title"],
+        reference=doc["reference"],
+        authorize_url=doc["authorize_url"],
+        token_url=doc["token_url"],
+        pkce=bool(doc["pkce"]),
+        client_auth=doc["client_auth"],
+        refresh=doc["refresh"],
+        scope_separator=doc.get("scope_separator", " "),
+        base_scopes=tuple(scopes.get("base", [])),
+        connector_scopes={
+            c: {s: tuple(names) for s, names in streams.items()}
+            for c, streams in scopes.get("connectors", {}).items()
+        },
+        authorize_params=dict(doc.get("authorize_params", {})),
+        access_lifetime_s=doc.get("tokens", {}).get("access_lifetime_s"),
+        revoke_url=doc.get("revoke_url"),
+    )
+
+
+def load_providers(directory: Traversable | None = None) -> dict[str, Provider]:
+    """Every provider in ``directory`` (default: the SDK's own files), by ID. A broken file raises
+    :class:`ProviderError`: a release never ships one."""
+    if directory is None:
+        return dict(_shipped())
+    return _load(directory)
+
+
+@cache
+def _shipped() -> Mapping[str, Provider]:
+    return _load(_files())
+
+
+def _load(directory: Traversable) -> dict[str, Provider]:
+    found: dict[str, Provider] = {}
+    for entry in sorted(directory.iterdir(), key=lambda e: e.name):
+        if not entry.name.endswith(".yaml"):
+            continue
+        name = entry.name.removesuffix(".yaml")
+        doc = yaml.safe_load(entry.read_text(encoding="utf-8"))
+        found[name] = parse_provider(doc, name)
+    return found
+
+
+def scopes_for(provider: Provider, connector: str, streams: Iterable[str]) -> list[str]:
+    """The scopes a source asks for: the provider's base scopes and each chosen stream's, sorted, once each."""
+    by_stream = provider.connector_scopes.get(connector, {})
+    wanted = set(provider.base_scopes)
+    for stream in streams:
+        wanted.update(by_stream.get(stream, ()))
+    return sorted(wanted)
+
+
+def new_verifier() -> str:
+    """A PKCE code verifier (RFC 7636 §4.1): 64 characters of base64url from the system's random source."""
+    return secrets.token_urlsafe(VERIFIER_BYTES)
+
+
+def challenge_of(verifier: str) -> str:
+    """The verifier's S256 challenge (RFC 7636 §4.2); ``plain`` is never sent."""
+    challenge: str = create_s256_code_challenge(verifier)
+    return challenge
+
+
+def authorize_url(
+    provider: Provider,
+    *,
+    client_id: str,
+    redirect_uri: str,
+    state: str,
+    scopes: Iterable[str],
+    challenge: str | None = None,
+    endpoint: str | None = None,
+) -> str:
+    """The vendor's sign-in address for one source (``endpoint``: the vendor simulator's, in dev and CI only)."""
+    extra: dict[str, str] = dict(provider.authorize_params)
+    if provider.pkce:
+        if challenge is None:
+            raise ValueError("the provider takes PKCE: a challenge is needed")
+        extra |= {"code_challenge": challenge, "code_challenge_method": "S256"}
+    scope = provider.scope_separator.join(scopes)
+    url: str = prepare_grant_uri(
+        endpoint or provider.authorize_url,
+        client_id,
+        "code",
+        redirect_uri=redirect_uri,
+        scope=scope or None,
+        state=state,
+        **extra,
+    )
+    return url
+
+
+@dataclass(frozen=True)
+class TokenSet:
+    """What DCS keeps of a token answer, sealed as the source's ``oauth_token`` credential. ``scope`` is what the
+    vendor granted when it says so."""
+
+    access_token: str = field(repr=False)
+    refresh_token: str | None = field(default=None, repr=False)
+    expires_at: datetime | None = None
+    scope: str | None = None
+
+    def fields(self) -> dict[str, str]:
+        """The credential's fields: text only, as a source's credential always is."""
+        out = {"access_token": self.access_token, "token_type": "bearer"}
+        if self.refresh_token:
+            out["refresh_token"] = self.refresh_token
+        if self.expires_at is not None:
+            out["expires_at"] = self.expires_at.astimezone(UTC).isoformat()
+        if self.scope:
+            out["scope"] = self.scope
+        return out
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[str, str]) -> TokenSet:
+        access = fields.get("access_token")
+        if not access:
+            raise TokenAnswerError("the credential holds no access token")
+        expires = fields.get("expires_at")
+        return cls(
+            access,
+            fields.get("refresh_token") or None,
+            datetime.fromisoformat(expires) if expires else None,
+            fields.get("scope") or None,
+        )
+
+    def fingerprint(self) -> str:
+        """A short hash of the refresh token, to tell two token sets apart in a log without either token."""
+        return hashlib.sha256((self.refresh_token or self.access_token).encode()).hexdigest()[:12]
+
+
+def token_set(
+    answer: Mapping[str, Any], *, provider: Provider, now: datetime, earlier: TokenSet | None = None
+) -> TokenSet:
+    """A token endpoint's answer as a :class:`TokenSet`. A bearer access token is required; ``expires_in`` (or the
+    provider's lifetime) gives ``expires_at``; a refresh answer without a refresh token keeps the earlier one
+    (``static``), while a ``rotating`` provider must send a new one."""
+    access = answer.get("access_token")
+    if not isinstance(access, str) or not access or len(access) > MAX_TOKEN:
+        raise TokenAnswerError("the answer holds no access token")
+    kind = answer.get("token_type", "bearer")
+    if not isinstance(kind, str) or kind.lower() != "bearer":
+        raise TokenAnswerError("the answer's token is not a bearer token")
+    refresh = answer.get("refresh_token")
+    if refresh is not None and (not isinstance(refresh, str) or len(refresh) > MAX_TOKEN):
+        raise TokenAnswerError("the answer's refresh token is not text")
+    if not refresh:
+        if earlier is not None and provider.refresh == "rotating":
+            raise TokenAnswerError("a rotating refresh answered without a new refresh token")
+        refresh = earlier.refresh_token if earlier is not None else None
+    lifetime = answer.get("expires_in", provider.access_lifetime_s)
+    try:
+        seconds = int(lifetime) if lifetime is not None else None
+    except (TypeError, ValueError):
+        raise TokenAnswerError("the answer's expires_in is not a number") from None
+    expires = now + timedelta(seconds=seconds) if seconds is not None and seconds > 0 else None
+    scope = answer.get("scope")
+    if isinstance(scope, list):
+        scope = provider.scope_separator.join(str(s) for s in scope)
+    return TokenSet(
+        access,
+        refresh or None,
+        expires,
+        scope if isinstance(scope, str) and scope else (earlier.scope if earlier else None),
+    )

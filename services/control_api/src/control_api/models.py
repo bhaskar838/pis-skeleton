@@ -350,6 +350,23 @@ class SyncState(Base):
     )
 
 
+class OAuthState(Base):
+    """One sign-in at a vendor (P4-T5b, ADR-0122): bound to the organisation, the person, the source and the provider
+    for ten minutes and used once. ``verifier_box``: the PKCE verifier sealed to the acquire worker's transit key."""
+
+    __tablename__ = "oauth_state"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    verifier_box: Mapped[str | None] = mapped_column(Text)
+    redirect_uri: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+
+
 class Upload(Base):
     """Every file that reaches DCS (browser upload, e-mail attachment, SFTP drop, staff on the tenant's behalf)."""
 

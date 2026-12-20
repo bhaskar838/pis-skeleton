@@ -104,10 +104,14 @@ class ConfigRegistry:
         ttl_s: float = 3.0,
         clock: Callable[[], float] = time.monotonic,
         values_only: bool = False,
+        secret_prefix: str | None = None,
     ) -> None:
         """``values_only``: read panel values and never load sealed secrets, for a process whose Control DB role may
-        not read ``platform_secret`` (the transform worker, ADR-0047). ``secret()`` then refuses."""
+        not read ``platform_secret`` (the transform worker, ADR-0047). ``secret()`` then refuses, except for keys that
+        start with ``secret_prefix``: the only secrets such a process loads (the acquire worker's OAuth app secrets,
+        which its role alone may read, ADR-0122)."""
         self._values_only = values_only
+        self._secret_prefix = secret_prefix
         self._db = db
         self._settings = settings
         self._vault = vault
@@ -125,7 +129,13 @@ class ConfigRegistry:
             return snap
         async with self._db.platform_tx() as s:
             rows = (await s.scalars(select(PlatformSetting))).all()
-            secrets = [] if self._values_only else (await s.scalars(select(PlatformSecret))).all()
+            if not self._values_only:
+                secrets = (await s.scalars(select(PlatformSecret))).all()
+            elif self._secret_prefix:
+                like = self._secret_prefix.replace("_", r"\_") + "%"
+                secrets = (await s.scalars(select(PlatformSecret).where(PlatformSecret.key.like(like)))).all()
+            else:
+                secrets = []
         snap = _Snapshot(
             values={r.key: _Row(r.value, r.version, r.updated_by, r.updated_at) for r in rows},
             secrets={
@@ -207,7 +217,7 @@ class ConfigRegistry:
         d = self.definition(key)
         if not d.is_secret:
             raise TypeError(f"{key} is not a secret")
-        if self._values_only:
+        if self._values_only and not (self._secret_prefix and key.startswith(self._secret_prefix)):
             raise SecretsUnavailableError("this process reads panel values only")
         snap = await self._snapshot()
         row = snap.secrets.get(key)

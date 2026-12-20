@@ -134,6 +134,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/sources/{source_id}/sync": "tenant",
     "GET /v1/connectors": "tenant",
     "GET /v1/connectors/{connector_id}": "tenant",
+    "GET /v1/oauth/{provider}/start": "tenant",
+    "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
     "PUT /v1/mappings/{dataset_id}": "tenant",
     "POST /v1/mappings/{dataset_id}/dry-run": "tenant",
@@ -198,7 +200,7 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/proposals": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
-SELECTORS = {"entity", "tool_id", "connector_id"}
+SELECTORS = {"entity", "tool_id", "connector_id", "provider"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
@@ -286,6 +288,33 @@ BODIES: dict[str, Any] = {
 }
 
 
+# Query strings built from the victim's IDs: a route with one reads B's object (403 or 404, or 400 for a state that is
+# not the caller's, ADR-0122), so it never answers with data.
+QUERIES: dict[str, Any] = {
+    "GET /v1/oauth/{provider}/start": lambda ids: {"source_id": ids["source_id"]},
+    "GET /v1/oauth/callback": lambda ids: {"state": ids["oauth_state"], "code": "stolen-code"},
+}
+
+
+def b_state(t: dict[str, Any]) -> str:
+    """A sign-in state as this deployment signs it for B's source and person: the signature holds, the owner differs."""
+    from datetime import UTC, datetime, timedelta
+
+    from control_api.oauth import StateClaims, sign_state
+    from control_api.testing import OAUTH_STATE_SECRET
+
+    b = t["b"]
+    claims = StateClaims(
+        uuid.uuid4(),
+        uuid.UUID(b["org"]["id"]),
+        uuid.UUID(b["membership"]["user_id"]),
+        uuid.UUID(b["upload"]["source_id"]),
+        "hubspot",
+        int((datetime.now(UTC) + timedelta(minutes=5)).timestamp()),
+    )
+    return sign_state(OAUTH_STATE_SECRET.encode(), claims)
+
+
 def ssh_public_key() -> str:
     """A fresh OpenSSH Ed25519 public key line."""
     from cryptography.hazmat.primitives import serialization
@@ -317,9 +346,13 @@ def fill(path: str, ids: dict[str, str]) -> str:
 
 async def call(client: Any, route: str, ids: dict[str, str], headers: dict[str, str]) -> Any:
     method, path = route.split(" ", 1)
-    body = BODIES.get(route)
+    body, query = BODIES.get(route), QUERIES.get(route)
     return await client.request(
-        method, fill(path, ids), json=body(ids) if callable(body) else body, headers=headers
+        method,
+        fill(path, ids),
+        params=query(ids) if query else None,
+        json=body(ids) if callable(body) else body,
+        headers=headers,
     )
 
 
@@ -714,6 +747,8 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "key": "system.maintenance",
         "tool_id": "ref.revenue_by_month",
         "connector_id": "shop",
+        "provider": "hubspot",
+        "oauth_state": b_state(t),
         "tool_run_id": b["tool_run"],
         "artifact_key": "main",
         "proposal_id": b["proposal"],
@@ -755,7 +790,10 @@ async def test_tenant_route_with_b_ids_under_a_org(control: Any, tenants: dict[s
     """A's token, A's org header, B's object IDs → never B's data."""
     a = tenants["a"]
     r = await call(control.client, route, b_ids(tenants), control.auth(a["token"], a["org"]["id"]))
-    if set(re.findall(r"\{(\w+)\}", route)) - SELECTORS:
+    if route in QUERIES:
+        assert r.status_code in (400, 403, 404), f"{route} → {r.status_code} {r.text[:200]}"
+        assert not any(v in r.text for v in b_ids(tenants).values() if len(v) == 36), f"{route} leaked"
+    elif set(re.findall(r"\{(\w+)\}", route)) - SELECTORS:
         assert r.status_code in (403, 404), f"{route} → {r.status_code} {r.text[:200]}"
     else:
         # Routes without IDs (or with selectors only, such as a tool's ID) answer for A only: nothing from B may appear.

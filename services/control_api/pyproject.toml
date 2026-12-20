@@ -10,6 +10,7 @@ dependencies = [
   "dcs-cbm",
   "dcs-dsl",  # the profiler reads amounts with the Transform DSL's macros (ADR-0052)
   "dcs-contracts",
+  "dcs-connector-sdk",  # the OAuth providers its broker signs in with (ADR-0122)
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",
   "sqlalchemy[asyncio]>=2.0.36",

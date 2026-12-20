@@ -228,6 +228,48 @@ def _mail_from(text: str) -> str:
     return text
 
 
+def oauth_client_id_key(provider: str) -> str:
+    return f"electricals.oauth_{provider}_client_id"
+
+
+def oauth_client_secret_key(provider: str) -> str:
+    return f"electricals.oauth_{provider}_client_secret"
+
+
+def oauth_apps() -> list[SettingDef]:
+    """Electricals: each OAuth provider's app (ADR-0122), its client ID and secret, set by staff admins only. The
+    provider files (``dcs_connector_sdk.oauth``) name them; a provider without its app cannot be signed in to."""
+    from dcs_connector_sdk.oauth import load_providers
+
+    settings: list[SettingDef] = []
+    for provider in load_providers().values():
+        settings += [
+            SettingDef(
+                oauth_client_id_key(provider.id),
+                "electricals",
+                f"{provider.title} app: client ID",
+                f"The client ID of DCS's {provider.title} app, registered with the OAuth callback address. Empty: "
+                f"{provider.title} sources cannot be connected (ADR-0122).",
+                "string",
+                "",
+                max_length=300,
+                optional=True,
+                used_from="P4",
+                guarded=True,  # which app the owners sign in to is a staff admin's choice, as its secret is
+            ),
+            SettingDef(
+                oauth_client_secret_key(provider.id),
+                "electricals",
+                f"{provider.title} app: client secret",
+                "Write-only. Stored encrypted; only the acquire worker opens it, to exchange and refresh tokens.",
+                "secret",
+                None,
+                used_from="P4",
+            ),
+        ]
+    return settings
+
+
 CATALOG: Final[tuple[SettingDef, ...]] = (
     # ---- Chassis: global limits
     SettingDef(
@@ -1055,6 +1097,7 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=600,
         used_from="P3",
     ),
+    *oauth_apps(),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}
@@ -1128,4 +1171,9 @@ DEPLOYMENT_OWNED: Final[tuple[DeploymentValue, ...]] = (
     DeploymentValue("Vendor hosts at private addresses (simulator)", "acquire_private_hosts", True),
     DeploymentValue("Acquire worker transit key (public)", "acquire_transit_public_key", True),
     DeploymentValue("Acquire worker transit key (private)", "acquire_transit_private_key", False),
+    # Registered with every vendor's app, so they change with the deployment's address, never in the panel (ADR-0122).
+    DeploymentValue(
+        "OAuth callback address (empty: web address + /oauth/callback)", "oauth_callback_url", True
+    ),
+    DeploymentValue("OAuth state signing key", "oauth_state_secret", False),
 )

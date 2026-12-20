@@ -82,7 +82,11 @@ Commit format: conventional commits.
   `bronze.py` (ADR-0022's flattening into the parse worker's Bronze layout; `tests/connector_bronze` keeps it equal
   to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). A table's dataset is named after it,
   never numbered (`payments`, `invoices-line_items`; ADR-0119 §4): core IDs are made from it. Pages parse with
-  `Decimal`: numbers as written. import-linter: the contracts, dlt, requests, jsonschema and pyarrow only
+  `Decimal`: numbers as written. `oauth.py` + `oauth_providers/<provider>.yaml` (ADR-0122): the OAuth providers
+  (sign-in and token addresses, PKCE, refresh semantics, scopes per connector and stream), read by control-api and
+  the acquire worker alike, and Authlib's sign-in address, PKCE and `TokenSet`; each provider's app is a pair of
+  panel settings generated from the files (`config/catalog.oauth_apps`). import-linter: the contracts, dlt, requests,
+  jsonschema, pyarrow, Authlib and PyYAML only
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
@@ -199,6 +203,12 @@ Commit format: conventional commits.
     `WorkflowStarter.start_exclusive` under the source's one sync ID; tests set `InlineWorkflows.running`);
     `GET /v1/connectors[/{id}]` for S-03's form. Tests seed a connector with `testing.seed_connector`; the
     transit pair `testing.TRANSIT_*` is in the test settings
+  - `oauth.py` + `routers/oauth.py` — the OAuth broker (ADR-0122): an `oauth2` source is created without fields,
+    `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
+    bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
+    to the transit key; `GET /v1/oauth/callback` refuses forged, borrowed, expired and used states, seals the code and
+    waits for `ExchangeCodeWorkflow`. Tests replace `state.oauth_providers["hubspot"]` and set its client ID panel
+    value; `testing.OAUTH_STATE_SECRET` signs states
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -264,7 +274,11 @@ Commit format: conventional commits.
   `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no
   model gateway, neither `control_api.tenant_rw` nor `registry` (import-linter). `credentials.py`:
   `acquire.store_credential` opens control-api's box with the private transit key and seals the fields with the
-  tenant's key (ADR-0118); `acquire.check_source` runs a connector's `check` with the stored credential. Tests replay cassettes through `testing.Replaying` and the `Shop` connector
+  tenant's key (ADR-0118); `acquire.check_source` runs a connector's `check` with the stored credential. `oauth.py`:
+  `acquire.exchange_code` opens the code's and verifier's boxes, exchanges the code with Authlib behind the egress
+  guard (the token host only) with the panel's app, whose secret this login alone reads (migration 0020's policy; a
+  `ConfigRegistry` with `secret_prefix`), and seals the `TokenSet` as the `oauth_token` credential (ADR-0122). Tests
+  replay cassettes through `testing.Replaying` and the `Shop` connector; token endpoints are stand-in adapters
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

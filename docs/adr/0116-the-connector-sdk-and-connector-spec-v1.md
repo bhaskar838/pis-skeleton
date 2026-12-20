@@ -105,7 +105,7 @@ exactly, the headers that must match) and its answer (status, headers, JSON or t
 our own format, not vcrpy's:
 - it replays on the session the connector reads with in production, so dlt's retries and paginators run as they
   will against the vendor;
-- the vendor simulator (P4-T4b) serves the same files;
+- the vendor simulator (P4-T5b2, not P4-T4b as first written; ADR-0122) serves the same files;
 - a recording is checked for credentials.
 
 Synthetic cassettes are written from the vendor's reference and must say where (`reference`, P4-Q1); recorded ones

@@ -189,6 +189,14 @@ def key_auth(spec: ConnectorSpec, auth_type: str) -> KeyAuth | None:
     return None
 
 
+def oauth_auth(spec: ConnectorSpec) -> OAuth | None:
+    """The spec's OAuth sign-in (P4-T5b, ADR-0122), naming its provider; ``None`` when it offers none."""
+    for auth in spec["auth"]:
+        if auth["type"] == "oauth2":
+            return auth
+    return None
+
+
 def settings_errors(spec: ConnectorSpec, settings: Any) -> list[str]:
     """What a source's ``settings`` break in the spec's ``config_schema``, formats included (path and rule, never a
     value)."""

@@ -154,6 +154,7 @@ plugins = ["pydantic.mypy"]
 module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "opentelemetry.*", "asyncpg.*", "pyarrow.*", "dbfread.*",
   "docling.*", "docling_core.*", "pdfplumber.*", "pypdfium2.*", "pi_heif.*",  # docling: only in the parse-docs image (ADR-0028)
   "onnxruntime.*",  # the mapping worker's embedding model (ADR-0060)
+  "authlib.*",  # the OAuth broker's client (ADR-0122); Authlib ships no types
   "pyodbc"]  # ships pyodbc.pyi without py.typed (a single module cannot carry one), so mypy will not read it
 ignore_missing_imports = true
 

@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from control_api.config import ConfigRegistry
 from control_api.config.catalog import CATALOG, SECTIONS
 from control_api.config.llm_models import MODELS_BY_ID
+from control_api.config.registry import SecretsUnavailableError
 from control_api.mailer import Mail, SmtpMailer
 from control_api.models import Country, PlatformSecret, Region
 from control_api.world import COUNTRIES, LAUNCH_COUNTRIES, REGIONS
@@ -283,6 +284,37 @@ async def test_secrets_are_write_only(control: Any, clean_panel: None) -> None:
     ]
     revert = await control.client.post(f"/v1/admin/config/{key}/revert/{n}", headers=admin)
     assert revert.status_code == 409
+
+
+async def test_a_values_only_registry_opens_the_secrets_under_its_prefix_only(
+    control: Any, clean_panel: None
+) -> None:
+    """The acquire worker's registry (ADR-0122): panel values, and the secrets its prefix names; ``_`` in the prefix is
+    matched literally, never as LIKE's any-character."""
+    actor = _system_actor()
+    await control.state.config.set_secret("electricals.smtp_password", SECRET, actor)
+    await control.state.config.set_secret("electricals.oauth_hubspot_client_secret", "app-secret", actor)
+    vault = control.state.vault
+    scoped = ConfigRegistry(
+        control.state.db,
+        control.settings,
+        lambda: vault,
+        values_only=True,
+        secret_prefix="electricals.oauth_",
+    )
+    assert await scoped.secret("electricals.oauth_hubspot_client_secret") == "app-secret"
+    assert await scoped.get_str("body.product_name") == "DCS-PIS"
+    with pytest.raises(SecretsUnavailableError):
+        await scoped.secret("electricals.smtp_password")
+    assert set((await scoped._snapshot()).secrets) == {"electricals.oauth_hubspot_client_secret"}
+    loose = ConfigRegistry(
+        control.state.db, control.settings, lambda: vault, values_only=True, secret_prefix="electricals_oauth"
+    )
+    # Its escaped ``_`` must be an underscore: the dot after "electricals" does not match it.
+    assert (await loose._snapshot()).secrets == {}
+    plain = ConfigRegistry(control.state.db, control.settings, lambda: vault, values_only=True)
+    with pytest.raises(SecretsUnavailableError):
+        await plain.secret("electricals.oauth_hubspot_client_secret")
 
 
 async def test_staff_permissions(control: Any, clean_panel: None) -> None:

@@ -175,8 +175,8 @@ def test_api_source_body() -> None:
     ):
         with pytest.raises(ValidationError):
             ApiSourceIn.model_validate(good | over)
-    with pytest.raises(ValidationError):
-        ApiSourceIn.model_validate({k: v for k, v in good.items() if k != "credentials"})
+    # An OAuth source sends none (ADR-0122): an empty set, which the spec's checks judge.
+    assert ApiSourceIn.model_validate({k: v for k, v in good.items() if k != "credentials"}).credentials == {}
     schema = ApiSourceIn.model_json_schema()
     assert schema["properties"]["credentials"]["writeOnly"] is True
 
@@ -211,7 +211,10 @@ SPEC: dict[str, Any] = {
 def test_config_problems() -> None:
     spec = cast(ConnectorSpec, SPEC)
     assert config_problems(spec, "api_key", {"start_date": "2026-01-01"}, ["refunds", "orders"]) == []
-    assert config_problems(spec, "oauth2", {}, []) == ["/auth_type: not one of the connector's key auths"]
+    assert config_problems(spec, "oauth2", {}, []) == []  # its sign-in comes afterwards (ADR-0122)
+    assert config_problems(spec, "basic", {}, []) == ["/auth_type: not one of the connector's auths"]
+    no_oauth = cast(ConnectorSpec, SPEC | {"auth": SPEC["auth"][:1]})
+    assert config_problems(no_oauth, "oauth2", {}, []) == ["/auth_type: not one of the connector's auths"]
     assert config_problems(spec, "api_key", {"start_date": "x", "y": 1}, ["orders", "nope", "orders"]) == [
         "/settings: additionalProperties",
         "/settings/start_date: format",
@@ -223,7 +226,12 @@ def test_config_problems() -> None:
     ]
     assert credential_problems(spec, "api_key", {"api_key": "k"}) == []
     assert credential_problems(spec, "api_key", {}) == ["/credentials/api_key: required"]
-    assert credential_problems(spec, "oauth2", {"api_key": "k"}) == []  # config_problems says it
+    assert credential_problems(spec, "oauth2", {}) == []
+    assert credential_problems(spec, "oauth2", {"api_key": "k"}) == [
+        "/credentials: an OAuth source signs in at the vendor, never with fields"
+    ]
+    assert credential_problems(no_oauth, "oauth2", {"api_key": "k"}) == []  # config_problems says it
+    assert credential_problems(spec, "basic", {"user": "k"}) == []  # config_problems says it
 
 
 def test_the_transit_recipient_is_the_deployments() -> None:

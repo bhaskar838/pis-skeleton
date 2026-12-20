@@ -121,6 +121,13 @@ class ControlSettings(DcsSettings):
     # Deployment-owned; scripts/gen_env.py makes a pair per dev environment. Empty: API sources cannot be connected.
     acquire_transit_public_key: str = ""
     acquire_transit_private_key: SecretStr = SecretStr("")
+    # --- OAuth broker (P4-T5b, ADR-0122): the key that signs each sign-in's state (HMAC-SHA256, at least 32
+    # characters; scripts/gen_env.py makes one per dev environment; empty: OAuth sources cannot be connected), and the
+    # address vendors send the owner back to: the web app's /oauth/callback, which hands the code to control-api with
+    # the owner's own session. Empty: ``web_base_url`` + ``/oauth/callback``. Deployment-owned, each registered with
+    # every vendor's app.
+    oauth_state_secret: SecretStr = SecretStr("")
+    oauth_callback_url: str = ""
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -176,6 +183,18 @@ class ControlSettings(DcsSettings):
         if self.is_production_like and self.acquire_private_hosts:
             raise ValueError("acquire_private_hosts must be empty in staging and prod (ADR-0117)")
         return self
+
+    @model_validator(mode="after")
+    def _oauth_state_secret_is_long_enough(self) -> ControlSettings:
+        secret = self.oauth_state_secret.get_secret_value()
+        if secret and len(secret) < 32:
+            raise ValueError("oauth_state_secret must be at least 32 characters (ADR-0122)")
+        return self
+
+    @property
+    def oauth_redirect_uri(self) -> str:
+        """Where a vendor sends the owner back after signing in (ADR-0122)."""
+        return self.oauth_callback_url or f"{self.web_base_url.rstrip('/')}/oauth/callback"
 
     def issuers(self) -> list[IssuerConfig]:
         def jwks(issuer: str, override: str | None) -> str:

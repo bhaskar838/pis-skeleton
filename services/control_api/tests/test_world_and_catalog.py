@@ -88,7 +88,13 @@ def test_catalog_is_well_formed() -> None:
             assert d.choices and len(set(d.choices)) == len(d.choices), d.key
         guarded = d.is_secret or d.guarded  # secrets, and what decides what the platform trusts (ADR-0110)
         assert d.write_permission == ("platform:secrets:write" if guarded else "platform:config:write")
-    assert [d.key for d in CATALOG if d.guarded] == ["electricals.tool_signing_key"]
+    oauth_apps = [d.key for d in CATALOG if d.key.startswith("electricals.oauth_")]
+    assert "electricals.oauth_hubspot_client_id" in oauth_apps  # each provider's app (ADR-0122)
+    assert [d.key for d in CATALOG if d.guarded] == [
+        "electricals.tool_signing_key",
+        *(k for k in oauth_apps if k.endswith("_client_id")),
+    ]
+    assert all(SETTINGS_BY_KEY[k].is_secret for k in oauth_apps if k.endswith("_client_secret"))
 
 
 def test_deployment_values_name_settings_and_no_panel_key() -> None:

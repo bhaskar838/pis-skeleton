@@ -25,6 +25,9 @@ S3_IMAGE = os.environ.get("DCS_TEST_S3_IMAGE", "rustfs/rustfs:latest")
 # and Postgres's then holds every tenant database the run made: on a busy runner that took longer, and CI reported
 # the session's last test as an ERROR after every test had passed (e2ddd72). Session containers wait longer.
 DOCKER_CLIENT_KW: dict[str, Any] = {"timeout": 300}
+# Postgres keeps parallel queries' working memory in /dev/shm, which Docker sizes at 64 MB. An hour-long run once
+# asked for a 32 MB segment there, failed, and the server restarted under the tests that followed (P4-T5b1's gate).
+PG_SHM_SIZE = "256m"
 
 
 @pytest.fixture(scope="session")
@@ -42,6 +45,7 @@ def pg_container() -> Iterator[Any]:
         dbname="postgres",
         driver=None,
         docker_client_kw=DOCKER_CLIENT_KW,
+        shm_size=PG_SHM_SIZE,
     ) as pg:
         yield pg
 
