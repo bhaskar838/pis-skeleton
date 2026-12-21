@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/v1/acquisition-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The organisation's Acquisition Plan (O-03) */
+        get: operations["get_plan_v1_acquisition_plan_get"];
+        put?: never;
+        /** Plan how each tool's data is reached (O-02, O-03) */
+        post: operations["make_plan_v1_acquisition_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/audit": {
         parameters: {
             query?: never;
@@ -1638,6 +1656,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AcquisitionPlanIn
+         * @description Every tool the organisation uses: the plan is replaced by this list, and what was connected stays.
+         */
+        AcquisitionPlanIn: {
+            /** Tools */
+            tools: components["schemas"]["PlanToolIn"][];
+        };
+        /** AcquisitionPlanOut */
+        AcquisitionPlanOut: {
+            /** Items */
+            items: components["schemas"]["PlanItemOut"][];
+        };
         /** ActivateIn */
         ActivateIn: {
             /**
@@ -3449,6 +3480,125 @@ export interface components {
             next_cursor?: string | null;
         };
         /**
+         * PlanItemOut
+         * @description What the Acquisition Router decided for one tool (SPEC §5.2, ADR-0129).
+         */
+        PlanItemOut: {
+            /**
+             * Built
+             * @description Whether this release builds that channel; if not, files are offered meanwhile
+             */
+            built: boolean;
+            /**
+             * Catalog Id
+             * @description The catalog entry it is; none: not known (yet)
+             */
+            catalog_id: string | null;
+            /**
+             * Channel
+             * @description The channel the rules pick (§5.2)
+             * @enum {string}
+             */
+            channel: "API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE";
+            /**
+             * Complement
+             * @description For the objects the API misses (PARTIAL coverage)
+             */
+            complement: ("API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE") | null;
+            /** Connector Id */
+            connector_id: string | null;
+            /**
+             * Coverage
+             * @description The API's coverage, for an API item
+             */
+            coverage: ("FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE") | null;
+            /** Deployment */
+            deployment: ("cloud" | "desktop" | "self_hosted") | null;
+            /** Display Name */
+            display_name: string | null;
+            /**
+             * Effort
+             * @enum {string}
+             */
+            effort: "LOW" | "MED" | "HIGH";
+            /** Guide Id */
+            guide_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Match
+             * @description picked in the search, its name typed exactly, or not known
+             * @enum {string}
+             */
+            match: "picked" | "name" | "none";
+            /**
+             * Missing
+             * @description Objects the API does not reach
+             */
+            missing: string[];
+            /**
+             * Offered
+             * @description What the owner can do now: the channel, or FILE
+             * @enum {string}
+             */
+            offered: "API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE";
+            /**
+             * Options
+             * @description Other channels the owner may choose instead
+             */
+            options: ("API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE")[];
+            /** Recipe Id */
+            recipe_id: string | null;
+            /** Source Id */
+            source_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planned" | "connected" | "skipped";
+            /** @description Did you mean ...? Never taken without the owner */
+            suggestion: components["schemas"]["PlanSuggestionOut"] | null;
+            /** Tool Label */
+            tool_label: string;
+        };
+        /** PlanSuggestionOut */
+        PlanSuggestionOut: {
+            /**
+             * By
+             * @description What suggested it; the owner confirms by picking it
+             * @enum {string}
+             */
+            by: "trigram" | "model";
+            /** Catalog Id */
+            catalog_id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
+         * PlanToolIn
+         * @description One tool the owner uses (O-02): picked in the catalog's search, or typed when it is not listed.
+         */
+        PlanToolIn: {
+            /**
+             * Catalog Id
+             * @description The entry picked in the search; none: typed
+             */
+            catalog_id?: string | null;
+            /**
+             * Deployment
+             * @description Where it runs, when the owner said so (O-02's desktop or legacy toggle)
+             */
+            deployment?: ("cloud" | "desktop" | "self_hosted") | null;
+            /**
+             * Name
+             * @description As the owner named it, or the entry's name
+             */
+            name: string;
+        };
+        /**
          * Problem
          * @description Problem details object. Extra members are allowed (RFC 9457 §3.2).
          */
@@ -5057,6 +5207,174 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_plan_v1_acquisition_plan_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionPlanOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    make_plan_v1_acquisition_plan_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcquisitionPlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionPlanOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     platform_audit_v1_admin_audit_get: {
         parameters: {
             query?: {

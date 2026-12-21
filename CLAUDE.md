@@ -255,6 +255,12 @@ Commit format: conventional commits.
     search over its words, `GET /v1/catalog/{id}` names a connector only when an active `connector_version` ships
     it. `catalog_candidate`: names the catalog did not know (P4-T3 writes them). The test cluster loads the
     release's seeds (`testing.bootstrap_cluster(catalog=...)`)
+  - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
+    is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
+    premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
+    /v1/acquisition-plan` replaces the org's plan by the owner's list, keyed per tool (a connected item stays); a
+    typed name is that entry only when exact, else the closest by trigram at `wheels.catalog_match_percent` is a
+    suggestion the owner confirms, and the name a `catalog_candidate`. Names are never logged or audited
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's

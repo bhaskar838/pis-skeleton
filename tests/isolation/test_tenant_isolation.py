@@ -140,6 +140,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/connectors/{connector_id}": "tenant",
     "GET /v1/catalog": "tenant",
     "GET /v1/catalog/{catalog_id}": "tenant",
+    "POST /v1/acquisition-plan": "tenant",
+    "GET /v1/acquisition-plan": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",
     "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
@@ -213,6 +215,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/mappings/{spec_id}/decision": {"decision": "reject"},
     "POST /v1/proposals/{proposal_id}/decisions": {"decision": "reject"},
     "POST /v1/mappings/{dataset_id}/help": {"reason": "other"},
+    "POST /v1/acquisition-plan": {"tools": [{"name": "Shop till"}]},
     "POST /v1/tools/{tool_id}/runs": {"params": {}},
     "POST /v1/toolkit/activate": {"tool_id": "ref.revenue_by_month"},
     "PATCH /v1/toolkit/activations/{tool_id}": {"status": "paused"},
@@ -1441,3 +1444,29 @@ async def test_each_tenant_reads_and_changes_its_own_toolkit_only(
     assert [(str(r.org_id), r.pinned_version, r.activated_by) for r in rows] == [
         (b["org"]["id"], "9.9", "user:b")
     ]
+
+
+async def test_each_tenant_plans_and_reads_its_own_acquisition_plan_only(
+    control: Any, tenants: dict[str, Any]
+) -> None:
+    """P4-T3a: B's plan never shows in A's, and A's list replaces A's plan alone."""
+    a, b = tenants["a"], tenants["b"]
+
+    async def plan(t: dict[str, Any], name: str) -> set[str]:
+        r = await control.client.post(
+            "/v1/acquisition-plan",
+            json={"tools": [{"name": name}]},
+            headers=control.auth(t["token"], t["org"]["id"]),
+        )
+        assert r.status_code == 200, r.text
+        return {i["id"] for i in r.json()["items"]}
+
+    async def read(t: dict[str, Any]) -> set[str]:
+        r = await control.client.get("/v1/acquisition-plan", headers=control.auth(t["token"], t["org"]["id"]))
+        assert r.status_code == 200, r.text
+        return {i["id"] for i in r.json()["items"]}
+
+    b_items = await plan(b, "B's own ledger")
+    assert not b_items & await read(a)
+    a_items = await plan(a, "A's own till")
+    assert await read(b) == b_items and not a_items & b_items

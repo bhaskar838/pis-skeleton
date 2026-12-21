@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from control_api.routers import (
+    acquisition,
     activity,
     admin,
     catalog,
@@ -100,6 +101,7 @@ def create_app(settings: ControlSettings | None = None, state: AppState | None =
         sources.router,
         connectors.router,
         catalog.router,
+        acquisition.router,
         oauth.router,
         hooks.router,
         mappings.router,

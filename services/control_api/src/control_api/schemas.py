@@ -1128,6 +1128,74 @@ class CatalogEntryOut(CatalogEntrySummaryOut):
     notes: str
 
 
+Channel = Literal["API", "DATABASE", "FILE", "BROWSER", "BRIDGE", "CONCIERGE"]
+Deployment = Literal["cloud", "desktop", "self_hosted"]
+CATALOG_ID_PATTERN = r"^[a-z][a-z0-9_]{1,47}$"
+
+
+class PlanToolIn(BaseModel):
+    """One tool the owner uses (O-02): picked in the catalog's search, or typed when it is not listed."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=120, description="As the owner named it, or the entry's name")
+    catalog_id: str | None = Field(
+        default=None, pattern=CATALOG_ID_PATTERN, description="The entry picked in the search; none: typed"
+    )
+    deployment: Deployment | None = Field(
+        default=None, description="Where it runs, when the owner said so (O-02's desktop or legacy toggle)"
+    )
+
+
+class AcquisitionPlanIn(BaseModel):
+    """Every tool the organisation uses: the plan is replaced by this list, and what was connected stays."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tools: list[PlanToolIn] = Field(min_length=1, max_length=30)
+
+
+class PlanSuggestionOut(BaseModel):
+    catalog_id: str
+    display_name: str
+    by: Literal["trigram", "model"] = Field(description="What suggested it; the owner confirms by picking it")
+
+
+class PlanItemOut(BaseModel):
+    """What the Acquisition Router decided for one tool (SPEC §5.2, ADR-0129)."""
+
+    id: uuid.UUID
+    tool_label: str
+    catalog_id: str | None = Field(description="The catalog entry it is; none: not known (yet)")
+    display_name: str | None
+    match: Literal["picked", "name", "none"] = Field(
+        description="picked in the search, its name typed exactly, or not known"
+    )
+    suggestion: PlanSuggestionOut | None = Field(
+        description="Did you mean ...? Never taken without the owner"
+    )
+    deployment: Deployment | None
+    channel: Channel = Field(description="The channel the rules pick (§5.2)")
+    built: bool = Field(
+        description="Whether this release builds that channel; if not, files are offered meanwhile"
+    )
+    offered: Channel = Field(description="What the owner can do now: the channel, or FILE")
+    complement: Channel | None = Field(description="For the objects the API misses (PARTIAL coverage)")
+    options: list[Channel] = Field(description="Other channels the owner may choose instead")
+    coverage: Coverage | None = Field(description="The API's coverage, for an API item")
+    missing: list[str] = Field(description="Objects the API does not reach")
+    effort: Literal["LOW", "MED", "HIGH"]
+    connector_id: str | None
+    recipe_id: str | None
+    guide_id: str | None
+    status: Literal["planned", "connected", "skipped"]
+    source_id: uuid.UUID | None
+
+
+class AcquisitionPlanOut(BaseModel):
+    items: list[PlanItemOut]
+
+
 class ConnectorWebhooksOut(BaseModel):
     streams: list[str] = Field(description="The streams webhooks bring records of")
     header: str = Field(description="The header the vendor signs each webhook in")

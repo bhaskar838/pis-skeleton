@@ -814,6 +814,19 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=60000,
         used_from="P4",
     ),
+    SettingDef(
+        "wheels.catalog_match_percent",
+        "wheels",
+        "Catalog match score (%)",
+        "How close a tool name typed in onboarding must be to a catalog entry's name (trigram similarity) to be "
+        'offered as "Did you mean ...?". Below it, the model is asked when tool-name normalisation is on (Fuel '
+        "lines). A suggestion always waits for the owner to confirm it; only a name typed exactly is taken as is.",
+        "int",
+        60,
+        min=30,
+        max=100,
+        used_from="P4",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2, ADR-0048: one plainly billed model on Amazon Bedrock, in-region)
     SettingDef(
         "fuel_lines.llm_enabled",
@@ -849,6 +862,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         DEFAULT_PRICES,
         choices=PRICE_KEYS,
         used_from="P2",
+    ),
+    SettingDef(
+        "fuel_lines.tool_normalisation",
+        "fuel_lines",
+        "Tool-name normalisation",
+        "On: a tool name in onboarding that no catalog entry matches closely enough is shown to the model with the "
+        '20 closest entries, and its pick is offered as "Did you mean ...?" for the owner to confirm. Only the '
+        "typed name and catalog names reach the model; an organisation with LLM processing off is never asked. "
+        "Off: the trigram match alone.",
+        "bool",
+        True,
+        used_from="P4",
     ),
     # ---- Fuel lines: deciding a mapping (mapping worker, ADR-0049, ADR-0050)
     SettingDef(

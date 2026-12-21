@@ -375,6 +375,44 @@ class CatalogCandidate(Base):
     )
 
 
+class AcquisitionPlanItem(Base):
+    """What the Acquisition Router decided for one tool an organisation listed (SPEC §5.2, ADR-0129)."""
+
+    __tablename__ = "acquisition_plan_item"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("org.id"), nullable=False)
+    key: Mapped[str] = mapped_column(Text, nullable=False)  # the entry's ID, or ``free:`` and the name's key
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    tool_label: Mapped[str] = mapped_column(Text, nullable=False)
+    deployment: Mapped[str | None] = mapped_column(Text)
+    catalog_id: Mapped[str | None] = mapped_column(Text, ForeignKey("connector_catalog.id"))
+    match: Mapped[str] = mapped_column(Text, nullable=False)  # picked | name | none
+    suggested_id: Mapped[str | None] = mapped_column(Text, ForeignKey("connector_catalog.id"))
+    suggested_by: Mapped[str | None] = mapped_column(Text)  # trigram | model
+    candidate_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("catalog_candidate.id")
+    )
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    complement: Mapped[str | None] = mapped_column(Text)
+    options: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    coverage: Mapped[str | None] = mapped_column(Text)
+    missing: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    effort: Mapped[str] = mapped_column(Text, nullable=False)
+    connector_id: Mapped[str | None] = mapped_column(Text)
+    recipe_id: Mapped[str | None] = mapped_column(Text)
+    guide_id: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(
+        Text, nullable=False, default="planned"
+    )  # planned | connected | skipped
+    source_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("source.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class SyncState(Base):
     """A stream's cursor (SPEC §5.4, ADR-0117): moved on only once the batch that read up to it is committed."""
 

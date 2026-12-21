@@ -1,0 +1,398 @@
+"""The Acquisition Router (SPEC §5.2, P4-T3a, ADR-0129): for each tool an organisation uses, how DCS gets its data.
+
+``route`` is §5.2's rules, pure: a connector DCS ships with FULL or PARTIAL coverage is the API (and, for the objects
+a PARTIAL API misses, files or a browser recipe beside it); a desktop or self-hosted system goes through the Bridge or
+the database when the catalog names an adapter or an engine, else files; a published browser recipe is the browser;
+anything else is files, with the AI navigator as the option. A tool the catalog does not know gets files, the
+navigator (for a web app) and DCS's people. Channels this release does not build yet (the database and Bridge in P5,
+the browser in P6) are named, and files offered meanwhile (``offered``).
+
+``plan`` (``POST /v1/acquisition-plan``) reads the owner's list. A tool picked in O-02's search, or a name typed
+exactly as a catalog name, is that entry. Any other name is compared with the catalog's names by trigram: the closest
+entry at the panel's score or above (``wheels.catalog_match_percent``) is offered as "Did you mean ...?", never
+taken, and the name is kept as a ``catalog_candidate`` for M-04's triage. The plan is replaced by the list, keyed per
+tool, so a tool listed again keeps its row and what was connected stays. Names are never logged: an owner may type
+anything.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Final
+
+from sqlalchemy import case, delete, func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from control_api import audit
+from control_api.catalog import normalise
+from control_api.deps import OrgContext
+from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry
+from control_api.schemas import (
+    AcquisitionPlanIn,
+    AcquisitionPlanOut,
+    PlanItemOut,
+    PlanSuggestionOut,
+)
+from control_api.state import AppState
+from dcs_common.problem import ProblemError
+
+# The channels this release builds; the database and Bridge come in P5, the browser (recipes, navigator) in P6.
+BUILT: Final = frozenset({"API", "FILE"})
+ON_PREMISES: Final = frozenset({"desktop", "self_hosted"})
+MATCH_SCORE: Final = "wheels.catalog_match_percent"
+NEAREST: Final = 20  # the entries a typed name is compared with (the model sees as many, P4-T3b)
+KEY_LENGTH: Final = 120
+
+
+# ----------------------------------------------------------------------------------------------------- the rules
+
+
+@dataclass(frozen=True)
+class Known:
+    """A catalog entry as the router reads it. ``connector`` only when this deployment ships it."""
+
+    id: str
+    display_name: str
+    deployment: str
+    coverage: str
+    connector: str | None = None
+    auth: tuple[str, ...] = ()
+    gaps: tuple[str, ...] = ()
+    recipe: str | None = None
+    adapter: str | None = None
+    engine: str | None = None
+    guide: str | None = None
+
+    @classmethod
+    def of(cls, row: Any) -> Known:
+        channels: Mapping[str, Any] = row.spec["channels"]
+        api: Mapping[str, Any] = channels["api"]
+        return cls(
+            id=row.id,
+            display_name=row.display_name,
+            deployment=row.deployment,
+            coverage=row.coverage,
+            connector=row.connector_id if row.shipped else None,
+            auth=tuple(api.get("auth", [])),
+            gaps=tuple(api.get("gaps", [])),
+            recipe=(channels.get("browser") or {}).get("recipe"),
+            adapter=(channels.get("bridge") or {}).get("adapter"),
+            engine=(channels.get("database") or {}).get("engine"),
+            guide=(channels.get("file") or {}).get("export_guide"),
+        )
+
+
+@dataclass(frozen=True)
+class Route:
+    """What the rules decided for one tool."""
+
+    channel: str
+    effort: str  # LOW | MED | HIGH
+    complement: str | None = None
+    options: tuple[str, ...] = ()
+    coverage: str | None = None
+    missing: tuple[str, ...] = ()
+    connector_id: str | None = None
+    recipe_id: str | None = None
+    guide_id: str | None = None
+
+    @property
+    def built(self) -> bool:
+        return self.channel in BUILT
+
+    @property
+    def offered(self) -> str:
+        """What the owner can do now: the channel, or files until it is built."""
+        return self.channel if self.built else "FILE"
+
+
+def _files(guide: str | None, options: tuple[str, ...]) -> Route:
+    """Files exported by hand; a known export guide makes them less work."""
+    return Route("FILE", "MED" if guide else "HIGH", options=options, guide_id=guide)
+
+
+def route(entry: Known | None, deployment: str | None) -> Route:
+    """SPEC §5.2 for one tool: ``entry`` the catalog's (None: not known) and ``deployment`` the owner's word for where
+    it runs, which decides only for a tool the catalog does not know or one that runs either way (``hybrid``)."""
+    where = entry.deployment if entry is not None and entry.deployment != "hybrid" else deployment
+    if entry is None:
+        # Files now; the AI navigator later for a web app; DCS's people when nothing else works.
+        return _files(None, ("CONCIERGE",) if where in ON_PREMISES else ("BROWSER", "CONCIERGE"))
+    if entry.connector is not None and entry.coverage in ("FULL", "PARTIAL"):
+        complement = None
+        if entry.coverage == "PARTIAL" and entry.gaps:
+            complement = "BROWSER" if entry.recipe else "FILE"
+        return Route(
+            "API",
+            "LOW" if "oauth2" in entry.auth else "MED",  # a sign-in, or keys found in the app's settings
+            complement=complement,
+            coverage=entry.coverage,
+            missing=entry.gaps,
+            connector_id=entry.connector,
+            recipe_id=entry.recipe if complement == "BROWSER" else None,
+            guide_id=entry.guide if complement == "FILE" else None,
+        )
+    if where in ON_PREMISES:
+        if entry.adapter:
+            return Route("BRIDGE", "HIGH", guide_id=entry.guide)
+        if where == "self_hosted" and entry.engine:
+            return Route("DATABASE", "HIGH", guide_id=entry.guide)
+        return _files(entry.guide, ("CONCIERGE",))
+    if entry.recipe:
+        return Route("BROWSER", "MED", recipe_id=entry.recipe, guide_id=entry.guide)
+    return _files(entry.guide, ("BROWSER",))
+
+
+# ------------------------------------------------------------------------------------------------- the owner's list
+
+
+@dataclass(frozen=True)
+class Line:
+    """One tool of the owner's list, as the plan keeps it."""
+
+    label: str
+    name_key: str
+    deployment: str | None
+    catalog_id: str | None = None
+    match: str = "none"  # picked | name | none
+    suggestion: tuple[str, str] | None = None  # (catalog ID, trigram | model)
+    nearest: tuple[tuple[str, str], ...] = field(default=(), repr=False)  # (ID, name), closest first
+
+    @property
+    def key(self) -> str:
+        return self.catalog_id or f"free:{self.name_key}"
+
+
+def lines(body: AcquisitionPlanIn) -> list[Line]:
+    """The list read: each tool once (by entry, else by name as a search compares it), in the owner's order."""
+    problems = [
+        f"/tools/{i}/name: no letters or digits"
+        for i, tool in enumerate(body.tools)
+        if tool.catalog_id is None and not normalise(tool.name)
+    ]
+    if problems:
+        raise ProblemError(422, slug="invalid-plan", detail="A tool needs a name.", errors=problems)
+    out = [
+        Line(
+            tool.name,
+            normalise(tool.name)[:KEY_LENGTH],
+            tool.deployment,
+            tool.catalog_id,
+            "picked" if tool.catalog_id else "none",
+        )
+        for tool in body.tools
+    ]
+    return once(out)
+
+
+def once(found: Iterable[Line]) -> list[Line]:
+    seen: set[str] = set()
+    out: list[Line] = []
+    for line in found:
+        if line.key not in seen:
+            seen.add(line.key)
+            out.append(line)
+    return out
+
+
+_ENTRY: Final = (
+    "c.id, c.display_name, c.deployment, c.coverage, c.connector_id, c.spec, "
+    "EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.connector_id "
+    "AND v.status = 'active') AS shipped"
+)
+ENTRIES: Final = text(
+    f"SELECT {_ENTRY} FROM connector_catalog c WHERE c.id = ANY(:ids) AND c.in_release AND c.enabled"
+)
+CLOSEST: Final = text(
+    """
+    SELECT c.id, c.display_name, CAST(:q AS text) = ANY(c.names) AS exact,
+           coalesce((SELECT max(similarity(n, :q)) FROM unnest(c.names) n), 0) AS score
+    FROM connector_catalog c
+    WHERE c.in_release AND c.enabled
+    ORDER BY exact DESC, score DESC, c.display_name
+    LIMIT :n
+    """
+)
+
+
+async def entries(session: AsyncSession, ids: Iterable[str]) -> dict[str, Known]:
+    """The entries offered (in the release, enabled) among ``ids``."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    rows = (await session.execute(ENTRIES, {"ids": wanted})).all()
+    return {r.id: Known.of(r) for r in rows}
+
+
+async def matched(session: AsyncSession, line: Line, floor: float) -> Line:
+    """A typed name: the entry it names exactly, else the closest as a suggestion when it is close enough."""
+    rows = (await session.execute(CLOSEST, {"q": line.name_key, "n": NEAREST})).all()
+    nearest = tuple((r.id, r.display_name) for r in rows)
+    if rows and rows[0].exact:
+        return replace(line, catalog_id=rows[0].id, match="name", nearest=nearest)
+    if rows and float(rows[0].score) >= floor:
+        return replace(line, suggestion=(rows[0].id, "trigram"), nearest=nearest)
+    return replace(line, nearest=nearest)
+
+
+async def resolve(
+    state: AppState, ctx: OrgContext, body: AcquisitionPlanIn
+) -> tuple[list[Line], dict[str, Known]]:
+    """The list against the catalog: picked entries checked, typed names matched."""
+    todo = lines(body)
+    floor = await state.config.get_int(MATCH_SCORE) / 100
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        known = await entries(s, (line.catalog_id for line in todo if line.catalog_id))
+        absent = [
+            f"/tools/{i}/catalog_id: not in the catalog"
+            for i, tool in enumerate(body.tools)
+            if tool.catalog_id is not None and tool.catalog_id not in known
+        ]
+        if absent:
+            raise ProblemError(
+                422, slug="invalid-plan", detail="A tool is not in the catalog.", errors=absent
+            )
+        todo = [line if line.catalog_id else await matched(s, line, floor) for line in todo]
+        known |= await entries(
+            s, (line.catalog_id for line in todo if line.catalog_id and line.match == "name")
+        )
+    return once(todo), known
+
+
+# ------------------------------------------------------------------------------------------------- the plan kept
+
+
+async def _candidate(s: AsyncSession, org_id: uuid.UUID, line: Line) -> uuid.UUID:
+    """The name kept for triage, once per organisation; a guess changes only while it waits (``new``)."""
+    guess = line.suggestion[0] if line.suggestion else None
+    stmt = insert(CatalogCandidate).values(
+        id=uuid.uuid4(), org_id=org_id, raw_name=line.label, name_key=line.name_key, normalized_guess=guess
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[CatalogCandidate.org_id, CatalogCandidate.name_key],
+        set_={
+            "normalized_guess": case(
+                (CatalogCandidate.status == "new", stmt.excluded.normalized_guess),
+                else_=CatalogCandidate.normalized_guess,
+            ),
+            "updated_at": func.now(),
+        },
+    )
+    found: uuid.UUID = (await s.execute(stmt.returning(CatalogCandidate.id))).scalar_one()
+    return found
+
+
+async def store(state: AppState, ctx: OrgContext, todo: Sequence[Line], known: Mapping[str, Known]) -> None:
+    """The plan replaced by ``todo`` in one transaction: each tool's row written, rows for tools no longer listed
+    removed unless connected, unknown names kept as candidates; audited with counts only."""
+    api = 0
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        for position, line in enumerate(todo):
+            entry = known.get(line.catalog_id) if line.catalog_id else None
+            decided = route(entry, line.deployment)
+            api += decided.channel == "API"
+            values: dict[str, Any] = {
+                "position": position,
+                "tool_label": line.label,
+                "deployment": line.deployment,
+                "catalog_id": line.catalog_id,
+                "match": line.match,
+                "suggested_id": line.suggestion[0] if line.suggestion else None,
+                "suggested_by": line.suggestion[1] if line.suggestion else None,
+                "candidate_id": None if entry else await _candidate(s, ctx.org_id, line),
+                "channel": decided.channel,
+                "complement": decided.complement,
+                "options": list(decided.options),
+                "coverage": decided.coverage,
+                "missing": list(decided.missing),
+                "effort": decided.effort,
+                "connector_id": decided.connector_id,
+                "recipe_id": decided.recipe_id,
+                "guide_id": decided.guide_id,
+            }
+            stmt = insert(AcquisitionPlanItem).values(
+                id=uuid.uuid4(), org_id=ctx.org_id, key=line.key, **values
+            )
+            await s.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[AcquisitionPlanItem.org_id, AcquisitionPlanItem.key],
+                    set_={k: stmt.excluded[k] for k in values} | {"updated_at": func.now()},
+                )
+            )
+        await s.execute(
+            delete(AcquisitionPlanItem).where(
+                AcquisitionPlanItem.org_id == ctx.org_id,
+                AcquisitionPlanItem.key.not_in([line.key for line in todo]),
+                AcquisitionPlanItem.status != "connected",
+            )
+        )
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action="acquisition_plan.updated",
+            org_id=ctx.org_id,
+            target_type="org",
+            target_id=str(ctx.org_id),
+            details={
+                "tools": len(todo),
+                "known": sum(1 for line in todo if line.catalog_id),
+                "suggested": sum(1 for line in todo if line.suggestion),
+                "api": api,
+            },
+        )
+
+
+async def plan(state: AppState, ctx: OrgContext, body: AcquisitionPlanIn) -> AcquisitionPlanOut:
+    todo, known = await resolve(state, ctx, body)
+    await store(state, ctx, todo, known)
+    return await read(state, ctx)
+
+
+async def read(state: AppState, ctx: OrgContext) -> AcquisitionPlanOut:
+    entry, suggested = aliased(CatalogEntry), aliased(CatalogEntry)
+    stmt = (
+        select(AcquisitionPlanItem, entry.display_name, suggested.display_name)
+        .outerjoin(entry, entry.id == AcquisitionPlanItem.catalog_id)
+        .outerjoin(suggested, suggested.id == AcquisitionPlanItem.suggested_id)
+        .where(AcquisitionPlanItem.org_id == ctx.org_id)
+        .order_by(AcquisitionPlanItem.position, AcquisitionPlanItem.created_at)
+    )
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        rows = (await s.execute(stmt)).all()
+    return AcquisitionPlanOut(items=[view(item, name, hint) for item, name, hint in rows])
+
+
+def view(item: AcquisitionPlanItem, display_name: str | None, suggested_name: str | None) -> PlanItemOut:
+    decided = Route(item.channel, item.effort)
+    return PlanItemOut.model_validate(
+        {
+            "id": item.id,
+            "tool_label": item.tool_label,
+            "catalog_id": item.catalog_id,
+            "display_name": display_name,
+            "match": item.match,
+            "suggestion": None
+            if item.suggested_id is None or suggested_name is None
+            else PlanSuggestionOut.model_validate(
+                {"catalog_id": item.suggested_id, "display_name": suggested_name, "by": item.suggested_by}
+            ),
+            "deployment": item.deployment,
+            "channel": item.channel,
+            "built": decided.built,
+            "offered": decided.offered,
+            "complement": item.complement,
+            "options": list(item.options),
+            "coverage": item.coverage,
+            "missing": list(item.missing),
+            "effort": item.effort,
+            "connector_id": item.connector_id,
+            "recipe_id": item.recipe_id,
+            "guide_id": item.guide_id,
+            "status": item.status,
+            "source_id": item.source_id,
+        }
+    )
