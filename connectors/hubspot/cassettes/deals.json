@@ -1,0 +1,208 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-deals-v3/search/post-crm-v3-objects-deals-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/deals/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "dealname",
+            "amount",
+            "deal_currency_code",
+            "pipeline",
+            "dealstage",
+            "closedate",
+            "hs_is_closed",
+            "hs_is_closed_won",
+            "hs_deal_stage_probability",
+            "closed_lost_reason",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 5,
+          "results": [
+            {
+              "id": "3001",
+              "properties": {
+                "dealname": "Brightwave - annual plan",
+                "amount": "24000",
+                "deal_currency_code": "USD",
+                "pipeline": "default",
+                "dealstage": "closedwon",
+                "closedate": "2026-01-30T17:00:00.000Z",
+                "hs_is_closed": "true",
+                "hs_is_closed_won": "true",
+                "hs_deal_stage_probability": "1",
+                "closed_lost_reason": null,
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-01-06T10:05:00.000Z",
+                "hs_lastmodifieddate": "2026-01-30T17:00:00.000Z",
+                "hs_object_id": "3001"
+              },
+              "createdAt": "2026-01-06T10:05:00.000Z",
+              "updatedAt": "2026-01-30T17:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "3002",
+              "properties": {
+                "dealname": "Northgate - pilot",
+                "amount": "8500.50",
+                "deal_currency_code": "EUR",
+                "pipeline": "default",
+                "dealstage": "presentationscheduled",
+                "closedate": "2026-03-31T00:00:00.000Z",
+                "hs_is_closed": "false",
+                "hs_is_closed_won": "false",
+                "hs_deal_stage_probability": "0.6",
+                "closed_lost_reason": null,
+                "hubspot_owner_id": "81234568",
+                "createdate": "2026-01-12T08:50:00.000Z",
+                "hs_lastmodifieddate": "2026-02-04T09:15:00.000Z",
+                "hs_object_id": "3002"
+              },
+              "createdAt": "2026-01-12T08:50:00.000Z",
+              "updatedAt": "2026-02-04T09:15:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "3003",
+              "properties": {
+                "dealname": "Kestrel Health - clinics rollout",
+                "amount": "41250",
+                "deal_currency_code": null,
+                "pipeline": "default",
+                "dealstage": "closedlost",
+                "closedate": "2026-02-20T10:00:00.000Z",
+                "hs_is_closed": "true",
+                "hs_is_closed_won": "false",
+                "hs_deal_stage_probability": "0",
+                "closed_lost_reason": "Chose another vendor",
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-02-02T16:25:00.000Z",
+                "hs_lastmodifieddate": "2026-02-20T10:00:00.000Z",
+                "hs_object_id": "3003"
+              },
+              "createdAt": "2026-02-02T16:25:00.000Z",
+              "updatedAt": "2026-02-20T10:00:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "3"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/deals/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "dealname",
+            "amount",
+            "deal_currency_code",
+            "pipeline",
+            "dealstage",
+            "closedate",
+            "hs_is_closed",
+            "hs_is_closed_won",
+            "hs_deal_stage_probability",
+            "closed_lost_reason",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "3"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 5,
+          "results": [
+            {
+              "id": "3004",
+              "properties": {
+                "dealname": "Orchid Foods - renewal",
+                "amount": "12000",
+                "deal_currency_code": "USD",
+                "pipeline": "renewals",
+                "dealstage": "renewal_negotiation",
+                "closedate": "2026-04-15T00:00:00.000Z",
+                "hs_is_closed": "false",
+                "hs_is_closed_won": "false",
+                "hs_deal_stage_probability": "0.5",
+                "closed_lost_reason": null,
+                "hubspot_owner_id": "81234569",
+                "createdate": "2026-02-10T09:00:00.000Z",
+                "hs_lastmodifieddate": "2026-03-02T15:45:00.000Z",
+                "hs_object_id": "3004"
+              },
+              "createdAt": "2026-02-10T09:00:00.000Z",
+              "updatedAt": "2026-03-02T15:45:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "3005",
+              "properties": {
+                "dealname": "Brightwave - extra seats",
+                "amount": null,
+                "deal_currency_code": "USD",
+                "pipeline": "default",
+                "dealstage": "appointmentscheduled",
+                "closedate": null,
+                "hs_is_closed": "false",
+                "hs_is_closed_won": "false",
+                "hs_deal_stage_probability": "0.2",
+                "closed_lost_reason": null,
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-03-03T11:00:00.000Z",
+                "hs_lastmodifieddate": "2026-03-03T11:00:00.000Z",
+                "hs_object_id": "3005"
+              },
+              "createdAt": "2026-03-03T11:00:00.000Z",
+              "updatedAt": "2026-03-03T11:00:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

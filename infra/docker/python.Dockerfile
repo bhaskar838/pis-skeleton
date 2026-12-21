@@ -36,6 +36,7 @@ COPY services/sandbox_launcher/pyproject.toml services/sandbox_launcher/pyprojec
 COPY services/tool_runner/pyproject.toml services/tool_runner/pyproject.toml
 COPY services/acquire_worker/pyproject.toml services/acquire_worker/pyproject.toml
 COPY connectors/razorpay/pyproject.toml connectors/razorpay/pyproject.toml
+COPY connectors/hubspot/pyproject.toml connectors/hubspot/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -56,6 +57,7 @@ COPY services/tool_runner services/tool_runner
 COPY services/acquire_worker services/acquire_worker
 # A connector's package only: its cassettes and tests stay out of the image.
 COPY connectors/razorpay/src connectors/razorpay/src
+COPY connectors/hubspot/src connectors/hubspot/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

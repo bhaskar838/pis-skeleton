@@ -574,3 +574,105 @@ def test_a_batch_says_where_each_kept_record_sat_in_its_page(make_acme: Any, cfg
     )
     (batch,) = [e for e in acme.read(cfg, [ORDERS], {"orders": start}) if isinstance(e, RecordBatch)]
     assert [r["id"] for r in batch.records] == ["ord_3"] and batch.positions == (1,)
+
+
+# ------------------------------------------------------------------------------------------- a search API (§8)
+def _search(start: str | None, end: str) -> dict[str, Any]:
+    filters = [{"field": "updated_at", "gte": start}] if start is not None else []
+    return {"filters": filters, "until": end, "limit": 2, "sort": "updated_at"}
+
+
+def _searching(acme_cls: Any, **kw: Any) -> Any:
+    from dcs_connector_sdk.rest import RestStream
+
+    stream = RestStream(
+        "/v1/orders/search",
+        "results",
+        {"type": "cursor", "cursor_path": "paging.next", "cursor_body_path": "after"},
+        cursor_kind="datetime",
+        param_format="unix",
+        method="POST",
+        body=_search,
+        **kw,
+    )
+    return type("Searching", (acme_cls,), {"STREAMS": {**acme_cls.STREAMS, "orders": stream}})
+
+
+def _found(ids: list[int], after: str | None) -> dict[str, Any]:
+    page: dict[str, Any] = {
+        "results": [{"id": f"o{i}", "updated_at": f"2026-02-0{i}T00:00:00Z"} for i in ids]
+    }
+    if after is not None:
+        page["paging"] = {"next": after}
+    return page
+
+
+def test_a_search_api_is_read_with_its_body_and_the_next_pages_cursor_in_it(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    first = _search("1767225600", "1796083200")
+    tape = cassette(
+        "acme",
+        interaction("/v1/orders/search", method="POST", request_json=first, json=_found([1, 2], "2")),
+        interaction(
+            "/v1/orders/search", method="POST", request_json={**first, "after": "2"}, json=_found([3], None)
+        ),
+    )
+    session, replay = replay_session(tape)
+    out = collect(
+        _searching(acme_cls)(session, clock=lambda: datetime(2026, 12, 1, tzinfo=UTC)).read(cfg, [ORDERS], {})
+    )
+    assert replay.unplayed() == [] and [r["id"] for r in out.records["orders"]] == ["o1", "o2", "o3"]
+    assert out.states["orders"].cursor == "2026-02-03T00:00:00Z"
+
+    # No start date and no cursor: the body asks from the beginning.
+    whole = ResolvedConfig(settings={}, auth_type="api_key", credentials=cfg.credentials)
+    tape = cassette(
+        "acme",
+        interaction(
+            "/v1/orders/search",
+            method="POST",
+            request_json=_search(None, "1796083200"),
+            json=_found([1], None),
+        ),
+    )
+    session, replay = replay_session(tape)
+    out = collect(
+        _searching(acme_cls)(session, clock=lambda: datetime(2026, 12, 1, tzinfo=UTC)).read(
+            whole, [ORDERS], {}
+        )
+    )
+    assert replay.unplayed() == [] and [r["id"] for r in out.records["orders"]] == ["o1"]
+
+
+def test_a_page_cap_ends_the_read_before_the_page_the_vendor_would_refuse(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    first = _search("1767225600", "1796083200")
+    pages = [
+        interaction("/v1/orders/search", method="POST", request_json=first, json=_found([1, 2], "2")),
+        interaction(
+            "/v1/orders/search", method="POST", request_json={**first, "after": "2"}, json=_found([3, 4], "4")
+        ),
+    ]
+    session, replay = replay_session(cassette("acme", *pages))
+    capped = _searching(acme_cls, max_pages=1)(session, clock=lambda: datetime(2026, 12, 1, tzinfo=UTC))
+    out = collect(capped.read(cfg, [ORDERS], {}))
+    assert len(replay.calls) == 1 and [r["id"] for r in out.records["orders"]] == ["o1", "o2"]
+    assert [log.code for log in out.logs] == ["page_cap_reached"]
+    assert out.states["orders"].cursor == "2026-02-02T00:00:00Z"  # the next sync goes on from here
+    assert out.order[-2:] == ["log:page_cap_reached", "state:orders"]
+
+    # A last page that is the cap's own: nothing more to read, nothing logged.
+    session, replay = replay_session(cassette("acme", interaction(
+        "/v1/orders/search", method="POST", request_json=first, json=_found([1, 2], None))))  # fmt: skip
+    out = collect(
+        _searching(acme_cls, max_pages=1)(session, clock=lambda: datetime(2026, 12, 1, tzinfo=UTC)).read(
+            cfg, [ORDERS], {}
+        )
+    )
+    assert out.logs == [] and replay.unplayed() == []

@@ -1,0 +1,180 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-companies-v3/search/post-crm-v3-objects-companies-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/companies/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "domain",
+            "website",
+            "phone",
+            "industry",
+            "country",
+            "city",
+            "lifecyclestage",
+            "type",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 4,
+          "results": [
+            {
+              "id": "2001",
+              "properties": {
+                "name": "Brightwave Retail",
+                "domain": "brightwave.example",
+                "website": "https://brightwave.example",
+                "phone": "+1 512 555 0100",
+                "industry": "RETAIL",
+                "country": "United States",
+                "city": "Austin",
+                "lifecyclestage": "customer",
+                "type": "CUSTOMER",
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-01-05T09:10:00.000Z",
+                "hs_lastmodifieddate": "2026-01-07T11:00:00.000Z",
+                "hs_object_id": "2001"
+              },
+              "createdAt": "2026-01-05T09:10:00.000Z",
+              "updatedAt": "2026-01-07T11:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "2002",
+              "properties": {
+                "name": "Northgate Logistics",
+                "domain": "northgate.example",
+                "website": null,
+                "phone": null,
+                "industry": "LOGISTICS_AND_SUPPLY_CHAIN",
+                "country": "Sweden",
+                "city": "Gothenburg",
+                "lifecyclestage": "salesqualifiedlead",
+                "type": "PROSPECT",
+                "hubspot_owner_id": "81234568",
+                "createdate": "2026-01-08T14:00:00.000Z",
+                "hs_lastmodifieddate": "2026-01-15T09:30:00.000Z",
+                "hs_object_id": "2002"
+              },
+              "createdAt": "2026-01-08T14:00:00.000Z",
+              "updatedAt": "2026-01-15T09:30:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/companies/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "domain",
+            "website",
+            "phone",
+            "industry",
+            "country",
+            "city",
+            "lifecyclestage",
+            "type",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 4,
+          "results": [
+            {
+              "id": "2003",
+              "properties": {
+                "name": "Kestrel Health",
+                "domain": "kestrelhealth.example",
+                "website": "https://kestrelhealth.example",
+                "phone": "+44 20 7946 0000",
+                "industry": "HOSPITAL_HEALTH_CARE",
+                "country": "United Kingdom",
+                "city": "Leeds",
+                "lifecyclestage": "opportunity",
+                "type": "PROSPECT",
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-01-20T11:25:00.000Z",
+                "hs_lastmodifieddate": "2026-02-02T16:21:00.000Z",
+                "hs_object_id": "2003"
+              },
+              "createdAt": "2026-01-20T11:25:00.000Z",
+              "updatedAt": "2026-02-02T16:21:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "2004",
+              "properties": {
+                "name": "Orchid Foods",
+                "domain": "orchidfoods.example",
+                "website": null,
+                "phone": "+1 503 555 0170",
+                "industry": "FOOD_PRODUCTION",
+                "country": "United States",
+                "city": "Portland",
+                "lifecyclestage": "customer",
+                "type": "CUSTOMER",
+                "hubspot_owner_id": "81234569",
+                "createdate": "2026-02-09T13:10:00.000Z",
+                "hs_lastmodifieddate": "2026-03-01T12:06:00.000Z",
+                "hs_object_id": "2004"
+              },
+              "createdAt": "2026-02-09T13:10:00.000Z",
+              "updatedAt": "2026-03-01T12:06:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-tickets-v3/search/post-crm-v3-objects-tickets-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/tickets/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "subject",
+            "hs_pipeline",
+            "hs_pipeline_stage",
+            "hs_ticket_priority",
+            "hs_ticket_category",
+            "source_type",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate",
+            "closed_date",
+            "hs_first_agent_message_sent_at"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "6001",
+              "properties": {
+                "subject": "Cannot export the monthly report",
+                "hs_pipeline": "0",
+                "hs_pipeline_stage": "4",
+                "hs_ticket_priority": "HIGH",
+                "hs_ticket_category": "PRODUCT_ISSUE",
+                "source_type": "EMAIL",
+                "hubspot_owner_id": "81234568",
+                "createdate": "2026-01-09T08:00:00.000Z",
+                "hs_lastmodifieddate": "2026-01-10T12:30:00.000Z",
+                "closed_date": "2026-01-10T12:30:00.000Z",
+                "hs_first_agent_message_sent_at": "2026-01-09T09:15:00.000Z",
+                "hs_object_id": "6001"
+              },
+              "createdAt": "2026-01-09T08:00:00.000Z",
+              "updatedAt": "2026-01-10T12:30:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "6002",
+              "properties": {
+                "subject": "Invoice address change",
+                "hs_pipeline": "0",
+                "hs_pipeline_stage": "2",
+                "hs_ticket_priority": "LOW",
+                "hs_ticket_category": "BILLING_ISSUE",
+                "source_type": "FORM",
+                "hubspot_owner_id": "81234569",
+                "createdate": "2026-02-11T14:20:00.000Z",
+                "hs_lastmodifieddate": "2026-02-12T10:00:00.000Z",
+                "closed_date": null,
+                "hs_first_agent_message_sent_at": "2026-02-12T10:00:00.000Z",
+                "hs_object_id": "6002"
+              },
+              "createdAt": "2026-02-11T14:20:00.000Z",
+              "updatedAt": "2026-02-12T10:00:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/tickets/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "subject",
+            "hs_pipeline",
+            "hs_pipeline_stage",
+            "hs_ticket_priority",
+            "hs_ticket_category",
+            "source_type",
+            "hubspot_owner_id",
+            "createdate",
+            "hs_lastmodifieddate",
+            "closed_date",
+            "hs_first_agent_message_sent_at"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "6003",
+              "properties": {
+                "subject": "Question about seat limits",
+                "hs_pipeline": "0",
+                "hs_pipeline_stage": "1",
+                "hs_ticket_priority": "MEDIUM",
+                "hs_ticket_category": "GENERAL_INQUIRY",
+                "source_type": "CHAT",
+                "hubspot_owner_id": null,
+                "createdate": "2026-03-04T09:45:00.000Z",
+                "hs_lastmodifieddate": "2026-03-04T09:45:00.000Z",
+                "closed_date": null,
+                "hs_first_agent_message_sent_at": null,
+                "hs_object_id": "6003"
+              },
+              "createdAt": "2026-03-04T09:45:00.000Z",
+              "updatedAt": "2026-03-04T09:45:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

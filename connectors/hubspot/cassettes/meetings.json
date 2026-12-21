@@ -1,0 +1,134 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-meetings-v3/search/post-crm-v3-objects-meetings-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/meetings/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_meeting_title",
+            "hs_meeting_start_time",
+            "hs_meeting_end_time",
+            "hs_meeting_outcome",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9001",
+              "properties": {
+                "hs_timestamp": "2026-01-14T10:00:00.000Z",
+                "hs_meeting_title": "Demo for Brightwave",
+                "hs_meeting_start_time": "2026-01-14T10:00:00.000Z",
+                "hs_meeting_end_time": "2026-01-14T11:00:00.000Z",
+                "hs_meeting_outcome": "COMPLETED",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-14T11:00:00.000Z",
+                "hs_object_id": "9001"
+              },
+              "createdAt": "2026-01-10T09:00:00.000Z",
+              "updatedAt": "2026-01-14T11:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "9002",
+              "properties": {
+                "hs_timestamp": "2026-02-09T14:30:00.000Z",
+                "hs_meeting_title": "Kestrel clinics walkthrough",
+                "hs_meeting_start_time": "2026-02-09T14:30:00.000Z",
+                "hs_meeting_end_time": "2026-02-09T15:00:00.000Z",
+                "hs_meeting_outcome": "NO_SHOW",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-02-09T15:00:00.000Z",
+                "hs_object_id": "9002"
+              },
+              "createdAt": "2026-02-01T12:00:00.000Z",
+              "updatedAt": "2026-02-09T15:00:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/meetings/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_meeting_title",
+            "hs_meeting_start_time",
+            "hs_meeting_end_time",
+            "hs_meeting_outcome",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9003",
+              "properties": {
+                "hs_timestamp": "2026-03-20T13:00:00.000Z",
+                "hs_meeting_title": "Renewal review",
+                "hs_meeting_start_time": "2026-03-20T13:00:00.000Z",
+                "hs_meeting_end_time": "2026-03-20T13:45:00.000Z",
+                "hs_meeting_outcome": "SCHEDULED",
+                "hubspot_owner_id": "81234569",
+                "hs_lastmodifieddate": "2026-03-05T09:00:00.000Z",
+                "hs_object_id": "9003"
+              },
+              "createdAt": "2026-03-05T09:00:00.000Z",
+              "updatedAt": "2026-03-05T09:00:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

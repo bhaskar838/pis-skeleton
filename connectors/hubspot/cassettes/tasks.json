@@ -1,0 +1,134 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-tasks-v3/search/post-crm-v3-objects-tasks-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/tasks/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_task_subject",
+            "hs_task_status",
+            "hs_task_priority",
+            "hs_task_type",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9701",
+              "properties": {
+                "hs_timestamp": "2026-01-12T09:00:00.000Z",
+                "hs_task_subject": "Send the proposal",
+                "hs_task_status": "COMPLETED",
+                "hs_task_priority": "HIGH",
+                "hs_task_type": "EMAIL",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-12T09:00:00.000Z",
+                "hs_object_id": "9701"
+              },
+              "createdAt": "2026-01-07T15:40:00.000Z",
+              "updatedAt": "2026-01-12T09:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "9702",
+              "properties": {
+                "hs_timestamp": "2026-02-11T09:00:00.000Z",
+                "hs_task_subject": "Call about the pilot",
+                "hs_task_status": "NOT_STARTED",
+                "hs_task_priority": "MEDIUM",
+                "hs_task_type": "CALL",
+                "hubspot_owner_id": "81234568",
+                "hs_lastmodifieddate": "2026-02-04T09:20:00.000Z",
+                "hs_object_id": "9702"
+              },
+              "createdAt": "2026-02-04T09:20:00.000Z",
+              "updatedAt": "2026-02-04T09:20:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/tasks/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_task_subject",
+            "hs_task_status",
+            "hs_task_priority",
+            "hs_task_type",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9703",
+              "properties": {
+                "hs_timestamp": "2026-03-18T09:00:00.000Z",
+                "hs_task_subject": "Prepare the renewal quote",
+                "hs_task_status": "IN_PROGRESS",
+                "hs_task_priority": "NONE",
+                "hs_task_type": "TODO",
+                "hubspot_owner_id": "81234569",
+                "hs_lastmodifieddate": "2026-03-06T11:00:00.000Z",
+                "hs_object_id": "9703"
+              },
+              "createdAt": "2026-03-02T16:05:00.000Z",
+              "updatedAt": "2026-03-06T11:00:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

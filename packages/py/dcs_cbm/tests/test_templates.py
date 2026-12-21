@@ -9,7 +9,7 @@ import pytest
 
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import FieldType
-from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Role, Template, match, normalise, razorpay
+from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Role, Template, hubspot, match, normalise, razorpay
 from dcs_cbm.templates.generic import CUSTOMER_LIST, INVOICE_REGISTER
 from dcs_cbm.templates.tally import LEDGER_ENTRIES, VOUCHERS
 
@@ -204,6 +204,156 @@ def test_a_razorpay_template_needs_the_connector_and_its_stream() -> None:
     # an invoice's line items are a child table: the rules and the reviewer map them
     items = ["_parent_row", "id", "name", "amount", "unit_amount", "currency", "quantity", "tax_rate"]
     assert found(items, parser="razorpay", stream="invoices line items")[0] is None
+
+
+# Bronze's columns for each HubSpot stream with a template, as the connector's cassettes flatten them (child
+# tables left out); tests/connector_templates maps the cassettes themselves
+def _crm(*properties: str) -> list[str]:
+    """A CRM object's columns: the properties the connector asks for, as ``properties.<name>``, beside its own."""
+    names = [f"properties.{p}" for p in (*properties, "hs_object_id")]
+    return ["id", *names, "createdAt", "updatedAt", "archived"]
+
+
+HUBSPOT = {
+    "calls": _crm(
+        "hs_timestamp",
+        "hs_call_title",
+        "hs_call_direction",
+        "hs_call_duration",
+        "hs_call_status",
+        "hubspot_owner_id",
+        "hs_lastmodifieddate",
+    ),
+    "companies": _crm(
+        "name",
+        "domain",
+        "website",
+        "phone",
+        "industry",
+        "country",
+        "city",
+        "lifecyclestage",
+        "type",
+        "hubspot_owner_id",
+        "createdate",
+        "hs_lastmodifieddate",
+    ),
+    "contacts": _crm(
+        "firstname",
+        "lastname",
+        "email",
+        "phone",
+        "jobtitle",
+        "company",
+        "lifecyclestage",
+        "hs_lead_status",
+        "hubspot_owner_id",
+        "createdate",
+        "lastmodifieddate",
+    ),
+    "deals": _crm(
+        "dealname",
+        "amount",
+        "deal_currency_code",
+        "pipeline",
+        "dealstage",
+        "closedate",
+        "hs_is_closed",
+        "hs_is_closed_won",
+        "hs_deal_stage_probability",
+        "closed_lost_reason",
+        "hubspot_owner_id",
+        "createdate",
+        "hs_lastmodifieddate",
+    ),
+    "emails": _crm(
+        "hs_timestamp",
+        "hs_email_subject",
+        "hs_email_direction",
+        "hs_email_status",
+        "hubspot_owner_id",
+        "hs_lastmodifieddate",
+    ),
+    "meetings": _crm(
+        "hs_timestamp",
+        "hs_meeting_title",
+        "hs_meeting_start_time",
+        "hs_meeting_end_time",
+        "hs_meeting_outcome",
+        "hubspot_owner_id",
+        "hs_lastmodifieddate",
+    ),
+    "notes": _crm("hs_timestamp", "hubspot_owner_id", "hs_lastmodifieddate"),
+    "owners": [
+        "id",
+        "email",
+        "firstName",
+        "lastName",
+        "userId",
+        "userIdIncludingInactive",
+        "createdAt",
+        "updatedAt",
+        "archived",
+    ],
+    "pipelines": ["id", "label", "displayOrder", "createdAt", "updatedAt", "archived"],
+    "products": _crm(
+        "name",
+        "hs_sku",
+        "price",
+        "hs_cost_of_goods_sold",
+        "hs_product_type",
+        "hs_recurring_billing_period",
+        "createdate",
+        "hs_lastmodifieddate",
+    ),
+    "tasks": _crm(
+        "hs_timestamp",
+        "hs_task_subject",
+        "hs_task_status",
+        "hs_task_priority",
+        "hs_task_type",
+        "hubspot_owner_id",
+        "hs_lastmodifieddate",
+    ),
+    "tickets": _crm(
+        "subject",
+        "hs_pipeline",
+        "hs_pipeline_stage",
+        "hs_ticket_priority",
+        "hs_ticket_category",
+        "source_type",
+        "hubspot_owner_id",
+        "createdate",
+        "hs_lastmodifieddate",
+        "closed_date",
+        "hs_first_agent_message_sent_at",
+    ),
+}
+HUBSPOT_BY_STREAM = {t.stream: t for t in hubspot.TEMPLATES}
+
+
+@pytest.mark.parametrize("stream", sorted(HUBSPOT))
+def test_each_hubspot_stream_has_its_template(stream: str) -> None:
+    template, columns = found(HUBSPOT[stream], parser="hubspot", stream=stream)
+    assert template == HUBSPOT_BY_STREAM[stream].id
+    assert columns == {role.name: role.name for role in HUBSPOT_BY_STREAM[stream].roles}
+
+
+def test_every_hubspot_template_is_tested() -> None:
+    assert frozenset(HUBSPOT) == hubspot.STREAMS
+
+
+def test_a_hubspot_template_needs_the_connector_and_its_stream() -> None:
+    assert found(HUBSPOT["deals"], parser=None, stream="deals")[0] is None
+    assert found(HUBSPOT["deals"], parser="razorpay", stream="deals")[0] is None
+    assert found(HUBSPOT["calls"], parser="hubspot", stream="communications")[0] is None  # a stream with none
+    # the stream, not the columns, says what an engagement is: every one has an ID and a time
+    assert found(HUBSPOT["calls"], parser="hubspot", stream="notes")[0] == hubspot.NOTES.id
+    # line items and the child tables have no template: the rules and the reviewer map them
+    items = ["id", "properties.name", "properties.hs_product_id", "properties.quantity", "properties.price"]
+    assert found(items, parser="hubspot", stream="line items")[0] is None
+    stages = ["_parent_row", "id", "label", "displayOrder", "metadata.probability"]
+    assert found(stages, parser="hubspot", stream="pipelines stages")[0] is None
 
 
 def test_an_invoice_register() -> None:

@@ -49,13 +49,25 @@ async def admin(cluster: Any, database: str = "postgres") -> asyncpg.Connection:
     return await asyncpg.connect(f"{base}/{database}")
 
 
+async def fixture_databases(conn: asyncpg.Connection, building: bool = False) -> dict[str, int]:
+    """The cluster's fixture databases (and half builds, with ``building``) by name: a tenant's random ID may start
+    with ``fx`` too, so names are matched as ``ensure`` matches them, never by prefix alone."""
+    rows = await conn.fetch("SELECT datname, oid FROM pg_database WHERE datname LIKE 't\\_fx%'")
+    return {
+        r["datname"]: r["oid"]
+        for r in rows
+        if contract_tests.FIXTURE_DB.fullmatch(r["datname"])
+        or (building and contract_tests.BUILDING.fullmatch(r["datname"]))
+    }
+
+
 async def test_each_fixture_gets_a_database_its_engine_ro_alone_reads(cluster: Any) -> None:
     found = await ensure(cluster.admin_url)
     assert set(found) == set(FIXTURES) and found["empty"] == tenant_of("empty")
     assert all(contract_tests.FIXTURE_DB.fullmatch(t) for t in found.values())
     conn = await admin(cluster)
     try:
-        oids = dict(await conn.fetch("SELECT datname, oid FROM pg_database WHERE datname LIKE 't\\_fx%'"))
+        oids = await fixture_databases(conn)
         for tenant in found.values():
             member = await conn.fetchrow(
                 "SELECT m.admin_option, m.inherit_option, m.set_option FROM pg_auth_members m "
@@ -70,10 +82,7 @@ async def test_each_fixture_gets_a_database_its_engine_ro_alone_reads(cluster: A
     assert await ensure(cluster.admin_url) == found  # built once: the same databases
     conn = await admin(cluster)
     try:
-        assert (
-            dict(await conn.fetch("SELECT datname, oid FROM pg_database WHERE datname LIKE 't\\_fx%'"))
-            == oids
-        )
+        assert await fixture_databases(conn) == oids
     finally:
         await conn.close()
 
@@ -129,11 +138,7 @@ async def test_stale_fixture_databases_and_half_builds_are_dropped(cluster: Any)
     await ensure(cluster.admin_url)
     conn = await admin(cluster)
     try:
-        left = {
-            r["datname"]
-            for r in await conn.fetch("SELECT datname FROM pg_database WHERE datname LIKE 't\\_fx%'")
-        }
-        assert left == {tenant_of(f) for f in FIXTURES}
+        assert set(await fixture_databases(conn, building=True)) == {tenant_of(f) for f in FIXTURES}
         assert not await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 't_fx00000000_engine_ro'")
     finally:
         await conn.close()

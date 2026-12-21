@@ -1,7 +1,7 @@
 # HubSpot (ADR-0122): DCS's public app signs in with the authorization-code grant. The token endpoint is the dated
 # one HubSpot's migration guide names in place of the deprecated /oauth/v1/token; the app's secret goes in the form.
 # Refresh tokens do not change; access tokens last 30 minutes and every answer says so in expires_in. HubSpot documents
-# no PKCE for public apps. The streams' scopes are P4-T7b's connector (synthetic until DCS's app exists, P4-Q2).
+# no PKCE for public apps. The streams' scopes are P4-T7b's connector (ADR-0124; synthetic until DCS's app exists, P4-Q2).
 provider: hubspot
 title: HubSpot
 reference: https://developers.hubspot.com/docs/api-reference/legacy/authentication/oauth-tokens/v1/migration-guide
@@ -23,6 +23,11 @@ scopes:
       products: [e-commerce]
       line_items: [e-commerce]
       tickets: [tickets]
-      engagements: [crm.objects.contacts.read]
+      # Calls, emails, meetings, notes and tasks are HubSpot's engagement objects: its v3 APIs ask for the contacts scope.
+      calls: [crm.objects.contacts.read]
+      emails: [crm.objects.contacts.read]
+      meetings: [crm.objects.contacts.read]
+      notes: [crm.objects.contacts.read]
+      tasks: [crm.objects.contacts.read]
 tokens:
   access_lifetime_s: 1800

@@ -44,6 +44,9 @@ SHOP = cassette(
     "shop",
     interaction("/v1/me", json={"id": "acct_1"}, request_headers={"Authorization": "Bearer cassette-key"}),
     interaction("/v1/orders", {"page": "1"}, json={"data": [{"id": "o1"}]}, headers={"X-Total": "1"}),
+    # a search's pages differ only in their body
+    interaction("/v1/search", method="POST", request_json={"q": "a"}, json={"results": [1], "after": "1"}),
+    interaction("/v1/search", method="POST", request_json={"q": "a", "after": "1"}, json={"results": [2]}),
 )
 
 
@@ -305,3 +308,12 @@ def test_nothing_logged_holds_a_code_or_a_token(
     assert "/oauth/acme/token" in logged
     for value in (code, verifier, tokens["access_token"], tokens["refresh_token"], CLIENT_SECRET, "st-1"):
         assert value not in logged
+
+
+def test_a_search_is_answered_by_its_body(sim: tuple[Simulator, str]) -> None:
+    _, base = sim
+    url = f"{base}/api/shop/v1/search"
+    assert requests.post(url, json={"q": "a"}, timeout=5).json() == {"results": [1], "after": "1"}
+    assert requests.post(url, data='{"after": "1", "q": "a"}', timeout=5).json() == {"results": [2]}
+    assert requests.post(url, json={"q": "a"}, timeout=5).json()["after"] == "1"  # again and again
+    assert requests.post(url, json={"q": "b"}, timeout=5).status_code == 501

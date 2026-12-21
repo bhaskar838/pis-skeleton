@@ -43,7 +43,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from dcs_connector_sdk.cassette import AUTH_HEADERS, Cassette, CassetteError, Interaction, load
+from dcs_connector_sdk.cassette import (
+    AUTH_HEADERS,
+    Cassette,
+    CassetteError,
+    Interaction,
+    load,
+    request_body,
+)
 from dcs_connector_sdk.oauth import Provider, load_providers
 
 log = logging.getLogger(__name__)
@@ -193,12 +200,20 @@ class Simulator:
 
     # ------------------------------------------------------------------ the API
     def answer(
-        self, connector: str, method: str, path: str, query: Mapping[str, str], headers: Mapping[str, str]
+        self,
+        connector: str,
+        method: str,
+        path: str,
+        query: Mapping[str, str],
+        headers: Mapping[str, str],
+        body: str | None = None,
     ) -> Interaction | None:
         lowered = {k.lower(): v for k, v in headers.items()}
         for cassette in self.cassettes.get(connector, ()):
             for item in cassette.interactions:
                 if item.method != method or item.path != path or dict(item.query) != dict(query):
+                    continue
+                if item.request_json is not None and item.request_json != body:
                     continue
                 wanted = {k.lower(): v for k, v in item.headers.items() if k.lower() not in AUTH_HEADERS}
                 if all(lowered.get(k) == v for k, v in wanted.items()):
@@ -275,12 +290,14 @@ class _Handler(BaseHTTPRequestHandler):
     def _redirect(self, location: str) -> None:
         self._send(HTTPStatus.FOUND, b"", "text/plain", {"Location": location})
 
-    def _form(self) -> dict[str, str]:
+    def _raw(self) -> str:
         size = int(self.headers.get("Content-Length") or 0)
         if size > MAX_BODY:
-            return {}
-        raw = self.rfile.read(size).decode("utf-8", "replace") if size else ""
-        return dict(parse_qsl(raw, keep_blank_values=True))
+            return ""
+        return self.rfile.read(size).decode("utf-8", "replace") if size else ""
+
+    def _form(self) -> dict[str, str]:
+        return dict(parse_qsl(self._raw(), keep_blank_values=True))
 
     # ---- routing
     def do_GET(self) -> None:
@@ -397,10 +414,9 @@ class _Handler(BaseHTTPRequestHandler):
         if not sim.bearer_ok(self.headers.get("Authorization")):
             self._json(401, {"error": "invalid_token"})
             return
-        if method != "GET":
-            self._form()  # read the body so the connection stays usable
+        body = request_body(self._raw()) if method != "GET" else None  # read, so the connection stays usable
         headers = dict(self.headers.items())
-        item = sim.answer(connector, method, path, query, headers)
+        item = sim.answer(connector, method, path, query, headers, body)
         if item is None:
             self._json(501, {"error": "not_in_cassette", "method": method, "path": path})
             return

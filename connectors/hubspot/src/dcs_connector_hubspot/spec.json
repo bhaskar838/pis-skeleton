@@ -1,0 +1,167 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "hubspot",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "hubspot"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "People in the CRM: names, e-mail, phone, job title, lifecycle stage. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "companies",
+      "title": "Companies",
+      "description": "Companies in the CRM: domain, industry, country, lifecycle stage. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "deals",
+      "title": "Deals",
+      "description": "Deals with their amount, pipeline, stage and close date. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "pipelines",
+      "title": "Deal pipelines",
+      "description": "The deal pipelines and their stages. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "owners",
+      "title": "Owners",
+      "description": "The people deals, contacts and tickets are assigned to. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "The product library: SKU, price, cost. Needs HubSpot's e-commerce permission.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": false,
+      "history": "all"
+    },
+    {
+      "name": "line_items",
+      "title": "Line items",
+      "description": "The products on deals and quotes. Needs HubSpot's e-commerce permission.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": false,
+      "history": "all"
+    },
+    {
+      "name": "tickets",
+      "title": "Tickets",
+      "description": "Support tickets: subject, priority, pipeline stage, dates. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "calls",
+      "title": "Calls",
+      "description": "Logged calls: when, direction, duration and outcome, never recordings. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "emails",
+      "title": "E-mails",
+      "description": "Logged e-mails: when, subject, direction and status, never their text. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "meetings",
+      "title": "Meetings",
+      "description": "Meetings: when, title, start, end and outcome. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "notes",
+      "title": "Notes",
+      "description": "Notes: when and by whom, never their text. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "tasks",
+      "title": "Tasks",
+      "description": "Tasks: when, subject, status, priority and type. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}

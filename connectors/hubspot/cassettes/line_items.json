@@ -1,0 +1,139 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-line-items-v3/search/post-crm-v3-objects-line_items-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/line_items/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "hs_product_id",
+            "hs_sku",
+            "quantity",
+            "price",
+            "amount",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "5001",
+              "properties": {
+                "name": "Analytics seat (annual)",
+                "hs_product_id": "4001",
+                "hs_sku": "AN-SEAT-12",
+                "quantity": "20",
+                "price": "1200",
+                "amount": "24000",
+                "createdate": "2026-01-30T16:50:00.000Z",
+                "hs_lastmodifieddate": "2026-01-30T16:50:00.000Z",
+                "hs_object_id": "5001"
+              },
+              "createdAt": "2026-01-30T16:50:00.000Z",
+              "updatedAt": "2026-01-30T16:50:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "5002",
+              "properties": {
+                "name": "Onboarding workshop",
+                "hs_product_id": "4002",
+                "hs_sku": "ONB-1",
+                "quantity": "1",
+                "price": "2500.00",
+                "amount": "2500.00",
+                "createdate": "2026-02-04T09:10:00.000Z",
+                "hs_lastmodifieddate": "2026-02-04T09:10:00.000Z",
+                "hs_object_id": "5002"
+              },
+              "createdAt": "2026-02-04T09:10:00.000Z",
+              "updatedAt": "2026-02-04T09:10:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/line_items/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "hs_product_id",
+            "hs_sku",
+            "quantity",
+            "price",
+            "amount",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "5003",
+              "properties": {
+                "name": "Data connector add-on",
+                "hs_product_id": "4003",
+                "hs_sku": "ADD-CONN",
+                "quantity": "3",
+                "price": "49.99",
+                "amount": "149.97",
+                "createdate": "2026-03-02T15:40:00.000Z",
+                "hs_lastmodifieddate": "2026-03-02T15:40:00.000Z",
+                "hs_object_id": "5003"
+              },
+              "createdAt": "2026-03-02T15:40:00.000Z",
+              "updatedAt": "2026-03-02T15:40:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

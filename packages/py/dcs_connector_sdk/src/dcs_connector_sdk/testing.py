@@ -32,12 +32,16 @@ def interaction(
     body: str | None = None,
     headers: Mapping[str, str] | None = None,
     request_headers: Mapping[str, str] | None = None,
+    request_json: Any = None,
     repeat: bool = False,
 ) -> dict[str, Any]:
-    """One interaction as a cassette file holds it. Without ``json`` or ``body`` the answer is ``{}``."""
+    """One interaction as a cassette file holds it. Without ``json`` or ``body`` the answer is ``{}``;
+    ``request_json``: the request's JSON body it answers (a search's page)."""
     request: dict[str, Any] = {"method": method, "path": path, "query": dict(query or {})}
     if request_headers:
         request["headers"] = dict(request_headers)
+    if request_json is not None:
+        request["json"] = request_json
     response: dict[str, Any] = {"status": status}
     if headers:
         response["headers"] = dict(headers)

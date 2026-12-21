@@ -1,0 +1,139 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-products-v3/search/post-crm-v3-objects-products-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/products/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "hs_sku",
+            "price",
+            "hs_cost_of_goods_sold",
+            "hs_product_type",
+            "hs_recurring_billing_period",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "4001",
+              "properties": {
+                "name": "Analytics seat (annual)",
+                "hs_sku": "AN-SEAT-12",
+                "price": "1200",
+                "hs_cost_of_goods_sold": "180",
+                "hs_product_type": "service",
+                "hs_recurring_billing_period": "P12M",
+                "createdate": "2026-01-02T09:00:00.000Z",
+                "hs_lastmodifieddate": "2026-01-02T09:00:00.000Z",
+                "hs_object_id": "4001"
+              },
+              "createdAt": "2026-01-02T09:00:00.000Z",
+              "updatedAt": "2026-01-02T09:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "4002",
+              "properties": {
+                "name": "Onboarding workshop",
+                "hs_sku": "ONB-1",
+                "price": "2500.00",
+                "hs_cost_of_goods_sold": null,
+                "hs_product_type": "service",
+                "hs_recurring_billing_period": null,
+                "createdate": "2026-01-02T09:05:00.000Z",
+                "hs_lastmodifieddate": "2026-01-18T12:00:00.000Z",
+                "hs_object_id": "4002"
+              },
+              "createdAt": "2026-01-02T09:05:00.000Z",
+              "updatedAt": "2026-01-18T12:00:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/products/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "name",
+            "hs_sku",
+            "price",
+            "hs_cost_of_goods_sold",
+            "hs_product_type",
+            "hs_recurring_billing_period",
+            "createdate",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "4003",
+              "properties": {
+                "name": "Data connector add-on",
+                "hs_sku": "ADD-CONN",
+                "price": "49.99",
+                "hs_cost_of_goods_sold": "5",
+                "hs_product_type": "service",
+                "hs_recurring_billing_period": "P1M",
+                "createdate": "2026-02-01T10:00:00.000Z",
+                "hs_lastmodifieddate": "2026-02-14T08:30:00.000Z",
+                "hs_object_id": "4003"
+              },
+              "createdAt": "2026-02-01T10:00:00.000Z",
+              "updatedAt": "2026-02-14T08:30:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -71,13 +71,14 @@ Commit format: conventional commits.
   acceptance's accepted specs (`test_acceptance.accept`) and the loader, an integration test (ADR-0109 §5): rebuild
   it after a change to the CBM, the corpus, the mapping step or the loader
 - `packages/py/dcs_connector_sdk` — the Connector SDK (§5.4, ADR-0116): a connector subclasses `RestConnector`
-  (`spec.json` beside its module, checked by `dcs_contracts.connector_spec`; a `RestStream` per stream; `auth`,
-  `CHECK`) and `read` yields `RecordBatch` / `StateCheckpoint` / `LogEvent`. dlt's `RESTClient`, paginators and
+  (`spec.json` beside its module, checked by `dcs_contracts.connector_spec`; a `RestStream` per stream, a search
+  API's with `method="POST"`, a `body` and `max_pages`, ADR-0124; `auth`, `CHECK`) and `read` yields `RecordBatch` / `StateCheckpoint` / `LogEvent`. dlt's `RESTClient`, paginators and
   retrying session only: the cursor state is DCS's (`state.CursorTracker`: from the cursor inclusive, hashed boundary
   keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). Errors are `CheckReason`
   codes, never the vendor's words (`reason_for` maps an answer a vendor gives instead of 401). Tests replay
   cassettes (`cassette.py`, our own JSON; synthetic ones name their `reference`; `scrub_errors` refuses real
-  credentials) on the production session via `testing.replay_session`.
+  credentials; a request's `json` body matched as canonical JSON) on the production session via
+  `testing.replay_session`.
   Writers (ADR-0116 §7), local files the acquire worker uploads: `landing.py` (pages as received, `.jsonl.zst`),
   `bronze.py` (ADR-0022's flattening into the parse worker's Bronze layout; `tests/connector_bronze` keeps it equal
   to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). A table's dataset is named after it,
@@ -96,7 +97,8 @@ Commit format: conventional commits.
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
-  against golden core rows (`DCS_UPDATE_GOLDEN=1`). `razorpay` is the first
+  against golden core rows (`DCS_UPDATE_GOLDEN=1`). `razorpay` is the first; `hubspot` the OAuth reference (ADR-0124:
+  the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole)
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as

@@ -1,0 +1,177 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-pipelines-v3/pipelines/get-crm-v3-pipelines-objectType",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v3/pipelines/deals",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "results": [
+            {
+              "id": "default",
+              "label": "Sales Pipeline",
+              "displayOrder": 0,
+              "createdAt": "2026-01-02T08:00:00.000Z",
+              "updatedAt": "2026-01-02T08:00:00.000Z",
+              "archived": false,
+              "stages": [
+                {
+                  "id": "appointmentscheduled",
+                  "label": "Appointment Scheduled",
+                  "displayOrder": 0,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.2"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "qualifiedtobuy",
+                  "label": "Qualified To Buy",
+                  "displayOrder": 1,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.4"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "presentationscheduled",
+                  "label": "Presentation Scheduled",
+                  "displayOrder": 2,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.6"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "decisionmakerboughtin",
+                  "label": "Decision Maker Bought-In",
+                  "displayOrder": 3,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.8"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "contractsent",
+                  "label": "Contract Sent",
+                  "displayOrder": 4,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.9"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "closedwon",
+                  "label": "Closed Won",
+                  "displayOrder": 5,
+                  "metadata": {
+                    "isClosed": "true",
+                    "probability": "1.0"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "closedlost",
+                  "label": "Closed Lost",
+                  "displayOrder": 6,
+                  "metadata": {
+                    "isClosed": "true",
+                    "probability": "0.0"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                }
+              ]
+            },
+            {
+              "id": "renewals",
+              "label": "Renewals",
+              "displayOrder": 1,
+              "createdAt": "2026-01-20T09:00:00.000Z",
+              "updatedAt": "2026-02-01T09:00:00.000Z",
+              "archived": false,
+              "stages": [
+                {
+                  "id": "renewal_due",
+                  "label": "Renewal due",
+                  "displayOrder": 0,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.3"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "renewal_negotiation",
+                  "label": "Negotiation",
+                  "displayOrder": 1,
+                  "metadata": {
+                    "isClosed": "false",
+                    "probability": "0.5"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "renewal_won",
+                  "label": "Renewed",
+                  "displayOrder": 2,
+                  "metadata": {
+                    "isClosed": "true",
+                    "probability": "1.0"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                },
+                {
+                  "id": "renewal_lost",
+                  "label": "Churned",
+                  "displayOrder": 3,
+                  "metadata": {
+                    "isClosed": "true",
+                    "probability": "0.0"
+                  },
+                  "createdAt": "2026-01-02T08:00:00.000Z",
+                  "updatedAt": "2026-01-02T08:00:00.000Z",
+                  "archived": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -29,6 +29,7 @@ dependencies = [
   "dcs-mapping-worker",
   "dcs-acquire-worker",
   "dcs-connector-razorpay",
+  "dcs-connector-hubspot",
 ]
 
 [tool.uv]
@@ -62,6 +63,7 @@ members = [
   "services/mapping_worker",
   "services/acquire_worker",
   "connectors/razorpay",
+  "connectors/hubspot",
 ]
 
 [tool.uv.sources]
@@ -91,6 +93,7 @@ dcs-tool-runner = { workspace = true }
 dcs-mapping-worker = { workspace = true }
 dcs-acquire-worker = { workspace = true }
 dcs-connector-razorpay = { workspace = true }
+dcs-connector-hubspot = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -141,7 +144,7 @@ max-line-length = 120
 "**/migrations/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "acquire_worker", "dcs_connector_razorpay"]
+known-first-party = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway", "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot"]
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
@@ -169,7 +172,7 @@ warn_required_dynamic_aliases = false
 root_packages = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_contracts", "dcs_tool_sdk", "dcs_connector_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox",
   "parse_docs", "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher",
-  "tool_runner", "acquire_worker", "dcs_connector_razorpay"]
+  "tool_runner", "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot"]
 include_external_packages = true
 
 # Phase 2 plan D4 (ADR-0044): an LLM proposes Mapping Specs; it never takes part in compiling or running them, nor in
@@ -179,7 +182,7 @@ include_external_packages = true
 name = "No LLM on the transform or data path (D4)"
 type = "forbidden"
 source_modules = ["dcs_dsl", "dcs_transform", "transform_worker", "data_api", "tool_runner", "dcs_connector_sdk",
-  "acquire_worker", "dcs_connector_razorpay"]
+  "acquire_worker", "dcs_connector_razorpay", "dcs_connector_hubspot"]
 forbidden_modules = ["dcs_model_gateway", "anthropic", "openai"]
 
 # Plan D3 (ADR-0048): the Model Gateway is a library of the mapping worker (P2-T6a) and of nothing else. control-api in
@@ -208,7 +211,7 @@ forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl
 [[tool.importlinter.contracts]]
 name = "The Connector SDK and the connectors depend on the contracts and dlt only (P4 D3)"
 type = "forbidden"
-source_modules = ["dcs_connector_sdk", "dcs_connector_razorpay"]
+source_modules = ["dcs_connector_sdk", "dcs_connector_razorpay", "dcs_connector_hubspot"]
 forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl", "dcs_transform", "dcs_model_gateway",
   "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
   "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner",

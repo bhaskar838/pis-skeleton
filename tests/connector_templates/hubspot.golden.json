@@ -1,0 +1,1279 @@
+{
+ "calls": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "direction": "map_values(col(\"properties.hs_call_direction\"), {\"INBOUND\": \"inbound\", \"OUTBOUND\": \"outbound\"}, \"internal\")",
+   "kind": "\"call\"",
+   "occurred_at": "parse_datetime(col(\"properties.hs_timestamp\"), \"ISO 8601\")",
+   "outcome": "trim(col(\"properties.hs_call_status\"))",
+   "status": "map_values(col(\"properties.hs_call_status\"), {\"COMPLETED\": \"done\", \"BUSY\": \"done\", \"NO_ANSWER\": \"done\", \"FAILED\": \"done\", \"CANCELED\": \"cancelled\", \"QUEUED\": \"planned\", \"CONNECTING\": \"planned\", \"RINGING\": \"planned\"}, \"other\")",
+   "subject": "trim(col(\"properties.hs_call_title\"))"
+  },
+  "notes": [
+   "matched template hubspot_calls@1: HubSpot calls: one row per logged call"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "direction": "outbound",
+    "kind": "call",
+    "occurred_at": "2026-01-07T15:00:00+00:00",
+    "outcome": "COMPLETED",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Discovery call"
+   },
+   {
+    "direction": "outbound",
+    "kind": "call",
+    "occurred_at": "2026-01-13T10:00:00+00:00",
+    "outcome": "NO_ANSWER",
+    "reasons": [],
+    "row": 2,
+    "status": "done",
+    "subject": "Follow-up"
+   },
+   {
+    "direction": "inbound",
+    "kind": "call",
+    "occurred_at": "2026-02-18T16:30:00+00:00",
+    "outcome": "COMPLETED",
+    "reasons": [],
+    "row": 3,
+    "status": "done",
+    "subject": "Pricing questions"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:hubspot_calls@1"
+ },
+ "companies": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 4
+      }
+     ],
+     "loaded": 4,
+     "reasons": {},
+     "rows": 4,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 4
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "first_seen_at": "parse_datetime(col(\"createdAt\"), \"ISO 8601\")",
+   "industry": "trim(col(\"properties.industry\"))",
+   "lifecycle_stage": "map_values(col(\"properties.lifecyclestage\"), {\"subscriber\": \"prospect\", \"lead\": \"prospect\", \"marketingqualifiedlead\": \"prospect\", \"salesqualifiedlead\": \"prospect\", \"opportunity\": \"prospect\", \"customer\": \"active\", \"evangelist\": \"active\"}, \"other\")",
+   "name": "trim(col(\"properties.name\"))",
+   "phone_e164": "phone_e164(col(\"properties.phone\"), \"US\")",
+   "type": "if_(regex_match(col(\"properties.type\"), \"^VENDOR$\"), \"vendor\", \"b2b\")",
+   "website": "trim(col(\"properties.website\"))"
+  },
+  "notes": [
+   "matched template hubspot_companies@1: HubSpot companies: one row per company in the CRM"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "2001",
+    "first_seen_at": "2026-01-05T09:10:00+00:00",
+    "industry": "RETAIL",
+    "lifecycle_stage": "active",
+    "name": "Brightwave Retail",
+    "phone_e164": "+15125550100",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b",
+    "website": "https://brightwave.example"
+   },
+   {
+    "code": "2002",
+    "first_seen_at": "2026-01-08T14:00:00+00:00",
+    "industry": "LOGISTICS_AND_SUPPLY_CHAIN",
+    "lifecycle_stage": "prospect",
+    "name": "Northgate Logistics",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2b",
+    "website": null
+   },
+   {
+    "code": "2003",
+    "first_seen_at": "2026-01-20T11:25:00+00:00",
+    "industry": "HOSPITAL_HEALTH_CARE",
+    "lifecycle_stage": "prospect",
+    "name": "Kestrel Health",
+    "phone_e164": "+442079460000",
+    "reasons": [],
+    "row": 3,
+    "type": "b2b",
+    "website": "https://kestrelhealth.example"
+   },
+   {
+    "code": "2004",
+    "first_seen_at": "2026-02-09T13:10:00+00:00",
+    "industry": "FOOD_PRODUCTION",
+    "lifecycle_stage": "active",
+    "name": "Orchid Foods",
+    "phone_e164": "+15035550170",
+    "reasons": [],
+    "row": 4,
+    "type": "b2b",
+    "website": null
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:hubspot_companies@1"
+ },
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [],
+     "loaded": 5,
+     "reasons": {},
+     "rows": 5,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 5
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"properties.email\"))",
+   "first_name": "trim(col(\"properties.firstname\"))",
+   "full_name": "trim(concat(col(\"properties.firstname\"), \" \", col(\"properties.lastname\")))",
+   "job_title": "trim(col(\"properties.jobtitle\"))",
+   "last_name": "trim(col(\"properties.lastname\"))",
+   "phone_e164": "phone_e164(col(\"properties.phone\"), \"US\")"
+  },
+  "notes": [
+   "matched template hubspot_contacts@1: HubSpot contacts: one row per person in the CRM"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "1001",
+    "email": "priya.nair@example.com",
+    "first_name": "Priya",
+    "full_name": "Priya Nair",
+    "job_title": "Head of Finance",
+    "last_name": "Nair",
+    "phone_e164": "+15125550101",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "1002",
+    "email": "tomas.l@example.org",
+    "first_name": "Tomas",
+    "full_name": "Tomas Lindqvist",
+    "job_title": "Operations Manager",
+    "last_name": "Lindqvist",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "1003",
+    "email": "aisha.bello@example.com",
+    "first_name": "Aisha",
+    "full_name": "Aisha Bello",
+    "job_title": "Clinic Director",
+    "last_name": "Bello",
+    "phone_e164": "+442079460018",
+    "reasons": [],
+    "row": 3
+   },
+   {
+    "code": "1004",
+    "email": "kenji@example.net",
+    "first_name": "Kenji",
+    "full_name": "Kenji Watanabe",
+    "job_title": null,
+    "last_name": "Watanabe",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 4
+   },
+   {
+    "code": "1005",
+    "email": "rosa.mendes@example.com",
+    "first_name": "Rosa",
+    "full_name": "Rosa Mendes",
+    "job_title": "Founder",
+    "last_name": "Mendes",
+    "phone_e164": "+15035550177",
+    "reasons": [],
+    "row": 5
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:hubspot_contacts@1"
+ },
+ "deals": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "opportunity",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "probability",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "expected_close",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 5
+      }
+     ],
+     "loaded": 5,
+     "reasons": {},
+     "rows": 5,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 8575050,
+       "read": 8575050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 5
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"properties.amount\"), decimal), coalesce(upper(trim(col(\"properties.deal_currency_code\"))), \"USD\"))",
+   "code": "trim(col(\"id\"))",
+   "currency": "coalesce(upper(trim(col(\"properties.deal_currency_code\"))), \"USD\")",
+   "expected_close": "local_date(parse_datetime(col(\"properties.closedate\"), \"ISO 8601\"), \"UTC\")",
+   "lost_reason": "trim(col(\"properties.closed_lost_reason\"))",
+   "name": "trim(col(\"properties.dealname\"))",
+   "probability": "cast(col(\"properties.hs_deal_stage_probability\"), decimal)",
+   "status": "if_(regex_match(col(\"properties.hs_is_closed_won\"), \"^true$\"), \"won\", if_(regex_match(col(\"properties.hs_is_closed\"), \"^true$\"), \"lost\", \"open\"))"
+  },
+  "notes": [
+   "matched template hubspot_deals@1: HubSpot deals: one row per deal, in any pipeline"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "2400000",
+    "code": "3001",
+    "currency": "USD",
+    "expected_close": "2026-01-30",
+    "lost_reason": null,
+    "name": "Brightwave - annual plan",
+    "probability": "1.0000000000",
+    "reasons": [],
+    "row": 1,
+    "status": "won"
+   },
+   {
+    "amount_minor": "850050",
+    "code": "3002",
+    "currency": "EUR",
+    "expected_close": "2026-03-31",
+    "lost_reason": null,
+    "name": "Northgate - pilot",
+    "probability": "0.6000000000",
+    "reasons": [],
+    "row": 2,
+    "status": "open"
+   },
+   {
+    "amount_minor": "4125000",
+    "code": "3003",
+    "currency": "USD",
+    "expected_close": "2026-02-20",
+    "lost_reason": "Chose another vendor",
+    "name": "Kestrel Health - clinics rollout",
+    "probability": "0.0000000000",
+    "reasons": [],
+    "row": 3,
+    "status": "lost"
+   },
+   {
+    "amount_minor": "1200000",
+    "code": "3004",
+    "currency": "USD",
+    "expected_close": "2026-04-15",
+    "lost_reason": null,
+    "name": "Orchid Foods - renewal",
+    "probability": "0.5000000000",
+    "reasons": [],
+    "row": 4,
+    "status": "open"
+   },
+   {
+    "amount_minor": null,
+    "code": "3005",
+    "currency": "USD",
+    "expected_close": null,
+    "lost_reason": null,
+    "name": "Brightwave - extra seats",
+    "probability": "0.2000000000",
+    "reasons": [],
+    "row": 5,
+    "status": "open"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "opportunity",
+  "template": "template:hubspot_deals@1"
+ },
+ "emails": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "direction": "map_values(col(\"properties.hs_email_direction\"), {\"EMAIL\": \"outbound\", \"FORWARDED_EMAIL\": \"outbound\", \"INCOMING_EMAIL\": \"inbound\"}, \"outbound\")",
+   "kind": "\"email\"",
+   "occurred_at": "parse_datetime(col(\"properties.hs_timestamp\"), \"ISO 8601\")",
+   "outcome": "trim(col(\"properties.hs_email_status\"))",
+   "status": "\"done\"",
+   "subject": "trim(col(\"properties.hs_email_subject\"))"
+  },
+  "notes": [
+   "matched template hubspot_emails@1: HubSpot emails: one row per logged email"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "direction": "outbound",
+    "kind": "email",
+    "occurred_at": "2026-01-06T10:30:00+00:00",
+    "outcome": "SENT",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Your annual plan proposal"
+   },
+   {
+    "direction": "inbound",
+    "kind": "email",
+    "occurred_at": "2026-01-06T18:02:00+00:00",
+    "outcome": null,
+    "reasons": [],
+    "row": 2,
+    "status": "done",
+    "subject": "Re: Your annual plan proposal"
+   },
+   {
+    "direction": "outbound",
+    "kind": "email",
+    "occurred_at": "2026-02-05T08:00:00+00:00",
+    "outcome": "BOUNCED",
+    "reasons": [],
+    "row": 3,
+    "status": "done",
+    "subject": "Pilot kickoff"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:hubspot_emails@1"
+ },
+ "line_items": {
+  "template": null
+ },
+ "meetings": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"meeting\"",
+   "occurred_at": "coalesce(parse_datetime(col(\"properties.hs_meeting_start_time\"), \"ISO 8601\"), parse_datetime(col(\"properties.hs_timestamp\"), \"ISO 8601\"))",
+   "outcome": "trim(col(\"properties.hs_meeting_outcome\"))",
+   "status": "map_values(col(\"properties.hs_meeting_outcome\"), {\"SCHEDULED\": \"planned\", \"RESCHEDULED\": \"planned\", \"COMPLETED\": \"done\", \"CANCELED\": \"cancelled\"}, \"other\")",
+   "subject": "trim(col(\"properties.hs_meeting_title\"))"
+  },
+  "notes": [
+   "matched template hubspot_meetings@1: HubSpot meetings: one row per logged meeting"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-01-14T10:00:00+00:00",
+    "outcome": "COMPLETED",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Demo for Brightwave"
+   },
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-02-09T14:30:00+00:00",
+    "outcome": "NO_SHOW",
+    "reasons": [],
+    "row": 2,
+    "status": "other",
+    "subject": "Kestrel clinics walkthrough"
+   },
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-03-20T13:00:00+00:00",
+    "outcome": "SCHEDULED",
+    "reasons": [],
+    "row": 3,
+    "status": "planned",
+    "subject": "Renewal review"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:hubspot_meetings@1"
+ },
+ "notes": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"note\"",
+   "occurred_at": "parse_datetime(col(\"properties.hs_timestamp\"), \"ISO 8601\")",
+   "status": "\"done\""
+  },
+  "notes": [
+   "matched template hubspot_notes@1: HubSpot notes: one row per logged note"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "note",
+    "occurred_at": "2026-01-07T15:35:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "done"
+   },
+   {
+    "kind": "note",
+    "occurred_at": "2026-02-20T10:05:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "done"
+   },
+   {
+    "kind": "note",
+    "occurred_at": "2026-03-02T15:50:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "done"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:hubspot_notes@1"
+ },
+ "owners": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"email\"))",
+   "employee_code": "trim(col(\"id\"))",
+   "full_name": "trim(concat(col(\"firstName\"), \" \", col(\"lastName\")))"
+  },
+  "notes": [
+   "matched template hubspot_owners@1: HubSpot owners: one row per person records are assigned to (their teams are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_mrvhmerkhq6vespuygo7jsguwq",
+    "employee_code": "p_cwgjm55qvzysrw5upjzwjrf5zf",
+    "full_name": "p_q7pordatgldyqhssyyp6qeh2mx",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "email": "p_3nesuzqvt7kyefkdj4wpu4fgnr",
+    "employee_code": "p_njd6zmrc3ivkcyg66qvuui2ysn",
+    "full_name": "p_twtq737guj3rvtceno7wy7vdjh",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "email": null,
+    "employee_code": "p_espgak6hmat6bbwo5buexecgev",
+    "full_name": "p_ca3perthbql2reyjvpaiks46de",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:hubspot_owners@1"
+ },
+ "owners.teams": {
+  "template": null
+ },
+ "pipelines": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "pipeline",
+     "fields": [],
+     "loaded": 2,
+     "reasons": {},
+     "rows": 2,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 2
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "name": "trim(col(\"label\"))"
+  },
+  "notes": [
+   "matched template hubspot_pipelines@1: HubSpot deal pipelines: one row per pipeline (its stages are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "default",
+    "name": "Sales Pipeline",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "renewals",
+    "name": "Renewals",
+    "reasons": [],
+    "row": 2
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "pipeline",
+  "template": "template:hubspot_pipelines@1"
+ },
+ "pipelines.stages": {
+  "template": null
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "price_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "cost_minor",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "price_minor",
+       "loaded": 374999,
+       "read": 374999,
+       "total_row": null
+      },
+      {
+       "field": "cost_minor",
+       "loaded": 18500,
+       "read": 18500,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"properties.hs_sku\"))",
+   "cost_minor": "to_minor(cast(col(\"properties.hs_cost_of_goods_sold\"), decimal), \"USD\")",
+   "currency": "\"USD\"",
+   "kind": "map_values(col(\"properties.hs_product_type\"), {\"inventory\": \"goods\", \"non_inventory\": \"goods\", \"service\": \"service\"}, \"other\")",
+   "name": "trim(col(\"properties.name\"))",
+   "price_minor": "to_minor(cast(col(\"properties.price\"), decimal), \"USD\")"
+  },
+  "notes": [
+   "matched template hubspot_products@1: HubSpot products: one row per product in the library"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "AN-SEAT-12",
+    "cost_minor": "18000",
+    "currency": "USD",
+    "kind": "service",
+    "name": "Analytics seat (annual)",
+    "price_minor": "120000",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "ONB-1",
+    "cost_minor": null,
+    "currency": "USD",
+    "kind": "service",
+    "name": "Onboarding workshop",
+    "price_minor": "250000",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "ADD-CONN",
+    "cost_minor": "500",
+    "currency": "USD",
+    "kind": "service",
+    "name": "Data connector add-on",
+    "price_minor": "4999",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:hubspot_products@1"
+ },
+ "tasks": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"task\"",
+   "occurred_at": "parse_datetime(col(\"properties.hs_timestamp\"), \"ISO 8601\")",
+   "status": "map_values(col(\"properties.hs_task_status\"), {\"NOT_STARTED\": \"planned\", \"IN_PROGRESS\": \"planned\", \"WAITING\": \"planned\", \"DEFERRED\": \"planned\", \"COMPLETED\": \"done\"}, \"other\")",
+   "subject": "trim(col(\"properties.hs_task_subject\"))"
+  },
+  "notes": [
+   "matched template hubspot_tasks@1: HubSpot tasks: one row per logged task"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "task",
+    "occurred_at": "2026-01-12T09:00:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Send the proposal"
+   },
+   {
+    "kind": "task",
+    "occurred_at": "2026-02-11T09:00:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "planned",
+    "subject": "Call about the pilot"
+   },
+   {
+    "kind": "task",
+    "occurred_at": "2026-03-18T09:00:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "planned",
+    "subject": "Prepare the renewal quote"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:hubspot_tasks@1"
+ },
+ "tickets": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ticket",
+     "fields": [
+      {
+       "field": "channel",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "priority",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "opened_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_response_at",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "resolved_at",
+       "misfits": 0,
+       "present": 1
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"properties.hs_ticket_category\"))",
+   "channel": "map_values(col(\"properties.source_type\"), {\"EMAIL\": \"email\", \"CHAT\": \"chat\", \"PHONE\": \"phone\", \"FORM\": \"web_form\"}, \"other\")",
+   "first_response_at": "parse_datetime(col(\"properties.hs_first_agent_message_sent_at\"), \"ISO 8601\")",
+   "number": "trim(col(\"id\"))",
+   "opened_at": "parse_datetime(col(\"createdAt\"), \"ISO 8601\")",
+   "priority": "map_values(col(\"properties.hs_ticket_priority\"), {\"LOW\": \"low\", \"MEDIUM\": \"normal\", \"HIGH\": \"high\", \"URGENT\": \"urgent\"}, \"other\")",
+   "resolved_at": "parse_datetime(col(\"properties.closed_date\"), \"ISO 8601\")",
+   "status": "if_(is_null(col(\"properties.closed_date\")), map_values(col(\"properties.hs_pipeline_stage\"), {\"1\": \"new\", \"2\": \"pending\", \"3\": \"open\", \"4\": \"closed\"}, \"open\"), \"closed\")",
+   "subject": "trim(col(\"properties.subject\"))"
+  },
+  "notes": [
+   "matched template hubspot_tickets@1: HubSpot tickets: one row per support ticket"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "PRODUCT_ISSUE",
+    "channel": "email",
+    "first_response_at": "2026-01-09T09:15:00+00:00",
+    "number": "6001",
+    "opened_at": "2026-01-09T08:00:00+00:00",
+    "priority": "high",
+    "reasons": [],
+    "resolved_at": "2026-01-10T12:30:00+00:00",
+    "row": 1,
+    "status": "closed",
+    "subject": "Cannot export the monthly report"
+   },
+   {
+    "category": "BILLING_ISSUE",
+    "channel": "web_form",
+    "first_response_at": "2026-02-12T10:00:00+00:00",
+    "number": "6002",
+    "opened_at": "2026-02-11T14:20:00+00:00",
+    "priority": "low",
+    "reasons": [],
+    "resolved_at": null,
+    "row": 2,
+    "status": "pending",
+    "subject": "Invoice address change"
+   },
+   {
+    "category": "GENERAL_INQUIRY",
+    "channel": "chat",
+    "first_response_at": null,
+    "number": "6003",
+    "opened_at": "2026-03-04T09:45:00+00:00",
+    "priority": "normal",
+    "reasons": [],
+    "resolved_at": null,
+    "row": 3,
+    "status": "new",
+    "subject": "Question about seat limits"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ticket",
+  "template": "template:hubspot_tickets@1"
+ }
+}

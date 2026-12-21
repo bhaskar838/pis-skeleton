@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from dcs_cbm.templates import generic, razorpay, tally
+from dcs_cbm.templates import generic, hubspot, razorpay, tally
 from dcs_cbm.templates.format import CURRENCY, Dsl, Found, Role, Template, Value, match, normalise
 
-TEMPLATES: tuple[Template, ...] = (*tally.TEMPLATES, *razorpay.TEMPLATES, *generic.TEMPLATES)
+TEMPLATES: tuple[Template, ...] = (
+    *tally.TEMPLATES,
+    *razorpay.TEMPLATES,
+    *hubspot.TEMPLATES,
+    *generic.TEMPLATES,
+)
 
 __all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]

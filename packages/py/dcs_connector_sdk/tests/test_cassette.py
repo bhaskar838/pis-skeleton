@@ -179,3 +179,25 @@ def test_a_miss_never_shows_header_values_or_query_values() -> None:
         )
     assert "s3cret" not in str(caught.value)
     replay.close()
+
+
+def test_a_request_body_must_be_the_one_named_whatever_its_key_order() -> None:
+    from dcs_connector_sdk.cassette import ReplayAdapter, canonical_json, request_body
+
+    tape = cassette(
+        "acme",
+        interaction("/v1/search", method="POST", request_json={"q": "a", "after": "2"}, json={"page": 2}),
+        interaction("/v1/search", method="POST", request_json={"q": "a"}, json={"page": 1}),
+        interaction("/v1/search", method="POST", json={"page": "any"}),  # names no body: answers any
+    )
+    replay = ReplayAdapter(tape)
+    first = request_body(b'{ "q" : "a" }')
+    assert first == canonical_json({"q": "a"})
+    assert replay.match("POST", "/v1/search", {}, {}, first).body == b'{"page": 1}'
+    assert (
+        replay.match("POST", "/v1/search", {}, {}, request_body('{"after":"2","q":"a"}')).body
+        == b'{"page": 2}'
+    )
+    assert replay.match("POST", "/v1/search", {}, {}, request_body("not json")).body == b'{"page": "any"}'
+    assert request_body(None) is None and request_body(b"") is None
+    assert replay.bodies == [first, canonical_json({"after": "2", "q": "a"}), None]

@@ -1,0 +1,194 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/search/post-crm-v3-objects-contacts-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "firstname",
+            "lastname",
+            "email",
+            "phone",
+            "jobtitle",
+            "company",
+            "lifecyclestage",
+            "hs_lead_status",
+            "hubspot_owner_id",
+            "createdate",
+            "lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 5,
+          "results": [
+            {
+              "id": "1001",
+              "properties": {
+                "firstname": "Priya",
+                "lastname": "Nair",
+                "email": "priya.nair@example.com",
+                "phone": "+1 512 555 0101",
+                "jobtitle": "Head of Finance",
+                "company": "Brightwave Retail",
+                "lifecyclestage": "customer",
+                "hs_lead_status": "CONNECTED",
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-01-05T09:12:44.120Z",
+                "lastmodifieddate": "2026-01-06T10:00:01.500Z",
+                "hs_object_id": "1001"
+              },
+              "createdAt": "2026-01-05T09:12:44.120Z",
+              "updatedAt": "2026-01-06T10:00:01.500Z",
+              "archived": false
+            },
+            {
+              "id": "1002",
+              "properties": {
+                "firstname": "Tomas",
+                "lastname": "Lindqvist",
+                "email": "tomas.l@example.org",
+                "phone": null,
+                "jobtitle": "Operations Manager",
+                "company": "Northgate Logistics",
+                "lifecyclestage": "salesqualifiedlead",
+                "hs_lead_status": "IN_PROGRESS",
+                "hubspot_owner_id": "81234568",
+                "createdate": "2026-01-08T14:03:07.000Z",
+                "lastmodifieddate": "2026-01-12T08:45:00.000Z",
+                "hs_object_id": "1002"
+              },
+              "createdAt": "2026-01-08T14:03:07.000Z",
+              "updatedAt": "2026-01-12T08:45:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "1003",
+              "properties": {
+                "firstname": "Aisha",
+                "lastname": "Bello",
+                "email": "aisha.bello@example.com",
+                "phone": "+44 20 7946 0018",
+                "jobtitle": "Clinic Director",
+                "company": "Kestrel Health",
+                "lifecyclestage": "opportunity",
+                "hs_lead_status": "OPEN_DEAL",
+                "hubspot_owner_id": "81234567",
+                "createdate": "2026-01-20T11:30:00.000Z",
+                "lastmodifieddate": "2026-02-02T16:20:30.250Z",
+                "hs_object_id": "1003"
+              },
+              "createdAt": "2026-01-20T11:30:00.000Z",
+              "updatedAt": "2026-02-02T16:20:30.250Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "3"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/contacts/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "firstname",
+            "lastname",
+            "email",
+            "phone",
+            "jobtitle",
+            "company",
+            "lifecyclestage",
+            "hs_lead_status",
+            "hubspot_owner_id",
+            "createdate",
+            "lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "3"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 5,
+          "results": [
+            {
+              "id": "1004",
+              "properties": {
+                "firstname": "Kenji",
+                "lastname": "Watanabe",
+                "email": "kenji@example.net",
+                "phone": null,
+                "jobtitle": null,
+                "company": null,
+                "lifecyclestage": "lead",
+                "hs_lead_status": "NEW",
+                "hubspot_owner_id": null,
+                "createdate": "2026-02-03T09:00:00.000Z",
+                "lastmodifieddate": "2026-02-03T09:00:00.000Z",
+                "hs_object_id": "1004"
+              },
+              "createdAt": "2026-02-03T09:00:00.000Z",
+              "updatedAt": "2026-02-03T09:00:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "1005",
+              "properties": {
+                "firstname": "Rosa",
+                "lastname": "Mendes",
+                "email": "rosa.mendes@example.com",
+                "phone": "+1 503 555 0177",
+                "jobtitle": "Founder",
+                "company": "Orchid Foods",
+                "lifecyclestage": "customer",
+                "hs_lead_status": "CONNECTED",
+                "hubspot_owner_id": "81234569",
+                "createdate": "2026-02-09T13:15:00.000Z",
+                "lastmodifieddate": "2026-03-01T12:05:09.000Z",
+                "hs_object_id": "1005"
+              },
+              "createdAt": "2026-02-09T13:15:00.000Z",
+              "updatedAt": "2026-03-01T12:05:09.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

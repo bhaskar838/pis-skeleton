@@ -1,0 +1,129 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-emails-v3/search/post-crm-v3-objects-emails-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/emails/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_email_subject",
+            "hs_email_direction",
+            "hs_email_status",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "8001",
+              "properties": {
+                "hs_timestamp": "2026-01-06T10:30:00.000Z",
+                "hs_email_subject": "Your annual plan proposal",
+                "hs_email_direction": "EMAIL",
+                "hs_email_status": "SENT",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-06T10:30:05.000Z",
+                "hs_object_id": "8001"
+              },
+              "createdAt": "2026-01-06T10:30:00.000Z",
+              "updatedAt": "2026-01-06T10:30:05.000Z",
+              "archived": false
+            },
+            {
+              "id": "8002",
+              "properties": {
+                "hs_timestamp": "2026-01-06T18:02:00.000Z",
+                "hs_email_subject": "Re: Your annual plan proposal",
+                "hs_email_direction": "INCOMING_EMAIL",
+                "hs_email_status": null,
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-06T18:02:01.000Z",
+                "hs_object_id": "8002"
+              },
+              "createdAt": "2026-01-06T18:02:00.000Z",
+              "updatedAt": "2026-01-06T18:02:01.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/emails/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_email_subject",
+            "hs_email_direction",
+            "hs_email_status",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "8003",
+              "properties": {
+                "hs_timestamp": "2026-02-05T08:00:00.000Z",
+                "hs_email_subject": "Pilot kickoff",
+                "hs_email_direction": "EMAIL",
+                "hs_email_status": "BOUNCED",
+                "hubspot_owner_id": "81234568",
+                "hs_lastmodifieddate": "2026-02-05T08:00:03.000Z",
+                "hs_object_id": "8003"
+              },
+              "createdAt": "2026-02-05T08:00:00.000Z",
+              "updatedAt": "2026-02-05T08:00:03.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

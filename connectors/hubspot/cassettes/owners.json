@@ -1,0 +1,109 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-owners-v3/owners/get-crm-v3-owners-",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v3/owners",
+        "query": {
+          "limit": "100",
+          "archived": "false"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "results": [
+            {
+              "id": "81234567",
+              "email": "asha.rao@example.com",
+              "firstName": "Asha",
+              "lastName": "Rao",
+              "userId": 9100001,
+              "userIdIncludingInactive": 9100001,
+              "createdAt": "2026-01-02T08:00:00.000Z",
+              "updatedAt": "2026-01-15T10:00:00.000Z",
+              "archived": false,
+              "teams": [
+                {
+                  "id": "301",
+                  "name": "Sales",
+                  "primary": true
+                }
+              ]
+            },
+            {
+              "id": "81234568",
+              "email": "daniel.okafor@example.com",
+              "firstName": "Daniel",
+              "lastName": "Okafor",
+              "userId": 9100002,
+              "userIdIncludingInactive": 9100002,
+              "createdAt": "2026-01-02T08:00:00.000Z",
+              "updatedAt": "2026-01-15T10:00:00.000Z",
+              "archived": false,
+              "teams": [
+                {
+                  "id": "301",
+                  "name": "Sales",
+                  "primary": true
+                }
+              ]
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2",
+              "link": "https://api.hubapi.com/crm/v3/owners?after=2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v3/owners",
+        "query": {
+          "limit": "100",
+          "archived": "false",
+          "after": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "results": [
+            {
+              "id": "81234569",
+              "email": "mei lin.tan@example.com",
+              "firstName": "Mei Lin",
+              "lastName": "Tan",
+              "userId": 9100003,
+              "userIdIncludingInactive": 9100003,
+              "createdAt": "2026-01-02T08:00:00.000Z",
+              "updatedAt": "2026-01-15T10:00:00.000Z",
+              "archived": false,
+              "teams": [
+                {
+                  "id": "302",
+                  "name": "Customer success",
+                  "primary": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

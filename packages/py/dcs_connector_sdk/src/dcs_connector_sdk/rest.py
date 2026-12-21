@@ -8,7 +8,8 @@ DCS's (``state.CursorTracker``): the start goes into the request as the stream's
 vendor returns again are dropped.
 
 A connector is a subclass: its ``spec.json`` beside its module, a ``RestStream`` per stream (path, records, paginator,
-parameters with ``{start}`` and ``{end}``), how it signs in and where a check asks. Errors leave ``read`` as a
+parameters with ``{start}`` and ``{end}``, or a search's JSON body built from them), how it signs in and where a check
+asks. Errors leave ``read`` as a
 ``ConnectorError`` with a reason code; the vendor's words never do (they can echo what was sent).
 """
 
@@ -63,10 +64,19 @@ class ConnectorError(Exception):
         self.reason, self.stream, self.status = reason, stream, status
 
 
+BodyBuilder = Callable[[str | None, str], Mapping[str, Any]]
+
+
 @dataclass(frozen=True)
 class RestStream:
     """How one stream is read. ``params`` may hold ``{start}`` (the cursor to read from, inclusive) and ``{end}`` (the
-    moment the sync started), formatted as ``param_format`` says; a stream without a cursor is read whole."""
+    moment the sync started), formatted as ``param_format`` says; a stream without a cursor is read whole.
+
+    A search API (ADR-0124 §1) is read with ``method="POST"`` and ``body``: the JSON body from the formatted start
+    (``None``: from the beginning) and end; its paginator puts the next page's cursor in the body (dlt's
+    ``cursor_body_path``). ``max_pages``: a vendor that refuses to page further (HubSpot's search, 10,000 results)
+    is read that far and the read ends there (``page_cap_reached``); only safe when the records come in cursor
+    order, so the next sync goes on from where this one stopped."""
 
     path: str
     data_selector: (
@@ -78,6 +88,9 @@ class RestStream:
     params: Mapping[str, str] = field(default_factory=dict)
     cursor_kind: CursorKind | None = None
     param_format: ParamFormat = "raw"
+    method: Literal["GET", "POST"] = "GET"
+    body: BodyBuilder | None = None
+    max_pages: int | None = None
 
 
 def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
@@ -273,24 +286,35 @@ class RestConnector:
         day = date.fromisoformat(str(raw))
         return datetime(day.year, day.month, day.day, tzinfo=UTC)
 
+    def _bounds(
+        self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
+    ) -> tuple[str | None, str]:
+        """The stream's start (``None``: from the beginning) and end, formatted as its parameters want them."""
+        end = format_param(started, "datetime", rest.param_format if rest.param_format != "raw" else "iso")
+        if rest.cursor_kind is None:
+            return None, end
+        begin: Any = start.cursor if start.cursor is not None else self.start_value(cfg)
+        return (None if begin is None else format_param(begin, rest.cursor_kind, rest.param_format)), end
+
     def _params(
         self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
     ) -> dict[str, str]:
         if rest.cursor_kind is None:
             return dict(rest.params)
-        begin: Any = start.cursor if start.cursor is not None else self.start_value(cfg)
-        values = {
-            "start": "" if begin is None else format_param(begin, rest.cursor_kind, rest.param_format),
-            "end": format_param(
-                started, "datetime", rest.param_format if rest.param_format != "raw" else "iso"
-            ),
-        }
+        begin, end = self._bounds(cfg, rest, start, started)
         params = {}
         for key, template in rest.params.items():
             if "{start}" in template and begin is None:
                 continue  # nothing to start from: read from the beginning
-            params[key] = template.replace("{start}", values["start"]).replace("{end}", values["end"])
+            params[key] = template.replace("{start}", begin or "").replace("{end}", end)
         return params
+
+    def _body(
+        self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
+    ) -> dict[str, Any] | None:
+        if rest.body is None:
+            return None
+        return dict(rest.body(*self._bounds(cfg, rest, start, started)))
 
     def _read_stream(
         self,
@@ -318,7 +342,11 @@ class RestConnector:
             session=self.session,
         )
         pages = client.paginate(
-            rest.path, params=self._params(cfg, rest, start, started), hooks={"response": [_raise]}
+            rest.path,
+            method=rest.method,
+            params=self._params(cfg, rest, start, started),
+            json=self._body(cfg, rest, start, started),
+            hooks={"response": [_raise]},
         )
         sequence = 0
         try:
@@ -344,6 +372,12 @@ class RestConnector:
                     ),
                     tuple(i for i, _ in kept),
                 )
+                capped = rest.max_pages is not None and sequence >= rest.max_pages
+                if (
+                    capped and page.paginator is not None and page.paginator.has_next_page
+                ):  # dlt's copy, as read
+                    yield LogEvent("info", "page_cap_reached", name)  # the next sync goes on from the cursor
+                    break  # before dlt asks for the page the vendor would refuse
         except ConnectorError as exc:
             raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
         except requests.HTTPError as exc:  # after dlt's retries

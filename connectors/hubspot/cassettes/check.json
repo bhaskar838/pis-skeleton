@@ -1,0 +1,34 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/account-account-info-v3/details/get-account-info-v3-details",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/account-info/v3/details",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "portalId": 24680135,
+          "accountType": "STANDARD",
+          "timeZone": "US/Eastern",
+          "companyCurrency": "USD",
+          "additionalCurrencies": [
+            "EUR"
+          ],
+          "utcOffset": "-05:00",
+          "utcOffsetMilliseconds": -18000000,
+          "uiDomain": "app.hubspot.com",
+          "dataHostingLocation": "na1"
+        }
+      }
+    }
+  ]
+}

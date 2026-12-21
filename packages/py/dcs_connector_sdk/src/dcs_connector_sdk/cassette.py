@@ -6,12 +6,14 @@ CI never calls a vendor (§14.2). A cassette is JSON::
      "reference": "https://razorpay.com/docs/api/...",          # where a synthetic cassette's shapes come from
      "interactions": [
        {"request": {"method": "GET", "path": "/v1/payments", "query": {"from": "0", "count": "100"},
-                    "headers": {"Authorization": "Basic ..."}},   # optional: only these headers must match
+                    "headers": {"Authorization": "Basic ..."},    # optional: only these headers must match
+                    "json": {...}},                               # optional: the request's JSON body, exactly
         "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "json": {...}},
         "repeat": false}]}                                        # true: may answer any number of times
 
 A request plays the first interaction not yet played whose method and path are equal, whose query is the request's
-query exactly (as text) and whose headers are among the request's; a repeating one plays every time. A request no
+query exactly (as text), whose headers are among the request's and, when it names one, whose JSON body is the
+request's (a search API's pages differ only there); a repeating one plays every time. A request no
 interaction answers is a ``CassetteMissError``: a test fails, and the simulator answers 501. ``synthetic`` cassettes are
 written from the vendor's reference (P4-Q1) and say where; recorded ones replace them, with credentials scrubbed:
 ``scrub_errors`` finds a cassette whose requests carry anything but the fake credentials tests use.
@@ -57,6 +59,24 @@ class Interaction:
     response_headers: Mapping[str, str]
     body: bytes = field(repr=False)
     repeat: bool = False
+    request_json: str | None = field(
+        default=None, repr=False
+    )  # the request body it answers, canonical; None: any
+
+
+def canonical_json(value: Any) -> str:
+    """A JSON value as one text, whatever the key order or spacing it was written with."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def request_body(raw: bytes | str | None) -> str | None:
+    """A request's body as ``canonical_json``, or ``None`` when it has none or it is not JSON."""
+    if not raw:
+        return None
+    try:
+        return canonical_json(json.loads(raw))
+    except ValueError:
+        return None
 
 
 @dataclass(frozen=True)
@@ -114,6 +134,7 @@ def _interaction(doc: Any, at: str) -> Interaction:
         response_headers=headers,
         body=body,
         repeat=repeat,
+        request_json=canonical_json(req["json"]) if "json" in req else None,
     )
 
 
@@ -161,15 +182,24 @@ class ReplayAdapter(BaseAdapter):
         self.calls: list[
             tuple[str, str, dict[str, str]]
         ] = []  # what was asked, in order (method, path, query)
+        self.bodies: list[str | None] = []  # each call's JSON body (canonical), in the same order
 
     def match(
-        self, method: str, path: str, query: Mapping[str, str], headers: Mapping[str, str]
+        self,
+        method: str,
+        path: str,
+        query: Mapping[str, str],
+        headers: Mapping[str, str],
+        body: str | None = None,
     ) -> Interaction:
         lowered = {k.lower(): v for k, v in headers.items()}
         with self._lock:
             self.calls.append((method, path, dict(query)))
+            self.bodies.append(body)
             for index, item in enumerate(self.interactions):
                 if index in self._played or item.method != method or item.path != path or item.query != query:
+                    continue
+                if item.request_json is not None and item.request_json != body:
                     continue
                 if any(lowered.get(k.lower()) != v for k, v in item.headers.items()):
                     continue
@@ -194,7 +224,8 @@ class ReplayAdapter(BaseAdapter):
         parts = urlsplit(request.url or "")
         query = dict(parse_qsl(parts.query, keep_blank_values=True))
         headers = {k: v if isinstance(v, str) else v.decode("latin-1") for k, v in request.headers.items()}
-        item = self.match(request.method or "GET", parts.path or "/", query, headers)
+        raw = request.body if isinstance(request.body, bytes | str) else None
+        item = self.match(request.method or "GET", parts.path or "/", query, headers, request_body(raw))
         response = requests.Response()
         response.status_code = item.status
         response.headers = CaseInsensitiveDict(item.response_headers)

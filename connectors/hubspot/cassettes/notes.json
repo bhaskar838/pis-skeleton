@@ -1,0 +1,114 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-notes-v3/search/post-crm-v3-objects-notes-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/notes/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9501",
+              "properties": {
+                "hs_timestamp": "2026-01-07T15:35:00.000Z",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-07T15:35:00.000Z",
+                "hs_object_id": "9501"
+              },
+              "createdAt": "2026-01-07T15:35:00.000Z",
+              "updatedAt": "2026-01-07T15:35:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "9502",
+              "properties": {
+                "hs_timestamp": "2026-02-20T10:05:00.000Z",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-02-20T10:05:00.000Z",
+                "hs_object_id": "9502"
+              },
+              "createdAt": "2026-02-20T10:05:00.000Z",
+              "updatedAt": "2026-02-20T10:05:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/notes/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "9503",
+              "properties": {
+                "hs_timestamp": "2026-03-02T15:50:00.000Z",
+                "hubspot_owner_id": "81234569",
+                "hs_lastmodifieddate": "2026-03-02T16:00:00.000Z",
+                "hs_object_id": "9503"
+              },
+              "createdAt": "2026-03-02T15:50:00.000Z",
+              "updatedAt": "2026-03-02T16:00:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

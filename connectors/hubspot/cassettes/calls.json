@@ -1,0 +1,134 @@
+{
+  "cassette_version": 1,
+  "connector": "hubspot",
+  "synthetic": true,
+  "reference": "https://developers.hubspot.com/docs/api-reference/crm-calls-v3/search/post-crm-v3-objects-calls-search",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/calls/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_call_title",
+            "hs_call_direction",
+            "hs_call_duration",
+            "hs_call_status",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "7001",
+              "properties": {
+                "hs_timestamp": "2026-01-07T15:00:00.000Z",
+                "hs_call_title": "Discovery call",
+                "hs_call_direction": "OUTBOUND",
+                "hs_call_duration": "1860000",
+                "hs_call_status": "COMPLETED",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-01-07T15:31:00.000Z",
+                "hs_object_id": "7001"
+              },
+              "createdAt": "2026-01-07T15:00:00.000Z",
+              "updatedAt": "2026-01-07T15:31:00.000Z",
+              "archived": false
+            },
+            {
+              "id": "7002",
+              "properties": {
+                "hs_timestamp": "2026-01-13T10:00:00.000Z",
+                "hs_call_title": "Follow-up",
+                "hs_call_direction": "OUTBOUND",
+                "hs_call_duration": "0",
+                "hs_call_status": "NO_ANSWER",
+                "hubspot_owner_id": "81234568",
+                "hs_lastmodifieddate": "2026-01-13T10:02:00.000Z",
+                "hs_object_id": "7002"
+              },
+              "createdAt": "2026-01-13T10:00:00.000Z",
+              "updatedAt": "2026-01-13T10:02:00.000Z",
+              "archived": false
+            }
+          ],
+          "paging": {
+            "next": {
+              "after": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/crm/v3/objects/calls/search",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "sorts": [
+            {
+              "propertyName": "hs_lastmodifieddate",
+              "direction": "ASCENDING"
+            }
+          ],
+          "properties": [
+            "hs_timestamp",
+            "hs_call_title",
+            "hs_call_direction",
+            "hs_call_duration",
+            "hs_call_status",
+            "hubspot_owner_id",
+            "hs_lastmodifieddate"
+          ],
+          "limit": 200,
+          "after": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "total": 3,
+          "results": [
+            {
+              "id": "7003",
+              "properties": {
+                "hs_timestamp": "2026-02-18T16:30:00.000Z",
+                "hs_call_title": "Pricing questions",
+                "hs_call_direction": "INBOUND",
+                "hs_call_duration": "1320000",
+                "hs_call_status": "COMPLETED",
+                "hubspot_owner_id": "81234567",
+                "hs_lastmodifieddate": "2026-02-18T16:52:00.000Z",
+                "hs_object_id": "7003"
+              },
+              "createdAt": "2026-02-18T16:30:00.000Z",
+              "updatedAt": "2026-02-18T16:52:00.000Z",
+              "archived": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
