@@ -6,6 +6,9 @@ strings so Temporal's JSON converter carries them unchanged between processes.
 
 from __future__ import annotations
 
+import base64
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -642,13 +645,15 @@ def sync_workflow_id(tenant_id: str, source_id: str) -> str:
 @dataclass(frozen=True)
 class SyncSourceInput:
     """``sync_run_id``: the ``sync_run`` row (status ``queued``) the caller made for this sync. ``full_refresh``: the
-    streams read again from their start, whatever their cursor says."""
+    streams read again from their start, whatever their cursor says. ``inbox``: a webhook micro-batch (ADR-0127), the
+    inbox keys of the events it lands; no vendor is asked and no cursor moves."""
 
     org_id: str
     tenant_id: str
     source_id: str
     sync_run_id: str
     full_refresh: list[str] = field(default_factory=list)
+    inbox: list[str] = field(default_factory=list)
 
 
 # A source's secret fields, stored (P4-T5a, P4-Q7, ADR-0118): control-api encrypts them to the acquire worker's
@@ -658,6 +663,10 @@ class SyncSourceInput:
 # a secret. A refusal fails the workflow and is not retried; control-api answers it as a credential not stored.
 STORE_CREDENTIAL_WORKFLOW = "StoreCredentialWorkflow"
 SOURCE_AUTH_KIND = "source_auth"  # a credential of key or basic auth; OAuth tokens are ``oauth_token``
+# a source's webhook signing secret (ADR-0127): one field, ``secret``, which control-api generates and shows once
+WEBHOOK_SECRET_KIND = "webhook_secret"  # noqa: S105 - a credential kind, not a secret
+WEBHOOK_SECRET_FIELD = "secret"  # noqa: S105 - a field's name
+WEBHOOK_SECRET_LENGTH = (32, 128)  # characters
 
 
 @dataclass(frozen=True)
@@ -775,6 +784,79 @@ class TokenAnswer:
     usable: bool
     generation: int
     reason: str | None = None
+
+
+# --- webhooks (P4-T6c, ADR-0127): control-api keeps each hook as it came in the platform bucket's staging prefix
+# (``inbox_key``, an ``inbox_document``) and signals-with-start ``WEBHOOK_WORKFLOW`` (queue ``control``,
+# ``wf:webhook:<tenant>:<source>``), the key as ``WEBHOOK_SIGNAL``'s argument. The workflow gathers keys for
+# ``batch_seconds``, then runs ``ScheduledSyncWorkflow`` with trigger ``webhook`` and the keys as ``inbox``: the sync
+# lands only events whose signature the acquire worker verifies. Keys are dropped (``DROP_INBOX_ACTIVITY``, queue
+# ``acquire``) once synced, or once they will not be.
+WEBHOOK_WORKFLOW = "WebhookWorkflow"
+WEBHOOK_SIGNAL = "event"
+WEBHOOK_TRIGGER = "webhook"
+DROP_INBOX_ACTIVITY = "acquire.drop_inbox"
+INBOX_VERSION = 1
+
+
+def webhook_workflow_id(tenant_id: str, source_id: str) -> str:
+    return f"wf:webhook:{tenant_id}:{source_id}"
+
+
+def inbox_prefix(staging_prefix: str, tenant_id: str, source_id: str) -> str:
+    return f"{staging_prefix}hooks/{tenant_id}/{source_id}/"
+
+
+def inbox_key(staging_prefix: str, tenant_id: str, source_id: str, digest: str) -> str:
+    """A hook's object: named by its body's SHA-256, so the same body twice is one object (a replay, ADR-0127)."""
+    return f"{inbox_prefix(staging_prefix, tenant_id, source_id)}{digest}.json"
+
+
+def inbox_document(body: bytes, headers: Mapping[str, str], received_at: str) -> bytes:
+    """A hook as kept: its body's bytes exactly as they came (a signature covers them) and the headers the
+    connector's scheme reads, never the rest."""
+    doc = {
+        "v": INBOX_VERSION,
+        "received_at": received_at,
+        "headers": dict(headers),
+        "body": base64.b64encode(body).decode("ascii"),
+    }
+    return json.dumps(doc, separators=(",", ":"), sort_keys=True).encode()
+
+
+def read_inbox_document(raw: bytes) -> tuple[bytes, dict[str, str], str]:
+    """``(body, headers, received_at)``; ``ValueError`` for anything ``inbox_document`` did not write."""
+    doc = json.loads(raw)
+    if not isinstance(doc, dict) or doc.get("v") != INBOX_VERSION:
+        raise ValueError("not an inbox document")
+    headers, received_at, body = doc.get("headers"), doc.get("received_at"), doc.get("body")
+    if not (
+        isinstance(headers, dict)
+        and all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items())
+        and isinstance(received_at, str)
+        and isinstance(body, str)
+    ):
+        raise ValueError("not an inbox document")
+    return base64.b64decode(body, validate=True), headers, received_at
+
+
+@dataclass(frozen=True)
+class WebhookInput:
+    """``batch_seconds``: how long the first pending hook waits for others. ``pending``: keys gathered and not yet
+    synced, each with the syncs that already failed it, carried across continue-as-new."""
+
+    org_id: str
+    tenant_id: str
+    source_id: str
+    batch_seconds: int = 30
+    pending: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DropInboxInput:
+    tenant_id: str
+    source_id: str
+    keys: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 PROVISION_WORKFLOW = "ProvisionTenantWorkflow"
 DEPROVISION_WORKFLOW = "DeprovisionTenantWorkflow"
@@ -96,9 +96,14 @@ def sync_schedule_id(tenant_id: str, source_id: str) -> str:
 
 @dataclass(frozen=True)
 class ScheduledSyncInput:
+    """``trigger``: ``schedule`` (a Schedule's firing) or ``webhook`` (a webhook micro-batch, ADR-0127, whose inbox
+    keys are ``inbox``)."""
+
     org_id: str
     tenant_id: str
     source_id: str
+    trigger: str = "schedule"
+    inbox: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

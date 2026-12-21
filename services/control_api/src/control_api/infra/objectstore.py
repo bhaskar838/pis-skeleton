@@ -101,6 +101,10 @@ class TenantObjectStore:
         self._s3 = client
         self._cfg = cfg
 
+    @property
+    def client(self) -> S3Client:
+        return self._s3
+
     async def create_prefixes(self, tenant_id: str, kms_key_arn: str | None) -> list[str]:
         def _put() -> list[str]:
             keys: list[str] = []

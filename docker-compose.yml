@@ -217,6 +217,7 @@ services:
       DCS_SMTP_HOST: mailpit
       DCS_SMTP_PORT: "1025"
       DCS_WEB_BASE_URL: http://localhost:3000
+      DCS_WEBHOOK_BASE_URL: http://localhost:8001  # sources' webhook URLs start here (ADR-0127)
       DCS_KEYCLOAK_ADMIN_ENABLED: "true"
       DCS_KEYCLOAK_BASE_URL: http://keycloak.localhost:8080
       DCS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${DCS_KC_CONTROL_API_CLIENT_SECRET}

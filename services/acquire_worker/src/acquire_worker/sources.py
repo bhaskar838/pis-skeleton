@@ -19,11 +19,17 @@ from typing import Any
 
 from dcs_connector_sdk.types import StreamSelection
 from dcs_contracts.connector_spec import ConnectorSpec
-from dcs_contracts.workflows import SOURCE_AUTH_KIND
+from dcs_contracts.workflows import (
+    SOURCE_AUTH_KIND,
+    WEBHOOK_SECRET_FIELD,
+    WEBHOOK_SECRET_KIND,
+    WEBHOOK_SECRET_LENGTH,
+)
 from dcs_vault import build_aad
 
 AUTH_CREDENTIAL = SOURCE_AUTH_KIND
 OAUTH_CREDENTIAL = "oauth_token"
+WEBHOOK_CREDENTIAL = WEBHOOK_SECRET_KIND
 
 
 class SourceConfigError(Exception):
@@ -73,6 +79,16 @@ def credential_kind(auth_type: str) -> str:
 
 def credential_aad(tenant_id: str, kind: str, source_id: str) -> str:
     return build_aad(tenant_id, kind, source_id)
+
+
+def webhook_secret_errors(fields: dict[str, str]) -> list[str]:
+    """A webhook secret's one field, as control-api makes it (ADR-0127); pointers, never the value."""
+    low, high = WEBHOOK_SECRET_LENGTH
+    if set(fields) != {WEBHOOK_SECRET_FIELD}:
+        return [f"/{WEBHOOK_SECRET_FIELD}: the only field"]
+    if not low <= len(fields[WEBHOOK_SECRET_FIELD]) <= high:
+        return [f"/{WEBHOOK_SECRET_FIELD}: {low} to {high} characters"]
+    return []
 
 
 def credential_fields(plaintext: bytes) -> dict[str, str]:

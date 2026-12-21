@@ -70,12 +70,14 @@ class StreamOutcome:
 @dataclass(frozen=True)
 class ExtractResult:
     """``manifest_key``: the batch's stored manifest, ``None`` when no stream landed a record. ``check``: why the
-    source failed its check (then no stream was read)."""
+    source failed its check (then no stream was read). ``webhooks``: a webhook micro-batch's counts (ADR-0127):
+    ``events`` verified, ``forged``, ``unreadable`` and ``missing`` (dropped before its sync)."""
 
     batch_id: str
     manifest_key: str | None
     streams: list[StreamOutcome]
     check: str | None = None
+    webhooks: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

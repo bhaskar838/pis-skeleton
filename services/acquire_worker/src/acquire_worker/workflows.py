@@ -170,6 +170,8 @@ class SyncSourceWorkflow:
                 extracted = await self._extract(inp)  # once: the token the source's TokenWorkflow refreshed
             stats: dict[str, Any] = {"connector": f"{begun.connector}/{begun.version}"}
             stats.update(outcome_stats(extracted.streams))
+            if extracted.webhooks:  # a webhook micro-batch's counts (ADR-0127)
+                stats["webhooks"] = dict(extracted.webhooks)
             if extracted.check is not None:
                 return await self._finish(inp, "failed", extracted.check, stats)
             failed = [o for o in extracted.streams if o.status == "failed"]

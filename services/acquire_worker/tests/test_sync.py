@@ -13,7 +13,7 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
-from acquire_worker.sync import Progress, StoppedError, read_source, read_stream
+from acquire_worker.sync import Progress, StoppedError, Webhook, read_events, read_source, read_stream
 from acquire_worker.testing import (
     ORDERS,
     SHOP_KEY,
@@ -227,3 +227,54 @@ def test_a_cassette_miss_is_never_mistaken_for_the_vendors_error(tmp_path: Path)
     connector, _ = shop(me())
     with pytest.raises(AssertionError):  # CassetteMissError: a test that asks what no cassette answers fails
         read_stream(connector, CFG, StreamSelection("customers"), {}, tmp_path, Progress())
+
+
+def hook(body: bytes, **records: list[dict[str, Any]]) -> Webhook:
+    return Webhook(body, "application/json", records, datetime(2026, 3, 1, tzinfo=UTC))
+
+
+def test_webhooks_land_each_event_as_a_page_of_every_stream_it_fills(tmp_path: Path) -> None:
+    """ADR-0127: no check and no vendor; an event's body is a landing page of each stream it brings records of, and
+    its records are that page's rows; a chosen stream no event fills lands nothing; no cursor moves."""
+    events = [
+        hook(b'{"e":1}', orders=[{"id": "o1", "amount": "5"}]),
+        hook(b'{"e":2}', refunds=[{"id": "r1"}]),
+        hook(b'{"e":3}', orders=[{"id": "o2"}, {"id": "o3"}], refunds=[{"id": "r2"}]),
+    ]
+    chosen = [StreamSelection("orders"), StreamSelection("refunds"), StreamSelection("customers")]
+    reading = read_events(events, chosen, tmp_path, Progress(), parser="shop/1.0.0")
+    assert reading.check.ok
+    by_stream = {r.outcome.stream: r for r in reading.streams}
+    o, r, c = by_stream["orders"], by_stream["refunds"], by_stream["customers"]
+    assert (o.outcome.status, o.outcome.pages, o.outcome.records) == ("read", 2, 3)
+    assert (r.outcome.status, r.outcome.pages, r.outcome.records) == ("read", 2, 2)
+    assert (c.outcome.status, c.landing, c.tables) == ("empty", None, [])
+    assert o.state is None and r.state is None
+    assert o.landing is not None
+    assert [(p.sequence, p.body) for p in read_landing(o.landing.path)] == [(1, b'{"e":1}'), (2, b'{"e":3}')]
+    assert o.out is not None
+    rows = pq.read_table(o.out / "orders").to_pylist()
+    assert [(row["id"], row["__dcs_source_locator"]) for row in rows] == [
+        ("o1", "page=1,path=$[0]"),
+        ("o2", "page=2,path=$[0]"),
+        ("o3", "page=2,path=$[1]"),
+    ]
+
+
+def test_webhooks_are_kept_stream_by_stream_and_stop_when_cancelled(tmp_path: Path) -> None:
+    kept: list[str] = []
+    events = [hook(b"{}", orders=[{"id": "o1"}])]
+    chosen = [StreamSelection("orders"), StreamSelection("refunds")]
+    read_events(
+        events,
+        chosen,
+        tmp_path,
+        Progress(),
+        parser="shop/1.0.0",
+        keep=lambda r: kept.append(r.outcome.stream),
+    )
+    assert kept == ["orders", "refunds"]  # an empty stream is kept too: its checkpoint says so
+    stopped = Progress()
+    stopped.stop.set()
+    with pytest.raises(StoppedError):
+        read_events(events, chosen, tmp_path / "again", stopped, parser="shop/1.0.0")

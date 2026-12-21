@@ -877,6 +877,13 @@ class RunDetailOut(RunOut):
     )
 
 
+class ApiWebhookOut(BaseModel):
+    """Where a source's vendor sends its webhooks; the signing secret itself is never returned again."""
+
+    url: str = Field(description="The source's webhook URL, to paste into the vendor's settings")
+    secret_at: datetime = Field(description="When the signing secret DCS holds was made")
+
+
 class ApiSourceOut(BaseModel):
     """What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one."""
 
@@ -888,6 +895,18 @@ class ApiSourceOut(BaseModel):
     credential_updated_at: datetime | None = Field(
         description="When the credential was stored or last replaced"
     )
+    webhook: ApiWebhookOut | None = Field(
+        default=None, description="The source's webhooks once it has a signing secret (ADR-0127)"
+    )
+
+
+class WebhookSecretOut(BaseModel):
+    """A source's new webhook signing secret (ADR-0127), shown this once: DCS keeps it sealed for the acquire worker,
+    and a new one replaces it."""
+
+    url: str = Field(description="The source's webhook URL, to paste into the vendor's settings")
+    secret: str = Field(description="The signing secret, to paste into the vendor's settings beside the URL")
+    header: str = Field(description="The header the vendor signs each webhook in")
 
 
 class SourceScheduleOut(BaseModel):
@@ -1057,6 +1076,11 @@ class ConnectorAuthOut(BaseModel):
     provider: str | None = Field(default=None, description="oauth2: the OAuth provider")
 
 
+class ConnectorWebhooksOut(BaseModel):
+    streams: list[str] = Field(description="The streams webhooks bring records of")
+    header: str = Field(description="The header the vendor signs each webhook in")
+
+
 class ConnectorOut(BaseModel):
     """A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from."""
 
@@ -1065,6 +1089,9 @@ class ConnectorOut(BaseModel):
     auth: list[ConnectorAuthOut]
     config_schema: dict[str, Any] = Field(description="JSON Schema of the source's settings")
     streams: list[ConnectorStreamOut]
+    webhooks: ConnectorWebhooksOut | None = Field(
+        default=None, description="The connector's webhooks (ADR-0127); null: it takes none"
+    )
 
 
 class SourcePatch(Strict):

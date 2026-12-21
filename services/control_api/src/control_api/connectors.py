@@ -25,6 +25,7 @@ with its OAuth sign-in (P4-T5b, ADR-0122), signed in afterwards through the brok
 from __future__ import annotations
 
 import json
+import secrets
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -45,6 +46,7 @@ from control_api.schemas import (
     ConnectorAuthOut,
     ConnectorOut,
     ConnectorStreamOut,
+    ConnectorWebhooksOut,
     DiscoveredStreamOut,
     RunOut,
     SourceCheckOut,
@@ -52,9 +54,10 @@ from control_api.schemas import (
     SourceOut,
     SourcePatch,
     SourceSyncIn,
+    WebhookSecretOut,
 )
 from control_api.settings import ControlSettings
-from control_api.sources import CREDENTIAL_KINDS, _run_out, _source, _summaries, name_taken
+from control_api.sources import CREDENTIAL_KINDS, _run_out, _source, _summaries, hook_url, name_taken
 from control_api.state import AppState, WorkflowRunningError, WorkflowUnavailableError
 from control_api.tool_registry import semver_key
 from dcs_common.ids import workflow_id
@@ -72,6 +75,8 @@ from dcs_contracts.workflows import (
     SOURCE_AUTH_KIND,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
+    WEBHOOK_SECRET_FIELD,
+    WEBHOOK_SECRET_KIND,
     CheckSourceInput,
     CheckSourceResult,
     StoreCredentialInput,
@@ -161,15 +166,17 @@ def credential_problems(spec: ConnectorSpec, auth_type: str, fields: dict[str, A
 
 
 async def store_credential(
-    state: AppState, ctx: OrgContext, source_id: uuid.UUID, fields: dict[str, Any]
+    state: AppState,
+    ctx: OrgContext,
+    source_id: uuid.UUID,
+    fields: dict[str, Any],
+    kind: str = SOURCE_AUTH_KIND,
 ) -> StoreCredentialResult:
-    """Seal ``fields`` to the acquire worker and wait for it to store them as the source's credential."""
+    """Seal ``fields`` to the acquire worker and wait for it to store them as the source's credential of ``kind``."""
     recipient = transit_recipient(state.settings)
-    aad = build_aad(ctx.tenant_id, SOURCE_AUTH_KIND, str(source_id))
+    aad = build_aad(ctx.tenant_id, kind, str(source_id))
     box = seal_to(recipient, json.dumps(fields, sort_keys=True, ensure_ascii=False).encode(), aad)
-    inp = StoreCredentialInput(
-        str(ctx.org_id), ctx.tenant_id, str(source_id), SOURCE_AUTH_KIND, box.to_text()
-    )
+    inp = StoreCredentialInput(str(ctx.org_id), ctx.tenant_id, str(source_id), kind, box.to_text())
     try:
         result = await state.workflows.execute(
             STORE_CREDENTIAL_WORKFLOW,
@@ -191,7 +198,11 @@ async def store_credential(
 
 
 async def _audit_stored(
-    session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, result: StoreCredentialResult
+    session: AsyncSession,
+    ctx: OrgContext,
+    source_id: uuid.UUID,
+    result: StoreCredentialResult,
+    kind: str = SOURCE_AUTH_KIND,
 ) -> None:
     await audit.emit(
         session,
@@ -200,7 +211,7 @@ async def _audit_stored(
         org_id=ctx.org_id,
         target_type="source",
         target_id=str(source_id),
-        details={"kind": SOURCE_AUTH_KIND, "fields": result.fields, "rotated": result.rotated},
+        details={"kind": kind, "fields": result.fields, "rotated": result.rotated},
     )
 
 
@@ -260,7 +271,11 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
     if body.auth_type == "oauth2":  # its tokens come from the vendor's sign-in (ADR-0122)
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
             source = await _source(session, ctx, source_id)
-            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+            out = (
+                await _summaries(
+                    session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url
+                )
+            )[0]
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule (ADR-0125)
         return out
     try:
@@ -271,7 +286,9 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         await _audit_stored(session, ctx, source_id, result)
         source = await _source(session, ctx, source_id)
-        out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+        out = (
+            await _summaries(session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url)
+        )[0]
     await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
 
@@ -373,9 +390,11 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
                 source.status = "active"
                 changes["status"] = "active"
             elif source.status not in EDITABLE:
-                return (await _summaries(session, ctx.org_id, [source], policy))[
-                    0
-                ]  # changed meanwhile: only the credential
+                return (
+                    await _summaries(
+                        session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url
+                    )
+                )[0]  # changed meanwhile: only the credential
             if body.name is not None and body.name != source.name:
                 changes["renamed"] = True  # never the names themselves: they may name a customer
                 source.name = body.name
@@ -418,7 +437,11 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
                     target_id=str(source.id),
                     details=changes,
                 )
-            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+            out = (
+                await _summaries(
+                    session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url
+                )
+            )[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
     if schedule is not None or "status" in changes:  # Temporal follows (ADR-0125)
@@ -594,6 +617,38 @@ async def sync(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: Sou
     return out
 
 
+async def create_webhook_secret(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> WebhookSecretOut:
+    """A new signing secret for the source's webhooks (P4-T6c, ADR-0127): made here, sealed to the acquire worker
+    at once and stored as the source's ``webhook_secret``, replacing an earlier one (a vendor signing with the old
+    one is refused from then on). Returned in this answer only; audited as ``source.credential_stored``."""
+    _active(ctx)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _api_source(session, ctx, source_id)
+        version = await released(session, source.catalog_id or "")
+    if version is None:
+        raise _not_shipped()
+    hooks = version.spec.get("webhooks")
+    if not hooks:
+        raise ProblemError(409, slug="no-webhooks", detail="This source's connector takes no webhooks.")
+    if hooks["signature"].get("secret") != "source":
+        raise ProblemError(
+            409,
+            slug="no-webhook-secret",
+            detail="This connector's webhooks are signed by DCS's app, not a source.",
+        )
+    secret = secrets.token_urlsafe(32)
+    result = await store_credential(
+        state, ctx, source_id, {WEBHOOK_SECRET_FIELD: secret}, kind=WEBHOOK_SECRET_KIND
+    )
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        await _audit_stored(session, ctx, source_id, result, kind=WEBHOOK_SECRET_KIND)
+    return WebhookSecretOut(
+        url=hook_url(state.settings.webhook_base_url, version.connector_id, ctx.org_id, source_id),
+        secret=secret,
+        header=hooks["signature"]["header"],
+    )
+
+
 def _running(run_id: uuid.UUID | None) -> ProblemError:
     """409 ``sync-running``, with the run under way when this request found it."""
     detail = "This source is syncing now."
@@ -632,12 +687,18 @@ def connector_out(version: ConnectorVersion) -> ConnectorOut:
         )
         for a in spec["auth"]
     ]
+    hooks = spec.get("webhooks")
     return ConnectorOut(
         connector=version.connector_id,
         version=version.version,
         auth=auth,
         config_schema=dict(spec["config_schema"]),
         streams=[ConnectorStreamOut(**_stream(s)) for s in spec["streams"]],
+        webhooks=(
+            ConnectorWebhooksOut(streams=list(hooks["streams"]), header=hooks["signature"]["header"])
+            if hooks
+            else None
+        ),
     )
 
 

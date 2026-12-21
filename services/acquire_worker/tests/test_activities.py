@@ -40,7 +40,18 @@ from acquire_worker.contracts import (
     SyncOutcome,
 )
 from acquire_worker.storage import landing_key, manifest_key
-from acquire_worker.testing import ORDERS, SHOP_KEY, Replaying, Shop, customers, me, orders, shop_cassette
+from acquire_worker.testing import (
+    ORDERS,
+    SHOP_KEY,
+    SHOP_SPEC,
+    Replaying,
+    Shop,
+    customers,
+    me,
+    orders,
+    shop_cassette,
+    shop_hook,
+)
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.keys import build_key_service
@@ -53,13 +64,17 @@ from dcs_connector_sdk.manifest import timestamp
 from dcs_connector_sdk.ratelimit import MemoryBuckets, Rate
 from dcs_connector_sdk.rest import default_session, format_param
 from dcs_connector_sdk.testing import interaction
+from dcs_connector_sdk.webhooks import sign
 from dcs_contracts.manifest import manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
     CheckSourceInput,
     CheckSourceResult,
+    DropInboxInput,
     RegisterBatchInput,
     RegisterBatchResult,
     SyncSourceInput,
+    inbox_document,
+    inbox_key,
     sync_workflow_id,
 )
 from dcs_vault import TenantKey as VaultTenantKey
@@ -796,3 +811,188 @@ async def test_finish_records_an_outcome_once(rig: Rig, control: Any) -> None:
     assert (await source_of(control, src)).last_sync_at is None  # nothing synced
     await env(src).run(acts.finish, FinishInput(sync, "succeeded"))  # a later call changes nothing
     assert (await run_of(control, run)).status == "failed"
+
+
+# ------------------------------------------------------------------------------------------ webhooks (ADR-0127)
+HOOK_SECRET = "s" * 43
+HOOK_CONFIG: dict[str, Any] = {**CONFIG, "streams": ["orders", "customers", "refunds"]}
+ORDER_HOOK = {
+    "type": "order.updated",
+    "at": "2026-03-01T08:00:05+00:00",
+    "order": {"id": "o9", "amount": "12.50", "updated_at": "2026-03-01T08:00:00Z"},
+}
+REFUND_HOOK = {
+    "type": "refund.created",
+    "at": "2026-03-01T08:01:00+00:00",
+    "refund": {"id": "r9", "order": "o9"},
+}
+
+
+async def webhook_secret(control: Any, src: ApiSource, secret: str = HOOK_SECRET) -> None:
+    """The source's webhook secret, sealed as ``acquire.store_credential`` keeps it."""
+    org_id = uuid.UUID(src.org["id"])
+    async with control.state.db.platform_tx() as s:
+        key = await s.get(TenantKey, org_id)
+    assert key is not None
+    tkey = VaultTenantKey(src.tenant, key.kms_key_arn, bytes(key.wrapped_dek))
+    aad = build_aad(src.tenant, "webhook_secret", src.id)
+    sealed = await Vault(build_key_service(control.settings)).seal(
+        tkey, json.dumps({"secret": secret}).encode(), aad
+    )
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            insert(Credential).values(
+                org_id=org_id,
+                source_id=uuid.UUID(src.id),
+                kind="webhook_secret",
+                ciphertext=sealed.ciphertext,
+                nonce=sealed.nonce,
+                aad=sealed.aad,
+            )
+        )
+
+
+def kept_hook(s3: Any, src: ApiSource, body: bytes, headers: dict[str, str]) -> str:
+    """A hook as control-api keeps it in the source's inbox."""
+    key = inbox_key("staging/", src.tenant, src.id, hashlib.sha256(body).hexdigest())
+    doc = inbox_document(body, headers, "2026-12-20T09:00:00+00:00")
+    s3.put_object(Bucket=BUCKET, Key=key, Body=doc)
+    return key
+
+
+async def test_a_webhook_batch_lands_only_verified_events_and_asks_no_vendor(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    _, org = await control.signup("Hooks Co", "IN")
+    src = await api_source(control, org, config=HOOK_CONFIG)
+    await webhook_secret(control, src)
+    order_body, order_headers = shop_hook(ORDER_HOOK, HOOK_SECRET)
+    good = [
+        kept_hook(s3_client, src, order_body, order_headers),
+        kept_hook(s3_client, src, *shop_hook(REFUND_HOOK, HOOK_SECRET)),
+        kept_hook(s3_client, src, *shop_hook({"type": "shop.ping", "at": ORDER_HOOK["at"]}, HOOK_SECRET)),
+    ]  # the last verified, of no stream
+    forged = kept_hook(
+        s3_client,
+        src,
+        *shop_hook({"type": "order.updated", "at": ORDER_HOOK["at"], "order": {"id": "x"}}, "f" * 43),
+    )
+    junk = b"not json"
+    signed_junk = {"x-shop-signature": sign(SHOP_SPEC["webhooks"]["signature"], HOOK_SECRET.encode(), junk)}
+    unreadable = kept_hook(s3_client, src, junk, signed_junk)
+    missing = inbox_key("staging/", src.tenant, src.id, "0" * 64)
+    sync = dataclasses.replace(
+        src.sync(await queued(control, src)), inbox=[*good, forged, unreadable, missing]
+    )
+    replaying = no_vendor()
+    acts = rig.acts(replaying)
+    await env(src).run(acts.begin, sync)
+
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert result.check is None and result.manifest_key is not None
+    assert result.webhooks == {"events": 3, "forged": 1, "unreadable": 1, "missing": 1}
+    assert replaying.replay.calls == []  # the vendor was asked nothing, not even the check
+    assert [(o.stream, o.status, o.pages, o.records) for o in result.streams] == [
+        ("orders", "read", 1, 1),
+        ("refunds", "read", 1, 1),
+    ]  # customers has no webhooks: the schedule reads it
+    doc = validate_manifest(
+        json.loads(s3_client.get_object(Bucket=BUCKET, Key=result.manifest_key)["Body"].read())
+    )
+    assert doc["window"]["mode"] == "incremental"
+    assert doc["extracted_at"] == timestamp(datetime.fromisoformat(str(ORDER_HOOK["at"])))  # its oldest event
+    assert all("state_after" not in s for s in doc["streams"])  # no cursor moves
+    landed = landing_key(src.tenant, src.id, "orders", result.batch_id)
+    raw = s3_client.get_object(Bucket=BUCKET, Key=landed)["Body"].read()
+    assert raw  # the event's body, as received, is the orders stream's one landing page
+    registered = await registry(control, s3_client).register_batch(
+        RegisterBatchInput(org["id"], src.tenant, result.manifest_key)
+    )
+    assert registered.datasets == 2
+    assert await env(src).run(acts.commit, CommitInput(sync, result.manifest_key)) == CommitResult(0)
+    assert await states(control, src) == {}
+
+
+def no_vendor() -> Replaying:
+    """A vendor a webhook batch never asks: a cassette holds one interaction at least, so this one holds the check,
+    which such a batch never makes either; ``replay.calls`` says what was asked."""
+    return Replaying(shop_cassette(me()))
+
+
+def bronze_rows(s3: Any, doc: Any, stream: str) -> list[dict[str, Any]]:
+    """A stream's Bronze rows in the order they were written."""
+    (entry,) = [e for e in doc["streams"] if e["stream"] == stream]
+    prefix = entry["bronze_uri"].removeprefix(f"s3://{BUCKET}/")
+    return [
+        row
+        for key, _ in bronze_parts(s3, BUCKET, prefix)
+        for row in pq.read_table(io.BytesIO(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read())).to_pylist()
+    ]
+
+
+async def test_a_webhook_batch_is_in_the_vendors_order_and_no_newer_than_its_oldest_event(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    """The newest copy of a record is its last row, whatever order the hooks came in; the batch is as old as its
+    oldest event, so the loader never lets a late or replayed one overwrite a newer read; an event without its time
+    is not landed."""
+    _, org = await control.signup("Hook Order Co", "IN")
+    src = await api_source(control, org, config=HOOK_CONFIG)
+    await webhook_secret(control, src)
+
+    def order(at: str, amount: str) -> dict[str, Any]:
+        return {"type": "order.updated", "at": at, "order": {"id": "o9", "amount": amount}}
+
+    inbox = [
+        kept_hook(s3_client, src, *shop_hook(order("2026-03-01T08:05:00+00:00", "30.00"), HOOK_SECRET)),
+        kept_hook(s3_client, src, *shop_hook(order("2026-03-01T08:00:00+00:00", "10.00"), HOOK_SECRET)),
+        kept_hook(s3_client, src, *shop_hook(order("2026-03-01T08:02:00+00:00", "20.00"), HOOK_SECRET)),
+        kept_hook(s3_client, src, *shop_hook({"type": "order.updated", "order": {"id": "o9"}}, HOOK_SECRET)),
+    ]
+    sync = dataclasses.replace(src.sync(await queued(control, src)), inbox=inbox)
+    acts = rig.acts(no_vendor())
+    await env(src).run(acts.begin, sync)
+
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert result.webhooks == {"events": 3, "forged": 0, "unreadable": 1, "missing": 0}
+    assert result.manifest_key is not None
+    doc = json.loads(s3_client.get_object(Bucket=BUCKET, Key=result.manifest_key)["Body"].read())
+    assert [r["amount"] for r in bronze_rows(s3_client, doc, "orders")] == ["10.00", "20.00", "30.00"]
+    assert doc["extracted_at"] == doc["window"]["to"] == "2026-03-01T08:00:00Z"
+
+
+async def test_a_webhook_batch_reads_only_its_sources_inbox_with_its_secret(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Hook Refusals Co", "IN")
+    src = await api_source(control, org, config=HOOK_CONFIG)
+    other = await api_source(control, org, config=HOOK_CONFIG)
+    await webhook_secret(control, other)
+    acts = rig.acts(no_vendor())
+
+    stray = inbox_key("staging/", other.tenant, other.id, "1" * 64)
+    sync = dataclasses.replace(
+        other.sync(await queued(control, other)), inbox=[stray.replace(other.id, src.id)]
+    )
+    await env(other).run(acts.begin, sync)
+    await refused_with(env(other).run(acts.extract, ExtractInput(sync, other.workflow_id)), "inbox key")
+
+    no_secret = dataclasses.replace(src.sync(await queued(control, src)), inbox=[stray])
+    await env(src).run(acts.begin, no_secret)
+    await refused_with(env(src).run(acts.extract, ExtractInput(no_secret, src.workflow_id)), "no credential")
+
+
+async def test_dropping_a_webhook_batch_deletes_every_version_of_its_own_keys(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    _, org = await control.signup("Hook Drops Co", "IN")
+    src = await api_source(control, org, config=HOOK_CONFIG)
+    body, headers = shop_hook(ORDER_HOOK, HOOK_SECRET)
+    key = kept_hook(s3_client, src, body, headers)
+    kept_hook(s3_client, src, body, headers)  # the vendor sent it again: a second version of one object
+    acts = rig.acts()
+    dropped = await env(src).run(acts.drop_inbox, DropInboxInput(src.tenant, src.id, [key]))
+    assert dropped == 2
+    versions = s3_client.list_object_versions(Bucket=BUCKET, Prefix=key)
+    assert versions.get("Versions", []) == [] and versions.get("DeleteMarkers", []) == []
+    assert await env(src).run(acts.drop_inbox, DropInboxInput(src.tenant, src.id, [key])) == 0  # already gone
+    elsewhere = DropInboxInput(src.tenant, src.id, [f"tenants/{src.tenant}/bronze/{src.id}/x.json"])
+    await refused_with(env(src).run(acts.drop_inbox, elsewhere), "inbox key")

@@ -701,7 +701,7 @@ requires-dist = [
 
 [[package]]
 name = "dcs-connector-razorpay"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "connectors/razorpay" }
 dependencies = [
     { name = "dcs-connector-sdk" },

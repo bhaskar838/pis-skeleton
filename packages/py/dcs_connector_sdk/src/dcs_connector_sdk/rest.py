@@ -52,6 +52,7 @@ from dcs_connector_sdk.types import (
     StreamDescriptor,
     StreamSelection,
 )
+from dcs_connector_sdk.webhooks import check_spec
 from dcs_contracts.connector_spec import ConnectorSpec, Stream, validate_spec
 
 ParamFormat = Literal["unix", "unix_ms", "iso", "date", "raw"]
@@ -199,8 +200,22 @@ class RestConnector:
             missing = {s["name"] for s in spec["streams"]} ^ set(self.STREAMS)
             if missing:
                 raise ValueError("spec.json and STREAMS name different streams")
+            check_spec(spec)
             self._spec = spec
         return self._spec
+
+    def webhook_records(self, event: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        """A verified webhook event (its body, parsed) as ``(stream, record)`` pairs, for the streams the spec's
+        ``webhooks`` name; an event of no interest yields nothing. Raise ``ValueError`` for one that is not what the
+        vendor documents. Only connectors whose spec has ``webhooks`` need it (ADR-0127)."""
+        raise NotImplementedError
+
+    def webhook_time(self, event: Any) -> datetime:
+        """When the vendor says a verified event happened (aware), read from the signed event itself: what its
+        records were true as of. A batch's events are ordered by it, and a batch is no newer than its oldest event,
+        so a late or replayed one never overwrites a newer read (ADR-0127). Raise ``ValueError`` when the event has
+        none. Only connectors whose spec has ``webhooks`` need it."""
+        raise NotImplementedError
 
     def discover(self, cfg: ResolvedConfig) -> list[StreamDescriptor]:
         return [

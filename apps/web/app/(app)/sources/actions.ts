@@ -7,8 +7,19 @@
  * credential. A credential goes to control-api and nowhere else: never into a result, a log or a revalidated page.
  * An OAuth source (P4-T5b2, ADR-0122) is created without one; `startSignIn` asks control-api for the provider's sign-in
  * page, which the browser is sent to. `updateSchedule` sets how often an API source syncs (P4-T6a, ADR-0125).
+ * `createWebhookSecret` (P4-T6c, ADR-0127) is the one action that returns a secret: the signing secret DCS just made,
+ * for the person who asked to paste into their app's webhook settings, once. It is never kept by the web app.
  */
-import type { ApiSourceIn, OAuthStart, Source, SourceCheck, SourceRun, SourceRunDetail, SourceScheduleIn } from "@dcs/api-client";
+import type {
+  ApiSourceIn,
+  OAuthStart,
+  Source,
+  SourceCheck,
+  SourceRun,
+  SourceRunDetail,
+  SourceScheduleIn,
+  WebhookSecret,
+} from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -60,6 +71,7 @@ export async function retryRun(sourceId: string, runId: string): Promise<RetryRe
 export type CheckResult = { ok: true; check: SourceCheck } | { ok: false; error: string };
 export type SyncResult = { ok: true; runId: string } | { ok: false; error: string; runId?: string };
 export type SignInResult = { ok: true; url: string } | { ok: false; error: string };
+export type WebhookSecretResult = { ok: true; webhook: WebhookSecret } | { ok: false; error: string };
 
 const FIELD_MAX = 4096;
 const streamsSchema = z.array(z.string().min(1).max(64)).max(200);
@@ -169,4 +181,16 @@ export async function startSignIn(sourceId: string, provider: string): Promise<S
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false, error: "The app's sign-in page could not be opened." };
   return { ok: true, url: url.toString() };
+}
+
+/** A new signing secret for the source's webhooks (ADR-0127): DCS makes it and keeps it sealed for the acquire worker;
+ * this answer, to the person who asked, is the only time it is shown. A secret made before stops being accepted. */
+export async function createWebhookSecret(sourceId: string): Promise<WebhookSecretResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<WebhookSecret>(`/v1/sources/${sid.data}/webhook-secret`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`); // the page shows when it was made, never the secret
+  return { ok: true, webhook: result.data };
 }

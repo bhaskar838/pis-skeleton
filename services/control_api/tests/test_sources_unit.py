@@ -263,6 +263,7 @@ def test_api_view_holds_no_credential() -> None:
         "streams": ["orders"],
         "credential": True,
         "credential_updated_at": at,
+        "webhook": None,
     }
     bare = api_view(Source(id=uuid.uuid4(), channel="api", name="x", config={}), {})
     assert (bare.connector, bare.auth_type, bare.settings, bare.streams, bare.credential) == (
@@ -272,6 +273,18 @@ def test_api_view_holds_no_credential() -> None:
         [],
         False,
     )
+
+
+def test_a_sources_webhook_url_is_shown_once_dcs_holds_its_secret() -> None:
+    org_id, source_id = uuid.uuid4(), uuid.uuid4()
+    source = Source(id=source_id, org_id=org_id, catalog_id="shop", channel="api", name="Shop", config={})
+    at = datetime.now(UTC)
+    assert api_view(source, {}, {}, "https://api.dcs.example").webhook is None
+    view = api_view(source, {}, {source_id: at}, "https://api.dcs.example/")
+    assert view.webhook is not None
+    assert view.webhook.url == f"https://api.dcs.example/v1/hooks/shop/{org_id}/{source_id}"
+    assert view.webhook.secret_at == at
+    assert "secret" not in view.webhook.model_dump()  # only when it was made, never the value
 
 
 def test_sync_body() -> None:

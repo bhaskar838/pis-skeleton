@@ -132,6 +132,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/sources/{source_id}/check": "tenant",
     "POST /v1/sources/{source_id}/discover": "tenant",
     "POST /v1/sources/{source_id}/sync": "tenant",
+    # webhooks (P4-T6c, ADR-0127): a source's signing secret, and the vendors' intake, which reads only the
+    # organisation its path names and keeps nothing for a source that is not that organisation's
+    "POST /v1/sources/{source_id}/webhook-secret": "tenant",
+    "POST /v1/hooks/{connector}/{org_id}/{source_id}": "public",
     "GET /v1/connectors": "tenant",
     "GET /v1/connectors/{connector_id}": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",
@@ -825,6 +829,25 @@ async def test_public_routes_serve_no_tenant_data(control: Any, tenants: dict[st
     assert r.status_code < 500
     for t in (tenants["a"], tenants["b"]):
         assert t["org"]["id"] not in r.text and t["org"]["tenant_id"] not in r.text
+
+
+async def test_a_hook_reads_only_the_organisation_its_path_names(
+    control: Any, tenants: dict[str, Any]
+) -> None:
+    """ADR-0127: B's source under A's organisation, or under B's own, is no hook (it takes none): the same 404,
+    nothing of B's in it, nothing kept or signalled. ``services/control_api/tests/test_hooks.py`` checks two
+    organisations' API sources that do take hooks."""
+    a, b = tenants["a"], tenants["b"]
+    before = len(control.state.workflows.signalled)
+    for org_id in (a["org"]["id"], b["org"]["id"]):
+        r = await control.client.post(
+            f"/v1/hooks/shop/{org_id}/{b['upload']['source_id']}",
+            content=b"{}",
+            headers={"X-Shop-Signature": "ab" * 32},
+        )
+        assert r.status_code == 404
+        assert b["org"]["tenant_id"] not in r.text
+    assert len(control.state.workflows.signalled) == before
 
 
 async def test_user_routes_do_not_leak_other_tenants(control: Any, tenants: dict[str, Any]) -> None:

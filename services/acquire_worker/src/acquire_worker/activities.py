@@ -7,9 +7,14 @@
   Manifest (``storage``). Its batch ID is derived from the run and the attempt, so a retried attempt writes under a
   prefix of its own; it resumes from the streams an earlier attempt stored (``checkpoints``, ADR-0126). Every request
   takes a token from the source's quota first (``buckets``).
+  A webhook micro-batch (``inbox``, ADR-0127) asks no vendor: it reads the inbox objects it was given, keeps the
+  events whose signature the source's webhook secret verifies (forged, unreadable and missing ones are counted and
+  left out) and lands the connector's records of them (``sync.read_events``); no cursor moves.
 * ``acquire.commit``   after the registry committed the batch: each stream's cursor from the stored manifest's
   ``state_after`` into ``sync_state``.
 * ``acquire.finish``   the run's outcome and counts; a source that synced records when it last did.
+* ``acquire.drop_inbox`` a webhook batch's inbox objects deleted, every version, once ``WebhookWorkflow`` is done
+  with them.
 
 Every query runs in the organisation's scope as ``dcs_control_acquire`` (Control migration 0019): RLS keeps each
 activity inside the organisation it was given, and the login reaches no tenant database. Errors and history hold IDs,
@@ -61,6 +66,7 @@ from acquire_worker.contracts import (
 )
 from acquire_worker.egress import EgressPolicy, guarded_session, policy_for
 from acquire_worker.sources import (
+    WEBHOOK_CREDENTIAL,
     SourceConfigError,
     api_config,
     credential_aad,
@@ -70,13 +76,22 @@ from acquire_worker.sources import (
 )
 from acquire_worker.storage import (
     checkpoint_key,
+    delete_versions,
     get_bytes,
     manifest_key,
     put_args,
     put_bytes,
     store_stream,
 )
-from acquire_worker.sync import Progress, Reading, StoppedError, StreamRead, read_source
+from acquire_worker.sync import (
+    Progress,
+    Reading,
+    StoppedError,
+    StreamRead,
+    Webhook,
+    read_events,
+    read_source,
+)
 from control_api.config import ConfigRegistry
 from control_api.consent_records import record_at
 from control_api.db import Database
@@ -91,8 +106,19 @@ from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, lim
 from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
+from dcs_connector_sdk.webhooks import parse_event, verify
+from dcs_contracts.connector_spec import Signature
 from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
-from dcs_contracts.workflows import CheckSourceInput, CheckSourceResult, SyncSourceInput
+from dcs_contracts.workflows import (
+    DROP_INBOX_ACTIVITY,
+    WEBHOOK_SECRET_FIELD,
+    CheckSourceInput,
+    CheckSourceResult,
+    DropInboxInput,
+    SyncSourceInput,
+    inbox_prefix,
+    read_inbox_document,
+)
 from dcs_vault import Sealed, Vault
 from dcs_vault import TenantKey as VaultTenantKey
 
@@ -106,6 +132,8 @@ EVENT_TYPE = "sync.status"
 BATCH_NAMESPACE = uuid.UUID("0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17")  # batch IDs: uuid5(run, attempt)
 HEARTBEAT_S = 10.0
 SessionFactory = Callable[[EgressPolicy], requests.Session]
+MISSING = frozenset({"NoSuchKey", "404", "NotFound"})
+WEBHOOK_TYPE = "application/json"  # an inbox document without a content type: what every shipped vendor sends
 
 
 def batch_id_for(sync_run_id: str, attempt: int) -> str:
@@ -137,7 +165,7 @@ class SyncActivities:
     buckets: BucketStore = field(default_factory=MemoryBuckets)  # the worker's are Redis's (``buckets``)
 
     def all(self) -> list[Any]:
-        return [self.begin, self.extract, self.commit, self.finish, self.check_source]
+        return [self.begin, self.extract, self.commit, self.finish, self.check_source, self.drop_inbox]
 
     def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
         return vendor_base_url(self.settings, connector_id, cls)
@@ -238,7 +266,8 @@ class SyncActivities:
                 config = api_config(source.config)
             except SourceConfigError as exc:
                 raise refused(str(exc)) from None
-            kind = credential_kind(config.auth_type)
+            # a webhook batch asks no vendor: it opens the webhook secret instead of the sign-in
+            kind = WEBHOOK_CREDENTIAL if sync.inbox else credential_kind(config.auth_type)
             cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
             states = await self._states(s, source_id)
@@ -248,12 +277,19 @@ class SyncActivities:
             consent = await record_at(s, org_id, source_id, started)
         fields = await open_fields(self.vault, sync.tenant_id, sync.source_id, kind, key, cred)
         assert key is not None  # noqa: S101 - open_fields refused a missing key
+        hooks = shipped.spec.get("webhooks")
+        if sync.inbox and not hooks:
+            raise refused("the source's connector takes no webhooks")
+        secret = fields.pop(WEBHOOK_SECRET_FIELD, "") if sync.inbox else ""
         cfg = ResolvedConfig(
             config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
         )
         chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
+        if sync.inbox:  # the chosen streams webhooks bring records of; the rest wait for the schedule
+            assert hooks is not None  # noqa: S101 - refused above
+            chosen, unknown = [c for c in chosen if c.name in hooks["streams"]], []
         policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
-        incremental = any(c.name in states and not c.full_refresh for c in chosen)
+        incremental = bool(sync.inbox) or any(c.name in states and not c.full_refresh for c in chosen)
         lock = await self._lock()
         extra = put_args(
             sync.tenant_id, batch_id, key.kms_key_arn if self.settings.s3_sse == "aws:kms" else None, lock
@@ -296,6 +332,10 @@ class SyncActivities:
             put_bytes(self.s3, self.settings.s3_bucket, key_name, json.dumps(doc).encode(), extra)
             progress.done[read.outcome.stream] = batch_id
 
+        counts: dict[str, int] = {}
+        as_of = (
+            started  # when what the batch read was true: the run's start, or a webhook batch's oldest event
+        )
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
             # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
             session = limit(self.sessions(policy), limiter, sleep=progress.stop.wait)
@@ -303,7 +343,24 @@ class SyncActivities:
                 # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window.
                 connector = shipped.cls(session, clock=lambda: started)
                 todo = [c for c in chosen if c.name not in kept]
-                reading = await self._read(connector, cfg, todo, states, Path(tmp), progress, keep)
+                work = Path(tmp)
+                if sync.inbox:
+                    assert hooks is not None  # noqa: S101 - refused above
+                    streams = {c.name for c in todo}
+                    events, counts = await asyncio.to_thread(
+                        self._inbox, sync, secret.encode(), hooks["signature"], connector, streams
+                    )
+                    # no newer than its oldest event, and never ahead of the run, whatever the vendor's clock says
+                    as_of = min([e.at for e in events], default=started)
+                    as_of = min(as_of, started)
+                    parser = f"{connector.id}/{connector.version}"
+                    reading = await self._read(
+                        lambda: read_events(events, todo, work, progress, parser=parser, keep=keep), progress
+                    )
+                else:
+                    reading = await self._read(
+                        lambda: read_source(connector, cfg, todo, states, work, progress, keep=keep), progress
+                    )
             finally:
                 session.close()
             if not reading.check.ok:
@@ -314,7 +371,7 @@ class SyncActivities:
             finished = [kept[c.name][1] for c in chosen if c.name in kept]
             stored = [table for checkpoint in finished for table in checkpoint.tables]
             if not stored:
-                return ExtractResult(batch_id, None, outcomes)
+                return ExtractResult(batch_id, None, outcomes, webhooks=counts)
             states_after = {c.outcome.stream: c.state for c in finished if c.state is not None}
             try:
                 doc = api_manifest(
@@ -322,8 +379,8 @@ class SyncActivities:
                     tenant_id=sync.tenant_id,
                     source_id=sync.source_id,
                     spec=shipped.spec,
-                    extracted_at=started,
-                    window={"mode": "incremental" if incremental else "full", "to": timestamp(started)},
+                    extracted_at=as_of,
+                    window={"mode": "incremental" if incremental else "full", "to": timestamp(as_of)},
                     tables=stored,
                     states=states_after,
                     producer={
@@ -338,23 +395,13 @@ class SyncActivities:
                 raise refused(f"the manifest does not keep to the contract: {exc}") from None
             key_name = manifest_key(sync.tenant_id, sync.source_id, batch_id)
             await asyncio.to_thread(put_bytes, self.s3, self.settings.s3_bucket, key_name, data, extra)
-        return ExtractResult(batch_id, key_name, outcomes)
+        return ExtractResult(batch_id, key_name, outcomes, webhooks=counts)
 
-    async def _read(
-        self,
-        connector: RestConnector,
-        cfg: ResolvedConfig,
-        chosen: list[Any],
-        states: dict[str, StreamState],
-        work: Path,
-        progress: Progress,
-        keep: Callable[[StreamRead], None],
-    ) -> Reading:
-        """The blocking read in a thread; heartbeats with its progress meanwhile; stops it when cancelled."""
+    async def _read(self, run: Callable[[], Reading], progress: Progress) -> Reading:
+        """The blocking read (``run``) in a thread; heartbeats with its progress meanwhile; stops it when
+        cancelled."""
         activity.heartbeat(progress.details())  # at once: the batch, and what this attempt resumed
-        task = asyncio.ensure_future(
-            asyncio.to_thread(read_source, connector, cfg, chosen, states, work, progress, keep=keep)
-        )
+        task = asyncio.ensure_future(asyncio.to_thread(run))
         try:
             while True:
                 done, _ = await asyncio.wait({task}, timeout=self.heartbeat_s)
@@ -366,6 +413,61 @@ class SyncActivities:
             with contextlib.suppress(StoppedError, Exception):
                 await task  # the thread ends at its next page
             raise
+
+    def _inbox(
+        self,
+        sync: SyncSourceInput,
+        secret: bytes,
+        signature: Signature,
+        connector: RestConnector,
+        streams: set[str],
+    ) -> tuple[list[Webhook], dict[str, int]]:
+        """The batch's inbox objects: the verified events with their records of ``streams``, oldest first by the
+        vendor's own time (so a record's newest copy is its last row), and how many were verified, forged,
+        unreadable (not an inbox document, or not an event the connector reads, or one without its time) or missing
+        (dropped meanwhile). A key outside the source's inbox is refused."""
+        prefix = inbox_prefix(self.settings.s3_staging_prefix, sync.tenant_id, sync.source_id)
+        counts = dict.fromkeys(("events", "forged", "unreadable", "missing"), 0)
+        events: list[Webhook] = []
+        for key_name in sync.inbox:
+            if not key_name.startswith(prefix) or ".." in key_name.split("/"):
+                raise refused("an inbox key is not this source's")
+            try:
+                raw = get_bytes(self.s3, self.settings.s3_bucket, key_name)
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") not in MISSING:
+                    raise
+                counts["missing"] += 1
+                continue
+            try:
+                body, headers, _ = read_inbox_document(raw)
+            except ValueError:
+                counts["unreadable"] += 1
+                continue
+            if not verify(signature, secret, body, headers):
+                counts["forged"] += 1
+                continue
+            records: dict[str, list[Any]] = {}
+            try:
+                event = parse_event(body)
+                at = connector.webhook_time(event)
+                if at.tzinfo is None:
+                    raise ValueError("an event's time without its offset")
+                for stream, record in connector.webhook_records(event):
+                    if stream in streams:
+                        records.setdefault(stream, []).append(record)
+            except ValueError:  # JSON that is not, or an event that is not what the vendor documents
+                counts["unreadable"] += 1
+                continue
+            counts["events"] += 1
+            events.append(Webhook(body, headers.get("content-type") or WEBHOOK_TYPE, records, at))
+        events.sort(key=lambda e: e.at)  # stable: events of the same moment keep the inbox's order
+        if counts["events"] < len(sync.inbox):
+            log.warning(
+                "webhooks left out",
+                extra={k: v for k, v in counts.items() if k != "events"} | {"source_id": sync.source_id},
+            )
+        return events, counts
 
     def _resume(self, sync: SyncSourceInput, done: dict[str, str]) -> dict[str, tuple[str, Checkpoint]]:
         """The checkpoints of the streams an earlier attempt finished (stream → its batch and checkpoint); one that
@@ -390,6 +492,17 @@ class SyncActivities:
             except (ClientError, ValueError, CheckpointError):
                 log.warning("a checkpoint was not resumed", extra={"stream": stream, "batch_id": batch})
         return kept
+
+    # -------------------------------------------------------------------------------------------- drop inbox
+    @activity.defn(name=DROP_INBOX_ACTIVITY)
+    async def drop_inbox(self, inp: DropInboxInput) -> int:
+        """The inbox objects ``WebhookWorkflow`` is done with, every version; keys outside the source's inbox are
+        refused, missing ones are already gone."""
+        context.tenant_id_var.set(inp.tenant_id)
+        prefix = inbox_prefix(self.settings.s3_staging_prefix, inp.tenant_id, inp.source_id)
+        if any(not k.startswith(prefix) or ".." in k.split("/") for k in inp.keys):
+            raise refused("an inbox key is not this source's")
+        return await asyncio.to_thread(delete_versions, self.s3, self.settings.s3_bucket, list(inp.keys))
 
     # ------------------------------------------------------------------------------------------------ commit
     @activity.defn(name=COMMIT_ACTIVITY)

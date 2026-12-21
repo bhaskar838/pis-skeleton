@@ -16,12 +16,18 @@ What the connector relies on, from Razorpay's API reference (the synthetic casse
   the connector reads invoices as it reads the other collections, and a recorded cassette settles it (P4-Q1).
 * **Subscriptions**: the reference allows ``plan_id``, ``from``, ``to``, ``count`` and ``skip`` and nothing more; the
   connector sends no other. Accounts without Razorpay Subscriptions do not choose the stream by default.
+* **Webhooks** (1.1.0, ADR-0127): an event is ``{"entity": "event", "event": "payment.captured", "contains": [...],
+  "payload": {"payment": {"entity": {...}}, ...}}``, signed with HMAC-SHA256 of the raw body under the secret the
+  owner gave the webhook in Razorpay's dashboard (``X-Razorpay-Signature``, hex). Each entity in the payload is the
+  object the API lists, so it becomes a record of its stream: a payment's later status reaches DCS with its event,
+  not only with a full refresh. Customers have no events.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 
 import requests
@@ -40,6 +46,15 @@ PAGES: dict[str, Any] = {
     "stop_after_empty_page": True,
 }
 INVALID_KEY = "The api key provided is invalid"  # the description of a 400 that means a bad key
+# A webhook payload's entries, by the stream whose records they are.
+EVENT_STREAMS = {
+    "payment": "payments",
+    "order": "orders",
+    "refund": "refunds",
+    "settlement": "settlements",
+    "invoice": "invoices",
+    "subscription": "subscriptions",
+}
 MAX_ERROR_BODY = 64 * 1024
 
 
@@ -52,7 +67,7 @@ def _since_created(path: str) -> RestStream:
 
 class Razorpay(RestConnector):
     id = "razorpay"
-    version = "1.0.0"
+    version = "1.1.0"
     BASE_URL = "https://api.razorpay.com"
     CHECK = ("/v1/payments", {"count": "1"})
     STREAMS: ClassVar[Mapping[str, RestStream]] = {
@@ -72,6 +87,32 @@ class Razorpay(RestConnector):
         if response.status_code == 400 and _error_description(response) == INVALID_KEY:
             return "unauthorized"
         return super().reason_for(response)
+
+    def webhook_records(self, event: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        """Each entity of an event's payload, as a record of its stream (payments, refunds, ...)."""
+        if not isinstance(event, Mapping) or event.get("entity") != "event":
+            raise ValueError("not a Razorpay event")
+        payload = event.get("payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError("an event without a payload")
+        for name, part in payload.items():
+            stream = EVENT_STREAMS.get(name)
+            if stream is None:
+                continue  # an entity DCS does not read (a virtual account, a dispute, ...)
+            entity = part.get("entity") if isinstance(part, Mapping) else None
+            if not isinstance(entity, Mapping):
+                raise ValueError("a payload entry without its entity")
+            yield stream, entity
+
+    def webhook_time(self, event: Any) -> datetime:
+        """The event's ``created_at``, in Unix seconds."""
+        at = event.get("created_at") if isinstance(event, Mapping) else None
+        if not isinstance(at, int) or isinstance(at, bool) or at <= 0:
+            raise ValueError("an event without its time")
+        try:
+            return datetime.fromtimestamp(at, UTC)
+        except (OverflowError, OSError):
+            raise ValueError("an event's time out of range") from None
 
 
 def _error_description(response: requests.Response) -> str | None:

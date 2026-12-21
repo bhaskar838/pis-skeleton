@@ -55,7 +55,8 @@ def test_only_landing_and_bronze_are_locked() -> None:
 def test_production_refuses_to_start_without_object_lock(env: str) -> None:
     with pytest.raises(ValidationError, match="ADR-0016"):
         ControlSettings(env=env, object_lock_mode="none")
-    assert ControlSettings(env=env, object_lock_mode="compliance").object_lock_mode == "compliance"
+    good = ControlSettings(env=env, object_lock_mode="compliance", webhook_base_url="https://api.dcs.example")
+    assert good.object_lock_mode == "compliance"
 
 
 @pytest.mark.parametrize("env", ["local", "ci"])

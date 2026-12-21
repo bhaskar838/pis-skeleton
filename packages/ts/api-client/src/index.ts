@@ -46,6 +46,10 @@ export type ApiSource = Schemas["ApiSourceOut"];
 export type SourceSchedule = Schemas["SourceScheduleOut"];
 export type SourceScheduleIn = Schemas["SourceScheduleIn"];
 export type SourceFreshness = Schemas["SourceFreshnessOut"];
+/** An API source's webhooks (S-08; P4-T6c, ADR-0127). */
+export type ApiWebhook = Schemas["ApiWebhookOut"];
+export type WebhookSecret = Schemas["WebhookSecretOut"];
+export type ConnectorWebhooks = Schemas["ConnectorWebhooksOut"];
 export type Connector = Schemas["ConnectorOut"];
 export type ConnectorAuth = Schemas["ConnectorAuthOut"];
 export type ConnectorAuthField = Schemas["ConnectorAuthFieldOut"];

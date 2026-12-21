@@ -353,6 +353,17 @@
             },
             "title": "Streams",
             "type": "array"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiWebhookOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source's webhooks once it has a signing secret (ADR-0127)"
           }
         },
         "required": [
@@ -364,6 +375,28 @@
           "credential_updated_at"
         ],
         "title": "ApiSourceOut",
+        "type": "object"
+      },
+      "ApiWebhookOut": {
+        "description": "Where a source's vendor sends its webhooks; the signing secret itself is never returned again.",
+        "properties": {
+          "secret_at": {
+            "description": "When the signing secret DCS holds was made",
+            "format": "date-time",
+            "title": "Secret At",
+            "type": "string"
+          },
+          "url": {
+            "description": "The source's webhook URL, to paste into the vendor's settings",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "secret_at"
+        ],
+        "title": "ApiWebhookOut",
         "type": "object"
       },
       "AssessmentRequested": {
@@ -1262,6 +1295,17 @@
           "version": {
             "title": "Version",
             "type": "string"
+          },
+          "webhooks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorWebhooksOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connector's webhooks (ADR-0127); null: it takes none"
           }
         },
         "required": [
@@ -1328,6 +1372,29 @@
           "default"
         ],
         "title": "ConnectorStreamOut",
+        "type": "object"
+      },
+      "ConnectorWebhooksOut": {
+        "properties": {
+          "header": {
+            "description": "The header the vendor signs each webhook in",
+            "title": "Header",
+            "type": "string"
+          },
+          "streams": {
+            "description": "The streams webhooks bring records of",
+            "items": {
+              "type": "string"
+            },
+            "title": "Streams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "streams",
+          "header"
+        ],
+        "title": "ConnectorWebhooksOut",
         "type": "object"
       },
       "ConsentIn": {
@@ -8140,6 +8207,33 @@
         "title": "VersionRow",
         "type": "object"
       },
+      "WebhookSecretOut": {
+        "description": "A source's new webhook signing secret (ADR-0127), shown this once: DCS keeps it sealed for the acquire worker,\nand a new one replaces it.",
+        "properties": {
+          "header": {
+            "description": "The header the vendor signs each webhook in",
+            "title": "Header",
+            "type": "string"
+          },
+          "secret": {
+            "description": "The signing secret, to paste into the vendor's settings beside the URL",
+            "title": "Secret",
+            "type": "string"
+          },
+          "url": {
+            "description": "The source's webhook URL, to paste into the vendor's settings",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "secret",
+          "header"
+        ],
+        "title": "WebhookSecretOut",
+        "type": "object"
+      },
       "WorkflowStarted": {
         "properties": {
           "workflow_id": {
@@ -13122,6 +13216,118 @@
         "summary": "Effective feature flags for the active org",
         "tags": [
           "activity"
+        ]
+      }
+    },
+    "/v1/hooks/{connector}/{org_id}/{source_id}": {
+      "post": {
+        "operationId": "receive_hook_v1_hooks__connector___org_id___source_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{1,47}$",
+              "title": "Connector",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "A vendor's webhook for an API source (public; the signature is checked before its records land)",
+        "tags": [
+          "webhooks"
         ]
       }
     },
@@ -18276,6 +18482,121 @@
           }
         },
         "summary": "Sync an API source now",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/webhook-secret": {
+      "post": {
+        "operationId": "create_webhook_secret_v1_sources__source_id__webhook_secret_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "A new signing secret for an API source's webhooks, shown this once",
         "tags": [
           "sources"
         ]

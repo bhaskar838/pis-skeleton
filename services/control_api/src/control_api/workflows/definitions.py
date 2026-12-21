@@ -48,17 +48,23 @@ with workflow.unsafe.imports_passed_through():
         ASSESS_ALL_ACTIVITY,
         ASSESS_ALL_WORKFLOW,
         ASSESSMENT_WORKFLOW,
+        DROP_INBOX_ACTIVITY,
         REASSESS_SIGNAL,
         SYNC_SCHEDULES_ACTIVITY,
         SYNC_SCHEDULES_SIGNAL,
         SYNC_SOURCE_WORKFLOW,
         TOOL_SCHEDULES_WORKFLOW,
+        WEBHOOK_SIGNAL,
+        WEBHOOK_TRIGGER,
+        WEBHOOK_WORKFLOW,
         AssessAllInput,
         AssessInput,
         AssessmentInput,
         AssessmentResult,
+        DropInboxInput,
         SyncSourceInput,
         ToolSchedulesInput,
+        WebhookInput,
         sync_workflow_id,
     )
 
@@ -362,7 +368,8 @@ class ScheduledSyncWorkflow:
     """A firing of a source's schedule (P4-T6a, ADR-0125): a queued run where the source may sync now, then its sync as
     a child under the source's one sync ID, waited for so the schedule (overlap ``SKIP``) never overlaps its own sync.
     A sync someone started meanwhile holds the ID: the run ends ``cancelled`` (``sync_running``). Returns what the
-    firing came to: ``synced``, ``failed`` or why it synced nothing."""
+    firing came to: ``synced``, ``partial``, ``failed`` or why it synced nothing. A webhook micro-batch (ADR-0127) is
+    one too, with its inbox keys."""
 
     @workflow.run
     async def run(self, inp: ScheduledSyncInput) -> str:
@@ -378,7 +385,9 @@ class ScheduledSyncWorkflow:
         try:
             child = await workflow.start_child_workflow(
                 SYNC_SOURCE_WORKFLOW,
-                SyncSourceInput(inp.org_id, inp.tenant_id, inp.source_id, found.sync_run_id),
+                SyncSourceInput(
+                    inp.org_id, inp.tenant_id, inp.source_id, found.sync_run_id, inbox=list(inp.inbox)
+                ),
                 id=sync_workflow_id(inp.tenant_id, inp.source_id),
                 task_queue=ACQUIRE_TASK_QUEUE,
                 parent_close_policy=workflow.ParentClosePolicy.ABANDON,  # a sync once started ends on its own terms
@@ -393,10 +402,100 @@ class ScheduledSyncWorkflow:
             )
             return "sync_running"
         try:
-            await child
+            result = await child
         except ChildWorkflowError:
             return "failed"  # the run says why
-        return "synced"
+        outcome = result.get("outcome") if isinstance(result, dict) else None
+        return outcome if outcome in ("partial", "failed") else "synced"
+
+
+WEBHOOK_TRIES = 3  # syncs that may fail a hook before it is dropped
+WEBHOOK_FIRST = timedelta(minutes=1)  # how long a start waits for its first hook
+WEBHOOK_BUSY_MAX = timedelta(minutes=15)  # the longest wait for another sync of the source to end
+WEBHOOK_ROUNDS = 100  # rounds before continue-as-new
+DROP_RETRY = RetryPolicy(initial_interval=timedelta(seconds=5), maximum_interval=timedelta(minutes=1))
+DROPPED = ("synced",)  # a hook synced is done with
+RETRIED = ("partial", "failed")  # a hook a sync failed is tried again, up to WEBHOOK_TRIES
+WAITING = ("sync_running",)  # another sync of the source holds its ID: the hooks wait for it, untouched
+
+
+@workflow.defn(name=WEBHOOK_WORKFLOW)
+class WebhookWorkflow:
+    """A source's webhooks (P4-T6c, ADR-0127), one per source (``wf:webhook:<tenant>:<source>``), started or signalled
+    by control-api with each hook's inbox key. The first pending hook waits ``batch_seconds`` for others; then the
+    batch syncs as ``ScheduledSyncWorkflow`` with trigger ``webhook``, by the same rules as a schedule's firing. Hooks
+    a source cannot sync now (paused, deleted, waiting for a sign-in ...) are dropped: its schedule reads what they
+    said. Ends when nothing is pending; the next hook starts it again."""
+
+    def __init__(self) -> None:
+        self.pending: dict[str, int] = {}
+
+    @workflow.signal(name=WEBHOOK_SIGNAL)
+    def event(self, key: str) -> None:
+        self.pending.setdefault(key, 0)
+
+    @workflow.run
+    async def run(self, inp: WebhookInput) -> int:
+        for key, tries in inp.pending.items():
+            self.pending.setdefault(key, tries)
+        try:  # the starting hook's signal comes with the start; a start without one waits a moment, then ends
+            await workflow.wait_condition(lambda: bool(self.pending), timeout=WEBHOOK_FIRST)
+        except TimeoutError:
+            return 0
+        synced, rounds = 0, 0
+        wait = timedelta(seconds=inp.batch_seconds)
+        while self.pending:
+            await workflow.sleep(wait)
+            batch, self.pending = self.pending, {}
+            outcome: str = await workflow.execute_child_workflow(
+                SCHEDULED_SYNC_WORKFLOW,
+                ScheduledSyncInput(
+                    inp.org_id, inp.tenant_id, inp.source_id, trigger=WEBHOOK_TRIGGER, inbox=sorted(batch)
+                ),
+                id=f"{workflow.info().workflow_id}:{workflow.info().run_id}:{rounds}",
+                result_type=str,
+            )
+            rounds += 1
+            if outcome in WAITING:
+                for key, tries in batch.items():
+                    self.pending.setdefault(key, tries)
+                wait = min(wait * 2, WEBHOOK_BUSY_MAX)
+                continue
+            wait = timedelta(seconds=inp.batch_seconds)
+            done = list(batch)
+            if outcome in DROPPED:
+                synced += len(batch)
+            elif outcome in RETRIED:
+                done = [key for key, tries in batch.items() if tries + 1 >= WEBHOOK_TRIES]
+                for key, tries in batch.items():
+                    if tries + 1 < WEBHOOK_TRIES:
+                        self.pending.setdefault(key, tries + 1)
+            await self._drop(inp, done)
+            if self.pending and rounds >= WEBHOOK_ROUNDS:
+                workflow.continue_as_new(
+                    WebhookInput(
+                        inp.org_id, inp.tenant_id, inp.source_id, inp.batch_seconds, dict(self.pending)
+                    )
+                )
+        return synced
+
+    async def _drop(self, inp: WebhookInput, keys: list[str]) -> None:
+        """The hooks' inbox objects deleted by the acquire worker; one it cannot delete is left to the staging
+        prefix's lifecycle rule, never retried here for ever."""
+        if not keys:
+            return
+        try:
+            await workflow.execute_activity(
+                DROP_INBOX_ACTIVITY,
+                DropInboxInput(inp.tenant_id, inp.source_id, sorted(keys)),
+                task_queue=ACQUIRE_TASK_QUEUE,
+                result_type=int,
+                start_to_close_timeout=timedelta(minutes=2),
+                schedule_to_close_timeout=timedelta(minutes=30),
+                retry_policy=DROP_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("webhooks not dropped", extra={"cause": type(exc.cause).__name__})
 
 
 FRESHNESS_TIMEOUT = timedelta(minutes=10)
@@ -429,4 +528,5 @@ WORKFLOWS = [
     SourceSchedulesWorkflow,
     ScheduledSyncWorkflow,
     SourceFreshnessWorkflow,
+    WebhookWorkflow,
 ]

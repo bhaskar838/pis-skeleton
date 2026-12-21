@@ -30,6 +30,7 @@ from control_api.schemas import (
     SourcePatch,
     SourceStatus,
     SourceSyncIn,
+    WebhookSecretOut,
 )
 from dcs_common.problem import PROBLEM_RESPONSES
 
@@ -112,3 +113,13 @@ async def sync_source(
     source_id: uuid.UUID, state: StateDep, ctx: Writer, body: SourceSyncIn | None = None
 ) -> RunOut:
     return await connectors.sync(state, ctx, source_id, body or SourceSyncIn())
+
+
+@router.post(
+    "/{source_id}/webhook-secret",
+    status_code=201,
+    response_model=WebhookSecretOut,
+    summary="A new signing secret for an API source's webhooks, shown this once",
+)
+async def create_webhook_secret(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> WebhookSecretOut:
+    return await connectors.create_webhook_secret(state, ctx, source_id)

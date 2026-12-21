@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
@@ -16,6 +18,7 @@ from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
 from dcs_connector_sdk.testing import Collected, cassette, collect, interaction, replay_session
 from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
+from dcs_connector_sdk.webhooks import parse_event, verify
 
 CASSETTES = Path(__file__).resolve().parents[1] / "cassettes"
 STREAMS = ("payments", "orders", "refunds", "settlements", "invoices", "customers", "subscriptions")
@@ -218,3 +221,85 @@ def test_a_check_without_the_secret_asks_nothing() -> None:
     session, replay = replay_session(load(CASSETTES / "check.json"))
     assert Razorpay(session).check(cfg).reason == "invalid_settings"
     assert replay.calls == []
+
+
+# -- webhooks (1.1.0, ADR-0127) ---------------------------------------------------------------------------------------
+EVENTS = json.loads((CASSETTES.parent / "webhooks" / "events.json").read_text(encoding="utf-8"))
+
+
+def test_webhooks_are_signed_with_the_sources_secret_over_the_body() -> None:
+    hooks = Razorpay().spec()["webhooks"]
+    assert hooks["signature"] == {
+        "scheme": "hmac_sha256_body",
+        "header": "X-Razorpay-Signature",
+        "encoding": "hex",
+        "secret": "source",
+    }
+    assert set(hooks["streams"]) == set(STREAMS) - {"customers"}  # customers have no events
+    assert EVENTS["reference"].startswith("https://razorpay.com/docs/webhooks/")
+
+
+def test_a_razorpay_signature_is_checked_over_the_raw_body() -> None:
+    signature = Razorpay().spec()["webhooks"]["signature"]
+    body = json.dumps(EVENTS["events"][0]).encode()
+    secret = b"cassette-webhook-secret"
+    good = hmac.new(secret, body, hashlib.sha256).hexdigest()  # as Razorpay's docs compute it
+    assert verify(signature, secret, body, {"x-razorpay-signature": good})
+    assert not verify(signature, secret, body + b" ", {"X-Razorpay-Signature": good})
+    assert not verify(signature, b"another", body, {"X-Razorpay-Signature": good})
+    assert not verify(signature, secret, body, {})
+
+
+@pytest.mark.parametrize(
+    ("index", "streams"),
+    [
+        (0, ["payments"]),
+        (1, ["refunds", "payments"]),
+        (2, ["payments", "orders"]),
+        (3, ["settlements"]),
+        (4, []),  # a virtual account: not a stream DCS reads
+    ],
+)
+def test_each_entity_of_an_event_is_a_record_of_its_stream(index: int, streams: list[str]) -> None:
+    event = parse_event(json.dumps(EVENTS["events"][index]).encode())
+    records = list(Razorpay().webhook_records(event))
+    assert [stream for stream, _ in records] == streams
+    for stream, record in records:  # the entity the API lists, of the stream it names
+        assert f"{record['entity']}s" == stream and stream in Razorpay().spec()["webhooks"]["streams"]
+
+
+def test_an_events_entities_have_the_fields_the_stream_reads() -> None:
+    """A payment that arrives by webhook fills the same Bronze columns as one the API lists, so the stream's
+    mapping carries (ADR-0120)."""
+    listed, _ = read(load(CASSETTES / "payments.json"), streams=("payments",))
+    (stream, record), *_ = Razorpay().webhook_records(parse_event(json.dumps(EVENTS["events"][0]).encode()))
+    assert stream == "payments" and set(record) == set(listed.records["payments"][0])
+    assert isinstance(record["amount"], int) and record["amount"] == 49900
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        [],
+        {"entity": "collection", "items": []},
+        {"entity": "event", "event": "payment.captured"},
+        {"entity": "event", "payload": {"payment": {"id": "pay_x"}}},
+        {"entity": "event", "payload": {"payment": "pay_x"}},
+    ],
+)
+def test_an_event_that_is_not_what_razorpay_documents_is_refused(event: Any) -> None:
+    with pytest.raises(ValueError):
+        list(Razorpay().webhook_records(event))
+
+
+def test_an_events_time_is_its_created_at() -> None:
+    """When Razorpay says the event happened (ADR-0127): a batch is as old as its oldest event."""
+    event = parse_event(json.dumps(EVENTS["events"][0]).encode())
+    assert Razorpay().webhook_time(event) == datetime.fromtimestamp(1772000000, UTC)
+
+
+@pytest.mark.parametrize("at", [None, "1772000000", 1772000000.5, True, 0, -5, 10**20])
+def test_an_event_without_a_readable_time_is_refused(at: Any) -> None:
+    event = {**EVENTS["events"][0], "created_at": at}
+    with pytest.raises(ValueError):
+        Razorpay().webhook_time(event)

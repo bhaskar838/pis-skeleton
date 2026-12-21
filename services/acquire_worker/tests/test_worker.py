@@ -76,7 +76,14 @@ async def test_the_worker_builds_its_activities_from_its_settings(
     acts = build_activities(settings, ConnectorRegistry({"shop": Shop}))
     try:
         assert acts.workdir == tmp_path and acts.publisher is not None
-        assert [a.__name__ for a in acts.all()] == ["begin", "extract", "commit", "finish", "check_source"]
+        assert [a.__name__ for a in acts.all()] == [
+            "begin",
+            "extract",
+            "commit",
+            "finish",
+            "check_source",
+            "drop_inbox",
+        ]
         assert await acts.config.get_int("wheels.raw_lock_days") > 0  # panel values, as this login
     finally:
         await acts.db.dispose()

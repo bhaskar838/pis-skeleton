@@ -2,14 +2,17 @@
 
 ``Shop`` has an incremental stream with a cursor (``orders``, offset-paged from ``updated_since``), a stream read
 whole (``customers``) and one nobody chooses by default (``refunds``); ``me``, ``orders`` and ``customers`` build
-the synthetic interactions a test replays. ``Replaying`` stands in for the egress guard's session factory: each sync
-gets the SDK's retrying session answering from the same cassettes, and the policies the worker asked for are kept for
-the test to read.
+the synthetic interactions a test replays. Its webhooks (ADR-0127) bring orders and refunds, signed in
+``X-Shop-Signature``; ``shop_hook`` signs an event as the shop would. ``Replaying`` stands in for the egress guard's
+session factory: each sync gets the SDK's retrying session answering from the same cassettes, and the policies the
+worker asked for are kept for the test to read.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import json
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import datetime
 from typing import Any, ClassVar
 
 import requests
@@ -19,6 +22,7 @@ from dcs_connector_sdk.cassette import Cassette, ReplayAdapter
 from dcs_connector_sdk.rest import RestConnector, RestStream, default_session
 from dcs_connector_sdk.testing import cassette, interaction
 from dcs_connector_sdk.types import ResolvedConfig
+from dcs_connector_sdk.webhooks import sign
 
 SHOP_KEY = "cassette-key"
 AUTH = {"Authorization": f"Bearer {SHOP_KEY}"}
@@ -63,7 +67,17 @@ SHOP_SPEC: dict[str, Any] = {
         },
     ],
     "rate_limit": {"strategy": "header_retry_after", "default_rps": 5, "scope": "credential"},
+    "webhooks": {
+        "streams": ["orders", "refunds"],
+        "signature": {
+            "scheme": "hmac_sha256_body",
+            "header": "X-Shop-Signature",
+            "encoding": "hex",
+            "secret": "source",
+        },
+    },
 }
+HOOK_STREAMS = {"order": "orders", "refund": "refunds"}
 
 
 class Shop(RestConnector):
@@ -90,6 +104,33 @@ class Shop(RestConnector):
 
     def headers(self, cfg: ResolvedConfig) -> dict[str, str]:
         return {"Authorization": f"Bearer {cfg.credentials.get('api_key', '')}"}
+
+    def webhook_records(self, event: Any) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        """``{"type": "order.updated", "order": {...}}``: the object its type names, of a stream with webhooks."""
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            raise ValueError("not a shop event")
+        kind = event["type"].split(".", 1)[0]
+        if kind not in HOOK_STREAMS:
+            return
+        found = event.get(kind)
+        if not isinstance(found, dict):
+            raise ValueError("an event without its object")
+        yield HOOK_STREAMS[kind], found
+
+    def webhook_time(self, event: Any) -> datetime:
+        """``"at"``: when the shop says it happened, ISO 8601 with its offset."""
+        at = event.get("at") if isinstance(event, dict) else None
+        when = datetime.fromisoformat(at) if isinstance(at, str) else None
+        if when is None or when.tzinfo is None:
+            raise ValueError("an event without its time")
+        return when
+
+
+def shop_hook(event: Mapping[str, Any], secret: str) -> tuple[bytes, dict[str, str]]:
+    """An event's body and the headers the shop sends it with, signed by ``secret``."""
+    body = json.dumps(event, separators=(",", ":")).encode()
+    signature = sign(SHOP_SPEC["webhooks"]["signature"], secret.encode(), body)
+    return body, {"x-shop-signature": signature, "content-type": "application/json"}
 
 
 def me(status: int = 200) -> dict[str, Any]:

@@ -2,7 +2,14 @@ import type { Connector, DiscoveredStream, Source } from "@dcs/api-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectionSettings, ScheduleSettings, SignInControl, StreamSettings, SyncControls } from "./sources/api-source-controls";
+import {
+  ConnectionSettings,
+  ScheduleSettings,
+  SignInControl,
+  StreamSettings,
+  SyncControls,
+  WebhookSettings,
+} from "./sources/api-source-controls";
 import { ConnectApiSource } from "./sources/connect-api-source";
 import { RetryButton } from "./sources/retry-button";
 import { pauseEffect, SourceSettings } from "./sources/source-settings";
@@ -467,3 +474,59 @@ describe("ScheduleSettings (P4-T6a)", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 });
+
+describe("WebhookSettings (P4-T6c)", () => {
+  const hooks = { streams: ["payments", "refunds"], header: "X-Razorpay-Signature" };
+  const URL = "https://api.dcs.example/v1/hooks/razorpay/o1/s1";
+  const made = { url: URL, secret: "s3cr3t-value", header: "X-Razorpay-Signature" };
+
+  it("makes a signing secret and shows it once, with the address", async () => {
+    const create = vi.fn(async () => ({ ok: true as const, webhook: made }));
+    render(<WebhookSettings sourceId="s1" app="Razorpay" hooks={hooks} webhook={null} canWrite create={create} />);
+    expect(screen.getByText(/as soon as payments and refunds change/)).toBeInTheDocument();
+    expect(screen.queryByTestId("webhook-url")).toBeNull(); // no address until DCS holds a secret
+    fireEvent.click(screen.getByRole("button", { name: "Make a signing secret" }));
+    expect(await screen.findByTestId("webhook-secret")).toHaveTextContent("s3cr3t-value");
+    expect(screen.getByTestId("webhook-url")).toHaveTextContent(URL);
+    expect(screen.getByText(/X-Razorpay-Signature/)).toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith("s1");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByTestId("webhook-secret")).toBeNull();
+    expect(screen.queryByText("s3cr3t-value")).toBeNull();
+  });
+
+  it("asks before a new secret replaces the one the app has", async () => {
+    const create = vi.fn(async () => ({ ok: false as const, error: "This source cannot be changed now." }));
+    const webhook = { url: URL, secret_at: "2026-12-19T10:00:00Z" };
+    render(<WebhookSettings sourceId="s1" app="Razorpay" hooks={hooks} webhook={webhook} canWrite create={create} />);
+    expect(screen.getByTestId("webhook-url")).toHaveTextContent(URL);
+    expect(screen.getByText(/Signing secret made/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace the signing secret" }));
+    expect(screen.getByText(/replaces the one Razorpay has now/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep the current one" }));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Replace the signing secret" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make a new secret" }));
+    expect(await screen.findByText("This source cannot be changed now.")).toBeInTheDocument();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("copies the address", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const webhook = { url: URL, secret_at: "2026-12-19T10:00:00Z" };
+    render(<WebhookSettings sourceId="s1" app="Razorpay" hooks={hooks} webhook={webhook} canWrite create={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy address" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(URL));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("shows a reader the address but no controls", () => {
+    const webhook = { url: URL, secret_at: "2026-12-19T10:00:00Z" };
+    render(<WebhookSettings sourceId="s1" app="Razorpay" hooks={hooks} webhook={webhook} canWrite={false} create={vi.fn()} />);
+    expect(screen.getByTestId("webhook-url")).toBeInTheDocument();
+    expect(screen.getByText(/can set up webhooks/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /signing secret/ })).toBeNull();
+  });
+});
+

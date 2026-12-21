@@ -1,0 +1,225 @@
+{
+  "reference": "https://razorpay.com/docs/webhooks/payloads/payments/",
+  "note": "Synthetic: shaped as Razorpay's webhook payloads document; each entity is the cassettes' own record.",
+  "events": [
+    {
+      "entity": "event",
+      "account_id": "acc_SyntheticDcs01",
+      "event": "payment.captured",
+      "contains": [
+        "payment"
+      ],
+      "payload": {
+        "payment": {
+          "entity": {
+            "id": "pay_QkN4wR8mYb2Tz1",
+            "entity": "payment",
+            "amount": 49900,
+            "currency": "INR",
+            "status": "refunded",
+            "order_id": "order_QkN4vX1aB7cD9e",
+            "invoice_id": null,
+            "international": false,
+            "method": "wallet",
+            "amount_refunded": 49900,
+            "refund_status": "full",
+            "captured": true,
+            "description": "Order KN-1004",
+            "card_id": null,
+            "bank": null,
+            "wallet": "freecharge",
+            "vpa": null,
+            "email": "meera.shah@example.com",
+            "contact": "+919800000003",
+            "notes": [],
+            "fee": 1178,
+            "tax": 180,
+            "error_code": null,
+            "error_description": null,
+            "error_source": null,
+            "error_step": null,
+            "error_reason": null,
+            "acquirer_data": {
+              "transaction_id": null
+            },
+            "created_at": 1772700300
+          }
+        }
+      },
+      "created_at": 1772000000
+    },
+    {
+      "entity": "event",
+      "account_id": "acc_SyntheticDcs01",
+      "event": "refund.processed",
+      "contains": [
+        "refund",
+        "payment"
+      ],
+      "payload": {
+        "refund": {
+          "entity": {
+            "id": "rfnd_QkW1sD5fGh8Jk2",
+            "entity": "refund",
+            "amount": 49900,
+            "currency": "INR",
+            "payment_id": "pay_QkN4wR8mYb2Tz1",
+            "notes": {
+              "comment": "Returned unopened"
+            },
+            "receipt": null,
+            "acquirer_data": {
+              "arn": null
+            },
+            "created_at": 1772786700,
+            "batch_id": null,
+            "status": "processed",
+            "speed_processed": "normal",
+            "speed_requested": "normal"
+          }
+        },
+        "payment": {
+          "entity": {
+            "id": "pay_QkN4wR8mYb2Tz1",
+            "entity": "payment",
+            "amount": 49900,
+            "currency": "INR",
+            "status": "refunded",
+            "order_id": "order_QkN4vX1aB7cD9e",
+            "invoice_id": null,
+            "international": false,
+            "method": "wallet",
+            "amount_refunded": 49900,
+            "refund_status": "full",
+            "captured": true,
+            "description": "Order KN-1004",
+            "card_id": null,
+            "bank": null,
+            "wallet": "freecharge",
+            "vpa": null,
+            "email": "meera.shah@example.com",
+            "contact": "+919800000003",
+            "notes": [],
+            "fee": 1178,
+            "tax": 180,
+            "error_code": null,
+            "error_description": null,
+            "error_source": null,
+            "error_step": null,
+            "error_reason": null,
+            "acquirer_data": {
+              "transaction_id": null
+            },
+            "created_at": 1772700300
+          }
+        }
+      },
+      "created_at": 1772000100
+    },
+    {
+      "entity": "event",
+      "account_id": "acc_SyntheticDcs01",
+      "event": "order.paid",
+      "contains": [
+        "payment",
+        "order"
+      ],
+      "payload": {
+        "payment": {
+          "entity": {
+            "id": "pay_QkN4wR8mYb2Tz1",
+            "entity": "payment",
+            "amount": 49900,
+            "currency": "INR",
+            "status": "refunded",
+            "order_id": "order_QkN4vX1aB7cD9e",
+            "invoice_id": null,
+            "international": false,
+            "method": "wallet",
+            "amount_refunded": 49900,
+            "refund_status": "full",
+            "captured": true,
+            "description": "Order KN-1004",
+            "card_id": null,
+            "bank": null,
+            "wallet": "freecharge",
+            "vpa": null,
+            "email": "meera.shah@example.com",
+            "contact": "+919800000003",
+            "notes": [],
+            "fee": 1178,
+            "tax": 180,
+            "error_code": null,
+            "error_description": null,
+            "error_source": null,
+            "error_step": null,
+            "error_reason": null,
+            "acquirer_data": {
+              "transaction_id": null
+            },
+            "created_at": 1772700300
+          }
+        },
+        "order": {
+          "entity": {
+            "id": "order_QkN4vX1aB7cD9e",
+            "entity": "order",
+            "amount": 49900,
+            "amount_paid": 49900,
+            "amount_due": 0,
+            "currency": "INR",
+            "receipt": "KN-1004",
+            "offer_id": null,
+            "status": "paid",
+            "attempts": 1,
+            "notes": {
+              "gift_wrap": "yes"
+            },
+            "created_at": 1772700180
+          }
+        }
+      },
+      "created_at": 1772000200
+    },
+    {
+      "entity": "event",
+      "account_id": "acc_SyntheticDcs01",
+      "event": "settlement.processed",
+      "contains": [
+        "settlement"
+      ],
+      "payload": {
+        "settlement": {
+          "entity": {
+            "id": "setl_QgS3tE6uIv9Ly7",
+            "entity": "settlement",
+            "amount": 244002,
+            "status": "processed",
+            "fees": 5898,
+            "tax": 900,
+            "utr": "HDFCN52026021600012345",
+            "created_at": 1771233300
+          }
+        }
+      },
+      "created_at": 1772000300
+    },
+    {
+      "entity": "event",
+      "account_id": "acc_SyntheticDcs01",
+      "event": "virtual_account.credited",
+      "contains": [
+        "virtual_account"
+      ],
+      "payload": {
+        "virtual_account": {
+          "entity": {
+            "id": "va_SyntheticDcs01",
+            "entity": "virtual_account"
+          }
+        }
+      },
+      "created_at": 1772000400
+    }
+  ]
+}

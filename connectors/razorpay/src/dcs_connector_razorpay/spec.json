@@ -1,7 +1,7 @@
 {
   "connector_spec_version": "1.0",
   "connector": "razorpay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "auth": [
     {
       "type": "api_key_pair",
@@ -94,5 +94,9 @@
       "history": "all"
     }
   ],
-  "rate_limit": {"strategy": "header_retry_after", "default_rps": 5, "scope": "credential"}
+  "rate_limit": {"strategy": "header_retry_after", "default_rps": 5, "scope": "credential"},
+  "webhooks": {
+    "streams": ["payments", "orders", "refunds", "settlements", "invoices", "subscriptions"],
+    "signature": {"scheme": "hmac_sha256_body", "header": "X-Razorpay-Signature", "encoding": "hex", "secret": "source"}
+  }
 }

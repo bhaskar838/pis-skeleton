@@ -19,6 +19,7 @@ import {
   syncSteps,
   syncTotals,
   triggerLabel,
+  listText,
 } from "./sources";
 
 function detail(extra: Partial<SourceRunDetail> = {}): SourceRunDetail {
@@ -77,6 +78,7 @@ describe("labels", () => {
     expect(triggerLabel({ trigger: "manual", retry_of: "r0" })).toBe("Run again");
     expect(triggerLabel({ trigger: "manual", retry_of: null })).toBe("Processed anyway");
     expect(triggerLabel({ trigger: "sftp", retry_of: null })).toBe("Sent by SFTP");
+    expect(triggerLabel({ trigger: "webhook", retry_of: null }, "api")).toBe("Webhook");
     expect(triggerLabel({ trigger: "other", retry_of: null })).toBe("other");
   });
 });
@@ -259,5 +261,14 @@ describe("schedules and freshness (P4-T6a)", () => {
     expect(freshnessView({ channel: "api", schedule: { ...schedule, kind: "off" }, freshness: fresh("off", null) }).label).toBe(
       "Not scheduled",
     );
+  });
+});
+
+describe("listText", () => {
+  it("puts names in a sentence", () => {
+    expect(listText([])).toBe("");
+    expect(listText(["payments"])).toBe("payments");
+    expect(listText(["payments", "refunds"])).toBe("payments and refunds");
+    expect(listText(["payments", "refunds", "line_items"])).toBe("payments, refunds and line items");
   });
 });

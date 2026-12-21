@@ -36,6 +36,7 @@ from control_api.deps import OrgContext
 from control_api.models import Credential, InboundAddress, Source, SyncRun, Upload
 from control_api.schemas import (
     ApiSourceOut,
+    ApiWebhookOut,
     RunDetailOut,
     RunOut,
     RunStreamOut,
@@ -47,7 +48,13 @@ from control_api.schemas import (
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
-from dcs_contracts.workflows import INGEST_FILE_WORKFLOW, INGEST_TASK_QUEUE, SOURCE_AUTH_KIND, IngestFileInput
+from dcs_contracts.workflows import (
+    INGEST_FILE_WORKFLOW,
+    INGEST_TASK_QUEUE,
+    SOURCE_AUTH_KIND,
+    WEBHOOK_SECRET_KIND,
+    IngestFileInput,
+)
 
 # Failure reasons a second attempt may not meet: the pipeline itself (a worker lost, a service down past its
 # retries), the sandbox stopping (out of memory or time while other files were parsed), or a parser family DCS had
@@ -158,13 +165,22 @@ async def _source(
     return source
 
 
+def hook_url(base_url: str, connector: str, org_id: uuid.UUID, source_id: uuid.UUID) -> str:
+    """Where a source's vendor sends its webhooks (ADR-0127): control-api's public address, then the connector, the
+    organisation and the source, so the intake reads only that organisation's rows."""
+    return f"{base_url.rstrip('/')}/v1/hooks/{connector}/{org_id}/{source_id}"
+
+
 async def _summaries(
     session: AsyncSession,
     org_id: uuid.UUID,
     sources: list[Source],
     policy: source_schedules.Policy | None = None,
+    *,
+    hook_base: str = "",
 ) -> list[SourceOut]:
-    """``policy``: the panel's intervals, for an API source's schedule and freshness (none given: left out)."""
+    """``policy``: the panel's intervals, for an API source's schedule and freshness (none given: left out).
+    ``hook_base``: control-api's public address, for an API source's webhook URL (none given: left out)."""
     if not sources:
         return []
     ids = [s.id for s in sources]
@@ -219,15 +235,22 @@ async def _summaries(
     last = {run.source_id: _run_out(run, upload) for run, upload in latest}
     api_ids = [s.id for s in sources if s.channel == "api"]
     held: dict[uuid.UUID, datetime] = {}
-    if api_ids:  # whether DCS holds each API source's credential; never the credential's columns
+    signing: dict[uuid.UUID, datetime] = {}
+    if api_ids:  # whether DCS holds each API source's credential and webhook secret; never their columns
         rows = await session.execute(
-            select(Credential.source_id, func.coalesce(Credential.rotated_at, Credential.created_at)).where(
+            select(
+                Credential.source_id,
+                Credential.kind,
+                func.coalesce(Credential.rotated_at, Credential.created_at),
+            ).where(
                 Credential.org_id == org_id,
                 Credential.source_id.in_(api_ids),
-                Credential.kind.in_(CREDENTIAL_KINDS),
+                Credential.kind.in_((*CREDENTIAL_KINDS, WEBHOOK_SECRET_KIND)),
             )
         )
-        held = {source_id: at for source_id, at in rows.tuples() if source_id is not None}
+        for source_id, kind, at in rows.tuples():
+            if source_id is not None:
+                (signing if kind == WEBHOOK_SECRET_KIND else held)[source_id] = at
     out: list[SourceOut] = []
     now = _now()
     for s in sources:
@@ -250,7 +273,7 @@ async def _summaries(
                 problems=t.problems if t else 0,
                 last_success_at=t.last_success_at if t else None,
                 last_run=last.get(s.id),
-                api=api_view(s, held) if s.channel == "api" else None,
+                api=api_view(s, held, signing, hook_base) if s.channel == "api" else None,
                 schedule=schedule,
                 freshness=fresh,
             )
@@ -258,8 +281,21 @@ async def _summaries(
     return out
 
 
-def api_view(source: Source, held: dict[uuid.UUID, datetime]) -> ApiSourceOut:
+def api_view(
+    source: Source,
+    held: dict[uuid.UUID, datetime],
+    signing: dict[uuid.UUID, datetime] | None = None,
+    hook_base: str = "",
+) -> ApiSourceOut:
     config = source.config or {}
+    secret_at = (signing or {}).get(source.id)
+    webhook = (
+        ApiWebhookOut(
+            url=hook_url(hook_base, source.catalog_id or "", source.org_id, source.id), secret_at=secret_at
+        )
+        if secret_at is not None and hook_base
+        else None
+    )
     return ApiSourceOut(
         connector=source.catalog_id or "",
         auth_type=str(config.get("auth_type") or ""),
@@ -267,6 +303,7 @@ def api_view(source: Source, held: dict[uuid.UUID, datetime]) -> ApiSourceOut:
         streams=[str(n) for n in config.get("streams") or []],
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
+        webhook=webhook,
     )
 
 
@@ -348,14 +385,18 @@ async def list_sources(
     policy = await source_schedules.policy_of(state.config)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         sources = list((await session.scalars(q.order_by(Source.created_at, Source.id))).all())
-        return await _summaries(session, ctx.org_id, sources, policy)
+        return await _summaries(
+            session, ctx.org_id, sources, policy, hook_base=state.settings.webhook_base_url
+        )
 
 
 async def get_source(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceOut:
     policy = await source_schedules.policy_of(state.config)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id)
-        return (await _summaries(session, ctx.org_id, [source], policy))[0]
+        return (
+            await _summaries(session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url)
+        )[0]
 
 
 async def update_source(
@@ -394,7 +435,11 @@ async def update_source(
                     target_id=str(source.id),
                     details=changes,
                 )
-            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+            out = (
+                await _summaries(
+                    session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url
+                )
+            )[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
     if out.channel == "api" and "status" in changes:  # paused or resumed: its schedule with it (ADR-0125)

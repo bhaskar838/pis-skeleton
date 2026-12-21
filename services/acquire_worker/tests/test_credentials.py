@@ -78,11 +78,17 @@ async def org(control: Any) -> dict[str, Any]:
     return {"org": o, "id": o["id"], "tenant": o["tenant_id"], "headers": control.auth(token, o["id"])}
 
 
-async def opened(control: Any, org: dict[str, Any], source_id: str) -> tuple[dict[str, str], Credential]:
-    """The source's credential as the sync opens it (``acquire.extract``)."""
+async def opened(
+    control: Any, org: dict[str, Any], source_id: str, kind: str = "source_auth"
+) -> tuple[dict[str, str], Credential]:
+    """The source's credential of ``kind`` as the sync opens it (``acquire.extract``)."""
     async with control.state.db.platform_tx() as s:
         [cred] = (
-            await s.scalars(select(Credential).where(Credential.source_id == uuid.UUID(source_id)))
+            await s.scalars(
+                select(Credential).where(
+                    Credential.source_id == uuid.UUID(source_id), Credential.kind == kind
+                )
+            )
         ).all()
         key = await s.get(TenantKey, uuid.UUID(org["id"]))
     assert key is not None
@@ -124,6 +130,49 @@ async def test_a_refusal_withdraws_the_new_source(
         await control.client.get("/v1/sources", params={"channel": "api"}, headers=org["headers"])
     ).json()
     assert listed == []
+
+
+async def test_a_webhook_secret_is_shown_once_and_sealed_for_the_sync(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    """P4-T6c, ADR-0127: control-api makes the secret, the worker seals it as the source's ``webhook_secret`` beside
+    its sign-in, and a new one replaces it; the source shows its hook URL, never the secret."""
+    src = await connected(control, org)
+    r = await control.client.post(f"/v1/sources/{src}/webhook-secret", headers=org["headers"])
+    assert r.status_code == 201, r.text
+    made = r.json()
+    assert made["url"] == f"{control.settings.webhook_base_url}/v1/hooks/shop/{org['id']}/{src}"
+    assert made["header"] == "X-Shop-Signature" and len(made["secret"]) >= 32
+    fields, cred = await opened(control, org, src, "webhook_secret")
+    assert fields == {"secret": made["secret"]} and cred.aad == build_aad(
+        org["tenant"], "webhook_secret", src
+    )
+    assert (await opened(control, org, src))[0] == {"api_key": SHOP_KEY}  # the sign-in stands
+
+    shown = await control.client.get(f"/v1/sources/{src}", headers=org["headers"])
+    assert shown.json()["api"]["webhook"]["url"] == made["url"] and made["secret"] not in shown.text
+    assert shown.json()["api"]["credential"] is True
+
+    again = (await control.client.post(f"/v1/sources/{src}/webhook-secret", headers=org["headers"])).json()
+    fields, replaced = await opened(control, org, src, "webhook_secret")
+    assert again["secret"] != made["secret"] and fields == {"secret": again["secret"]}
+    assert replaced.id == cred.id and replaced.rotated_at is not None
+
+
+async def test_a_webhook_secret_box_holds_its_one_field_only(
+    control: Any, org: dict[str, Any], worker: CredentialActivities
+) -> None:
+    src = await connected(control, org)
+
+    def secret_box(fields: Any) -> StoreCredentialInput:
+        aad = build_aad(org["tenant"], "webhook_secret", src)
+        box = seal_to(load_public(TRANSIT_PUBLIC), json.dumps(fields).encode(), aad).to_text()
+        return StoreCredentialInput(org["id"], org["tenant"], src, "webhook_secret", box)
+
+    await refused(worker, secret_box({"secret": "w" * 40, "api_key": "x"}), "do not fit")
+    await refused(worker, secret_box({"secret": "short"}), "do not fit")
+    stored = await worker.store_credential(secret_box({"secret": "w" * 40}))
+    assert stored.stored and stored.fields == 1
 
 
 # ------------------------------------------------------------------------------------------------ refusals

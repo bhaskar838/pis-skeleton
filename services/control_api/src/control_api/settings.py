@@ -134,6 +134,9 @@ class ControlSettings(DcsSettings):
     # production refuse both; its host must also be in ``acquire_private_hosts`` for the worker to reach it.
     vendor_simulator_url: str = ""
     vendor_simulator_public_url: str = ""
+    # --- webhooks (P4-T6c, ADR-0127): control-api's address as vendors reach it, the start of every source's hook
+    # URL (``/v1/hooks/...``). Deployment-owned; https in staging and prod.
+    webhook_base_url: str = "http://localhost:8001"
 
     # --- orchestration & messaging
     temporal_host: str = "localhost:7233"
@@ -201,6 +204,12 @@ class ControlSettings(DcsSettings):
         secret = self.oauth_state_secret.get_secret_value()
         if secret and len(secret) < 32:
             raise ValueError("oauth_state_secret must be at least 32 characters (ADR-0122)")
+        return self
+
+    @model_validator(mode="after")
+    def _webhooks_over_https_in_production(self) -> ControlSettings:
+        if self.is_production_like and not self.webhook_base_url.startswith("https://"):
+            raise ValueError("webhook_base_url must be https in staging and prod (ADR-0127)")
         return self
 
     @property

@@ -109,6 +109,10 @@ class Cache(Protocol):
 
     async def incr(self, key: str) -> int: ...
 
+    async def count(self, key: str, ttl_s: int) -> int:
+        """One more in the window ``key`` names: the window starts at its first count and ends ``ttl_s`` later."""
+        ...
+
     async def close(self) -> None: ...
 
 
@@ -140,6 +144,20 @@ class RedisCache:
     async def incr(self, key: str) -> int:
         return int(await self._call("incr", key))
 
+    async def count(self, key: str, ttl_s: int) -> int:
+        from redis.exceptions import RedisError
+
+        try:
+            async with self._redis.pipeline(transaction=True) as pipe:
+                pipe.incr(key)
+                pipe.expire(
+                    key, ttl_s, nx=True
+                )  # the first count starts the window; later ones never move it
+                number, _ = await pipe.execute()
+        except (RedisError, OSError) as e:
+            raise CacheUnavailableError(type(e).__name__) from None
+        return int(number)
+
     async def close(self) -> None:
         await self._redis.aclose()
 
@@ -163,6 +181,14 @@ class MemoryCache:
     async def incr(self, key: str) -> int:
         number = int(await self.get(key) or 0) + 1
         self.values[key] = (str(number).encode(), None)
+        return number
+
+    async def count(self, key: str, ttl_s: int) -> int:
+        found = self.values.get(key)
+        if found is None or (found[1] is not None and found[1] <= self.clock()):
+            found = (b"0", self.clock() + ttl_s)
+        number = int(found[0]) + 1
+        self.values[key] = (str(number).encode(), found[1])
         return number
 
     async def close(self) -> None:

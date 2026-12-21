@@ -53,6 +53,13 @@ export function intervalChoices(minMinutes: number, current?: number | null): nu
 }
 
 /** A source's schedule in words: how often it syncs, and whether that is the default or its own. */
+/** The streams a connector's webhooks bring, in a sentence: "payments, refunds and orders". */
+export function listText(names: string[]): string {
+  const words = names.map((n) => n.replaceAll("_", " "));
+  if (words.length <= 1) return words[0] ?? "";
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 export function scheduleText(schedule: Pick<SourceSchedule, "kind" | "every_minutes" | "paused">): string {
   if (schedule.kind === "off" || !schedule.every_minutes) return "Only when someone syncs it";
   const every = `Every ${intervalText(schedule.every_minutes)}`;
@@ -117,12 +124,13 @@ export function isRunFinished(status: string): boolean {
   return status !== "queued" && status !== "running";
 }
 
-/** How the run started. A file's manual run is a retry, or a duplicate processed anyway; an API source's, a sync now. */
+/** How the run started. A file's manual run is a retry, or a duplicate processed anyway; an API source's, a sync now;
+ * a webhook's, the records its app said changed (ADR-0127). */
 export function triggerLabel(run: Pick<SourceRun, "trigger" | "retry_of">, channel?: string): string {
   if (run.trigger === "manual" && channel === "api") return "Synced now";
   if (run.trigger === "manual") return run.retry_of ? "Run again" : "Processed anyway";
   return (
-    { upload: "Uploaded", email: "Sent by e-mail", sftp: "Sent by SFTP", concierge: "Added by DCS", schedule: "Scheduled" }[
+    { upload: "Uploaded", email: "Sent by e-mail", sftp: "Sent by SFTP", concierge: "Added by DCS", schedule: "Scheduled", webhook: "Webhook" }[
       run.trigger
     ] ?? run.trigger
   );

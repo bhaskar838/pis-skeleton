@@ -36,7 +36,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     )  # every workspace member under the dcs.connectors entry points, as the image has
     assert [s.id for s in registry.shipped()] == ["hubspot", "razorpay"]
     shipped = registry.get("razorpay")
-    assert shipped is not None and shipped.version == "1.0.0" and len(shipped.sha256) == 64
+    assert shipped is not None and shipped.version == "1.1.0" and len(shipped.sha256) == 64
 
 
 def test_the_spec_hash_ignores_key_order() -> None:

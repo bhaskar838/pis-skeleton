@@ -19,6 +19,7 @@ from dcs_vault import Vault
 
 if TYPE_CHECKING:
     import httpx
+    from mypy_boto3_s3 import S3Client
     from temporalio.client import Client
 
     from control_api.entitlements import Cache, Entitlements
@@ -112,16 +113,23 @@ class WorkflowStarter:
         task_queue: str | None = None,
     ) -> str:
         """Signal the workflow, starting it first when it is not running (an assessment, ADR-0092): a request that
-        arrives while it runs is seen by that run, and one that arrives after it starts the next."""
-        client = await self.client()
-        handle = await client.start_workflow(
-            workflow,
-            arg,
-            id=workflow_id,
-            task_queue=task_queue or self._settings.temporal_task_queue,
-            start_signal=signal,
-            start_signal_args=[signal_arg],
-        )
+        arrives while it runs is seen by that run, and one that arrives after it starts the next.
+        ``WorkflowUnavailableError`` when Temporal cannot be reached (a client that cannot connect raises
+        ``RuntimeError``)."""
+        from temporalio.service import RPCError
+
+        try:
+            client = await self.client()
+            handle = await client.start_workflow(
+                workflow,
+                arg,
+                id=workflow_id,
+                task_queue=task_queue or self._settings.temporal_task_queue,
+                start_signal=signal,
+                start_signal_args=[signal_arg],
+            )
+        except (RPCError, OSError, RuntimeError) as exc:
+            raise WorkflowUnavailableError(workflow) from exc
         return handle.id
 
     async def execute(
@@ -177,6 +185,9 @@ class AppState:
     cache: Cache | None = None
     # the OAuth providers this release ships (ADR-0122), by ID; tests add their own
     oauth_providers: dict[str, Provider] = field(default_factory=load_providers)
+    # the platform bucket (ADR-0127): the API writes webhook bodies to its staging prefix, and nothing else; None
+    # until the first one (`object_client`)
+    s3: S3Client | None = None
     config: ConfigRegistry = field(init=False)
     entitlements: Entitlements = field(init=False)
 
@@ -190,6 +201,20 @@ class AppState:
         self.entitlements = Entitlements(self.db, self.config, self.cache)
         if isinstance(self.mailer, SmtpMailer | MemoryMailer) and self.mailer.config is None:
             self.mailer.config = self.config
+
+    def object_client(self) -> S3Client:
+        """The platform bucket's client, made at first use: boto3 looks for credentials when it makes one, and the
+        API starts without reaching for them."""
+        if self.s3 is None:
+            from control_api.infra.objectstore import build_client
+
+            self.s3 = build_client(
+                self.settings.s3_endpoint,
+                self.settings.s3_access_key.get_secret_value(),
+                self.settings.s3_secret_key.get_secret_value(),
+                self.settings.aws_region,
+            )
+        return self.s3
 
     @classmethod
     def from_settings(cls, settings: ControlSettings) -> AppState:

@@ -207,7 +207,10 @@ class InlineWorkflows:
         signal_arg: object,
         task_queue: str | None = None,
     ) -> str:
-        """Records the request with its signal's argument; ``handlers`` may run it (an assessment in a test)."""
+        """Records the request with its signal's argument; ``handlers`` may run it (an assessment in a test).
+        A workflow in ``unavailable`` cannot be reached."""
+        if workflow in self.unavailable:
+            raise WorkflowUnavailableError(workflow)
         self.signalled.append((workflow, arg, workflow_id, signal_arg))
         handler = self.handlers.get(workflow)
         if handler is not None:
@@ -271,6 +274,7 @@ def build_test_state(settings: ControlSettings, tokens: TokenFactory, store: Ten
         publisher=publisher,
         mailer=mailer,
         vault=vault,
+        s3=store.client,
     )
     acts.config = state.config  # the worker reads the same panel values as the API
     return state

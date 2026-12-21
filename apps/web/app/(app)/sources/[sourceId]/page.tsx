@@ -30,6 +30,7 @@ import { LiveRefresh } from "@/components/shell/live";
 import {
   ConnectionSettings,
   ScheduleSettings,
+  WebhookSettings,
   SignInControl,
   StreamSettings,
   SyncControls,
@@ -42,7 +43,7 @@ import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import { freshnessView, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
-import { checkSource, startSignIn, syncSource, updateConnection, updateSchedule, updateSource } from "../actions";
+import { checkSource, createWebhookSecret, startSignIn, syncSource, updateConnection, updateSchedule, updateSource } from "../actions";
 
 export const metadata: Metadata = { title: "Source" };
 
@@ -126,7 +127,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
       </nav>
       {tab === "overview" ? <Overview source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "streams" ? <Streams source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
-      {tab === "schedule" ? <Schedule source={source} canWrite={canWrite} /> : null}
+      {tab === "schedule" ? <Schedule source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "tables" ? <Tables source={source} orgId={membership.org_id} canView={can(membership, "studio:read")} /> : null}
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
       {tab === "settings" ? (
@@ -406,16 +407,32 @@ function FreshnessFact({ source }: { source: Source }) {
   );
 }
 
-// How often an API source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may.
-function Schedule({ source, canWrite }: { source: Source; canWrite: boolean }) {
+// How often an API source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may. Below it, its webhooks
+// when its connector takes them (P4-T6c, ADR-0127).
+async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
   if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections sync on a schedule." />;
+  const api = source.api;
+  const connector = api && /^[a-z][a-z0-9_]{1,47}$/.test(api.connector) ? await call<Connector>(`/v1/connectors/${api.connector}`, { org: orgId }) : undefined;
+  const hooks = connector?.ok ? connector.data.webhooks : undefined;
   return (
-    <div className="flex max-w-2xl flex-col gap-3">
-      <p className="text-sm text-muted-foreground">
-        A scheduled sync reads what changed since the last one, as Sync now does. A paused source keeps its schedule and
-        syncs again when resumed.
-      </p>
-      <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
+    <div className="flex max-w-2xl flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">
+          A scheduled sync reads what changed since the last one, as Sync now does. A paused source keeps its schedule and
+          syncs again when resumed.
+        </p>
+        <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
+      </div>
+      {api && hooks ? (
+        <WebhookSettings
+          sourceId={source.id}
+          app={connectorLabel(api.connector)}
+          hooks={hooks}
+          webhook={api.webhook}
+          canWrite={canWrite}
+          create={createWebhookSecret}
+        />
+      ) : null}
     </div>
   );
 }

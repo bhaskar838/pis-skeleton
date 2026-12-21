@@ -93,15 +93,18 @@ Commit format: conventional commits.
   simulator, standard library only (compose's `vendor-sim`, port 8090): every provider's sign-in page (Allow/Deny),
   token and revoke endpoints with the simulator's own app, and `connectors/*/cassettes` served under
   `/api/<connector>`; control-api and the worker point at it when `vendor_simulator_url` is set (refused in staging
-  and prod; its host in `acquire_private_hosts`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow,
+  and prod; its host in `acquire_private_hosts`). `webhooks.py` (ADR-0127): the spec's signature schemes, `verify`
+  in constant time and `sign` for tests; a connector with `webhooks` reads an event's records (`webhook_records`) and
+  the vendor's own time for it (`webhook_time`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow,
   Authlib and PyYAML only
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
-  against golden core rows (`DCS_UPDATE_GOLDEN=1`). `razorpay` is the first; `hubspot` the OAuth reference (ADR-0124:
-  the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole)
+  against golden core rows (`DCS_UPDATE_GOLDEN=1`). A connector with webhooks keeps its events in
+  `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
+  reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole)
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as
@@ -232,6 +235,14 @@ Commit format: conventional commits.
     Freshness: stale once `last_sync_at` is older than the interval times `wheels.freshness_factor`; `view` gives
     S-01 and S-08 `schedule` and `freshness`; `SourceFreshnessWorkflow` (a schedule every 15 minutes) tells the
     `sources:write` roles once per episode (`source.stale`, `stale_notified_at`)
+  - `hooks.py` + `routers/hooks.py` — webhook intake (ADR-0127): `POST /v1/hooks/{connector}/{org_id}/{source_id}`,
+    public, read in the path's organisation only (`org_tx`): one 404 for every missing hook, 401 unsigned, 429 over
+    `wheels.webhooks_per_minute` (Redis `count`), 413 over `wheels.webhook_max_kib`; the body and signature kept as an
+    inbox document (`dcs_contracts.workflows`) in the staging prefix by hash, then `WebhookWorkflow` signalled (queue
+    `control`: gathers keys, runs `ScheduledSyncWorkflow` with trigger `webhook` and the keys as `inbox`, drops them
+    through `acquire.drop_inbox`). The signature is never checked here: only the acquire worker holds the secret.
+    `POST /v1/sources/{id}/webhook-secret` makes one and returns it this once (`webhook_secret` credential, migration
+    0022). Its S3 client is made at first use (`AppState.object_client`), so the API starts without credentials
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -310,7 +321,11 @@ Commit format: conventional commits.
   `acquire.refresh_token` ten minutes before expiry and `acquire.probe_token` (the connector's `CHECK`) every five; a
   sync's 401 signals it `refresh` and waits for `token_answer` (one refresh however many ask, by generation); refused
   for good, it asks the control worker for `sources.needs_reauth` and waits for a sign-in. Its tests run on the
-  time-skipping server with stand-in activities (`test_token_workflow.py`)
+  time-skipping server with stand-in activities (`test_token_workflow.py`). Webhooks (ADR-0127): an extract with an
+  `inbox` opens the `webhook_secret` instead of the sign-in, asks the vendor nothing, verifies each kept event
+  (forged, unreadable, missing counted, never landed), orders them by `webhook_time` and dates the batch by its oldest,
+  so the loader never lets a late or replayed event overwrite a newer read; `acquire.drop_inbox` deletes every version
+  of the source's own inbox keys
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -383,7 +398,9 @@ Commit format: conventional commits.
   API sources (ADR-0121): S-03 `sources/new/api/[connector]` draws its form from the connector's spec
   (`lib/connectors.ts`: key auths, the API's credential rules, the settings through T-04's `paramFields`, reasons'
   words); connect, then the sign-in is tried; a credential lives only in the form until a server action sends it, then
-  is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`, and a Schedule tab (`ScheduleSettings`, ADR-0125; S-01's freshness badges from `freshnessView`); S-09 an API sync's steps
+  is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`, and a Schedule tab (`ScheduleSettings`, ADR-0125; S-01's freshness badges from `freshnessView`; below it
+  `WebhookSettings`, ADR-0127: the source's webhook URL and a signing secret `createWebhookSecret` returns once, held
+  in memory only); S-09 an API sync's steps
   (`syncSteps`) and its streams' counts. OAuth (ADR-0122 §9): S-03's "Sign in with <provider>" creates the source and
   `startSignIn` sends the browser to the provider; `app/oauth/callback/route.ts` passes state, code and error to
   control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only

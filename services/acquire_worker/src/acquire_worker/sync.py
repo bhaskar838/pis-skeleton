@@ -8,6 +8,9 @@ read (or found empty) is handed to ``keep`` at once, which stores and checkpoint
 then. Each
 table's dataset is named after it (``orders``, ``orders-lines``), the same in every batch whatever else the batch
 holds: core IDs are made from it (ADR-0119).
+
+A webhook micro-batch (``read_events``, ADR-0127) asks no vendor: its streams' records come from the events the
+extract verified, each event's body landing as a page of every stream it fills, and no cursor moves.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +31,14 @@ from dcs_connector_sdk.bronze import ROWS_PER_PART, BronzeError, BronzeTable, Br
 from dcs_connector_sdk.landing import SUFFIX, LandingFile, LandingWriter
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
 from dcs_connector_sdk.state import StreamState
-from dcs_connector_sdk.types import CheckResult, RecordBatch, ResolvedConfig, StateCheckpoint, StreamSelection
+from dcs_connector_sdk.types import (
+    CheckResult,
+    Page,
+    RecordBatch,
+    ResolvedConfig,
+    StateCheckpoint,
+    StreamSelection,
+)
 
 
 class StoppedError(Exception):
@@ -154,3 +165,69 @@ def read_stream(
         return StreamRead(StreamOutcome(name, "empty", pages, records, logs=dict(logs)), state=state)
     outcome = StreamOutcome(name, "read", pages, records, len(tables), logs=dict(logs))
     return StreamRead(outcome, landed, tables, state, work / "out")
+
+
+@dataclass(frozen=True)
+class Webhook:
+    """A verified webhook: its body as received, its content type, its records by stream and when the vendor says it
+    happened."""
+
+    body: bytes = field(repr=False)
+    content_type: str
+    records: Mapping[str, Sequence[Mapping[str, Any]]] = field(repr=False)
+    at: datetime
+
+
+def read_events(
+    events: Sequence[Webhook],
+    chosen: Sequence[StreamSelection],
+    work: Path,
+    progress: Progress,
+    *,
+    parser: str,
+    rows_per_part: int = ROWS_PER_PART,
+    keep: Callable[[StreamRead], None] | None = None,
+) -> Reading:
+    """Each chosen stream's records from the verified ``events`` into ``work``, handing each that is not failed to
+    ``keep``, as ``read_source`` does; raises ``StoppedError`` when ``progress.stop`` is set."""
+    reads: list[StreamRead] = []
+    for n, selection in enumerate(chosen, start=1):
+        if progress.stop.is_set():
+            raise StoppedError
+        place = work / f"s{n:03d}"
+        read = _events_stream(events, selection.name, place, progress, parser, rows_per_part)
+        if keep is not None and read.outcome.status != "failed":
+            keep(read)
+            shutil.rmtree(place, ignore_errors=True)
+        reads.append(read)
+    return Reading(CheckResult(True), reads)
+
+
+def _events_stream(
+    events: Sequence[Webhook], name: str, work: Path, progress: Progress, parser: str, rows_per_part: int
+) -> StreamRead:
+    (work / "out").mkdir(parents=True)
+    writer = BronzeWriter(work / "spill", parser=parser)
+    landing = LandingWriter(work / f"{name}{SUFFIX}")
+    pages = records = 0
+    progress.stream, progress.pages, progress.records = name, 0, 0
+    try:
+        with landing:
+            for event in events:
+                found = event.records.get(name)
+                if not found:
+                    continue
+                pages += 1
+                landing.write(Page(name, pages, 200, event.content_type, event.body))
+                writer.add(name, list(found), page=pages)
+                records += len(found)
+                progress.pages, progress.records = pages, records
+        landed = landing.close()
+        tables = writer.finish(work / "out", rows_per_part=rows_per_part) if records else []
+    except BronzeError as exc:
+        return StreamRead(StreamOutcome(name, "failed", pages, records, reason=exc.reason.lower()))
+    if not tables:
+        return StreamRead(StreamOutcome(name, "empty", pages, records))
+    return StreamRead(
+        StreamOutcome(name, "read", pages, records, len(tables)), landed, tables, None, work / "out"
+    )

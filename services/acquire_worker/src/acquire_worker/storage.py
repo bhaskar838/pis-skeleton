@@ -114,6 +114,20 @@ def store_stream(
     return stored
 
 
+def delete_versions(s3: S3Client, bucket: str, keys: list[str]) -> int:
+    """Every version and delete marker of each key (staging objects are never locked: the bucket keeps versions, so a
+    plain delete would only hide one). The number of versions deleted."""
+    gone: list[dict[str, str]] = []
+    for key in keys:
+        for page in s3.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=key):
+            for v in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]:
+                if v["Key"] == key:
+                    gone.append({"Key": key, "VersionId": v["VersionId"]})
+    for at in range(0, len(gone), 1000):
+        s3.delete_objects(Bucket=bucket, Delete={"Objects": gone[at : at + 1000], "Quiet": True})  # type: ignore[typeddict-item]
+    return len(gone)
+
+
 def get_bytes(s3: S3Client, bucket: str, key: str) -> bytes:
     body = s3.get_object(Bucket=bucket, Key=key)["Body"]
     try:

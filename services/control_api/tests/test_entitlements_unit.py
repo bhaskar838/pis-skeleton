@@ -102,6 +102,9 @@ class DeadCache:
     async def incr(self, key: str) -> int:
         raise CacheUnavailableError("ConnectionError")
 
+    async def count(self, key: str, ttl_s: int) -> int:
+        raise CacheUnavailableError("ConnectionError")
+
     async def close(self) -> None:
         return None
 
@@ -228,6 +231,27 @@ async def test_redis_keeps_decisions_for_their_seconds() -> None:
     assert [await cache.incr("g"), await cache.incr("g")] == [1, 2]
     assert await client.ttl("g") == -1  # no expiry
     await cache.close()
+
+
+async def test_a_count_keeps_its_window_from_the_first_count() -> None:
+    client = FakeAsyncRedis()
+    cache = RedisCache(client=client)
+    assert [await cache.count("w", 60) for _ in range(3)] == [1, 2, 3]
+    assert 0 < await client.ttl("w") <= 60
+    await client.expire("w", 5)
+    assert await cache.count("w", 60) == 4
+    assert await client.ttl("w") <= 5  # a later count never moves the window's end
+    await cache.close()
+
+
+async def test_a_count_in_memory_starts_again_when_its_window_ends() -> None:
+    now = [100.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    assert [await cache.count("w", 60) for _ in range(2)] == [1, 2]
+    now[0] = 159.0
+    assert await cache.count("w", 60) == 3
+    now[0] = 160.0
+    assert await cache.count("w", 60) == 1
 
 
 async def test_redis_errors_become_one_error_that_names_their_type() -> None:

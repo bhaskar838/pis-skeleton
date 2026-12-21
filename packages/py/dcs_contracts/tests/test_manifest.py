@@ -247,6 +247,7 @@ def test_a_sync_is_named_by_its_source() -> None:
         "source_id": "s",
         "sync_run_id": "r",
         "full_refresh": [],
+        "inbox": [],  # the webhook inbox's keys (ADR-0127): none for a scheduled or manual sync
     }
     assert (SYNC_SOURCE_WORKFLOW, ACQUIRE_TASK_QUEUE) == ("SyncSourceWorkflow", "acquire")
     assert sync_workflow_id("t_k3x9a0b2c4", "s") == "wf:sync:t_k3x9a0b2c4:s"  # one sync of a source at a time

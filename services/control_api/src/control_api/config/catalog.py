@@ -779,6 +779,41 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=48,
         used_from="P4",
     ),
+    # ---- Webhooks from API sources (P4-T6c, plan D7, ADR-0127)
+    SettingDef(
+        "wheels.webhook_max_kib",
+        "wheels",
+        "Largest webhook (KiB)",
+        "A vendor's webhook larger than this is refused (413) before it is stored. Razorpay's events are a few KiB.",
+        "int",
+        1024,
+        min=16,
+        max=10240,
+        used_from="P4",
+    ),
+    SettingDef(
+        "wheels.webhook_batch_seconds",
+        "wheels",
+        "Webhook batch window (seconds)",
+        "A source's webhooks are gathered for this long after the first, then land together as one micro-batch.",
+        "int",
+        30,
+        min=5,
+        max=600,
+        used_from="P4",
+    ),
+    SettingDef(
+        "wheels.webhooks_per_minute",
+        "wheels",
+        "Webhooks per source per minute",
+        "More than this in a minute for one source are refused (429), and the vendor sends them again later. A "
+        "source's next sync reads whatever was missed.",
+        "int",
+        600,
+        min=10,
+        max=60000,
+        used_from="P4",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2, ADR-0048: one plainly billed model on Amazon Bedrock, in-region)
     SettingDef(
         "fuel_lines.llm_enabled",

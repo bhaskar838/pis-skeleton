@@ -674,6 +674,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hooks/{connector}/{org_id}/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A vendor's webhook for an API source (public; the signature is checked before its records land) */
+        post: operations["receive_hook_v1_hooks__connector___org_id___source_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inbound-address": {
         parameters: {
             query?: never;
@@ -1403,6 +1420,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sources/{source_id}/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new signing secret for an API source's webhooks, shown this once */
+        post: operations["create_webhook_secret_v1_sources__source_id__webhook_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/toolkit/activate": {
         parameters: {
             query?: never;
@@ -1767,6 +1801,25 @@ export interface components {
              * @description The streams chosen; empty: the connector's default ones
              */
             streams: string[];
+            /** @description The source's webhooks once it has a signing secret (ADR-0127) */
+            webhook?: components["schemas"]["ApiWebhookOut"] | null;
+        };
+        /**
+         * ApiWebhookOut
+         * @description Where a source's vendor sends its webhooks; the signing secret itself is never returned again.
+         */
+        ApiWebhookOut: {
+            /**
+             * Secret At
+             * Format: date-time
+             * @description When the signing secret DCS holds was made
+             */
+            secret_at: string;
+            /**
+             * Url
+             * @description The source's webhook URL, to paste into the vendor's settings
+             */
+            url: string;
         };
         /** AssessmentRequested */
         AssessmentRequested: {
@@ -2096,6 +2149,8 @@ export interface components {
             streams: components["schemas"]["ConnectorStreamOut"][];
             /** Version */
             version: string;
+            /** @description The connector's webhooks (ADR-0127); null: it takes none */
+            webhooks?: components["schemas"]["ConnectorWebhooksOut"] | null;
         };
         /** ConnectorStreamOut */
         ConnectorStreamOut: {
@@ -2117,6 +2172,19 @@ export interface components {
             primary_key: string[];
             /** Title */
             title: string;
+        };
+        /** ConnectorWebhooksOut */
+        ConnectorWebhooksOut: {
+            /**
+             * Header
+             * @description The header the vendor signs each webhook in
+             */
+            header: string;
+            /**
+             * Streams
+             * @description The streams webhooks bring records of
+             */
+            streams: string[];
         };
         /** ConsentIn */
         ConsentIn: {
@@ -4786,6 +4854,28 @@ export interface components {
             status: string;
             /** Version */
             version: string;
+        };
+        /**
+         * WebhookSecretOut
+         * @description A source's new webhook signing secret (ADR-0127), shown this once: DCS keeps it sealed for the acquire worker,
+         *     and a new one replaces it.
+         */
+        WebhookSecretOut: {
+            /**
+             * Header
+             * @description The header the vendor signs each webhook in
+             */
+            header: string;
+            /**
+             * Secret
+             * @description The signing secret, to paste into the vendor's settings beside the URL
+             */
+            secret: string;
+            /**
+             * Url
+             * @description The source's webhook URL, to paste into the vendor's settings
+             */
+            url: string;
         };
         /** WorkflowStarted */
         WorkflowStarted: {
@@ -8627,6 +8717,88 @@ export interface operations {
             };
         };
     };
+    receive_hook_v1_hooks__connector___org_id___source_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connector: string;
+                org_id: string;
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     get_address_v1_inbound_address_get: {
         parameters: {
             query?: never;
@@ -12180,6 +12352,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    create_webhook_secret_v1_sources__source_id__webhook_secret_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecretOut"];
                 };
             };
             /** @description Bad request */

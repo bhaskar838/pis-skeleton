@@ -434,7 +434,13 @@ async def callback(
                 details={"status": "active"},
             )
         out = (
-            await _summaries(session, ctx.org_id, [source], await source_schedules.policy_of(state.config))
+            await _summaries(
+                session,
+                ctx.org_id,
+                [source],
+                await source_schedules.policy_of(state.config),
+                hook_base=state.settings.webhook_base_url,
+            )
         )[0]
     await reauth.keep(state.workflows, ctx.org_id, ctx.tenant_id, claims.source_id)  # after the commit
     return out

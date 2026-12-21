@@ -4,7 +4,8 @@ control-api never keeps a source's secret past the request that brings it: it ch
 worker's transit key (``dcs_vault.transit``) and runs ``StoreCredentialWorkflow``. Here the box is opened with the
 private half, which only this service holds, for the purpose the worker computes itself
 (``dcs:v1:<tenant>:<kind>:<source>``, so a box sealed for another source never opens); the fields are checked against
-the connector's spec again; and they are sealed with the tenant's key into the source's one credential of that kind,
+the connector's spec again (a webhook secret, ADR-0127: its one field, for a connector that takes webhooks); and they
+are sealed with the tenant's key into the source's one credential of that kind,
 replacing an earlier one. Refusals are ``SyncRefused`` with words that name no value; nothing here logs a field.
 """
 
@@ -26,11 +27,13 @@ from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import STORE_CREDENTIAL_ACTIVITY
 from acquire_worker.sources import (
     AUTH_CREDENTIAL,
+    WEBHOOK_CREDENTIAL,
     SourceConfigError,
     api_config,
     credential_aad,
     credential_fields,
     credential_kind,
+    webhook_secret_errors,
 )
 from control_api.db import Database
 from control_api.models import Credential, TenantKey
@@ -42,7 +45,8 @@ from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault import Vault, VaultIntegrityError
 from dcs_vault.transit import TransitBox, load_private, open_box
 
-KINDS = (AUTH_CREDENTIAL,)  # an OAuth token is stored where its code is exchanged (P4-T5b)
+# an OAuth token is stored where its code is exchanged (P4-T5b); a webhook secret here, as control-api made it (P4-T6c)
+KINDS = (AUTH_CREDENTIAL, WEBHOOK_CREDENTIAL)
 
 
 def transit_key(settings: ControlSettings) -> ec.EllipticCurvePrivateKey | None:
@@ -83,7 +87,10 @@ class CredentialActivities:
             config = api_config(source.config)
         except SourceConfigError as exc:
             raise refused(str(exc)) from None
-        if credential_kind(config.auth_type) != inp.kind:
+        webhook = inp.kind == WEBHOOK_CREDENTIAL
+        if webhook and not shipped.spec.get("webhooks"):
+            raise refused("the source's connector takes no webhooks")
+        if not webhook and credential_kind(config.auth_type) != inp.kind:
             raise refused("the credential is not of the source's auth type")
         if key is None:
             raise refused("the organisation has no tenant key")
@@ -96,7 +103,11 @@ class CredentialActivities:
             raise refused("the secret was not sealed to this worker for this source") from None
         except SourceConfigError as exc:
             raise refused(str(exc)) from None
-        errors = credential_errors(shipped.spec, config.auth_type, fields)
+        errors = (
+            webhook_secret_errors(fields)
+            if webhook
+            else credential_errors(shipped.spec, config.auth_type, fields)
+        )
         if errors:  # control-api checked them; a box that disagrees is not stored
             raise refused("the fields do not fit the auth type: " + "; ".join(errors))
         tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))

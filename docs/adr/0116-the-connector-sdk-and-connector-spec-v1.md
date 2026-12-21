@@ -3,7 +3,9 @@
   ADR-0022 (flattening structured data), ADR-0044 (no LLM on the data path). P4-T4b adds the acquire worker that
   runs connectors; P4-T7a the first real one (Razorpay). Amended by ADR-0119 §4: a table's dataset is named after
   it (`payments`, `invoices-line_items`), not numbered; by ADR-0124 §1-§2: a stream may read a search API (`POST`,
-  a JSON body, a page cap) and a cassette may name the body it answers
+  a JSON body, a page cap) and a cassette may name the body it answers; by ADR-0126 §3: the session's retries are
+  DCS's `Retrier`, a token per attempt; by ADR-0127 §4-§5: a connector with `webhooks` reads its events
+  (`webhook_records`) and their time (`webhook_time`)
 - Date: 2026-12-18
 - Spec references: §5.4 (the connector interface: `spec`, `check`, `discover`, `read`; incremental cursors; rate
   limits), §5.5 (only the acquire worker decrypts credentials), §14.2 (CI never calls a vendor), §17 (versioned

@@ -74,6 +74,7 @@ from dcs_contracts.workflows import (
     OAUTH_TOKEN_KIND,
     SCHEDULE_TRIGGER,
     SOURCE_AUTH_KIND,
+    WEBHOOK_TRIGGER,
     sync_workflow_id,
 )
 
@@ -91,6 +92,7 @@ SETTINGS: Final = frozenset({DEFAULT_KEY, MIN_KEY})  # a change to either asks e
 CHANGED_ACTION: Final = "source.schedule_changed"
 STALE_EVENT: Final = "source.stale"
 REFUSED: Final = "SourceSchedulesRefused"
+RUN_TRIGGERS: Final = (SCHEDULE_TRIGGER, WEBHOOK_TRIGGER)  # the runs ``scheduled_sync`` makes
 QUEUED_FOR: Final = timedelta(minutes=15)  # as the sync route: a queued run older than this never started
 CREDENTIAL_KINDS: Final = (SOURCE_AUTH_KIND, OAUTH_TOKEN_KIND)
 
@@ -342,11 +344,13 @@ class SourceScheduleActivities:
 
     @activity.defn(name=SCHEDULED_SYNC_ACTIVITY)
     async def scheduled_sync(self, inp: ScheduledSyncInput) -> ScheduledSync:
-        """A firing: a queued run (trigger ``schedule``) where the source may sync now, or why it syncs nothing. The
-        same rules as a person's sync (``connectors.sync``), without a person: nothing is audited, the run is the
-        record."""
+        """A firing or a webhook micro-batch: a queued run (trigger ``schedule`` or ``webhook``) where the source may
+        sync now, or why it syncs nothing. The same rules as a person's sync (``connectors.sync``), without a person:
+        nothing is audited, the run is the record."""
         context.tenant_id_var.set(inp.tenant_id)
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
+        if inp.trigger not in RUN_TRIGGERS:
+            raise ApplicationError("a trigger this activity does not make", type=REFUSED, non_retryable=True)
         async with self.db.org_tx(org_id, None) as s:
             org = await s.get(Org, org_id)
             if org is None or org.tenant_id != inp.tenant_id:
@@ -400,7 +404,7 @@ class SourceScheduleActivities:
             run = SyncRun(
                 org_id=org_id,
                 source_id=source_id,
-                trigger=SCHEDULE_TRIGGER,
+                trigger=inp.trigger,
                 status="queued",
                 workflow_id=sync_workflow_id(inp.tenant_id, inp.source_id),
             )

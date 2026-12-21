@@ -5,15 +5,25 @@
  * and its settings and credential (Settings). The API decides each one and its words are shown; a credential is sent
  * once, cleared from the form, and never shown again. An OAuth source (P4-T5b2, ADR-0122) signs in again at its
  * provider's page instead (`SignInControl`). Its schedule (P4-T6a, ADR-0125): the default, its own interval, or off.
+ * Its webhooks (P4-T6c, ADR-0127): the address its app sends them to and a signing secret, shown once.
  */
-import type { Connector, DiscoveredStream, Source, SourceSchedule, SourceScheduleIn } from "@dcs/api-client";
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice } from "@dcs/ui";
+import type {
+  ApiWebhook,
+  Connector,
+  ConnectorWebhooks,
+  DiscoveredStream,
+  Source,
+  SourceSchedule,
+  SourceScheduleIn,
+  WebhookSecret,
+} from "@dcs/api-client";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice, relativeTime } from "@dcs/ui";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
-import type { CheckResult, SignInResult, SourceResult, SyncResult } from "@/app/(app)/sources/actions";
+import type { CheckResult, SignInResult, SourceResult, SyncResult, WebhookSecretResult } from "@/app/(app)/sources/actions";
 import { checkReason, credentialErrors, credentialValues, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
-import { intervalChoices, intervalText, scheduleText } from "@/lib/sources";
+import { intervalChoices, intervalText, listText, scheduleText } from "@/lib/sources";
 import type { Values } from "@/lib/mytools";
 
 import { CredentialFields, SettingsFields, StreamPicker } from "./connection-fields";
@@ -398,5 +408,123 @@ export function ScheduleSettings({
         </div>
       ) : null}
     </form>
+  );
+}
+
+/**
+ * An API source's webhooks (P4-T6c, ADR-0127): its app tells DCS when records change, and DCS reads them within a
+ * minute or so; the schedule still runs. DCS makes the signing secret and shows it here once, to the person who made
+ * it; the page keeps it in memory only until they are done. A new secret replaces the old one at once.
+ */
+export function WebhookSettings({
+  sourceId,
+  app,
+  hooks,
+  webhook,
+  canWrite,
+  create,
+}: {
+  sourceId: string;
+  /** The app's name, as people know it. */
+  app: string;
+  hooks: ConnectorWebhooks;
+  webhook: ApiWebhook | null | undefined;
+  canWrite: boolean;
+  create: (sourceId: string) => Promise<WebhookSecretResult>;
+}) {
+  const [made, setMade] = useState<WebhookSecret>();
+  const [confirming, setConfirming] = useState(false);
+  const [copied, setCopied] = useState<"url" | "secret">();
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  const url = made?.url ?? webhook?.url;
+  const held = Boolean(webhook) || Boolean(made);
+
+  function make() {
+    setError(undefined);
+    setConfirming(false);
+    startTransition(async () => {
+      const result = await create(sourceId);
+      if (result.ok) setMade(result.webhook);
+      else setError(result.error);
+    });
+  }
+
+  async function copy(what: "url" | "secret", value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(what);
+      setTimeout(() => setCopied(undefined), 2000);
+    } catch {
+      setError("Could not copy. Select it and copy it yourself.");
+    }
+  }
+
+  return (
+    <section className="flex max-w-2xl flex-col gap-3" aria-labelledby="webhooks-heading">
+      <h3 id="webhooks-heading" className="text-base font-medium">
+        Webhooks
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        {app} can tell DCS as soon as {listText(hooks.streams)} change, and DCS reads them within a minute or so. The
+        schedule still runs and keeps everything complete.
+      </p>
+      {url ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="break-all rounded-md bg-muted px-3 py-1.5 text-sm" data-testid="webhook-url">
+            {url}
+          </code>
+          <Button size="sm" variant="outline" onClick={() => void copy("url", url)}>
+            {copied === "url" ? "Copied" : "Copy address"}
+          </Button>
+        </div>
+      ) : null}
+      {made ? (
+        <Notice tone="warning">
+          <p className="font-medium">Copy the signing secret now: DCS will not show it again.</p>
+          <p className="mt-1">
+            In {app}&apos;s webhook settings, add the address above with this secret. {app} signs each webhook with it
+            (the {made.header} header); DCS leaves out any it cannot match.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <code className="break-all rounded-md bg-background px-3 py-1.5" data-testid="webhook-secret">
+              {made.secret}
+            </code>
+            <Button size="sm" variant="outline" onClick={() => void copy("secret", made.secret)}>
+              {copied === "secret" ? "Copied" : "Copy secret"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setMade(undefined)}>
+              Done
+            </Button>
+          </div>
+        </Notice>
+      ) : webhook ? (
+        <p className="text-sm">Signing secret made {relativeTime(webhook.secret_at)}.</p>
+      ) : (
+        <p className="text-sm">Not set up yet. Make a signing secret to get this source&apos;s webhook address.</p>
+      )}
+      {!canWrite ? <Notice>Owners, admins and data managers can set up webhooks.</Notice> : null}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {canWrite && !made && confirming ? (
+        <Notice tone="warning">
+          <p>
+            A new secret replaces the one {app} has now: its webhooks are left out until you paste the new one there.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" disabled={pending} onClick={make}>
+              Make a new secret
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setConfirming(false)}>
+              Keep the current one
+            </Button>
+          </div>
+        </Notice>
+      ) : null}
+      {canWrite && !made && !confirming ? (
+        <Button size="sm" className="w-fit" disabled={pending} onClick={held ? () => setConfirming(true) : make}>
+          {held ? "Replace the signing secret" : "Make a signing secret"}
+        </Button>
+      ) : null}
+    </section>
   );
 }
