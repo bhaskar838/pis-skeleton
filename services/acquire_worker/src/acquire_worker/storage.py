@@ -3,7 +3,9 @@ file's:
 
 * ``tenants/<t>/landing/<source>/<stream>/batch=<batch>.jsonl.zst``: the stream's pages as received;
 * ``tenants/<t>/bronze/<source>/<dataset>/batch=<batch>/part-NNNNN.parquet``: its tables;
-* ``tenants/<t>/bronze/<source>/_manifests/batch=<batch>.json``: the batch's Ingestion Manifest.
+* ``tenants/<t>/bronze/<source>/_manifests/batch=<batch>.json``: the batch's Ingestion Manifest;
+* ``tenants/<t>/bronze/<source>/_checkpoints/batch=<batch>/<stream>.json``: a stream stored, for a retried attempt to
+  resume from (``checkpoints``, ADR-0126).
 
 Each object is written with SSE-KMS under the tenant's key when the deployment encrypts, compliance-mode Object Lock
 when it locks, metadata with IDs only, and its SHA-256: an object already stored with the same bytes (an activity
@@ -40,6 +42,10 @@ def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -
 
 def manifest_key(tenant_id: str, source_id: str, batch_id: str) -> str:
     return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_manifests/batch={batch_id}.json"
+
+
+def checkpoint_key(tenant_id: str, source_id: str, batch_id: str, stream: str) -> str:
+    return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_checkpoints/batch={batch_id}/{stream}.json"
 
 
 def put_args(tenant_id: str, batch_id: str, kms_key: str | None, lock: Mapping[str, Any]) -> dict[str, Any]:

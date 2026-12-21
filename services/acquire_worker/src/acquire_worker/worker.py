@@ -24,6 +24,7 @@ from temporalio.contrib.opentelemetry import TracingInterceptor
 from temporalio.worker import Worker
 
 from acquire_worker.activities import SyncActivities
+from acquire_worker.buckets import RedisBuckets
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
 from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
@@ -102,6 +103,7 @@ def build_activities(settings: ControlSettings, connectors: ConnectorRegistry) -
         connectors,
         publisher=RedisPublisher(settings.redis_url),
         workdir=Path(workdir) if workdir else None,
+        buckets=RedisBuckets.from_url(settings.redis_url),  # every worker spends one quota alike (ADR-0126)
     )
 
 
@@ -129,7 +131,7 @@ async def main() -> None:
     acts = build_activities(settings, connectors)
     credentials = build_credentials(settings, acts)
     oauth = build_oauth(settings, acts, credentials.transit)
-    tokens = TokenActivities(oauth)  # each OAuth source's refresh and probe (ADR-0123)
+    tokens = TokenActivities(oauth, buckets=acts.buckets)  # each OAuth source's refresh and probe (ADR-0123)
     if credentials.transit is None:
         log.warning("no transit key: API sources cannot store credentials")
     added = await record_versions(acts.db, connectors, os.environ.get("DCS_IMAGE_DIGEST") or None)

@@ -12,6 +12,7 @@ import requests
 from requests.adapters import BaseAdapter
 
 from dcs_connector_sdk.cassette import load
+from dcs_connector_sdk.ratelimit import Retrier
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session, format_param
 from dcs_connector_sdk.state import StreamState, record_key
 from dcs_connector_sdk.testing import cassette, collect, interaction
@@ -93,10 +94,13 @@ def test_a_subclass_must_say_how_it_signs_in(cfg: ResolvedConfig) -> None:
     assert RestConnector(requests.Session()).headers(cfg) == {}
 
 
-def test_the_default_session_is_dlts_retrying_one() -> None:
-    session = default_session()
+def test_the_default_session_is_dlts_retried_by_the_sdk() -> None:
+    session = default_session(max_attempts=3, backoff=2, max_delay_s=60)
     assert isinstance(session, requests.Session)
-    assert hasattr(vars(session)["send"], "__wrapped__")  # dlt wraps the session's send in its retry
+    send = vars(session)["send"]
+    assert isinstance(send, Retrier) and (send.attempts, send.backoff, send.max_delay_s) == (3, 2, 60)
+    assert send.limiter is None  # until the worker sets one (ratelimit.limit)
+    assert hasattr(send.send, "__wrapped__")  # dlt's own retry, under it, tries once
 
 
 # -- settings ---------------------------------------------------------------------------------------------------------

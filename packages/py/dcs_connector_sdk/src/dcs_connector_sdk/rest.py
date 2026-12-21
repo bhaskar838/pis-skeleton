@@ -3,7 +3,8 @@
 The P4-T4a spike found that dlt's declarative source runs without a pipeline and takes a cursor start from us, but
 its incremental machinery then keeps no state at all. So the SDK uses the parts that need none: ``RESTClient`` (whose
 pages carry the raw response, for landing), dlt's paginators built from their declarative config
-(``create_paginator``), and dlt's retrying session (429 and 5xx, ``Retry-After``, backoff with jitter). The cursor is
+(``create_paginator``), and dlt's session, retried by ``ratelimit.Retrier`` (429 and 5xx, ``Retry-After``, backoff
+with jitter, a token per attempt when a limiter is set; ADR-0126). The cursor is
 DCS's (``state.CursorTracker``): the start goes into the request as the stream's parameters say, and records the
 vendor returns again are dropped.
 
@@ -37,6 +38,7 @@ from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.client import RESTClient
 from dlt.sources.rest_api.config_setup import create_paginator
 
+from dcs_connector_sdk.ratelimit import Retrier
 from dcs_connector_sdk.state import CursorKind, CursorTracker, StreamState, order
 from dcs_connector_sdk.types import (
     CheckReason,
@@ -126,16 +128,17 @@ def _reason_for(status: int) -> CheckReason:
 def default_session(
     *, max_attempts: int = 5, backoff: float = 1.0, max_delay_s: float = 300
 ) -> requests.Session:
-    """dlt's retrying session: 429 and 5xx retried with backoff and jitter, ``Retry-After`` honoured."""
+    """dlt's session (its timeout and connection pool), its ``send`` retried by the SDK's ``Retrier``: 429 and 5xx
+    retried with backoff and jitter, ``Retry-After`` honoured; ``ratelimit.limit`` adds a token per attempt."""
     session: requests.Session = Client(
         request_timeout=REQUEST_TIMEOUT_S,
-        request_max_attempts=max_attempts,
-        request_backoff_factor=backoff,
-        request_max_retry_delay=max_delay_s,
-        respect_retry_after_header=True,
+        request_max_attempts=1,  # dlt's retry tries once; the Retrier does the rest
         raise_for_status=False,
     ).session  # the first session starts dlt's logger
     quiet_dlt()
+    session.send = Retrier(  # type: ignore[method-assign]
+        session.send, attempts=max_attempts, backoff=backoff, max_delay_s=max_delay_s
+    )
     return session
 
 

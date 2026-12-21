@@ -10,6 +10,7 @@ dependencies = [
   "dcs-control-api",
   "dcs-connector-sdk",
   "dcs-vault",
+  "redis>=5.2",  # the rate limits' buckets (MIT, ADR-0126); control-api brings it already
   "temporalio>=1.8",
   "sqlalchemy[asyncio]>=2.0.36",
   "boto3>=1.35",

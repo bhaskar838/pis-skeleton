@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import hashlib
+import io
 import json
 import threading
 import uuid
@@ -14,7 +16,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
+import pyarrow.parquet as pq
 import pytest
 import requests
 from pydantic import SecretStr
@@ -42,10 +46,12 @@ from control_api.db import Database
 from control_api.keys import build_key_service
 from control_api.models import ConsentRecord, Credential, Org, Source, SyncRun, SyncState, TenantKey
 from control_api.realtime import MemoryPublisher
-from control_api.registry import RegistryActivities
+from control_api.registry import RegistryActivities, bronze_parts
 from control_api.settings import ControlSettings
+from dcs_connector_sdk.cassette import ReplayAdapter
 from dcs_connector_sdk.manifest import timestamp
-from dcs_connector_sdk.rest import format_param
+from dcs_connector_sdk.ratelimit import MemoryBuckets, Rate
+from dcs_connector_sdk.rest import default_session, format_param
 from dcs_connector_sdk.testing import interaction
 from dcs_contracts.manifest import manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
@@ -536,7 +542,8 @@ class Hangs(BaseAdapter):
 async def test_a_cancelled_extract_stops_its_read(rig: Rig, control: Any) -> None:
     _, org = await control.signup("Cancel Co", "IN")
     src = await api_source(control, org, config={**CONFIG, "streams": ["customers"]})
-    sync = src.sync(await queued(control, src))
+    run = await queued(control, src)
+    sync = src.sync(run)
     hangs = Hangs()
 
     def hanging(policy: Any) -> requests.Session:
@@ -553,11 +560,170 @@ async def test_a_cancelled_extract_stops_its_read(rig: Rig, control: Any) -> Non
     await asyncio.to_thread(hangs.entered.wait, 10)
     while not beats:
         await asyncio.sleep(0.01)
-    assert beats[0] == ({"stream": "", "pages": 0, "records": 0},)  # counts only: no stream yet, in the check
+    assert beats[0] == (  # names, IDs and counts only: no stream yet, in the check
+        {"stream": "", "pages": 0, "records": 0, "batch_id": batch_id_for(run, 1), "done": {}},
+    )
     e.cancel()
     hangs.release.set()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+# --------------------------------------------------------------------------------------------------- resume
+class DiesAt(BaseAdapter):
+    """Replays the cassettes until a request for ``path``, then hangs there: the worker dies mid-sync."""
+
+    def __init__(self, replay: ReplayAdapter, path: str) -> None:
+        super().__init__()
+        self.replay, self.path = replay, path
+        self.entered, self.release = threading.Event(), threading.Event()
+
+    def send(self, request: requests.PreparedRequest, *args: Any, **kwargs: Any) -> requests.Response:
+        if urlsplit(request.url or "").path == self.path:
+            self.entered.set()
+            self.release.wait(10)
+            raise requests.ConnectionError("the worker is gone")
+        return self.replay.send(request, *args, **kwargs)
+
+    def close(self) -> None:
+        return None
+
+
+def row_hashes(s3: Any, doc: Any) -> dict[str, list[str]]:
+    """Every row under each stream's ``bronze_uri``, read as the registry reads them (every part there), hashed."""
+    out: dict[str, list[str]] = {}
+    for entry in doc["streams"]:
+        prefix = entry["bronze_uri"].removeprefix(f"s3://{BUCKET}/")
+        hashes = []
+        for key, _ in bronze_parts(s3, BUCKET, prefix):
+            data = s3.get_object(Bucket=BUCKET, Key=key)["Body"].read()
+            for row in pq.read_table(io.BytesIO(data)).to_pylist():
+                hashes.append(
+                    hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode()).hexdigest()
+                )
+        out[entry["stream"]] = sorted(hashes)
+    return out
+
+
+def manifest_of(s3: Any, key: str | None) -> Any:
+    assert key is not None
+    return validate_manifest(json.loads(s3.get_object(Bucket=BUCKET, Key=key)["Body"].read()))
+
+
+async def test_a_killed_sync_resumes_from_its_checkpoint_with_no_row_twice(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    _, org = await control.signup("Resume Co", "IN")
+    # The same data synced in one go, for the rows to compare with.
+    whole = await api_source(control, org)
+    whole_run = await queued(control, whole)
+    acts = rig.acts(Replaying(shop_cassette(me(), *orders(), customers())))
+    await env(whole).run(acts.begin, whole.sync(whole_run))
+    once = await env(whole).run(acts.extract, ExtractInput(whole.sync(whole_run), whole.workflow_id))
+    expected = manifest_of(s3_client, once.manifest_key)
+
+    src = await api_source(control, org)
+    run = await queued(control, src)
+    sync = src.sync(run)
+    dies = DiesAt(ReplayAdapter(shop_cassette(me(), *orders())), "/v1/customers")
+
+    def dying(policy: Any) -> requests.Session:
+        session = default_session(max_attempts=1, backoff=0, max_delay_s=0)
+        session.mount("https://", dies)
+        return session
+
+    first = dataclasses.replace(rig.acts(), sessions=dying)
+    await env(src).run(first.begin, sync)
+    e1, beats = env(src, 1), list[Any]()
+    e1.on_heartbeat = lambda *details: beats.append(details)
+    task = asyncio.ensure_future(e1.run(first.extract, ExtractInput(sync, src.workflow_id)))
+    await asyncio.to_thread(dies.entered.wait, 10)
+    while not beats or "orders" not in beats[-1][0]["done"]:  # orders stored, customers being read
+        await asyncio.sleep(0.01)
+    e1.cancel()  # the worker dies: its activity never ends, and the server retries it from the last heartbeat
+    dies.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    last = beats[-1]
+    assert last[0]["done"] == {"orders": batch_id_for(run, 1)} and last[0]["batch_id"] == batch_id_for(run, 1)
+    stored = keys_under(s3_client, f"tenants/{src.tenant}/bronze/{src.id}/_checkpoints/")
+    assert stored == [
+        f"tenants/{src.tenant}/bronze/{src.id}/_checkpoints/batch={batch_id_for(run, 1)}/orders.json"
+    ]
+
+    # The next attempt, on another worker, asks the vendor only for what was not stored.
+    replaying = Replaying(shop_cassette(me(), customers()))
+    e2 = env(src, 2)
+    e2.info = dataclasses.replace(e2.info, heartbeat_details=list(last))
+    result = await e2.run(rig.acts(replaying).extract, ExtractInput(sync, src.workflow_id))
+    assert [c[1] for c in replaying.replay.calls] == ["/v1/me", "/v1/customers"]
+    assert replaying.replay.unplayed() == [] and result.batch_id == batch_id_for(run, 2)
+    assert result.streams == once.streams  # outcomes in the chosen order, as if read in one go
+    doc = manifest_of(s3_client, result.manifest_key)
+    where = {s["stream"]: s["bronze_uri"] for s in doc["streams"]}
+    assert (
+        f"/batch={batch_id_for(run, 1)}/" in where["orders"]
+        and f"/batch={batch_id_for(run, 1)}/" in where["orders-lines"]
+    )  # where the first attempt stored them
+    assert (
+        f"/batch={batch_id_for(run, 2)}/" in where["customers"]
+    )  # read again into this attempt's own prefix
+    assert row_hashes(s3_client, doc) == row_hashes(s3_client, expected)  # every row once, none lost
+    states_after = {s["stream"]: s.get("state_after") for s in doc["streams"]}
+    assert states_after == {s["stream"]: s.get("state_after") for s in expected["streams"]}
+
+    registered = await registry(control, s3_client).register_batch(
+        RegisterBatchInput(org["id"], src.tenant, result.manifest_key or "")
+    )
+    assert registered == RegisterBatchResult(result.batch_id, 3, True)
+
+
+async def test_a_checkpoint_that_cannot_be_read_is_read_again(rig: Rig, control: Any, s3_client: Any) -> None:
+    _, org = await control.signup("Reread Co", "IN")
+    src = await api_source(control, org, config={**CONFIG, "streams": ["customers"]})
+    run = await queued(control, src)
+    sync = src.sync(run)
+    acts = rig.acts(Replaying(shop_cassette({**me(), "repeat": True}, {**customers(), "repeat": True})))
+    await env(src).run(acts.begin, sync)
+    e = env(
+        src, 3
+    )  # the heartbeat names a batch of this run whose checkpoint was never written, and a stranger's
+    e.info = dataclasses.replace(
+        e.info,
+        heartbeat_details=[{"done": {"customers": batch_id_for(run, 1), "orders": batch_id_for("x", 1)}}],
+    )
+    result = await e.run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert [(o.stream, o.status, o.records) for o in result.streams] == [("customers", "read", 1)]
+    doc = manifest_of(s3_client, result.manifest_key)
+    assert [f"/batch={batch_id_for(run, 3)}/" in s["bronze_uri"] for s in doc["streams"]] == [True]
+
+
+async def test_every_request_of_a_sync_spends_the_sources_quota(rig: Rig, control: Any) -> None:
+    _, org = await control.signup("Quota Co", "IN")
+    src = await api_source(control, org)
+    sync = src.sync(await queued(control, src))
+    buckets = Counting()
+    cassette = shop_cassette({**me(), "repeat": True}, *orders(), customers())
+    acts = dataclasses.replace(rig.acts(Replaying(cassette)), buckets=buckets)
+    await env(src).run(acts.begin, sync)
+    await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    # The check, two pages of orders, customers: each took a token from the source's own bucket.
+    assert buckets.keys == [f"t:{src.tenant}:rl:shop:{src.id}"] * 4
+    assert set(buckets.rates) == {Rate(5.0, 5)}  # the spec's
+    await ActivityEnvironment().run(acts.check_source, CheckSourceInput(org["id"], src.tenant, src.id))
+    assert len(buckets.keys) == 5
+
+
+class Counting(MemoryBuckets):
+    def __init__(self) -> None:
+        super().__init__()
+        self.keys: list[str] = []
+        self.rates: list[Rate] = []
+
+    def take(self, key: str, rate: Rate, hold_s: float = 0.0) -> float:
+        self.keys.append(key)
+        self.rates.append(rate)
+        return super().take(key, rate, hold_s)
 
 
 # --------------------------------------------------------------------------------------------------- commit

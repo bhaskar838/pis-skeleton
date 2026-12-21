@@ -177,7 +177,8 @@ class GuardedAdapter(HTTPAdapter):
 
 
 def guarded_session(policy: EgressPolicy, **retries: Any) -> requests.Session:
-    """dlt's retrying session (``default_session``'s arguments), every connection through the guard."""
+    """The SDK's retrying session (``default_session``'s arguments), every connection through the guard; the
+    activities put the source's rate limit on it (``ratelimit.limit``, ADR-0126)."""
     session = default_session(**retries)
     adapter = GuardedAdapter(policy)
     session.mount("https://", adapter)

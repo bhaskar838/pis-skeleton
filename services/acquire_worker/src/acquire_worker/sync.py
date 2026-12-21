@@ -3,18 +3,22 @@ tables on local disk. Blocking (requests): the extract activity runs it in a thr
 
 Streams are read one after another, each with a Bronze writer of its own, so a stream that fails (the vendor
 refused, a page was not what the API documents, Bronze's limits) leaves nothing in the batch and the others whole;
-its cursor stays where it was and the next sync reads it again. A stream with no new record lands nothing. Each
+its cursor stays where it was and the next sync reads it again. A stream with no new record lands nothing. A stream
+read (or found empty) is handed to ``keep`` at once, which stores and checkpoints it (ADR-0126); its local files go
+then. Each
 table's dataset is named after it (``orders``, ``orders-lines``), the same in every batch whatever else the batch
 holds: core IDs are made from it (ADR-0119).
 """
 
 from __future__ import annotations
 
+import shutil
 import threading
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import requests
 
@@ -32,15 +36,25 @@ class StoppedError(Exception):
 
 @dataclass
 class Progress:
-    """What the reading thread has done, for the activity's heartbeats (names and counts only)."""
+    """What the reading thread has done, for the activity's heartbeats (names, IDs and counts only): the stream it
+    reads, its pages and records so far, the attempt's batch, and the streams stored and where (``done``: stream →
+    batch, the checkpoints a retried attempt resumes from)."""
 
     stream: str = ""
     pages: int = 0
     records: int = 0
+    batch_id: str = ""
+    done: dict[str, str] = field(default_factory=dict)
     stop: threading.Event = field(default_factory=threading.Event)
 
-    def details(self) -> dict[str, str | int]:
-        return {"stream": self.stream, "pages": self.pages, "records": self.records}
+    def details(self) -> dict[str, Any]:
+        return {
+            "stream": self.stream,
+            "pages": self.pages,
+            "records": self.records,
+            "batch_id": self.batch_id,
+            "done": dict(self.done),
+        }
 
 
 @dataclass(frozen=True)
@@ -67,8 +81,10 @@ def read_source(
     progress: Progress,
     *,
     rows_per_part: int = ROWS_PER_PART,
+    keep: Callable[[StreamRead], None] | None = None,
 ) -> Reading:
-    """Check, then read every chosen stream into ``work``. Raises ``StoppedError`` when ``progress.stop`` is set."""
+    """Check, then read every chosen stream into ``work``, handing each that is not failed to ``keep`` (whose
+    errors end the reading). Raises ``StoppedError`` when ``progress.stop`` is set."""
     try:
         check = connector.check(cfg)
     except requests.RequestException:  # a redirect loop, a URL the vendor made up: the vendor's fault
@@ -79,9 +95,12 @@ def read_source(
     for n, selection in enumerate(chosen, start=1):
         if progress.stop.is_set():
             raise StoppedError
-        reads.append(
-            read_stream(connector, cfg, selection, states, work / f"s{n:03d}", progress, rows_per_part)
-        )
+        place = work / f"s{n:03d}"
+        read = read_stream(connector, cfg, selection, states, place, progress, rows_per_part)
+        if keep is not None and read.outcome.status != "failed":
+            keep(read)
+            shutil.rmtree(place, ignore_errors=True)  # stored: the disk is the next stream's
+        reads.append(read)
     return Reading(check, reads)
 
 

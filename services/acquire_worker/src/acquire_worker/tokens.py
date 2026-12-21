@@ -48,6 +48,7 @@ from acquire_worker.sources import OAUTH_CREDENTIAL, SourceConfigError, api_conf
 from control_api.models import TenantKey
 from dcs_common import context
 from dcs_connector_sdk.oauth import Provider, TokenAnswerError, TokenSet, token_set
+from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import oauth_auth
 from dcs_contracts.workflows import TokenInput
@@ -83,6 +84,9 @@ class TokenActivities:
     oauth: OAuthActivities  # the providers, the app, the token endpoint's policy and adapters, the stores
     sessions: SessionFactory = guarded_session  # the probe's connections; tests replay cassettes instead
     clock: Callable[[], datetime] = _now
+    buckets: BucketStore = field(
+        default_factory=MemoryBuckets
+    )  # a probe spends the source's quota too (ADR-0126)
 
     def all(self) -> list[Any]:
         return [self.refresh_token, self.probe_token]
@@ -186,8 +190,11 @@ class TokenActivities:
             held.fields,
             vendor_base_url(self.oauth.settings, held.shipped.id, cls),
         )
-        session = self.sessions(
-            policy_for(cls, held.shipped.spec, cfg, self.oauth.settings.acquire_private_hosts)
+        session = limit(
+            self.sessions(policy_for(cls, held.shipped.spec, cfg, self.oauth.settings.acquire_private_hosts)),
+            Limiter.for_source(
+                self.buckets, held.shipped.spec, tenant_id=token.tenant_id, source_id=token.source_id
+            ),
         )
         try:
             result = await asyncio.to_thread(cls(session, clock=self.clock).check, cfg)

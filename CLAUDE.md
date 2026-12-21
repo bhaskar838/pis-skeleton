@@ -73,8 +73,11 @@ Commit format: conventional commits.
 - `packages/py/dcs_connector_sdk` — the Connector SDK (§5.4, ADR-0116): a connector subclasses `RestConnector`
   (`spec.json` beside its module, checked by `dcs_contracts.connector_spec`; a `RestStream` per stream, a search
   API's with `method="POST"`, a `body` and `max_pages`, ADR-0124; `auth`, `CHECK`) and `read` yields `RecordBatch` / `StateCheckpoint` / `LogEvent`. dlt's `RESTClient`, paginators and
-  retrying session only: the cursor state is DCS's (`state.CursorTracker`: from the cursor inclusive, hashed boundary
-  keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). Errors are `CheckReason`
+  session only: the cursor state is DCS's (`state.CursorTracker`: from the cursor inclusive, hashed boundary
+  keys), dlt's telemetry is off and its logger kept at WARNING (it logs headers at DEBUG). `ratelimit.py` (ADR-0126):
+  the session's `send` is a `Retrier` (dlt's rules: 429, 5xx, `Retry-After`; full jitter), a token per attempt from a
+  `Limiter` (`limit(session, limiter)`): the bucket is `step`, pure, and `BUCKET_SCRIPT` its Lua twin for Redis (keep
+  the two equal; the acquire worker runs it); a 429 holds the quota for every worker. Errors are `CheckReason`
   codes, never the vendor's words (`reason_for` maps an answer a vendor gives instead of 401). Tests replay
   cassettes (`cassette.py`, our own JSON; synthetic ones name their `reference`; `scrub_errors` refuses real
   credentials; a request's `json` body matched as canonical JSON) on the production session via
@@ -285,10 +288,12 @@ Commit format: conventional commits.
   10001, the launcher's socket and no Docker socket; import-linter keeps the container runtime and the Tool SDK out
 - `services/acquire_worker` — queue `acquire` (P4-T4b, ADR-0117): `SyncSourceWorkflow`, one per source
   (`wf:sync:<tenant>:<source>`): `acquire.begin`, `acquire.extract` (opens the source's credential, checks, reads each
-  chosen stream into landing and Bronze with the Connector SDK, uploads under Object Lock with a batch ID per attempt,
-  writes the manifest), the registry's `register_batch`, `acquire.commit` (cursors into `sync_state` from the stored
+  chosen stream into landing and Bronze with the Connector SDK, stores each stream as it finishes under Object Lock
+  with a batch ID per attempt and a checkpoint beside it, writes the manifest; a retried attempt resumes from the last
+  heartbeat's `done`, ADR-0126: `checkpoints.py`), the registry's `register_batch`, `acquire.commit` (cursors into `sync_state` from the stored
   manifest, only after the commit), `acquire.finish`; then profiles and mappings, as for files. A failed stream fails
-  alone (`partial`). `egress.py`: every connection goes to an address checked when it is made (public only, redirects
+  alone (`partial`). `buckets.py`: the SDK's buckets in Redis (every session to a vendor's API, the check's and the
+  token probe's too, spends the source's quota; Redis away, this process's buckets). `egress.py`: every connection goes to an address checked when it is made (public only, redirects
   too, no proxies; `acquire_private_hosts` for the simulator, refused in staging and prod). Connectors ship as
   packages under the `dcs.connectors` entry points, recorded in `connector_version` at start. Control DB login
   `dcs_control_acquire` (migration 0019): its sources, runs, cursors and their own credentials only; no tenant DB, no

@@ -3,7 +3,7 @@
 ``Shop`` has an incremental stream with a cursor (``orders``, offset-paged from ``updated_since``), a stream read
 whole (``customers``) and one nobody chooses by default (``refunds``); ``me``, ``orders`` and ``customers`` build
 the synthetic interactions a test replays. ``Replaying`` stands in for the egress guard's session factory: each sync
-gets dlt's retrying session answering from the same cassettes, and the policies the worker asked for are kept for
+gets the SDK's retrying session answering from the same cassettes, and the policies the worker asked for are kept for
 the test to read.
 """
 

@@ -180,9 +180,47 @@ def test_a_cancelled_sync_stops_at_the_next_page(tmp_path: Path) -> None:
         )
 
 
-def test_progress_reports_names_and_counts_only() -> None:
-    progress = Progress("orders", 3, 120)
-    assert progress.details() == {"stream": "orders", "pages": 3, "records": 120}
+def test_progress_reports_names_ids_and_counts_only() -> None:
+    progress = Progress("orders", 3, 120, batch_id="b2", done={"customers": "b1"})
+    assert progress.details() == {
+        "stream": "orders",
+        "pages": 3,
+        "records": 120,
+        "batch_id": "b2",
+        "done": {"customers": "b1"},
+    }
+    details = progress.details()
+    progress.done["orders"] = "b2"
+    assert details["done"] == {"customers": "b1"}  # a copy: the reading thread goes on
+
+
+def test_each_stream_read_is_kept_at_once_and_its_files_then_go(tmp_path: Path) -> None:
+    broken = interaction(
+        "/v1/orders", {"updated_since": START, "offset": "0", "limit": "2"}, status=503, repeat=True
+    )
+    connector, _ = shop(me(), broken, customers())
+    seen: list[tuple[str, str, bool]] = []
+
+    def keep(read: Any) -> None:
+        seen.append((read.outcome.stream, read.outcome.status, read.out is not None and read.out.exists()))
+
+    reading = read_source(connector, CFG, STREAMS, {}, tmp_path, Progress(), keep=keep)
+    assert seen == [
+        ("customers", "read", True)
+    ]  # a failed stream is not kept: the next attempt reads it again
+    assert [r.outcome.status for r in reading.streams] == ["failed", "read"]
+    assert not (tmp_path / "s002").exists() and (tmp_path / "s001").exists()  # kept, then its disk freed
+
+
+def test_a_keep_that_fails_ends_the_reading(tmp_path: Path) -> None:
+    connector, replaying = shop(me(), *orders(), customers())
+
+    def keep(read: Any) -> None:
+        raise OSError("the store is away")
+
+    with pytest.raises(OSError):
+        read_source(connector, CFG, STREAMS, {}, tmp_path, Progress(), keep=keep)
+    assert "/v1/customers" not in [c[1] for c in replaying.replay.calls]  # nothing read past it
 
 
 def test_a_cassette_miss_is_never_mistaken_for_the_vendors_error(tmp_path: Path) -> None:

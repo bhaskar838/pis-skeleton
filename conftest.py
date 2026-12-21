@@ -21,6 +21,7 @@ os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
 PG_IMAGE = os.environ.get("DCS_TEST_PG_IMAGE", "pgvector/pgvector:pg16")
 # MinIO stopped publishing community images in 2025; RustFS (Apache-2.0) is a drop-in S3 server.
 S3_IMAGE = os.environ.get("DCS_TEST_S3_IMAGE", "rustfs/rustfs:latest")
+REDIS_IMAGE = os.environ.get("DCS_TEST_REDIS_IMAGE", "redis:7.4-alpine")  # compose's
 # docker-py gives each call 60 s. At the session's end a fixture removes its container and the container's volume,
 # and Postgres's then holds every tenant database the run made: on a busy runner that took longer, and CI reported
 # the session's last test as an ERROR after every test had passed (e2ddd72). Session containers wait longer.
@@ -66,6 +67,18 @@ def s3_container() -> Iterator[dict[str, str]]:
         wait_for_logs(container, "Starting", timeout=60)
         endpoint = f"http://{container.get_container_host_ip()}:{container.get_exposed_port(9000)}"
         yield {"endpoint": endpoint, "access_key": user, "secret_key": password}
+
+
+@pytest.fixture(scope="session")
+def redis_url() -> Iterator[str]:
+    """A Redis of its own for the session (the acquire worker's rate-limit buckets run their Lua script there)."""
+    from testcontainers.core.container import DockerContainer
+    from testcontainers.core.waiting_utils import wait_for_logs
+
+    container = DockerContainer(REDIS_IMAGE, docker_client_kw=DOCKER_CLIENT_KW).with_exposed_ports(6379)
+    with container:
+        wait_for_logs(container, "Ready to accept connections", timeout=60)
+        yield f"redis://{container.get_container_host_ip()}:{container.get_exposed_port(6379)}/0"
 
 
 @pytest.fixture(scope="session")

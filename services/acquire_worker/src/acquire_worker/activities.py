@@ -3,8 +3,10 @@
 * ``acquire.begin``    the run is ours: the source is an active API source of a connector this image ships, its run
   ``queued`` (or already ours), and it becomes ``running``.
 * ``acquire.extract``  opens the source's credential, checks the source, reads each chosen stream from its cursor
-  into landing and Bronze (``sync``), uploads them and the batch's Ingestion Manifest (``storage``). Its batch ID is
-  derived from the run and the attempt, so a retried attempt writes under a prefix of its own.
+  into landing and Bronze (``sync``), stores and checkpoints each as it finishes, then writes the batch's Ingestion
+  Manifest (``storage``). Its batch ID is derived from the run and the attempt, so a retried attempt writes under a
+  prefix of its own; it resumes from the streams an earlier attempt stored (``checkpoints``, ADR-0126). Every request
+  takes a token from the source's quota first (``buckets``).
 * ``acquire.commit``   after the registry committed the batch: each stream's cursor from the stored manifest's
   ``state_after`` into ``sync_state``.
 * ``acquire.finish``   the run's outcome and counts; a source that synced records when it last did.
@@ -25,17 +27,21 @@ import logging
 import tempfile
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import requests
+from botocore.exceptions import ClientError
 from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from acquire_worker.checkpoints import Checkpoint, CheckpointError, resumable
+from acquire_worker.checkpoints import from_json as checkpoint_from_json
+from acquire_worker.checkpoints import to_json as checkpoint_to_json
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
@@ -62,8 +68,15 @@ from acquire_worker.sources import (
     credential_kind,
     selections,
 )
-from acquire_worker.storage import get_bytes, manifest_key, put_args, put_bytes, store_stream
-from acquire_worker.sync import Progress, Reading, StoppedError, read_source
+from acquire_worker.storage import (
+    checkpoint_key,
+    get_bytes,
+    manifest_key,
+    put_args,
+    put_bytes,
+    store_stream,
+)
+from acquire_worker.sync import Progress, Reading, StoppedError, StreamRead, read_source
 from control_api.config import ConfigRegistry
 from control_api.consent_records import record_at
 from control_api.db import Database
@@ -73,7 +86,8 @@ from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_connector_sdk import simulator
-from dcs_connector_sdk.manifest import StoredTable, api_manifest, timestamp
+from dcs_connector_sdk.manifest import api_manifest, timestamp
+from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.rest import RestConnector
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
@@ -120,6 +134,7 @@ class SyncActivities:
     workdir: Path | None = None  # where a sync's files wait for upload; None: the temporary directory
     sessions: SessionFactory = guarded_session  # tests replay cassettes instead
     heartbeat_s: float = HEARTBEAT_S
+    buckets: BucketStore = field(default_factory=MemoryBuckets)  # the worker's are Redis's (``buckets``)
 
     def all(self) -> list[Any]:
         return [self.begin, self.extract, self.commit, self.finish, self.check_source]
@@ -193,8 +208,9 @@ class SyncActivities:
         cfg = ResolvedConfig(
             config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
         )
-        session = self.sessions(
-            policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
+        session = limit(
+            self.sessions(policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)),
+            Limiter.for_source(self.buckets, shipped.spec, tenant_id=inp.tenant_id, source_id=inp.source_id),
         )
         try:
             result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, cfg)
@@ -207,7 +223,10 @@ class SyncActivities:
     async def extract(self, inp: ExtractInput) -> ExtractResult:
         sync = inp.sync
         context.tenant_id_var.set(sync.tenant_id)
-        batch_id = batch_id_for(sync.sync_run_id, activity.info().attempt)
+        info = activity.info()
+        batch_id = batch_id_for(sync.sync_run_id, info.attempt)
+        earlier = {batch_id_for(sync.sync_run_id, n) for n in range(1, info.attempt)}
+        done = resumable(info.heartbeat_details, earlier)
         org_id, source_id = uuid.UUID(sync.org_id), uuid.UUID(sync.source_id)
         async with self.db.org_tx(org_id, None) as s:
             await self._org(s, sync)
@@ -240,22 +259,63 @@ class SyncActivities:
             sync.tenant_id, batch_id, key.kms_key_arn if self.settings.s3_sse == "aws:kms" else None, lock
         )
 
+        names = {c.name for c in chosen}
+        kept = await asyncio.to_thread(self._resume, sync, {k: v for k, v in done.items() if k in names})
+        progress = Progress(
+            batch_id=batch_id, done={name: kept_batch for name, (kept_batch, _) in kept.items()}
+        )
+        limiter = Limiter.for_source(
+            self.buckets, shipped.spec, tenant_id=sync.tenant_id, source_id=sync.source_id
+        )
+
+        def keep(read: StreamRead) -> None:
+            """In the reading thread, once a stream is read: store it, checkpoint it, say so in the heartbeats."""
+            tables = store_stream(
+                self.s3,
+                self.settings.s3_bucket,
+                read,
+                tenant_id=sync.tenant_id,
+                source_id=sync.source_id,
+                batch_id=batch_id,
+                extra=extra,
+            )
+            checkpoint = Checkpoint(read.outcome, read.state, tables)
+            kept[read.outcome.stream] = (batch_id, checkpoint)
+            if not tables:
+                # nothing stored (an empty stream): no checkpoint, which would outlive a batch no manifest names
+                # when nothing else is new; a retry reads it again
+                return
+            doc = checkpoint_to_json(
+                checkpoint,
+                tenant_id=sync.tenant_id,
+                source_id=sync.source_id,
+                batch_id=batch_id,
+                sync_run_id=sync.sync_run_id,
+            )
+            key_name = checkpoint_key(sync.tenant_id, sync.source_id, batch_id, read.outcome.stream)
+            put_bytes(self.s3, self.settings.s3_bucket, key_name, json.dumps(doc).encode(), extra)
+            progress.done[read.outcome.stream] = batch_id
+
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
-            session = self.sessions(policy)
+            # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
+            session = limit(self.sessions(policy), limiter, sleep=progress.stop.wait)
             try:
                 # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window.
                 connector = shipped.cls(session, clock=lambda: started)
-                reading = await self._read(connector, cfg, chosen, states, Path(tmp))
+                todo = [c for c in chosen if c.name not in kept]
+                reading = await self._read(connector, cfg, todo, states, Path(tmp), progress, keep)
             finally:
                 session.close()
-            outcomes = [r.outcome for r in reading.streams]
-            outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
             if not reading.check.ok:
                 return ExtractResult(batch_id, None, [], check=reading.check.reason)
-            stored = await asyncio.to_thread(self._store, reading, sync, batch_id, extra)
+            failed = {r.outcome.stream: r.outcome for r in reading.streams if r.outcome.status == "failed"}
+            outcomes = [kept[c.name][1].outcome if c.name in kept else failed[c.name] for c in chosen]
+            outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
+            finished = [kept[c.name][1] for c in chosen if c.name in kept]
+            stored = [table for checkpoint in finished for table in checkpoint.tables]
             if not stored:
                 return ExtractResult(batch_id, None, outcomes)
-            states_after = {r.outcome.stream: r.state for r in reading.streams if r.state is not None}
+            states_after = {c.outcome.stream: c.state for c in finished if c.state is not None}
             try:
                 doc = api_manifest(
                     batch_id=batch_id,
@@ -287,11 +347,13 @@ class SyncActivities:
         chosen: list[Any],
         states: dict[str, StreamState],
         work: Path,
+        progress: Progress,
+        keep: Callable[[StreamRead], None],
     ) -> Reading:
         """The blocking read in a thread; heartbeats with its progress meanwhile; stops it when cancelled."""
-        progress = Progress()
+        activity.heartbeat(progress.details())  # at once: the batch, and what this attempt resumed
         task = asyncio.ensure_future(
-            asyncio.to_thread(read_source, connector, cfg, chosen, states, work, progress)
+            asyncio.to_thread(read_source, connector, cfg, chosen, states, work, progress, keep=keep)
         )
         try:
             while True:
@@ -305,21 +367,29 @@ class SyncActivities:
                 await task  # the thread ends at its next page
             raise
 
-    def _store(
-        self, reading: Reading, sync: SyncSourceInput, batch_id: str, extra: dict[str, Any]
-    ) -> list[StoredTable]:
-        stored: list[StoredTable] = []
-        for read in reading.streams:
-            stored += store_stream(
-                self.s3,
-                self.settings.s3_bucket,
-                read,
-                tenant_id=sync.tenant_id,
-                source_id=sync.source_id,
-                batch_id=batch_id,
-                extra=extra,
-            )
-        return stored
+    def _resume(self, sync: SyncSourceInput, done: dict[str, str]) -> dict[str, tuple[str, Checkpoint]]:
+        """The checkpoints of the streams an earlier attempt finished (stream → its batch and checkpoint); one that
+        cannot be read is left out, and its stream is read again."""
+        bucket, kept = self.settings.s3_bucket, dict[str, tuple[str, Checkpoint]]()
+        for stream, batch in done.items():
+            key_name = checkpoint_key(sync.tenant_id, sync.source_id, batch, stream)
+            try:
+                doc = json.loads(get_bytes(self.s3, bucket, key_name))
+                kept[stream] = (
+                    batch,
+                    checkpoint_from_json(
+                        doc,
+                        bucket=bucket,
+                        tenant_id=sync.tenant_id,
+                        source_id=sync.source_id,
+                        batch_id=batch,
+                        sync_run_id=sync.sync_run_id,
+                        stream=stream,
+                    ),
+                )
+            except (ClientError, ValueError, CheckpointError):
+                log.warning("a checkpoint was not resumed", extra={"stream": stream, "batch_id": batch})
+        return kept
 
     # ------------------------------------------------------------------------------------------------ commit
     @activity.defn(name=COMMIT_ACTIVITY)

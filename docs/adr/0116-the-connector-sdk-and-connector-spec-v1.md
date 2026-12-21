@@ -68,7 +68,8 @@ So the SDK uses the parts of dlt that need no state:
   `offset`, `page_number`, `cursor`, `json_link`, `header_link`, `header_cursor`), new for every read, because paginators keep
   their place;
 - dlt's retrying session (`default_session`): 429 and 5xx retried with exponential backoff and jitter,
-  `Retry-After` honoured, at most 5 attempts and 300 s between them, 60 s per request.
+  `Retry-After` honoured, at most 5 attempts and 300 s between them, 60 s per request. (Amended by ADR-0126: the
+  SDK's `Retrier` now does the retrying on dlt's session, with the same rules, jitter and a token per attempt.)
 
 A connector subclasses `RestConnector`. It sets `id`, `version`, `BASE_URL` and a `RestStream` per stream (path,
 JSONPath to the records, paginator, parameters with `{start}` and `{end}`, the cursor's kind and how the vendor
