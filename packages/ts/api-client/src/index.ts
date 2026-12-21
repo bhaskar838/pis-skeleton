@@ -42,6 +42,10 @@ export type SourcePatch = Schemas["SourcePatch"];
 /** API sources (S-03, S-08, S-09; P4-T5a, P4-T9a). */
 export type ApiSourceIn = Schemas["ApiSourceIn"];
 export type ApiSource = Schemas["ApiSourceOut"];
+/** An API source's schedule and freshness (S-01, S-08; P4-T6a, ADR-0125). */
+export type SourceSchedule = Schemas["SourceScheduleOut"];
+export type SourceScheduleIn = Schemas["SourceScheduleIn"];
+export type SourceFreshness = Schemas["SourceFreshnessOut"];
 export type Connector = Schemas["ConnectorOut"];
 export type ConnectorAuth = Schemas["ConnectorAuthOut"];
 export type ConnectorAuthField = Schemas["ConnectorAuthFieldOut"];

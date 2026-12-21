@@ -220,6 +220,15 @@ Commit format: conventional commits.
     `stored`), the control worker `ensure`s one per OAuth source holding tokens at start; `sources.needs_reauth` (the
     control worker) turns an active source `needs_reauth`, audits it and notifies the roles holding `sources:write`
     once, then publishes `source.status`
+  - `source_schedules.py` (ADR-0125): an API source's schedule (`source.schedule`: null the panel's
+    `wheels.api_sync_minutes`, `{"every_minutes": n}`, or off; never below `wheels.min_sync_minutes`) as a Temporal
+    Schedule `sync:<tenant>:<source>` (an interval offset per source, overlap `SKIP`, paused with the source), kept in
+    step by `SourceSchedulesWorkflow` (`ask` after a commit; the control worker asks for all at start; `schedules.keep`
+    is shared with tools). A firing runs `ScheduledSyncWorkflow` on queue `control`: `sources.scheduled_sync` makes a
+    queued run (trigger `schedule`) or says why not, then the sync as a child under the source's one sync ID.
+    Freshness: stale once `last_sync_at` is older than the interval times `wheels.freshness_factor`; `view` gives
+    S-01 and S-08 `schedule` and `freshness`; `SourceFreshnessWorkflow` (a schedule every 15 minutes) tells the
+    `sources:write` roles once per episode (`source.stale`, `stale_notified_at`)
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -369,7 +378,7 @@ Commit format: conventional commits.
   API sources (ADR-0121): S-03 `sources/new/api/[connector]` draws its form from the connector's spec
   (`lib/connectors.ts`: key auths, the API's credential rules, the settings through T-04's `paramFields`, reasons'
   words); connect, then the sign-in is tried; a credential lives only in the form until a server action sends it, then
-  is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`; S-09 an API sync's steps
+  is cleared. S-08 adds a Streams tab and `components/sources/api-source-controls.tsx`, and a Schedule tab (`ScheduleSettings`, ADR-0125; S-01's freshness badges from `freshnessView`); S-09 an API sync's steps
   (`syncSteps`) and its streams' counts. OAuth (ADR-0122 §9): S-03's "Sign in with <provider>" creates the source and
   `startSignIn` sends the browser to the provider; `app/oauth/callback/route.ts` passes state, code and error to
   control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only

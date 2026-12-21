@@ -25,7 +25,7 @@ import { call } from "@/lib/api";
 import { signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
-import { freshnessText, LISTED_CHANNELS, runStatus, sourceChannel, sourceStatus, sourceSummary } from "@/lib/sources";
+import { type FreshnessView, freshnessView, LISTED_CHANNELS, runStatus, sourceChannel, sourceStatus, sourceSummary } from "@/lib/sources";
 
 export const metadata: Metadata = { title: "Data sources" };
 
@@ -51,6 +51,16 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
     >
       {children}
     </Link>
+  );
+}
+
+/** A source's freshness (P4-T6a, ADR-0125): an app's as a badge, a file source's in words. */
+function Freshness({ view }: { view: FreshnessView }) {
+  if (view.tone === "neutral") return <span className="text-muted-foreground">{view.label}</span>;
+  return (
+    <span title={view.detail}>
+      <Badge tone={view.tone}>{view.label}</Badge>
+    </span>
   );
 }
 
@@ -166,7 +176,9 @@ export default async function SourcesPage({
                     <Badge tone={st.tone}>{st.label}</Badge>
                   </TD>
                   <TD>{s.last_success_at ? relativeTime(s.last_success_at) : <span className="text-muted-foreground">Never</span>}</TD>
-                  <TD className="text-muted-foreground">{freshnessText(s.channel)}</TD>
+                  <TD>
+                    <Freshness view={freshnessView(s)} />
+                  </TD>
                   <TD className="text-right tabular-nums">{formatNumber(s.rows)}</TD>
                   <TD>
                     {s.problems > 0 ? (

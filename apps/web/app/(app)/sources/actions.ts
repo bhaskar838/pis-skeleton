@@ -6,9 +6,9 @@
  * source's (P4-T9a, ADR-0118): connect one, test its sign-in, sync it now, and change its streams, settings or
  * credential. A credential goes to control-api and nowhere else: never into a result, a log or a revalidated page.
  * An OAuth source (P4-T5b2, ADR-0122) is created without one; `startSignIn` asks control-api for the provider's sign-in
- * page, which the browser is sent to.
+ * page, which the browser is sent to. `updateSchedule` sets how often an API source syncs (P4-T6a, ADR-0125).
  */
-import type { ApiSourceIn, OAuthStart, Source, SourceCheck, SourceRun, SourceRunDetail } from "@dcs/api-client";
+import type { ApiSourceIn, OAuthStart, Source, SourceCheck, SourceRun, SourceRunDetail, SourceScheduleIn } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -103,6 +103,30 @@ export async function updateConnection(
   if (!body.success) return { ok: false, error: body.error.issues.map((i) => i.message).join("; ") };
   const result = await call<Source>(`/v1/sources/${sid.data}`, { method: "PATCH", org: membership.org_id, body: body.data });
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, source: result.data };
+}
+
+const scheduleSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("default") }).strict(),
+  z.object({ kind: z.literal("custom"), every_minutes: z.number().int().min(1).max(10_080) }).strict(),
+  z.object({ kind: z.literal("off") }).strict(),
+]);
+
+/** An API source's schedule (P4-T6a, ADR-0125): the panel's default, its own interval, or off. The API checks the
+ * interval against the panel's shortest and says so in words. */
+export async function updateSchedule(sourceId: string, schedule: SourceScheduleIn): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  const body = scheduleSchema.safeParse(schedule);
+  if (!sid.success || !body.success) return { ok: false, error: "Invalid request." };
+  const result = await call<Source>(`/v1/sources/${sid.data}`, {
+    method: "PATCH",
+    org: membership.org_id,
+    body: { schedule: body.data },
+  });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath("/sources");
   revalidatePath(`/sources/${sid.data}`);
   return { ok: true, source: result.data };
 }

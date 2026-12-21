@@ -3,7 +3,7 @@
  * received file went through, read from the run's counts and verdicts (never the file's content). An API source's
  * sync (P4-T9a) has its own steps and a line per stream, read from the run's counts and reason codes.
  */
-import type { Source, SourceRun, SourceRunDetail, SourceRunStream } from "@dcs/api-client";
+import type { Source, SourceRun, SourceRunDetail, SourceRunStream, SourceSchedule } from "@dcs/api-client";
 
 import { checkReason, connectorLabel } from "./connectors";
 import { formatBytes, parserLabel, type ReasonText, reasonText, type Tone } from "./ingest";
@@ -30,9 +30,57 @@ export function sourceSummary(source: Pick<Source, "channel" | "files" | "api">)
   return `${channel} · ${source.files.toLocaleString("en-IN")} ${source.files === 1 ? "file" : "files"}`;
 }
 
-/** When a source's data is new: files when they arrive; an app's when it syncs (schedules arrive with P4-T6a). */
-export function freshnessText(channel: string): string {
-  return channel === "api" ? "When synced" : "When files arrive";
+/** An interval in words: "15 minutes", "hour", "2 hours", "day" (after "every"). */
+export function intervalText(minutes: number): string {
+  if (minutes % 1440 === 0) return minutes === 1440 ? "day" : `${minutes / 1440} days`;
+  if (minutes % 60 === 0) return minutes === 60 ? "hour" : `${minutes / 60} hours`;
+  return `${minutes} minutes`;
+}
+
+/** A span in words: "15 minutes", "an hour", "2 hours", "a day". */
+export function spanText(minutes: number): string {
+  const every = intervalText(minutes);
+  return every === "hour" ? "an hour" : every === "day" ? "a day" : every;
+}
+
+/** The intervals S-08 offers, as the API checks them: none shorter than the panel's shortest. */
+export const SYNC_INTERVALS = [15, 30, 60, 120, 180, 360, 720, 1440] as const;
+
+export function intervalChoices(minMinutes: number, current?: number | null): number[] {
+  const offered: number[] = SYNC_INTERVALS.filter((m) => m >= minMinutes);
+  if (current && !offered.includes(current)) offered.push(current);
+  return offered.sort((a, b) => a - b);
+}
+
+/** A source's schedule in words: how often it syncs, and whether that is the default or its own. */
+export function scheduleText(schedule: Pick<SourceSchedule, "kind" | "every_minutes" | "paused">): string {
+  if (schedule.kind === "off" || !schedule.every_minutes) return "Only when someone syncs it";
+  const every = `Every ${intervalText(schedule.every_minutes)}`;
+  const which = schedule.kind === "default" ? " (the default)" : "";
+  return schedule.paused ? `${every}${which}, paused` : `${every}${which}`;
+}
+
+export type FreshnessView = { label: string; tone: Tone; detail?: string };
+
+/**
+ * Whether a source's data is as fresh as its schedule promises (P4-T6a, ADR-0125): files are new when they arrive; an
+ * app's is stale once its last sync that landed data is older than the SLO the API says.
+ */
+export function freshnessView(source: Pick<Source, "channel" | "freshness" | "schedule">): FreshnessView {
+  if (source.channel !== "api") return { label: "When files arrive", tone: "neutral" };
+  const f = source.freshness;
+  if (!f) return { label: "When synced", tone: "neutral" };
+  const slo = f.slo_minutes ? `Stale after ${spanText(f.slo_minutes)} without a sync` : undefined;
+  switch (f.state) {
+    case "fresh":
+      return { label: "Fresh", tone: "success", detail: slo };
+    case "stale":
+      return { label: "Stale", tone: "danger", detail: slo };
+    case "unknown":
+      return { label: "Not synced yet", tone: "neutral", detail: slo };
+    default:
+      return { label: source.schedule?.paused ? "Paused" : "Not scheduled", tone: "neutral" };
+  }
 }
 
 export function sourceChannel(channel: string): { label: string; how: string } {

@@ -2,7 +2,7 @@ import type { Connector, DiscoveredStream, Source } from "@dcs/api-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectionSettings, SignInControl, StreamSettings, SyncControls } from "./sources/api-source-controls";
+import { ConnectionSettings, ScheduleSettings, SignInControl, StreamSettings, SyncControls } from "./sources/api-source-controls";
 import { ConnectApiSource } from "./sources/connect-api-source";
 import { RetryButton } from "./sources/retry-button";
 import { pauseEffect, SourceSettings } from "./sources/source-settings";
@@ -422,3 +422,48 @@ describe("ConnectionSettings", () => {
   });
 });
 
+describe("ScheduleSettings (P4-T6a)", () => {
+  const schedule = { kind: "default" as const, every_minutes: 60, default_minutes: 60, min_minutes: 60, paused: false };
+
+  it("saves an interval of the source's own, from those the panel allows", async () => {
+    const save = vi.fn(async () => ({
+      ok: true as const,
+      source: source({ channel: "api", schedule: { ...schedule, kind: "custom", every_minutes: 360 } }),
+    }));
+    render(<ScheduleSettings sourceId="a1" schedule={schedule} canWrite save={save} />);
+    expect(screen.getAllByText("Every hour (the default)")).toHaveLength(2); // what runs now, and the default's choice
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(button).toBeDisabled(); // unchanged
+    fireEvent.click(screen.getByLabelText("Its own interval"));
+    const interval = screen.getByLabelText("Interval");
+    expect([...interval.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "hour",
+      "2 hours",
+      "3 hours",
+      "6 hours",
+      "12 hours",
+      "day",
+    ]);
+    fireEvent.change(interval, { target: { value: "360" } });
+    fireEvent.click(button);
+    expect(await screen.findByText(/The schedule follows/)).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith("a1", { kind: "custom", every_minutes: 360 });
+    expect(screen.getByText("Every 6 hours")).toBeInTheDocument();
+  });
+
+  it("turns scheduled syncs off, and shows the API's refusal", async () => {
+    const save = vi.fn(async () => ({ ok: false as const, error: "This source cannot be changed now." }));
+    render(<ScheduleSettings sourceId="a1" schedule={schedule} canWrite save={save} />);
+    fireEvent.click(screen.getByLabelText("Only when someone syncs it"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("This source cannot be changed now.")).toBeInTheDocument();
+    expect(save).toHaveBeenCalledWith("a1", { kind: "off" });
+  });
+
+  it("is read-only without sources:write", () => {
+    render(<ScheduleSettings sourceId="a1" schedule={{ ...schedule, paused: true }} canWrite={false} save={vi.fn()} />);
+    expect(screen.getByText("Every hour (the default), paused")).toBeInTheDocument();
+    expect(screen.getByLabelText("Only when someone syncs it")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+});

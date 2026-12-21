@@ -7,24 +7,43 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, ApplicationError
+from temporalio.exceptions import (
+    ActivityError,
+    ApplicationError,
+    ChildWorkflowError,
+    WorkflowAlreadyStartedError,
+)
 
 with workflow.unsafe.imports_passed_through():
     from control_api.workflows.inputs import (
         AUDIT_VERIFY_WORKFLOW,
         DEPROVISION_WORKFLOW,
+        END_SCHEDULED_SYNC_ACTIVITY,
+        FRESHNESS_ACTIVITY,
+        FRESHNESS_WORKFLOW,
         PROVISION_WORKFLOW,
+        SCHEDULED_SYNC_ACTIVITY,
+        SCHEDULED_SYNC_WORKFLOW,
+        SOURCE_SCHEDULES_SIGNAL,
+        SOURCE_SCHEDULES_WORKFLOW,
+        SYNC_SOURCE_SCHEDULES_ACTIVITY,
         TENANT_MIGRATE_WORKFLOW,
         AuditVerifyResult,
         DeprovisionInput,
+        EndScheduledSyncInput,
         FailureInput,
+        FreshnessResult,
         MigrateReport,
         MigrationPlan,
         ProvisionInput,
+        ScheduledSync,
+        ScheduledSyncInput,
+        SourceSchedulesInput,
         StepResult,
         TenantToMigrate,
     )
     from dcs_contracts.workflows import (
+        ACQUIRE_TASK_QUEUE,
         ASSESS_ACTIVITY,
         ASSESS_ALL_ACTIVITY,
         ASSESS_ALL_WORKFLOW,
@@ -32,12 +51,15 @@ with workflow.unsafe.imports_passed_through():
         REASSESS_SIGNAL,
         SYNC_SCHEDULES_ACTIVITY,
         SYNC_SCHEDULES_SIGNAL,
+        SYNC_SOURCE_WORKFLOW,
         TOOL_SCHEDULES_WORKFLOW,
         AssessAllInput,
         AssessInput,
         AssessmentInput,
         AssessmentResult,
+        SyncSourceInput,
         ToolSchedulesInput,
+        sync_workflow_id,
     )
 
 RETRY = RetryPolicy(
@@ -293,6 +315,109 @@ class ToolSchedulesWorkflow:
         return checked
 
 
+@workflow.defn(name=SOURCE_SCHEDULES_WORKFLOW)
+class SourceSchedulesWorkflow:
+    """One per tenant (``wf:source-schedules:<tenant>:sources``) and one for all (``wf:source-schedules:all:sources``)
+    (P4-T6a, ADR-0125): makes the sources' Temporal Schedules match their sources, again while requests came in during
+    the last round, as ``ToolSchedulesWorkflow`` does for tools."""
+
+    def __init__(self) -> None:
+        self.asked = False
+
+    @workflow.signal(name=SOURCE_SCHEDULES_SIGNAL)
+    def sync(self, _reason: str) -> None:
+        self.asked = True
+
+    @workflow.run
+    async def run(self, inp: SourceSchedulesInput) -> int:
+        checked, rounds = 0, 0
+        while self.asked or rounds == 0:
+            self.asked = False
+            checked = await workflow.execute_activity(
+                SYNC_SOURCE_SCHEDULES_ACTIVITY,
+                inp,
+                result_type=int,
+                start_to_close_timeout=SYNC_TIMEOUT,
+                heartbeat_timeout=SYNC_HEARTBEAT,
+                retry_policy=SYNC_RETRY,
+            )
+            rounds += 1
+            if self.asked and rounds >= ASSESS_ROUNDS:
+                workflow.continue_as_new(inp)
+        return checked
+
+
+SCHEDULED_SYNC_TIMEOUT = timedelta(minutes=1)
+SCHEDULED_SYNC_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=20),
+    maximum_attempts=5,
+    non_retryable_error_types=["SourceSchedulesRefused"],
+)
+
+
+@workflow.defn(name=SCHEDULED_SYNC_WORKFLOW)
+class ScheduledSyncWorkflow:
+    """A firing of a source's schedule (P4-T6a, ADR-0125): a queued run where the source may sync now, then its sync as
+    a child under the source's one sync ID, waited for so the schedule (overlap ``SKIP``) never overlaps its own sync.
+    A sync someone started meanwhile holds the ID: the run ends ``cancelled`` (``sync_running``). Returns what the
+    firing came to: ``synced``, ``failed`` or why it synced nothing."""
+
+    @workflow.run
+    async def run(self, inp: ScheduledSyncInput) -> str:
+        found: ScheduledSync = await workflow.execute_activity(
+            SCHEDULED_SYNC_ACTIVITY,
+            inp,
+            result_type=ScheduledSync,
+            start_to_close_timeout=SCHEDULED_SYNC_TIMEOUT,
+            retry_policy=SCHEDULED_SYNC_RETRY,
+        )
+        if not found.sync_run_id:
+            return found.reason or "declined"
+        try:
+            child = await workflow.start_child_workflow(
+                SYNC_SOURCE_WORKFLOW,
+                SyncSourceInput(inp.org_id, inp.tenant_id, inp.source_id, found.sync_run_id),
+                id=sync_workflow_id(inp.tenant_id, inp.source_id),
+                task_queue=ACQUIRE_TASK_QUEUE,
+                parent_close_policy=workflow.ParentClosePolicy.ABANDON,  # a sync once started ends on its own terms
+            )
+        except WorkflowAlreadyStartedError:
+            await workflow.execute_activity(
+                END_SCHEDULED_SYNC_ACTIVITY,
+                EndScheduledSyncInput(inp.org_id, inp.tenant_id, found.sync_run_id, "sync_running"),
+                result_type=bool,
+                start_to_close_timeout=SCHEDULED_SYNC_TIMEOUT,
+                retry_policy=SCHEDULED_SYNC_RETRY,
+            )
+            return "sync_running"
+        try:
+            await child
+        except ChildWorkflowError:
+            return "failed"  # the run says why
+        return "synced"
+
+
+FRESHNESS_TIMEOUT = timedelta(minutes=10)
+
+
+@workflow.defn(name=FRESHNESS_WORKFLOW)
+class SourceFreshnessWorkflow:
+    """The freshness sweep (P4-T6a, ADR-0125), started by a Temporal Schedule every quarter of an hour."""
+
+    @workflow.run
+    async def run(self, _: None = None) -> FreshnessResult:
+        result: FreshnessResult = await workflow.execute_activity(
+            FRESHNESS_ACTIVITY,
+            result_type=FreshnessResult,
+            start_to_close_timeout=FRESHNESS_TIMEOUT,
+            heartbeat_timeout=SYNC_HEARTBEAT,
+            retry_policy=RETRY,
+        )
+        return result
+
+
 WORKFLOWS = [
     ProvisionTenantWorkflow,
     DeprovisionTenantWorkflow,
@@ -301,4 +426,7 @@ WORKFLOWS = [
     AssessmentWorkflow,
     AssessAllWorkflow,
     ToolSchedulesWorkflow,
+    SourceSchedulesWorkflow,
+    ScheduledSyncWorkflow,
+    SourceFreshnessWorkflow,
 ]

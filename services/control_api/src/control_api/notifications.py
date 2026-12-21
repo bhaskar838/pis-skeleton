@@ -24,6 +24,8 @@ EVENT_TYPES: dict[str, str] = {
     "toolkit.minutes_spent": "Your tools have used all of this month's sandbox minutes",
     # an OAuth source the vendor stopped accepting (P4-T5c, ADR-0123), to people who manage sources
     "source.needs_reauth": "A data source needs you to sign in to its app again",
+    # an API source whose last sync is older than its schedule allows (P4-T6a, ADR-0125), once per episode
+    "source.stale": "A data source has not synced for longer than its schedule allows",
 }
 
 

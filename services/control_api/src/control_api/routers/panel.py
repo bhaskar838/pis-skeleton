@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from control_api import regions as region_svc
-from control_api import toolkit
+from control_api import source_schedules, toolkit
 from control_api.config import (
     SECTIONS,
     NotRevertibleError,
@@ -133,9 +133,12 @@ async def put_setting(key: KeyPath, body: SettingUpdate, state: StateDep, ctx: C
 
 
 async def _reassess(state: Any, key: str) -> None:
-    """The assessment's thresholds and cap: every organisation is assessed again (ADR-0092 §6)."""
+    """The assessment's thresholds and cap: every organisation is assessed again (ADR-0092 §6). The API sources'
+    intervals: every source's schedule follows (ADR-0125)."""
     if key in toolkit.SETTINGS:
         await toolkit.ask(state.workflows, "settings")
+    if key in source_schedules.SETTINGS:
+        await source_schedules.ask(state.workflows)
 
 
 @router.delete("/config/{key}", response_model=SettingOut, summary="Remove the panel value (back to default)")

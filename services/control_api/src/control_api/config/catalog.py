@@ -742,6 +742,43 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         min=1,
         used_from="P1",
     ),
+    # ---- API sources' schedules and freshness (P4-T6a, plan D6, ADR-0125)
+    SettingDef(
+        "wheels.api_sync_minutes",
+        "wheels",
+        "API source sync interval (minutes)",
+        "How often an API source syncs unless its owner chose otherwise (SPEC 5.11: hourly). Each source starts at "
+        "its own minute within the interval, so they do not all reach their vendors at once.",
+        "int",
+        60,
+        min=15,
+        max=1440,
+        used_from="P4",
+    ),
+    SettingDef(
+        "wheels.min_sync_minutes",
+        "wheels",
+        "Shortest sync interval (minutes)",
+        "The shortest interval an owner may choose for an API source, and the floor under the default. Until plans "
+        "set it per tier (Phase 8), it is one value for every organisation.",
+        "int",
+        60,
+        min=15,
+        max=1440,
+        used_from="P4",
+    ),
+    SettingDef(
+        "wheels.freshness_factor",
+        "wheels",
+        "Stale after (intervals)",
+        "A scheduled API source is stale when its last sync that landed data is older than this many of its "
+        "intervals. Its managers are told once, and S-01 and S-08 show it until a sync lands again.",
+        "int",
+        2,
+        min=1,
+        max=48,
+        used_from="P4",
+    ),
     # ---- Fuel lines: LLM-assisted mapping (F2, ADR-0048: one plainly billed model on Amazon Bedrock, in-region)
     SettingDef(
         "fuel_lines.llm_enabled",

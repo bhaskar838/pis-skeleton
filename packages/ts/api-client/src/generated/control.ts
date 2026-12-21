@@ -4014,6 +4014,34 @@ export interface components {
             version: string;
         };
         /**
+         * SourceFreshnessOut
+         * @description Whether an API source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
+         *     landed data is older than ``slo_minutes``.
+         */
+        SourceFreshnessOut: {
+            /**
+             * Last Sync At
+             * @description When the last sync that landed data finished
+             */
+            last_sync_at: string | null;
+            /**
+             * Slo Minutes
+             * @description Stale after this long without a sync that landed data
+             */
+            slo_minutes: number | null;
+            /**
+             * Stale Since
+             * @description When it went stale, while it is
+             */
+            stale_since: string | null;
+            /**
+             * State
+             * @description unknown: no sync has landed yet; off: no schedule, or the source is paused
+             * @enum {string}
+             */
+            state: "fresh" | "stale" | "unknown" | "off";
+        };
+        /**
          * SourceOut
          * @description S-01 row and S-08 overview. Numbers come from the source's runs.
          */
@@ -4032,6 +4060,8 @@ export interface components {
              * @description Files received (not counting unused tickets or abandoned transfers)
              */
             files: number;
+            /** @description Whether an API source's data is as fresh as its schedule promises (ADR-0125) */
+            freshness?: components["schemas"]["SourceFreshnessOut"] | null;
             /**
              * Id
              * Format: uuid
@@ -4054,6 +4084,8 @@ export interface components {
             rows: number;
             /** Runs */
             runs: number;
+            /** @description An API source's sync schedule (ADR-0125); null for other channels */
+            schedule?: components["schemas"]["SourceScheduleOut"] | null;
             /**
              * Status
              * @enum {string}
@@ -4068,6 +4100,8 @@ export interface components {
             } | null;
             /** Name */
             name?: string | null;
+            /** @description API sources only (ADR-0125) */
+            schedule?: components["schemas"]["SourceScheduleIn"] | null;
             /**
              * Settings
              * @description API sources: all the settings, replaced
@@ -4082,6 +4116,55 @@ export interface components {
              * @description API sources only
              */
             streams?: string[] | null;
+        };
+        /**
+         * SourceScheduleIn
+         * @description A source's schedule as its owner chooses it: the panel's ``default``, a ``custom`` interval (at least the
+         *     panel's shortest), or ``off``.
+         */
+        SourceScheduleIn: {
+            /**
+             * Every Minutes
+             * @description custom only
+             */
+            every_minutes?: number | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "default" | "custom" | "off";
+        };
+        /**
+         * SourceScheduleOut
+         * @description An API source's sync schedule (P4-T6a, ADR-0125): what its owner chose and the interval that runs.
+         */
+        SourceScheduleOut: {
+            /**
+             * Default Minutes
+             * @description The panel's default interval
+             */
+            default_minutes: number;
+            /**
+             * Every Minutes
+             * @description The interval that runs (never below min_minutes); null when off
+             */
+            every_minutes: number | null;
+            /**
+             * Kind
+             * @description default: the panel's interval; custom: the owner's own; off: no scheduled syncs
+             * @enum {string}
+             */
+            kind: "default" | "custom" | "off";
+            /**
+             * Min Minutes
+             * @description The shortest interval an owner may choose
+             */
+            min_minutes: number;
+            /**
+             * Paused
+             * @description Paused with the source
+             */
+            paused: boolean;
         };
         /** SourceSyncIn */
         SourceSyncIn: {

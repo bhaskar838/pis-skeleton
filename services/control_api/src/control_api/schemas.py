@@ -890,6 +890,32 @@ class ApiSourceOut(BaseModel):
     )
 
 
+class SourceScheduleOut(BaseModel):
+    """An API source's sync schedule (P4-T6a, ADR-0125): what its owner chose and the interval that runs."""
+
+    kind: Literal["default", "custom", "off"] = Field(
+        description="default: the panel's interval; custom: the owner's own; off: no scheduled syncs"
+    )
+    every_minutes: int | None = Field(
+        description="The interval that runs (never below min_minutes); null when off"
+    )
+    default_minutes: int = Field(description="The panel's default interval")
+    min_minutes: int = Field(description="The shortest interval an owner may choose")
+    paused: bool = Field(description="Paused with the source")
+
+
+class SourceFreshnessOut(BaseModel):
+    """Whether an API source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
+    landed data is older than ``slo_minutes``."""
+
+    state: Literal["fresh", "stale", "unknown", "off"] = Field(
+        description="unknown: no sync has landed yet; off: no schedule, or the source is paused"
+    )
+    slo_minutes: int | None = Field(description="Stale after this long without a sync that landed data")
+    last_sync_at: datetime | None = Field(description="When the last sync that landed data finished")
+    stale_since: datetime | None = Field(description="When it went stale, while it is")
+
+
 class SourceOut(BaseModel):
     """S-01 row and S-08 overview. Numbers come from the source's runs."""
 
@@ -905,6 +931,13 @@ class SourceOut(BaseModel):
     last_success_at: datetime | None
     last_run: RunOut | None
     api: ApiSourceOut | None = Field(default=None, description="An API source's configuration (channel api)")
+    schedule: SourceScheduleOut | None = Field(
+        default=None, description="An API source's sync schedule (ADR-0125); null for other channels"
+    )
+    freshness: SourceFreshnessOut | None = Field(
+        default=None,
+        description="Whether an API source's data is as fresh as its schedule promises (ADR-0125)",
+    )
 
 
 def _source_name(v: str | None) -> str | None:
@@ -927,6 +960,20 @@ Credentials = Annotated[
         json_schema_extra={"writeOnly": True},
     ),
 ]
+
+
+class SourceScheduleIn(Strict):
+    """A source's schedule as its owner chooses it: the panel's ``default``, a ``custom`` interval (at least the
+    panel's shortest), or ``off``."""
+
+    kind: Literal["default", "custom", "off"]
+    every_minutes: int | None = Field(default=None, ge=1, le=10_080, description="custom only")
+
+    @model_validator(mode="after")
+    def _interval(self) -> SourceScheduleIn:
+        if (self.kind == "custom") != (self.every_minutes is not None):
+            raise ValueError("every_minutes is given for a custom schedule, and only then")
+        return self
 
 
 class ApiSourceIn(Strict):
@@ -1028,6 +1075,7 @@ class SourcePatch(Strict):
     )
     streams: list[StreamName] | None = Field(default=None, max_length=100, description="API sources only")
     credentials: Credentials | None = None
+    schedule: SourceScheduleIn | None = Field(default=None, description="API sources only (ADR-0125)")
 
     @field_validator("name")
     @classmethod
@@ -1036,11 +1084,14 @@ class SourcePatch(Strict):
 
     @model_validator(mode="after")
     def _something(self) -> SourcePatch:
-        if all(v is None for v in (self.name, self.status, self.settings, self.streams, self.credentials)):
-            raise ValueError("send a name, a status, settings, streams or credentials")
+        if all(
+            v is None
+            for v in (self.name, self.status, self.settings, self.streams, self.credentials, self.schedule)
+        ):
+            raise ValueError("send a name, a status, settings, streams, credentials or a schedule")
         return self
 
     @property
     def api_changes(self) -> bool:
         """Whether the patch changes what only an API source has."""
-        return any(v is not None for v in (self.settings, self.streams, self.credentials))
+        return any(v is not None for v in (self.settings, self.streams, self.credentials, self.schedule))

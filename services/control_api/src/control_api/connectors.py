@@ -35,7 +35,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit
+from control_api import audit, source_schedules
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import ConnectorVersion, Credential, Source, SyncRun
@@ -256,10 +256,13 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
     except IntegrityError as exc:
         raise name_taken(exc) from None
 
+    policy = await source_schedules.policy_of(state.config)
     if body.auth_type == "oauth2":  # its tokens come from the vendor's sign-in (ADR-0122)
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
             source = await _source(session, ctx, source_id)
-            return (await _summaries(session, ctx.org_id, [source]))[0]
+            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+        await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))  # its schedule (ADR-0125)
+        return out
     try:
         result = await store_credential(state, ctx, source_id, body.credentials)
     except ProblemError:
@@ -268,7 +271,9 @@ async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn) -> SourceO
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         await _audit_stored(session, ctx, source_id, result)
         source = await _source(session, ctx, source_id)
-        return (await _summaries(session, ctx.org_id, [source]))[0]
+        out = (await _summaries(session, ctx.org_id, [source], policy))[0]
+    await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
+    return out
 
 
 async def _withdraw(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> None:
@@ -291,6 +296,9 @@ async def _withdraw(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> N
             target_id=str(source_id),
             details={"reason": "credential-not-stored"},
         )
+    await source_schedules.ask(
+        state.workflows, (ctx.org_id, ctx.tenant_id)
+    )  # a schedule it may have got goes
 
 
 async def _name_free(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, name: str) -> bool:
@@ -319,7 +327,7 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
             raise invalid(
                 [
                     f"/{f}: only an API source has {f}"
-                    for f in ("settings", "streams", "credentials")
+                    for f in ("settings", "streams", "credentials", "schedule")
                     if getattr(body, f) is not None
                 ]
             )
@@ -339,12 +347,20 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
         problems = config_problems(spec, auth_type, settings, streams)
         if body.credentials is not None:
             problems += credential_problems(spec, auth_type, body.credentials)
+        policy = await source_schedules.policy_of(state.config)
+        if (
+            body.schedule is not None
+            and body.schedule.every_minutes is not None
+            and body.schedule.every_minutes < policy.min_minutes
+        ):
+            problems.append(f"/schedule/every_minutes: at least {policy.min_minutes} minutes")
         if problems:
             raise invalid(problems)
         if body.name is not None and not await _name_free(session, ctx, source_id, body.name):
             raise name_taken(None)
 
     stored = None
+    schedule: dict[str, Any] | None = None  # the schedule's change, when it changed
     if body.credentials is not None:  # first: a credential that is not stored changes nothing
         stored = await store_credential(state, ctx, source_id, body.credentials)
     try:
@@ -357,7 +373,7 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
                 source.status = "active"
                 changes["status"] = "active"
             elif source.status not in EDITABLE:
-                return (await _summaries(session, ctx.org_id, [source]))[
+                return (await _summaries(session, ctx.org_id, [source], policy))[
                     0
                 ]  # changed meanwhile: only the credential
             if body.name is not None and body.name != source.name:
@@ -373,6 +389,22 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
             if body.streams is not None and body.streams != config.get("streams"):
                 changes["streams"] = len(body.streams)
                 config["streams"] = body.streams
+            if body.schedule is not None:
+                wanted = source_schedules.stored(body.schedule.kind, body.schedule.every_minutes)
+                if wanted != source.schedule:
+                    schedule = {"kind": body.schedule.kind, "every_minutes": body.schedule.every_minutes}
+                    source.schedule = wanted
+                    source.updated_at = _now()
+                    await session.flush()
+                    await audit.emit(
+                        session,
+                        actor=ctx.actor,
+                        action=source_schedules.CHANGED_ACTION,
+                        org_id=ctx.org_id,
+                        target_type="source",
+                        target_id=str(source.id),
+                        details=schedule,
+                    )
             if changes:
                 source.config = config
                 source.updated_at = _now()
@@ -386,9 +418,12 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
                     target_id=str(source.id),
                     details=changes,
                 )
-            return (await _summaries(session, ctx.org_id, [source]))[0]
+            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
+    if schedule is not None or "status" in changes:  # Temporal follows (ADR-0125)
+        await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
+    return out
 
 
 # ------------------------------------------------------------------------------------- connector ops (P4-T5a2)

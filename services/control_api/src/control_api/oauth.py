@@ -40,7 +40,7 @@ from typing import Final, Literal, cast
 
 from sqlalchemy import delete, select
 
-from control_api import audit, reauth
+from control_api import audit, reauth, source_schedules
 from control_api.config.catalog import oauth_client_id_key
 from control_api.connectors import MENDABLE, _api_source, _not_shipped, released, transit_recipient
 from control_api.deps import OrgContext
@@ -433,6 +433,8 @@ async def callback(
                 target_id=str(source.id),
                 details={"status": "active"},
             )
-        out = (await _summaries(session, ctx.org_id, [source]))[0]
+        out = (
+            await _summaries(session, ctx.org_id, [source], await source_schedules.policy_of(state.config))
+        )[0]
     await reauth.keep(state.workflows, ctx.org_id, ctx.tenant_id, claims.source_id)  # after the commit
     return out

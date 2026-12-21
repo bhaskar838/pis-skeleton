@@ -203,14 +203,17 @@ def temporal_schedule(org_id: str, tenant_id: str, tool_id: str, wanted: Plan) -
     )
 
 
-async def apply(client: Any, org_id: str, tenant_id: str, tool_id: str, wanted: Plan) -> str:
-    """Makes the activation's Temporal Schedule what ``wanted`` says: ``created``, ``updated``, ``deleted`` or
-    ``absent``. Idempotent: a retried activity changes nothing more."""
+async def keep(
+    client: Any, schedule_id: str, schedule: Any | None, paused: bool, *, owner: str = "tool"
+) -> str:
+    """Makes the Temporal Schedule ``schedule_id`` hold ``schedule`` (None: no schedule), paused or not: ``created``,
+    ``updated``, ``deleted`` or ``absent``. Idempotent: a retried activity changes nothing more. ``owner``: what the
+    schedule is paused with, for the notes. Source schedules (ADR-0125) are kept the same way."""
     from temporalio.client import ScheduleAlreadyRunningError, ScheduleUpdate
     from temporalio.service import RPCError, RPCStatusCode
 
-    handle = client.get_schedule_handle(tool_schedule_id(tenant_id, tool_id))
-    if wanted.cron is None:
+    handle = client.get_schedule_handle(schedule_id)
+    if schedule is None:
         try:
             await handle.delete()
         except RPCError as exc:
@@ -218,19 +221,24 @@ async def apply(client: Any, org_id: str, tenant_id: str, tool_id: str, wanted: 
                 raise
             return "absent"
         return "deleted"
-    schedule = temporal_schedule(org_id, tenant_id, tool_id, wanted)
     try:
-        await client.create_schedule(tool_schedule_id(tenant_id, tool_id), schedule)
+        await client.create_schedule(schedule_id, schedule)
         return "created"
     except ScheduleAlreadyRunningError:
         pass
     await handle.update(lambda _: ScheduleUpdate(schedule=schedule))
-    # the state is said again: whatever the update kept, the schedule is paused exactly while the tool is
-    if wanted.paused:
-        await handle.pause(note="paused with the tool")
+    # the state is said again: whatever the update kept, the schedule is paused exactly while its owner is
+    if paused:
+        await handle.pause(note=f"paused with the {owner}")
     else:
-        await handle.unpause(note="resumed with the tool")
+        await handle.unpause(note=f"resumed with the {owner}")
     return "updated"
+
+
+async def apply(client: Any, org_id: str, tenant_id: str, tool_id: str, wanted: Plan) -> str:
+    """Makes the activation's Temporal Schedule what ``wanted`` says (see ``keep``)."""
+    schedule = None if wanted.cron is None else temporal_schedule(org_id, tenant_id, tool_id, wanted)
+    return await keep(client, tool_schedule_id(tenant_id, tool_id), schedule, wanted.paused)
 
 
 async def plans_of(session: AsyncSession, org: Org) -> list[tuple[str, Plan]]:

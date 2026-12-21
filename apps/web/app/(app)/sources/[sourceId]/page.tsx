@@ -27,16 +27,22 @@ import { notFound } from "next/navigation";
 
 import { ApiState } from "@/components/api-state";
 import { LiveRefresh } from "@/components/shell/live";
-import { ConnectionSettings, SignInControl, StreamSettings, SyncControls } from "@/components/sources/api-source-controls";
+import {
+  ConnectionSettings,
+  ScheduleSettings,
+  SignInControl,
+  StreamSettings,
+  SyncControls,
+} from "@/components/sources/api-source-controls";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { freshnessText, runReason, runStatus, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
+import { freshnessView, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
-import { checkSource, startSignIn, syncSource, updateConnection, updateSource } from "../actions";
+import { checkSource, startSignIn, syncSource, updateConnection, updateSchedule, updateSource } from "../actions";
 
 export const metadata: Metadata = { title: "Source" };
 
@@ -44,15 +50,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "streams", label: "Streams" },
+  { id: "schedule", label: "Schedule" },
   { id: "tables", label: "Tables" },
   { id: "history", label: "Sync history" },
   { id: "settings", label: "Settings" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-/** A file source has no streams: its tables are what each file gave. */
+/** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. */
 function tabsFor(channel: string) {
-  return TABS.filter((t) => t.id !== "streams" || channel === "api");
+  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || channel === "api");
 }
 
 interface Props {
@@ -62,8 +69,8 @@ interface Props {
 
 // S-08 (ADR-0039): overview, the tables it brought in, its runs and its settings. Files arrive when they are sent, so a
 // file source has no schedule tab; schema drift arrives with Phase 7. An API source (P4-T9a, ADR-0118) adds its
-// connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; its schedule
-// arrives with P4-T6a. An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
+// connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; a Schedule tab and
+// its freshness (P4-T6a, ADR-0125). An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
 // here with `signin` (and `reason`), which only ever pick fixed words.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
@@ -119,6 +126,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
       </nav>
       {tab === "overview" ? <Overview source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "streams" ? <Streams source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
+      {tab === "schedule" ? <Schedule source={source} canWrite={canWrite} /> : null}
       {tab === "tables" ? <Tables source={source} orgId={membership.org_id} canView={can(membership, "studio:read")} /> : null}
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
       {tab === "settings" ? (
@@ -174,7 +182,10 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
             <Fact label={source.channel === "api" ? "Last successful sync" : "Last successful run"}>
               {source.last_success_at ? relativeTime(source.last_success_at) : "Never"}
             </Fact>
-            <Fact label="Freshness">{freshnessText(source.channel)}</Fact>
+            <Fact label="Freshness">
+              <FreshnessFact source={source} />
+            </Fact>
+            {source.schedule ? <Fact label="Syncs">{scheduleText(source.schedule)}</Fact> : null}
           </dl>
         </CardContent>
       </Card>
@@ -379,6 +390,32 @@ async function Streams({ source, orgId, canWrite }: { source: Source; orgId: str
         becomes a table; one read from where the last sync stopped brings only new and changed records.
       </p>
       <StreamSettings sourceId={source.id} streams={found.data.streams} canWrite={canWrite} save={updateConnection} />
+    </div>
+  );
+}
+
+function FreshnessFact({ source }: { source: Source }) {
+  const view = freshnessView(source);
+  const since = source.freshness?.stale_since;
+  return (
+    <span className="flex flex-col gap-1">
+      {view.tone === "neutral" ? view.label : <Badge tone={view.tone}>{view.label}</Badge>}
+      {since ? <span className="text-xs font-normal text-muted-foreground">Since {relativeTime(since)}</span> : null}
+      {view.detail ? <span className="text-xs font-normal text-muted-foreground">{view.detail}</span> : null}
+    </span>
+  );
+}
+
+// How often an API source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may.
+function Schedule({ source, canWrite }: { source: Source; canWrite: boolean }) {
+  if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections sync on a schedule." />;
+  return (
+    <div className="flex max-w-2xl flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
+        A scheduled sync reads what changed since the last one, as Sync now does. A paused source keeps its schedule and
+        syncs again when resumed.
+      </p>
+      <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
     </div>
   );
 }

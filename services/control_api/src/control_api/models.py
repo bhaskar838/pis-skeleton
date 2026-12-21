@@ -290,6 +290,8 @@ class Source(Base):
     schedule: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     freshness_slo: Mapped[timedelta | None] = mapped_column(Interval)
+    # when its managers were told it went stale, once per episode (ADR-0125)
+    stale_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

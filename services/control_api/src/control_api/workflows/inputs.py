@@ -66,3 +66,71 @@ class MigrationPlan:
 class MigrateReport:
     target: str
     migrated: int
+
+
+# Sync schedules and freshness of API sources (P4-T6a, plan D6, ADR-0125), all on queue ``control``. Each API source
+# with a schedule has a Temporal Schedule ``sync:<tenant>:<source>`` (an interval, never a cron) that starts
+# ``ScheduledSyncWorkflow``: ``sources.scheduled_sync`` makes a queued run where the source may sync now, then the
+# workflow starts ``SyncSourceWorkflow`` as a child under the source's one sync ID and waits for it, so a schedule
+# never overlaps its own sync; a sync someone started meanwhile ends the run ``cancelled`` (``sync_running``).
+# ``SourceSchedulesWorkflow`` makes a tenant's schedules match its sources, or every tenant's; whatever changes one asks
+# it by signal-with-start. ``SourceFreshnessWorkflow``, every quarter of an hour, tells a stale source's managers once.
+SCHEDULED_SYNC_WORKFLOW = "ScheduledSyncWorkflow"
+SCHEDULED_SYNC_ACTIVITY = "sources.scheduled_sync"
+END_SCHEDULED_SYNC_ACTIVITY = "sources.end_scheduled_sync"
+SOURCE_SCHEDULES_WORKFLOW = "SourceSchedulesWorkflow"
+SYNC_SOURCE_SCHEDULES_ACTIVITY = "sources.sync_schedules"
+SOURCE_SCHEDULES_SIGNAL = "sync"
+SOURCE_SCHEDULES_KEY = "sources"  # the sync workflow's natural key
+SOURCE_SCHEDULES_ALL_ID = "wf:source-schedules:all:sources"
+FRESHNESS_WORKFLOW = "SourceFreshnessWorkflow"
+FRESHNESS_ACTIVITY = "sources.freshness"
+FRESHNESS_SCHEDULE_ID = "source-freshness"
+FRESHNESS_WORKFLOW_ID = "wf:source-freshness:platform:sweep"
+
+
+def sync_schedule_id(tenant_id: str, source_id: str) -> str:
+    """The Temporal Schedule of one API source."""
+    return f"sync:{tenant_id}:{source_id}"
+
+
+@dataclass(frozen=True)
+class ScheduledSyncInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+
+
+@dataclass(frozen=True)
+class ScheduledSync:
+    """What a firing found: the queued run it made (``sync_run_id``), or why it syncs nothing (``reason``:
+    ``org_not_active``, ``source_<status>``, ``no_consent``, ``connector_not_shipped``, ``credential_missing``,
+    ``sync_running``)."""
+
+    sync_run_id: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class EndScheduledSyncInput:
+    org_id: str
+    tenant_id: str
+    sync_run_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class SourceSchedulesInput:
+    """One organisation's sources, or every organisation's when both are empty."""
+
+    org_id: str = ""
+    tenant_id: str = ""
+
+
+@dataclass(frozen=True)
+class FreshnessResult:
+    """A sweep: sources checked, newly stale (their managers told), fresh again."""
+
+    checked: int = 0
+    stale: int = 0
+    fresh: int = 0

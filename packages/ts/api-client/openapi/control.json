@@ -6050,6 +6050,68 @@
         "title": "SourceDiscoverOut",
         "type": "object"
       },
+      "SourceFreshnessOut": {
+        "description": "Whether an API source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that\nlanded data is older than ``slo_minutes``.",
+        "properties": {
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the last sync that landed data finished",
+            "title": "Last Sync At"
+          },
+          "slo_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stale after this long without a sync that landed data",
+            "title": "Slo Minutes"
+          },
+          "stale_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it went stale, while it is",
+            "title": "Stale Since"
+          },
+          "state": {
+            "description": "unknown: no sync has landed yet; off: no schedule, or the source is paused",
+            "enum": [
+              "fresh",
+              "stale",
+              "unknown",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "slo_minutes",
+          "last_sync_at",
+          "stale_since"
+        ],
+        "title": "SourceFreshnessOut",
+        "type": "object"
+      },
       "SourceOut": {
         "description": "S-01 row and S-08 overview. Numbers come from the source's runs.",
         "properties": {
@@ -6077,6 +6139,17 @@
             "description": "Files received (not counting unused tickets or abandoned transfers)",
             "title": "Files",
             "type": "integer"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceFreshnessOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether an API source's data is as fresh as its schedule promises (ADR-0125)"
           },
           "id": {
             "format": "uuid",
@@ -6122,6 +6195,17 @@
           "runs": {
             "title": "Runs",
             "type": "integer"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceScheduleOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An API source's sync schedule (ADR-0125); null for other channels"
           },
           "status": {
             "enum": [
@@ -6181,6 +6265,17 @@
             ],
             "title": "Name"
           },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceScheduleIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "API sources only (ADR-0125)"
+          },
           "settings": {
             "anyOf": [
               {
@@ -6229,6 +6324,91 @@
           }
         },
         "title": "SourcePatch",
+        "type": "object"
+      },
+      "SourceScheduleIn": {
+        "additionalProperties": false,
+        "description": "A source's schedule as its owner chooses it: the panel's ``default``, a ``custom`` interval (at least the\npanel's shortest), or ``off``.",
+        "properties": {
+          "every_minutes": {
+            "anyOf": [
+              {
+                "maximum": 10080.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "custom only",
+            "title": "Every Minutes"
+          },
+          "kind": {
+            "enum": [
+              "default",
+              "custom",
+              "off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SourceScheduleIn",
+        "type": "object"
+      },
+      "SourceScheduleOut": {
+        "description": "An API source's sync schedule (P4-T6a, ADR-0125): what its owner chose and the interval that runs.",
+        "properties": {
+          "default_minutes": {
+            "description": "The panel's default interval",
+            "title": "Default Minutes",
+            "type": "integer"
+          },
+          "every_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The interval that runs (never below min_minutes); null when off",
+            "title": "Every Minutes"
+          },
+          "kind": {
+            "description": "default: the panel's interval; custom: the owner's own; off: no scheduled syncs",
+            "enum": [
+              "default",
+              "custom",
+              "off"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "min_minutes": {
+            "description": "The shortest interval an owner may choose",
+            "title": "Min Minutes",
+            "type": "integer"
+          },
+          "paused": {
+            "description": "Paused with the source",
+            "title": "Paused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "every_minutes",
+          "default_minutes",
+          "min_minutes",
+          "paused"
+        ],
+        "title": "SourceScheduleOut",
         "type": "object"
       },
       "SourceSyncIn": {

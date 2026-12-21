@@ -6,12 +6,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import timedelta
 
 from temporalio.client import (
     Client,
     Schedule,
     ScheduleActionStartWorkflow,
     ScheduleAlreadyRunningError,
+    ScheduleIntervalSpec,
+    ScheduleOverlapPolicy,
+    SchedulePolicy,
     ScheduleSpec,
 )
 from temporalio.common import WorkflowIDReusePolicy
@@ -20,7 +24,7 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError
 from temporalio.worker import Worker
 
-from control_api import schedules
+from control_api import schedules, source_schedules
 from control_api.config import ConfigRegistry
 from control_api.contract_tests import ContractTestActivities
 from control_api.db import Database
@@ -40,6 +44,9 @@ from control_api.workflows.definitions import WORKFLOWS
 from control_api.workflows.inputs import (
     AUDIT_VERIFY_SCHEDULE_ID,
     AUDIT_VERIFY_WORKFLOW,
+    FRESHNESS_SCHEDULE_ID,
+    FRESHNESS_WORKFLOW,
+    FRESHNESS_WORKFLOW_ID,
     TENANT_MIGRATE_WORKFLOW,
 )
 from dcs_cbm import CBM_VERSION
@@ -117,6 +124,27 @@ async def ensure_schedules(client: Client, settings: ControlSettings) -> None:
             raise
 
 
+FRESHNESS_EVERY = timedelta(minutes=15)
+
+
+async def ensure_freshness_schedule(client: Client, settings: ControlSettings) -> None:
+    """The API sources' freshness sweep every quarter of an hour (ADR-0125), created once; Temporal keeps it."""
+    try:
+        await client.create_schedule(
+            FRESHNESS_SCHEDULE_ID,
+            Schedule(
+                action=ScheduleActionStartWorkflow(
+                    FRESHNESS_WORKFLOW, id=FRESHNESS_WORKFLOW_ID, task_queue=settings.temporal_task_queue
+                ),
+                spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=FRESHNESS_EVERY)]),
+                policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+            ),
+        )
+        log.info("created schedule", extra={"schedule": FRESHNESS_SCHEDULE_ID})
+    except ScheduleAlreadyRunningError:
+        pass
+
+
 def tenant_migrate_workflow_id(version: str = CBM_VERSION) -> str:
     return f"wf:tenant-migrate:platform:cbm-{version}"
 
@@ -145,6 +173,11 @@ async def ensure_tool_schedules(client: Client) -> None:
     await schedules.ask(ClientStarter(client))
 
 
+async def ensure_source_schedules(client: Client) -> None:
+    """Every organisation's source schedules made to match its sources at each start (ADR-0125), as for tools."""
+    await source_schedules.ask(ClientStarter(client))
+
+
 async def ensure_token_workflows(client: Client, db: Database) -> None:
     """Every OAuth source's ``TokenWorkflow`` running (ADR-0123): one that ended, or a sign-in whose signal could not
     be sent (Temporal out of reach just then), is kept again here."""
@@ -159,6 +192,7 @@ async def main() -> None:
     client = await connect(settings)
     await ensure_schedules(client, settings)
     await ensure_tenant_migrations(client, settings)
+    await ensure_freshness_schedule(client, settings)
     acts = build_activities(settings)
     assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
     tool_schedules = schedules.ScheduleActivities(settings, acts.db)
@@ -167,6 +201,8 @@ async def main() -> None:
     minutes = QuotaActivities(settings, acts.db, acts.config, acts.publisher, acts.mailer)
     contract = ContractTestActivities(settings, acts.db)  # the contract test's fixtures and report (ADR-0111)
     reauth = ReauthActivities(acts.db, acts.publisher, acts.mailer)  # OAuth sources refused (ADR-0123)
+    # API sources' schedules, each firing's run and the freshness sweep (ADR-0125)
+    source_acts = source_schedules.SourceScheduleActivities(acts.db, acts.config, acts.publisher, acts.mailer)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
@@ -176,7 +212,8 @@ async def main() -> None:
         + tool_schedules.all()
         + minutes.all()
         + contract.all()
-        + reauth.all(),
+        + reauth.all()
+        + source_acts.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(
@@ -186,6 +223,7 @@ async def main() -> None:
         interceptors=[TracingInterceptor()],
     )
     await ensure_tool_schedules(client)
+    await ensure_source_schedules(client)
     await ensure_token_workflows(client, acts.db)
     log.info(
         "control-worker started", extra={"task_queues": [settings.temporal_task_queue, REGISTRY_TASK_QUEUE]}

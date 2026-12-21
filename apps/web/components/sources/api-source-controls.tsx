@@ -4,15 +4,16 @@
  * S-08 for an API source (P4-T9a, ADR-0118): sync now and the sign-in test (Overview), the streams it reads (Streams),
  * and its settings and credential (Settings). The API decides each one and its words are shown; a credential is sent
  * once, cleared from the form, and never shown again. An OAuth source (P4-T5b2, ADR-0122) signs in again at its
- * provider's page instead (`SignInControl`).
+ * provider's page instead (`SignInControl`). Its schedule (P4-T6a, ADR-0125): the default, its own interval, or off.
  */
-import type { Connector, DiscoveredStream, Source } from "@dcs/api-client";
+import type { Connector, DiscoveredStream, Source, SourceSchedule, SourceScheduleIn } from "@dcs/api-client";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Notice } from "@dcs/ui";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { CheckResult, SignInResult, SourceResult, SyncResult } from "@/app/(app)/sources/actions";
 import { checkReason, credentialErrors, credentialValues, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
+import { intervalChoices, intervalText, scheduleText } from "@/lib/sources";
 import type { Values } from "@/lib/mytools";
 
 import { CredentialFields, SettingsFields, StreamPicker } from "./connection-fields";
@@ -302,5 +303,100 @@ export function ConnectionSettings({
         </Card>
       ) : null}
     </div>
+  );
+}
+
+type ScheduleKind = SourceScheduleIn["kind"];
+
+/** How often an API source syncs (P4-T6a, ADR-0125): the panel's default, an interval of its own, or off. */
+export function ScheduleSettings({
+  sourceId,
+  schedule,
+  canWrite,
+  save,
+}: {
+  sourceId: string;
+  schedule: SourceSchedule;
+  canWrite: boolean;
+  save: (sourceId: string, schedule: SourceScheduleIn) => Promise<SourceResult>;
+}) {
+  const [current, setCurrent] = useState(schedule);
+  const [kind, setKind] = useState<ScheduleKind>(schedule.kind);
+  const choices = intervalChoices(schedule.min_minutes, schedule.kind === "custom" ? schedule.every_minutes : null);
+  const [every, setEvery] = useState<number>(
+    schedule.kind === "custom" && schedule.every_minutes ? schedule.every_minutes : (choices.find((m) => m > schedule.default_minutes) ?? choices[0] ?? 60),
+  );
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const changed = kind !== current.kind || (kind === "custom" && every !== current.every_minutes);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setDone(false);
+    setError(undefined);
+    const wanted: SourceScheduleIn = kind === "custom" ? { kind, every_minutes: every } : { kind };
+    startTransition(async () => {
+      const result = await save(sourceId, wanted);
+      if (!result.ok) setError(result.error);
+      else {
+        if (result.source.schedule) setCurrent(result.source.schedule);
+        setDone(true);
+      }
+    });
+  }
+
+  const disabled = !canWrite || pending;
+  return (
+    <form onSubmit={submit} className="flex max-w-2xl flex-col gap-3" aria-label="Schedule" noValidate>
+      <p className="text-sm">
+        Now: <span className="font-medium">{scheduleText(current)}</span>.
+      </p>
+      {!canWrite ? <Notice>You can see how often this source syncs. Owners, admins and data managers can change it.</Notice> : null}
+      <fieldset className="flex flex-col gap-2 text-sm" disabled={disabled}>
+        <legend className="sr-only">How often it syncs</legend>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="kind" value="default" checked={kind === "default"} onChange={() => setKind("default")} />
+          Every {intervalText(Math.max(schedule.default_minutes, schedule.min_minutes))} (the default)
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="kind" value="custom" checked={kind === "custom"} onChange={() => setKind("custom")} />
+          Its own interval
+        </label>
+        {kind === "custom" ? (
+          <label className="ml-6 flex items-center gap-2">
+            Every
+            <select
+              aria-label="Interval"
+              className="rounded-md border border-border bg-background px-2 py-1"
+              value={every}
+              onChange={(e) => setEvery(Number(e.target.value))}
+            >
+              {choices.map((m) => (
+                <option key={m} value={m}>
+                  {intervalText(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="flex items-center gap-2">
+          <input type="radio" name="kind" value="off" checked={kind === "off"} onChange={() => setKind("off")} />
+          Only when someone syncs it
+        </label>
+      </fieldset>
+      <p className="text-xs text-muted-foreground">
+        No source syncs more often than every {intervalText(schedule.min_minutes)}. Each starts at its own minute within its interval.
+      </p>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {done ? <Notice tone="success">Saved. The schedule follows within a minute.</Notice> : null}
+      {canWrite ? (
+        <div>
+          <Button type="submit" disabled={pending || !changed}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      ) : null}
+    </form>
   );
 }

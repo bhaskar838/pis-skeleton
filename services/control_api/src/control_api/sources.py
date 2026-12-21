@@ -30,7 +30,7 @@ from sqlalchemy import BigInteger, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit
+from control_api import audit, source_schedules
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import Credential, InboundAddress, Source, SyncRun, Upload
@@ -158,7 +158,13 @@ async def _source(
     return source
 
 
-async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Source]) -> list[SourceOut]:
+async def _summaries(
+    session: AsyncSession,
+    org_id: uuid.UUID,
+    sources: list[Source],
+    policy: source_schedules.Policy | None = None,
+) -> list[SourceOut]:
+    """``policy``: the panel's intervals, for an API source's schedule and freshness (none given: left out)."""
     if not sources:
         return []
     ids = [s.id for s in sources]
@@ -223,8 +229,14 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
         )
         held = {source_id: at for source_id, at in rows.tuples() if source_id is not None}
     out: list[SourceOut] = []
+    now = _now()
     for s in sources:
         t = totals.get(s.id)
+        schedule, fresh = (
+            source_schedules.view(s, policy, now)
+            if policy is not None and s.channel == "api"
+            else (None, None)
+        )
         out.append(
             SourceOut(
                 id=s.id,
@@ -239,6 +251,8 @@ async def _summaries(session: AsyncSession, org_id: uuid.UUID, sources: list[Sou
                 last_success_at=t.last_success_at if t else None,
                 last_run=last.get(s.id),
                 api=api_view(s, held) if s.channel == "api" else None,
+                schedule=schedule,
+                freshness=fresh,
             )
         )
     return out
@@ -331,20 +345,23 @@ async def list_sources(
         q = q.where(Source.channel == channel)
     if status is not None:
         q = q.where(Source.status == status)
+    policy = await source_schedules.policy_of(state.config)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         sources = list((await session.scalars(q.order_by(Source.created_at, Source.id))).all())
-        return await _summaries(session, ctx.org_id, sources)
+        return await _summaries(session, ctx.org_id, sources, policy)
 
 
 async def get_source(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceOut:
+    policy = await source_schedules.policy_of(state.config)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         source = await _source(session, ctx, source_id)
-        return (await _summaries(session, ctx.org_id, [source]))[0]
+        return (await _summaries(session, ctx.org_id, [source], policy))[0]
 
 
 async def update_source(
     state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch
 ) -> SourceOut:
+    policy = await source_schedules.policy_of(state.config)
     try:
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
             source = await _source(session, ctx, source_id, lock=True)
@@ -377,9 +394,12 @@ async def update_source(
                     target_id=str(source.id),
                     details=changes,
                 )
-            return (await _summaries(session, ctx.org_id, [source]))[0]
+            out = (await _summaries(session, ctx.org_id, [source], policy))[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
+    if out.channel == "api" and "status" in changes:  # paused or resumed: its schedule with it (ADR-0125)
+        await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
+    return out
 
 
 def name_taken(exc: IntegrityError | None) -> Exception:

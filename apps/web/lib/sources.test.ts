@@ -2,15 +2,19 @@ import type { SourceRunDetail, SourceRunStream } from "@dcs/api-client";
 import { describe, expect, it } from "vitest";
 
 import {
-  freshnessText,
+  freshnessView,
+  intervalChoices,
+  intervalText,
   isRunFinished,
   logText,
   runReason,
   runStatus,
   runSteps,
+  scheduleText,
   sourceChannel,
   sourceStatus,
   sourceSummary,
+  spanText,
   streamStatus,
   syncSteps,
   syncTotals,
@@ -152,7 +156,8 @@ describe("API sources", () => {
     expect(sourceSummary({ channel: "api", files: 0, api: null })).toBe("App connection");
     expect(sourceSummary({ channel: "upload", files: 1 })).toBe("Browser upload · 1 file");
     expect(sourceSummary({ channel: "sftp", files: 1200 })).toBe("SFTP · 1,200 files");
-    expect([freshnessText("api"), freshnessText("email")]).toEqual(["When synced", "When files arrive"]);
+    expect(freshnessView({ channel: "email" })).toEqual({ label: "When files arrive", tone: "neutral" });
+    expect(freshnessView({ channel: "api" })).toEqual({ label: "When synced", tone: "neutral" }); // an older API
     expect(triggerLabel({ trigger: "manual", retry_of: null }, "api")).toBe("Synced now");
     expect(triggerLabel({ trigger: "schedule", retry_of: null }, "api")).toBe("Scheduled");
   });
@@ -208,3 +213,51 @@ describe("API sources", () => {
   });
 });
 
+describe("schedules and freshness (P4-T6a)", () => {
+  const schedule = { kind: "default" as const, every_minutes: 60, default_minutes: 60, min_minutes: 60, paused: false };
+  const fresh = (state: "fresh" | "stale" | "unknown" | "off", slo: number | null = 120) => ({
+    state,
+    slo_minutes: slo,
+    last_sync_at: "2026-12-20T09:00:00Z",
+    stale_since: state === "stale" ? "2026-12-20T11:00:00Z" : null,
+  });
+
+  it("says an interval and a span in words", () => {
+    expect([15, 60, 120, 90, 1440, 2880].map(intervalText)).toEqual(["15 minutes", "hour", "2 hours", "90 minutes", "day", "2 days"]);
+    expect([60, 1440, 180].map(spanText)).toEqual(["an hour", "a day", "3 hours"]);
+  });
+
+  it("offers no interval below the panel's shortest, but keeps the one chosen", () => {
+    expect(intervalChoices(60)).toEqual([60, 120, 180, 360, 720, 1440]);
+    expect(intervalChoices(15)).toEqual([15, 30, 60, 120, 180, 360, 720, 1440]);
+    expect(intervalChoices(60, 90)).toEqual([60, 90, 120, 180, 360, 720, 1440]);
+  });
+
+  it("says how often a source syncs", () => {
+    expect(scheduleText(schedule)).toBe("Every hour (the default)");
+    expect(scheduleText({ ...schedule, kind: "custom", every_minutes: 360 })).toBe("Every 6 hours");
+    expect(scheduleText({ ...schedule, paused: true })).toBe("Every hour (the default), paused");
+    expect(scheduleText({ ...schedule, kind: "off", every_minutes: null })).toBe("Only when someone syncs it");
+  });
+
+  it("shows an app's freshness as the API says it", () => {
+    expect(freshnessView({ channel: "api", schedule, freshness: fresh("fresh") })).toEqual({
+      label: "Fresh",
+      tone: "success",
+      detail: "Stale after 2 hours without a sync",
+    });
+    expect(freshnessView({ channel: "api", schedule, freshness: fresh("stale", 60) })).toMatchObject({
+      label: "Stale",
+      tone: "danger",
+      detail: "Stale after an hour without a sync",
+    });
+    expect(freshnessView({ channel: "api", schedule, freshness: fresh("unknown") }).label).toBe("Not synced yet");
+    expect(freshnessView({ channel: "api", schedule: { ...schedule, paused: true }, freshness: fresh("off", null) })).toEqual({
+      label: "Paused",
+      tone: "neutral",
+    });
+    expect(freshnessView({ channel: "api", schedule: { ...schedule, kind: "off" }, freshness: fresh("off", null) }).label).toBe(
+      "Not scheduled",
+    );
+  });
+});
