@@ -493,6 +493,8 @@ def helps_in(registry: Any) -> Any:
 
 
 B_TPS = "7.3.9"
+# B's cell value as itself: a UUID's hex can hold the same three characters (``...9c3b-14f7...``)
+B_VALUE = re.compile(r"(?<![0-9a-fA-F-])b-1(?![0-9a-fA-F])")
 
 
 async def put_tps(registry: Any, org: dict[str, Any], version: str, dataset: Any) -> str:
@@ -1004,8 +1006,9 @@ async def test_data_route_with_b_ids_under_a_org(
         document.text_dataset_id,
         document.batch_id,
     )
-    for value in (*leaks, tenants["b"]["org"]["tenant_id"], "b-1", "merger"):
+    for value in (*leaks, tenants["b"]["org"]["tenant_id"], "merger"):
         assert value not in body, f"{route} leaked B data"
+    assert not B_VALUE.search(body), f"{route} leaked B data"
     # B's column name and document word, as a word: the CBM's own field ``secret_value`` is not B's data.
     assert not re.search(r"secret", body, re.IGNORECASE), f"{route} leaked B data"
 
@@ -1041,7 +1044,7 @@ async def test_a_forged_registry_row_cannot_read_another_tenants_bronze(
         )
     headers = control.auth(a["token"], a["org"]["id"])
     r = await data.client.get(f"/v1/datasets/{forged}/rows", headers=headers)
-    assert r.status_code == 404 and "b-1" not in r.text
+    assert r.status_code == 404 and not B_VALUE.search(r.text)
     mine = await data.client.get(f"/v1/datasets/{a['dataset'].dataset_id}/rows", headers=headers)
     assert mine.status_code == 200 and [row["values"] for row in mine.json()["rows"]] == [["a-1"], ["a-2"]]
 
@@ -1219,7 +1222,7 @@ async def test_each_tenant_dry_runs_and_reads_its_own_previews_only(
     for headers, other in ((ha, b), (hb, a)):
         theirs = other["dataset"].dataset_id
         r = await data.client.get(f"/v1/mappings/{theirs}/previews/{previews[theirs]}", headers=headers)
-        assert r.status_code == 404 and "b-1" not in r.text
+        assert r.status_code == 404 and not B_VALUE.search(r.text)
     seeded = await data.client.get(
         f"/v1/mappings/{b['dataset'].dataset_id}/previews/{b['preview']}", headers=hb
     )

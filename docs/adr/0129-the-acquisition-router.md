@@ -1,6 +1,6 @@
 # ADR-0129: The Acquisition Router
-- Status: Accepted (P4-T3a). Implements SPEC §5.2 and plan D12's rules; the model's suggestion (`normalise_tool@v1`)
-  is P4-T3b. Builds on ADR-0128 (the catalog)
+- Status: Accepted (P4-T3a: the rules and the plan; P4-T3b: the model's suggestion, §5). Implements SPEC §5.2 and
+  plan D12. Builds on ADR-0128 (the catalog) and ADR-0048 (the Model Gateway)
 - Date: 2026-12-20
 - Spec references: §5.1 (channels, P11's order), §5.2, §11.1 (`acquisition_plan_item`, `catalog_candidate`);
   Phase 4 plan D12 and P4-T3
@@ -40,8 +40,8 @@ name is normalised as the catalog's search does it (ADR-0128) and compared with 
 - otherwise the closest by trigram `similarity` at or above the panel's `wheels.catalog_match_percent` (60) is a
   **suggestion** (`by: trigram`): "Did you mean ...?". The item stays a tool the catalog does not know, planned as
   such, until the owner picks the entry, which is listing it again with its `catalog_id`;
-- below the score, P4-T3b asks the model with the 20 closest entries (`fuel_lines.tool_normalisation`, and never
-  for an organisation whose LLM processing is off); its answer is a suggestion too (`by: model`).
+- below the score, the model is asked with the 20 closest entries (§5); its answer is a suggestion too
+  (`by: model`).
 
 `similarity` (whole names), not `word_similarity`: "Zoho" must not land on one of several Zoho products. A typed name
 the catalog does not know is kept as a `catalog_candidate` once per organisation and name (`name_key`), with the
@@ -59,7 +59,27 @@ never logged or audited: an owner may type anything.
 
 ### 4. Time
 Matching is one query per typed name, a scan of a few hundred entries, in one transaction, and the write is
-another. A list of 30 plans well inside §5.2's 5 seconds; the model's call (P4-T3b) has 3 seconds of it.
+another. A list of 30 plans well inside §5.2's 5 seconds; the model's calls have 3 seconds of it, all at once.
+
+### 5. The model's suggestion (P4-T3b)
+Only the mapping worker holds the Model Gateway (import-linter D3), so control-api runs `NormaliseToolWorkflow` on
+queue `mapping` for each name nothing matched closely, all at once, and waits at most three seconds (the workflow's
+execution timeout, one attempt, and the same bound on control-api's own wait, so Temporal out of reach cannot hold
+the plan either). It asks only when the panel's `fuel_lines.tool_normalisation` is on and the organisation's LLM
+processing is not off (the platform switch and its consent, ADR-0038); the worker checks the same again.
+
+`normalise_tool@v1` shows the model the name as typed and the closest entries as `<id>: <name>` lines: catalog data,
+never a tenant's records, so there is nothing to mask, and the gateway still scans the rendered prompt for personal
+data (a name that looks like an e-mail address is never sent). The answer's schema allows an ID or `none`; the
+worker keeps an ID only if it is one of the entries shown, and control-api checks that again. Calls are metered,
+budgeted and cached per organisation like any other (ADR-0056): the same name asked twice costs once. Any trouble (the
+model unavailable, an unusable answer, a spent budget, no in-region route) leaves the trigram's word and the plan goes
+on; nothing is retried, since a retry could not finish within the plan's time.
+
+The mapping worker shares its eight activity slots with mappings, so a suggestion can miss its three seconds while
+the worker is busy; the owner then sees the trigram's word alone and can still pick from the search. In dev and CI
+the fake provider stands in with a rule, never a judgement: the entry whose name is the typed one with case and
+spaces folded, else `none` (`normalise.dev_answer`).
 
 ## Consequences
 - O-02 and O-03 (P4-T9b) draw from these two routes; S-02's "Request a connector" can reuse the candidates.
@@ -68,6 +88,8 @@ another. A list of 30 plans well inside §5.2's 5 seconds; the model's call (P4-
   read from the seeds.
 
 ## Alternatives considered
+- **The model picks the entry (or control-api calls a model).** Rejected by D12 and D3: a model's word is a
+  proposal for a person, and only the mapping worker may reach a model.
 - **Take a close trigram match as the entry.** Rejected by D12: "Zoho Bks" is Zoho Books to a person, but a wrong
   guess would connect the wrong system; the owner confirms.
 - **Plan items appended per request (a plan history).** O-03 is a checklist of what the business uses now;

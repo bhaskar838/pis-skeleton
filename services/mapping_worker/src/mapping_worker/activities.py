@@ -92,6 +92,7 @@ from dcs_contracts.workflows import (
     HELP_SUBJECT_ACTIVITY,
     MAP_DATASET_ACTIVITY,
     MAPPING_REFUSED,
+    NORMALISE_TOOL_ACTIVITY,
     RECORD_DECISION_ACTIVITY,
     REMEMBER_ACTIVITY,
     SAVE_EDIT_ACTIVITY,
@@ -104,6 +105,8 @@ from dcs_contracts.workflows import (
     HelpSubject,
     MapDatasetInput,
     MappingResult,
+    NormaliseInput,
+    NormaliseResult,
 )
 from dcs_model_gateway import (
     Ask,
@@ -121,7 +124,7 @@ from dcs_model_gateway import (
 from dcs_transform import TransformError, carry, prepare_document, tps
 from dcs_transform.loader import field_dictionary
 from dcs_vault import Vault
-from mapping_worker import memory, store, templated, wide
+from mapping_worker import memory, normalise, store, templated, wide
 from mapping_worker.calibration import Calibration
 from mapping_worker.classify import Classification, Recalls, classify
 from mapping_worker.edits import edited
@@ -266,6 +269,7 @@ class MappingActivities:
             self.save_edit,
             self.help_subject,
             self.remember,
+            self.normalise_tool,
         ]
 
     @contextlib.asynccontextmanager
@@ -627,6 +631,12 @@ class MappingActivities:
             confidence=found.confidence,
             reasons=list(found.reasons),
         )
+
+    @activity.defn(name=NORMALISE_TOOL_ACTIVITY)
+    async def normalise_tool(self, inp: NormaliseInput) -> NormaliseResult:
+        """``normalise_tool@v1`` for a tool name an owner typed (ADR-0129 §2): a suggestion at most, and never a
+        failure for the plan's sake. The name is never logged."""
+        return await normalise.suggest(self.gateway, self.ledger, inp)
 
     @activity.defn(name=REMEMBER_ACTIVITY)
     async def remember(self, inp: DecideInput) -> int:

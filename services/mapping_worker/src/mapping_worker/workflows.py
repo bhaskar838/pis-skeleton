@@ -60,6 +60,8 @@ with workflow.unsafe.imports_passed_through():
         MAPPING_REFUSED,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
+        NORMALISE_TOOL_ACTIVITY,
+        NORMALISE_TOOL_WORKFLOW,
         RECORD_DECISION_ACTIVITY,
         REMEMBER_ACTIVITY,
         REPLAY_WORKFLOW,
@@ -79,6 +81,8 @@ with workflow.unsafe.imports_passed_through():
         MapDatasetInput,
         MappingInput,
         MappingResult,
+        NormaliseInput,
+        NormaliseResult,
         ReplayInput,
         TransformInput,
     )
@@ -313,10 +317,32 @@ class MappingHelpWorkflow:
         return found
 
 
+# control-api waits three seconds for the whole plan's suggestions (ADR-0129 §4): one attempt, never retried
+NORMALISE_TIMEOUT = timedelta(seconds=3)
+NORMALISE_RETRY = RetryPolicy(maximum_attempts=1)
+
+
+@workflow.defn(name=NORMALISE_TOOL_WORKFLOW)
+class NormaliseToolWorkflow:
+    """``normalise_tool@v1`` for one typed tool name (P4-T3b, ADR-0129 §2): a suggestion at most."""
+
+    @workflow.run
+    async def run(self, inp: NormaliseInput) -> NormaliseResult:
+        found: NormaliseResult = await workflow.execute_activity(
+            NORMALISE_TOOL_ACTIVITY,
+            inp,
+            result_type=NormaliseResult,
+            start_to_close_timeout=NORMALISE_TIMEOUT,
+            retry_policy=NORMALISE_RETRY,
+        )
+        return found
+
+
 WORKFLOWS = [
     MappingWorkflow,
     MappingDecisionWorkflow,
     MappingEditWorkflow,
     MappingCheckWorkflow,
     MappingHelpWorkflow,
+    NormaliseToolWorkflow,
 ]

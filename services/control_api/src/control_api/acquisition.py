@@ -10,16 +10,21 @@ the browser in P6) are named, and files offered meanwhile (``offered``).
 ``plan`` (``POST /v1/acquisition-plan``) reads the owner's list. A tool picked in O-02's search, or a name typed
 exactly as a catalog name, is that entry. Any other name is compared with the catalog's names by trigram: the closest
 entry at the panel's score or above (``wheels.catalog_match_percent``) is offered as "Did you mean ...?", never
-taken, and the name is kept as a ``catalog_candidate`` for M-04's triage. The plan is replaced by the list, keyed per
-tool, so a tool listed again keeps its row and what was connected stays. Names are never logged: an owner may type
-anything.
+taken, and the name is kept as a ``catalog_candidate`` for M-04's triage. A name nothing matches closely enough is
+shown to the model (``normalise_tool@v1`` on the mapping worker, P4-T3b) with its 20 closest entries, all such names
+at once and for three seconds at most, when the panel's ``fuel_lines.tool_normalisation`` is on and the
+organisation's LLM processing is not off; an answer that is one of those entries is a suggestion too. The plan is
+replaced by the list, keyed per tool, so a tool listed again keeps its row and what was connected stays. Names are
+never logged: an owner may type anything.
 """
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import Any, Final
 
 from sqlalchemy import case, delete, func, select, text
@@ -30,6 +35,7 @@ from sqlalchemy.orm import aliased
 from control_api import audit
 from control_api.catalog import normalise
 from control_api.deps import OrgContext
+from control_api.llm import LlmLedger
 from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry
 from control_api.schemas import (
     AcquisitionPlanIn,
@@ -37,15 +43,25 @@ from control_api.schemas import (
     PlanItemOut,
     PlanSuggestionOut,
 )
-from control_api.state import AppState
+from control_api.state import AppState, WorkflowUnavailableError
+from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError
+from dcs_contracts.workflows import (
+    MAPPING_TASK_QUEUE,
+    NORMALISE_TOOL_WORKFLOW,
+    CatalogChoice,
+    NormaliseInput,
+    NormaliseResult,
+)
 
 # The channels this release builds; the database and Bridge come in P5, the browser (recipes, navigator) in P6.
 BUILT: Final = frozenset({"API", "FILE"})
 ON_PREMISES: Final = frozenset({"desktop", "self_hosted"})
 MATCH_SCORE: Final = "wheels.catalog_match_percent"
-NEAREST: Final = 20  # the entries a typed name is compared with (the model sees as many, P4-T3b)
+NEAREST: Final = 20  # the entries a typed name is compared with, and the model shown
 KEY_LENGTH: Final = 120
+NORMALISATION: Final = "fuel_lines.tool_normalisation"
+MODEL_WAIT: Final = timedelta(seconds=3)  # of §5.2's five for the whole plan (ADR-0129 §4)
 
 
 # ----------------------------------------------------------------------------------------------------- the rules
@@ -346,8 +362,49 @@ async def store(state: AppState, ctx: OrgContext, todo: Sequence[Line], known: M
         )
 
 
+async def asked(state: AppState, ctx: OrgContext, todo: Sequence[Line]) -> list[Line]:
+    """Each typed name nothing matched closely enough, shown to the model with its closest entries: all at once,
+    for three seconds at most. An answer that is one of those entries becomes a suggestion (``by: model``); no answer
+    in time, or any other, leaves the trigram's word."""
+    waiting = [
+        i for i, line in enumerate(todo) if line.match == "none" and line.suggestion is None and line.nearest
+    ]
+    out = list(todo)
+    if not waiting or not await state.config.get_bool(NORMALISATION):
+        return out
+    if await LlmLedger(state.db, state.config).llm_mode(ctx.org_id) == "off":
+        return out
+    answers = await asyncio.gather(*(_ask(state, ctx, todo[i]) for i in waiting))
+    for i, found in zip(waiting, answers, strict=True):
+        if found is not None:
+            out[i] = replace(todo[i], suggestion=(found, "model"))
+    return out
+
+
+async def _ask(state: AppState, ctx: OrgContext, line: Line) -> str | None:
+    shown = [CatalogChoice(entry_id, name) for entry_id, name in line.nearest]
+    try:
+        found: NormaliseResult = await asyncio.wait_for(
+            state.workflows.execute(
+                NORMALISE_TOOL_WORKFLOW,
+                NormaliseInput(str(ctx.org_id), ctx.tenant_id, line.label, shown),
+                workflow_id=workflow_id("normalise-tool", ctx.tenant_id, uuid.uuid4().hex),
+                task_queue=MAPPING_TASK_QUEUE,
+                result_type=NormaliseResult,
+                execution_timeout=MODEL_WAIT,
+            ),
+            MODEL_WAIT.total_seconds(),  # nor may Temporal out of reach hold the plan longer
+        )
+    except (WorkflowUnavailableError, TimeoutError):
+        return None
+    if found.outcome == "matched" and found.catalog_id in {c.id for c in shown}:
+        return found.catalog_id
+    return None
+
+
 async def plan(state: AppState, ctx: OrgContext, body: AcquisitionPlanIn) -> AcquisitionPlanOut:
     todo, known = await resolve(state, ctx, body)
+    todo = await asked(state, ctx, todo)
     await store(state, ctx, todo, known)
     return await read(state, ctx)
 

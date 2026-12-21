@@ -1,15 +1,20 @@
 """The Acquisition Plan (P4-T3a, ADR-0129): an owner's list of tools planned by §5.2's rules against the catalog in
 the Control DB, a typed name taken only when it is exact and otherwise suggested, unknown names kept for triage, the
-plan replaced by a new list without losing what was connected, and only for members who work with sources."""
+plan replaced by a new list without losing what was connected, and only for members who work with sources. A name
+nothing matches closely is shown to the model on the mapping worker (P4-T3b), whose pick among the entries shown is a
+suggestion too, never waited for past three seconds and never asked for an organisation whose LLM processing is
+off."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 import asyncpg
@@ -21,6 +26,7 @@ from control_api.bootstrap import CONTROL_DB
 from control_api.catalog import Entry, canonical, load
 from control_api.models import AcquisitionPlanItem, AuditEvent, CatalogCandidate
 from control_api.testing import seed_connector
+from dcs_contracts.workflows import NORMALISE_TOOL_WORKFLOW, NormaliseInput, NormaliseResult
 
 pytestmark = pytest.mark.integration
 
@@ -286,3 +292,117 @@ async def member(control: Any, o: dict[str, Any], role: str) -> dict[str, str]:
         await control.client.post(f"/v1/invites/{invite}/accept", headers=control.auth(token))
     ).status_code == 200
     return control.auth(token, o["id"])  # type: ignore[no-any-return]
+
+
+# ------------------------------------------------------------------------------------- the model's suggestion
+
+
+async def consent(control: Any, org: dict[str, Any], mode: str) -> None:
+    version = (await control.client.get("/v1/consent", headers=org["headers"])).json()["dpa"]["version"]
+    r = await control.client.put(
+        "/v1/consent",
+        json={"dpa_version": version, "accept_dpa": True, "llm_mode": mode},
+        headers=org["headers"],
+    )
+    assert r.status_code == 200, r.text
+
+
+async def no_match(inp: NormaliseInput) -> NormaliseResult:
+    return NormaliseResult("none")
+
+
+@dataclass
+class Model:
+    """``NormaliseToolWorkflow`` as control-api waits for it, answering as ``answer`` says."""
+
+    answer: Callable[[NormaliseInput], Awaitable[NormaliseResult]] = no_match
+    asked: list[NormaliseInput] = field(default_factory=list)
+
+    async def __call__(self, inp: NormaliseInput) -> NormaliseResult:
+        self.asked.append(inp)
+        return await self.answer(inp)
+
+
+@pytest.fixture
+async def model(control: Any) -> AsyncIterator[Model]:
+    found = Model()
+    control.state.workflows.handlers[NORMALISE_TOOL_WORKFLOW] = found
+    yield found
+    control.state.workflows.handlers.pop(NORMALISE_TOOL_WORKFLOW, None)
+
+
+async def test_a_name_nothing_matches_closely_is_shown_to_the_model(
+    control: Any, org: dict[str, Any], catalog: dict[str, Entry], tag: str, model: Model
+) -> None:
+    await consent(control, org, "masked")
+    far, odd, nothing = (f"{word} {uuid.uuid4().hex[:8]}" for word in ("Zq", "Xv", "Jw"))
+
+    async def answer(inp: NormaliseInput) -> NormaliseResult:
+        if inp.name == far:
+            return NormaliseResult("matched", inp.candidates[0].id)
+        if inp.name == odd:
+            return NormaliseResult("matched", f"not_shown_{tag}")  # never an entry it was not shown
+        return NormaliseResult("none")
+
+    model.answer = answer
+    items = await planned(
+        control,
+        org,
+        [
+            {"name": far},
+            {"name": odd},
+            {"name": nothing},
+            {"name": f"Numbat Ledgr {tag}"},  # the trigram's suggestion: the model is not asked
+            {"name": "Numbat Pay", "catalog_id": catalog["pay"].id},
+        ],
+    )
+    assert sorted(inp.name for inp in model.asked) == sorted([far, odd, nothing])
+    shown = next(inp for inp in model.asked if inp.name == far)
+    assert shown.org_id == org["id"] and 1 <= len(shown.candidates) <= 20
+    pick = shown.candidates[0]
+    assert items[0]["catalog_id"] is None and items[0]["channel"] == "FILE"  # a suggestion is never taken
+    assert items[0]["suggestion"] == {"catalog_id": pick.id, "display_name": pick.name, "by": "model"}
+    assert items[1]["suggestion"] is None and items[2]["suggestion"] is None
+    assert items[3]["suggestion"]["by"] == "trigram"
+    found = await candidates(control, org)
+    assert found[far.lower()] == (pick.id, "new") and found[odd.lower()] == (None, "new")
+
+
+async def test_the_model_is_asked_only_where_it_may_be(
+    control: Any, org: dict[str, Any], catalog: dict[str, Entry], model: Model, panel: Any
+) -> None:
+    far = f"Zq {uuid.uuid4().hex[:8]}"
+    # no choice made yet: LLM processing is off (the harness's own signup accepts the DPA, which means masked)
+    token, undecided = await control.signup("Undecided Co", "IN", consent=False)
+    await planned(control, {"headers": control.auth(token, undecided["id"])}, [{"name": far}])
+    await consent(control, org, "off")
+    await planned(control, org, [{"name": far}])
+    await consent(control, org, "masked")
+    await panel("fuel_lines.tool_normalisation", False)
+    await planned(control, org, [{"name": far}])
+    assert model.asked == []
+    await panel("fuel_lines.llm_enabled", False)
+    await panel("fuel_lines.tool_normalisation", True)
+    await planned(control, org, [{"name": far}])
+    assert model.asked == []
+
+
+async def test_a_slow_or_absent_model_leaves_the_plan_on_time(
+    control: Any, org: dict[str, Any], catalog: dict[str, Entry], model: Model
+) -> None:
+    await consent(control, org, "masked")
+
+    async def slow(inp: NormaliseInput) -> NormaliseResult:
+        await asyncio.sleep(30)
+        return NormaliseResult("matched", inp.candidates[0].id)
+
+    model.answer = slow
+    started = time.monotonic()
+    names = [{"name": f"Zq {uuid.uuid4().hex[:8]}"} for _ in range(5)]
+    items = await planned(control, org, names)
+    assert time.monotonic() - started < 5 and len(model.asked) == 5  # asked at once, not one after another
+    assert all(i["suggestion"] is None for i in items)
+
+    control.state.workflows.handlers.pop(NORMALISE_TOOL_WORKFLOW)  # the mapping worker out of reach
+    items = await planned(control, org, names[:1])
+    assert items[0]["suggestion"] is None

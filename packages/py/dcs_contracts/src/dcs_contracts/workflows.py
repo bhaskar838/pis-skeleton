@@ -347,6 +347,38 @@ class HelpSubject:
     reasons: list[str] = field(default_factory=list)  # the open review items' reasons, most decisive first
 
 
+# A tool name an owner typed that the catalog does not know closely enough (P4-T3b, plan D12, ADR-0129 §2):
+# control-api waits for ``normalise_tool@v1`` on the mapping worker, the only holder of the Model Gateway, for three
+# seconds at most. The model sees the name and the closest catalog entries (IDs and names, catalog data only); its
+# answer is only a suggestion the owner confirms, and only one of the entries it was shown.
+NORMALISE_TOOL_WORKFLOW = "NormaliseToolWorkflow"
+NORMALISE_TOOL_ACTIVITY = "mapping.normalise_tool"
+
+
+@dataclass(frozen=True)
+class CatalogChoice:
+    id: str
+    name: str
+
+
+@dataclass(frozen=True)
+class NormaliseInput:
+    org_id: str
+    tenant_id: str
+    name: str  # as the owner typed it
+    candidates: list[CatalogChoice]  # the closest entries, best first (at most 20)
+
+
+@dataclass(frozen=True)
+class NormaliseResult:
+    """``outcome``: ``matched`` (``catalog_id`` is one of the candidates), ``none`` (the model saw no match),
+    ``skipped`` (not asked: LLM processing off, no route, budget spent, personal data in the prompt) or ``failed``
+    (the model unavailable, or its answer unusable)."""
+
+    outcome: str
+    catalog_id: str | None = None
+
+
 # Running one tool version for one tenant (P3-T7b2, plan D4, ADR-0088), by the tool runner on queue ``tools``: the
 # worker that holds the tenant DB's worker credentials and makes each run's own login, never the container runtime
 # (the sandbox launcher holds that) nor a model gateway. ``tools.prepare`` checks the version, the parameters and the

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import pytest
@@ -33,11 +33,14 @@ from dcs_contracts.workflows import (
     MAPPING_HELP_WORKFLOW,
     MAPPING_TASK_QUEUE,
     MAPPING_WORKFLOW,
+    NORMALISE_TOOL_ACTIVITY,
+    NORMALISE_TOOL_WORKFLOW,
     RECORD_DECISION_ACTIVITY,
     REMEMBER_ACTIVITY,
     REPLAY_ACTIVITY,
     SAVE_EDIT_ACTIVITY,
     TRANSFORM_TASK_QUEUE,
+    CatalogChoice,
     DecideInput,
     DecisionInput,
     DecisionResult,
@@ -50,6 +53,8 @@ from dcs_contracts.workflows import (
     MapDatasetInput,
     MappingInput,
     MappingResult,
+    NormaliseInput,
+    NormaliseResult,
     ReplayInput,
     ReplayResult,
     TransformInput,
@@ -457,3 +462,39 @@ async def test_a_request_for_help_gets_what_staff_may_see(env: WorkflowEnvironme
             result_type=HelpSubject,
         )
     assert result == answer and asked == [inp, inp]
+
+
+async def test_a_tool_name_is_asked_about_once_and_never_retried(env: WorkflowEnvironment) -> None:
+    """control-api waits three seconds for the answer (ADR-0129 §4): a failed attempt ends the workflow."""
+    inp = NormaliseInput(
+        str(uuid.uuid4()), "t_abcdefghij", "Zoho Bks", [CatalogChoice("zoho_books", "Zoho Books")]
+    )
+    asked: list[NormaliseInput] = []
+
+    @activity.defn(name=NORMALISE_TOOL_ACTIVITY)
+    async def normalise_tool(req: NormaliseInput) -> NormaliseResult:
+        asked.append(req)
+        if req.name == "boom":
+            raise RuntimeError("the gateway is away")
+        return NormaliseResult("matched", "zoho_books")
+
+    async with Worker(
+        env.client, task_queue=MAPPING_TASK_QUEUE, workflows=WORKFLOWS, activities=[normalise_tool]
+    ):
+        result = await env.client.execute_workflow(
+            NORMALISE_TOOL_WORKFLOW,
+            inp,
+            id=f"normalise-{uuid.uuid4().hex[:8]}",
+            task_queue=MAPPING_TASK_QUEUE,
+            result_type=NormaliseResult,
+        )
+        assert result == NormaliseResult("matched", "zoho_books") and asked == [inp]
+        with pytest.raises(WorkflowFailureError):
+            await env.client.execute_workflow(
+                NORMALISE_TOOL_WORKFLOW,
+                replace(inp, name="boom"),
+                id=f"normalise-{uuid.uuid4().hex[:8]}",
+                task_queue=MAPPING_TASK_QUEUE,
+                result_type=NormaliseResult,
+            )
+    assert len(asked) == 2

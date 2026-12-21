@@ -260,7 +260,10 @@ Commit format: conventional commits.
     premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
     /v1/acquisition-plan` replaces the org's plan by the owner's list, keyed per tool (a connected item stays); a
     typed name is that entry only when exact, else the closest by trigram at `wheels.catalog_match_percent` is a
-    suggestion the owner confirms, and the name a `catalog_candidate`. Names are never logged or audited
+    suggestion the owner confirms, and the name a `catalog_candidate`. Below the score (P4-T3b), every such name
+    at once goes to `NormaliseToolWorkflow` on queue `mapping` for three seconds at most, unless the panel's
+    `fuel_lines.tool_normalisation` or the org's LLM processing is off; only an entry it was shown is kept, as a
+    suggestion `by: model`. Tests answer through `InlineWorkflows.handlers`. Names are never logged or audited
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -383,7 +386,10 @@ Commit format: conventional commits.
   and `remember`
   keeps the fields of a version a person accepted in Mapping Memory (`memory`: header and semantic type embedded by the
   same model, a signature without values; never auto-accepted versions). `map_dataset` recalls them for near-identical
-  headers (cosine ≥ 0.9), and `classify` reads them as name scores. Control DB login `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
+  headers (cosine ≥ 0.9), and `classify` reads them as name scores. `normalise.py` (ADR-0129 §5):
+  `normalise_tool@v1` for a tool name an owner typed, with the closest catalog entries (catalog data only); an
+  answer is kept only if it is one of them, any trouble is `skipped` or `failed`, never raised; the fake
+  provider's `dev_model` answers each task's stand-in (`normalise.dev_answer`: case and spaces folded). Control DB login `dcs_control_mapping`; the provider is `DCS_LLM_PROVIDER` (`fake` in dev and CI). Both workers reach tenant DBs
   through `control_api.tenant_rw`
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,

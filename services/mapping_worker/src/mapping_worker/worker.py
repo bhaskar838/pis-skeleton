@@ -35,13 +35,14 @@ from dcs_cbm.model import EntityDef
 from dcs_common.logging import configure_logging
 from dcs_common.telemetry import setup_telemetry
 from dcs_contracts.workflows import MAPPING_TASK_QUEUE
-from dcs_model_gateway import ModelGateway
+from dcs_model_gateway import ModelGateway, builtin
 from dcs_model_gateway.providers.base import Provider
 from dcs_model_gateway.providers.bedrock import BedrockProvider
 from dcs_model_gateway.providers.fake import FakeProvider
 from dcs_model_gateway.providers.openai_compatible import OpenAICompatibleProvider
+from dcs_model_gateway.types import ModelReply, ModelRequest
 from dcs_vault import Vault
-from mapping_worker import embeddings
+from mapping_worker import embeddings, normalise
 from mapping_worker.activities import ControlFacts, MappingActivities, cbm_entities
 from mapping_worker.calibration import Calibration
 from mapping_worker.prompting import echo_draft
@@ -64,7 +65,14 @@ def build_provider(settings: ControlSettings) -> Provider:
             api_key=key,
             self_hosted=settings.llm_self_hosted,
         )
-    return FakeProvider(echo_draft)
+    return FakeProvider(dev_model)
+
+
+def dev_model(request: ModelRequest) -> ModelReply:
+    """The fake provider's answers in dev and CI: each task's stand-in, never a model's judgement."""
+    if request.tool_description == builtin().get(normalise.TASK).description:
+        return normalise.dev_answer(request)
+    return echo_draft(request)
 
 
 def build_index(entities: Mapping[str, EntityDef]) -> EntityIndex:

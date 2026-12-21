@@ -94,6 +94,7 @@ async def test_the_worker_reads_panel_values_only(
             acts.save_edit,
             acts.help_subject,
             acts.remember,
+            acts.normalise_tool,
         ]
         assert built == [acts.entities]
         assert acts.index == "index"  # type: ignore[comparison-overlap]
@@ -170,7 +171,7 @@ async def test_main_serves_the_mapping_queue(tmp_path: Path, monkeypatch: pytest
     assert started["client"] == "client" and started["ran"]
     assert started["task_queue"] == MAPPING_TASK_QUEUE and started["workflows"] == WORKFLOWS
     assert started["max_concurrent_activities"] == worker_module.MAX_CONCURRENT_MAPPINGS
-    assert len(started["activities"]) == 6
+    assert len(started["activities"]) == 7
 
 
 def test_run_starts_the_loop(monkeypatch: pytest.MonkeyPatch) -> None:
