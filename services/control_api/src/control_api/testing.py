@@ -24,6 +24,7 @@ from control_api.bootstrap import (
     ROLES,
     ensure_engine_runs_role,
     ensure_roles_and_db,
+    load_catalog,
     migrate,
 )
 from control_api.cosign_testing import TEST_KEY, public_der
@@ -116,11 +117,16 @@ class ClusterUrls:
         return f"postgresql://{ENGINE_RUNS_ROLE}:{self.passwords[ENGINE_RUNS_ROLE]}@{self.host}:{self.port}/postgres"
 
 
-async def bootstrap_cluster(admin_url: str, host: str, port: int) -> ClusterUrls:
+async def bootstrap_cluster(
+    admin_url: str, host: str, port: int, *, catalog: Path | None = None
+) -> ClusterUrls:
+    """The cluster as a deploy leaves it; with ``catalog``, its connector catalog loaded too (ADR-0128)."""
     passwords = {r: secrets.token_urlsafe(16) for r in (*ROLES, ENGINE_RUNS_ROLE)}
     await ensure_roles_and_db(admin_url, passwords)
     await ensure_engine_runs_role(admin_url, passwords[ENGINE_RUNS_ROLE])
     await asyncio.to_thread(migrate, admin_url, passwords["dcs_control_owner"])
+    if catalog is not None:
+        await load_catalog(admin_url, passwords["dcs_control_owner"], catalog)
     return ClusterUrls(admin_url, host, port, passwords)
 
 

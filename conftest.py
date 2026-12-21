@@ -107,7 +107,8 @@ async def cluster(pg_container: Any) -> Any:
     host = pg_container.get_container_host_ip()
     port = int(pg_container.get_exposed_port(5432))
     admin = f"postgresql://postgres:{pg_container.password}@{host}:{port}/postgres"
-    return await bootstrap_cluster(admin, host, port)
+    # the release's connector catalog, loaded as a deploy loads it (ADR-0128)
+    return await bootstrap_cluster(admin, host, port, catalog=Path(__file__).parent / "catalog")
 
 
 @pytest.fixture(scope="session")

@@ -26,6 +26,7 @@ dependencies = [
   "httpx>=0.27",
   "jsonschema>=4.23",  # a tool run's parameters against its manifest (ADR-0089)
   "referencing>=0.35",  # a params_schema whose $ref leads nowhere refuses the run (ADR-0089)
+  "pyyaml>=6.0",  # the connector catalog's seeds (ADR-0128; MIT)
   "opentelemetry-instrumentation-sqlalchemy>=0.49b0",
 ]
 

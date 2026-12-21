@@ -105,6 +105,12 @@ Commit format: conventional commits.
   against golden core rows (`DCS_UPDATE_GOLDEN=1`). A connector with webhooks keeps its events in
   `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
   reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole)
+- `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
+  (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
+  two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the
+  truth for research data: never `FULL` without `verified_source` and `verified_at`; an entry without them is a
+  hypothesis. `docs/research/connector_coverage.md` is written from them (`scripts/catalog_coverage.py`, `make
+  codegen`; a test fails when it differs)
 - `engine/reference_tools` — the reference tools (§7.7, ADR-0084), deliberately trivial: `ref_tools.<name>` holds a
   tool's `@run` handler and `ref_tools/manifests/ref.<name>.json` its manifest, checked against the CBM by
   `test_manifests.py`. One `Dockerfile` builds an image per tool (`--build-arg TOOL=<name>`); `smoke.sh` runs one as
@@ -243,6 +249,12 @@ Commit format: conventional commits.
     through `acquire.drop_inbox`). The signature is never checked here: only the acquire worker holds the secret.
     `POST /v1/sources/{id}/webhook-secret` makes one and returns it this once (`webhook_secret` credential, migration
     0022). Its S3 client is made at first use (`AppState.object_client`), so the API starts without credentials
+  - `catalog.py` + `routers/catalog.py` — the connector catalog (ADR-0128, migration 0023): `read` checks the
+    seeds, `load` writes them as the owner in platform scope (a dropped entry stays, `in_release` false; `enabled`
+    is the operator's and never loaded); `GET /v1/catalog` matches `q` by trigram over each entry's `names` and text
+    search over its words, `GET /v1/catalog/{id}` names a connector only when an active `connector_version` ships
+    it. `catalog_candidate`: names the catalog did not know (P4-T3 writes them). The test cluster loads the
+    release's seeds (`testing.bootstrap_cluster(catalog=...)`)
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's

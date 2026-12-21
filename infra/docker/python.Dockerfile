@@ -86,6 +86,10 @@ RUN groupadd --system dcs && useradd --system --gid dcs --home /app dcs \
  && chown 0:10001 /run/dcs-launcher && chmod 0750 /run/dcs-launcher
 WORKDIR /app
 COPY --from=build --chown=dcs:dcs /app/.venv /app/.venv
+# The release's connector catalog (ADR-0128): control-migrate loads it at every deploy (DCS_CATALOG_DIR).
+COPY --chown=dcs:dcs catalog/schema.json /app/catalog/schema.json
+COPY --chown=dcs:dcs catalog/seed /app/catalog/seed
+ENV DCS_CATALOG_DIR=/app/catalog
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER dcs
 EXPOSE 8000

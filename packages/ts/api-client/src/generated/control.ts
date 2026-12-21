@@ -605,6 +605,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Systems the catalog knows (O-02, S-02) */
+        get: operations["list_catalog_v1_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/catalog/{catalog_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One system the catalog knows */
+        get: operations["get_catalog_entry_v1_catalog__catalog_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connectors": {
         parameters: {
             query?: never;
@@ -2064,6 +2098,138 @@ export interface components {
             assign?: ("me" | "nobody") | null;
             /** Status */
             status?: ("open" | "in_progress" | "waiting_tenant" | "resolved" | "closed") | null;
+        };
+        /** CatalogApiOut */
+        CatalogApiOut: {
+            /** Auth */
+            auth: string[];
+            /**
+             * Gaps
+             * @description What it does not
+             */
+            gaps: string[];
+            /**
+             * Incremental
+             * @description Whether it reads only what changed; null: not known
+             */
+            incremental: boolean | null;
+            /**
+             * Objects
+             * @description What the API reaches
+             */
+            objects: string[];
+            /**
+             * Plan Requirements
+             * @description A plan or edition the API needs, in words
+             */
+            plan_requirements: string | null;
+            /** Rate Limits */
+            rate_limits: string | null;
+            /** Webhooks */
+            webhooks: boolean | null;
+        };
+        /**
+         * CatalogEntryOut
+         * @description One system the catalog knows, whole: the release's seed and the evidence for it.
+         */
+        CatalogEntryOut: {
+            /** Aliases */
+            aliases: string[];
+            api: components["schemas"]["CatalogApiOut"];
+            /** Bridge Adapter */
+            bridge_adapter: string | null;
+            /** Browser Recipe */
+            browser_recipe: string | null;
+            /** Categories */
+            categories: string[];
+            /**
+             * Cbm Template
+             * @description The mapping template family its exports and streams map with
+             */
+            cbm_template: string | null;
+            /** Channels */
+            channels: ("api" | "file" | "browser" | "bridge" | "database")[];
+            /**
+             * Connector
+             * @description The DCS connector that reads it, once this deployment ships it
+             */
+            connector: string | null;
+            /**
+             * Coverage
+             * @description What its API reaches (§5.3's definitions)
+             * @enum {string}
+             */
+            coverage: "FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE";
+            /** Database Engine */
+            database_engine: string | null;
+            /**
+             * Deployment
+             * @enum {string}
+             */
+            deployment: "cloud" | "desktop" | "self_hosted" | "hybrid";
+            /** Display Name */
+            display_name: string;
+            file: components["schemas"]["CatalogFileOut"] | null;
+            /** Id */
+            id: string;
+            /** Notes */
+            notes: string;
+            /** Regions */
+            regions: string[];
+            /** Vendor Url */
+            vendor_url: string;
+            /**
+             * Verified
+             * @description False: a hypothesis, not yet checked against the vendor's docs
+             */
+            verified: boolean;
+            /** Verified At */
+            verified_at: string | null;
+            /**
+             * Verified Source
+             * @description The vendor's page the entry was checked against
+             */
+            verified_source: string | null;
+        };
+        /**
+         * CatalogEntrySummaryOut
+         * @description A system the catalog knows (SPEC §5.3, ADR-0128), as a list shows it.
+         */
+        CatalogEntrySummaryOut: {
+            /** Categories */
+            categories: string[];
+            /**
+             * Connector
+             * @description The DCS connector that reads it, once this deployment ships it
+             */
+            connector: string | null;
+            /**
+             * Coverage
+             * @description What its API reaches (§5.3's definitions)
+             * @enum {string}
+             */
+            coverage: "FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE";
+            /**
+             * Deployment
+             * @enum {string}
+             */
+            deployment: "cloud" | "desktop" | "self_hosted" | "hybrid";
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            /**
+             * Verified
+             * @description False: a hypothesis, not yet checked against the vendor's docs
+             */
+            verified: boolean;
+        };
+        /** CatalogFileOut */
+        CatalogFileOut: {
+            /** Export Guide */
+            export_guide: string | null;
+            /** Formats */
+            formats: string[];
         };
         /** CategoryCount */
         CategoryCount: {
@@ -8237,6 +8403,177 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessProfileOptionsOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_catalog_v1_catalog_get: {
+        parameters: {
+            query?: {
+                /** @description What the owner typed */
+                q?: string;
+                category?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntrySummaryOut"][];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_catalog_entry_v1_catalog__catalog_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                catalog_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntryOut"];
                 };
             };
             /** @description Bad request */

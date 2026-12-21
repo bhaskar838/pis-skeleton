@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
@@ -1074,6 +1074,58 @@ class ConnectorAuthOut(BaseModel):
     fields: list[ConnectorAuthFieldOut] = Field(default_factory=list, description="Empty for oauth2")
     help: str | None = None
     provider: str | None = Field(default=None, description="oauth2: the OAuth provider")
+
+
+Coverage = Literal["FULL", "PARTIAL", "EVENTS_ONLY", "EXPORT_ONLY", "NONE"]
+
+
+class CatalogEntrySummaryOut(BaseModel):
+    """A system the catalog knows (SPEC §5.3, ADR-0128), as a list shows it."""
+
+    id: str
+    display_name: str
+    categories: list[str]
+    deployment: Literal["cloud", "desktop", "self_hosted", "hybrid"]
+    coverage: Coverage = Field(description="What its API reaches (§5.3's definitions)")
+    connector: str | None = Field(
+        description="The DCS connector that reads it, once this deployment ships it"
+    )
+    verified: bool = Field(description="False: a hypothesis, not yet checked against the vendor's docs")
+
+
+class CatalogApiOut(BaseModel):
+    auth: list[str]
+    objects: list[str] = Field(description="What the API reaches")
+    gaps: list[str] = Field(description="What it does not")
+    rate_limits: str | None
+    plan_requirements: str | None = Field(description="A plan or edition the API needs, in words")
+    incremental: bool | None = Field(description="Whether it reads only what changed; null: not known")
+    webhooks: bool | None
+
+
+class CatalogFileOut(BaseModel):
+    export_guide: str | None
+    formats: list[str]
+
+
+class CatalogEntryOut(CatalogEntrySummaryOut):
+    """One system the catalog knows, whole: the release's seed and the evidence for it."""
+
+    vendor_url: str
+    aliases: list[str]
+    regions: list[str]
+    channels: list[Literal["api", "file", "browser", "bridge", "database"]]
+    api: CatalogApiOut
+    file: CatalogFileOut | None
+    browser_recipe: str | None
+    bridge_adapter: str | None
+    database_engine: str | None
+    cbm_template: str | None = Field(
+        description="The mapping template family its exports and streams map with"
+    )
+    verified_source: str | None = Field(description="The vendor's page the entry was checked against")
+    verified_at: date | None
+    notes: str
 
 
 class ConnectorWebhooksOut(BaseModel):

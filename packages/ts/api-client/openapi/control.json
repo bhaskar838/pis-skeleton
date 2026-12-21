@@ -1099,6 +1099,389 @@
         "title": "CaseUpdate",
         "type": "object"
       },
+      "CatalogApiOut": {
+        "properties": {
+          "auth": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Auth",
+            "type": "array"
+          },
+          "gaps": {
+            "description": "What it does not",
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "incremental": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether it reads only what changed; null: not known",
+            "title": "Incremental"
+          },
+          "objects": {
+            "description": "What the API reaches",
+            "items": {
+              "type": "string"
+            },
+            "title": "Objects",
+            "type": "array"
+          },
+          "plan_requirements": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A plan or edition the API needs, in words",
+            "title": "Plan Requirements"
+          },
+          "rate_limits": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Limits"
+          },
+          "webhooks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhooks"
+          }
+        },
+        "required": [
+          "auth",
+          "objects",
+          "gaps",
+          "rate_limits",
+          "plan_requirements",
+          "incremental",
+          "webhooks"
+        ],
+        "title": "CatalogApiOut",
+        "type": "object"
+      },
+      "CatalogEntryOut": {
+        "description": "One system the catalog knows, whole: the release's seed and the evidence for it.",
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "api": {
+            "$ref": "#/components/schemas/CatalogApiOut"
+          },
+          "bridge_adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bridge Adapter"
+          },
+          "browser_recipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browser Recipe"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "cbm_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mapping template family its exports and streams map with",
+            "title": "Cbm Template"
+          },
+          "channels": {
+            "items": {
+              "enum": [
+                "api",
+                "file",
+                "browser",
+                "bridge",
+                "database"
+              ],
+              "type": "string"
+            },
+            "title": "Channels",
+            "type": "array"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DCS connector that reads it, once this deployment ships it",
+            "title": "Connector"
+          },
+          "coverage": {
+            "description": "What its API reaches (\u00a75.3's definitions)",
+            "enum": [
+              "FULL",
+              "PARTIAL",
+              "EVENTS_ONLY",
+              "EXPORT_ONLY",
+              "NONE"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "database_engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Database Engine"
+          },
+          "deployment": {
+            "enum": [
+              "cloud",
+              "desktop",
+              "self_hosted",
+              "hybrid"
+            ],
+            "title": "Deployment",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogFileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "vendor_url": {
+            "title": "Vendor Url",
+            "type": "string"
+          },
+          "verified": {
+            "description": "False: a hypothesis, not yet checked against the vendor's docs",
+            "title": "Verified",
+            "type": "boolean"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vendor's page the entry was checked against",
+            "title": "Verified Source"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "categories",
+          "deployment",
+          "coverage",
+          "connector",
+          "verified",
+          "vendor_url",
+          "aliases",
+          "regions",
+          "channels",
+          "api",
+          "file",
+          "browser_recipe",
+          "bridge_adapter",
+          "database_engine",
+          "cbm_template",
+          "verified_source",
+          "verified_at",
+          "notes"
+        ],
+        "title": "CatalogEntryOut",
+        "type": "object"
+      },
+      "CatalogEntrySummaryOut": {
+        "description": "A system the catalog knows (SPEC \u00a75.3, ADR-0128), as a list shows it.",
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DCS connector that reads it, once this deployment ships it",
+            "title": "Connector"
+          },
+          "coverage": {
+            "description": "What its API reaches (\u00a75.3's definitions)",
+            "enum": [
+              "FULL",
+              "PARTIAL",
+              "EVENTS_ONLY",
+              "EXPORT_ONLY",
+              "NONE"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "deployment": {
+            "enum": [
+              "cloud",
+              "desktop",
+              "self_hosted",
+              "hybrid"
+            ],
+            "title": "Deployment",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "verified": {
+            "description": "False: a hypothesis, not yet checked against the vendor's docs",
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "categories",
+          "deployment",
+          "coverage",
+          "connector",
+          "verified"
+        ],
+        "title": "CatalogEntrySummaryOut",
+        "type": "object"
+      },
+      "CatalogFileOut": {
+        "properties": {
+          "export_guide": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Export Guide"
+          },
+          "formats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "export_guide",
+          "formats"
+        ],
+        "title": "CatalogFileOut",
+        "type": "object"
+      },
       "CategoryCount": {
         "additionalProperties": false,
         "properties": {
@@ -12669,6 +13052,272 @@
         "summary": "Business Profile v1 vocabularies for the O-01 pickers",
         "tags": [
           "onboarding"
+        ]
+      }
+    },
+    "/v1/catalog": {
+      "get": {
+        "operationId": "list_catalog_v1_catalog_get",
+        "parameters": [
+          {
+            "description": "What the owner typed",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "What the owner typed",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z_]{2,32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogEntrySummaryOut"
+                  },
+                  "title": "Response List Catalog V1 Catalog Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Systems the catalog knows (O-02, S-02)",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/catalog/{catalog_id}": {
+      "get": {
+        "operationId": "get_catalog_entry_v1_catalog__catalog_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{1,47}$",
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "One system the catalog knows",
+        "tags": [
+          "sources"
         ]
       }
     },

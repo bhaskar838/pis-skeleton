@@ -1,6 +1,7 @@
 """Cluster bootstrap + Control DB migrations. Idempotent; run by the ``control-migrate`` one-shot container.
 
-Creates the Control DB roles and database if missing, then applies Alembic migrations as the owner role:
+Creates the Control DB roles and database if missing, applies Alembic migrations as the owner role, then loads the
+release's connector catalog (``catalog/``, ``DCS_CATALOG_DIR``; ADR-0128):
 
 * ``dcs_control_owner``  owns ``dcs_control``; runs migrations.
 * ``dcs_control_app``    control-api + control-worker (NOBYPASSRLS; DML only).
@@ -28,12 +29,14 @@ from __future__ import annotations
 import asyncio
 import os
 from importlib import resources
+from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import asyncpg
 from alembic import command
 from alembic.config import Config
 
+from control_api.catalog import Loaded, catalog_dir, load, read
 from control_api.infra.scram import scram_sha256_verifier
 from dcs_common.sqlident import ident
 from dcs_common.sqlident import literal as sql_literal
@@ -133,6 +136,19 @@ def downgrade(admin_url: str, owner_password: str, revision: str) -> None:
     command.downgrade(alembic_config(url), revision)
 
 
+async def load_catalog(admin_url: str, owner_password: str, directory: Path) -> Loaded:
+    """The release's connector catalog (ADR-0128), checked, then loaded as the owner: every deploy, after the
+    migrations. A seed that does not keep to the schema stops the deploy."""
+    entries = read(directory)
+    conn = await asyncpg.connect(
+        _with_db(admin_url, CONTROL_DB, user="dcs_control_owner", password=owner_password)
+    )
+    try:
+        return await load(conn, entries, retire_absent=True)
+    finally:
+        await conn.close()
+
+
 def ensure_dev_bucket() -> None:
     """Local/CI only: the versioned data bucket, with Object Lock when ``DCS_OBJECT_LOCK_MODE=compliance``
     (ADR-0016; an existing dev bucket is upgraded in place). Prod buckets come from infrastructure-as-code."""
@@ -165,6 +181,10 @@ def main() -> None:
     asyncio.run(ensure_roles_and_db(admin_url, passwords))
     asyncio.run(ensure_engine_runs_role(admin_url, os.environ["DCS_ENGINE_RUNS_PASSWORD"]))
     migrate(admin_url, passwords["dcs_control_owner"])
+    loaded = asyncio.run(load_catalog(admin_url, passwords["dcs_control_owner"], catalog_dir()))
+    print(
+        f"connector catalog: {loaded.added} added, {loaded.changed} changed, {loaded.retired} left the release"
+    )
     if os.environ.get("DCS_ENV", "local") in ("local", "ci"):
         ensure_dev_bucket()
     print("control db bootstrap: ok")

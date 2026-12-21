@@ -332,6 +332,49 @@ class ConnectorVersion(Base):
     )
 
 
+class CatalogEntry(Base):
+    """A system DCS knows of (SPEC §5.3, ADR-0128), from the release's seed: written by the deploy's load alone, but
+    ``enabled`` (the operator's). The search's columns (``names``, ``search``) stay in SQL."""
+
+    __tablename__ = "connector_catalog"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    categories: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    deployment: Mapped[str] = mapped_column(Text, nullable=False)
+    coverage: Mapped[str] = mapped_column(Text, nullable=False)
+    connector_id: Mapped[str | None] = mapped_column(Text)
+    spec: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    verified_source: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[date | None] = mapped_column(Date)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    in_release: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    loaded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CatalogCandidate(Base):
+    """A tool an organisation named that the catalog did not know (SPEC §11.1, ADR-0128); P4-T3 writes them."""
+
+    __tablename__ = "catalog_candidate"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("org.id"), nullable=False)
+    raw_name: Mapped[str] = mapped_column(Text, nullable=False)
+    name_key: Mapped[str] = mapped_column(
+        Text, nullable=False
+    )  # ``catalog.normalise(raw_name)``, once per org
+    normalized_guess: Mapped[str | None] = mapped_column(Text, ForeignKey("connector_catalog.id"))
+    status: Mapped[str] = mapped_column(
+        Text, nullable=False, default="new"
+    )  # new | merged | researching | rejected
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class SyncState(Base):
     """A stream's cursor (SPEC §5.4, ADR-0117): moved on only once the batch that read up to it is committed."""
 

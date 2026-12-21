@@ -138,6 +138,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/hooks/{connector}/{org_id}/{source_id}": "public",
     "GET /v1/connectors": "tenant",
     "GET /v1/connectors/{connector_id}": "tenant",
+    "GET /v1/catalog": "tenant",
+    "GET /v1/catalog/{catalog_id}": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",
     "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
@@ -204,7 +206,7 @@ DATA_ROUTES: dict[str, str] = {
     "GET /v1/proposals": "tenant",
 }
 # Path parameters that select what to list, not whose object to read: a route with only these answers for A.
-SELECTORS = {"entity", "tool_id", "connector_id", "provider"}
+SELECTORS = {"entity", "tool_id", "connector_id", "provider", "catalog_id"}
 
 # A body, or a callable building one from the victim's IDs (so attacks can reference B's objects).
 BODIES: dict[str, Any] = {
@@ -751,6 +753,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "key": "system.maintenance",
         "tool_id": "ref.revenue_by_month",
         "connector_id": "shop",
+        "catalog_id": "razorpay",
         "provider": "hubspot",
         "oauth_state": b_state(t),
         "tool_run_id": b["tool_run"],

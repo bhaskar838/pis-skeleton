@@ -1,6 +1,7 @@
 # ADR-0126: Rate limits and resumable syncs
 - Status: Accepted (P4-T6b). Amends ADR-0116 (the SDK's retrying session) and ADR-0117 (the extract activity). Builds
-  on ADR-0118 (`rate_limit` in Connector Spec v1), ADR-0123 (the token probe)
+  on ADR-0118 (`rate_limit` in Connector Spec v1), ADR-0123 (the token probe). Amended by ADR-0128 (§1's override
+  comes with M-04, P4-T2b)
 - Date: 2026-12-20
 - Spec references: §5.4 (the SDK's rate limiting and retries), §14.4 (vendor quotas); Phase 4 plan D8 and P4-T6b
 
@@ -24,7 +25,7 @@ once queue in turn and none spins. A 429 *holds* the bucket: it is emptied for a
 (`Retry-After`, else the backoff), and every request on that quota waits, on every worker. A property test checks the
 promise: in any T seconds at most `burst + rate × T` requests start, whenever they ask.
 
-The rate is the spec's; `Rate.of` takes a lower one (M-04's override, wired by P4-T2a) and never a higher one. The
+The rate is the spec's; `Rate.of` takes a lower one (M-04's override, wired by P4-T2b; ADR-0128 §6) and never a higher one. The
 key is whose quota a request spends: `scope: credential` (the default) is the source's credential, under the tenant's
 Redis prefix (`t:<tenant>:rl:<connector>:<source>`); `scope: app` is DCS's app at the vendor, shared by every
 organisation (`rl:app:<connector>`).
