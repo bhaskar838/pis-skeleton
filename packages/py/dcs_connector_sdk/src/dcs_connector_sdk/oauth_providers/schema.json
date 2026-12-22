@@ -77,6 +77,24 @@
         "param": {"type": "string", "pattern": "^[a-z][a-z-]{1,39}$"},
         "servers": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "format": "uri", "maxLength": 100}}
       }
+    },
+    "account_host": {
+      "type": "object",
+      "description": "Each account at its own host, its sign-in included (Shopify's shop): a source's setting names it before the sign-in, the callback names it again, and the code is exchanged and every refresh sent there (ADR-0136). authorize_url and token_url are written at the example's host",
+      "additionalProperties": false,
+      "required": ["setting", "param", "pattern", "example"],
+      "properties": {
+        "setting": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$", "description": "The source's setting that names the host"},
+        "param": {"type": "string", "pattern": "^[a-z][a-z-]{1,39}$", "description": "The callback's parameter that names it again"},
+        "pattern": {"type": "string", "minLength": 3, "maxLength": 300, "pattern": "^\\^.*\\$$", "description": "A regular expression every host fits whole (anchored), no scheme"},
+        "example": {"type": "string", "maxLength": 255, "description": "A host that fits, at which the provider's addresses are written"}
+      }
+    },
+    "token_params": {
+      "type": "object",
+      "description": "Fixed parameters sent with the code's exchange (Shopify: expiring=1, ADR-0136)",
+      "propertyNames": {"pattern": "^[a-z_]{1,40}$", "not": {"enum": ["client_id", "client_secret", "code", "grant_type", "redirect_uri", "code_verifier", "refresh_token"]}},
+      "additionalProperties": {"type": "string", "maxLength": 100}
     }
   },
   "$defs": {

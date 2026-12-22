@@ -375,3 +375,81 @@ def test_a_value_the_callback_names_is_kept_and_a_refresh_keeps_it() -> None:
         token_set(answer, provider=p, now=NOW)
     with pytest.raises(TokenAnswerError, match="not an address DCS reaches"):
         token_set(answer, provider=p, now=NOW, callback={"realmId": "12/../34"})
+
+
+# --------------------------------------------------------------------------------- account hosts (ADR-0136)
+HOST = {
+    "setting": "shop",
+    "param": "shop",
+    "pattern": r"^[a-z0-9][a-z0-9-]*\.ledgerly\.test$",
+    "example": "x.ledgerly.test",
+}
+AT_HOST = {
+    "authorize_url": "https://x.ledgerly.test/admin/authorize",
+    "token_url": "https://x.ledgerly.test/admin/token",
+}
+
+
+def test_shopify_signs_in_at_the_shop_and_asks_for_a_token_that_lapses() -> None:
+    shopify = load_providers()["shopify"]
+    assert shopify.account_host is not None and shopify.account_host.setting == "shop"
+    assert shopify.token_params == {"expiring": "1"} and shopify.refresh == "rotating" and not shopify.pkce
+    assert shopify.server("Kesari-Naturals.myshopify.com") == "https://kesari-naturals.myshopify.com"
+    assert shopify.server("https://kesari-naturals.myshopify.com/") == "https://kesari-naturals.myshopify.com"
+    for wrong in ("kesari.myshopify.com.evil.test", "evil.test", "-x.myshopify.com", "a.b.myshopify.com", ""):
+        with pytest.raises(ValueError, match="account host"):
+            shopify.server(wrong)
+    shop = "https://kesari-naturals.myshopify.com"
+    assert shopify.authorize_url_for(shop) == f"{shop}/admin/oauth/authorize"
+    assert shopify.token_url_for(shop) == f"{shop}/admin/oauth/access_token"
+    assert (
+        shopify.authorize_url_for(None) == shopify.authorize_url
+    )  # the simulator's, or a start without a shop
+    assert scopes_for(shopify, "shopify", ["orders", "customers"]) == ["read_customers", "read_orders"]
+
+
+def test_an_account_hosts_tokens_keep_their_server_for_every_refresh() -> None:
+    p = provider(account_host=HOST, **AT_HOST, refresh="rotating", token_params={"expiring": "1"})
+    first = token_set({"access_token": "at", "refresh_token": "rt", "expires_in": 3600}, provider=p, now=NOW,
+                      server="shop-1.ledgerly.test")  # fmt: skip
+    assert first.token_server == "https://shop-1.ledgerly.test"
+    again = token_set({"access_token": "at2", "refresh_token": "rt2"}, provider=p, now=NOW, earlier=first)
+    assert again.token_server == "https://shop-1.ledgerly.test"
+    assert p.token_url_for(again.token_server) == "https://shop-1.ledgerly.test/admin/token"
+    assert (
+        provider().authorize_url_for("https://shop-1.ledgerly.test") == DOC["authorize_url"]
+    )  # not per account
+
+
+@pytest.mark.parametrize(
+    ("over", "error"),
+    [
+        ({"account_host": HOST, **AT_HOST}, None),
+        ({"account_host": HOST}, "/authorize_url: written at the account host's example"),
+        (
+            {"account_host": HOST | {"example": "evil.test"}, **AT_HOST},
+            "/account_host/example: fits the pattern",
+        ),
+        (
+            {"account_host": HOST | {"pattern": "^($"}, **AT_HOST},
+            "/account_host/pattern: a regular expression",
+        ),
+        (
+            {"account_host": HOST | {"pattern": "x"}, **AT_HOST},
+            "/account_host/pattern: pattern",
+        ),  # not anchored
+        (
+            {
+                "account_host": HOST,
+                **AT_HOST,
+                "regional": {"param": "server", "servers": ["https://x.ledgerly.test"]},
+            },
+            "/account_host: a provider is regional or per account, not both",
+        ),
+        ({"token_params": {"expiring": "1"}}, None),
+        ({"token_params": {"client_secret": "x"}}, "/token_params: not"),  # never a field the exchange sends
+    ],
+)
+def test_rules_for_account_hosts_and_token_params(over: dict[str, Any], error: str | None) -> None:
+    errors = provider_errors(DOC | over, "ledgerly")
+    assert (errors == []) if error is None else (error in errors), errors

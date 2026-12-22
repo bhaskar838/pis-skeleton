@@ -1,4 +1,5 @@
-"""The Odoo connector against its synthetic cassettes (P4-T7f, ADR-0134), replayed on dlt's retrying session."""
+"""The Odoo connector against cassettes recorded from an Odoo 18 database on DCS's build server (P4-T7f, P4-T7h,
+ADR-0134, ADR-0136), replayed on dlt's retrying session."""
 
 from __future__ import annotations
 
@@ -25,6 +26,15 @@ DOCS = "https://www.odoo.com/documentation/18.0/developer/reference/external_api
 NOW = datetime(2026, 3, 10, tzinfo=UTC)
 DB, LOGIN, KEY, UID = "northwind-fitness", "accounts@northwind.example.com", "cassette-api-key", 7
 URL = "https://northwind-fitness.odoo.com"
+RECORDED = {
+    "partners": 4,
+    "invoices": 3,
+    "bills": 1,
+    "payments": 1,
+    "products": 2,
+    "sale_orders": 2,
+    "crm_leads": 3,
+}
 AUTH = rpc("common", "authenticate", [DB, LOGIN, KEY, {}])
 
 
@@ -68,10 +78,14 @@ def test_the_package_names_the_connector_under_the_acquire_workers_entry_points(
 
 
 @pytest.mark.parametrize("path", sorted(CASSETTES.glob("*.json")), ids=lambda p: p.stem)
-def test_every_cassette_is_synthetic_and_names_its_reference(path: Path) -> None:
+def test_every_cassette_is_a_recording_that_holds_only_the_fake_key(path: Path) -> None:
+    """Recorded from an Odoo 18 database on DCS's build server (P4-Q1, ADR-0136): the key travels in each call's
+    arguments, so every call names the fake one."""
     tape = load(path)
-    assert tape.connector == "odoo" and tape.synthetic and tape.reference == DOCS
+    assert tape.connector == "odoo" and not tape.synthetic and tape.reference == DOCS
     assert scrub_errors(tape) == []
+    for item in tape.interactions:
+        assert item.request_json is not None and KEY in item.request_json
 
 
 def test_there_is_a_cassette_for_every_stream_and_the_check() -> None:
@@ -102,7 +116,7 @@ def test_a_record_turns_links_into_objects_and_false_into_null_but_for_booleans(
 @pytest.mark.parametrize("stream", STREAMS)
 def test_each_stream_signs_in_and_reads_its_model(stream: str) -> None:
     out, unplayed = read(load(CASSETTES / f"{stream}.json"), streams=(stream,))
-    assert unplayed == [] and len(out.records[stream]) == 3
+    assert unplayed == [] and len(out.records[stream]) == RECORDED[stream]
     newest = max(r["write_date"] for r in out.records[stream])
     assert out.states[stream].cursor == newest
 

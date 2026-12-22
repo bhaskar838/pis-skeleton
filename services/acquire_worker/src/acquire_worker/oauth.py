@@ -281,7 +281,7 @@ class OAuthActivities:
         app = await self.app(provider)
         if app is None:
             return ExchangeCodeResult(False, "app_missing")
-        try:  # a regional provider's accounts sign in at their own server, which the callback named (ADR-0130)
+        try:  # an account's own server: its region's, which the callback named (ADR-0130), or its own host (ADR-0136)
             server = provider.server(inp.server or None)
         except ValueError:
             raise refused("the sign-in names a server the provider does not list") from None
@@ -292,7 +292,7 @@ class OAuthActivities:
         session = token_session(
             provider, token_url, *app, inp.redirect_uri, self.policy(token_url), self.adapters
         )
-        body = {"grant_type": "authorization_code", "code": code}
+        body = {**provider.token_params, "grant_type": "authorization_code", "code": code}
         if verifier is not None:
             body["code_verifier"] = verifier
         answer, reason = await asyncio.to_thread(call_token_endpoint, session, token_url, **body)

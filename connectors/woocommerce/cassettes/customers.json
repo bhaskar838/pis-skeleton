@@ -1,0 +1,64 @@
+{
+  "cassette_version": 1,
+  "connector": "woocommerce",
+  "synthetic": false,
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/wp-json/wc/v3/customers",
+        "query": {
+          "per_page": "100",
+          "orderby": "id",
+          "order": "asc",
+          "role": "customer",
+          "_fields": "id,date_created_gmt,date_modified_gmt,email,first_name,last_name,role,is_paying_customer"
+        },
+        "headers": {
+          "Authorization": "Basic Y2tfY2Fzc2V0dGUwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDpjc19jYXNzZXR0ZTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-WP-Total": "3",
+          "X-WP-TotalPages": "1",
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "json": [
+          {
+            "id": 2,
+            "date_created_gmt": "2026-12-22T06:15:00",
+            "date_modified_gmt": "2026-12-22T06:15:00",
+            "email": "priya.sharma@example.com",
+            "first_name": "Priya",
+            "last_name": "Sharma",
+            "role": "customer",
+            "is_paying_customer": false
+          },
+          {
+            "id": 3,
+            "date_created_gmt": "2026-12-22T06:15:04",
+            "date_modified_gmt": "2026-12-22T06:15:29",
+            "email": "arjun.mehta@example.com",
+            "first_name": "Arjun",
+            "last_name": "Mehta",
+            "role": "customer",
+            "is_paying_customer": true
+          },
+          {
+            "id": 4,
+            "date_created_gmt": "2026-12-22T06:15:10",
+            "date_modified_gmt": "2026-12-22T06:15:10",
+            "email": "guest.buyer@example.com",
+            "first_name": "",
+            "last_name": "",
+            "role": "customer",
+            "is_paying_customer": false
+          }
+        ]
+      }
+    }
+  ],
+  "reference": "https://woocommerce.github.io/woocommerce-rest-api-docs/"
+}

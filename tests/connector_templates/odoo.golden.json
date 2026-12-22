@@ -30,77 +30,77 @@
       {
        "field": "issued_on",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "due_on",
        "misfits": 0,
-       "present": 2
+       "present": 1
       },
       {
        "field": "status",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "currency",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "subtotal_minor",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "tax_minor",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "total_minor",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "balance_due_minor",
        "misfits": 0,
-       "present": 3
+       "present": 1
       }
      ],
-     "loaded": 3,
+     "loaded": 1,
      "reasons": {},
-     "rows": 3,
+     "rows": 1,
      "totals": [
       {
        "field": "subtotal_minor",
-       "loaded": 30480000,
-       "read": 30480000,
+       "loaded": 600000,
+       "read": 600000,
        "total_row": null
       },
       {
        "field": "tax_minor",
-       "loaded": 5472000,
-       "read": 5472000,
+       "loaded": 90000,
+       "read": 90000,
        "total_row": null
       },
       {
        "field": "total_minor",
-       "loaded": 35952000,
-       "read": 35952000,
+       "loaded": 690000,
+       "read": 690000,
        "total_row": null
       },
       {
        "field": "balance_due_minor",
-       "loaded": 472000,
-       "read": 472000,
+       "loaded": 690000,
+       "read": 690000,
        "total_row": null
       }
      ]
     }
    ],
    "passed": true,
-   "sample_rows": 3
+   "sample_rows": 1
   },
   "fields": {
    "balance_due_minor": "to_minor(cast(col(\"amount_residual\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
@@ -119,43 +119,17 @@
   "problems": [],
   "rows": [
    {
-    "balance_due_minor": "0",
+    "balance_due_minor": "690000",
     "currency": "INR",
-    "due_on": "2026-02-05",
-    "issued_on": "2026-01-03",
-    "number": "BILL/2026/01/0005",
+    "due_on": "2026-12-20",
+    "issued_on": "2026-12-05",
+    "number": "BILL/2026/12/0001",
     "reasons": [],
     "row": 1,
-    "status": "paid",
-    "subtotal_minor": "30000000",
-    "tax_minor": "5400000",
-    "total_minor": "35400000"
-   },
-   {
-    "balance_due_minor": "472000",
-    "currency": "INR",
-    "due_on": "2026-01-20",
-    "issued_on": "2026-01-10",
-    "number": "BILL/2026/01/0006",
-    "reasons": [],
-    "row": 2,
-    "status": "cancelled",
-    "subtotal_minor": "400000",
-    "tax_minor": "72000",
-    "total_minor": "472000"
-   },
-   {
-    "balance_due_minor": "0",
-    "currency": "INR",
-    "due_on": null,
-    "issued_on": "2026-02-02",
-    "number": "BILL/2026/02/0001",
-    "reasons": [],
-    "row": 3,
-    "status": "paid",
-    "subtotal_minor": "80000",
-    "tax_minor": "0",
-    "total_minor": "80000"
+    "status": "issued",
+    "subtotal_minor": "600000",
+    "tax_minor": "90000",
+    "total_minor": "690000"
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -221,37 +195,37 @@
   "problems": [],
   "rows": [
    {
-    "code": "91",
-    "company_name": "Lotus Wellness Pvt Ltd",
-    "email": "meera.iyer@example.com",
-    "full_name": "Meera Iyer",
-    "interest": "Corporate wellness pilot",
-    "phone_e164": "+919886044556",
+    "code": "2",
+    "company_name": null,
+    "email": null,
+    "full_name": "Rahul",
+    "interest": "Walk-in enquiry",
+    "phone_e164": "+919988777665",
     "reasons": [],
     "row": 1,
-    "status": "qualified"
-   },
-   {
-    "code": "92",
-    "company_name": "Pillai Fitness Studio",
-    "email": "nisha.pillai@example.com",
-    "full_name": "Nisha Pillai",
-    "interest": "Website enquiry",
-    "phone_e164": null,
-    "reasons": [],
-    "row": 2,
     "status": "new"
    },
    {
-    "code": "93",
-    "company_name": "Coastal Sports Club",
+    "code": "3",
+    "company_name": null,
     "email": null,
-    "full_name": "Franchise",
-    "interest": "Franchise",
-    "phone_e164": "+918040001234",
+    "full_name": "Ira",
+    "interest": "Student discount ask",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "status": "lost"
+   },
+   {
+    "code": "1",
+    "company_name": "Acme Corp",
+    "email": "neha.rao@example.com",
+    "full_name": "Neha Rao",
+    "interest": "Corporate wellness for 40",
+    "phone_e164": null,
     "reasons": [],
     "row": 3,
-    "status": "lost"
+    "status": "qualified"
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -295,7 +269,7 @@
       {
        "field": "due_on",
        "misfits": 0,
-       "present": 2
+       "present": 3
       },
       {
        "field": "status",
@@ -334,26 +308,26 @@
      "totals": [
       {
        "field": "subtotal_minor",
-       "loaded": 5145050,
-       "read": 5145050,
+       "loaded": 1370000,
+       "read": 1370000,
        "total_row": null
       },
       {
        "field": "tax_minor",
-       "loaded": 918009,
-       "read": 918009,
+       "loaded": 205500,
+       "read": 205500,
        "total_row": null
       },
       {
        "field": "total_minor",
-       "loaded": 6063059,
-       "read": 6063059,
+       "loaded": 1575500,
+       "read": 1575500,
        "total_row": null
       },
       {
        "field": "balance_due_minor",
-       "loaded": 5963059,
-       "read": 5963059,
+       "loaded": 1288000,
+       "read": 1288000,
        "total_row": null
       }
      ]
@@ -379,43 +353,43 @@
   "problems": [],
   "rows": [
    {
-    "balance_due_minor": "5900000",
+    "balance_due_minor": "0",
     "currency": "INR",
-    "due_on": "2026-02-07",
-    "issued_on": "2026-01-05",
-    "number": "INV/2026/00041",
+    "due_on": "2026-12-15",
+    "issued_on": "2026-12-01",
+    "number": "INV/2026/00001",
     "reasons": [],
     "row": 1,
-    "status": "issued",
-    "subtotal_minor": "5000000",
-    "tax_minor": "900000",
-    "total_minor": "5900000"
+    "status": "paid",
+    "subtotal_minor": "250000",
+    "tax_minor": "37500",
+    "total_minor": "287500"
    },
    {
-    "balance_due_minor": "18059",
+    "balance_due_minor": "1150000",
     "currency": "INR",
-    "due_on": "2026-01-23",
-    "issued_on": "2026-01-08",
-    "number": "INV/2026/00042",
+    "due_on": "2027-01-09",
+    "issued_on": "2026-12-10",
+    "number": "INV/2026/00002",
     "reasons": [],
     "row": 2,
-    "status": "partially_paid",
-    "subtotal_minor": "100050",
-    "tax_minor": "18009",
-    "total_minor": "118059"
+    "status": "issued",
+    "subtotal_minor": "1000000",
+    "tax_minor": "150000",
+    "total_minor": "1150000"
    },
    {
-    "balance_due_minor": "45000",
-    "currency": "USD",
-    "due_on": null,
-    "issued_on": "2026-02-05",
-    "number": "/",
+    "balance_due_minor": "138000",
+    "currency": "INR",
+    "due_on": "2026-12-22",
+    "issued_on": "2026-12-22",
+    "number": null,
     "reasons": [],
     "row": 3,
     "status": "draft",
-    "subtotal_minor": "45000",
-    "tax_minor": "0",
-    "total_minor": "45000"
+    "subtotal_minor": "120000",
+    "tax_minor": "18000",
+    "total_minor": "138000"
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -454,27 +428,27 @@
       {
        "field": "type",
        "misfits": 0,
-       "present": 3
+       "present": 4
       },
       {
        "field": "lifecycle_stage",
        "misfits": 0,
-       "present": 3
+       "present": 4
       },
       {
        "field": "first_seen_at",
        "misfits": 0,
-       "present": 3
+       "present": 4
       }
      ],
-     "loaded": 3,
+     "loaded": 4,
      "reasons": {},
-     "rows": 3,
+     "rows": 4,
      "totals": []
     }
    ],
    "passed": true,
-   "sample_rows": 3
+   "sample_rows": 4
   },
   "fields": {
    "code": "trim(col(\"id\"))",
@@ -491,37 +465,48 @@
   "problems": [],
   "rows": [
    {
-    "code": "14",
-    "email": "accounts@lotus.example.com",
-    "first_seen_at": "2026-01-02T04:30:00+00:00",
+    "code": "7",
+    "email": "priya.sharma@example.com",
+    "first_seen_at": "2026-12-22T07:02:14+00:00",
     "lifecycle_stage": "active",
-    "name": "Lotus Wellness Pvt Ltd",
-    "phone_e164": "+918025550101",
+    "name": "Priya Sharma",
+    "phone_e164": "+919876543210",
     "reasons": [],
     "row": 1,
-    "type": "b2b"
-   },
-   {
-    "code": "15",
-    "email": null,
-    "first_seen_at": "2026-01-21T04:30:00+00:00",
-    "lifecycle_stage": "active",
-    "name": "Ravi Kumar",
-    "phone_e164": null,
-    "reasons": [],
-    "row": 2,
     "type": "b2c"
    },
    {
-    "code": "16",
-    "email": "orders@fitgear.example.com",
-    "first_seen_at": "2026-01-15T04:30:00+00:00",
-    "lifecycle_stage": "inactive",
-    "name": "FitGear Supplies",
-    "phone_e164": "+912260007000",
+    "code": "8",
+    "email": "accounts@lotus.example.com",
+    "first_seen_at": "2026-12-22T07:02:14+00:00",
+    "lifecycle_stage": "active",
+    "name": "Lotus Wellness Pvt Ltd",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2b"
+   },
+   {
+    "code": "9",
+    "email": "billing@ironsupply.example.com",
+    "first_seen_at": "2026-12-22T07:02:14+00:00",
+    "lifecycle_stage": "active",
+    "name": "Iron Supply Co",
+    "phone_e164": null,
     "reasons": [],
     "row": 3,
     "type": "vendor"
+   },
+   {
+    "code": "10",
+    "email": null,
+    "first_seen_at": "2026-12-22T07:02:14+00:00",
+    "lifecycle_stage": "inactive",
+    "name": "Closed Studio",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 4,
+    "type": "b2b"
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -560,44 +545,44 @@
       {
        "field": "direction",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "paid_at",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "status",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "currency",
        "misfits": 0,
-       "present": 3
+       "present": 1
       },
       {
        "field": "amount_minor",
        "misfits": 0,
-       "present": 3
+       "present": 1
       }
      ],
-     "loaded": 3,
+     "loaded": 1,
      "reasons": {},
-     "rows": 3,
+     "rows": 1,
      "totals": [
       {
        "field": "amount_minor",
-       "loaded": 35550025,
-       "read": 35550025,
+       "loaded": 287500,
+       "read": 287500,
        "total_row": null
       }
      ]
     }
    ],
    "passed": true,
-   "sample_rows": 3
+   "sample_rows": 1
   },
   "fields": {
    "amount_minor": "to_minor(cast(col(\"amount\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
@@ -613,34 +598,14 @@
   "problems": [],
   "rows": [
    {
-    "amount_minor": "100000",
-    "code": "PBNK1/2026/00007",
+    "amount_minor": "287500",
+    "code": "PBNK1/2026/00001",
     "currency": "INR",
     "direction": "received",
-    "paid_at": "2026-01-25T00:00:00+00:00",
+    "paid_at": "2026-12-12T00:00:00+00:00",
     "reasons": [],
     "row": 1,
     "status": "captured"
-   },
-   {
-    "amount_minor": "35400000",
-    "code": "PBNK1/2026/00008",
-    "currency": "INR",
-    "direction": "paid",
-    "paid_at": "2026-01-28T00:00:00+00:00",
-    "reasons": [],
-    "row": 2,
-    "status": "captured"
-   },
-   {
-    "amount_minor": "50025",
-    "code": "53",
-    "currency": "INR",
-    "direction": "received",
-    "paid_at": "2026-02-06T00:00:00+00:00",
-    "reasons": [],
-    "row": 3,
-    "status": "pending"
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -679,50 +644,50 @@
       {
        "field": "kind",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "currency",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "price_minor",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "cost_minor",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "is_active",
        "misfits": 0,
-       "present": 3
+       "present": 2
       }
      ],
-     "loaded": 3,
+     "loaded": 2,
      "reasons": {},
-     "rows": 3,
+     "rows": 2,
      "totals": [
       {
        "field": "price_minor",
-       "loaded": 30089950,
-       "read": 30089950,
+       "loaded": 370000,
+       "read": 370000,
        "total_row": null
       },
       {
        "field": "cost_minor",
-       "loaded": 21045000,
-       "read": 21045000,
+       "loaded": 60000,
+       "read": 60000,
        "total_row": null
       }
      ]
     }
    ],
    "passed": true,
-   "sample_rows": 3
+   "sample_rows": 2
   },
   "fields": {
    "category": "trim(col(\"categ_id.name\"))",
@@ -740,40 +705,28 @@
   "problems": [],
   "rows": [
    {
-    "category": "All / Equipment",
-    "code": "TM-T9",
-    "cost_minor": "21000000",
-    "currency": "INR",
-    "is_active": "true",
-    "kind": "goods",
-    "name": "Commercial treadmill T9",
-    "price_minor": "28500000",
-    "reasons": [],
-    "row": 1
-   },
-   {
-    "category": "All / Services",
-    "code": "32",
+    "category": "All",
+    "code": "MEM-M",
     "cost_minor": "0",
     "currency": "INR",
     "is_active": "true",
     "kind": "service",
-    "name": "Personal training (10 sessions)",
-    "price_minor": "1500050",
+    "name": "Monthly membership",
+    "price_minor": "250000",
     "reasons": [],
-    "row": 2
+    "row": 1
    },
    {
-    "category": "All / Equipment",
-    "code": "RB-3",
-    "cost_minor": "45000",
+    "category": "All",
+    "code": "YM-01",
+    "cost_minor": "60000",
     "currency": "INR",
-    "is_active": "false",
+    "is_active": "true",
     "kind": "goods",
-    "name": "Resistance bands set",
-    "price_minor": "89900",
+    "name": "Yoga mat",
+    "price_minor": "120000",
     "reasons": [],
-    "row": 3
+    "row": 2
    }
   ],
   "source_pk": "trim(col(\"id\"))",
@@ -812,61 +765,61 @@
       {
        "field": "status",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "ordered_at",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "currency",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "subtotal_minor",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "tax_minor",
        "misfits": 0,
-       "present": 3
+       "present": 2
       },
       {
        "field": "total_minor",
        "misfits": 0,
-       "present": 3
+       "present": 2
       }
      ],
-     "loaded": 3,
+     "loaded": 2,
      "reasons": {},
-     "rows": 3,
+     "rows": 2,
      "totals": [
       {
        "field": "subtotal_minor",
-       "loaded": 5145050,
-       "read": 5145050,
+       "loaded": 1120000,
+       "read": 1120000,
        "total_row": null
       },
       {
        "field": "tax_minor",
-       "loaded": 918009,
-       "read": 918009,
+       "loaded": 168000,
+       "read": 168000,
        "total_row": null
       },
       {
        "field": "total_minor",
-       "loaded": 6063059,
-       "read": 6063059,
+       "loaded": 1288000,
+       "read": 1288000,
        "total_row": null
       }
      ]
     }
    ],
    "passed": true,
-   "sample_rows": 3
+   "sample_rows": 2
   },
   "fields": {
    "currency": "coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\")",
@@ -883,37 +836,26 @@
   "problems": [],
   "rows": [
    {
-    "currency": "INR",
-    "number": "S00041",
-    "ordered_at": "2026-01-04T06:30:00+00:00",
+    "currency": "USD",
+    "number": "S00001",
+    "ordered_at": "2026-12-22T07:02:15+00:00",
     "reasons": [],
     "row": 1,
     "status": "confirmed",
-    "subtotal_minor": "5000000",
-    "tax_minor": "900000",
-    "total_minor": "5900000"
-   },
-   {
-    "currency": "INR",
-    "number": "S00042",
-    "ordered_at": "2026-01-07T11:30:00+00:00",
-    "reasons": [],
-    "row": 2,
-    "status": "pending",
-    "subtotal_minor": "100050",
-    "tax_minor": "18009",
-    "total_minor": "118059"
+    "subtotal_minor": "1000000",
+    "tax_minor": "150000",
+    "total_minor": "1150000"
    },
    {
     "currency": "USD",
-    "number": "S00043",
-    "ordered_at": "2026-02-04T09:30:00+00:00",
+    "number": "S00002",
+    "ordered_at": "2026-12-22T07:02:15+00:00",
     "reasons": [],
-    "row": 3,
-    "status": "cancelled",
-    "subtotal_minor": "45000",
-    "tax_minor": "0",
-    "total_minor": "45000"
+    "row": 2,
+    "status": "pending",
+    "subtotal_minor": "120000",
+    "tax_minor": "18000",
+    "total_minor": "138000"
    }
   ],
   "source_pk": "trim(col(\"id\"))",

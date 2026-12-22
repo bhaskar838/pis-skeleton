@@ -183,6 +183,13 @@ describe("OAuth sign-in", () => {
     expect(callbackQuery(new URLSearchParams({ state: "s", "accounts-server": "x".repeat(300) }))?.get("server")).toHaveLength(200);
   });
 
+  it("passes the shop Shopify names on as server, for control-api to check against the source's", () => {
+    const q = callbackQuery(
+      new URLSearchParams({ state: "s", code: "c", shop: "kesari-naturals.myshopify.com", hmac: "ab12", timestamp: "1" }),
+    );
+    expect(q?.toString()).toBe("state=s&code=c&server=kesari-naturals.myshopify.com");
+  });
+
   it("passes the company QuickBooks names on, within its length", () => {
     const q = callbackQuery(new URLSearchParams({ state: "s", code: "c", realmId: "4620816365175201" }));
     expect(q?.toString()).toBe("state=s&code=c&realmId=4620816365175201");

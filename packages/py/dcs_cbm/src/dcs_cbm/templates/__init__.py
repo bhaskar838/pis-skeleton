@@ -13,8 +13,10 @@ from dcs_cbm.templates import (
     quickbooks_online,
     razorpay,
     salesforce,
+    shopify,
     stripe,
     tally,
+    woocommerce,
     xero,
     zoho_books,
     zoho_crm,
@@ -36,6 +38,8 @@ TEMPLATES: tuple[Template, ...] = (
     *odoo.TEMPLATES,
     *stripe.TEMPLATES,
     *paypal.TEMPLATES,
+    *shopify.TEMPLATES,
+    *woocommerce.TEMPLATES,
     *generic.TEMPLATES,
 )
 

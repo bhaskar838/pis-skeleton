@@ -1,0 +1,67 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "shopify",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "shopify"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "shop": {
+        "type": "string",
+        "title": "Shop address",
+        "maxLength": 80,
+        "pattern": "^[a-z0-9][a-z0-9-]{0,59}\\.myshopify\\.com$",
+        "description": "Your shop's myshopify.com address, as Settings > Domains shows it: kesari-naturals.myshopify.com"
+      }
+    },
+    "required": [
+      "shop"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "title": "Orders",
+      "description": "Orders with their totals, taxes, discounts, refunds and payment and fulfilment state. Read by last change; past 60 days only when Shopify grants the app all orders.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "customers",
+      "title": "Customers",
+      "description": "Customers with their order count and lifetime spend. Names, e-mails and phones once Shopify approves the app for protected customer data. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "Products with their type, vendor and status. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updatedAt",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 2,
+    "scope": "credential"
+  }
+}

@@ -34,9 +34,10 @@ import json
 import logging
 import secrets
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final, Literal, cast
+from typing import Any, Final, Literal, cast
 
 from sqlalchemy import delete, select
 
@@ -237,6 +238,7 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
             s["name"] for s in spec["streams"] if s["default"]
         ]
         scopes = scopes_for(provider, version.connector_id, chosen)
+        server = _account_server(provider, source.config)
         verifier_box = None
         challenge = None
         if provider.pkce:
@@ -279,8 +281,26 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
         state=signed,
         scopes=scopes,
         challenge=challenge,
+        endpoint=provider.authorize_url_for(server),
     )
     return OAuthStartOut(authorize_url=url, expires_at=expires)
+
+
+def _account_server(provider: Provider, config: Mapping[str, Any]) -> str | None:
+    """The account's own host for a provider whose accounts each have one (Shopify's shop, ADR-0136), from the
+    source's settings, as an https origin; ``None`` for any other provider. A source that names none, or one the
+    provider does not take, cannot sign in yet."""
+    if provider.account_host is None:
+        return None
+    named = (config.get("settings") or {}).get(provider.account_host.setting)
+    try:
+        return provider.server(named if isinstance(named, str) else "")
+    except ValueError:
+        raise ProblemError(
+            409,
+            slug="oauth-account-needed",
+            detail=f"Name the {provider.title} account in the source's settings before signing in.",
+        ) from None
 
 
 # ---------------------------------------------------------------------------------------------- callback
@@ -362,7 +382,7 @@ async def callback(
             exc.extensions["source_id"] = str(claims.source_id)
         raise
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        await _api_source(session, ctx, claims.source_id)  # deleted meanwhile: 404
+        source = await _api_source(session, ctx, claims.source_id)  # deleted meanwhile: 404
     if error is not None:
         reason = error if error in VENDOR_ERRORS else "other"
         await _refused(state, ctx, claims.source_id, provider.id, f"vendor_{reason}")
@@ -383,7 +403,11 @@ async def callback(
         )
     try:  # a regional provider's callback names the account's server: one of the provider's (ADR-0130)
         chosen = provider.server(server)
-    except ValueError:
+        if provider.account_host is not None and chosen != _account_server(provider, source.config):
+            raise ValueError(
+                "the callback names another account than the source's"
+            )  # Shopify's shop (ADR-0136)
+    except (ValueError, ProblemError):
         await _refused(state, ctx, claims.source_id, provider.id, "server_invalid")
         raise ProblemError(
             400,

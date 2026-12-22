@@ -1,4 +1,5 @@
 # WooCommerce (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0136): the store's REST API at its own address, recorded from WooCommerce 11.4.1.
 id: woocommerce
 display_name: WooCommerce
 vendor_url: https://woocommerce.com
@@ -7,7 +8,7 @@ deployment: self_hosted
 regions_common: [global, in, eu, us]
 channels:
   api:
-    connector: null
+    connector: woocommerce
     auth: [api_key_pair]
     coverage: FULL
     objects: [orders, order_notes, order_refunds, products, product_variations, product_categories, customers,
@@ -15,12 +16,13 @@ channels:
     gaps: []
     rate_limits: null
     plan_requirements: "WooCommerce 3.5+, WordPress 4.4+ and pretty permalinks"
-    incremental: null
+    incremental: true
     webhooks: true
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: woocommerce
 verified_source: https://woocommerce.github.io/woocommerce-rest-api-docs/
 verified_at: "2026-12-21"
-notes: "Consumer key and secret over HTTPS; the reference filters lists by publish date only. The store is on a host
-  the owner types, behind the egress guard."
+notes: "Consumer key and secret over HTTPS. The reference filters lists by publish date only, but a WooCommerce 11.4.1
+  store's routes take modified_after for orders and products (not customers). The store is on a host the owner types,
+  behind the egress guard."

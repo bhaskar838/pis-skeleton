@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "account.payment",
               "search_read",
@@ -71,80 +69,48 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 51,
-              "name": "PBNK1/2026/00007",
+              "id": 1,
+              "name": "PBNK1/2026/00001",
               "payment_type": "inbound",
               "partner_type": "customer",
               "partner_id": [
-                15,
-                "Ravi Kumar"
+                7,
+                "Priya Sharma"
               ],
-              "amount": 1000,
+              "amount": 2875.0,
               "currency_id": [
                 20,
                 "INR"
               ],
-              "date": "2026-01-25",
-              "state": "posted",
-              "create_date": "2026-01-25 04:30:00",
-              "write_date": "2026-01-25 04:30:00"
-            },
-            {
-              "id": 52,
-              "name": "PBNK1/2026/00008",
-              "payment_type": "outbound",
-              "partner_type": "supplier",
-              "partner_id": [
-                16,
-                "FitGear Supplies"
-              ],
-              "amount": 354000,
-              "currency_id": [
-                20,
-                "INR"
-              ],
-              "date": "2026-01-28",
-              "state": "posted",
-              "create_date": "2026-01-28 04:30:00",
-              "write_date": "2026-01-28 05:30:00"
-            },
-            {
-              "id": 53,
-              "name": false,
-              "payment_type": "inbound",
-              "partner_type": "customer",
-              "partner_id": [
-                14,
-                "Lotus Wellness Pvt Ltd"
-              ],
-              "amount": 500.25,
-              "currency_id": [
-                20,
-                "INR"
-              ],
-              "date": "2026-02-06",
-              "state": "draft",
-              "create_date": "2026-02-06 04:30:00",
-              "write_date": "2026-02-06 04:30:00"
+              "date": "2026-12-12",
+              "state": "paid",
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }

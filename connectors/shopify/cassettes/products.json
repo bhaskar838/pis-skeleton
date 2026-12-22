@@ -1,0 +1,81 @@
+{
+  "cassette_version": 1,
+  "connector": "shopify",
+  "synthetic": true,
+  "reference": "https://shopify.dev/docs/api/admin-graphql/2026-10/queries/products",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/admin/api/2026-10/graphql.json",
+        "headers": {
+          "X-Shopify-Access-Token": "cassette-access-token"
+        },
+        "json": {
+          "query": "query Products($first: Int!, $after: String, $query: String) {\n  products(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {\n    nodes { id title handle status productType vendor createdAt updatedAt }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+          "variables": {
+            "first": 100,
+            "after": null,
+            "query": "updated_at:<='2026-03-10T00:00:00Z'"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "products": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Product/901",
+                  "title": "Kesari Saffron Face Oil",
+                  "handle": "saffron-face-oil",
+                  "status": "ACTIVE",
+                  "productType": "Skin Care",
+                  "vendor": "Kesari Naturals",
+                  "createdAt": "2025-09-01T06:00:00Z",
+                  "updatedAt": "2025-12-15T06:00:00Z"
+                },
+                {
+                  "id": "gid://shopify/Product/903",
+                  "title": "Rose Water Mist (old label)",
+                  "handle": "rose-water-mist-old",
+                  "status": "ARCHIVED",
+                  "productType": "Skin Care",
+                  "vendor": "Kesari Naturals",
+                  "createdAt": "2025-03-10T06:00:00Z",
+                  "updatedAt": "2026-01-02T07:00:00Z"
+                },
+                {
+                  "id": "gid://shopify/Product/902",
+                  "title": "Ubtan Gift Box",
+                  "handle": "ubtan-gift-box",
+                  "status": "DRAFT",
+                  "productType": "Gift Sets",
+                  "vendor": "Kesari Naturals",
+                  "createdAt": "2026-02-10T06:00:00Z",
+                  "updatedAt": "2026-02-11T06:00:00Z"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJsYXN0X2lkIjo5MDJ9"
+              }
+            }
+          },
+          "extensions": {
+            "cost": {
+              "requestedQueryCost": 1202,
+              "actualQueryCost": 5,
+              "throttleStatus": {
+                "maximumAvailable": 2000.0,
+                "currentlyAvailable": 1995,
+                "restoreRate": 100.0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

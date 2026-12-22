@@ -15,10 +15,16 @@ one provider may serve several connectors (Google's), so scopes are per connecto
   kept with the tokens and a connector reads its API there (``RestConnector.BASE_FROM``, ADR-0130). A vendor that
   signs each account in at its own region's server (Zoho's ``accounts-server``) lists those servers under
   ``regional``; the callback's server, when it is one of them, is where the code is exchanged and every refresh goes.
+* a vendor where each account is its own host, sign-in included (Shopify's shop, ADR-0136), says so under
+  ``account_host``: a source's setting names the host before the sign-in, which happens there; the callback names it
+  again, and the code is exchanged and every refresh sent there. ``token_params`` go with the code's exchange
+  (Shopify's ``expiring=1``, which asks for an access token that lapses and a refresh token).
 
 Rules a schema cannot say: the file is named after its ``provider``; every URL is https; a scope never holds the
 separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again); a
-kept field's pattern compiles and its simulator example fits it; the token endpoint's own server is a regional one.
+kept field's pattern compiles and its simulator example fits it; the token endpoint's own server is a regional one;
+an account host's pattern compiles, its example fits it, and the sign-in and token addresses are written at the
+example's host; a provider is regional or per account, never both.
 Errors name the path and the rule, never a value. Nothing here performs I/O beyond reading the files.
 """
 
@@ -87,6 +93,21 @@ class Regional:
 
 
 @dataclass(frozen=True)
+class AccountHost:
+    """Each account at its own host, its sign-in included (Shopify's shop, ADR-0136): the source's ``setting`` names
+    it before the sign-in, and the callback's ``param`` names it again. Every host must fit ``pattern`` (whole); the
+    provider's addresses are written at ``example``'s."""
+
+    setting: str
+    param: str
+    pattern: re.Pattern[str]
+    example: str
+
+    def fits(self, value: object) -> bool:
+        return isinstance(value, str) and len(value) <= 255 and self.pattern.fullmatch(value) is not None
+
+
+@dataclass(frozen=True)
 class Provider:
     id: str
     title: str
@@ -106,6 +127,8 @@ class Provider:
     revoke_url: str | None = None
     keep: Mapping[str, Kept] = field(default_factory=dict)
     regional: Regional | None = None
+    account_host: AccountHost | None = None
+    token_params: Mapping[str, str] = field(default_factory=dict)  # sent with the code's exchange
 
     @property
     def from_callback(self) -> dict[str, Kept]:
@@ -117,20 +140,35 @@ class Provider:
         return (urlsplit(self.token_url).hostname or "").lower()
 
     def server(self, value: str | None) -> str | None:
-        """A callback's regional server as one of the provider's (``None``: none named, or the provider has none).
-        Raises ``ValueError`` for a server the provider does not list."""
-        if value is None or self.regional is None:
+        """The account's own server: a callback's regional server as one of the provider's, or an account host (bare
+        or as an https origin) that fits the provider's pattern, as an https origin. ``None``: none named, or the
+        provider has neither. Raises ``ValueError`` for a server the provider does not take."""
+        if value is None:
             return None
         server = value.strip().rstrip("/").lower()
+        if self.account_host is not None:
+            host = server.removeprefix("https://")
+            if not self.account_host.fits(host):
+                raise ValueError("not an account host the provider takes")
+            return "https://" + host
+        if self.regional is None:
+            return None
         if server not in self.regional.servers:
             raise ValueError("not one of the provider's regional servers")
         return server
 
     def token_url_for(self, server: str | None) -> str:
-        """Where a code is exchanged and a token refreshed: the token endpoint's path on the account's regional
-        server, else the token endpoint itself."""
+        """Where a code is exchanged and a token refreshed: the token endpoint's path on the account's own server,
+        else the token endpoint itself."""
         chosen = self.server(server)
         return self.token_url if chosen is None else chosen + urlsplit(self.token_url).path
+
+    def authorize_url_for(self, server: str | None) -> str:
+        """The sign-in page: at the account's host for a provider whose accounts each have one (``server``, from the
+        source's setting), else the provider's."""
+        if self.account_host is None or server is None:
+            return self.authorize_url
+        return f"{self.server(server)}{urlsplit(self.authorize_url).path}"
 
     @property
     def token_auth_method(self) -> str:
@@ -184,6 +222,20 @@ def provider_errors(doc: Any, name: str | None = None) -> list[str]:
             errors.append(f"/keep/{field_name}/example: fits the pattern")
         if kept.get("from", "answer") == "answer" and not kept["pattern"].startswith("^https://"):
             errors.append(f"/keep/{field_name}/pattern: an https address")
+    if "account_host" in doc:
+        if "regional" in doc:
+            errors.append("/account_host: a provider is regional or per account, not both")
+        rule = doc["account_host"]
+        try:
+            pattern = re.compile(rule["pattern"])
+        except re.error:
+            errors.append("/account_host/pattern: a regular expression")
+        else:
+            if pattern.fullmatch(rule["example"]) is None:
+                errors.append("/account_host/example: fits the pattern")
+            for key in ("authorize_url", "token_url"):
+                if (urlsplit(doc[key]).hostname or "") != rule["example"]:
+                    errors.append(f"/{key}: written at the account host's example")
     if "regional" in doc:
         servers = doc["regional"]["servers"]
         if any(urlsplit(s).scheme != "https" or urlsplit(s).path not in ("", "/") for s in servers):
@@ -228,6 +280,17 @@ def parse_provider(doc: Any, name: str | None = None) -> Provider:
             if "regional" in doc
             else None
         ),
+        account_host=(
+            AccountHost(
+                doc["account_host"]["setting"],
+                doc["account_host"]["param"],
+                re.compile(doc["account_host"]["pattern"]),
+                doc["account_host"]["example"],
+            )
+            if "account_host" in doc
+            else None
+        ),
+        token_params=dict(doc.get("token_params", {})),
     )
 
 

@@ -1,0 +1,367 @@
+{
+ "customers": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"defaultEmailAddress.emailAddress\"))",
+   "first_seen_at": "parse_datetime(col(\"createdAt\"), \"ISO 8601\")",
+   "name": "coalesce(nullif(trim(concat(coalesce(col(\"firstName\"), \"\"), \" \", coalesce(col(\"lastName\"), \"\"))), \"\"), col(\"defaultEmailAddress.emailAddress\"), col(\"id\"))",
+   "phone_e164": "phone_e164(col(\"defaultPhoneNumber.phoneNumber\"), \"IN\")",
+   "type": "\"b2c\""
+  },
+  "notes": [
+   "matched template shopify_customers@1: Shopify customers: one row per customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "gid://shopify/Customer/711",
+    "email": "priya.sharma@example.com",
+    "first_seen_at": "2025-11-02T08:00:00+00:00",
+    "name": "Priya Sharma",
+    "phone_e164": "+919876543210",
+    "reasons": [],
+    "row": 1,
+    "type": "b2c"
+   },
+   {
+    "code": "gid://shopify/Customer/713",
+    "email": "guest.buyer@example.com",
+    "first_seen_at": "2026-02-01T10:00:00+00:00",
+    "name": "guest.buyer@example.com",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2c"
+   },
+   {
+    "code": "gid://shopify/Customer/712",
+    "email": "arjun.mehta@example.com",
+    "first_seen_at": "2026-01-18T14:15:00+00:00",
+    "name": "Arjun Mehta",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 3,
+    "type": "b2c"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:shopify_customers@1"
+ },
+ "customers.tags": {
+  "template": null
+ },
+ "orders": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "order",
+     "fields": [
+      {
+       "field": "ordered_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "payment_status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "discount_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 414915,
+       "read": 414915,
+       "total_row": null
+      },
+      {
+       "field": "discount_minor",
+       "loaded": 20000,
+       "read": 20000,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 74685,
+       "read": 74685,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 489600,
+       "read": 489600,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "channel": "\"shopify\"",
+   "currency": "upper(trim(col(\"currencyCode\")))",
+   "discount_minor": "to_minor(cast(col(\"totalDiscountsSet.shopMoney.amount\"), decimal), upper(trim(col(\"currencyCode\"))))",
+   "number": "trim(col(\"name\"))",
+   "ordered_at": "parse_datetime(col(\"processedAt\"), \"ISO 8601\")",
+   "payment_status": "map_values(col(\"displayFinancialStatus\"), {\"PAID\": \"paid\", \"PARTIALLY_PAID\": \"partially_paid\", \"PENDING\": \"pending\", \"AUTHORIZED\": \"pending\", \"REFUNDED\": \"refunded\", \"PARTIALLY_REFUNDED\": \"partially_refunded\", \"VOIDED\": \"failed\", \"EXPIRED\": \"failed\"}, \"other\")",
+   "status": "if_(is_null(col(\"cancelledAt\")), if_(regex_match(col(\"displayFulfillmentStatus\"), \"^FULFILLED$\"), \"fulfilled\", map_values(col(\"displayFinancialStatus\"), {\"PAID\": \"paid\", \"PARTIALLY_REFUNDED\": \"paid\", \"PARTIALLY_PAID\": \"confirmed\", \"AUTHORIZED\": \"confirmed\", \"PENDING\": \"pending\", \"REFUNDED\": \"returned\", \"VOIDED\": \"cancelled\", \"EXPIRED\": \"cancelled\"}, \"other\")), \"cancelled\")",
+   "subtotal_minor": "to_minor(cast(col(\"subtotalPriceSet.shopMoney.amount\"), decimal), upper(trim(col(\"currencyCode\"))))",
+   "tax_minor": "to_minor(cast(col(\"totalTaxSet.shopMoney.amount\"), decimal), upper(trim(col(\"currencyCode\"))))",
+   "total_minor": "to_minor(cast(col(\"totalPriceSet.shopMoney.amount\"), decimal), upper(trim(col(\"currencyCode\"))))"
+  },
+  "notes": [
+   "matched template shopify_orders@1: Shopify orders: one row per order"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "channel": "shopify",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "#1001",
+    "ordered_at": "2026-01-04T05:12:40+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 1,
+    "status": "fulfilled",
+    "subtotal_minor": "127034",
+    "tax_minor": "22866",
+    "total_minor": "149900"
+   },
+   {
+    "channel": "shopify",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "#1003",
+    "ordered_at": "2026-02-02T11:45:10+00:00",
+    "payment_status": "failed",
+    "reasons": [],
+    "row": 2,
+    "status": "cancelled",
+    "subtotal_minor": "67712",
+    "tax_minor": "12188",
+    "total_minor": "79900"
+   },
+   {
+    "channel": "shopify",
+    "currency": "INR",
+    "discount_minor": "20000",
+    "number": "#1002",
+    "ordered_at": "2026-01-18T14:20:05+00:00",
+    "payment_status": "partially_refunded",
+    "reasons": [],
+    "row": 3,
+    "status": "fulfilled",
+    "subtotal_minor": "220169",
+    "tax_minor": "39631",
+    "total_minor": "259800"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "order",
+  "template": "template:shopify_orders@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "brand": "trim(col(\"vendor\"))",
+   "category": "trim(col(\"productType\"))",
+   "code": "trim(col(\"id\"))",
+   "is_active": "regex_match(col(\"status\"), \"^ACTIVE$\")",
+   "kind": "\"goods\"",
+   "name": "trim(col(\"title\"))"
+  },
+  "notes": [
+   "matched template shopify_products@1: Shopify products: one row per product"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "brand": "Kesari Naturals",
+    "category": "Skin Care",
+    "code": "gid://shopify/Product/901",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Kesari Saffron Face Oil",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "brand": "Kesari Naturals",
+    "category": "Skin Care",
+    "code": "gid://shopify/Product/903",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Rose Water Mist (old label)",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "brand": "Kesari Naturals",
+    "category": "Gift Sets",
+    "code": "gid://shopify/Product/902",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Ubtan Gift Box",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:shopify_products@1"
+ }
+}

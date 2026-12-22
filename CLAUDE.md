@@ -118,7 +118,11 @@ Commit format: conventional commits.
   organisation found by `GET /organizations`, Odoo's JSON-RPC at the address the owner types (a spec `hosts`
   setting), its `[id, name]` links made objects (`odoo_record`). `stripe` and `paypal` (ADR-0135): Stripe's lists
   by creation time (`StripePages`, a pinned `Stripe-Version`), PayPal's client-credentials token kept in memory and
-  Transaction Search walked in 31-day windows (`TransactionWindows`). The Makefile, CI and `gate.sh` (which loops over
+  Transaction Search walked in 31-day windows (`TransactionWindows`). `shopify` and `woocommerce` (ADR-0136):
+  Shopify's provider an `account_host` (the source's `shop` setting is where it signs in; the callback's `shop` must
+  match; `token_params` `expiring=1`), its GraphQL throttling a 200 read as a 429 (`answer_status`); WooCommerce at
+  the store's typed address; their cassettes and Odoo's are recordings (`cassette.Recorder`, from instances on the
+  build server). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

@@ -1,0 +1,371 @@
+{
+ "customers": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"email\"))",
+   "first_seen_at": "parse_datetime(col(\"date_created_gmt\"), \"ISO 8601\", \"UTC\")",
+   "name": "coalesce(nullif(trim(concat(coalesce(col(\"first_name\"), \"\"), \" \", coalesce(col(\"last_name\"), \"\"))), \"\"), col(\"email\"))",
+   "type": "\"b2c\""
+  },
+  "notes": [
+   "matched template woocommerce_customers@1: WooCommerce customers: one row per registered customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "2",
+    "email": "priya.sharma@example.com",
+    "first_seen_at": "2026-12-22T06:15:00+00:00",
+    "name": "Priya Sharma",
+    "reasons": [],
+    "row": 1,
+    "type": "b2c"
+   },
+   {
+    "code": "3",
+    "email": "arjun.mehta@example.com",
+    "first_seen_at": "2026-12-22T06:15:04+00:00",
+    "name": "Arjun Mehta",
+    "reasons": [],
+    "row": 2,
+    "type": "b2c"
+   },
+   {
+    "code": "4",
+    "email": "guest.buyer@example.com",
+    "first_seen_at": "2026-12-22T06:15:10+00:00",
+    "name": "guest.buyer@example.com",
+    "reasons": [],
+    "row": 3,
+    "type": "b2c"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:woocommerce_customers@1"
+ },
+ "orders": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "order",
+     "fields": [
+      {
+       "field": "ordered_at",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "payment_status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "discount_minor",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "shipping_minor",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 4
+      }
+     ],
+     "loaded": 4,
+     "reasons": {},
+     "rows": 4,
+     "totals": [
+      {
+       "field": "discount_minor",
+       "loaded": 0,
+       "read": 0,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 0,
+       "read": 0,
+       "total_row": null
+      },
+      {
+       "field": "shipping_minor",
+       "loaded": 12000,
+       "read": 12000,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 1361200,
+       "read": 1361200,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 4
+  },
+  "fields": {
+   "channel": "\"woocommerce\"",
+   "currency": "upper(trim(col(\"currency\")))",
+   "discount_minor": "to_minor(cast(col(\"discount_total\"), decimal), upper(trim(col(\"currency\"))))",
+   "number": "trim(col(\"number\"))",
+   "ordered_at": "parse_datetime(col(\"date_created_gmt\"), \"ISO 8601\", \"UTC\")",
+   "payment_method": "trim(col(\"payment_method_title\"))",
+   "payment_status": "if_(regex_match(col(\"status\"), \"^refunded$\"), \"refunded\", if_(regex_match(col(\"status\"), \"^failed$\"), \"failed\", if_(is_null(col(\"date_paid_gmt\")), \"pending\", \"paid\")))",
+   "shipping_minor": "to_minor(cast(col(\"shipping_total\"), decimal), upper(trim(col(\"currency\"))))",
+   "status": "map_values(col(\"status\"), {\"pending\": \"pending\", \"checkout-draft\": \"pending\", \"on-hold\": \"pending\", \"processing\": \"paid\", \"completed\": \"fulfilled\", \"cancelled\": \"cancelled\", \"refunded\": \"returned\"}, \"other\")",
+   "tax_minor": "to_minor(cast(col(\"total_tax\"), decimal), upper(trim(col(\"currency\"))))",
+   "total_minor": "to_minor(cast(col(\"total\"), decimal), upper(trim(col(\"currency\"))))"
+  },
+  "notes": [
+   "matched template woocommerce_orders@1: WooCommerce orders: one row per order"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "channel": "woocommerce",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "14",
+    "ordered_at": "2026-12-22T06:15:17+00:00",
+    "payment_method": "Razorpay",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 1,
+    "shipping_minor": "6000",
+    "status": "paid",
+    "tax_minor": "0",
+    "total_minor": "155900"
+   },
+   {
+    "channel": "woocommerce",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "16",
+    "ordered_at": "2026-12-22T06:16:04+00:00",
+    "payment_method": "Cash on delivery",
+    "payment_status": "pending",
+    "reasons": [],
+    "row": 2,
+    "shipping_minor": "0",
+    "status": "pending",
+    "tax_minor": "0",
+    "total_minor": "399800"
+   },
+   {
+    "channel": "woocommerce",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "17",
+    "ordered_at": "2026-12-22T06:16:26+00:00",
+    "payment_method": "Cash on delivery",
+    "payment_status": "pending",
+    "reasons": [],
+    "row": 3,
+    "shipping_minor": "0",
+    "status": "cancelled",
+    "tax_minor": "0",
+    "total_minor": "449700"
+   },
+   {
+    "channel": "woocommerce",
+    "currency": "INR",
+    "discount_minor": "0",
+    "number": "15",
+    "ordered_at": "2026-12-22T06:15:28+00:00",
+    "payment_method": "Razorpay",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 4,
+    "shipping_minor": "6000",
+    "status": "fulfilled",
+    "tax_minor": "0",
+    "total_minor": "355800"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "order",
+  "template": "template:woocommerce_orders@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(nullif(trim(col(\"sku\")), \"\"), col(\"id\"))",
+   "is_active": "regex_match(col(\"status\"), \"^publish$\")",
+   "kind": "map_values(col(\"type\"), {\"simple\": \"goods\", \"variable\": \"goods\", \"grouped\": \"bundle\", \"external\": \"goods\"}, \"other\")",
+   "name": "trim(col(\"name\"))"
+  },
+  "notes": [
+   "matched template woocommerce_products@1: WooCommerce products: one row per product"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "KN-SFO-30",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Kesari Saffron Face Oil",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "KN-UGB-01",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Ubtan Gift Box",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "KN-RWM-100",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Rose Water Mist (new label)",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:woocommerce_products@1"
+ }
+}

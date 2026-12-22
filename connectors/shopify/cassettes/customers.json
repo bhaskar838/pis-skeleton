@@ -1,0 +1,112 @@
+{
+  "cassette_version": 1,
+  "connector": "shopify",
+  "synthetic": true,
+  "reference": "https://shopify.dev/docs/api/admin-graphql/2026-10/queries/customers",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/admin/api/2026-10/graphql.json",
+        "headers": {
+          "X-Shopify-Access-Token": "cassette-access-token"
+        },
+        "json": {
+          "query": "query Customers($first: Int!, $after: String, $query: String) {\n  customers(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {\n    nodes {\n      id firstName lastName createdAt updatedAt numberOfOrders state tags\n      defaultEmailAddress { emailAddress }\n      defaultPhoneNumber { phoneNumber }\n      amountSpent { amount currencyCode }\n    }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+          "variables": {
+            "first": 100,
+            "after": null,
+            "query": "updated_at:<='2026-03-10T00:00:00Z'"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "customers": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Customer/711",
+                  "firstName": "Priya",
+                  "lastName": "Sharma",
+                  "createdAt": "2025-11-02T08:00:00Z",
+                  "updatedAt": "2026-01-06T09:30:00Z",
+                  "numberOfOrders": "1",
+                  "state": "ENABLED",
+                  "tags": [
+                    "repeat"
+                  ],
+                  "defaultEmailAddress": {
+                    "emailAddress": "priya.sharma@example.com"
+                  },
+                  "defaultPhoneNumber": {
+                    "phoneNumber": "+919876543210"
+                  },
+                  "amountSpent": {
+                    "amount": "1499.00",
+                    "currencyCode": "INR"
+                  }
+                },
+                {
+                  "id": "gid://shopify/Customer/713",
+                  "firstName": null,
+                  "lastName": null,
+                  "createdAt": "2026-02-01T10:00:00Z",
+                  "updatedAt": "2026-02-01T10:00:00Z",
+                  "numberOfOrders": "0",
+                  "state": "DISABLED",
+                  "tags": [],
+                  "defaultEmailAddress": {
+                    "emailAddress": "guest.buyer@example.com"
+                  },
+                  "defaultPhoneNumber": null,
+                  "amountSpent": {
+                    "amount": "0.00",
+                    "currencyCode": "INR"
+                  }
+                },
+                {
+                  "id": "gid://shopify/Customer/712",
+                  "firstName": "Arjun",
+                  "lastName": "Mehta",
+                  "createdAt": "2026-01-18T14:15:00Z",
+                  "updatedAt": "2026-02-20T08:15:30Z",
+                  "numberOfOrders": "1",
+                  "state": "ENABLED",
+                  "tags": [
+                    "wholesale",
+                    "mumbai"
+                  ],
+                  "defaultEmailAddress": {
+                    "emailAddress": "arjun.mehta@example.com"
+                  },
+                  "defaultPhoneNumber": null,
+                  "amountSpent": {
+                    "amount": "2099.00",
+                    "currencyCode": "INR"
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJsYXN0X2lkIjo3MTJ9"
+              }
+            }
+          },
+          "extensions": {
+            "cost": {
+              "requestedQueryCost": 1202,
+              "actualQueryCost": 8,
+              "throttleStatus": {
+                "maximumAvailable": 2000.0,
+                "currentlyAvailable": 1992,
+                "restoreRate": 100.0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

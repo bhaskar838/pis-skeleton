@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "crm.lead",
               "search_read",
@@ -83,68 +81,77 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 91,
-              "name": "Corporate wellness pilot",
-              "type": "opportunity",
-              "contact_name": "Meera Iyer",
-              "partner_name": "Lotus Wellness Pvt Ltd",
-              "email_from": "meera.iyer@example.com",
-              "phone": "+91 98860 44556",
+              "id": 2,
+              "name": "Walk-in enquiry",
+              "type": "lead",
+              "contact_name": "Rahul",
+              "partner_name": false,
+              "email_from": false,
+              "phone": "+91 99887 77665",
               "stage_id": [
-                2,
-                "Qualified"
+                1,
+                "New"
               ],
               "active": true,
-              "create_date": "2026-01-06 04:30:00",
-              "write_date": "2026-01-12 04:30:00"
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             },
             {
-              "id": 92,
-              "name": "Website enquiry",
-              "type": "lead",
-              "contact_name": "Nisha Pillai",
-              "partner_name": "Pillai Fitness Studio",
-              "email_from": "nisha.pillai@example.com",
-              "phone": false,
-              "stage_id": false,
-              "active": true,
-              "create_date": "2026-01-09 04:30:00",
-              "write_date": "2026-01-09 04:30:00"
-            },
-            {
-              "id": 93,
-              "name": "Franchise",
+              "id": 3,
+              "name": "Student discount ask",
               "type": "opportunity",
-              "contact_name": false,
-              "partner_name": "Coastal Sports Club",
+              "contact_name": "Ira",
+              "partner_name": false,
               "email_from": false,
-              "phone": "+91 80 4000 1234",
+              "phone": false,
               "stage_id": [
                 1,
                 "New"
               ],
               "active": false,
-              "create_date": "2026-01-10 04:30:00",
-              "write_date": "2026-01-20 04:30:00"
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 1,
+              "name": "Corporate wellness for 40",
+              "type": "opportunity",
+              "contact_name": "Neha Rao",
+              "partner_name": "Acme Corp",
+              "email_from": "neha.rao@example.com",
+              "phone": false,
+              "stage_id": [
+                1,
+                "New"
+              ],
+              "active": true,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:17"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }

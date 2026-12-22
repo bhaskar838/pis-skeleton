@@ -272,8 +272,9 @@ export function callbackQuery(params: URLSearchParams): URLSearchParams | undefi
   const error = params.get("error");
   if (code !== null) out.set("code", code.slice(0, 4096));
   if (error !== null) out.set("error", error.slice(0, 64));
-  // A regional provider's server (ADR-0130): Zoho names the account's in `accounts-server`; control-api checks it.
-  const server = params.get("accounts-server");
+  // An account's own server (ADR-0130, ADR-0136): Zoho names its region's in `accounts-server`, Shopify the shop in
+  // `shop`; control-api checks it.
+  const server = params.get("accounts-server") ?? params.get("shop");
   if (server !== null) out.set("server", server.slice(0, 200));
   // QuickBooks names the company signed in to (ADR-0133); control-api checks it against the provider's pattern.
   const realm = params.get("realmId");

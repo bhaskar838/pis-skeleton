@@ -1,0 +1,83 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "woocommerce",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        {
+          "name": "consumer_key",
+          "title": "Consumer key",
+          "secret": false,
+          "max_length": 80
+        },
+        {
+          "name": "consumer_secret",
+          "title": "Consumer secret",
+          "secret": true,
+          "max_length": 80
+        }
+      ],
+      "help": "In WordPress: WooCommerce, Settings, Advanced, REST API, Add key, with Read permission. Copy the consumer key and secret; WooCommerce shows the secret once."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Store address",
+        "format": "uri",
+        "description": "Your store's address, https only: https://shop.example.com"
+      }
+    },
+    "required": [
+      "url"
+    ],
+    "additionalProperties": false
+  },
+  "hosts": [
+    "url"
+  ],
+  "streams": [
+    {
+      "name": "orders",
+      "title": "Orders",
+      "description": "Orders with their status, totals, taxes, discounts, shipping and payment method; no addresses. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "date_modified_gmt",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "customers",
+      "title": "Customers",
+      "description": "Registered customers with their names and e-mails; no addresses, no staff. Read whole on every sync: WooCommerce filters customers by nothing that changes.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "Products with their SKU, type, status and price. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "date_modified_gmt",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}

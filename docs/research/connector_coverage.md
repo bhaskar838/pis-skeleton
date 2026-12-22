@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 14 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 16 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -170,7 +170,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Shiprocket (`shiprocket`) | logistics | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | ShipStation (`shipstation`) | logistics | cloud | FULL | none | unknown | yes | [2026-12-22](https://www.shipstation.com/docs/api/orders/list-orders/) |
 | Shipway (`shipway`) | logistics | cloud | PARTIAL | none | unknown | unknown | hypothesis |
-| Shopify (`shopify`) | ecommerce | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://shopify.dev/docs/api/usage/access-scopes) |
+| Shopify (`shopify`) | ecommerce | cloud | FULL | `shopify` | oauth2 | unknown | [2026-12-21](https://shopify.dev/docs/api/usage/access-scopes) |
 | Shopify POS (`shopify_pos`) | pos, retail | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://shopify.dev/docs/api/admin-graphql/latest/queries/orders) |
 | Slack (`slack`) | communication, messaging | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://docs.slack.dev/reference/methods/conversations.history) |
 | Smartsheet (`smartsheet`) | project_management, productivity | cloud | PARTIAL | none | bearer_token | unknown | [2026-12-22](https://developers.smartsheet.com/api/smartsheet/introduction) |
@@ -199,7 +199,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | WhatsApp Business Platform (`whatsapp_business_cloud`) | messaging | cloud | EVENTS_ONLY | none | bearer_token | yes | [2026-12-21](https://developers.facebook.com/docs/whatsapp/cloud-api) |
 | Wix Stores (`wix_stores`) | ecommerce | cloud | PARTIAL | none | unknown | yes | [2026-12-21](https://dev.wix.com/docs/rest/business-solutions/stores/) |
 | Wodify (`wodify`) | fitness, vertical_saas | cloud | EXPORT_ONLY | none | unknown | unknown | hypothesis |
-| WooCommerce (`woocommerce`) | ecommerce | self_hosted | FULL | none | api_key_pair | yes | [2026-12-21](https://woocommerce.github.io/woocommerce-rest-api-docs/) |
+| WooCommerce (`woocommerce`) | ecommerce | self_hosted | FULL | `woocommerce` | api_key_pair | yes | [2026-12-21](https://woocommerce.github.io/woocommerce-rest-api-docs/) |
 | Workday (`workday`) | hr, payroll, erp | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Wrike (`wrike`) | project_management | cloud | PARTIAL | none | oauth2, bearer_token | yes | [2026-12-22](https://developers.wrike.com/api/v4/tasks/) |
 | X Ads (`x_ads`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |

@@ -1,0 +1,30 @@
+# Shopify (ADR-0136): every shop is its own host (<shop>.myshopify.com), and the sign-in, the code's exchange and
+# every refresh happen there: the source's `shop` setting names it before the sign-in, and the callback names it again
+# (`shop`), which must be the same. The code is exchanged with expiring=1: public apps created since 2026-04-01, and
+# every public app from 2027-01-01, get an access token that lapses after an hour (expires_in) and a refresh token
+# (90 days, renewed by each refresh, which answers a new one). No PKCE; the app's secret goes in the form. Scopes are
+# comma-separated; orders older than 60 days need read_all_orders, which Shopify grants an app on request (P4-Q2).
+# The callback also carries an hmac over its parameters, signed with the app's secret: DCS's own signed, single-use
+# state already binds the callback to the sign-in it started, and the code is worth nothing without the secret.
+provider: shopify
+title: Shopify
+reference: https://shopify.dev/docs/apps/build/authentication-authorization/authenticate-standalone-apps
+authorize_url: https://dcs-example.myshopify.com/admin/oauth/authorize
+token_url: https://dcs-example.myshopify.com/admin/oauth/access_token
+pkce: false
+client_auth: body
+refresh: rotating
+scope_separator: ","
+token_params:
+  expiring: "1"
+account_host:
+  setting: shop
+  param: shop
+  pattern: ^[a-z0-9][a-z0-9-]{0,59}\.myshopify\.com$
+  example: dcs-example.myshopify.com
+scopes:
+  connectors:
+    shopify:
+      orders: [read_orders]
+      customers: [read_customers]
+      products: [read_products]

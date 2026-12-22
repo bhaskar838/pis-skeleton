@@ -1,9 +1,10 @@
 """A Odoo sync maps itself (P4-T7f, plan D9, ADR-0134): each stream of the connector's cassettes goes the way an
 API batch goes (``golden.py``), and its template's spec is accepted without review and passes its dry run.
 
-``odoo.golden.json`` keeps, per table, the version and what the dry run loads. The cassettes are synthetic, so it
-holds no one's data. ``DCS_UPDATE_GOLDEN=1`` rewrites it after a change to the templates, the connector, Bronze, the
-profiler or the mapping step: read the diff.
+``odoo.golden.json`` keeps, per table, the version and what the dry run loads. The cassettes are recordings of a
+database seeded with made-up data on DCS's build server (ADR-0136), so it holds no one's data.
+``DCS_UPDATE_GOLDEN=1`` rewrites it after a change to the templates, the connector, Bronze, the profiler or the
+mapping step: read the diff.
 """
 
 from __future__ import annotations

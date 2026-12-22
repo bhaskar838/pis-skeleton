@@ -1,0 +1,227 @@
+{
+  "cassette_version": 1,
+  "connector": "shopify",
+  "synthetic": true,
+  "reference": "https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/admin/api/2026-10/graphql.json",
+        "headers": {
+          "X-Shopify-Access-Token": "cassette-access-token"
+        },
+        "json": {
+          "query": "query Orders($first: Int!, $after: String, $query: String) {\n  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {\n    nodes {\n      id name createdAt updatedAt processedAt cancelledAt test\n      displayFinancialStatus displayFulfillmentStatus currencyCode\n      totalPriceSet { shopMoney { amount currencyCode } } subtotalPriceSet { shopMoney { amount currencyCode } } totalTaxSet { shopMoney { amount currencyCode } }\n      totalDiscountsSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } }\n      customer { id }\n    }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+          "variables": {
+            "first": 50,
+            "after": null,
+            "query": "updated_at:<='2026-03-10T00:00:00Z'"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "orders": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Order/582001",
+                  "name": "#1001",
+                  "createdAt": "2026-01-04T05:12:40Z",
+                  "updatedAt": "2026-01-06T09:30:00Z",
+                  "processedAt": "2026-01-04T05:12:40Z",
+                  "cancelledAt": null,
+                  "test": false,
+                  "displayFinancialStatus": "PAID",
+                  "displayFulfillmentStatus": "FULFILLED",
+                  "currencyCode": "INR",
+                  "totalPriceSet": {
+                    "shopMoney": {
+                      "amount": "1499.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "subtotalPriceSet": {
+                    "shopMoney": {
+                      "amount": "1270.34",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalTaxSet": {
+                    "shopMoney": {
+                      "amount": "228.66",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalDiscountsSet": {
+                    "shopMoney": {
+                      "amount": "0.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalRefundedSet": {
+                    "shopMoney": {
+                      "amount": "0.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "customer": {
+                    "id": "gid://shopify/Customer/711"
+                  }
+                },
+                {
+                  "id": "gid://shopify/Order/582003",
+                  "name": "#1003",
+                  "createdAt": "2026-02-02T11:45:10Z",
+                  "updatedAt": "2026-02-02T12:05:00Z",
+                  "processedAt": "2026-02-02T11:45:10Z",
+                  "cancelledAt": "2026-02-02T12:05:00Z",
+                  "test": false,
+                  "displayFinancialStatus": "VOIDED",
+                  "displayFulfillmentStatus": "UNFULFILLED",
+                  "currencyCode": "INR",
+                  "totalPriceSet": {
+                    "shopMoney": {
+                      "amount": "799.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "subtotalPriceSet": {
+                    "shopMoney": {
+                      "amount": "677.12",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalTaxSet": {
+                    "shopMoney": {
+                      "amount": "121.88",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalDiscountsSet": {
+                    "shopMoney": {
+                      "amount": "0.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalRefundedSet": {
+                    "shopMoney": {
+                      "amount": "0.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "customer": null
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "eyJsYXN0X2lkIjo1ODIwMDN9"
+              }
+            }
+          },
+          "extensions": {
+            "cost": {
+              "requestedQueryCost": 602,
+              "actualQueryCost": 26,
+              "throttleStatus": {
+                "maximumAvailable": 2000.0,
+                "currentlyAvailable": 1974,
+                "restoreRate": 100.0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/admin/api/2026-10/graphql.json",
+        "headers": {
+          "X-Shopify-Access-Token": "cassette-access-token"
+        },
+        "json": {
+          "query": "query Orders($first: Int!, $after: String, $query: String) {\n  orders(first: $first, after: $after, query: $query, sortKey: UPDATED_AT) {\n    nodes {\n      id name createdAt updatedAt processedAt cancelledAt test\n      displayFinancialStatus displayFulfillmentStatus currencyCode\n      totalPriceSet { shopMoney { amount currencyCode } } subtotalPriceSet { shopMoney { amount currencyCode } } totalTaxSet { shopMoney { amount currencyCode } }\n      totalDiscountsSet { shopMoney { amount currencyCode } } totalRefundedSet { shopMoney { amount currencyCode } }\n      customer { id }\n    }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+          "variables": {
+            "first": 50,
+            "after": "eyJsYXN0X2lkIjo1ODIwMDN9",
+            "query": "updated_at:<='2026-03-10T00:00:00Z'"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "orders": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Order/582002",
+                  "name": "#1002",
+                  "createdAt": "2026-01-18T14:20:05Z",
+                  "updatedAt": "2026-02-20T08:15:30Z",
+                  "processedAt": "2026-01-18T14:20:05Z",
+                  "cancelledAt": null,
+                  "test": false,
+                  "displayFinancialStatus": "PARTIALLY_REFUNDED",
+                  "displayFulfillmentStatus": "FULFILLED",
+                  "currencyCode": "INR",
+                  "totalPriceSet": {
+                    "shopMoney": {
+                      "amount": "2598.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "subtotalPriceSet": {
+                    "shopMoney": {
+                      "amount": "2201.69",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalTaxSet": {
+                    "shopMoney": {
+                      "amount": "396.31",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalDiscountsSet": {
+                    "shopMoney": {
+                      "amount": "200.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "totalRefundedSet": {
+                    "shopMoney": {
+                      "amount": "499.00",
+                      "currencyCode": "INR"
+                    }
+                  },
+                  "customer": {
+                    "id": "gid://shopify/Customer/712"
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJsYXN0X2lkIjo1ODIwMDJ9"
+              }
+            }
+          },
+          "extensions": {
+            "cost": {
+              "requestedQueryCost": 602,
+              "actualQueryCost": 14,
+              "throttleStatus": {
+                "maximumAvailable": 2000.0,
+                "currentlyAvailable": 1986,
+                "restoreRate": 100.0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

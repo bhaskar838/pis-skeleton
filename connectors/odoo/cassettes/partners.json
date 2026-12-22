@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "res.partner",
               "search_read",
@@ -66,6 +64,17 @@
                     "active",
                     "=",
                     false
+                  ],
+                  "|",
+                  [
+                    "customer_rank",
+                    ">",
+                    0
+                  ],
+                  [
+                    "supplier_rank",
+                    ">",
+                    0
                   ]
                 ]
               ],
@@ -88,83 +97,101 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 14,
+              "id": 7,
+              "name": "Priya Sharma",
+              "display_name": "Priya Sharma",
+              "is_company": false,
+              "email": "priya.sharma@example.com",
+              "phone": "+91 98765 43210",
+              "mobile": false,
+              "vat": false,
+              "city": "Pune",
+              "zip": false,
+              "country_id": false,
+              "customer_rank": 3,
+              "supplier_rank": 0,
+              "active": true,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 8,
               "name": "Lotus Wellness Pvt Ltd",
               "display_name": "Lotus Wellness Pvt Ltd",
               "is_company": true,
               "email": "accounts@lotus.example.com",
-              "phone": "+91 80 2555 0101",
-              "mobile": false,
-              "vat": "29AAACL1234F1Z5",
-              "city": "Bengaluru",
-              "zip": "560038",
-              "country_id": [
-                104,
-                "India"
-              ],
-              "customer_rank": 3,
-              "supplier_rank": 0,
-              "active": true,
-              "create_date": "2026-01-02 04:30:00",
-              "write_date": "2026-01-04 04:30:00"
-            },
-            {
-              "id": 15,
-              "name": "Ravi Kumar",
-              "display_name": "Ravi Kumar",
-              "is_company": false,
-              "email": false,
               "phone": false,
-              "mobile": "+91 98450 11223",
-              "vat": false,
-              "city": "Mysuru",
-              "zip": false,
-              "country_id": [
-                104,
-                "India"
-              ],
-              "customer_rank": 1,
-              "supplier_rank": 0,
-              "active": true,
-              "create_date": "2026-01-21 04:30:00",
-              "write_date": "2026-01-21 09:30:00"
-            },
-            {
-              "id": 16,
-              "name": "FitGear Supplies",
-              "display_name": "FitGear Supplies",
-              "is_company": true,
-              "email": "orders@fitgear.example.com",
-              "phone": "+91 22 6000 7000",
               "mobile": false,
               "vat": false,
-              "city": "Mumbai",
+              "city": false,
+              "zip": false,
+              "country_id": false,
+              "customer_rank": 2,
+              "supplier_rank": 0,
+              "active": true,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 9,
+              "name": "Iron Supply Co",
+              "display_name": "Iron Supply Co",
+              "is_company": true,
+              "email": "billing@ironsupply.example.com",
+              "phone": false,
+              "mobile": false,
+              "vat": false,
+              "city": false,
               "zip": false,
               "country_id": false,
               "customer_rank": 0,
-              "supplier_rank": 4,
+              "supplier_rank": 2,
+              "active": true,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 10,
+              "name": "Closed Studio",
+              "display_name": "Closed Studio",
+              "is_company": true,
+              "email": false,
+              "phone": false,
+              "mobile": false,
+              "vat": false,
+              "city": false,
+              "zip": false,
+              "country_id": false,
+              "customer_rank": 1,
+              "supplier_rank": 0,
               "active": false,
-              "create_date": "2026-01-15 04:30:00",
-              "write_date": "2026-02-05 04:30:00"
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }

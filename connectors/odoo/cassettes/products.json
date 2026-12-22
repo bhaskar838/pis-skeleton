@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "product.product",
               "search_read",
@@ -82,68 +80,59 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 31,
-              "name": "Commercial treadmill T9",
-              "default_code": "TM-T9",
-              "type": "consu",
-              "list_price": 285000,
-              "standard_price": 210000,
-              "categ_id": [
-                6,
-                "All / Equipment"
-              ],
-              "active": true,
-              "create_date": "2026-01-01 04:30:00",
-              "write_date": "2026-01-02 04:30:00"
-            },
-            {
-              "id": 32,
-              "name": "Personal training (10 sessions)",
-              "default_code": false,
+              "id": 1,
+              "name": "Monthly membership",
+              "default_code": "MEM-M",
               "type": "service",
-              "list_price": 15000.5,
-              "standard_price": 0,
+              "list_price": 2500.0,
+              "standard_price": 0.0,
               "categ_id": [
-                7,
-                "All / Services"
+                1,
+                "All"
               ],
               "active": true,
-              "create_date": "2026-01-01 04:30:00",
-              "write_date": "2026-01-07 04:30:00"
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             },
             {
-              "id": 33,
-              "name": "Resistance bands set",
-              "default_code": "RB-3",
+              "id": 2,
+              "name": "Yoga mat",
+              "default_code": "YM-01",
               "type": "consu",
-              "list_price": 899,
-              "standard_price": 450,
+              "list_price": 1200.0,
+              "standard_price": 600.0,
               "categ_id": [
-                6,
-                "All / Equipment"
+                1,
+                "All"
               ],
-              "active": false,
-              "create_date": "2026-01-03 04:30:00",
-              "write_date": "2026-02-01 04:30:00"
+              "active": true,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }

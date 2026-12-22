@@ -16,7 +16,9 @@ query exactly (as text), whose headers are among the request's and, when it name
 request's (a search API's pages differ only there); a repeating one plays every time. A request no
 interaction answers is a ``CassetteMissError``: a test fails, and the simulator answers 501. ``synthetic`` cassettes are
 written from the vendor's reference (P4-Q1) and say where; recorded ones replace them, with credentials scrubbed:
-``scrub_errors`` finds a cassette whose requests carry anything but the fake credentials tests use.
+``scrub_errors`` finds a cassette whose requests carry anything but the fake credentials tests use. ``Recorder`` makes
+a recording: a transport in front of the vendor that keeps each exchange with the fake credentials in place of the
+real ones and the real texts it is given replaced (ADR-0136).
 """
 
 from __future__ import annotations
@@ -249,3 +251,77 @@ class ReplayAdapter(BaseAdapter):
 
     def close(self) -> None:
         return None
+
+
+class Recorder(BaseAdapter):
+    """A ``requests`` transport that sends each request on ``inner`` (a real ``HTTPAdapter`` by default) and keeps the
+    exchange as a cassette's interaction: a recording, which replaces a synthetic cassette (P4-Q1). Nothing real is
+    kept. The cassette's request headers are ``headers`` (the fake credentials tests send), never the ones sent; every
+    text in ``replace`` is written as its stand-in wherever it appears (a store's own address in a path, a link or a
+    body; a key a vendor echoes); only the response headers named in ``keep_headers`` are kept. Check the result with
+    ``scrub_errors`` and read it before committing it, as any recording."""
+
+    def __init__(
+        self,
+        *,
+        headers: Mapping[str, str],
+        replace: Mapping[str, str] | None = None,
+        keep_headers: tuple[str, ...] = ("Content-Type",),
+        inner: BaseAdapter | None = None,
+    ) -> None:
+        super().__init__()
+        self.inner = inner if inner is not None else requests.adapters.HTTPAdapter()
+        self.headers = dict(headers)
+        self.replace = dict(replace or {})
+        self.keep_headers = tuple(h.lower() for h in keep_headers)
+        self.interactions: list[dict[str, Any]] = []
+
+    def _clean(self, text: str) -> str:
+        for real, stand_in in self.replace.items():
+            text = text.replace(real, stand_in)
+        return text
+
+    def send(  # the transport's own arguments, passed through whole
+        self, request: requests.PreparedRequest, *args: Any, **kwargs: Any
+    ) -> requests.Response:
+        response = self.inner.send(request, *args, **kwargs)
+        parts = urlsplit(request.url or "")
+        recorded: dict[str, Any] = {
+            "method": request.method or "GET",
+            "path": self._clean(parts.path or "/"),
+            "query": {k: self._clean(v) for k, v in parse_qsl(parts.query, keep_blank_values=True)},
+            "headers": dict(self.headers),
+        }
+        raw = request.body if isinstance(request.body, bytes | str) else None
+        if (body := request_body(raw)) is not None:
+            recorded["json"] = json.loads(self._clean(body))
+        answer: dict[str, Any] = {
+            "status": response.status_code,
+            "headers": {
+                k: self._clean(v) for k, v in response.headers.items() if k.lower() in self.keep_headers
+            },
+        }
+        text = self._clean(response.content.decode("utf-8", errors="replace"))
+        try:
+            answer["json"] = json.loads(text)
+        except ValueError:
+            if response.status_code != 204:
+                answer["body"] = text
+        self.interactions.append({"request": recorded, "response": answer})
+        return response
+
+    def cassette(self, connector: str, reference: str | None = None) -> dict[str, Any]:
+        """The recording as a cassette file holds it (``synthetic: false``)."""
+        doc: dict[str, Any] = {
+            "cassette_version": CASSETTE_VERSION,
+            "connector": connector,
+            "synthetic": False,
+            "interactions": list(self.interactions),
+        }
+        if reference is not None:
+            doc["reference"] = reference
+        parse(doc)  # a recording is a cassette like any other
+        return doc
+
+    def close(self) -> None:
+        self.inner.close()

@@ -13,6 +13,7 @@ import requests
 from dcs_connector_sdk.cassette import (
     CassetteError,
     CassetteMissError,
+    Recorder,
     ReplayAdapter,
     load,
     parse,
@@ -201,3 +202,56 @@ def test_a_request_body_must_be_the_one_named_whatever_its_key_order() -> None:
     assert replay.match("POST", "/v1/search", {}, {}, request_body("not json")).body == b'{"page": "any"}'
     assert request_body(None) is None and request_body(b"") is None
     assert replay.bodies == [first, canonical_json({"after": "2", "q": "a"}), None]
+
+
+def test_a_recording_keeps_the_exchange_and_nothing_real() -> None:
+    """P4-Q1: a recorder in front of the vendor writes the exchange as a cassette: the fake credentials in place of
+    the ones sent, the store's address replaced wherever it shows, only the response headers named."""
+    store = "http://127.0.0.1:8091"
+    vendor = cassette(
+        "shop",
+        interaction(
+            "/wp-json/wc/v3/orders",
+            {"page": "1"},
+            json=[{"id": 7, "_links": {"self": [{"href": f"{store}/wp-json/wc/v3/orders/7"}]}}],
+            headers={
+                "X-WP-TotalPages": "1",
+                "Link": f'<{store}/wp-json/wc/v3/orders?page=1>; rel="last"',
+                "Set-Cookie": "session=real",
+            },
+        ),
+        interaction("/wp-json/wc/v3/orders", {"page": "2"}, method="POST", request_json={"note": store}),
+        interaction("/wp-json/wc/v3/ping", status=204),
+        interaction("/wp-json/wc/v3/text", body="<html>busy</html>", status=503),
+    )
+    recorder = Recorder(
+        headers={"Authorization": "Basic Y2Fzc2V0dGU6Y2Fzc2V0dGU="},
+        replace={store: "https://kesari.example.com"},
+        keep_headers=("Content-Type", "X-WP-TotalPages", "Link"),
+        inner=ReplayAdapter(vendor),
+    )
+    session = requests.Session()
+    session.mount("http://", recorder)
+    session.get(f"{store}/wp-json/wc/v3/orders", params={"page": "1"}, auth=("ck_real", "cs_real"))
+    session.post(f"{store}/wp-json/wc/v3/orders", params={"page": "2"}, json={"note": store})
+    session.get(f"{store}/wp-json/wc/v3/ping")
+    session.get(f"{store}/wp-json/wc/v3/text")
+    doc = recorder.cassette("shop", "https://woocommerce.github.io/woocommerce-rest-api-docs/")
+    text = json.dumps(doc)
+    assert "127.0.0.1" not in text and "real" not in text and "Set-Cookie" not in text
+    first, second, third, fourth = doc["interactions"]
+    assert first["request"] == {
+        "method": "GET",
+        "path": "/wp-json/wc/v3/orders",
+        "query": {"page": "1"},
+        "headers": {"Authorization": "Basic Y2Fzc2V0dGU6Y2Fzc2V0dGU="},
+    }
+    assert first["response"]["headers"]["X-WP-TotalPages"] == "1"
+    assert first["response"]["json"][0]["_links"]["self"][0]["href"].startswith("https://kesari.example.com/")
+    assert second["request"]["json"] == {"note": "https://kesari.example.com"}
+    assert third["response"] == {"status": 204, "headers": {}}
+    assert fourth["response"]["body"] == "<html>busy</html>"
+    tape = parse(doc)
+    assert not tape.synthetic and scrub_errors(tape) == []
+    assert "reference" not in recorder.cassette("shop")
+    recorder.close()

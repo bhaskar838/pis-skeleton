@@ -37,10 +37,10 @@ from control_api.config import ConfigRegistry
 from control_api.config.catalog import oauth_client_id_key, oauth_client_secret_key
 from control_api.db import Database
 from control_api.keys import build_key_service
-from control_api.models import Credential, TenantKey
+from control_api.models import Credential, Source, TenantKey
 from control_api.state import WorkflowUnavailableError
 from control_api.testing import TRANSIT_PUBLIC
-from dcs_connector_sdk.oauth import Kept, Provider, Regional
+from dcs_connector_sdk.oauth import AccountHost, Kept, Provider, Regional
 from dcs_connector_sdk.rest import RestConnector, RestStream
 from dcs_contracts.workflows import (
     EXCHANGE_CODE_WORKFLOW,
@@ -493,3 +493,39 @@ async def test_the_company_the_callback_names_is_kept_with_the_tokens(
     assert r.status_code == 200, r.text
     held = await tokens_of(control, org, source_id)
     assert held is not None and held[0]["realmId"] == "4620816365175201"
+
+
+async def test_a_shops_code_is_exchanged_at_the_shop_with_the_providers_token_params(
+    control: Any,
+    org: dict[str, Any],
+    worker: tuple[OAuthActivities, TokenEndpoint],
+    provider: Provider,
+) -> None:
+    """ADR-0136: an account host's code goes to the token endpoint's path at the shop, with the provider's token
+    parameters (Shopify's expiring=1), and the shop is kept as the server every refresh goes to."""
+    acts, endpoint = worker
+    shop = dataclasses.replace(
+        provider,
+        authorize_url="https://dcs-example.myshopify.com/admin/oauth/authorize",
+        token_url="https://dcs-example.myshopify.com/admin/oauth/access_token",
+        account_host=AccountHost(
+            "shop", "shop", re.compile(r"^[a-z0-9][a-z0-9-]*\.myshopify\.com$"), "dcs-example.myshopify.com"
+        ),
+        token_params={"expiring": "1"},
+    )
+    control.state.oauth_providers["hubspot"] = shop
+    acts.providers["hubspot"] = shop  # type: ignore[index]  # the worker's own dict
+    source_id = await oauth_source(control, org)
+    async with control.state.db.platform_tx() as s:
+        row = await s.get(Source, uuid.UUID(source_id))
+        assert row is not None
+        row.config = {**row.config, "settings": {"shop": "kesari-naturals.myshopify.com"}}
+
+    r = await sign_in(control, org, source_id, server="kesari-naturals.myshopify.com")
+    assert r.status_code == 200, r.text
+    [request] = endpoint.requests
+    assert request.url == "https://kesari-naturals.myshopify.com/admin/oauth/access_token"
+    assert endpoint.body()["expiring"] == "1" and endpoint.body()["grant_type"] == "authorization_code"
+    assert endpoint.policies[-1].hosts == frozenset({"kesari-naturals.myshopify.com"})
+    held = await tokens_of(control, org, source_id)
+    assert held is not None and held[0]["token_server"] == "https://kesari-naturals.myshopify.com"

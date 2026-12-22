@@ -1,0 +1,41 @@
+{
+  "cassette_version": 1,
+  "connector": "shopify",
+  "synthetic": true,
+  "reference": "https://shopify.dev/docs/api/admin-graphql/2026-10/queries/shop",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/admin/api/2026-10/graphql.json",
+        "headers": {
+          "X-Shopify-Access-Token": "cassette-access-token"
+        },
+        "json": {
+          "query": "query { shop { name } }"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": {
+            "shop": {
+              "name": "Kesari Naturals"
+            }
+          },
+          "extensions": {
+            "cost": {
+              "requestedQueryCost": 1,
+              "actualQueryCost": 1,
+              "throttleStatus": {
+                "maximumAvailable": 2000.0,
+                "currentlyAvailable": 1999,
+                "restoreRate": 100.0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

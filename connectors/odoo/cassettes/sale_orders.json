@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "sale.order",
               "search_read",
@@ -71,80 +69,67 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 81,
-              "name": "S00041",
+              "id": 1,
+              "name": "S00001",
               "partner_id": [
-                14,
+                8,
                 "Lotus Wellness Pvt Ltd"
               ],
-              "date_order": "2026-01-04 06:30:00",
+              "date_order": "2026-12-22 07:02:15",
               "state": "sale",
-              "amount_untaxed": 50000,
-              "amount_tax": 9000,
-              "amount_total": 59000,
+              "amount_untaxed": 10000.0,
+              "amount_tax": 1500.0,
+              "amount_total": 11500.0,
               "currency_id": [
-                20,
-                "INR"
-              ],
-              "create_date": "2026-01-04 04:30:00",
-              "write_date": "2026-01-05 04:30:00"
-            },
-            {
-              "id": 82,
-              "name": "S00042",
-              "partner_id": [
-                15,
-                "Ravi Kumar"
-              ],
-              "date_order": "2026-01-07 11:30:00",
-              "state": "sent",
-              "amount_untaxed": 1000.5,
-              "amount_tax": 180.09,
-              "amount_total": 1180.59,
-              "currency_id": [
-                20,
-                "INR"
-              ],
-              "create_date": "2026-01-07 04:30:00",
-              "write_date": "2026-01-08 04:30:00"
-            },
-            {
-              "id": 83,
-              "name": "S00043",
-              "partner_id": [
-                14,
-                "Lotus Wellness Pvt Ltd"
-              ],
-              "date_order": "2026-02-04 09:30:00",
-              "state": "cancel",
-              "amount_untaxed": 450,
-              "amount_tax": 0,
-              "amount_total": 450,
-              "currency_id": [
-                2,
+                1,
                 "USD"
               ],
-              "create_date": "2026-02-04 04:30:00",
-              "write_date": "2026-02-05 04:30:00"
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 2,
+              "name": "S00002",
+              "partner_id": [
+                7,
+                "Priya Sharma"
+              ],
+              "date_order": "2026-12-22 07:02:15",
+              "state": "draft",
+              "amount_untaxed": 1200.0,
+              "amount_tax": 180.0,
+              "amount_total": 1380.0,
+              "currency_id": [
+                1,
+                "USD"
+              ],
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }

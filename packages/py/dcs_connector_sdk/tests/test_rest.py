@@ -15,7 +15,7 @@ from dcs_connector_sdk.cassette import load
 from dcs_connector_sdk.ratelimit import Retrier
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session, format_param
 from dcs_connector_sdk.state import StreamState, record_key
-from dcs_connector_sdk.testing import cassette, collect, interaction
+from dcs_connector_sdk.testing import cassette, collect, interaction, replay_session
 from dcs_connector_sdk.types import (
     CheckResult,
     LogEvent,
@@ -945,3 +945,39 @@ def test_without_the_object_that_holds_the_records_the_api_changed(
             )
         )
     assert caught.value.reason == "vendor_error"
+
+
+def _answer_status(self: Any, response: requests.Response) -> int:
+    """A vendor that answers "slow down" and "not yours" with 200 and an error in the body (ADR-0136)."""
+    code = (response.json().get("errors") or [{}])[0].get("code") if response.status_code == 200 else None
+    if code == "THROTTLED":
+        response.headers["Retry-After"] = "0"
+        return 429
+    return 403 if code == "DENIED" else int(response.status_code)
+
+
+def test_a_200_that_means_429_is_retried_and_one_that_means_403_fails(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    graphy = type("Graphy", (acme_cls,), {"answer_status": _answer_status})
+    started = datetime(2026, 12, 1, tzinfo=UTC)
+    first = {"updated_since": "1767225600", "until": "1796083200", "offset": "0", "limit": "2"}
+    busy = interaction("/v1/orders", first, json={"errors": [{"code": "THROTTLED"}]})
+    session, replay = replay_session(
+        cassette("acme", busy, *_orders(("0", [{"id": "ord_1", "updated_at": "2026-02-01T08:00:00Z"}], 1))),
+        attempts=3,
+    )
+    out = collect(graphy(session, clock=lambda: started).read(cfg, [ORDERS], {}))
+    assert [r["id"] for r in out.records["orders"]] == ["ord_1"] and len(replay.calls) == 2
+
+    denied = {"json": {"errors": [{"code": "DENIED"}]}}
+    session, _ = replay_session(cassette("acme", interaction("/v1/orders", first, **denied)))
+    with pytest.raises(ConnectorError) as caught:
+        collect(graphy(session, clock=lambda: started).read(cfg, [ORDERS], {}))
+    assert (caught.value.reason, caught.value.status) == ("forbidden", 403)
+
+    session, _ = replay_session(cassette("acme", interaction("/v1/me", repeat=True, **denied)))
+    assert graphy(session).check(cfg).reason == "forbidden"
+    with pytest.raises(ConnectorError) as caught:
+        graphy(session).call(cfg, "GET", "/v1/me")
+    assert caught.value.status == 403

@@ -209,6 +209,20 @@ class RestConnector:
         the ID of the list view a stream reads, ADR-0131). Its errors end the stream like a page's."""
         return self.STREAMS[name]
 
+    def answer_status(self, response: requests.Response) -> int:
+        """The status an answer means: its own, unless the vendor says otherwise in a 200's body. A GraphQL API
+        answers a throttled query or a field it does not grant with 200 and an error (Shopify's, ADR-0136); a
+        subclass reads it as the 429 or 403 it means, and a 429 sets ``Retry-After``, so the session's ``Retrier``
+        waits and tries again as for any 429."""
+        return response.status_code
+
+    def _respond(self, response: requests.Response, *args: Any, **kwargs: Any) -> None:
+        """A page's response hook: the status the answer means, then ``_raise``."""
+        status = self.answer_status(response)
+        if status != response.status_code:
+            response.status_code = status
+        _raise(response)
+
     def reason_for(self, response: requests.Response) -> CheckReason:
         """The reason code for an error answer, by its status. A vendor that answers a bad key with another status
         (Razorpay: 400) reads its own error code here; only the code leaves, never the vendor's words."""
@@ -327,7 +341,8 @@ class RestConnector:
             return CheckResult(False, "unreachable")
         except ConnectorError as exc:  # the egress guard refuses an address before any request
             return CheckResult(False, exc.reason)
-        if response.status_code >= 400:
+        if (status := self.answer_status(response)) >= 400:
+            response.status_code = status
             return CheckResult(False, self.reason_for(response))
         try:
             response.json()
@@ -360,8 +375,9 @@ class RestConnector:
             timeout=REQUEST_TIMEOUT_S,
             **kw,
         )
-        if response.status_code >= 400:
-            raise ConnectorError(self.reason_for(response), status=response.status_code)
+        if (status := self.answer_status(response)) >= 400:
+            response.status_code = status
+            raise ConnectorError(self.reason_for(response), status=status)
         return response
 
     def _url(self, cfg: ResolvedConfig, path: str) -> str:
@@ -449,7 +465,7 @@ class RestConnector:
             params=self._params(cfg, rest, start, started),
             json=self._body(cfg, rest, start, started),
             headers=self._headers(cfg, rest, start, started),
-            hooks={"response": [_raise]},
+            hooks={"response": [self._respond]},
         )
         sequence = 0
         with _errors(self, name):

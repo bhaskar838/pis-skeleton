@@ -1,6 +1,7 @@
 """Odoo (P4-T7f, ADR-0134): partners, customer invoices, vendor bills, payments, products, sale orders and CRM leads.
 
-What the connector relies on, from Odoo's external API documentation (18.0 and 19.0; the synthetic cassettes name it):
+What the connector relies on, from Odoo's external API documentation (18.0 and 19.0) and an Odoo 18 database recorded on
+DCS's build server (the cassettes, ADR-0136):
 
 * **Where and who**: the database's address the owner types (``url``: an Odoo Online, Odoo.sh or self-hosted
   instance, https only, behind the egress guard), the database's name, the user's login and an API key (Odoo 14 on;
@@ -12,7 +13,9 @@ What the connector relies on, from Odoo's external API documentation (18.0 and 1
   Online 21.1; its JSON-2 API (19.0 on) is a later version's (ADR-0134 §5).
 * **Increments**: records changed since the cursor (``["write_date", ">=", ...]``, UTC as ``YYYY-MM-DD HH:MM:SS``),
   oldest first (``order: "write_date asc, id asc"``), 500 a page by ``offset`` until a page comes short
-  (``OdooPages``). The cursor is ``write_date``. Archived partners, products and leads are read too.
+  (``OdooPages``). The cursor is ``write_date``. Archived partners, products and leads are read too. Partners are
+  the customers and vendors (a ``customer_rank`` or ``supplier_rank`` above 0): a recorded database (ADR-0136) showed
+  that the rest are Odoo's own (the company, its users, OdooBot, the public user and user templates), not parties.
 * **Values**: a link is ``[id, "name"]`` (an object here, ``{"id", "name"}``) and an empty field ``false`` (null here,
   but for true booleans): ``odoo_record`` writes them so, and landing keeps the page as received. Each stream names
   the fields its template reads and no more.
@@ -36,7 +39,7 @@ PAGE = 500
 ARCHIVED_TOO: list[Any] = ["|", ["active", "=", True], ["active", "=", False]]
 # Each stream: its model, its domain, the fields it reads, and which of them are true booleans.
 MODELS: dict[str, tuple[str, list[Any], tuple[str, ...], frozenset[str]]] = {
-    "partners": ("res.partner", ARCHIVED_TOO,
+    "partners": ("res.partner", [*ARCHIVED_TOO, "|", ["customer_rank", ">", 0], ["supplier_rank", ">", 0]],
                  ("id", "name", "display_name", "is_company", "email", "phone", "mobile", "vat", "city", "zip",
                   "country_id", "customer_rank", "supplier_rank", "active", "create_date", "write_date"),
                  frozenset({"is_company", "active"})),

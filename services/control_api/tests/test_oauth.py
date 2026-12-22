@@ -28,7 +28,7 @@ from control_api.models import AuditEvent, Credential, OAuthState, Source
 from control_api.oauth import StateClaims, read_state, sign_state
 from control_api.reauth import token_workflow_id
 from control_api.testing import OAUTH_STATE_SECRET, TRANSIT_PRIVATE, seed_connector
-from dcs_connector_sdk.oauth import Kept, Provider, Regional, challenge_of
+from dcs_connector_sdk.oauth import AccountHost, Kept, Provider, Regional, challenge_of
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     EXCHANGE_CODE_WORKFLOW,
@@ -657,5 +657,50 @@ async def test_a_value_the_callback_names_is_checked_and_passed_on(
         r = await finish(control, org, await signed_in(control, org, source["id"]), **given)
         assert r.status_code == 400 and slug(r) == "oauth-code-invalid" and len(exchange.seen) == count
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": "callback_invalid"}) in await audit_of(
+        control, org["id"]
+    )
+
+
+async def shop_setting(control: Any, source_id: str, shop: str) -> None:
+    """The source's settings name its shop, as S-03's form does for a connector whose spec asks for one."""
+    async with control.state.db.platform_tx() as s:
+        row = await s.get(Source, uuid.UUID(source_id))
+        assert row is not None
+        row.config = {**row.config, "settings": {"shop": shop}}
+
+
+async def test_an_account_hosts_sign_in_is_at_the_sources_shop_and_the_callback_must_name_it(
+    control: Any, org: dict[str, Any], exchange: Exchange, provider: Provider
+) -> None:
+    """ADR-0136: Shopify signs each shop in at its own host. The start sends the browser to the shop the source names
+    (none named: refused before a state is kept); the callback must name that shop again, and its origin goes to the
+    acquire worker as the server the code is exchanged at."""
+    host = AccountHost(
+        "shop", "shop", re.compile(r"^[a-z0-9][a-z0-9-]*\.myshopify\.com$"), "dcs-example.myshopify.com"
+    )
+    control.state.oauth_providers["hubspot"] = dataclasses.replace(
+        provider,
+        authorize_url="https://dcs-example.myshopify.com/admin/oauth/authorize",
+        token_url="https://dcs-example.myshopify.com/admin/oauth/access_token",
+        account_host=host,
+    )
+    source = await oauth_source(control, org)
+    r = await start(control, org, source["id"])
+    assert r.status_code == 409 and slug(r) == "oauth-account-needed", r.text
+
+    await shop_setting(control, source["id"], "kesari-naturals.myshopify.com")
+    r = await start(control, org, source["id"])
+    assert r.status_code == 200, r.text
+    url = r.json()["authorize_url"]
+    assert url.startswith("https://kesari-naturals.myshopify.com/admin/oauth/authorize?")
+    r = await finish(control, org, query_of(url)["state"], server="Kesari-Naturals.myshopify.com")
+    assert r.status_code == 200, r.text
+    assert exchange.seen[-1][0].server == "https://kesari-naturals.myshopify.com"
+
+    count = len(exchange.seen)
+    for given in ({"server": "another-shop.myshopify.com"}, {"server": "evil.test"}, {}):
+        r = await finish(control, org, await signed_in(control, org, source["id"]), **given)
+        assert r.status_code == 400 and slug(r) == "oauth-code-invalid" and len(exchange.seen) == count
+    assert ("source.oauth_refused", {"provider": "hubspot", "reason": "server_invalid"}) in await audit_of(
         control, org["id"]
     )

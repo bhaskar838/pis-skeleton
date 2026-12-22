@@ -24,7 +24,9 @@ members = [
     "dcs-connector-razorpay",
     "dcs-connector-salesforce",
     "dcs-connector-sdk",
+    "dcs-connector-shopify",
     "dcs-connector-stripe",
+    "dcs-connector-woocommerce",
     "dcs-connector-xero",
     "dcs-connector-zoho-books",
     "dcs-connector-zoho-crm",
@@ -864,9 +866,43 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-shopify"
+version = "1.0.0"
+source = { editable = "connectors/shopify" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-stripe"
 version = "1.0.0"
 source = { editable = "connectors/stripe" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-woocommerce"
+version = "1.0.0"
+source = { editable = "connectors/woocommerce" }
 dependencies = [
     { name = "dcs-connector-sdk" },
     { name = "dlt" },
@@ -1251,7 +1287,9 @@ dependencies = [
     { name = "dcs-connector-razorpay" },
     { name = "dcs-connector-salesforce" },
     { name = "dcs-connector-sdk" },
+    { name = "dcs-connector-shopify" },
     { name = "dcs-connector-stripe" },
+    { name = "dcs-connector-woocommerce" },
     { name = "dcs-connector-xero" },
     { name = "dcs-connector-zoho-books" },
     { name = "dcs-connector-zoho-crm" },
@@ -1317,7 +1355,9 @@ requires-dist = [
     { name = "dcs-connector-razorpay", editable = "connectors/razorpay" },
     { name = "dcs-connector-salesforce", editable = "connectors/salesforce" },
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dcs-connector-shopify", editable = "connectors/shopify" },
     { name = "dcs-connector-stripe", editable = "connectors/stripe" },
+    { name = "dcs-connector-woocommerce", editable = "connectors/woocommerce" },
     { name = "dcs-connector-xero", editable = "connectors/xero" },
     { name = "dcs-connector-zoho-books", editable = "connectors/zoho_books" },
     { name = "dcs-connector-zoho-crm", editable = "connectors/zoho_crm" },

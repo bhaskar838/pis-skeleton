@@ -1,37 +1,38 @@
 {
   "cassette_version": 1,
   "connector": "odoo",
-  "synthetic": true,
-  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "synthetic": false,
   "interactions": [
     {
       "request": {
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "common",
-            "method": "authenticate",
             "args": [
               "northwind-fitness",
               "accounts@northwind.example.com",
               "cassette-api-key",
               {}
-            ]
+            ],
+            "method": "authenticate",
+            "service": "common"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
-          "result": 7
+          "result": 2
         }
       }
     },
@@ -40,17 +41,14 @@
         "method": "POST",
         "path": "/jsonrpc",
         "query": {},
-        "headers": {},
         "json": {
+          "id": 1,
           "jsonrpc": "2.0",
           "method": "call",
-          "id": 1,
           "params": {
-            "service": "object",
-            "method": "execute_kw",
             "args": [
               "northwind-fitness",
-              7,
+              2,
               "cassette-api-key",
               "account.move",
               "search_read",
@@ -81,92 +79,98 @@
                   "create_date",
                   "write_date"
                 ],
-                "offset": 0,
                 "limit": 500,
+                "offset": 0,
                 "order": "write_date asc, id asc"
               }
-            ]
+            ],
+            "method": "execute_kw",
+            "service": "object"
           }
         }
       },
       "response": {
         "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
         "json": {
           "jsonrpc": "2.0",
           "id": 1,
           "result": [
             {
-              "id": 301,
-              "name": "INV/2026/00041",
+              "id": 1,
+              "name": "INV/2026/00001",
+              "move_type": "out_invoice",
+              "state": "posted",
+              "payment_state": "paid",
+              "partner_id": [
+                7,
+                "Priya Sharma"
+              ],
+              "invoice_date": "2026-12-01",
+              "invoice_date_due": "2026-12-15",
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 2500.0,
+              "amount_tax": 375.0,
+              "amount_total": 2875.0,
+              "amount_residual": 0.0,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
+            },
+            {
+              "id": 2,
+              "name": "INV/2026/00002",
               "move_type": "out_invoice",
               "state": "posted",
               "payment_state": "not_paid",
               "partner_id": [
-                14,
+                8,
                 "Lotus Wellness Pvt Ltd"
               ],
-              "invoice_date": "2026-01-05",
-              "invoice_date_due": "2026-02-07",
+              "invoice_date": "2026-12-10",
+              "invoice_date_due": "2027-01-09",
               "currency_id": [
                 20,
                 "INR"
               ],
-              "amount_untaxed": 50000,
-              "amount_tax": 9000,
-              "amount_total": 59000,
-              "amount_residual": 59000,
-              "create_date": "2026-01-05 04:30:00",
-              "write_date": "2026-01-05 04:30:00"
+              "amount_untaxed": 10000.0,
+              "amount_tax": 1500.0,
+              "amount_total": 11500.0,
+              "amount_residual": 11500.0,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             },
             {
-              "id": 302,
-              "name": "INV/2026/00042",
-              "move_type": "out_invoice",
-              "state": "posted",
-              "payment_state": "partial",
-              "partner_id": [
-                15,
-                "Ravi Kumar"
-              ],
-              "invoice_date": "2026-01-08",
-              "invoice_date_due": "2026-01-23",
-              "currency_id": [
-                20,
-                "INR"
-              ],
-              "amount_untaxed": 1000.5,
-              "amount_tax": 180.09,
-              "amount_total": 1180.59,
-              "amount_residual": 180.59,
-              "create_date": "2026-01-08 04:30:00",
-              "write_date": "2026-01-25 04:30:00"
-            },
-            {
-              "id": 303,
-              "name": "/",
+              "id": 3,
+              "name": false,
               "move_type": "out_invoice",
               "state": "draft",
               "payment_state": "not_paid",
               "partner_id": [
-                14,
-                "Lotus Wellness Pvt Ltd"
+                7,
+                "Priya Sharma"
               ],
               "invoice_date": false,
-              "invoice_date_due": false,
+              "invoice_date_due": "2026-12-22",
               "currency_id": [
-                2,
-                "USD"
+                20,
+                "INR"
               ],
-              "amount_untaxed": 450,
-              "amount_tax": 0,
-              "amount_total": 450,
-              "amount_residual": 450,
-              "create_date": "2026-02-05 04:30:00",
-              "write_date": "2026-02-05 04:30:00"
+              "amount_untaxed": 1200.0,
+              "amount_tax": 180.0,
+              "amount_total": 1380.0,
+              "amount_residual": 1380.0,
+              "create_date": "2026-12-22 07:02:14",
+              "write_date": "2026-12-22 07:02:14"
             }
           ]
         }
       }
     }
-  ]
+  ],
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html"
 }
