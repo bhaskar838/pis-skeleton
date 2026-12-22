@@ -12,6 +12,8 @@ test stops this process, so a file that ran out of memory leaves nothing behind 
 
 from __future__ import annotations
 
+import contextlib
+import importlib
 import importlib.util
 import io
 import json
@@ -23,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CPU_S = 24 * 3600  # cumulative for the whole run: the test's per-file timeout is the real limit
 FILE_MB = 8192  # the sandbox's default largest output file
 MEMORY_LIMIT = "memory limit reached"
+# The compiled libraries the parsers import only when a file needs them (statistical, columnar, PDF).
+PRELOADED = ("pyreadstat", "fastavro", "pyarrow.parquet", "pypdfium2", "pypdfium2.raw", "pdfplumber")
 
 
 def main() -> None:
@@ -40,6 +44,13 @@ def main() -> None:
 
     from parse_sandbox.job import apply_limits
 
+    # A sandbox job is a fresh process per file, which maps a parser's compiled library with all its address space
+    # free. This one lives across hundreds of files, and on CI's x86 runners a library first loaded after many of
+    # them no longer fitted under the limit ("failed to map segment from shared object": pdfium; pyreadstat as an
+    # ImportError), which the test read as the parser crashing. Load them first, as a fresh job would find room to.
+    for name in PRELOADED:
+        with contextlib.suppress(ImportError):  # an optional parser this environment does not install
+            importlib.import_module(name)
     pa.set_cpu_count(1)  # as a sandbox job: one core, predictable memory under the address-space limit
     pa.set_io_thread_count(1)
     apply_limits(int(sys.argv[1]), CPU_S, FILE_MB)

@@ -112,7 +112,19 @@ jobs:
 
   python-integration:
     runs-on: ubuntu-24.04
+    # A passing run takes about 35 minutes; one that hangs (a full disk stalls Docker) is stopped long before GitHub's
+    # six hours (10b4fb9's ran into them).
+    timeout-minutes: 120
     steps:
+      # Every tenant database the run makes lives in the Postgres container on the runner's disk, and Phase 4's suites
+      # make hundreds: 9384590's run filled the disk near its end ("could not write init file"). The runner's
+      # preinstalled toolchains this job never uses free about 20 GB.
+      - name: Disk room for the test databases
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          docker image prune -af > /dev/null
+          df -h /
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with: {enable-cache: true}
@@ -151,6 +163,9 @@ jobs:
           --cov=dcs_transform --cov-branch --cov-fail-under=95
       - name: Tenant isolation suite (blocking)
         run: uv run pytest tests/isolation -q -W ignore::DeprecationWarning
+      - name: Disk left (says whether a failure above was a full disk)
+        if: always()
+        run: df -h / && docker system df
 
   web:
     runs-on: ubuntu-24.04

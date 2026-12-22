@@ -7,3 +7,38 @@
 062685c51905c08d209b818dd29c75f0c858bb83:services/control_api/src/control_api/inbound.py:generic-api-key:67
 # The published SHA-256 of the embedding model's tokenizer.json, pinned with its revision (ADR-0060).
 653b51a11944d3d5bdffb77cacc28a60e81d1922:services/mapping_worker/src/mapping_worker/embeddings.py:generic-api-key:32
+# Phase 4: Stripe's synthetic restricted key (rk_test_cassette...) in its cassettes and tests, and the live-looking key a
+# test checks is refused (sk_prod_abcdefgh123). Fake by design: every cassette credential says "cassette" (scrub_errors).
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/charges.json:stripe-access-token:15
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/charges.json:stripe-access-token:83
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/check.json:stripe-access-token:15
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/customers.json:stripe-access-token:15
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/customers.json:stripe-access-token:63
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/invoices.json:stripe-access-token:15
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/invoices.json:stripe-access-token:91
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/refunds.json:stripe-access-token:15
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/cassettes/refunds.json:stripe-access-token:63
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/tests/test_stripe.py:stripe-access-token:22
+233fe02b93cbf948caa6a50cbc469b7b65d07258:connectors/stripe/tests/test_stripe.py:stripe-access-token:72
+233fe02b93cbf948caa6a50cbc469b7b65d07258:tests/connector_templates/test_stripe.py:stripe-access-token:38
+# Phase 4: Xero's synthetic connection ID (authEventId, a made-up UUID) in its cassettes.
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/accounts.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/bills.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/check.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/contacts.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/credit_notes.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/invoices.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/payments.json:generic-api-key:21
+61b6a2e83bd008d19e311eeb6f6b9f72eea0f092:connectors/xero/cassettes/users.json:generic-api-key:21
+# Phase 4: Zoho CRM's and Amazon's synthetic page tokens in their cassettes.
+958ddf0b980b9353fb7437571021c8e132f3ba02:connectors/amazon_seller/cassettes/orders.json:generic-api-key:86
+958ddf0b980b9353fb7437571021c8e132f3ba02:connectors/amazon_seller/cassettes/orders.json:generic-api-key:101
+abfc29f62fc934fad68ec626553c1eaeb4759d20:connectors/zoho_crm/cassettes/deals.json:generic-api-key:132
+abfc29f62fc934fad68ec626553c1eaeb4759d20:connectors/zoho_crm/cassettes/leads.json:generic-api-key:129
+# Phase 4: made-up test values: a Razorpay-shaped key ID in web tests, a rotated test secret, and a credential's
+# encryption context (tenant, purpose, source ID), which names no secret.
+10b4fb90d704f2a3074ee6e69f5066fe91ea94d4:apps/web/components/sources.test.tsx:generic-api-key:182
+10b4fb90d704f2a3074ee6e69f5066fe91ea94d4:apps/web/components/sources.test.tsx:generic-api-key:305
+10b4fb90d704f2a3074ee6e69f5066fe91ea94d4:apps/web/lib/connectors.test.ts:generic-api-key:42
+ba1d8a72c1bdf7a19959f7c1cf5ee97832fe0001:packages/py/dcs_vault/tests/test_transit.py:generic-api-key:26
+ba1d8a72c1bdf7a19959f7c1cf5ee97832fe0001:services/control_api/tests/test_api_sources.py:generic-api-key:33
