@@ -1255,6 +1255,23 @@ class AcquisitionPlanIn(BaseModel):
     tools: list[PlanToolIn] = Field(min_length=1, max_length=30)
 
 
+class PlanItemPatch(BaseModel):
+    """O-03's checklist (ADR-0145): a tool skipped, put back, or done, with the source that brings its data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["planned", "connected", "skipped"]
+    source_id: uuid.UUID | None = Field(
+        default=None, description="The organisation's source that brings the tool's data; only when connected"
+    )
+
+    @model_validator(mode="after")
+    def _source_only_when_connected(self) -> PlanItemPatch:
+        if self.source_id is not None and self.status != "connected":
+            raise ValueError("a source is named only for a connected tool")
+        return self
+
+
 class PlanSuggestionOut(BaseModel):
     catalog_id: str
     display_name: str

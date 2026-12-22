@@ -24,7 +24,7 @@ import asyncio
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import case, delete, func, select, text
@@ -36,11 +36,12 @@ from control_api import audit
 from control_api.catalog import normalise
 from control_api.deps import OrgContext
 from control_api.llm import LlmLedger
-from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry
+from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry, Source
 from control_api.schemas import (
     AcquisitionPlanIn,
     AcquisitionPlanOut,
     PlanItemOut,
+    PlanItemPatch,
     PlanSuggestionOut,
 )
 from control_api.state import AppState, WorkflowUnavailableError
@@ -428,6 +429,41 @@ async def plan(state: AppState, ctx: OrgContext, body: AcquisitionPlanIn) -> Acq
     todo, known = await resolve(state, ctx, body)
     todo = await asked(state, ctx, todo)
     await store(state, ctx, todo, known)
+    return await read(state, ctx)
+
+
+async def update_item(
+    state: AppState, ctx: OrgContext, item_id: uuid.UUID, body: PlanItemPatch
+) -> AcquisitionPlanOut:
+    """O-03's checklist (ADR-0145): the owner skips a tool, puts it back, or marks it done, with the source that
+    brings its data when there is one (S-03 names the source it connected from the plan). A source must be the
+    organisation's own; audited with the status and whether a source was named."""
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        item = await s.scalar(
+            select(AcquisitionPlanItem)
+            .where(AcquisitionPlanItem.id == item_id, AcquisitionPlanItem.org_id == ctx.org_id)
+            .with_for_update()
+        )
+        if item is None:
+            raise ProblemError(404, slug="not-found", detail="No such plan item.")
+        if body.source_id is not None:
+            found = await s.scalar(
+                select(Source.id).where(Source.id == body.source_id, Source.org_id == ctx.org_id)
+            )
+            if found is None:
+                raise ProblemError(422, slug="validation-error", detail="No such source.")
+        item.status = body.status
+        item.source_id = body.source_id if body.status == "connected" else None
+        item.updated_at = datetime.now(UTC)
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action="acquisition_plan.item_updated",
+            org_id=ctx.org_id,
+            target_type="acquisition_plan_item",
+            target_id=str(item.id),
+            details={"status": body.status, "source": body.source_id is not None},
+        )
     return await read(state, ctx)
 
 

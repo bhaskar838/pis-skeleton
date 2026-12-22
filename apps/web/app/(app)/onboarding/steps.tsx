@@ -1,10 +1,12 @@
-/** The two onboarding steps (O-01 → O-04, ADR-0038), shown above each page. */
+/** The onboarding steps (O-01 → O-04, ADR-0038; O-02 → O-03, ADR-0145), shown above each page. */
 const STEPS = [
   { href: "/onboarding/profile", label: "Your business" },
   { href: "/onboarding/consent", label: "Data processing" },
+  { href: "/onboarding/tools", label: "Your tools" },
+  { href: "/onboarding/plan", label: "Your plan" },
 ];
 
-export function OnboardingSteps({ current }: { current: 0 | 1 }) {
+export function OnboardingSteps({ current }: { current: 0 | 1 | 2 | 3 }) {
   return (
     <ol className="mb-6 flex flex-wrap gap-4 text-sm" aria-label="Setting up">
       {STEPS.map((s, i) => (

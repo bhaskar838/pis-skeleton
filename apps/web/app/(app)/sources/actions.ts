@@ -104,6 +104,22 @@ export async function connectApiSource(body: ApiSourceIn): Promise<SourceResult>
   return { ok: true, source: result.data };
 }
 
+/** S-03 opened from O-03 (ADR-0145): connect, then tick the plan item with the new source. The tick is best effort:
+ * the source is connected either way, and the owner can tick the item on O-03. */
+export async function connectPlannedSource(planItemId: string, body: ApiSourceIn): Promise<SourceResult> {
+  const connected = await connectApiSource(body);
+  const pid = id.safeParse(planItemId);
+  if (!connected.ok || !pid.success) return connected;
+  const { membership } = await requireContext();
+  const ticked = await call<unknown>(`/v1/acquisition-plan/${pid.data}`, {
+    method: "PATCH",
+    org: membership.org_id,
+    body: { status: "connected", source_id: connected.source.id },
+  });
+  if (ticked.ok) revalidatePath("/onboarding/plan");
+  return connected;
+}
+
 export async function updateConnection(
   sourceId: string,
   patch: { streams?: string[]; settings?: Record<string, unknown>; credentials?: Record<string, string> },

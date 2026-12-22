@@ -11,15 +11,23 @@ import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 
-import { checkSource, connectApiSource, startSignIn, syncSource, updateConnection } from "../../../actions";
+import { checkSource, connectApiSource, connectPlannedSource, startSignIn, syncSource, updateConnection } from "../../../actions";
 
 export const metadata: Metadata = { title: "Connect an app" };
 
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
+const PLAN_ITEM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // S-03 (P4-T9a, ADR-0118): the form drawn from the connector's spec, the sign-in test, the streams to read, and a sync
 // now; an OAuth connector signs in at its provider's page instead (P4-T5b2, ADR-0122). The schedule arrives with P4-T6a.
-export default async function ConnectPage({ params }: { params: Promise<{ connector: string }> }) {
+// Opened from O-03 (`?plan=<item>`, ADR-0145), connecting also ticks that plan item.
+export default async function ConnectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ connector: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
   const { connector: id } = await params;
@@ -27,6 +35,8 @@ export default async function ConnectPage({ params }: { params: Promise<{ connec
   const result = await call<Connector>(`/v1/connectors/${id}`, { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/new/api/${id}`} />;
   const connector = result.data;
+  const plan = (await searchParams).plan;
+  const connect = typeof plan === "string" && PLAN_ITEM.test(plan) ? connectPlannedSource.bind(null, plan) : connectApiSource;
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 flex gap-2 text-sm text-muted-foreground">
@@ -44,7 +54,7 @@ export default async function ConnectPage({ params }: { params: Promise<{ connec
       />
       <ConnectApiSource
         connector={connector}
-        connect={connectApiSource}
+        connect={connect}
         check={checkSource}
         sync={syncSource}
         saveCredential={updateConnection}

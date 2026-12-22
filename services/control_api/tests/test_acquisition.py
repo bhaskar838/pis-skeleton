@@ -24,7 +24,7 @@ from sqlalchemy import select, update
 from control_api.audit import Actor
 from control_api.bootstrap import CONTROL_DB
 from control_api.catalog import Entry, canonical, load
-from control_api.models import AcquisitionPlanItem, AuditEvent, CatalogCandidate
+from control_api.models import AcquisitionPlanItem, AuditEvent, CatalogCandidate, Source
 from control_api.testing import seed_connector
 from dcs_contracts.workflows import NORMALISE_TOOL_WORKFLOW, NormaliseInput, NormaliseResult
 
@@ -429,6 +429,79 @@ async def test_a_request_for_a_system_the_catalog_lacks_is_kept_once_for_triage(
             )
         )
     assert [d for (d,) in rows.tuples()] == [{}, {}]
+
+
+async def a_source(control: Any, o: dict[str, Any], name: str) -> uuid.UUID:
+    source_id = uuid.uuid4()
+    async with control.state.db.platform_tx() as s:
+        s.add(Source(id=source_id, org_id=uuid.UUID(o["id"]), channel="upload", name=name, config={}))
+    return source_id
+
+
+async def test_the_checklist_skips_puts_back_and_links_the_organisations_own_source(
+    control: Any, org: dict[str, Any], catalog: dict[str, Entry], tag: str
+) -> None:
+    """ADR-0145: O-03's checklist. A tool skipped and put back; done with a source of the organisation's, which then
+    stays through a new plan that leaves the tool out; another organisation's source, a source on a tool not done,
+    another organisation's item and a viewer are refused; audited without names."""
+    items = await planned(
+        control,
+        org,
+        [{"name": f"Numbat Pay {tag}", "catalog_id": catalog["pay"].id}, {"name": f"Dukaan {tag}"}],
+    )
+    pay, dukaan = items[0]["id"], items[1]["id"]
+
+    async def patch(item: str, body: dict[str, Any], headers: dict[str, str] | None = None) -> Any:
+        return await control.client.patch(
+            f"/v1/acquisition-plan/{item}", json=body, headers=headers or org["headers"]
+        )
+
+    r = await patch(dukaan, {"status": "skipped"})
+    assert r.status_code == 200, r.text
+    assert [(i["status"], i["source_id"]) for i in r.json()["items"]] == [
+        ("planned", None),
+        ("skipped", None),
+    ]
+    r = await patch(dukaan, {"status": "planned"})
+    assert r.json()["items"][1]["status"] == "planned"
+
+    mine = await a_source(control, org, "Numbat Pay")
+    r = await patch(pay, {"status": "connected", "source_id": str(mine)})
+    assert r.status_code == 200, r.text
+    assert (r.json()["items"][0]["status"], r.json()["items"][0]["source_id"]) == ("connected", str(mine))
+    left = await planned(control, org, [{"name": f"Dukaan {tag}"}])
+    assert sorted((i["tool_label"], i["status"]) for i in left) == [
+        (f"Dukaan {tag}", "planned"),
+        (f"Numbat Pay {tag}", "connected"),
+    ]
+
+    token, other = await control.signup("Other Traders", "IN")
+    theirs = await a_source(control, {"id": other["id"]}, "Theirs")
+    r = await patch(dukaan, {"status": "connected", "source_id": str(theirs)})
+    assert r.status_code == 422
+    r = await patch(dukaan, {"status": "skipped", "source_id": str(mine)})
+    assert r.status_code == 422
+    r = await patch(dukaan, {"status": "skipped"}, control.auth(token, other["id"]))
+    assert r.status_code == 404
+    r = await patch(str(uuid.uuid4()), {"status": "skipped"})
+    assert r.status_code == 404
+    viewer = await member(control, org, "viewer")
+    assert (await patch(dukaan, {"status": "skipped"}, viewer)).status_code == 403
+
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(AuditEvent.details)
+            .where(
+                AuditEvent.org_id == uuid.UUID(org["id"]),
+                AuditEvent.action == "acquisition_plan.item_updated",
+            )
+            .order_by(AuditEvent.id)
+        )
+    assert [d for (d,) in rows.tuples()] == [
+        {"status": "skipped", "source": False},
+        {"status": "planned", "source": False},
+        {"status": "connected", "source": True},
+    ]
 
 
 async def test_a_request_leaves_the_guess_the_plan_made(

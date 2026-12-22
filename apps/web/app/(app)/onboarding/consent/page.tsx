@@ -32,7 +32,7 @@ export default async function OnboardingConsentPage() {
         orgName={membership.org_name}
         canEdit={can(membership, "governance:write")}
         action={saveConsent}
-        next={first ? "/sources/upload" : undefined}
+        next={first ? "/onboarding/tools" : undefined}
       />
     </>
   );
