@@ -230,7 +230,7 @@ describe("T-03 tool detail", () => {
     expect(screen.getByText("Against your data and profile at the latest assessment.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Assess again" })).toBeNull();
     expect(screen.getByRole("list", { name: "What unlocks Revenue by month" })).toHaveTextContent("Data from Tally Prime.");
-    expect(screen.getByRole("link", { name: "Upload an export to unlock it" })).toHaveAttribute("href", "/sources/upload");
+    expect(screen.getByRole("link", { name: "Bring this data to unlock it" })).toHaveAttribute("href", "/sources/catalog");
     expect(screen.getByText("Locked: it needs at least 3 months of invoice data.")).toBeInTheDocument();
     expect(screen.getByText("80% relevant")).toBeInTheDocument();
     expect(screen.getByText("A sample of its output is not available yet.")).toBeInTheDocument();

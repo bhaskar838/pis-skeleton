@@ -118,10 +118,7 @@ describe("T-01 recommendation", () => {
     expect(within(locked).getByRole("list", { name: "What unlocks Churn" })).toHaveTextContent(
       "Data from Zoho Books or Razorpay.",
     );
-    expect(within(locked).getByRole("link", { name: "Upload an export to unlock it" })).toHaveAttribute(
-      "href",
-      "/sources/upload",
-    );
+    expect(within(locked).getByRole("link", { name: "Bring this data to unlock it" })).toHaveAttribute("href", "/sources/catalog");
     expect(within(locked).queryByRole("button")).toBeNull();
     expect(within(screen.getByRole("article", { name: "Footfall" })).queryByRole("button")).toBeNull();
   });

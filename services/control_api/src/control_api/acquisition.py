@@ -282,24 +282,46 @@ async def resolve(
 # ------------------------------------------------------------------------------------------------- the plan kept
 
 
-async def _candidate(s: AsyncSession, org_id: uuid.UUID, line: Line) -> uuid.UUID:
-    """The name kept for triage, once per organisation; a guess changes only while it waits (``new``)."""
+async def _candidate(s: AsyncSession, org_id: uuid.UUID, line: Line, *, guessed: bool = True) -> uuid.UUID:
+    """The name kept for triage, once per organisation; a guess changes only while it waits (``new``), and only from
+    the plan (``guessed``): S-02's request makes no guess, so it leaves the plan's alone."""
     guess = line.suggestion[0] if line.suggestion else None
     stmt = insert(CatalogCandidate).values(
         id=uuid.uuid4(), org_id=org_id, raw_name=line.label, name_key=line.name_key, normalized_guess=guess
     )
+    kept = CatalogCandidate.normalized_guess
     stmt = stmt.on_conflict_do_update(
         index_elements=[CatalogCandidate.org_id, CatalogCandidate.name_key],
         set_={
             "normalized_guess": case(
-                (CatalogCandidate.status == "new", stmt.excluded.normalized_guess),
-                else_=CatalogCandidate.normalized_guess,
-            ),
+                (CatalogCandidate.status == "new", stmt.excluded.normalized_guess), else_=kept
+            )
+            if guessed
+            else kept,
             "updated_at": func.now(),
         },
     )
     found: uuid.UUID = (await s.execute(stmt.returning(CatalogCandidate.id))).scalar_one()
     return found
+
+
+async def request_connector(state: AppState, ctx: OrgContext, name: str) -> None:
+    """S-02's "Request a connector" (ADR-0144): the name kept for M-04's triage as a candidate, once per organisation,
+    as a name typed in the plan is; audited without it, never logged."""
+    key = normalise(name)[:KEY_LENGTH]
+    if not key:
+        raise ProblemError(422, slug="validation-error", detail="Name the system with letters or digits.")
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
+        await _candidate(s, ctx.org_id, Line(label=name, name_key=key, deployment=None), guessed=False)
+        await audit.emit(
+            s,
+            actor=ctx.actor,
+            action="catalog.connector_requested",
+            org_id=ctx.org_id,
+            target_type="org",
+            target_id=str(ctx.org_id),
+            details={},
+        )
 
 
 async def store(state: AppState, ctx: OrgContext, todo: Sequence[Line], known: Mapping[str, Known]) -> None:

@@ -160,8 +160,8 @@ export function connectorList(ids: string[]): string {
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
 }
 
-/** Where a person goes to bring a tool's data: an export to upload, until the connector catalog (S-02, P4). */
-export const UNLOCK_HREF = "/sources/upload";
+/** Where a person goes to bring a tool's data: S-02's catalog, which offers a connector or the system's exports (P4-T9c). */
+export const UNLOCK_HREF = "/sources/catalog";
 
 /** The unlock hints that name a connector to bring the data from, one line each. */
 export function unlockLines(hints: RecommendationUnlockHint[]): string[] {

@@ -93,6 +93,9 @@ export default async function SourcesPage({
         actions={
           can(membership, "sources:write") ? (
             <div className="flex gap-2">
+              <Button asChild size="sm" variant="ghost">
+                <Link href="/sources/catalog">Find your system</Link>
+              </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href="/sources/new/api">Connect an app</Link>
               </Button>

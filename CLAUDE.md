@@ -467,7 +467,10 @@ Commit format: conventional commits.
   `startSignIn` sends the browser to the provider; `app/oauth/callback/route.ts` passes state, code and error to
   control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only
   a table's own keys); S-08's `SignInControl`. A source waiting for a new sign-in (ADR-0123) leads H-01's Sources
-  tile and attention tasks (`signInDue`); S-01 and S-08 refresh on `source.status`
+  tile and attention tasks (`signInDue`); S-01 and S-08 refresh on `source.status`. S-02 `sources/catalog` (ADR-0144):
+  `lib/catalog.ts` reads the search from the address and says what each system offers (`offerFor`: Connect or its
+  exports); `requestConnector` sends a name the catalog lacks to `POST /v1/catalog/requests`; T-01's and T-03's
+  unlock links (`UNLOCK_HREF`) lead to it
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

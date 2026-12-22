@@ -406,3 +406,38 @@ async def test_a_slow_or_absent_model_leaves_the_plan_on_time(
     control.state.workflows.handlers.pop(NORMALISE_TOOL_WORKFLOW)  # the mapping worker out of reach
     items = await planned(control, org, names[:1])
     assert items[0]["suggestion"] is None
+
+
+async def test_a_request_for_a_system_the_catalog_lacks_is_kept_once_for_triage(
+    control: Any, org: dict[str, Any]
+) -> None:
+    """ADR-0144: S-02's "Request a connector" keeps the name as a candidate, once per organisation, audited without
+    it; a name with no letters or digits is refused, and a viewer may not ask."""
+    for name in ("Dukaan", " dukaan "):
+        r = await control.client.post("/v1/catalog/requests", json={"name": name}, headers=org["headers"])
+        assert r.status_code == 202, r.text
+    assert await candidates(control, org) == {"dukaan": (None, "new")}
+    r = await control.client.post("/v1/catalog/requests", json={"name": "!!!"}, headers=org["headers"])
+    assert r.status_code == 422
+    viewer = await member(control, org, "viewer")
+    r = await control.client.post("/v1/catalog/requests", json={"name": "Shop till"}, headers=viewer)
+    assert r.status_code == 403
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(AuditEvent.details).where(
+                AuditEvent.org_id == uuid.UUID(org["id"]), AuditEvent.action == "catalog.connector_requested"
+            )
+        )
+    assert [d for (d,) in rows.tuples()] == [{}, {}]
+
+
+async def test_a_request_leaves_the_guess_the_plan_made(
+    control: Any, org: dict[str, Any], catalog: dict[str, Entry], tag: str
+) -> None:
+    """A name the plan kept with a suggestion, then requested on S-02: one candidate, the plan's guess kept."""
+    await planned(control, org, [{"name": f"Numbat Ledgr {tag}"}])
+    r = await control.client.post(
+        "/v1/catalog/requests", json={"name": f"numbat  ledgr {tag}"}, headers=org["headers"]
+    )
+    assert r.status_code == 202, r.text
+    assert await candidates(control, org) == {f"numbat ledgr {tag}": (catalog["ledger"].id, "new")}

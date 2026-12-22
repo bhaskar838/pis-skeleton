@@ -116,7 +116,7 @@ export function ToolDetailView({ tool, item, toolkit, canManage, latestRun, acti
                   </ul>
                 ) : null}
                 <Link href={UNLOCK_HREF} className="text-primary underline-offset-4 hover:underline">
-                  Upload an export to unlock it
+                  Bring this data to unlock it
                 </Link>
               </div>
             ) : null}

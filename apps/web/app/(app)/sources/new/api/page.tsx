@@ -11,7 +11,7 @@ import { can } from "@/lib/org";
 
 export const metadata: Metadata = { title: "Connect an app" };
 
-// The connectors this release ships (P4-T9a): each opens S-03. The full catalog search is O-02's (P4-T9b).
+// The connectors this release ships (P4-T9a): each opens S-03. Every system DCS knows is S-02's catalog (P4-T9c).
 export default async function ConnectorsPage() {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
@@ -25,7 +25,15 @@ export default async function ConnectorsPage() {
           Data sources
         </Link>
       </nav>
-      <PageHeader title="Connect an app" description="DCS reads your data from the app's API, on its own, after you sign in once." />
+      <PageHeader
+        title="Connect an app"
+        description="DCS reads your data from the app's API, on its own, after you sign in once."
+        actions={
+          <Link href="/sources/catalog" className="text-sm text-primary underline-offset-4 hover:underline">
+            Not here? Find your system
+          </Link>
+        }
+      />
       {connectors.length === 0 ? (
         <EmptyState title="No apps to connect yet" description="This release ships no connectors. Upload files instead." />
       ) : (

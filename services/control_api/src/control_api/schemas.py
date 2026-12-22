@@ -1239,6 +1239,14 @@ class PlanToolIn(BaseModel):
     )
 
 
+class ConnectorRequestIn(BaseModel):
+    """A system the catalog does not list, as a person names it (S-02's "Request a connector", ADR-0144)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=120, description="The system's name, as the person knows it")
+
+
 class AcquisitionPlanIn(BaseModel):
     """Every tool the organisation uses: the plan is replaced by this list, and what was connected stays."""
 
