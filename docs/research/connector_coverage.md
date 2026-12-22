@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 19 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 20 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -106,7 +106,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Lever (`lever`) | hr | cloud | FULL | none | basic, oauth2 | yes | [2026-12-22](https://hire.lever.co/developer/documentation) |
 | Lightspeed Retail (`lightspeed`) | pos, retail | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://x-series-api.lightspeedhq.com/) |
 | Linear (`linear`) | project_management | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://linear.app/developers/webhooks.md) |
-| LinkedIn Ads (`linkedin_ads`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/getting-started) |
+| LinkedIn Ads (`linkedin_ads`) | advertising | cloud | PARTIAL | `linkedin_ads` | oauth2 | unknown | [2026-12-21](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/getting-started) |
 | Loyverse POS (`loyverse`) | pos, retail | cloud | PARTIAL | none | unknown | unknown | [2026-12-22](https://loyverse.com/loyverse-pos-api) |
 | Mailchimp (`mailchimp`) | marketing, email | cloud | FULL | none | api_key, oauth2 | unknown | [2026-12-21](https://mailchimp.com/developer/marketing/api/campaigns/) |
 | MailerLite (`mailerlite`) | email, marketing | cloud | PARTIAL | none | api_key | yes | [2026-12-22](https://developers.mailerlite.com/api/subscribers) |

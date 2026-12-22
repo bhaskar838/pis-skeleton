@@ -1,0 +1,46 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "linkedin_ads",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "linkedin"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "ad_account_id": {
+        "type": "string",
+        "title": "Ad account ID",
+        "pattern": "^[0-9]{4,20}$",
+        "description": "The ad account to read, as Campaign Manager shows it beside the account's name: 512345678."
+      }
+    },
+    "required": [
+      "ad_account_id"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "creative_analytics",
+      "title": "Ad analytics by day",
+      "description": "Each ad's impressions, clicks, landing page clicks, cost and website conversions per day. Read by day; the last 30 days are read again each sync; a first sync reads a year.",
+      "primary_key": [
+        "date",
+        "creative"
+      ],
+      "cursor_field": "date",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 1,
+    "burst": 5,
+    "scope": "credential"
+  }
+}

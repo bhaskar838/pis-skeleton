@@ -20,6 +20,7 @@ from dcs_cbm.templates import (
     google_ads,
     hubspot,
     leadsquared,
+    linkedin_ads,
     match,
     meta_ads,
     normalise,
@@ -1582,6 +1583,25 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "rowKey",
         ]
     },
+    "linkedin_ads": {
+        "creative_analytics": [
+            "dateRange.start.year",
+            "dateRange.start.month",
+            "dateRange.start.day",
+            "dateRange.end.year",
+            "dateRange.end.month",
+            "dateRange.end.day",
+            "impressions",
+            "landingPageClicks",
+            "costInLocalCurrency",
+            "clicks",
+            "externalWebsiteConversions",
+            "date",
+            "creative",
+            "currency",
+            "rowKey",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1600,6 +1620,7 @@ CRM_MODULES = {
     "amazon_seller": amazon_seller,
     "google_ads": google_ads,
     "meta_ads": meta_ads,
+    "linkedin_ads": linkedin_ads,
 }
 
 

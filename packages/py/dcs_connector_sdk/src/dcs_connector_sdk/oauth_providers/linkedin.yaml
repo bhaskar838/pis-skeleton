@@ -1,0 +1,18 @@
+# LinkedIn (ADR-0140): the Marketing API through DCS's LinkedIn app, which LinkedIn approves for the Advertising API
+# before it reads anyone's ads (vendor_approval, P4-Q3). Three-legged OAuth: the authorization page and the token
+# endpoint at www.linkedin.com; codes last 30 minutes; access tokens 60 days (expires_in). Refresh tokens (a year) are
+# for approved Marketing Developer Platform partners, and each refresh answers a new one (rotating). Scopes are
+# space-separated; PKCE is not documented.
+provider: linkedin
+title: LinkedIn
+reference: https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
+authorize_url: https://www.linkedin.com/oauth/v2/authorization
+token_url: https://www.linkedin.com/oauth/v2/accessToken
+pkce: false
+client_auth: body
+refresh: rotating
+vendor_approval: true
+scopes:
+  connectors:
+    linkedin_ads:
+      creative_analytics: [r_ads, r_ads_reporting]

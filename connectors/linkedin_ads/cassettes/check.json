@@ -1,0 +1,30 @@
+{
+  "cassette_version": 1,
+  "connector": "linkedin_ads",
+  "synthetic": true,
+  "reference": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAccounts/512345678",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": 512345678,
+          "name": "Kesari Naturals",
+          "currency": "INR",
+          "status": "ACTIVE",
+          "type": "BUSINESS"
+        }
+      }
+    }
+  ]
+}

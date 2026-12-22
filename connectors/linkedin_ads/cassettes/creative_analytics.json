@@ -1,0 +1,455 @@
+{
+  "cassette_version": 1,
+  "connector": "linkedin_ads",
+  "synthetic": true,
+  "reference": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAccounts/512345678",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": 512345678,
+          "name": "Kesari Naturals",
+          "currency": "INR",
+          "status": "ACTIVE",
+          "type": "BUSINESS"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:3,day:10),end:(year:2025,month:4,day:9))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:4,day:10),end:(year:2025,month:5,day:10))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:5,day:11),end:(year:2025,month:6,day:10))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:6,day:11),end:(year:2025,month:7,day:11))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:7,day:12),end:(year:2025,month:8,day:11))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:8,day:12),end:(year:2025,month:9,day:11))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:9,day:12),end:(year:2025,month:10,day:12))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:10,day:13),end:(year:2025,month:11,day:12))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:11,day:13),end:(year:2025,month:12,day:13))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2025,month:12,day:14),end:(year:2026,month:1,day:13))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2026,month:1,day:14),end:(year:2026,month:2,day:13))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/adAnalytics",
+        "query": {
+          "q": "analytics",
+          "pivot": "CREATIVE",
+          "timeGranularity": "DAILY",
+          "dateRange": "(start:(year:2026,month:2,day:14),end:(year:2026,month:3,day:10))",
+          "accounts": "List(urn:li:sponsoredAccount:512345678)",
+          "fields": "dateRange,pivotValues,impressions,clicks,landingPageClicks,costInLocalCurrency,externalWebsiteConversions"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Linkedin-Version": "202611",
+          "X-Restli-Protocol-Version": "2.0.0"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "elements": [
+            {
+              "dateRange": {
+                "start": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 8
+                },
+                "end": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 8
+                }
+              },
+              "pivotValues": [
+                "urn:li:sponsoredCreative:731000001"
+              ],
+              "impressions": 12840,
+              "landingPageClicks": 95,
+              "costInLocalCurrency": "5120.40",
+              "clicks": 96,
+              "externalWebsiteConversions": 4
+            },
+            {
+              "dateRange": {
+                "start": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 8
+                },
+                "end": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 8
+                }
+              },
+              "pivotValues": [
+                "urn:li:sponsoredCreative:731000002"
+              ],
+              "impressions": 3310,
+              "landingPageClicks": 0,
+              "costInLocalCurrency": "980.00"
+            },
+            {
+              "dateRange": {
+                "start": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 9
+                },
+                "end": {
+                  "year": 2026,
+                  "month": 3,
+                  "day": 9
+                }
+              },
+              "pivotValues": [
+                "urn:li:sponsoredCreative:731000001"
+              ],
+              "impressions": 11920,
+              "landingPageClicks": 87,
+              "costInLocalCurrency": "4870.15",
+              "clicks": 88,
+              "externalWebsiteConversions": 3
+            }
+          ],
+          "paging": {
+            "count": 10,
+            "start": 0,
+            "links": []
+          }
+        }
+      }
+    }
+  ]
+}

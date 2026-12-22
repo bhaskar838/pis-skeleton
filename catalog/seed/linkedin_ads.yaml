@@ -1,4 +1,5 @@
 # LinkedIn Ads (advertising). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0140): each ad's daily analytics; it waits for LinkedIn's approval.
 id: linkedin_ads
 display_name: LinkedIn Ads
 vendor_url: https://business.linkedin.com/marketing-solutions/ads
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: linkedin_ads
     auth: [oauth2]
     coverage: PARTIAL
     objects: [ad_accounts, campaign_groups, campaigns, creatives, ad_analytics]
@@ -19,7 +20,7 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: linkedin_ads
 verified_source: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/getting-started
 verified_at: "2026-12-21"
 notes: "Reports are aggregated: stored at daily grain per ad (SPEC §5.3.1). DCS's app needs LinkedIn's approval first

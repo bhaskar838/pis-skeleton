@@ -1,0 +1,129 @@
+{
+ "creative_analytics": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ad_performance_daily",
+     "fields": [
+      {
+       "field": "date",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "impressions",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "clicks",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "spend_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "conversions",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "spend_minor",
+       "loaded": 1097055,
+       "read": 1097055,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "clicks": "cast(col(\"clicks\"), int)",
+   "conversions": "cast(col(\"externalWebsiteConversions\"), decimal)",
+   "currency": "upper(trim(col(\"currency\")))",
+   "date": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "impressions": "cast(col(\"impressions\"), int)",
+   "spend_minor": "to_minor(cast(col(\"costInLocalCurrency\"), decimal), upper(trim(col(\"currency\"))))"
+  },
+  "notes": [
+   "matched template linkedin_ads_creative_analytics@1: LinkedIn Ads: one row per ad per day"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "clicks": "96",
+    "conversions": "4.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "impressions": "12840",
+    "reasons": [],
+    "row": 1,
+    "spend_minor": "512040"
+   },
+   {
+    "clicks": "0",
+    "conversions": "0.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "impressions": "3310",
+    "reasons": [],
+    "row": 2,
+    "spend_minor": "98000"
+   },
+   {
+    "clicks": "88",
+    "conversions": "3.0000000000",
+    "currency": "INR",
+    "date": "2026-03-09",
+    "impressions": "11920",
+    "reasons": [],
+    "row": 3,
+    "spend_minor": "487015"
+   }
+  ],
+  "source_pk": "trim(col(\"rowKey\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ad_performance_daily",
+  "template": "template:linkedin_ads_creative_analytics@1"
+ },
+ "creative_analytics.pivotValues": {
+  "template": null
+ }
+}
