@@ -18,6 +18,7 @@ COMMIT_FILES_ACTIVITY = "acquire.commit_files"  # a drive's fetched versions (AD
 FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
+BROWSE_DRIVE_ACTIVITY = "acquire.browse_drive"  # DCS's picker lists a drive's folder (ADR-0148)
 EXCHANGE_CODE_ACTIVITY = "acquire.exchange_code"
 REFRESH_TOKEN_ACTIVITY = "acquire.refresh_token"  # noqa: S105 - names, not secrets
 PROBE_TOKEN_ACTIVITY = "acquire.probe_token"  # noqa: S105

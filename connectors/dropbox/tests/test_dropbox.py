@@ -177,3 +177,25 @@ def test_a_refused_token_or_no_answer_fails_the_check_by_its_reason(monkeypatch:
 
     monkeypatch.setattr(drive.session, "post", guarded)
     assert drive.check(OAUTH).reason == "blocked_address"
+
+
+def test_the_listing_follows_the_cursor_and_leaves_deleted_entries_out() -> None:
+    drive, replay = connector("browse")
+    top = drive.browse(OAUTH, None)
+    assert [(e.id, e.name, e.folder, e.size) for e in top.entries] == [
+        ("id:folderAccounts", "Accounts", True, None),
+        ("id:a4ayc_80_OEAAAAAAAAAXw", "payroll.csv", False, 80),
+        ("id:salesXlsx", "sales.xlsx", False, 3000),
+    ]
+    assert not top.more
+    assert drive.browse(OAUTH, Pick("id:folderAccounts", "Accounts")).entries == []
+    assert replay.unplayed() == []
+
+
+def test_a_long_folder_stops_at_the_limit_and_says_there_is_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    import dcs_connector_dropbox.connector as module
+
+    monkeypatch.setattr(module, "MAX_ENTRIES", 1)
+    drive, _ = connector("browse")
+    listing = drive.browse(OAUTH, None)
+    assert len(listing.entries) == 1 and listing.more

@@ -3,8 +3,11 @@ picked, by count in the audit; ``sources.drive_files`` makes each fetched file a
 
 from __future__ import annotations
 
+import base64
+import json
 import re
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -12,9 +15,22 @@ from sqlalchemy import insert, select
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
+from control_api.audit import Actor
+from control_api.config.catalog import GOOGLE_PICKER_API_KEY, GOOGLE_PICKER_APP_ID, oauth_client_id_key
 from control_api.drive_files import DriveFileActivities
-from control_api.models import AuditEvent, Source, SyncRun, Upload
-from dcs_contracts.workflows import DriveFile, DriveFilesInput, drive_upload_id
+from control_api.models import AuditEvent, Credential, Source, SyncRun, TenantKey, Upload
+from dcs_contracts.workflows import (
+    BROWSE_DRIVE_WORKFLOW,
+    DRIVE_LISTING_PURPOSE,
+    BrowseDriveInput,
+    BrowseDriveResult,
+    DriveFile,
+    DriveFilesInput,
+    drive_listing_record,
+    drive_upload_id,
+)
+from dcs_vault import TenantKey as VaultTenantKey
+from dcs_vault import build_aad
 
 pytestmark = pytest.mark.integration
 
@@ -196,3 +212,127 @@ async def test_a_hand_over_that_is_not_the_sources_own_is_refused(control: Any, 
         with pytest.raises(ApplicationError) as err:
             await ActivityEnvironment().run(acts.drive_files, inp)
         assert err.value.type == "DriveFilesRefused" and err.value.non_retryable
+
+
+# ------------------------------------------------------------------------------------- picking (P4-T8b, ADR-0148)
+async def with_token(control: Any, org: dict[str, Any], source: str) -> None:
+    """A stored sign-in for the source; control-api only asks whether it holds one."""
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            insert(Credential).values(
+                org_id=uuid.UUID(org["id"]),
+                source_id=uuid.UUID(source),
+                kind="oauth_token",
+                ciphertext=b"sealed",
+                nonce=b"n" * 12,
+                aad="x",
+            )
+        )
+
+
+@pytest.fixture
+async def panel(control: Any) -> AsyncIterator[Any]:
+    touched: list[str] = []
+    actor = Actor.system("test")
+
+    async def set_value(key: str, value: Any) -> None:
+        touched.append(key)
+        await control.state.config.set(key, value, actor=actor)
+
+    yield set_value
+    for key in touched:
+        await control.state.config.reset(key, actor=actor)
+
+
+async def test_google_drive_is_picked_in_googles_picker_with_the_panels_values(
+    control: Any, org: dict[str, Any], panel: Any
+) -> None:
+    source = await a_source(control, org)
+    r = await control.client.get(f"/v1/sources/{source}/picker", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("credential-missing")  # signed in first
+    await with_token(control, org, source)
+    r = await control.client.get(f"/v1/sources/{source}/picker", headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("picker-unavailable")
+    await panel(oauth_client_id_key("google"), "123-dcs.apps.googleusercontent.com")
+    await panel(GOOGLE_PICKER_API_KEY, "AIzaPickerKey")
+    await panel(GOOGLE_PICKER_APP_ID, "123456789012")
+    r = await control.client.get(f"/v1/sources/{source}/picker", headers=org["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "mode": "google",
+        "client_id": "123-dcs.apps.googleusercontent.com",
+        "api_key": "AIzaPickerKey",
+        "app_id": "123456789012",
+        "scope": "https://www.googleapis.com/auth/drive.file",
+        "url": None,
+    }
+    # Google's drive.file reaches only what its Picker picks: DCS lists nothing of it
+    r = await control.client.get(f"/v1/sources/{source}/drive", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("picked-in-the-browser")
+
+
+async def sealed_listing(
+    control: Any, org: dict[str, Any], inp: BrowseDriveInput, doc: dict[str, Any]
+) -> BrowseDriveResult:
+    async with control.state.db.platform_tx() as s:
+        key = await s.get(TenantKey, uuid.UUID(org["id"]))
+    tkey = VaultTenantKey(org["tenant"], key.kms_key_arn, bytes(key.wrapped_dek))
+    aad = build_aad(org["tenant"], DRIVE_LISTING_PURPOSE, drive_listing_record(inp.source_id, inp.request_id))
+    sealed = await control.state.vault.seal(tkey, json.dumps(doc).encode(), aad)
+    return BrowseDriveResult(
+        True, None, base64.b64encode(sealed.ciphertext).decode(), base64.b64encode(sealed.nonce).decode()
+    )
+
+
+async def test_dcs_lists_a_onedrive_folder_through_the_acquire_worker_sealed_end_to_end(
+    control: Any, org: dict[str, Any]
+) -> None:
+    source = await a_source(control, org, catalog="onedrive")
+    await with_token(control, org, source)
+    asked: list[BrowseDriveInput] = []
+    doc = {
+        "entries": [{"id": "01R", "name": "Reports", "folder": True, "size": None, "drive_id": "b!d"}],
+        "more": True,
+    }
+
+    async def acquire(inp: BrowseDriveInput) -> BrowseDriveResult:
+        asked.append(inp)
+        return await sealed_listing(control, org, inp, doc)
+
+    control.state.workflows.handlers[BROWSE_DRIVE_WORKFLOW] = acquire
+    try:
+        r = await control.client.get(f"/v1/sources/{source}/picker", headers=org["headers"])
+        assert r.json()["mode"] == "browse"
+        r = await control.client.get(
+            f"/v1/sources/{source}/drive", params={"folder": "01R", "drive": "b!d"}, headers=org["headers"]
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {"entries": doc["entries"], "more": True, "reason": None}
+        assert (asked[0].folder_id, asked[0].drive_id, asked[0].tenant_id) == ("01R", "b!d", org["tenant"])
+
+        async def refused(inp: BrowseDriveInput) -> BrowseDriveResult:
+            return BrowseDriveResult(False, "unauthorized")
+
+        control.state.workflows.handlers[BROWSE_DRIVE_WORKFLOW] = refused
+        r = await control.client.get(f"/v1/sources/{source}/drive", headers=org["headers"])
+        assert r.json() == {"entries": [], "more": False, "reason": "unauthorized"}
+
+        async def borrowed(inp: BrowseDriveInput) -> BrowseDriveResult:
+            # sealed for another request: the AAD does not match, so it is not opened
+            other = BrowseDriveInput(inp.org_id, inp.tenant_id, inp.source_id, "another-request")
+            return await sealed_listing(control, org, other, doc)
+
+        control.state.workflows.handlers[BROWSE_DRIVE_WORKFLOW] = borrowed
+        r = await control.client.get(f"/v1/sources/{source}/drive", headers=org["headers"])
+        assert r.status_code == 502 and r.json()["type"].endswith("browse-unreadable")
+        bad = await control.client.get(
+            f"/v1/sources/{source}/drive", params={"folder": "../x"}, headers=org["headers"]
+        )
+        assert bad.status_code == 422
+    finally:
+        control.state.workflows.handlers.pop(BROWSE_DRIVE_WORKFLOW, None)
+    viewer = await member(control, org, "viewer")
+    assert (await control.client.get(f"/v1/sources/{source}/drive", headers=viewer)).status_code == 403
+    hub = await a_source(control, org, catalog="hubspot")
+    r = await control.client.get(f"/v1/sources/{hub}/picker", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("not-a-drive")

@@ -33,6 +33,7 @@ from temporalio.exceptions import ActivityError, ApplicationError, WorkflowAlrea
 with workflow.unsafe.imports_passed_through():
     from acquire_worker.contracts import (
         BEGIN_ACTIVITY,
+        BROWSE_DRIVE_ACTIVITY,
         CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
         COMMIT_FILES_ACTIVITY,
@@ -61,6 +62,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
+        BROWSE_DRIVE_WORKFLOW,
         CHECK_SOURCE_WORKFLOW,
         CONTROL_TASK_QUEUE,
         DRIVE_FILES_ACTIVITY,
@@ -79,6 +81,8 @@ with workflow.unsafe.imports_passed_through():
         TOKEN_REFRESH_SIGNAL,
         TOKEN_STORED_SIGNAL,
         TOKEN_WORKFLOW,
+        BrowseDriveInput,
+        BrowseDriveResult,
         CheckSourceInput,
         CheckSourceResult,
         DriveFilesInput,
@@ -344,6 +348,23 @@ class CheckSourceWorkflow:
         return result
 
 
+@workflow.defn(name=BROWSE_DRIVE_WORKFLOW)
+class BrowseDriveWorkflow:
+    """A drive folder listed once for DCS's picker (P4-T8b, ADR-0148); control-api waits for it. Not retried: the
+    person can open the folder again. Its result holds the listing sealed, never a file's name."""
+
+    @workflow.run
+    async def run(self, inp: BrowseDriveInput) -> BrowseDriveResult:
+        result: BrowseDriveResult = await workflow.execute_activity(
+            BROWSE_DRIVE_ACTIVITY,
+            inp,
+            result_type=BrowseDriveResult,
+            start_to_close_timeout=timedelta(seconds=25),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result
+
+
 @workflow.defn(name=EXCHANGE_CODE_WORKFLOW)
 class ExchangeCodeWorkflow:
     """An OAuth sign-in's code exchanged and its tokens stored (P4-T5b, ADR-0122); control-api waits for it. A code
@@ -594,6 +615,7 @@ WORKFLOWS = [
     SyncSourceWorkflow,
     StoreCredentialWorkflow,
     CheckSourceWorkflow,
+    BrowseDriveWorkflow,
     ExchangeCodeWorkflow,
     TokenWorkflow,
 ]

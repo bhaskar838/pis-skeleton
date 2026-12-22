@@ -905,6 +905,35 @@ class DriveFilesIn(BaseModel):
     files: list[DrivePick] = Field(min_length=1, max_length=50)
 
 
+class PickerOut(BaseModel):
+    """How the owner picks a drive source's files (ADR-0148). ``google``: Google Picker in the browser with these
+    public values, the browser asking Google for its own short-lived token; ``browse``: DCS's own listing
+    (``GET .../drive``); ``simulator``: the vendor simulator's picker page (development only)."""
+
+    mode: Literal["google", "browse", "simulator"]
+    client_id: str | None = None
+    api_key: str | None = None
+    app_id: str | None = None
+    scope: str | None = None
+    url: str | None = Field(default=None, description="The simulator's picker page")
+
+
+class DriveEntryOut(BaseModel):
+    """An item of a drive folder, for the person picking: IDs, a name, a size."""
+
+    id: str
+    name: str
+    folder: bool
+    size: int | None = None
+    drive_id: str | None = None
+
+
+class DriveListingOut(BaseModel):
+    entries: list[DriveEntryOut]
+    more: bool = Field(description="The folder holds more than the listing shows")
+    reason: str | None = Field(description="Why the drive could not be listed (a connector's reason code)")
+
+
 class ApiSourceOut(BaseModel):
     """What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one."""
 

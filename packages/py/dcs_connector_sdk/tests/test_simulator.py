@@ -351,3 +351,45 @@ def test_a_provider_that_names_a_value_in_its_callback_gets_the_example() -> Non
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_simulated_picker_offers_a_drives_described_files_and_posts_to_its_origin_only() -> None:
+    """ADR-0148: Google Picker's stand-in lists the files the connector's cassettes describe, once each, and its page
+    posts the picks to the opener at the origin it was given; a page without an origin and channel refuses."""
+    from dcs_connector_sdk.cassette import load
+    from dcs_connector_sdk.simulator import PICKER_PATH
+
+    tapes = Path(__file__).resolve().parents[4] / "connectors" / "google_drive" / "cassettes"
+    state = Simulator(
+        providers={}, cassettes={"google_drive": tuple(load(p) for p in sorted(tapes.glob("*.json")))}
+    )
+    assert state.pickable("google_drive") == [
+        {"id": "1XyZordersCsv", "name": "orders.csv"},
+        {"id": "1AbCsalesSheet", "name": "Sales 2026"},
+    ]
+    server = serve(state)
+    host, port = server.server_address[:2]
+    base = f"http://{host!s}:{port}"
+    try:
+        page = requests.get(
+            f"{base}{PICKER_PATH}google_drive",
+            params={"origin": "http://localhost:3000", "channel": "chan-12345678"},
+            timeout=5,
+        )
+        assert page.status_code == 200 and "orders.csv" in page.text
+        assert "postMessage({channel:d.channel,picks},d.origin)" in page.text
+        assert "&quot;origin&quot;: &quot;http://localhost:3000&quot;" in page.text
+        for bad in (
+            {"origin": "javascript:alert(1)", "channel": "chan-12345678"},
+            {"origin": "http://x.test"},
+        ):
+            assert requests.get(f"{base}{PICKER_PATH}google_drive", params=bad, timeout=5).status_code == 400
+        empty = requests.get(
+            f"{base}{PICKER_PATH}nothing",
+            params={"origin": "http://x.test", "channel": "chan-12345678"},
+            timeout=5,
+        )
+        assert "No files." in empty.text
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-import { securityHeaders } from "./lib/security-headers";
+import { DRIVE_PICKER_PAGE, securityHeaders } from "./lib/security-headers";
 
 const config: NextConfig = {
   output: "standalone",
@@ -14,7 +14,11 @@ const config: NextConfig = {
     return webpackConfig;
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders(process.env) }];
+    // A later rule's header replaces an earlier one's for the paths both match: S-08 alone may open drive pickers.
+    return [
+      { source: "/:path*", headers: securityHeaders(process.env) },
+      { source: DRIVE_PICKER_PAGE, headers: securityHeaders(process.env, { drivePicker: true }) },
+    ];
   },
 };
 

@@ -292,6 +292,44 @@ def oauth_apps() -> list[SettingDef]:
     return settings
 
 
+GOOGLE_PICKER_API_KEY = "electricals.google_picker_api_key"
+GOOGLE_PICKER_APP_ID = "electricals.google_picker_app_id"
+
+
+def drive_pickers() -> list[SettingDef]:
+    """Electricals: what Google Picker needs beside the Google app's client ID (ADR-0148): a browser API key, which
+    Google lets only the web app's address use, and the app's Cloud project number. Neither is a secret (the browser
+    holds both), but which app owners pick through is a staff admin's choice."""
+    return [
+        SettingDef(
+            GOOGLE_PICKER_API_KEY,
+            "electricals",
+            "Google Picker: API key",
+            "A browser API key of DCS's Google project, restricted to the Picker API and the web app's address. Empty: "
+            "Google Drive files cannot be picked (ADR-0148).",
+            "string",
+            "",
+            max_length=200,
+            optional=True,
+            used_from="P4",
+            guarded=True,
+        ),
+        SettingDef(
+            GOOGLE_PICKER_APP_ID,
+            "electricals",
+            "Google Picker: app ID",
+            "The project number of DCS's Google Cloud project, which Google Picker names as the app files are opened "
+            "with, so the drive.file grant is the app's. Empty: Google Drive files cannot be picked.",
+            "string",
+            "",
+            max_length=40,
+            optional=True,
+            used_from="P4",
+            guarded=True,
+        ),
+    ]
+
+
 CATALOG: Final[tuple[SettingDef, ...]] = (
     # ---- Chassis: global limits
     SettingDef(
@@ -1217,6 +1255,7 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P3",
     ),
     *oauth_apps(),
+    *drive_pickers(),
 )
 
 SETTINGS_BY_KEY: Final[dict[str, SettingDef]] = {d.key: d for d in CATALOG}

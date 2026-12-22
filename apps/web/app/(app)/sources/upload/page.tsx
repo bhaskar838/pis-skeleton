@@ -49,6 +49,21 @@ export default async function UploadCentrePage({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Upload files" description="Send spreadsheets and data files. We check them, keep the originals and read their tables." />
+      <p className="mb-6 text-sm text-muted-foreground">
+        Files in a cloud drive? Connect{" "}
+        <Link href="/sources/new/api/google_drive" className="text-primary underline-offset-4 hover:underline">
+          Google Drive
+        </Link>
+        ,{" "}
+        <Link href="/sources/new/api/onedrive" className="text-primary underline-offset-4 hover:underline">
+          OneDrive or SharePoint
+        </Link>{" "}
+        or{" "}
+        <Link href="/sources/new/api/dropbox" className="text-primary underline-offset-4 hover:underline">
+          Dropbox
+        </Link>{" "}
+        and pick them: DCS reads them again whenever they change.
+      </p>
       {needsConsent ? (
         <div className="mb-6" data-testid="consent-required">
           <Notice tone="warning">

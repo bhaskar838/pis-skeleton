@@ -17,12 +17,14 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from control_api import connectors, sources
+from control_api import connectors, drive_picker, sources
 from control_api.deps import OrgContext, StateDep, require
 from control_api.schemas import (
     ApiSourceIn,
     DriveFilesIn,
+    DriveListingOut,
     Page,
+    PickerOut,
     RunDetailOut,
     RunOut,
     SourceCheckOut,
@@ -125,6 +127,33 @@ async def set_source_files(
     source_id: uuid.UUID, body: DriveFilesIn, state: StateDep, ctx: Writer
 ) -> SourceOut:
     return await connectors.set_files(state, ctx, source_id, body)
+
+
+@router.get(
+    "/{source_id}/picker",
+    response_model=PickerOut,
+    summary="How a drive source's files are picked (ADR-0148)",
+)
+async def source_picker(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> PickerOut:
+    return await drive_picker.picker(state, ctx, source_id)
+
+
+FOLDER = Query(min_length=1, max_length=300, pattern=r"^[A-Za-z0-9!._:@,\-]+$")
+
+
+@router.get(
+    "/{source_id}/drive",
+    response_model=DriveListingOut,
+    summary="One folder of a drive source, for DCS's picker (ADR-0148)",
+)
+async def browse_drive(
+    source_id: uuid.UUID,
+    state: StateDep,
+    ctx: Writer,
+    folder: Annotated[str | None, FOLDER] = None,
+    drive: Annotated[str | None, FOLDER] = None,
+) -> DriveListingOut:
+    return await drive_picker.browse(state, ctx, source_id, folder, drive)
 
 
 @router.post(

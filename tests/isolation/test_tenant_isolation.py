@@ -151,6 +151,8 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/acquisition-plan": "tenant",
     "PATCH /v1/acquisition-plan/{item_id}": "tenant",  # O-03's checklist: the caller's own items (ADR-0145)
     "PUT /v1/sources/{source_id}/files": "tenant",  # a drive source's picks (ADR-0147)
+    "GET /v1/sources/{source_id}/picker": "tenant",  # how a drive's files are picked (ADR-0148)
+    "GET /v1/sources/{source_id}/drive": "tenant",  # a drive folder listed for DCS's picker (ADR-0148)
     "GET /v1/oauth/{provider}/start": "tenant",
     "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",

@@ -1507,6 +1507,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sources/{source_id}/drive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One folder of a drive source, for DCS's picker (ADR-0148) */
+        get: operations["browse_drive_v1_sources__source_id__drive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/files": {
         parameters: {
             query?: never;
@@ -1517,6 +1534,23 @@ export interface paths {
         get?: never;
         /** Replace a drive source's picked files (ADR-0147) */
         put: operations["set_source_files_v1_sources__source_id__files_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/picker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How a drive source's files are picked (ADR-0148) */
+        get: operations["source_picker_v1_sources__source_id__picker_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2936,12 +2970,43 @@ export interface components {
             version: string;
         };
         /**
+         * DriveEntryOut
+         * @description An item of a drive folder, for the person picking: IDs, a name, a size.
+         */
+        DriveEntryOut: {
+            /** Drive Id */
+            drive_id?: string | null;
+            /** Folder */
+            folder: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size?: number | null;
+        };
+        /**
          * DriveFilesIn
          * @description Every file a drive source reads, replaced (ADR-0147).
          */
         DriveFilesIn: {
             /** Files */
             files: components["schemas"]["DrivePick"][];
+        };
+        /** DriveListingOut */
+        DriveListingOut: {
+            /** Entries */
+            entries: components["schemas"]["DriveEntryOut"][];
+            /**
+             * More
+             * @description The folder holds more than the listing shows
+             */
+            more: boolean;
+            /**
+             * Reason
+             * @description Why the drive could not be listed (a connector's reason code)
+             */
+            reason: string | null;
         };
         /**
          * DrivePick
@@ -3813,6 +3878,32 @@ export interface components {
             items: components["schemas"]["UploadOut"][];
             /** Next Cursor */
             next_cursor?: string | null;
+        };
+        /**
+         * PickerOut
+         * @description How the owner picks a drive source's files (ADR-0148). ``google``: Google Picker in the browser with these
+         *     public values, the browser asking Google for its own short-lived token; ``browse``: DCS's own listing
+         *     (``GET .../drive``); ``simulator``: the vendor simulator's picker page (development only).
+         */
+        PickerOut: {
+            /** Api Key */
+            api_key?: string | null;
+            /** App Id */
+            app_id?: string | null;
+            /** Client Id */
+            client_id?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "google" | "browse" | "simulator";
+            /** Scope */
+            scope?: string | null;
+            /**
+             * Url
+             * @description The simulator's picker page
+             */
+            url?: string | null;
         };
         /**
          * PlanItemOut
@@ -13671,6 +13762,93 @@ export interface operations {
             };
         };
     };
+    browse_drive_v1_sources__source_id__drive_get: {
+        parameters: {
+            query?: {
+                folder?: string | null;
+                drive?: string | null;
+            };
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DriveListingOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     set_source_files_v1_sources__source_id__files_put: {
         parameters: {
             query?: never;
@@ -13695,6 +13873,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    source_picker_v1_sources__source_id__picker_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickerOut"];
                 };
             };
             /** @description Bad request */

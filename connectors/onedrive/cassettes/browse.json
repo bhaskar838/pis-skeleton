@@ -1,0 +1,186 @@
+{
+  "cassette_version": 1,
+  "connector": "onedrive",
+  "synthetic": true,
+  "reference": "https://learn.microsoft.com/en-us/graph/api/driveitem-list-children",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/me/drive/root/children",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name,size,file,folder,parentReference",
+          "$top": "200"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "01REPORTS",
+              "name": "Reports",
+              "folder": {
+                "childCount": 2
+              },
+              "parentReference": {
+                "driveId": "b!cassetteDrive"
+              }
+            },
+            {
+              "id": "01STOCKCSV",
+              "name": "stock.csv",
+              "size": 80,
+              "file": {
+                "mimeType": "text/csv"
+              },
+              "parentReference": {
+                "driveId": "b!cassetteDrive"
+              }
+            }
+          ],
+          "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/drive/root/children?$skiptoken=page2"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/me/drive/root/children",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$skiptoken": "page2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "01NOTEBOOK",
+              "name": "Notes",
+              "package": {
+                "type": "oneNote"
+              },
+              "parentReference": {
+                "driveId": "b!cassetteDrive"
+              }
+            },
+            {
+              "id": "01LEDGER",
+              "name": "ledger.xlsx",
+              "size": 2048,
+              "file": {
+                "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              },
+              "parentReference": {
+                "driveId": "b!cassetteDrive"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/me/followedSites",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,displayName"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "contoso.sharepoint.com,2C712604-1370-44E7-A1F5-426573FDA80A,2D2244C3-251A-49EA-93A8-39E1C3A060FE",
+              "displayName": "Finance"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/sites/contoso.sharepoint.com,2C712604-1370-44E7-A1F5-426573FDA80A,2D2244C3-251A-49EA-93A8-39E1C3A060FE/drives",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "b!financeDocs",
+              "name": "Documents"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/drives/b!financeDocs/root/children",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name,size,file,folder,parentReference",
+          "$top": "200"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": [
+            {
+              "id": "01BUDGET",
+              "name": "budget.xlsx",
+              "size": 4096,
+              "file": {
+                "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              },
+              "parentReference": {
+                "driveId": "b!financeDocs"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/drives/b!cassetteDrive/items/01REPORTS/children",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name,size,file,folder,parentReference",
+          "$top": "200"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "value": []
+        }
+      }
+    }
+  ]
+}

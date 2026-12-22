@@ -1,4 +1,4 @@
-import { contentSecurityPolicy, securityHeaders } from "./security-headers";
+import { contentSecurityPolicy, DRIVE_PICKER_PAGE, securityHeaders } from "./security-headers";
 
 function directive(csp: string, name: string): string[] {
   const found = csp.split("; ").find((d) => d.startsWith(`${name} `));
@@ -47,5 +47,22 @@ describe("content security policy", () => {
       "Permissions-Policy",
       "Cross-Origin-Opener-Policy",
     ]);
+  });
+});
+
+describe("the drive picker's page (ADR-0148)", () => {
+  it("lets only S-08 load Google Picker and keep its sign-in popup linked", () => {
+    const strict = contentSecurityPolicy({ NODE_ENV: "production" });
+    const picker = contentSecurityPolicy({ NODE_ENV: "production" }, { drivePicker: true });
+    expect(directive(strict, "frame-src")).toEqual([]);
+    expect(directive(strict, "script-src")).not.toContain("https://apis.google.com");
+    expect(directive(picker, "script-src")).toEqual(["'self'", "'unsafe-inline'", "https://apis.google.com", "https://accounts.google.com"]);
+    expect(directive(picker, "frame-src")).toEqual(["https://docs.google.com", "https://accounts.google.com"]);
+    expect(directive(picker, "connect-src")).toContain("https://accounts.google.com");
+    expect(directive(picker, "frame-ancestors")).toEqual(["'none'"]);
+    const coop = (opts: { drivePicker?: boolean }) => securityHeaders({}, opts).find((h) => h.key === "Cross-Origin-Opener-Policy")?.value;
+    expect(coop({})).toBe("same-origin");
+    expect(coop({ drivePicker: true })).toBe("same-origin-allow-popups");
+    expect(DRIVE_PICKER_PAGE).toBe("/sources/:sourceId([0-9a-fA-F-]{36})");
   });
 });

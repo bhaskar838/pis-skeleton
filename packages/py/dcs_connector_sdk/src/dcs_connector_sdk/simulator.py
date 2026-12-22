@@ -32,6 +32,7 @@ import hmac
 import html
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -60,6 +61,11 @@ CLIENT_SECRET = "dcs-sim-secret"  # noqa: S105 - the simulator's own fake app, d
 CODE_TTL_S = 300
 DEFAULT_LIFETIME_S = 3600
 MAX_BODY = 64 * 1024
+# A drive's picker, standing in for Google Picker (ADR-0148): ``/picker/<connector>?origin=...&channel=...`` lists the
+# files its cassettes describe and posts the picks to the opener at ``origin`` only.
+PICKER_PATH = "/picker/"
+ORIGIN = re.compile(r"https?://[A-Za-z0-9.\-]+(:[0-9]{1,5})?")
+CHANNEL = re.compile(r"[A-Za-z0-9_\-]{8,64}")
 
 
 # ------------------------------------------------------------------------------------- pointing at the simulator
@@ -207,6 +213,22 @@ class Simulator:
             return token is None or (not token.revoked and token.expires >= self.clock())
 
     # ------------------------------------------------------------------ the API
+    def pickable(self, connector: str) -> list[dict[str, str]]:
+        """The files a connector's cassettes describe (an answer with an ``id``, a ``name`` and a media type), once
+        each: what the simulated picker offers."""
+        found: dict[str, dict[str, str]] = {}
+        for cassette in self.cassettes.get(connector, ()):
+            for item in cassette.interactions:
+                try:
+                    doc = json.loads(item.body) if item.status == 200 and item.body else None
+                except ValueError:
+                    continue
+                if isinstance(doc, dict) and all(
+                    isinstance(doc.get(k), str) for k in ("id", "name", "mimeType")
+                ):
+                    found.setdefault(doc["id"], {"id": doc["id"], "name": doc["name"]})
+        return list(found.values())
+
     def answer(
         self,
         connector: str,
@@ -345,10 +367,40 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(200, b"", "text/plain")
             else:
                 self._json(405, {"error": "method_not_allowed"})
+        elif len(segments) == 3 and segments[1] == "picker" and method == "GET":
+            self._picker(segments[2], query)
         elif len(segments) >= 3 and segments[1] == "api" and segments[2]:
             self._api(method, segments[2], "/" + "/".join(segments[3:]), query)
         else:
             self._json(404, {"error": "not_found"})
+
+    # ---- a drive's picker
+    def _picker(self, connector: str, q: dict[str, str]) -> None:
+        origin, channel = q.get("origin", ""), q.get("channel", "")
+        if ORIGIN.fullmatch(origin) is None or CHANNEL.fullmatch(channel) is None:
+            self._page(400, "Picker", "<p>The picker needs the page's origin and a channel.</p>")
+            return
+        files = self.server.sim.pickable(connector)
+        rows = "".join(
+            f'<li><label><input type="checkbox" value="{i}"> {html.escape(f["name"])}</label></li>'
+            for i, f in enumerate(files)
+        )
+        data = html.escape(json.dumps({"origin": origin, "channel": channel, "files": files}))
+        script = (
+            "const d=JSON.parse(document.getElementById('d').textContent);"
+            "function send(picks){if(window.opener){window.opener.postMessage({channel:d.channel,picks},d.origin)}"
+            "window.close()}"
+            "document.getElementById('ok').onclick=()=>send([...document.querySelectorAll('input:checked')]"
+            ".map(c=>d.files[Number(c.value)]));"
+            "document.getElementById('no').onclick=()=>send([]);"
+        )
+        self._page(
+            200,
+            "Pick files (simulated)",
+            f"<h1>Pick files (simulated)</h1><ul>{rows or '<li>No files.</li>'}</ul>"
+            f'<button id="ok">Select</button> <button id="no">Cancel</button>'
+            f'<script type="application/json" id="d">{data}</script><script>{script}</script>',
+        )
 
     # ---- OAuth
     def _authorize(self, provider: Provider, q: dict[str, str]) -> None:

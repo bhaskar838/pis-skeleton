@@ -1,0 +1,95 @@
+{
+  "cassette_version": 1,
+  "connector": "dropbox",
+  "synthetic": true,
+  "reference": "https://www.dropbox.com/developers/documentation/http/documentation#files-list_folder",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/list_folder",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "path": "",
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entries": [
+            {
+              ".tag": "folder",
+              "name": "Accounts",
+              "id": "id:folderAccounts",
+              "path_lower": "/accounts"
+            },
+            {
+              ".tag": "file",
+              "name": "payroll.csv",
+              "id": "id:a4ayc_80_OEAAAAAAAAAXw",
+              "size": 80,
+              "path_lower": "/payroll.csv"
+            }
+          ],
+          "cursor": "cassette-cursor-1",
+          "has_more": true
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/list_folder/continue",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "cursor": "cassette-cursor-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entries": [
+            {
+              ".tag": "deleted",
+              "name": "old.csv"
+            },
+            {
+              ".tag": "file",
+              "name": "sales.xlsx",
+              "id": "id:salesXlsx",
+              "size": 3000
+            }
+          ],
+          "cursor": "cassette-cursor-2",
+          "has_more": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/list_folder",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "path": "id:folderAccounts",
+          "limit": 200
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "entries": [],
+          "cursor": "cassette-cursor-3",
+          "has_more": false
+        }
+      }
+    }
+  ]
+}

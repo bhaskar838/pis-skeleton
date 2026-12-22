@@ -14,12 +14,20 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from acquire_worker.contracts import CHECK_SOURCE_ACTIVITY, STORE_CREDENTIAL_ACTIVITY, SYNC_REFUSED
+from acquire_worker.contracts import (
+    BROWSE_DRIVE_ACTIVITY,
+    CHECK_SOURCE_ACTIVITY,
+    STORE_CREDENTIAL_ACTIVITY,
+    SYNC_REFUSED,
+)
 from acquire_worker.workflows import WORKFLOWS
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    BROWSE_DRIVE_WORKFLOW,
     CHECK_SOURCE_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
+    BrowseDriveInput,
+    BrowseDriveResult,
     CheckSourceInput,
     CheckSourceResult,
     StoreCredentialInput,
@@ -99,3 +107,28 @@ async def test_a_check_is_tried_once(env: WorkflowEnvironment) -> None:
     with pytest.raises(WorkflowFailureError):
         await run(env, CHECK_SOURCE_WORKFLOW, CHECK, CheckSourceResult, [check])
     assert attempts == [1]  # the person who asked can ask again
+
+
+BROWSE = BrowseDriveInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "req1", "01R", "b!d")
+
+
+async def test_a_drive_folder_is_listed_once_and_answered_sealed(env: WorkflowEnvironment) -> None:
+    """ADR-0148: the listing comes back as the activity sealed it; a failed listing is not retried."""
+    attempts: list[int] = []
+
+    @activity.defn(name=BROWSE_DRIVE_ACTIVITY)
+    async def listed(inp: BrowseDriveInput) -> BrowseDriveResult:
+        assert inp == BROWSE
+        return BrowseDriveResult(True, None, "Y2lwaGVy", "bm9uY2U=")
+
+    out = await run(env, BROWSE_DRIVE_WORKFLOW, BROWSE, BrowseDriveResult, [listed])
+    assert out == BrowseDriveResult(True, None, "Y2lwaGVy", "bm9uY2U=")
+
+    @activity.defn(name=BROWSE_DRIVE_ACTIVITY)
+    async def broken(inp: BrowseDriveInput) -> BrowseDriveResult:
+        attempts.append(activity.info().attempt)
+        raise RuntimeError("the vault was unreachable")
+
+    with pytest.raises(WorkflowFailureError):
+        await run(env, BROWSE_DRIVE_WORKFLOW, BROWSE, BrowseDriveResult, [broken])
+    assert attempts == [1]

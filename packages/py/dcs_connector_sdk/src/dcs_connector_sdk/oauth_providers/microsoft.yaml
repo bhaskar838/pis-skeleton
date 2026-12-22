@@ -3,7 +3,8 @@
 # body. Access tokens last about an hour (expires_in); a refresh answers a new refresh token too, which replaces the
 # old (rotating), and refresh tokens lapse after 90 days unused. offline_access asks for the refresh token. Files.Read.All
 # reads the files the owner picks in OneDrive or a SharePoint library (Files.Read reaches only their own OneDrive);
-# DCS reads only the picked IDs. Scopes are space-separated.
+# Sites.Read.All lists the sites they follow and those sites' libraries for DCS's picker (ADR-0148). DCS reads only
+# the picked IDs. Scopes are space-separated.
 provider: microsoft
 title: Microsoft
 reference: https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
@@ -17,4 +18,4 @@ authorize_params:
 scopes:
   connectors:
     onedrive:
-      files: [offline_access, Files.Read.All]
+      files: [offline_access, Files.Read.All, Sites.Read.All]

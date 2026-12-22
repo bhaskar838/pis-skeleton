@@ -50,6 +50,7 @@ def test_the_spec_signs_in_through_its_provider_and_names_one_stream() -> None:
     assert load_providers()["microsoft"].connector_scopes["onedrive"]["files"] == (
         "offline_access",
         "Files.Read.All",
+        "Sites.Read.All",
     )
 
 
@@ -114,3 +115,92 @@ def test_its_download_hosts_are_whole_domains_for_the_egress_guard() -> None:
     assert (
         OneDrive()._url(OAUTH, "https://contoso-my.sharepoint.com/x") == "https://contoso-my.sharepoint.com/x"
     )
+
+
+def test_the_listing_shows_the_owners_drive_by_page_and_followed_sites_as_folders() -> None:
+    drive, replay = connector("browse")
+    top = drive.browse(OAUTH, None)
+    assert [(e.id, e.name, e.folder, e.size, e.drive_id) for e in top.entries] == [
+        ("01REPORTS", "Reports", True, None, "b!cassetteDrive"),
+        ("01STOCKCSV", "stock.csv", False, 80, "b!cassetteDrive"),
+        ("01LEDGER", "ledger.xlsx", False, 2048, "b!cassetteDrive"),  # the notebook is neither: left out
+        (
+            "site:contoso.sharepoint.com,2C712604-1370-44E7-A1F5-426573FDA80A,2D2244C3-251A-49EA-93A8-39E1C3A060FE",
+            "Finance (SharePoint)",
+            True,
+            None,
+            None,
+        ),
+    ]
+    assert not top.more
+    site = top.entries[3]
+    (library,) = drive.browse(OAUTH, Pick(site.id, site.name)).entries
+    assert (library.id, library.name, library.drive_id) == ("root", "Documents", "b!financeDocs")
+    (budget,) = drive.browse(OAUTH, Pick(library.id, library.name, library.drive_id)).entries
+    assert (budget.name, budget.drive_id) == ("budget.xlsx", "b!financeDocs")
+    assert drive.browse(OAUTH, Pick("01REPORTS", "Reports", "b!cassetteDrive")).entries == []
+    assert replay.unplayed() == []
+    with pytest.raises(ConnectorError):
+        drive.browse(OAUTH, Pick("01REPORTS", "Reports"))
+
+
+def test_a_long_folder_stops_at_the_limit_and_says_there_is_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    import dcs_connector_onedrive.connector as module
+
+    monkeypatch.setattr(module, "MAX_ENTRIES", 1)
+    drive, _ = connector("browse")
+    first = drive.browse(OAUTH, Pick("root", "Documents", "b!financeDocs"))
+    assert len(first.entries) == 1 and not first.more
+    top = drive._pages(
+        OAUTH,
+        "/v1.0/me/drive/root/children",
+        module.LIST_SELECT and {"$select": module.LIST_SELECT, "$top": "200"},
+        module._entry,
+    )
+    assert len(top.entries) == 1 and top.more
+
+
+def test_the_next_page_is_asked_at_the_simulators_address_in_development(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tape = cassette(
+        "onedrive",
+        interaction(
+            "/v1.0/sites/s/drives",
+            {"$select": "id,name"},
+            headers={"Authorization": "Bearer cassette-access-token"},
+            json={
+                "value": [{"id": "d1", "name": "A"}],
+                "@odata.nextLink": "https://graph.microsoft.com/v1.0/sites/s/drives?$skiptoken=2",
+            },
+        ),
+        interaction(
+            "/v1.0/sites/s/drives",
+            {"$skiptoken": "2"},
+            headers={"Authorization": "Bearer cassette-access-token"},
+            json={"value": [{"id": 3}, {"id": "d2", "name": "B"}]},
+        ),
+    )
+    session, _ = replay_session(tape, attempts=1)
+    seen: list[str] = []
+    asked = session.request
+
+    def spy(method: str, url: str, *args: Any, **kwargs: Any) -> Any:
+        seen.append(url)
+        return asked(method, url, *args, **kwargs)
+
+    monkeypatch.setattr(session, "request", spy)
+    simulated = ResolvedConfig(OAUTH.settings, "oauth2", OAUTH.credentials, "http://vendor-sim:8090")
+    listing = OneDrive(session).browse(simulated, Pick("site:s", "S"))
+    assert [e.drive_id for e in listing.entries] == ["d1", "d2"]
+    assert seen == [
+        "http://vendor-sim:8090/v1.0/sites/s/drives",
+        "http://vendor-sim:8090/v1.0/sites/s/drives?$skiptoken=2",
+    ]
+
+
+def test_an_item_without_its_id_or_name_is_left_out() -> None:
+    import dcs_connector_onedrive.connector as module
+
+    assert module._entry({"name": "x", "file": {}}) is None
+    assert module._site({"id": "s"}) is None and module._library({"name": "Documents"}) is None

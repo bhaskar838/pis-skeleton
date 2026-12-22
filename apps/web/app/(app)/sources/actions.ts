@@ -9,9 +9,13 @@
  * page, which the browser is sent to. `updateSchedule` sets how often an API source syncs (P4-T6a, ADR-0125).
  * `createWebhookSecret` (P4-T6c, ADR-0127) is the one action that returns a secret: the signing secret DCS just made,
  * for the person who asked to paste into their app's webhook settings, once. It is never kept by the web app.
+ * A drive source (P4-T8b, ADR-0148): how its files are picked, a folder listed by DCS, and the picks saved; no
+ * token passes through these.
  */
 import type {
   ApiSourceIn,
+  DriveListing,
+  DrivePicker,
   OAuthStart,
   Source,
   SourceCheck,
@@ -209,4 +213,68 @@ export async function createWebhookSecret(sourceId: string): Promise<WebhookSecr
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   revalidatePath(`/sources/${sid.data}`); // the page shows when it was made, never the secret
   return { ok: true, webhook: result.data };
+}
+
+export type PickerResult = { ok: true; picker: DrivePicker } | { ok: false; error: string };
+export type BrowseResult = { ok: true; listing: DriveListing } | { ok: false; error: string };
+
+/** How this drive source's files are picked (ADR-0148): Google's values are public ones, never a token. */
+export async function drivePicker(sourceId: string): Promise<PickerResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<DrivePicker>(`/v1/sources/${sid.data}/picker`, { org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, picker: result.data };
+}
+
+const folderId = z
+  .string()
+  .regex(/^[A-Za-z0-9!._:@,-]{1,300}$/)
+  .optional();
+
+/** One folder of a OneDrive or Dropbox source, listed by the acquire worker (ADR-0148). */
+export async function browseDrive(sourceId: string, folder?: string, drive?: string): Promise<BrowseResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  const f = folderId.safeParse(folder);
+  const d = folderId.safeParse(drive);
+  if (!sid.success || !f.success || !d.success) return { ok: false, error: "Invalid request." };
+  const qs = new URLSearchParams();
+  if (f.data) qs.set("folder", f.data);
+  if (d.data) qs.set("drive", d.data);
+  const result = await call<DriveListing>(`/v1/sources/${sid.data}/drive${qs.size ? `?${qs}` : ""}`, { org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, listing: result.data };
+}
+
+const picksSchema = z
+  .array(
+    z
+      .object({
+        id: z.string().regex(/^[A-Za-z0-9!._:@-]{1,200}$/),
+        name: z.string().min(1).max(255),
+        drive_id: z
+          .string()
+          .regex(/^[A-Za-z0-9!._:@-]{1,200}$/)
+          .nullable()
+          .optional(),
+      })
+      .strict(),
+  )
+  .min(1, "Pick at least one file.")
+  .max(50, "Pick at most 50 files.");
+
+/** The drive source's picks, replaced (ADR-0147). Only IDs and names: never a token. */
+export async function saveDriveFiles(sourceId: string, picks: unknown): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  const body = picksSchema.safeParse(picks);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  if (!body.success) return { ok: false, error: body.error.issues.map((i) => i.message).join("; ") };
+  const files = body.data.map((p) => (p.drive_id ? p : { id: p.id, name: p.name }));
+  const result = await call<Source>(`/v1/sources/${sid.data}/files`, { method: "PUT", org: membership.org_id, body: { files } });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, source: result.data };
 }

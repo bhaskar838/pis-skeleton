@@ -93,6 +93,8 @@ def test_catalog_is_well_formed() -> None:
     assert [d.key for d in CATALOG if d.guarded] == [
         "electricals.tool_signing_key",
         *(k for k in oauth_apps if k.endswith(("_client_id", "_app_id"))),
+        "electricals.google_picker_api_key",  # which app owners pick Google files through (ADR-0148)
+        "electricals.google_picker_app_id",
     ]
     assert "electricals.oauth_amazon_app_id" in oauth_apps  # a page that takes the vendor's app ID (ADR-0137)
     assert all(SETTINGS_BY_KEY[k].is_secret for k in oauth_apps if k.endswith("_client_secret"))

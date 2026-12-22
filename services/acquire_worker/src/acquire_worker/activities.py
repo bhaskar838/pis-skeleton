@@ -26,7 +26,9 @@ vendor.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import dataclasses
 import json
 import logging
 import tempfile
@@ -50,6 +52,7 @@ from acquire_worker.checkpoints import to_json as checkpoint_to_json
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
+    BROWSE_DRIVE_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
     COMMIT_ACTIVITY,
     COMMIT_FILES_ACTIVITY,
@@ -104,27 +107,31 @@ from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_connector_sdk import simulator
-from dcs_connector_sdk.drive import FILES_SETTING, DriveConnector, is_drive
+from dcs_connector_sdk.drive import FILES_SETTING, PICKERS, DriveConnector, Pick, is_drive
 from dcs_connector_sdk.drive import STREAM as DRIVE_STREAM
 from dcs_connector_sdk.manifest import api_manifest, timestamp
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
-from dcs_connector_sdk.rest import RestConnector
+from dcs_connector_sdk.rest import ConnectorError, RestConnector
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import parse_event, verify
 from dcs_contracts.connector_spec import Signature
 from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
+    DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
     WEBHOOK_SECRET_FIELD,
+    BrowseDriveInput,
+    BrowseDriveResult,
     CheckSourceInput,
     CheckSourceResult,
     DropInboxInput,
     SyncSourceInput,
+    drive_listing_record,
     inbox_prefix,
     read_inbox_document,
 )
-from dcs_vault import Sealed, Vault
+from dcs_vault import Sealed, Vault, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
 
 T = TypeVar("T")
@@ -181,6 +188,7 @@ class SyncActivities:
             self.commit_files,
             self.finish,
             self.check_source,
+            self.browse_drive,
             self.drop_inbox,
         ]
 
@@ -271,6 +279,66 @@ class SyncActivities:
         return CheckSourceResult(result.ok, result.reason)
 
     # ----------------------------------------------------------------------------------------------- extract
+    @activity.defn(name=BROWSE_DRIVE_ACTIVITY)
+    async def browse_drive(self, inp: BrowseDriveInput) -> BrowseDriveResult:
+        """A drive folder listed for DCS's picker (P4-T8b, ADR-0148), behind the egress guard, sealed with the
+        tenant's key for control-api: no name of the owner's files crosses Temporal readable."""
+        context.tenant_id_var.set(inp.tenant_id)
+        org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
+        async with self.db.org_tx(org_id, None) as s:
+            await check_org(s, inp.org_id, inp.tenant_id)
+            source = await api_source(s, inp.source_id)
+            if source.channel != "api" or source.status == "deleted":
+                raise refused("the source is not an API source")
+            shipped = self.connectors.get(source.catalog_id)
+            if (
+                shipped is None
+                or not is_drive(shipped.cls)
+                or PICKERS.get(source.catalog_id or "") != "browse"
+            ):
+                raise refused("the source's drive is not listed by DCS")
+            try:
+                config = api_config(source.config)
+            except SourceConfigError as exc:
+                raise refused(str(exc)) from None
+            kind = credential_kind(config.auth_type)
+            cred = await credential_row(s, org_id, source_id, kind)
+            key = await s.get(TenantKey, org_id)
+            per_second = await rate_override(s, source.catalog_id)
+        fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
+        assert key is not None  # noqa: S101 - open_fields refused a missing key
+        cfg = ResolvedConfig(
+            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
+        )
+        session = limit(
+            self.sessions(policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)),
+            Limiter.for_source(
+                self.buckets,
+                shipped.spec,
+                tenant_id=inp.tenant_id,
+                source_id=inp.source_id,
+                per_second=per_second,
+            ),
+        )
+        folder = Pick(inp.folder_id, "folder", inp.drive_id) if inp.folder_id else None
+        connector = shipped.cls(session, clock=_now)
+        assert isinstance(connector, DriveConnector)  # noqa: S101 - is_drive above
+        try:
+            listing = await asyncio.to_thread(connector.browse, cfg, folder)
+        except ConnectorError as exc:
+            return BrowseDriveResult(False, exc.reason)
+        finally:
+            session.close()
+        doc = {"entries": [dataclasses.asdict(e) for e in listing.entries], "more": listing.more}
+        tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+        aad = build_aad(
+            inp.tenant_id, DRIVE_LISTING_PURPOSE, drive_listing_record(inp.source_id, inp.request_id)
+        )
+        sealed = await self.vault.seal(tkey, json.dumps(doc).encode(), aad)
+        return BrowseDriveResult(
+            True, None, base64.b64encode(sealed.ciphertext).decode(), base64.b64encode(sealed.nonce).decode()
+        )
+
     @activity.defn(name=EXTRACT_ACTIVITY)
     async def extract(self, inp: ExtractInput) -> ExtractResult:
         sync = inp.sync

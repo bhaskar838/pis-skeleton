@@ -35,15 +35,28 @@ import {
   StreamSettings,
   SyncControls,
 } from "@/components/sources/api-source-controls";
+import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
+import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import { freshnessView, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
-import { checkSource, createWebhookSecret, startSignIn, syncSource, updateConnection, updateSchedule, updateSource } from "../actions";
+import {
+  browseDrive,
+  checkSource,
+  createWebhookSecret,
+  drivePicker,
+  saveDriveFiles,
+  startSignIn,
+  syncSource,
+  updateConnection,
+  updateSchedule,
+  updateSource,
+} from "../actions";
 
 export const metadata: Metadata = { title: "Source" };
 
@@ -58,9 +71,12 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-/** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. */
-function tabsFor(channel: string) {
-  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || channel === "api");
+/** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. A drive source's
+ * one stream is the files picked, so its Streams tab is called Files (ADR-0148). */
+function tabsFor(channel: string, drive: boolean) {
+  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || channel === "api").map((t) =>
+    t.id === "streams" && drive ? { ...t, label: "Files" } : t,
+  );
 }
 
 interface Props {
@@ -82,7 +98,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
   const result = await call<Source>(`/v1/sources/${sourceId}`, { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/${sourceId}`} />;
   const source = result.data;
-  const tabs = tabsFor(source.channel);
+  const tabs = tabsFor(source.channel, DRIVE_CONNECTORS.has(source.api?.connector ?? ""));
   const tab: Tab = tabs.find((t) => t.id === sp.tab)?.id ?? "overview";
   const canWrite = can(membership, "sources:write");
   const st = sourceStatus(source.status);
@@ -125,6 +141,16 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Link>
         ))}
       </nav>
+      {tab !== "streams" && source.api?.files && source.api.files.length === 0 && canWrite ? (
+        <div className="mb-4">
+          <Notice tone="warning">
+            DCS reads only the files you pick from this drive, and none are picked yet.{" "}
+            <Link href={`${base}?tab=streams`} className="underline underline-offset-4">
+              Choose files
+            </Link>
+          </Notice>
+        </div>
+      ) : null}
       {tab === "overview" ? <Overview source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "streams" ? <Streams source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
       {tab === "schedule" ? <Schedule source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
@@ -382,6 +408,19 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
 
 // The streams the source's connector offers, and which it reads (P4-T9a): `discover` reads the spec, never the app.
 async function Streams({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  if (source.api && DRIVE_CONNECTORS.has(source.api.connector)) {
+    return (
+      <DriveFiles
+        sourceId={source.id}
+        label={driveLabel(source.api.connector)}
+        initial={picksOf(source.api.files)}
+        canWrite={canWrite}
+        picker={drivePicker}
+        browse={browseDrive}
+        save={saveDriveFiles}
+      />
+    );
+  }
   const found = await call<SourceDiscover>(`/v1/sources/${source.id}/discover`, { method: "POST", org: orgId });
   if (!found.ok) return <ApiState result={found} returnTo={`/sources/${source.id}?tab=streams`} />;
   return (

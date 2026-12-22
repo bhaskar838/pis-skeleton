@@ -26,15 +26,17 @@ from dcs_connector_sdk.rest import ConnectorError, RestConnector
 from dcs_connector_sdk.types import Event, ResolvedConfig, StreamSelection
 
 FILES_SETTING = "files"
-DRIVE_CONNECTORS = frozenset(
-    {"google_drive", "onedrive", "dropbox"}
-)  # the connectors whose sources keep picks
+# the connectors whose sources keep picks
+DRIVE_CONNECTORS = frozenset({"google_drive", "onedrive", "dropbox"})
+# How an owner picks (ADR-0148): Google's Picker in the browser, since drive.file reaches only what is picked there;
+# DCS's own listing for the others, whose sign-ins already read the owner's files, so no token reaches a browser.
+PICKERS: Mapping[str, str] = {"google_drive": "google", "onedrive": "browse", "dropbox": "browse"}
 STREAM = "files"
 MAX_PICKS = 50
+MAX_ENTRIES = 500  # a folder's entries one listing answers; past it, ``more``
 CHUNK = 1 << 20  # bytes read from a download at a time
-PICK_ID = re.compile(
-    r"[A-Za-z0-9!._:@\-]{1,200}"
-)  # the vendors' file and drive IDs; nothing that splits a path
+# the vendors' file and drive IDs; nothing that splits a path
+PICK_ID = re.compile(r"[A-Za-z0-9!._:@\-]{1,200}")
 
 
 class FileTooLargeError(ConnectorError):
@@ -89,6 +91,23 @@ def picks_of(settings: Mapping[str, Any]) -> list[Pick]:
     if len({(p.drive_id, p.id) for p in out}) != len(out):
         raise ValueError("a file is picked once")
     return out
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One item of a folder as DCS lists it for the owner to pick from: IDs, a name, a size; never contents."""
+
+    id: str
+    name: str
+    folder: bool
+    size: int | None = None
+    drive_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Listing:
+    entries: list[Entry]
+    more: bool = False  # the folder holds more than ``MAX_ENTRIES``
 
 
 class DriveConnector(RestConnector):
@@ -155,6 +174,11 @@ class DriveConnector(RestConnector):
         finally:
             response.close()
 
+    def browse(self, cfg: ResolvedConfig, folder: Pick | None) -> Listing:
+        """A folder's files and folders (``None``: where the owner's files start), for DCS's own picker. A drive whose
+        picks come from the vendor's picker in the browser (Google's) lists nothing."""
+        raise ConnectorError("invalid_settings", stream=STREAM)
+
     def read(self, cfg: ResolvedConfig, streams: Any, state: Any) -> Iterator[Event]:
         """A drive is fetched (``stat``, ``download``), never read as records."""
         raise ConnectorError("invalid_settings", stream=STREAM)
@@ -168,10 +192,14 @@ __all__ = [
     "CHUNK",
     "DRIVE_CONNECTORS",
     "FILES_SETTING",
+    "MAX_ENTRIES",
     "MAX_PICKS",
+    "PICKERS",
     "STREAM",
     "DriveConnector",
+    "Entry",
     "FileTooLargeError",
+    "Listing",
     "Pick",
     "RemoteFile",
     "StreamSelection",

@@ -11,6 +11,8 @@ What the connector relies on, from the Dropbox API v2 reference (the synthetic c
   header (JSON, non-ASCII escaped), the bytes in the body.
 * **Errors**: 409 with ``{"error_summary": "path/not_found/..."}`` for a file gone (read as 404); 401 a token Dropbox
   refused; 429 with ``Retry-After``. A check is ``POST /2/check/user``, which echoes its query.
+* **Listing for DCS's picker** (ADR-0148): ``POST /2/files/list_folder`` (``""`` the root, else a folder's ID), 200 at
+  a time, then ``/2/files/list_folder/continue`` with its ``cursor`` while ``has_more``.
 """
 
 from __future__ import annotations
@@ -21,12 +23,21 @@ from typing import Any, ClassVar
 
 import requests
 
-from dcs_connector_sdk.drive import DriveConnector, Pick, RemoteFile
+from dcs_connector_sdk.drive import MAX_ENTRIES, DriveConnector, Entry, Listing, Pick, RemoteFile
 from dcs_connector_sdk.rest import REQUEST_TIMEOUT_S, ConnectorError
 from dcs_connector_sdk.types import CheckResult, ResolvedConfig
 
 CONTENT_HOST = "https://content.dropboxapi.com"
 CHECK_QUERY = "dcs"
+PAGE = 200
+
+
+def _entry(item: Mapping[str, Any]) -> Entry | None:
+    tag, item_id, name = item.get(".tag"), item.get("id"), item.get("name")
+    if not isinstance(item_id, str) or not isinstance(name, str) or tag not in ("file", "folder"):
+        return None
+    size = item.get("size")
+    return Entry(item_id, name, tag == "folder", size if isinstance(size, int) and tag == "file" else None)
 
 
 class Dropbox(DriveConnector):
@@ -85,6 +96,19 @@ class Dropbox(DriveConnector):
             int(size) if isinstance(size, int) else None,
             None,
         )
+
+    def browse(self, cfg: ResolvedConfig, folder: Pick | None) -> Listing:
+        body: Any = self.call(
+            cfg, "POST", "/2/files/list_folder", json={"path": folder.id if folder else "", "limit": PAGE}
+        ).json()
+        entries: list[Entry] = []
+        while True:
+            entries += [e for e in (_entry(i) for i in body.get("entries", [])) if e is not None]
+            cursor = body.get("cursor")
+            if not body.get("has_more") or not isinstance(cursor, str) or len(entries) >= MAX_ENTRIES:
+                more = bool(body.get("has_more")) or len(entries) > MAX_ENTRIES
+                return Listing(entries[:MAX_ENTRIES], more)
+            body = self.call(cfg, "POST", "/2/files/list_folder/continue", json={"cursor": cursor}).json()
 
     def download_request(self, cfg: ResolvedConfig, file: RemoteFile) -> tuple[str, str, Mapping[str, Any]]:
         content = (

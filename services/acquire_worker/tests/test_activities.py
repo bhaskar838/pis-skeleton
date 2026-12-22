@@ -5,6 +5,7 @@ sync reading from them; what each activity refuses, with reason codes only."""
 from __future__ import annotations
 
 import asyncio
+import base64
 import dataclasses
 import hashlib
 import io
@@ -69,18 +70,21 @@ from dcs_connector_sdk.testing import interaction
 from dcs_connector_sdk.webhooks import sign
 from dcs_contracts.manifest import manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
+    DRIVE_LISTING_PURPOSE,
+    BrowseDriveInput,
     CheckSourceInput,
     CheckSourceResult,
     DropInboxInput,
     RegisterBatchInput,
     RegisterBatchResult,
     SyncSourceInput,
+    drive_listing_record,
     inbox_document,
     inbox_key,
     sync_workflow_id,
 )
+from dcs_vault import Sealed, Vault, build_aad
 from dcs_vault import TenantKey as VaultTenantKey
-from dcs_vault import Vault, build_aad
 
 pytestmark = pytest.mark.integration
 
@@ -1060,3 +1064,40 @@ async def test_a_drive_fetches_only_changed_picks_and_keeps_their_versions_once_
     assert (unchanged.files, left.status, left.logs) == ([], "empty", {"not_found": 1})
     with pytest.raises(ApplicationError, match="not a drive"):
         await env(src).run(rig.acts(tapes()).commit_files, CommitFilesInput(again, result.batch_id, []))
+
+
+async def test_a_onedrive_folder_is_listed_and_sealed_for_control_api_alone(rig: Rig, control: Any) -> None:
+    """ADR-0148: the acquire worker lists the folder with the stored token and seals the listing with the tenant's key
+    for this request; Google's drive is never listed here."""
+    from dcs_connector_google_drive import GoogleDrive
+    from dcs_connector_onedrive import OneDrive
+
+    _, org = await control.signup("Pick Co", "IN")
+    oauth = {
+        "kind": "oauth_token",
+        "config": {"auth_type": "oauth2", "settings": {}, "streams": []},
+        "plaintext": json.dumps({"access_token": "cassette-access-token"}).encode(),
+    }
+    src = await api_source(control, org, catalog="onedrive", **oauth)  # type: ignore[arg-type]
+    tapes = Replaying(
+        load_cassette(DRIVE_TAPES.parent.parent / "onedrive" / "cassettes" / "browse.json"), attempts=1
+    )
+    acts = rig.acts(tapes, {"onedrive": OneDrive, "google_drive": GoogleDrive})
+    inp = BrowseDriveInput(org["id"], src.tenant, src.id, "req0001", "01REPORTS", "b!cassetteDrive")
+    result = await env(src).run(acts.browse_drive, inp)
+    assert result.ok and result.reason is None and result.ciphertext is not None and result.nonce is not None
+    assert "Reports" not in result.ciphertext  # what crosses Temporal names no file
+    async with control.state.db.platform_tx() as s:
+        key = await s.get(TenantKey, uuid.UUID(org["id"]))
+    tkey = VaultTenantKey(src.tenant, key.kms_key_arn, bytes(key.wrapped_dek))
+    aad = build_aad(src.tenant, DRIVE_LISTING_PURPOSE, drive_listing_record(src.id, "req0001"))
+    opened = await Vault(build_key_service(control.settings)).open(
+        tkey, Sealed(base64.b64decode(result.ciphertext), base64.b64decode(result.nonce), aad)
+    )
+    assert json.loads(opened) == {"entries": [], "more": False}
+
+    google = await api_source(control, org, catalog="google_drive", **oauth)  # type: ignore[arg-type]
+    with pytest.raises(ApplicationError, match="not listed by DCS"):
+        await env(google).run(
+            acts.browse_drive, BrowseDriveInput(org["id"], google.tenant, google.id, "req0002")
+        )

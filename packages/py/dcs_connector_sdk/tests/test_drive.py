@@ -116,3 +116,8 @@ def test_what_a_subclass_answers_is_its_own_and_a_declared_size_is_checked_first
     assert err.value.reason == "file_too_large" and err.value.stream == "files"
     with pytest.raises(ConnectorError):
         list(drive.read(cfg([]), [], {}))
+
+
+def test_a_drive_lists_nothing_unless_it_says_how() -> None:
+    with pytest.raises(ConnectorError):
+        FakeDrive().browse(cfg([]), None)

@@ -83,6 +83,7 @@ async def test_the_worker_builds_its_activities_from_its_settings(
             "commit_files",  # a drive's fetched versions (ADR-0147)
             "finish",
             "check_source",
+            "browse_drive",  # a drive folder for DCS's picker (ADR-0148)
             "drop_inbox",
         ]
         assert await acts.config.get_int("wheels.raw_lock_days") > 0  # panel values, as this login

@@ -945,3 +945,36 @@ class DriveFilesResult:
 
 def drive_upload_id(sync_run_id: str, key: str, version: str) -> str:
     return str(uuid.uuid5(DRIVE_UPLOAD_NAMESPACE, f"{sync_run_id}\n{key}\n{version}"))
+
+
+# DCS's own picker for a drive whose sign-in already reads the owner's files (P4-T8b, ADR-0148): control-api waits for
+# ``BrowseDriveWorkflow`` on queue ``acquire``, whose worker alone opens the source's token. The listing names the
+# owner's files, so it crosses Temporal sealed with the tenant's key (AAD purpose ``DRIVE_LISTING_PURPOSE``, record
+# ``<source>.<request>``) and only control-api opens it, for the person who asked: Temporal's history holds no name.
+BROWSE_DRIVE_WORKFLOW = "BrowseDriveWorkflow"
+DRIVE_LISTING_PURPOSE = "drive_listing"
+
+
+@dataclass(frozen=True)
+class BrowseDriveInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+    request_id: str
+    folder_id: str | None = None  # None: where the owner's files start
+    drive_id: str | None = None
+
+
+@dataclass(frozen=True)
+class BrowseDriveResult:
+    """``ok``: ``ciphertext`` and ``nonce`` (base64) hold the sealed listing, JSON ``{"entries": [...], "more": ...}``;
+    otherwise ``reason``, a connector's reason code."""
+
+    ok: bool
+    reason: str | None = None
+    ciphertext: str | None = None
+    nonce: str | None = None
+
+
+def drive_listing_record(source_id: str, request_id: str) -> str:
+    return f"{source_id}.{request_id}"

@@ -139,7 +139,10 @@ Commit format: conventional commits.
   (ADR-0147): `DriveConnector`s (`dcs_connector_sdk.drive`, `stat` and `download`), whose picks control-api keeps beside
   the settings (`PUT /v1/sources/{id}/files`); the acquire worker's `drives.py` fetches each changed pick into staging,
   `sources.drive_files` on the control worker makes it an upload and the sync starts its `IngestFileWorkflow`; a
-  connector's `HOSTS` may name `*.<domain>`. The Makefile, CI and `gate.sh` (which loops over
+  connector's `HOSTS` may name `*.<domain>`. Picking (ADR-0148): Google Picker for Google Drive (the browser's own
+  token, `lib/google-picker.ts`); OneDrive and Dropbox `browse` through `BrowseDriveWorkflow`, the listing sealed with
+  the tenant's key and opened by control-api (`drive_picker.py`); only S-08 gets Google's picker hosts
+  (`DRIVE_PICKER_PAGE` in `lib/security-headers.ts`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
