@@ -1,0 +1,116 @@
+{
+ "tickets": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ticket",
+     "fields": [
+      {
+       "field": "channel",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "priority",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "opened_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"type\"))",
+   "channel": "map_values(cast(col(\"source\"), text), {\"1\": \"email\", \"2\": \"web_form\", \"3\": \"phone\", \"7\": \"chat\", \"9\": \"web_form\", \"10\": \"email\"}, \"other\")",
+   "number": "cast(col(\"id\"), text)",
+   "opened_at": "parse_datetime(col(\"created_at\"), \"ISO 8601\")",
+   "priority": "map_values(cast(col(\"priority\"), text), {\"1\": \"low\", \"2\": \"normal\", \"3\": \"high\", \"4\": \"urgent\"}, \"other\")",
+   "status": "map_values(cast(col(\"status\"), text), {\"2\": \"open\", \"3\": \"pending\", \"4\": \"solved\", \"5\": \"closed\"}, \"other\")",
+   "subject": "trim(col(\"subject\"))"
+  },
+  "notes": [
+   "matched template freshdesk_tickets@1: Freshdesk tickets: one row per ticket"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "Delivery",
+    "channel": "email",
+    "number": "101",
+    "opened_at": "2026-01-04T05:00:00+00:00",
+    "priority": "high",
+    "reasons": [],
+    "row": 1,
+    "status": "closed",
+    "subject": "Order not delivered"
+   },
+   {
+    "category": "Returns",
+    "channel": "web_form",
+    "number": "102",
+    "opened_at": "2026-02-02T11:00:00+00:00",
+    "priority": "normal",
+    "reasons": [],
+    "row": 2,
+    "status": "solved",
+    "subject": "Wrong shade received"
+   },
+   {
+    "category": null,
+    "channel": "chat",
+    "number": "103",
+    "opened_at": "2026-03-08T07:30:00+00:00",
+    "priority": "low",
+    "reasons": [],
+    "row": 3,
+    "status": "open",
+    "subject": "Bulk order enquiry"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ticket",
+  "template": "template:freshdesk_tickets@1"
+ },
+ "tickets.tags": {
+  "template": null
+ }
+}

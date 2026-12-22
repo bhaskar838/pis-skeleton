@@ -1,0 +1,30 @@
+{
+  "cassette_version": 1,
+  "connector": "freshdesk",
+  "synthetic": true,
+  "reference": "https://developers.freshdesk.com/api/#me",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/agents/me",
+        "query": {},
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGUtYXBpLWtleTpY"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": 9001,
+          "available": true,
+          "occasional": false,
+          "contact": {
+            "name": "Support desk",
+            "email": "support@example.com"
+          }
+        }
+      }
+    }
+  ]
+}

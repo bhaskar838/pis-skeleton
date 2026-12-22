@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dcs_cbm.templates import (
     amazon_seller,
+    freshdesk,
     freshsales,
     generic,
     google_ads,
@@ -25,6 +26,7 @@ from dcs_cbm.templates import (
     tally,
     woocommerce,
     xero,
+    zendesk,
     zoho_books,
     zoho_crm,
 )
@@ -55,6 +57,8 @@ TEMPLATES: tuple[Template, ...] = (
     *google_analytics_4.TEMPLATES,
     *mailchimp.TEMPLATES,
     *klaviyo.TEMPLATES,
+    *freshdesk.TEMPLATES,
+    *zendesk.TEMPLATES,
 )
 
 __all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]

@@ -1,0 +1,116 @@
+{
+ "tickets": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ticket",
+     "fields": [
+      {
+       "field": "channel",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "priority",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "opened_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"type\"))",
+   "channel": "map_values(col(\"via.channel\"), {\"email\": \"email\", \"web\": \"web_form\", \"voice\": \"phone\", \"chat\": \"chat\", \"native_messaging\": \"chat\", \"sms\": \"sms\", \"whatsapp\": \"whatsapp\"}, \"other\")",
+   "number": "cast(col(\"id\"), text)",
+   "opened_at": "parse_datetime(col(\"created_at\"), \"ISO 8601\")",
+   "priority": "map_values(col(\"priority\"), {\"low\": \"low\", \"normal\": \"normal\", \"high\": \"high\", \"urgent\": \"urgent\"}, \"other\")",
+   "status": "map_values(col(\"status\"), {\"new\": \"new\", \"open\": \"open\", \"pending\": \"pending\", \"hold\": \"on_hold\", \"solved\": \"solved\", \"closed\": \"closed\"}, \"other\")",
+   "subject": "trim(col(\"subject\"))"
+  },
+  "notes": [
+   "matched template zendesk_tickets@1: Zendesk tickets: one row per ticket"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "problem",
+    "channel": "email",
+    "number": "527",
+    "opened_at": "2026-01-05T06:00:00+00:00",
+    "priority": "high",
+    "reasons": [],
+    "row": 1,
+    "status": "solved",
+    "subject": "Refund not received"
+   },
+   {
+    "category": "question",
+    "channel": "web_form",
+    "number": "528",
+    "opened_at": "2026-02-10T09:00:00+00:00",
+    "priority": "normal",
+    "reasons": [],
+    "row": 2,
+    "status": "pending",
+    "subject": "Change delivery address"
+   },
+   {
+    "category": "incident",
+    "channel": "phone",
+    "number": "529",
+    "opened_at": "2026-03-08T13:00:00+00:00",
+    "priority": null,
+    "reasons": [],
+    "row": 3,
+    "status": "open",
+    "subject": "Damaged on arrival"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ticket",
+  "template": "template:zendesk_tickets@1"
+ },
+ "tickets.tags": {
+  "template": null
+ }
+}

@@ -15,6 +15,7 @@ members = [
     "dcs-cbm",
     "dcs-common",
     "dcs-connector-amazon-seller",
+    "dcs-connector-freshdesk",
     "dcs-connector-freshsales",
     "dcs-connector-google-ads",
     "dcs-connector-google-analytics-4",
@@ -36,6 +37,7 @@ members = [
     "dcs-connector-stripe",
     "dcs-connector-woocommerce",
     "dcs-connector-xero",
+    "dcs-connector-zendesk",
     "dcs-connector-zoho-books",
     "dcs-connector-zoho-crm",
     "dcs-contracts",
@@ -723,6 +725,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-freshdesk"
+version = "1.0.0"
+source = { editable = "connectors/freshdesk" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-freshsales"
 version = "1.0.0"
 source = { editable = "connectors/freshsales" }
@@ -1064,6 +1083,23 @@ requires-dist = [
 name = "dcs-connector-xero"
 version = "1.0.0"
 source = { editable = "connectors/xero" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-zendesk"
+version = "1.0.0"
+source = { editable = "connectors/zendesk" }
 dependencies = [
     { name = "dcs-connector-sdk" },
     { name = "dlt" },
@@ -1422,6 +1458,7 @@ dependencies = [
     { name = "dcs-cbm" },
     { name = "dcs-common" },
     { name = "dcs-connector-amazon-seller" },
+    { name = "dcs-connector-freshdesk" },
     { name = "dcs-connector-freshsales" },
     { name = "dcs-connector-google-ads" },
     { name = "dcs-connector-google-analytics-4" },
@@ -1443,6 +1480,7 @@ dependencies = [
     { name = "dcs-connector-stripe" },
     { name = "dcs-connector-woocommerce" },
     { name = "dcs-connector-xero" },
+    { name = "dcs-connector-zendesk" },
     { name = "dcs-connector-zoho-books" },
     { name = "dcs-connector-zoho-crm" },
     { name = "dcs-contracts" },
@@ -1498,6 +1536,7 @@ requires-dist = [
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-connector-amazon-seller", editable = "connectors/amazon_seller" },
+    { name = "dcs-connector-freshdesk", editable = "connectors/freshdesk" },
     { name = "dcs-connector-freshsales", editable = "connectors/freshsales" },
     { name = "dcs-connector-google-ads", editable = "connectors/google_ads" },
     { name = "dcs-connector-google-analytics-4", editable = "connectors/google_analytics_4" },
@@ -1519,6 +1558,7 @@ requires-dist = [
     { name = "dcs-connector-stripe", editable = "connectors/stripe" },
     { name = "dcs-connector-woocommerce", editable = "connectors/woocommerce" },
     { name = "dcs-connector-xero", editable = "connectors/xero" },
+    { name = "dcs-connector-zendesk", editable = "connectors/zendesk" },
     { name = "dcs-connector-zoho-books", editable = "connectors/zoho_books" },
     { name = "dcs-connector-zoho-crm", editable = "connectors/zoho_crm" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },

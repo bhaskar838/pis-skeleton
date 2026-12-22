@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 24 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 26 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -64,7 +64,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Flipkart Seller Hub (`flipkart_seller`) | marketplace | cloud | PARTIAL | none | oauth2 | yes | [2026-12-21](https://seller.flipkart.com/api-docs/FMSAPI.html) |
 | FreshBooks (`freshbooks`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Freshchat (`freshchat`) | messaging, support | cloud | PARTIAL | none | bearer_token | unknown | [2026-12-22](https://developers.freshchat.com/api/) |
-| Freshdesk (`freshdesk`) | support | cloud | FULL | none | api_key | unknown | [2026-12-21](https://developers.freshdesk.com/api/) |
+| Freshdesk (`freshdesk`) | support | cloud | FULL | `freshdesk` | api_key | unknown | [2026-12-21](https://developers.freshdesk.com/api/) |
 | Freshsales (`freshsales`) | crm | cloud | PARTIAL | `freshsales` | api_key | unknown | [2026-12-21](https://developers.freshworks.com/crm/api/) |
 | Freshservice (`freshservice`) | support | cloud | PARTIAL | none | basic, oauth2 | unknown | [2026-12-22](https://api.freshservice.com/) |
 | Front (`front`) | support, communication | cloud | PARTIAL | none | oauth2, api_key | unknown | [2026-12-22](https://dev.frontapp.com/reference/introduction) |
@@ -205,7 +205,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | X Ads (`x_ads`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Xero (`xero`) | accounting | cloud | PARTIAL | `xero` | oauth2 | unknown | [2026-12-21](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml) |
 | YouTube Analytics (`youtube_analytics`) | analytics, marketing | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/youtube/reporting/v1/reports) |
-| Zendesk (`zendesk`) | support | cloud | FULL | none | oauth2, basic | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| Zendesk (`zendesk`) | support | cloud | FULL | `zendesk` | oauth2, basic | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
 | Zendesk Sell (`zendesk_sell`) | crm | cloud | PARTIAL | none | oauth2, bearer_token | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/sales-crm/introduction/) |
 | Zenoti (`zenoti`) | vertical_saas, clinic | cloud | PARTIAL | none | api_key, bearer_token | unknown | [2026-12-22](https://docs.zenoti.com/docs/authentication.md) |
 | Zoho Analytics (`zoho_analytics`) | analytics | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/analytics/api/v2/bulk-api/export-data.html) |

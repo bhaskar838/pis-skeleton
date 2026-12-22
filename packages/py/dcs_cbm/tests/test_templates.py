@@ -16,6 +16,7 @@ from dcs_cbm.templates import (
     Role,
     Template,
     amazon_seller,
+    freshdesk,
     freshsales,
     google_ads,
     google_analytics_4,
@@ -37,6 +38,7 @@ from dcs_cbm.templates import (
     stripe,
     woocommerce,
     xero,
+    zendesk,
     zoho_books,
     zoho_crm,
 )
@@ -1670,6 +1672,41 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "location.country",
         ]
     },
+    "freshdesk": {
+        "tickets": [
+            "id",
+            "subject",
+            "status",
+            "priority",
+            "source",
+            "type",
+            "requester_id",
+            "responder_id",
+            "group_id",
+            "company_id",
+            "created_at",
+            "updated_at",
+            "due_by",
+            "fr_due_by",
+            "is_escalated",
+        ]
+    },
+    "zendesk": {
+        "tickets": [
+            "id",
+            "subject",
+            "status",
+            "priority",
+            "type",
+            "via.channel",
+            "requester_id",
+            "assignee_id",
+            "organization_id",
+            "group_id",
+            "created_at",
+            "updated_at",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1692,6 +1729,8 @@ CRM_MODULES = {
     "google_analytics_4": google_analytics_4,
     "mailchimp": mailchimp,
     "klaviyo": klaviyo,
+    "freshdesk": freshdesk,
+    "zendesk": zendesk,
 }
 
 

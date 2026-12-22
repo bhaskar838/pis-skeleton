@@ -36,6 +36,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     )  # every workspace member under the dcs.connectors entry points, as the image has
     assert [s.id for s in registry.shipped()] == [
         "amazon_seller",
+        "freshdesk",
         "freshsales",
         "google_ads",
         "google_analytics_4",
@@ -56,6 +57,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "stripe",
         "woocommerce",
         "xero",
+        "zendesk",
         "zoho_books",
         "zoho_crm",
     ]

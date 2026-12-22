@@ -134,7 +134,8 @@ Commit format: conventional commits.
   (ADR-0141): aggregated reports, said so in their streams; GA4 reads its property's currency from the Admin API
   (`HOSTS`); Search Console has no template until the CBM has a place for it (P4-Q12). `mailchimp` and `klaviyo`
   (ADR-0142): Mailchimp's API key names its data centre (`base_for`); Klaviyo's JSON:API attributes are flattened
-  beside each `id`. The Makefile, CI and `gate.sh` (which loops over
+  beside each `id`. `freshdesk` and `zendesk` (ADR-0143): the helpdesk's address from a setting; Zendesk's
+  incremental export by `ExportPages` (`start_time` first, then `cursor`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

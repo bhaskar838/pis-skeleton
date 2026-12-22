@@ -1,4 +1,5 @@
 # Freshdesk (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0143): tickets by last change at the helpdesk's address, with an API key.
 id: freshdesk
 display_name: Freshdesk
 vendor_url: https://www.freshworks.com/freshdesk/
@@ -7,7 +8,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: freshdesk
     auth: [api_key]
     coverage: FULL
     objects: [tickets, conversations, contacts, agents, groups, companies, satisfaction_ratings, time_entries]
@@ -18,7 +19,7 @@ channels:
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: freshdesk
 verified_source: https://developers.freshdesk.com/api/
 verified_at: "2026-12-21"
 notes: "Tickets by updated_since; a list stops at 300 pages (30,000 tickets) and defaults to the last 30 days."

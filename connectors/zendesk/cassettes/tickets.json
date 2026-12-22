@@ -1,0 +1,112 @@
+{
+  "cassette_version": 1,
+  "connector": "zendesk",
+  "synthetic": true,
+  "reference": "https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/incremental/tickets/cursor",
+        "query": {
+          "per_page": "1000",
+          "start_time": "1710028740"
+        },
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGVAZXhhbXBsZS5jb20vdG9rZW46Y2Fzc2V0dGUtdG9rZW4="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "tickets": [
+            {
+              "id": 527,
+              "subject": "Refund not received",
+              "status": "solved",
+              "priority": "high",
+              "type": "problem",
+              "via": {
+                "channel": "email"
+              },
+              "requester_id": 360527,
+              "assignee_id": 361001,
+              "organization_id": null,
+              "group_id": 362001,
+              "created_at": "2026-01-05T06:00:00Z",
+              "updated_at": "2026-01-09T10:00:00Z",
+              "tags": [
+                "india"
+              ]
+            },
+            {
+              "id": 528,
+              "subject": "Change delivery address",
+              "status": "pending",
+              "priority": "normal",
+              "type": "question",
+              "via": {
+                "channel": "web"
+              },
+              "requester_id": 360528,
+              "assignee_id": 361001,
+              "organization_id": null,
+              "group_id": 362001,
+              "created_at": "2026-02-10T09:00:00Z",
+              "updated_at": "2026-02-11T12:30:00Z",
+              "tags": [
+                "india"
+              ]
+            }
+          ],
+          "after_cursor": "MTc3MjgzODQwMC4wfHw1Mjl8",
+          "after_url": "https://kesari.zendesk.com/api/v2/incremental/tickets/cursor?cursor=MTc3MjgzODQwMC4wfHw1Mjl8",
+          "before_cursor": null,
+          "end_of_stream": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/incremental/tickets/cursor",
+        "query": {
+          "per_page": "1000",
+          "cursor": "MTc3MjgzODQwMC4wfHw1Mjl8"
+        },
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGVAZXhhbXBsZS5jb20vdG9rZW46Y2Fzc2V0dGUtdG9rZW4="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "tickets": [
+            {
+              "id": 529,
+              "subject": "Damaged on arrival",
+              "status": "open",
+              "priority": null,
+              "type": "incident",
+              "via": {
+                "channel": "voice"
+              },
+              "requester_id": 360529,
+              "assignee_id": 361001,
+              "organization_id": null,
+              "group_id": 362001,
+              "created_at": "2026-03-08T13:00:00Z",
+              "updated_at": "2026-03-09T05:15:00Z",
+              "tags": [
+                "india"
+              ]
+            }
+          ],
+          "after_cursor": "MTc3MzAzMzMwMC4wfHw1Mjl8",
+          "before_cursor": "MTc3MjgzODQwMC4wfHw1Mjl8",
+          "end_of_stream": true
+        }
+      }
+    }
+  ]
+}

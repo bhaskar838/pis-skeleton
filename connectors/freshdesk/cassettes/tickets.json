@@ -1,0 +1,114 @@
+{
+  "cassette_version": 1,
+  "connector": "freshdesk",
+  "synthetic": true,
+  "reference": "https://developers.freshdesk.com/api/#list_all_tickets",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tickets",
+        "query": {
+          "order_by": "updated_at",
+          "order_type": "asc",
+          "per_page": "100",
+          "updated_since": "2024-03-10T00:00:00Z"
+        },
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGUtYXBpLWtleTpY"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": 101,
+            "subject": "Order not delivered",
+            "status": 5,
+            "priority": 3,
+            "source": 1,
+            "type": "Delivery",
+            "requester_id": 7101,
+            "responder_id": 9001,
+            "group_id": 501,
+            "company_id": null,
+            "created_at": "2026-01-04T05:00:00Z",
+            "updated_at": "2026-01-07T09:00:00Z",
+            "due_by": "2026-03-12T10:00:00Z",
+            "fr_due_by": "2026-03-10T10:00:00Z",
+            "is_escalated": false,
+            "tags": [
+              "delivery"
+            ]
+          },
+          {
+            "id": 102,
+            "subject": "Wrong shade received",
+            "status": 4,
+            "priority": 2,
+            "source": 2,
+            "type": "Returns",
+            "requester_id": 7102,
+            "responder_id": 9001,
+            "group_id": 501,
+            "company_id": null,
+            "created_at": "2026-02-02T11:00:00Z",
+            "updated_at": "2026-02-04T08:30:00Z",
+            "due_by": "2026-03-12T10:00:00Z",
+            "fr_due_by": "2026-03-10T10:00:00Z",
+            "is_escalated": false,
+            "tags": []
+          }
+        ],
+        "headers": {
+          "Link": "<https://kesari.freshdesk.com/api/v2/tickets?order_by=updated_at&order_type=asc&per_page=100&updated_since=2024-03-10T00%3A00%3A00Z&page=2>; rel=\"next\"",
+          "X-Ratelimit-Total": "200",
+          "X-Ratelimit-Remaining": "199"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tickets",
+        "query": {
+          "order_by": "updated_at",
+          "order_type": "asc",
+          "per_page": "100",
+          "updated_since": "2024-03-10T00:00:00Z",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGUtYXBpLWtleTpY"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": 103,
+            "subject": "Bulk order enquiry",
+            "status": 2,
+            "priority": 1,
+            "source": 7,
+            "type": null,
+            "requester_id": 7103,
+            "responder_id": null,
+            "group_id": 501,
+            "company_id": null,
+            "created_at": "2026-03-08T07:30:00Z",
+            "updated_at": "2026-03-08T07:30:00Z",
+            "due_by": "2026-03-12T10:00:00Z",
+            "fr_due_by": "2026-03-10T10:00:00Z",
+            "is_escalated": false,
+            "tags": []
+          }
+        ],
+        "headers": {
+          "X-Ratelimit-Total": "200",
+          "X-Ratelimit-Remaining": "198"
+        }
+      }
+    }
+  ]
+}

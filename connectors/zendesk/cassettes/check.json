@@ -1,0 +1,28 @@
+{
+  "cassette_version": 1,
+  "connector": "zendesk",
+  "synthetic": true,
+  "reference": "https://developer.zendesk.com/api-reference/ticketing/users/users/#show-self",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/users/me",
+        "query": {},
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGVAZXhhbXBsZS5jb20vdG9rZW46Y2Fzc2V0dGUtdG9rZW4="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "user": {
+            "id": 361001,
+            "name": "Support admin",
+            "role": "admin"
+          }
+        }
+      }
+    }
+  ]
+}

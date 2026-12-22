@@ -1,0 +1,59 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "freshdesk",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_key",
+          "title": "API key",
+          "secret": true,
+          "max_length": 64
+        }
+      ],
+      "help": "In Freshdesk: your profile picture, Profile settings, View API key."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "domain": {
+        "type": "string",
+        "title": "Helpdesk",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Your helpdesk's name in its address: kesari for kesari.freshdesk.com."
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "format": "date",
+        "description": "The first day a first sync reads; two years back when empty."
+      }
+    },
+    "required": [
+      "domain"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "title": "Tickets",
+      "description": "Tickets with their subject, status, priority, source, type, requester, agent, group and due times. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updated_at",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 0.6,
+    "burst": 10,
+    "scope": "credential"
+  }
+}

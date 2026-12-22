@@ -1,4 +1,5 @@
 # Zendesk (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0143): tickets by the incremental export, with an agent's API token.
 id: zendesk
 display_name: Zendesk
 vendor_url: https://www.zendesk.com
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, us, eu, in]
 channels:
   api:
-    connector: null
+    connector: zendesk
     auth: [oauth2, basic]
     coverage: FULL
     objects: [tickets, ticket_events, users, organizations, satisfaction_ratings]
@@ -19,7 +20,7 @@ channels:
     webhooks: null
   file:
     formats: [csv, json]
-cbm_template: null
+cbm_template: zendesk
 verified_source: https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/
 verified_at: "2026-12-21"
 notes: "Cursor-based incremental exports of tickets, ticket events and users from a start time."

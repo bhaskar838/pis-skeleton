@@ -1,0 +1,65 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "zendesk",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        {
+          "name": "email",
+          "title": "Agent's e-mail",
+          "secret": false,
+          "max_length": 254
+        },
+        {
+          "name": "api_token",
+          "title": "API token",
+          "secret": true,
+          "max_length": 80
+        }
+      ],
+      "help": "In Zendesk: Admin Center, Apps and integrations, Zendesk API, Settings: turn on token access and add an API token. Use an admin's e-mail."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "subdomain": {
+        "type": "string",
+        "title": "Account",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+        "description": "Your account's name in its address: kesari for kesari.zendesk.com."
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "format": "date",
+        "description": "The first day a first sync reads; two years back when empty."
+      }
+    },
+    "required": [
+      "subdomain"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "tickets",
+      "title": "Tickets",
+      "description": "Tickets with their subject, status, priority, type, channel, requester, assignee and group, deleted ones too. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updated_at",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 0.16,
+    "burst": 10,
+    "scope": "credential"
+  }
+}
