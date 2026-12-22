@@ -1128,6 +1128,94 @@ class CatalogEntryOut(CatalogEntrySummaryOut):
     notes: str
 
 
+# --- M-04, the connector registry (P4-T2b, ADR-0132) ---------------------------------------------------------------
+class ConnectorVersionOut(BaseModel):
+    version: str
+    status: Literal["active", "retired"]
+    released_at: datetime
+
+
+class ConnectorHealthOut(BaseModel):
+    """The last seven days of the connector's API syncs, across every organisation: counts and reason codes only."""
+
+    runs: int
+    succeeded: int
+    partial: int
+    failed: int
+    error_rate: float = Field(description="Failed and partial runs over finished runs; 0 with none")
+    reasons: dict[str, int] = Field(description="A failed or partial run's reason code, and how many")
+    last_run_at: datetime | None
+
+
+class CatalogAdminEntryOut(BaseModel):
+    """A catalog entry as M-04 shows it: the seed's research data and evidence, the connector's versions and health,
+    and the operator's own values (the only ones staff change)."""
+
+    id: str
+    display_name: str
+    categories: list[str]
+    deployment: str
+    coverage: Coverage
+    connector: str | None = Field(description="The connector the seed names, shipped or not")
+    versions: list[ConnectorVersionOut]
+    spec_rate_per_second: float | None = Field(description="The active version's rate (its spec's default)")
+    verified_source: str | None
+    verified_at: date | None
+    in_release: bool
+    enabled: bool
+    operator_aliases: list[str]
+    operator_notes: str | None
+    rate_per_second: float | None = Field(
+        description="The operator's lower rate for every source of the connector"
+    )
+    operator_updated_at: datetime | None
+    health: ConnectorHealthOut | None = Field(description="None: no connector")
+
+
+class CatalogAdminListOut(BaseModel):
+    items: list[CatalogAdminEntryOut]
+
+
+class CatalogEntryPatchIn(BaseModel):
+    """What staff may change on an entry (plan D11): a field left out stays as it is; ``null`` clears notes or the
+    rate override."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool | None = None
+    operator_aliases: list[Annotated[str, Field(min_length=1, max_length=120)]] | None = Field(
+        default=None, max_length=20
+    )
+    operator_notes: str | None = Field(default=None, max_length=2000)
+    rate_per_second: float | None = Field(default=None, gt=0, le=1000)
+
+
+class CatalogCandidateOut(BaseModel):
+    """A name organisations typed that the catalog did not know, once per name as a search compares it."""
+
+    name_key: str
+    raw_name: str = Field(description="One spelling of it, as an owner typed it")
+    organisations: int
+    status: Literal["new", "merged", "researching", "rejected"]
+    guess: str | None = Field(description="The entry the router's match or the model suggested, if any")
+    first_seen: datetime
+    last_seen: datetime
+
+
+class CatalogCandidateListOut(BaseModel):
+    items: list[CatalogCandidateOut]
+
+
+class CandidateTriageIn(BaseModel):
+    """M-04's triage of one name: merge it as an entry's alias, mark it for research, or reject it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name_key: str = Field(min_length=1, max_length=120)
+    action: Literal["merge", "research", "reject"]
+    catalog_id: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,47}$")
+
+
 Channel = Literal["API", "DATABASE", "FILE", "BROWSER", "BRIDGE", "CONCIERGE"]
 Deployment = Literal["cloud", "desktop", "self_hosted"]
 CATALOG_ID_PATTERN = r"^[a-z][a-z0-9_]{1,47}$"

@@ -225,8 +225,8 @@ ENTRIES: Final = text(
 )
 CLOSEST: Final = text(
     """
-    SELECT c.id, c.display_name, CAST(:q AS text) = ANY(c.names) AS exact,
-           coalesce((SELECT max(similarity(n, :q)) FROM unnest(c.names) n), 0) AS score
+    SELECT c.id, c.display_name, CAST(:q AS text) = ANY(c.names || c.operator_aliases) AS exact,
+           coalesce((SELECT max(similarity(n, :q)) FROM unnest(c.names || c.operator_aliases) n), 0) AS score
     FROM connector_catalog c
     WHERE c.in_release AND c.enabled
     ORDER BY exact DESC, score DESC, c.display_name

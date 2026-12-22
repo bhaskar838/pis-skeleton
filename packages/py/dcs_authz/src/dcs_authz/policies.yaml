@@ -47,6 +47,8 @@ permissions:
   platform:concierge:write: Take concierge cases and change their status (M-08)
   platform:tools:read: View the tool registry, its versions and manifests (M-09)
   platform:tools:write: Import tool versions by image digest, publish, test again and retire them (M-09)
+  platform:connectors:read: View the connector registry, its evidence, versions, health and candidates (M-04)
+  platform:connectors:write: Enable or disable catalog entries, set aliases, notes and rate overrides, triage candidates (M-04)
   platform:flags:read: View feature flags and system settings
   platform:flags:write: Change feature flags and system settings
   platform:config:read: View control-panel settings, regions and countries
@@ -121,6 +123,7 @@ roles:
       - platform:tenants:read
       - platform:concierge:write
       - platform:tools:read
+      - platform:connectors:read
       - platform:audit:read
       - platform:breakglass:request
       - platform:config:read
@@ -134,6 +137,8 @@ roles:
       - platform:concierge:write
       - platform:tools:read
       - platform:tools:write
+      - platform:connectors:read
+      - platform:connectors:write
       - platform:flags:read
       - platform:flags:write
       - platform:audit:read

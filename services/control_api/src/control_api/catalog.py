@@ -252,7 +252,9 @@ SEARCH: Final = text(
         SELECT {_FIELDS},
                greatest(
                    coalesce(
-                       (SELECT max(greatest(similarity(n, :q), word_similarity(:q, n))) FROM unnest(c.names) n), 0
+                       (SELECT max(greatest(similarity(n, :q), word_similarity(:q, n)))
+                        FROM unnest(c.names || c.operator_aliases) n),
+                       0
                    ),
                    ts_rank(c.search, plainto_tsquery('simple', :q))
                ) AS score,

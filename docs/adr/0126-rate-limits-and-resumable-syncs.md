@@ -83,4 +83,5 @@ other stream, and every row of the registered batch hashes equal to a sync of th
   checkpoint. A stream killed half read is read again.
 - Heartbeats now carry the batch ID and the streams done (names and IDs, never values).
 - dlt's own retry is no longer used; `default_session`'s arguments and the SDK's test helpers are unchanged.
-- M-04's override (`per_second`) is read by P4-T2a's catalog; until then every source runs at its spec's rate.
+- M-04's override (`per_second`) is the catalog entry's `rate_per_second`, which the acquire worker reads for a
+  source's connector at every sync, check and probe (ADR-0132 §3).

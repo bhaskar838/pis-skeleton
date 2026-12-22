@@ -31,6 +31,7 @@ from acquire_worker.activities import (
     check_org,
     credential_row,
     open_fields,
+    rate_override,
     vendor_base_url,
 )
 from acquire_worker.connectors import ConnectorRegistry, Shipped
@@ -73,6 +74,7 @@ class _Held:
     key: Any
     tokens: TokenSet
     fields: dict[str, str] = field(repr=False)
+    per_second: float | None = None  # M-04's lower rate for the connector (ADR-0132)
 
 
 def _iso(when: datetime | None) -> str | None:
@@ -103,6 +105,7 @@ class TokenActivities:
             source = await api_source(s, token.source_id)
             cred = await credential_row(s, org_id, source_id, OAUTH_CREDENTIAL)
             key = await s.get(TenantKey, org_id)
+            per_second = await rate_override(s, source.catalog_id)
         if source.channel != "api" or source.status == "deleted" or cred is None or key is None:
             return None
         shipped = self.connectors.get(source.catalog_id)
@@ -126,7 +129,7 @@ class TokenActivities:
         except (KeyError, ValueError):
             log.warning("stored tokens DCS cannot read", extra={"source_id": token.source_id})
             return None
-        return _Held(shipped, provider, dict(config.settings), source.status, key, tokens, fields)
+        return _Held(shipped, provider, dict(config.settings), source.status, key, tokens, fields, per_second)
 
     # ------------------------------------------------------------------------------------------------ refresh
     @activity.defn(name=REFRESH_TOKEN_ACTIVITY)
@@ -196,7 +199,11 @@ class TokenActivities:
         session = limit(
             self.sessions(policy_for(cls, held.shipped.spec, cfg, self.oauth.settings.acquire_private_hosts)),
             Limiter.for_source(
-                self.buckets, held.shipped.spec, tenant_id=token.tenant_id, source_id=token.source_id
+                self.buckets,
+                held.shipped.spec,
+                tenant_id=token.tenant_id,
+                source_id=token.source_id,
+                per_second=held.per_second,
             ),
         )
         try:

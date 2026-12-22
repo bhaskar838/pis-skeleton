@@ -140,6 +140,12 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/connectors/{connector_id}": "tenant",
     "GET /v1/catalog": "tenant",
     "GET /v1/catalog/{catalog_id}": "tenant",
+    # M-04, the connector registry (ADR-0132): staff read and change platform-scope catalog rows only
+    "GET /v1/admin/connectors": "staff",
+    "GET /v1/admin/connectors/{catalog_id}": "staff",
+    "PATCH /v1/admin/connectors/{catalog_id}": "staff",
+    "GET /v1/admin/catalog/candidates": "staff",
+    "POST /v1/admin/catalog/candidates/triage": "staff",
     "POST /v1/acquisition-plan": "tenant",
     "GET /v1/acquisition-plan": "tenant",
     "GET /v1/oauth/{provider}/start": "tenant",

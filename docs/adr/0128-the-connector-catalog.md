@@ -1,5 +1,6 @@
 # ADR-0128: The connector catalog
-- Status: Accepted (P4-T2a). Implements plan D11; amends ADR-0126 (the rate-limit override comes with M-04, §6)
+- Status: Accepted (P4-T2a). Implements plan D11; amends ADR-0126 (the rate-limit override comes with M-04, §6).
+  §6's operator values, routes and pages: ADR-0132 (P4-T2b)
 - Date: 2026-12-20
 - Spec references: §5.3 (the catalog), §11.1 (`connector_catalog`, `catalog_candidate`); Phase 4 plan D1, D11 and
   P4-T2a

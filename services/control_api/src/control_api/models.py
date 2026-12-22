@@ -334,7 +334,8 @@ class ConnectorVersion(Base):
 
 class CatalogEntry(Base):
     """A system DCS knows of (SPEC §5.3, ADR-0128), from the release's seed: written by the deploy's load alone, but
-    ``enabled`` (the operator's). The search's columns (``names``, ``search``) stay in SQL."""
+    ``enabled`` and the ``operator_*`` values and ``rate_per_second`` (M-04's, ADR-0132). The search's columns
+    (``names``, ``search``) stay in SQL."""
 
     __tablename__ = "connector_catalog"
     id: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -348,6 +349,10 @@ class CatalogEntry(Base):
     verified_at: Mapped[date | None] = mapped_column(Date)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     in_release: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    operator_aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, default=list)
+    operator_notes: Mapped[str | None] = mapped_column(Text)
+    rate_per_second: Mapped[Decimal | None] = mapped_column(Numeric)
+    operator_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     loaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -73,6 +73,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/catalog/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Names the catalog did not know (M-04) */
+        get: operations["list_candidates_v1_admin_catalog_candidates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/catalog/candidates/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge, research or reject a name (M-04) */
+        post: operations["triage_candidate_v1_admin_catalog_candidates_triage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/concierge": {
         parameters: {
             query?: never;
@@ -175,6 +209,41 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connector registry (M-04) */
+        get: operations["list_connectors_v1_admin_connectors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/connectors/{catalog_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One catalog entry (M-04) */
+        get: operations["get_connector_v1_admin_connectors__catalog_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change an entry's operator values */
+        patch: operations["change_connector_v1_admin_connectors__catalog_id__patch"];
         trace?: never;
     };
     "/v1/admin/countries": {
@@ -1982,6 +2051,21 @@ export interface components {
             /** Size Bands */
             size_bands: components["schemas"]["ProfileOption"][];
         };
+        /**
+         * CandidateTriageIn
+         * @description M-04's triage of one name: merge it as an entry's alias, mark it for research, or reject it.
+         */
+        CandidateTriageIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "merge" | "research" | "reject";
+            /** Catalog Id */
+            catalog_id?: string | null;
+            /** Name Key */
+            name_key: string;
+        };
         /** CaseDetail */
         CaseDetail: {
             /** Assignee */
@@ -2130,6 +2214,64 @@ export interface components {
             /** Status */
             status?: ("open" | "in_progress" | "waiting_tenant" | "resolved" | "closed") | null;
         };
+        /**
+         * CatalogAdminEntryOut
+         * @description A catalog entry as M-04 shows it: the seed's research data and evidence, the connector's versions and health,
+         *     and the operator's own values (the only ones staff change).
+         */
+        CatalogAdminEntryOut: {
+            /** Categories */
+            categories: string[];
+            /**
+             * Connector
+             * @description The connector the seed names, shipped or not
+             */
+            connector: string | null;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE";
+            /** Deployment */
+            deployment: string;
+            /** Display Name */
+            display_name: string;
+            /** Enabled */
+            enabled: boolean;
+            /** @description None: no connector */
+            health: components["schemas"]["ConnectorHealthOut"] | null;
+            /** Id */
+            id: string;
+            /** In Release */
+            in_release: boolean;
+            /** Operator Aliases */
+            operator_aliases: string[];
+            /** Operator Notes */
+            operator_notes: string | null;
+            /** Operator Updated At */
+            operator_updated_at: string | null;
+            /**
+             * Rate Per Second
+             * @description The operator's lower rate for every source of the connector
+             */
+            rate_per_second: number | null;
+            /**
+             * Spec Rate Per Second
+             * @description The active version's rate (its spec's default)
+             */
+            spec_rate_per_second: number | null;
+            /** Verified At */
+            verified_at: string | null;
+            /** Verified Source */
+            verified_source: string | null;
+            /** Versions */
+            versions: components["schemas"]["ConnectorVersionOut"][];
+        };
+        /** CatalogAdminListOut */
+        CatalogAdminListOut: {
+            /** Items */
+            items: components["schemas"]["CatalogAdminEntryOut"][];
+        };
         /** CatalogApiOut */
         CatalogApiOut: {
             /** Auth */
@@ -2158,6 +2300,46 @@ export interface components {
             rate_limits: string | null;
             /** Webhooks */
             webhooks: boolean | null;
+        };
+        /** CatalogCandidateListOut */
+        CatalogCandidateListOut: {
+            /** Items */
+            items: components["schemas"]["CatalogCandidateOut"][];
+        };
+        /**
+         * CatalogCandidateOut
+         * @description A name organisations typed that the catalog did not know, once per name as a search compares it.
+         */
+        CatalogCandidateOut: {
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Guess
+             * @description The entry the router's match or the model suggested, if any
+             */
+            guess: string | null;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Name Key */
+            name_key: string;
+            /** Organisations */
+            organisations: number;
+            /**
+             * Raw Name
+             * @description One spelling of it, as an owner typed it
+             */
+            raw_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "merged" | "researching" | "rejected";
         };
         /**
          * CatalogEntryOut
@@ -2221,6 +2403,21 @@ export interface components {
              * @description The vendor's page the entry was checked against
              */
             verified_source: string | null;
+        };
+        /**
+         * CatalogEntryPatchIn
+         * @description What staff may change on an entry (plan D11): a field left out stays as it is; ``null`` clears notes or the
+         *     rate override.
+         */
+        CatalogEntryPatchIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Operator Aliases */
+            operator_aliases?: string[] | null;
+            /** Operator Notes */
+            operator_notes?: string | null;
+            /** Rate Per Second */
+            rate_per_second?: number | null;
         };
         /**
          * CatalogEntrySummaryOut
@@ -2327,6 +2524,34 @@ export interface components {
             type: string;
         };
         /**
+         * ConnectorHealthOut
+         * @description The last seven days of the connector's API syncs, across every organisation: counts and reason codes only.
+         */
+        ConnectorHealthOut: {
+            /**
+             * Error Rate
+             * @description Failed and partial runs over finished runs; 0 with none
+             */
+            error_rate: number;
+            /** Failed */
+            failed: number;
+            /** Last Run At */
+            last_run_at: string | null;
+            /** Partial */
+            partial: number;
+            /**
+             * Reasons
+             * @description A failed or partial run's reason code, and how many
+             */
+            reasons: {
+                [key: string]: number;
+            };
+            /** Runs */
+            runs: number;
+            /** Succeeded */
+            succeeded: number;
+        };
+        /**
          * ConnectorOut
          * @description A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from.
          */
@@ -2369,6 +2594,21 @@ export interface components {
             primary_key: string[];
             /** Title */
             title: string;
+        };
+        /** ConnectorVersionOut */
+        ConnectorVersionOut: {
+            /**
+             * Released At
+             * Format: date-time
+             */
+            released_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "retired";
+            /** Version */
+            version: string;
         };
         /** ConnectorWebhooksOut */
         ConnectorWebhooksOut: {
@@ -5621,6 +5861,175 @@ export interface operations {
             };
         };
     };
+    list_candidates_v1_admin_catalog_candidates_get: {
+        parameters: {
+            query?: {
+                status?: ("new" | "merged" | "researching" | "rejected") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogCandidateListOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    triage_candidate_v1_admin_catalog_candidates_triage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CandidateTriageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     list_cases_v1_admin_concierge_get: {
         parameters: {
             query?: {
@@ -6226,6 +6635,254 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettingOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_connectors_v1_admin_connectors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAdminListOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_connector_v1_admin_connectors__catalog_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                catalog_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAdminEntryOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    change_connector_v1_admin_connectors__catalog_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                catalog_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogEntryPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogAdminEntryOut"];
                 };
             };
             /** @description Bad request */
@@ -11057,6 +11714,7 @@ export interface operations {
                 state: string;
                 code?: string | null;
                 error?: string | null;
+                server?: string | null;
             };
             header?: {
                 "X-DCS-Org"?: string | null;

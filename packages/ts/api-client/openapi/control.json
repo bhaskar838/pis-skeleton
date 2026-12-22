@@ -740,6 +740,45 @@
         "title": "BusinessProfileOptionsOut",
         "type": "object"
       },
+      "CandidateTriageIn": {
+        "additionalProperties": false,
+        "description": "M-04's triage of one name: merge it as an entry's alias, mark it for research, or reject it.",
+        "properties": {
+          "action": {
+            "enum": [
+              "merge",
+              "research",
+              "reject"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,47}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "name_key": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name_key",
+          "action"
+        ],
+        "title": "CandidateTriageIn",
+        "type": "object"
+      },
       "CaseDetail": {
         "properties": {
           "assignee": {
@@ -1135,6 +1174,193 @@
         "title": "CaseUpdate",
         "type": "object"
       },
+      "CatalogAdminEntryOut": {
+        "description": "A catalog entry as M-04 shows it: the seed's research data and evidence, the connector's versions and health,\nand the operator's own values (the only ones staff change).",
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connector the seed names, shipped or not",
+            "title": "Connector"
+          },
+          "coverage": {
+            "enum": [
+              "FULL",
+              "PARTIAL",
+              "EVENTS_ONLY",
+              "EXPORT_ONLY",
+              "NONE"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "deployment": {
+            "title": "Deployment",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "health": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorHealthOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: no connector"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "in_release": {
+            "title": "In Release",
+            "type": "boolean"
+          },
+          "operator_aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Operator Aliases",
+            "type": "array"
+          },
+          "operator_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Notes"
+          },
+          "operator_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Updated At"
+          },
+          "rate_per_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The operator's lower rate for every source of the connector",
+            "title": "Rate Per Second"
+          },
+          "spec_rate_per_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active version's rate (its spec's default)",
+            "title": "Spec Rate Per Second"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "verified_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Source"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorVersionOut"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "categories",
+          "deployment",
+          "coverage",
+          "connector",
+          "versions",
+          "spec_rate_per_second",
+          "verified_source",
+          "verified_at",
+          "in_release",
+          "enabled",
+          "operator_aliases",
+          "operator_notes",
+          "rate_per_second",
+          "operator_updated_at",
+          "health"
+        ],
+        "title": "CatalogAdminEntryOut",
+        "type": "object"
+      },
+      "CatalogAdminListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogAdminEntryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CatalogAdminListOut",
+        "type": "object"
+      },
       "CatalogApiOut": {
         "properties": {
           "auth": {
@@ -1217,6 +1443,83 @@
           "webhooks"
         ],
         "title": "CatalogApiOut",
+        "type": "object"
+      },
+      "CatalogCandidateListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCandidateOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CatalogCandidateListOut",
+        "type": "object"
+      },
+      "CatalogCandidateOut": {
+        "description": "A name organisations typed that the catalog did not know, once per name as a search compares it.",
+        "properties": {
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "guess": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The entry the router's match or the model suggested, if any",
+            "title": "Guess"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "name_key": {
+            "title": "Name Key",
+            "type": "string"
+          },
+          "organisations": {
+            "title": "Organisations",
+            "type": "integer"
+          },
+          "raw_name": {
+            "description": "One spelling of it, as an owner typed it",
+            "title": "Raw Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "merged",
+              "researching",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name_key",
+          "raw_name",
+          "organisations",
+          "status",
+          "guess",
+          "first_seen",
+          "last_seen"
+        ],
+        "title": "CatalogCandidateOut",
         "type": "object"
       },
       "CatalogEntryOut": {
@@ -1418,6 +1721,67 @@
           "notes"
         ],
         "title": "CatalogEntryOut",
+        "type": "object"
+      },
+      "CatalogEntryPatchIn": {
+        "additionalProperties": false,
+        "description": "What staff may change on an entry (plan D11): a field left out stays as it is; ``null`` clears notes or the\nrate override.",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "operator_aliases": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Aliases"
+          },
+          "operator_notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Notes"
+          },
+          "rate_per_second": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Per Second"
+          }
+        },
+        "title": "CatalogEntryPatchIn",
         "type": "object"
       },
       "CatalogEntrySummaryOut": {
@@ -1684,6 +2048,63 @@
         "title": "ConnectorAuthOut",
         "type": "object"
       },
+      "ConnectorHealthOut": {
+        "description": "The last seven days of the connector's API syncs, across every organisation: counts and reason codes only.",
+        "properties": {
+          "error_rate": {
+            "description": "Failed and partial runs over finished runs; 0 with none",
+            "title": "Error Rate",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_run_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Run At"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "integer"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "A failed or partial run's reason code, and how many",
+            "title": "Reasons",
+            "type": "object"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "succeeded",
+          "partial",
+          "failed",
+          "error_rate",
+          "reasons",
+          "last_run_at"
+        ],
+        "title": "ConnectorHealthOut",
+        "type": "object"
+      },
       "ConnectorOut": {
         "description": "A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from.",
         "properties": {
@@ -1791,6 +2212,34 @@
           "default"
         ],
         "title": "ConnectorStreamOut",
+        "type": "object"
+      },
+      "ConnectorVersionOut": {
+        "properties": {
+          "released_at": {
+            "format": "date-time",
+            "title": "Released At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "retired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status",
+          "released_at"
+        ],
+        "title": "ConnectorVersionOut",
         "type": "object"
       },
       "ConnectorWebhooksOut": {
@@ -9564,6 +10013,231 @@
         ]
       }
     },
+    "/v1/admin/catalog/candidates": {
+      "get": {
+        "operationId": "list_candidates_v1_admin_catalog_candidates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "merged",
+                    "researching",
+                    "rejected"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "new",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCandidateListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Names the catalog did not know (M-04)",
+        "tags": [
+          "admin: connector registry"
+        ]
+      }
+    },
+    "/v1/admin/catalog/candidates/triage": {
+      "post": {
+        "operationId": "triage_candidate_v1_admin_catalog_candidates_triage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateTriageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Triage Candidate V1 Admin Catalog Candidates Triage Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Merge, research or reject a name (M-04)",
+        "tags": [
+          "admin: connector registry"
+        ]
+      }
+    },
     "/v1/admin/concierge": {
       "get": {
         "operationId": "list_cases_v1_admin_concierge_get",
@@ -10442,6 +11116,299 @@
         "summary": "Go back to an earlier value",
         "tags": [
           "admin: control panel"
+        ]
+      }
+    },
+    "/v1/admin/connectors": {
+      "get": {
+        "operationId": "list_connectors_v1_admin_connectors_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogAdminListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The connector registry (M-04)",
+        "tags": [
+          "admin: connector registry"
+        ]
+      }
+    },
+    "/v1/admin/connectors/{catalog_id}": {
+      "get": {
+        "operationId": "get_connector_v1_admin_connectors__catalog_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{1,47}$",
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogAdminEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "One catalog entry (M-04)",
+        "tags": [
+          "admin: connector registry"
+        ]
+      },
+      "patch": {
+        "operationId": "change_connector_v1_admin_connectors__catalog_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{1,47}$",
+              "title": "Catalog Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogEntryPatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogAdminEntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Change an entry's operator values",
+        "tags": [
+          "admin: connector registry"
         ]
       }
     },
@@ -16801,6 +17768,23 @@
                 }
               ],
               "title": "Error"
+            }
+          },
+          {
+            "in": "query",
+            "name": "server",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Server"
             }
           },
           {

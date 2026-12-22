@@ -112,3 +112,29 @@ async def test_the_oauth_activity_opens_the_oauth_apps_secrets_only(control: Any
         await control.state.config.clear_secret(key, actor=actor)
         await acts.db.dispose()
         await acts.publisher.close()  # type: ignore[union-attr]
+
+
+async def test_the_worker_reads_the_operators_rate_and_nothing_else_of_the_catalog(
+    control: Any, cluster: Any
+) -> None:
+    """M-04's lower rate (ADR-0132) reaches the limiter; the rest of the catalog is not this login's to read."""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from acquire_worker.activities import rate_override
+
+    async with control.state.db.platform_tx() as s:
+        await s.execute(text("UPDATE connector_catalog SET rate_per_second = 1.5 WHERE id = 'razorpay'"))
+    db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
+    try:
+        async with db.org_tx(uuid.uuid4(), None) as s:
+            assert await rate_override(s, "razorpay") == 1.5
+            assert await rate_override(s, "hubspot") is None
+            assert await rate_override(s, None) is None and await rate_override(s, "nope") is None
+        with pytest.raises(DBAPIError, match="permission denied"):
+            async with db.org_tx(uuid.uuid4(), None) as s:
+                await s.execute(text("SELECT spec FROM connector_catalog LIMIT 1"))
+    finally:
+        async with control.state.db.platform_tx() as s:
+            await s.execute(text("UPDATE connector_catalog SET rate_per_second = NULL WHERE id = 'razorpay'"))
+        await db.dispose()

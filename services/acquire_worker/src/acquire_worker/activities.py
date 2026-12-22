@@ -96,7 +96,7 @@ from control_api.config import ConfigRegistry
 from control_api.consent_records import record_at
 from control_api.db import Database
 from control_api.infra.objectstore import lock_args
-from control_api.models import Org, Source, SyncRun, SyncState, TenantKey
+from control_api.models import CatalogEntry, Org, Source, SyncRun, SyncState, TenantKey
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
@@ -232,13 +232,20 @@ class SyncActivities:
             kind = credential_kind(config.auth_type)
             cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
+            per_second = await rate_override(s, source.catalog_id)
         fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
         cfg = ResolvedConfig(
             config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
         )
         session = limit(
             self.sessions(policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)),
-            Limiter.for_source(self.buckets, shipped.spec, tenant_id=inp.tenant_id, source_id=inp.source_id),
+            Limiter.for_source(
+                self.buckets,
+                shipped.spec,
+                tenant_id=inp.tenant_id,
+                source_id=inp.source_id,
+                per_second=per_second,
+            ),
         )
         try:
             result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, cfg)
@@ -275,6 +282,7 @@ class SyncActivities:
                 await s.execute(select(SyncRun.started_at).where(SyncRun.id == uuid.UUID(sync.sync_run_id)))
             ).scalar_one_or_none() or _now()
             consent = await record_at(s, org_id, source_id, started)
+            per_second = await rate_override(s, source.catalog_id)
         fields = await open_fields(self.vault, sync.tenant_id, sync.source_id, kind, key, cred)
         assert key is not None  # noqa: S101 - open_fields refused a missing key
         hooks = shipped.spec.get("webhooks")
@@ -301,7 +309,11 @@ class SyncActivities:
             batch_id=batch_id, done={name: kept_batch for name, (kept_batch, _) in kept.items()}
         )
         limiter = Limiter.for_source(
-            self.buckets, shipped.spec, tenant_id=sync.tenant_id, source_id=sync.source_id
+            self.buckets,
+            shipped.spec,
+            tenant_id=sync.tenant_id,
+            source_id=sync.source_id,
+            per_second=per_second,
         )
 
         def keep(read: StreamRead) -> None:
@@ -706,6 +718,17 @@ async def api_source(s: Any, source_id: str) -> Any:
     if source is None:
         raise refused("the source is not this organisation's")
     return source
+
+
+async def rate_override(s: Any, catalog_id: str | None) -> float | None:
+    """M-04's lower rate for every source of the entry's connector (ADR-0132), else ``None``: the spec's rate.
+    ``Rate.of`` never takes a higher one."""
+    if not catalog_id:
+        return None
+    value = (
+        await s.execute(select(CatalogEntry.rate_per_second).where(CatalogEntry.id == catalog_id))
+    ).scalar_one_or_none()
+    return float(value) if value is not None else None
 
 
 def _now() -> datetime:

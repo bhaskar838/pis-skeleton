@@ -262,7 +262,12 @@ Commit format: conventional commits.
     is the operator's and never loaded); `GET /v1/catalog` matches `q` by trigram over each entry's `names` and text
     search over its words, `GET /v1/catalog/{id}` names a connector only when an active `connector_version` ships
     it. `catalog_candidate`: names the catalog did not know (P4-T3 writes them). The test cluster loads the
-    release's seeds (`testing.bootstrap_cluster(catalog=...)`)
+    release's seeds (`testing.bootstrap_cluster(catalog=...)`). `catalog_admin.py` + `routers/catalog_admin.py` are
+    M-04 (ADR-0132, migration 0025): staff read every entry with its evidence, versions and a week's sync health
+    (counts and reason codes), change only the operator's values (`enabled`, `operator_aliases`, `operator_notes`,
+    `rate_per_second`, lower than the spec's; audited, never overwritten by a reload; aliases searched like the
+    seed's names) and triage candidates (`merge` makes the name the entry's alias; audited without the name). The
+    acquire worker reads `rate_per_second` (`activities.rate_override`) into `Limiter.for_source`
   - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
     is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
     premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
@@ -402,7 +407,8 @@ Commit format: conventional commits.
 - `apps/web`, `apps/admin` — Next.js customer app and staff console; the admin console is the control panel,
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. M-09 `/tools` (Engine
-  bay, ADR-0112) keeps which actions a version offers in `lib/tools.ts` and writes through `app/actions.ts`. The web app's Mapping
+  bay, ADR-0112) keeps which actions a version offers in `lib/tools.ts` and writes through `app/actions.ts`. M-04
+  `/connectors` (Wheels, ADR-0132) keeps its filters, health tones and the rate's check in `lib/registry.ts`. The web app's Mapping
   Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
   `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins).
   D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version

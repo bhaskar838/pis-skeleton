@@ -35,7 +35,7 @@ describe("admin nav (car layout, ADR-0011)", () => {
     expect(visibleAdminNav([])).toEqual([]);
   });
 
-  it("built pages are the Phase 0 + 0.5 set, Phase 2's and Phase 3's; the rest name their phase", () => {
+  it("built pages are the Phase 0 + 0.5 set and Phases 2 to 4's; the rest name their phase", () => {
     expect(ADMIN_NAV.filter((i) => !i.soon).map((i) => i.href)).toEqual([
       "/",
       "/tenants",
@@ -45,6 +45,7 @@ describe("admin nav (car layout, ADR-0011)", () => {
       "/electricals",
       "/trims",
       "/wheels",
+      "/connectors",
       "/fuel-lines",
       "/model",
       "/llm",

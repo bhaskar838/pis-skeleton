@@ -8,6 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { call, getAccessToken } from "@/lib/api";
 import { DIGEST, REPOSITORY, TOOL_ID, toolHref, VERSION, versionHref } from "@/lib/tools";
+import { aliasesFrom, CATALOG_ID, entryHref, MAX_ALIASES, rateProblem } from "@/lib/registry";
 
 export interface ActionState {
   ok?: boolean;
@@ -166,4 +167,55 @@ export async function retireToolForGood(_: ActionState | null, form: FormData): 
   revalidatePath(toolHref(tool_id));
   revalidatePath("/tools");
   return { ok: true, message: "Retired, with every version that could run. It takes no new versions." };
+}
+
+// --- M-04, the connector registry (ADR-0132): the operator's values only; the API checks each again --------------
+const connectorSchema = z.object({
+  catalog_id: z.string().regex(CATALOG_ID),
+  enabled: z.enum(["yes", "no"]),
+  aliases: z.string().max(3000).default(""),
+  notes: z.string().max(2000).default(""),
+  rate: z.string().max(20).default(""),
+  spec_rate: z.string().max(20).default(""),
+});
+
+export async function changeConnector(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = connectorSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Check the values and try again." };
+  const { catalog_id, enabled, aliases, notes, rate, spec_rate } = parsed.data;
+  const names = aliasesFrom(aliases);
+  if (names.length > MAX_ALIASES) return { error: `At most ${MAX_ALIASES} aliases.` };
+  const problem = rateProblem(rate, spec_rate ? Number(spec_rate) : null);
+  if (problem) return { error: problem };
+  const body = {
+    enabled: enabled === "yes",
+    operator_aliases: names,
+    operator_notes: notes.trim() || null,
+    rate_per_second: rate.trim() ? Number(rate) : null,
+  };
+  const result = await call<Schemas["CatalogAdminEntryOut"]>(`/v1/admin/connectors/${catalog_id}`, { method: "PATCH", body });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(entryHref(catalog_id));
+  revalidatePath("/connectors");
+  return { ok: true, message: "Saved. Every source of the connector follows it from its next sync." };
+}
+
+const triageSchema = z.object({
+  name_key: z.string().min(1).max(120),
+  action: z.enum(["merge", "research", "reject"]),
+  catalog_id: z.string().default(""),
+});
+
+export async function triageCandidate(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = triageSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Check the values and try again." };
+  const { name_key, action } = parsed.data;
+  const catalog_id = parsed.data.catalog_id.trim();
+  if (action === "merge" && !CATALOG_ID.test(catalog_id)) return { error: "Name the catalog entry it is, by its ID." };
+  const body = action === "merge" ? { name_key, action, catalog_id } : { name_key, action };
+  const result = await call<{ rows: number }>("/v1/admin/catalog/candidates/triage", { method: "POST", body });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath("/connectors/candidates");
+  const n = result.data.rows;
+  return { ok: true, message: `Done for ${n} ${n === 1 ? "organisation" : "organisations"}.` };
 }
