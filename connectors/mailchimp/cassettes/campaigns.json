@@ -1,0 +1,81 @@
+{
+  "cassette_version": 1,
+  "connector": "mailchimp",
+  "synthetic": true,
+  "reference": "https://mailchimp.com/developer/marketing/api/campaigns/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/3.0/campaigns",
+        "query": {
+          "status": "sent",
+          "sort_field": "send_time",
+          "sort_dir": "ASC",
+          "fields": "campaigns.id,campaigns.web_id,campaigns.type,campaigns.status,campaigns.send_time,campaigns.create_time,campaigns.emails_sent,campaigns.recipients.list_id,campaigns.settings.subject_line,campaigns.settings.title,campaigns.report_summary,total_items",
+          "count": "1000",
+          "offset": "0"
+        },
+        "headers": {
+          "Authorization": "Basic ZGNzOjAwY2Fzc2V0dGUwMDAwMDAwMDAwMDAwMDAwMDAwMDAwLXVzMjE="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "campaigns": [
+            {
+              "id": "c0ffee0001",
+              "web_id": 1101,
+              "type": "regular",
+              "status": "sent",
+              "send_time": "2026-01-10T04:30:00+00:00",
+              "create_time": "2026-01-08T09:00:00+00:00",
+              "emails_sent": 2410,
+              "recipients": {
+                "list_id": "a1b2c3d4e5"
+              },
+              "settings": {
+                "subject_line": "New: Saffron face oil",
+                "title": "January launch"
+              },
+              "report_summary": {
+                "opens": 1502,
+                "unique_opens": 1021,
+                "open_rate": 0.4237,
+                "clicks": 340,
+                "subscriber_clicks": 288,
+                "click_rate": 0.1195
+              }
+            },
+            {
+              "id": "c0ffee0002",
+              "web_id": 1102,
+              "type": "regular",
+              "status": "sent",
+              "send_time": "2026-02-14T04:30:00+00:00",
+              "create_time": "2026-02-12T09:00:00+00:00",
+              "emails_sent": 2488,
+              "recipients": {
+                "list_id": "a1b2c3d4e5"
+              },
+              "settings": {
+                "subject_line": "Valentine's gift boxes",
+                "title": "Valentine's day"
+              },
+              "report_summary": {
+                "opens": 1310,
+                "unique_opens": 980,
+                "open_rate": 0.3939,
+                "clicks": 205,
+                "subscriber_clicks": 190,
+                "click_rate": 0.0764
+              }
+            }
+          ],
+          "total_items": 2
+        }
+      }
+    }
+  ]
+}

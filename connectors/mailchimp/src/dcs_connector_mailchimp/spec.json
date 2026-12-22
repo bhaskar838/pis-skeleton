@@ -1,0 +1,62 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "mailchimp",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_key",
+          "title": "API key",
+          "secret": true,
+          "max_length": 64
+        }
+      ],
+      "help": "In Mailchimp: your profile, Extras, API keys, Create a key, one for DCS alone. The key ends with your account's data centre (-us21)."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "audience_id": {
+        "type": "string",
+        "title": "Audience ID",
+        "pattern": "^[0-9a-f]{10}$",
+        "description": "Only when the account has several audiences: Audience, Settings, Audience name and defaults, Audience ID."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "members",
+      "title": "Audience members",
+      "description": "The audience's members with their e-mail, name, phone, status (subscribed, unsubscribed, cleaned …) and rating. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "last_changed",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "campaigns",
+      "title": "Sent campaigns",
+      "description": "Sent campaigns with their subject, audience, e-mails sent and report summary (opens, clicks). Read by send time.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "send_time",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 5,
+    "burst": 5,
+    "scope": "credential"
+  }
+}

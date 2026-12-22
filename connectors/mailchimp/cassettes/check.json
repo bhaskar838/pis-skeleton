@@ -1,0 +1,24 @@
+{
+  "cassette_version": 1,
+  "connector": "mailchimp",
+  "synthetic": true,
+  "reference": "https://mailchimp.com/developer/marketing/api/ping/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/3.0/ping",
+        "query": {},
+        "headers": {
+          "Authorization": "Basic ZGNzOjAwY2Fzc2V0dGUwMDAwMDAwMDAwMDAwMDAwMDAwMDAwLXVzMjE="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "health_status": "Everything's Chimpy!"
+        }
+      }
+    }
+  ]
+}

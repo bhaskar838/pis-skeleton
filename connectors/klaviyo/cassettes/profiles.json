@@ -1,0 +1,122 @@
+{
+  "cassette_version": 1,
+  "connector": "klaviyo",
+  "synthetic": true,
+  "reference": "https://developers.klaviyo.com/en/reference/get_profiles",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/profiles",
+        "query": {
+          "sort": "updated",
+          "page[size]": "100",
+          "fields[profile]": "email,phone_number,first_name,last_name,external_id,created,updated,location.country"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "revision": "2026-10-15",
+          "Accept": "application/vnd.api+json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "type": "profile",
+              "id": "01HQ0000000000000000000001",
+              "attributes": {
+                "email": "priya.sharma@example.com",
+                "phone_number": "+919876543210",
+                "first_name": "Priya",
+                "last_name": "Sharma",
+                "external_id": null,
+                "created": "2025-11-02T08:00:00+00:00",
+                "updated": "2026-01-06T09:30:00+00:00",
+                "location": {
+                  "country": "India"
+                }
+              },
+              "links": {
+                "self": "https://a.klaviyo.com/api/profiles/01HQ0000000000000000000001/"
+              }
+            },
+            {
+              "type": "profile",
+              "id": "01HQ0000000000000000000002",
+              "attributes": {
+                "email": "guest.buyer@example.com",
+                "phone_number": null,
+                "first_name": null,
+                "last_name": null,
+                "external_id": null,
+                "created": "2026-02-01T10:00:00+00:00",
+                "updated": "2026-02-01T10:00:00+00:00",
+                "location": {
+                  "country": null
+                }
+              },
+              "links": {
+                "self": "https://a.klaviyo.com/api/profiles/01HQ0000000000000000000002/"
+              }
+            }
+          ],
+          "links": {
+            "self": "https://a.klaviyo.com/api/profiles",
+            "next": "https://a.klaviyo.com/api/profiles?sort=updated&page%5Bsize%5D=100&fields%5Bprofile%5D=email%2Cphone_number%2Cfirst_name%2Clast_name%2Cexternal_id%2Ccreated%2Cupdated%2Clocation.country&page%5Bcursor%5D=bmV4dDpwcm9maWxlczoy",
+            "prev": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/profiles",
+        "query": {
+          "sort": "updated",
+          "page[size]": "100",
+          "fields[profile]": "email,phone_number,first_name,last_name,external_id,created,updated,location.country",
+          "page[cursor]": "bmV4dDpwcm9maWxlczoy"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "revision": "2026-10-15",
+          "Accept": "application/vnd.api+json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "type": "profile",
+              "id": "01HQ0000000000000000000003",
+              "attributes": {
+                "email": "arjun.mehta@example.com",
+                "phone_number": null,
+                "first_name": "Arjun",
+                "last_name": "Mehta",
+                "external_id": null,
+                "created": "2026-01-18T14:15:00+00:00",
+                "updated": "2026-03-02T07:45:00+00:00",
+                "location": {
+                  "country": "United Arab Emirates"
+                }
+              },
+              "links": {
+                "self": "https://a.klaviyo.com/api/profiles/01HQ0000000000000000000003/"
+              }
+            }
+          ],
+          "links": {
+            "self": "https://a.klaviyo.com/api/profiles?sort=updated&page%5Bsize%5D=100&fields%5Bprofile%5D=email%2Cphone_number%2Cfirst_name%2Clast_name%2Cexternal_id%2Ccreated%2Cupdated%2Clocation.country&page%5Bcursor%5D=bmV4dDpwcm9maWxlczoy",
+            "next": null,
+            "prev": null
+          }
+        }
+      }
+    }
+  ]
+}

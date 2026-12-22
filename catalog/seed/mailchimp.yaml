@@ -1,4 +1,5 @@
 # Mailchimp (e-mail). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0142): an audience's members and sent campaigns, with an API key.
 id: mailchimp
 display_name: Mailchimp
 vendor_url: https://mailchimp.com
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, us, eu]
 channels:
   api:
-    connector: null
+    connector: mailchimp
     auth: [api_key, oauth2]
     coverage: FULL
     objects: [audiences, members, campaigns, campaign_reports, segments]
@@ -19,7 +20,7 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: mailchimp
 verified_source: https://mailchimp.com/developer/marketing/api/campaigns/
 verified_at: "2026-12-21"
 notes: "Campaigns since a send or create time; members carry last_changed."

@@ -1,0 +1,18 @@
+# Klaviyo (ADR-0142): the authorization page at www.klaviyo.com, the token and revocation endpoints at a.klaviyo.com
+# (Klaviyo has refused token calls at www.klaviyo.com since 2025-03-31). PKCE is required (S256); the app's secret goes
+# as Basic auth. Codes last five minutes; access tokens an hour (expires_in); a refresh answers a new access token and
+# keeps the refresh token (static), which Klaviyo revokes when the app is uninstalled or unused for 90 days, and a
+# refused refresh (invalid_grant) means the owner uninstalled DCS. Scopes are space-separated.
+provider: klaviyo
+title: Klaviyo
+reference: https://developers.klaviyo.com/en/docs/set_up_oauth
+authorize_url: https://www.klaviyo.com/oauth/authorize
+token_url: https://a.klaviyo.com/oauth/token
+revoke_url: https://a.klaviyo.com/oauth/revoke
+pkce: true
+client_auth: basic
+refresh: static
+scopes:
+  connectors:
+    klaviyo:
+      profiles: [profiles:read]

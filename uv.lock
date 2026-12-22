@@ -20,8 +20,10 @@ members = [
     "dcs-connector-google-analytics-4",
     "dcs-connector-google-search-console",
     "dcs-connector-hubspot",
+    "dcs-connector-klaviyo",
     "dcs-connector-leadsquared",
     "dcs-connector-linkedin-ads",
+    "dcs-connector-mailchimp",
     "dcs-connector-meta-ads",
     "dcs-connector-odoo",
     "dcs-connector-paypal",
@@ -802,6 +804,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-klaviyo"
+version = "1.0.0"
+source = { editable = "connectors/klaviyo" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-leadsquared"
 version = "1.0.0"
 source = { editable = "connectors/leadsquared" }
@@ -820,6 +839,23 @@ requires-dist = [
 name = "dcs-connector-linkedin-ads"
 version = "1.0.0"
 source = { editable = "connectors/linkedin_ads" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-mailchimp"
+version = "1.0.0"
+source = { editable = "connectors/mailchimp" }
 dependencies = [
     { name = "dcs-connector-sdk" },
     { name = "dlt" },
@@ -1391,8 +1427,10 @@ dependencies = [
     { name = "dcs-connector-google-analytics-4" },
     { name = "dcs-connector-google-search-console" },
     { name = "dcs-connector-hubspot" },
+    { name = "dcs-connector-klaviyo" },
     { name = "dcs-connector-leadsquared" },
     { name = "dcs-connector-linkedin-ads" },
+    { name = "dcs-connector-mailchimp" },
     { name = "dcs-connector-meta-ads" },
     { name = "dcs-connector-odoo" },
     { name = "dcs-connector-paypal" },
@@ -1465,8 +1503,10 @@ requires-dist = [
     { name = "dcs-connector-google-analytics-4", editable = "connectors/google_analytics_4" },
     { name = "dcs-connector-google-search-console", editable = "connectors/google_search_console" },
     { name = "dcs-connector-hubspot", editable = "connectors/hubspot" },
+    { name = "dcs-connector-klaviyo", editable = "connectors/klaviyo" },
     { name = "dcs-connector-leadsquared", editable = "connectors/leadsquared" },
     { name = "dcs-connector-linkedin-ads", editable = "connectors/linkedin_ads" },
+    { name = "dcs-connector-mailchimp", editable = "connectors/mailchimp" },
     { name = "dcs-connector-meta-ads", editable = "connectors/meta_ads" },
     { name = "dcs-connector-odoo", editable = "connectors/odoo" },
     { name = "dcs-connector-paypal", editable = "connectors/paypal" },

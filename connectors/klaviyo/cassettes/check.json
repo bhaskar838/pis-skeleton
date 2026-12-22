@@ -1,0 +1,33 @@
+{
+  "cassette_version": 1,
+  "connector": "klaviyo",
+  "synthetic": true,
+  "reference": "https://developers.klaviyo.com/en/reference/get_profiles",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/profiles",
+        "query": {
+          "page[size]": "1",
+          "fields[profile]": "email"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "revision": "2026-10-15",
+          "Accept": "application/vnd.api+json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [],
+          "links": {
+            "self": "https://a.klaviyo.com/api/profiles",
+            "next": null
+          }
+        }
+      }
+    }
+  ]
+}

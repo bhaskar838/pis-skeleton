@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 22 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 24 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -99,7 +99,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Jotform (`jotform`) | productivity | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Keka HR (`keka`) | hr, payroll | cloud | FULL | none | oauth2 | yes | [2026-12-21](https://developers.keka.com/) |
 | Kit (`kit`) | email, marketing | cloud | PARTIAL | none | api_key, oauth2 | unknown | [2026-12-22](https://developers.kit.com/api-reference/subscribers/list-subscribers) |
-| Klaviyo (`klaviyo`) | marketing, email | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://developers.klaviyo.com/en/reference/api_overview) |
+| Klaviyo (`klaviyo`) | marketing, email | cloud | FULL | `klaviyo` | api_key, oauth2 | yes | [2026-12-21](https://developers.klaviyo.com/en/reference/api_overview) |
 | Knowlarity (`knowlarity`) | telephony | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Kylas (`kylas`) | crm | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | LeadSquared (`leadsquared`) | crm | cloud | FULL | `leadsquared` | api_key_pair | yes | [2026-12-21](https://apidocs.leadsquared.com/get-leads-by-date-range/) |
@@ -108,7 +108,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Linear (`linear`) | project_management | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://linear.app/developers/webhooks.md) |
 | LinkedIn Ads (`linkedin_ads`) | advertising | cloud | PARTIAL | `linkedin_ads` | oauth2 | unknown | [2026-12-21](https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/getting-started) |
 | Loyverse POS (`loyverse`) | pos, retail | cloud | PARTIAL | none | unknown | unknown | [2026-12-22](https://loyverse.com/loyverse-pos-api) |
-| Mailchimp (`mailchimp`) | marketing, email | cloud | FULL | none | api_key, oauth2 | unknown | [2026-12-21](https://mailchimp.com/developer/marketing/api/campaigns/) |
+| Mailchimp (`mailchimp`) | marketing, email | cloud | FULL | `mailchimp` | api_key, oauth2 | unknown | [2026-12-21](https://mailchimp.com/developer/marketing/api/campaigns/) |
 | MailerLite (`mailerlite`) | email, marketing | cloud | PARTIAL | none | api_key | yes | [2026-12-22](https://developers.mailerlite.com/api/subscribers) |
 | Marg ERP 9+ (`marg_erp`) | accounting, erp | desktop | NONE | none | unknown | unknown | hypothesis |
 | MariaDB (`mariadb`) | database | hybrid | NONE | none | unknown | unknown | [2026-12-22](https://mariadb.com/docs/server/server-management/server-monitoring-logs/binary-log/overview-of-the-binary-log) |

@@ -1,4 +1,5 @@
 # Klaviyo (e-mail). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0142): profiles by last change, by OAuth or a private key.
 id: klaviyo
 display_name: Klaviyo
 vendor_url: https://www.klaviyo.com
@@ -7,7 +8,7 @@ deployment: cloud
 regions_common: [global, us, eu]
 channels:
   api:
-    connector: null
+    connector: klaviyo
     auth: [api_key, oauth2]
     coverage: FULL
     objects: [campaigns, flows, lists, segments, profiles, events, metrics, reports]
@@ -18,7 +19,7 @@ channels:
     webhooks: true
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: klaviyo
 verified_source: https://developers.klaviyo.com/en/reference/api_overview
 verified_at: "2026-12-21"
 notes: ""

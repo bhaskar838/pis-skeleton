@@ -20,8 +20,10 @@ from dcs_cbm.templates import (
     google_ads,
     google_analytics_4,
     hubspot,
+    klaviyo,
     leadsquared,
     linkedin_ads,
+    mailchimp,
     match,
     meta_ads,
     normalise,
@@ -1621,6 +1623,53 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "rowKey",
         ]
     },
+    "mailchimp": {
+        "members": [
+            "id",
+            "email_address",
+            "status",
+            "merge_fields.FNAME",
+            "merge_fields.LNAME",
+            "merge_fields.PHONE",
+            "timestamp_signup",
+            "timestamp_opt",
+            "last_changed",
+            "member_rating",
+            "location.country_code",
+        ],
+        "campaigns": [
+            "id",
+            "web_id",
+            "type",
+            "status",
+            "send_time",
+            "create_time",
+            "emails_sent",
+            "recipients.list_id",
+            "settings.subject_line",
+            "settings.title",
+            "report_summary.opens",
+            "report_summary.unique_opens",
+            "report_summary.open_rate",
+            "report_summary.clicks",
+            "report_summary.subscriber_clicks",
+            "report_summary.click_rate",
+        ],
+    },
+    "klaviyo": {
+        "profiles": [
+            "id",
+            "type",
+            "email",
+            "phone_number",
+            "first_name",
+            "last_name",
+            "external_id",
+            "created",
+            "updated",
+            "location.country",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1641,6 +1690,8 @@ CRM_MODULES = {
     "meta_ads": meta_ads,
     "linkedin_ads": linkedin_ads,
     "google_analytics_4": google_analytics_4,
+    "mailchimp": mailchimp,
+    "klaviyo": klaviyo,
 }
 
 

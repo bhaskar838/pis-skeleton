@@ -132,7 +132,9 @@ Commit format: conventional commits.
   `linkedin_ads` (ADR-0140): `vendor_approval`; `AnalyticsWindows` writes Rest.li's query into each address itself
   (structure unencoded, URNs encoded), 30 days a request. `google_analytics_4` and `google_search_console`
   (ADR-0141): aggregated reports, said so in their streams; GA4 reads its property's currency from the Admin API
-  (`HOSTS`); Search Console has no template until the CBM has a place for it (P4-Q12). The Makefile, CI and `gate.sh` (which loops over
+  (`HOSTS`); Search Console has no template until the CBM has a place for it (P4-Q12). `mailchimp` and `klaviyo`
+  (ADR-0142): Mailchimp's API key names its data centre (`base_for`); Klaviyo's JSON:API attributes are flattened
+  beside each `id`. The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

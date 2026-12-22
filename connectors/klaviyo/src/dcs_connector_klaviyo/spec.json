@@ -1,0 +1,48 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "klaviyo",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "klaviyo"
+    },
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_key",
+          "title": "Private API key",
+          "secret": true,
+          "max_length": 80
+        }
+      ],
+      "help": "In Klaviyo: Settings, API keys, Create Private API Key, with read access to profiles."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "profiles",
+      "title": "Profiles",
+      "description": "Profiles with their e-mail, phone, name and country. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "updated",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 10,
+    "burst": 75,
+    "scope": "credential"
+  }
+}

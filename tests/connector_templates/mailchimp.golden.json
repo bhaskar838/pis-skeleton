@@ -1,0 +1,182 @@
+{
+ "campaigns": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "email_campaign",
+     "fields": [
+      {
+       "field": "sent_at",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "recipients",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 2,
+     "reasons": {},
+     "rows": 2,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 2
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "name": "coalesce(nullif(trim(col(\"settings.title\")), \"\"), col(\"settings.subject_line\"), col(\"id\"))",
+   "recipients": "cast(col(\"emails_sent\"), int)",
+   "sent_at": "parse_datetime(col(\"send_time\"), \"ISO 8601\")",
+   "subject": "trim(col(\"settings.subject_line\"))"
+  },
+  "notes": [
+   "matched template mailchimp_campaigns@1: Mailchimp campaigns: one row per sent e-mail"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "c0ffee0001",
+    "name": "January launch",
+    "reasons": [],
+    "recipients": "2410",
+    "row": 1,
+    "sent_at": "2026-01-10T04:30:00+00:00",
+    "subject": "New: Saffron face oil"
+   },
+   {
+    "code": "c0ffee0002",
+    "name": "Valentine's day",
+    "reasons": [],
+    "recipients": "2488",
+    "row": 2,
+    "sent_at": "2026-02-14T04:30:00+00:00",
+    "subject": "Valentine's gift boxes"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "email_campaign",
+  "template": "template:mailchimp_campaigns@1"
+ },
+ "members": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [
+      {
+       "field": "marketing_opt_in",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"email_address\"))",
+   "first_name": "nullif(trim(col(\"merge_fields.FNAME\")), \"\")",
+   "full_name": "nullif(trim(concat(coalesce(col(\"merge_fields.FNAME\"), \"\"), \" \", coalesce(col(\"merge_fields.LNAME\"), \"\"))), \"\")",
+   "last_name": "nullif(trim(col(\"merge_fields.LNAME\")), \"\")",
+   "marketing_opt_in": "regex_match(col(\"status\"), \"^subscribed$\")",
+   "phone_e164": "nullif(trim(col(\"merge_fields.PHONE\")), \"\")"
+  },
+  "notes": [
+   "matched template mailchimp_members@1: Mailchimp audience members: one row per person"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "00000000000000000000000000000001",
+    "email": "priya.sharma@example.com",
+    "first_name": "Priya",
+    "full_name": "Priya Sharma",
+    "last_name": "Sharma",
+    "marketing_opt_in": "true",
+    "phone_e164": "+919876543210",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "00000000000000000000000000000002",
+    "email": "old.customer@example.com",
+    "first_name": null,
+    "full_name": null,
+    "last_name": null,
+    "marketing_opt_in": "false",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "00000000000000000000000000000003",
+    "email": "arjun.mehta@example.com",
+    "first_name": "Arjun",
+    "full_name": "Arjun Mehta",
+    "last_name": "Mehta",
+    "marketing_opt_in": "true",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:mailchimp_members@1"
+ }
+}
