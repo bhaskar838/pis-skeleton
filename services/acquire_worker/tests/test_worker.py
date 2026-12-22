@@ -80,6 +80,7 @@ async def test_the_worker_builds_its_activities_from_its_settings(
             "begin",
             "extract",
             "commit",
+            "commit_files",  # a drive's fetched versions (ADR-0147)
             "finish",
             "check_source",
             "drop_inbox",

@@ -28,6 +28,7 @@ from control_api import schedules, source_schedules
 from control_api.config import ConfigRegistry
 from control_api.contract_tests import ContractTestActivities
 from control_api.db import Database
+from control_api.drive_files import DriveFileActivities
 from control_api.infra.keycloak import IdpAdmin, KeycloakAdmin, NoopIdpAdmin
 from control_api.infra.objectstore import ObjectStoreConfig, TenantObjectStore, build_client
 from control_api.keys import build_key_service
@@ -201,6 +202,7 @@ async def main() -> None:
     minutes = QuotaActivities(settings, acts.db, acts.config, acts.publisher, acts.mailer)
     contract = ContractTestActivities(settings, acts.db)  # the contract test's fixtures and report (ADR-0111)
     reauth = ReauthActivities(acts.db, acts.publisher, acts.mailer)  # OAuth sources refused (ADR-0123)
+    drives = DriveFileActivities(settings, acts.db)  # a drive's fetched files made uploads (ADR-0147)
     # API sources' schedules, each firing's run and the freshness sweep (ADR-0125)
     source_acts = source_schedules.SourceScheduleActivities(acts.db, acts.config, acts.publisher, acts.mailer)
     worker = Worker(
@@ -213,6 +215,7 @@ async def main() -> None:
         + minutes.all()
         + contract.all()
         + reauth.all()
+        + drives.all()
         + source_acts.all(),
         interceptors=[TracingInterceptor()],
     )

@@ -264,6 +264,7 @@ def test_api_view_holds_no_credential() -> None:
         "credential": True,
         "credential_updated_at": at,
         "webhook": None,
+        "files": None,  # not a drive (ADR-0147)
     }
     bare = api_view(Source(id=uuid.uuid4(), channel="api", name="x", config={}), {})
     assert (bare.connector, bare.auth_type, bare.settings, bare.streams, bare.credential) == (

@@ -37,6 +37,7 @@ from control_api.models import Credential, InboundAddress, Source, SyncRun, Uplo
 from control_api.schemas import (
     ApiSourceOut,
     ApiWebhookOut,
+    DrivePick,
     RunDetailOut,
     RunOut,
     RunStreamOut,
@@ -48,6 +49,7 @@ from control_api.schemas import (
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
+from dcs_connector_sdk.drive import DRIVE_CONNECTORS
 from dcs_contracts.workflows import (
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
@@ -304,6 +306,9 @@ def api_view(
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
         webhook=webhook,
+        files=[DrivePick.model_validate(p) for p in config.get("files") or []]
+        if source.catalog_id in DRIVE_CONNECTORS
+        else None,
     )
 
 

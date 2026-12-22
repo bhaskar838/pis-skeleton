@@ -1,0 +1,18 @@
+# Dropbox (ADR-0147): OAuth 2 code flow with PKCE; token_access_type=offline asks for a refresh token, which lasts
+# until revoked (static); access tokens last four hours (expires_in). The app's secret goes in the body. A scoped app
+# with full Dropbox access, since the Chooser answers files anywhere in the owner's Dropbox (P4-Q15); DCS reads only
+# the picked IDs. account_info.read is the check's (/2/check/user). Scopes are space-separated.
+provider: dropbox
+title: Dropbox
+reference: https://developers.dropbox.com/oauth-guide
+authorize_url: https://www.dropbox.com/oauth2/authorize
+token_url: https://api.dropboxapi.com/oauth2/token
+pkce: true
+client_auth: body
+refresh: static
+authorize_params:
+  token_access_type: offline
+scopes:
+  connectors:
+    dropbox:
+      files: [account_info.read, files.metadata.read, files.content.read]

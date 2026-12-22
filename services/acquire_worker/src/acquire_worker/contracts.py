@@ -9,11 +9,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
-from dcs_contracts.workflows import SyncSourceInput, TokenInput
+from dcs_contracts.workflows import DriveFile, SyncSourceInput, TokenInput
 
 BEGIN_ACTIVITY = "acquire.begin"
 EXTRACT_ACTIVITY = "acquire.extract"
 COMMIT_ACTIVITY = "acquire.commit"
+COMMIT_FILES_ACTIVITY = "acquire.commit_files"  # a drive's fetched versions (ADR-0147)
 FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
@@ -78,12 +79,22 @@ class ExtractResult:
     streams: list[StreamOutcome]
     check: str | None = None
     webhooks: dict[str, int] = field(default_factory=dict)
+    files: list[DriveFile] = field(default_factory=list)  # a drive's fetched files, in staging (ADR-0147)
 
 
 @dataclass(frozen=True)
 class CommitInput:
     sync: SyncSourceInput
     manifest_key: str
+
+
+@dataclass(frozen=True)
+class CommitFilesInput:
+    """A drive's fetched files, handed over: their versions are kept (ADR-0147)."""
+
+    sync: SyncSourceInput
+    batch_id: str
+    files: list[DriveFile]
 
 
 @dataclass(frozen=True)

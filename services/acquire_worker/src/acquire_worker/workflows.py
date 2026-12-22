@@ -35,6 +35,7 @@ with workflow.unsafe.imports_passed_through():
         BEGIN_ACTIVITY,
         CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
+        COMMIT_FILES_ACTIVITY,
         EXCHANGE_CODE_ACTIVITY,
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
@@ -45,6 +46,7 @@ with workflow.unsafe.imports_passed_through():
         STORE_CREDENTIAL_ACTIVITY,
         SYNC_REFUSED,
         BeginResult,
+        CommitFilesInput,
         CommitInput,
         CommitResult,
         ExtractInput,
@@ -61,7 +63,10 @@ with workflow.unsafe.imports_passed_through():
     from dcs_contracts.workflows import (
         CHECK_SOURCE_WORKFLOW,
         CONTROL_TASK_QUEUE,
+        DRIVE_FILES_ACTIVITY,
         EXCHANGE_CODE_WORKFLOW,
+        INGEST_FILE_WORKFLOW,
+        INGEST_TASK_QUEUE,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         NEEDS_REAUTH_ACTIVITY,
@@ -76,6 +81,8 @@ with workflow.unsafe.imports_passed_through():
         TOKEN_WORKFLOW,
         CheckSourceInput,
         CheckSourceResult,
+        DriveFilesInput,
+        DriveFilesResult,
         ExchangeCodeInput,
         ExchangeCodeResult,
         MappingInput,
@@ -176,6 +183,10 @@ class SyncSourceWorkflow:
                 return await self._finish(inp, "failed", extracted.check, stats)
             failed = [o for o in extracted.streams if o.status == "failed"]
             reason = failed[0].reason if failed else None
+            if (
+                extracted.files
+            ):  # a drive's changed files (ADR-0147): only histories that fetched one get here
+                return await self._hand_over(inp, extracted, stats)
             if extracted.manifest_key is None:
                 everything_failed = bool(failed) and len(failed) == len(extracted.streams)
                 return await self._finish(inp, "failed" if everything_failed else "succeeded", reason, stats)
@@ -205,6 +216,43 @@ class SyncSourceWorkflow:
             refused = isinstance(cause, ApplicationError) and cause.type == SYNC_REFUSED
             await self._finish(inp, "failed", REFUSED if refused else INTERNAL_ERROR, {})
             raise
+
+    async def _hand_over(
+        self, inp: SyncSourceInput, extracted: ExtractResult, stats: dict[str, Any]
+    ) -> SyncOutcome:
+        """A drive's fetched files made uploads by the control worker (each then ingested as a file), and only then
+        their versions kept, so a file is fetched again until it has been handed over."""
+        self.step = "hand_over"
+        handed: DriveFilesResult = await workflow.execute_activity(
+            DRIVE_FILES_ACTIVITY,
+            DriveFilesInput(inp.org_id, inp.tenant_id, inp.source_id, inp.sync_run_id, extracted.files),
+            task_queue=CONTROL_TASK_QUEUE,
+            result_type=DriveFilesResult,
+            **_opts(5),
+        )
+        for ingest in handed.ingests:
+            try:
+                await workflow.start_child_workflow(
+                    INGEST_FILE_WORKFLOW,
+                    ingest,
+                    id=workflow_id("ingest", ingest.tenant_id, ingest.upload_id),
+                    task_queue=INGEST_TASK_QUEUE,
+                    parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+                )
+            except WorkflowAlreadyStartedError:
+                continue  # an earlier attempt started it
+        self.step = "commit"
+        await workflow.execute_activity(
+            COMMIT_FILES_ACTIVITY,
+            CommitFilesInput(inp, extracted.batch_id, extracted.files),
+            result_type=CommitResult,
+            **_opts(5),
+        )
+        stats["files"] = len(extracted.files)
+        skipped = sorted({code for o in extracted.streams for code in o.logs})
+        return await self._finish(
+            inp, "partial" if skipped else "succeeded", skipped[0] if skipped else None, stats
+        )
 
     async def _extract(self, inp: SyncSourceInput) -> ExtractResult:
         self.step = "extract"

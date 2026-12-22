@@ -8,7 +8,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: google_drive
     auth: [oauth2]
     coverage: FULL
     objects: [spreadsheets, sheets, ranges, named_ranges]
@@ -22,4 +22,5 @@ channels:
 cbm_template: null
 verified_source: https://developers.google.com/workspace/sheets/api/guides/concepts
 verified_at: "2026-12-22"
-notes: "A sheet's cells as ranges of values; a chosen sheet becomes a dataset (P4-T8)."
+notes: "Read through the Google Drive connector (P4-T8a, ADR-0147): a picked Sheet is exported as an Excel workbook
+  and ingested as a file, each of its sheets a dataset."

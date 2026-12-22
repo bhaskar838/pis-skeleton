@@ -21,6 +21,7 @@ from control_api import connectors, sources
 from control_api.deps import OrgContext, StateDep, require
 from control_api.schemas import (
     ApiSourceIn,
+    DriveFilesIn,
     Page,
     RunDetailOut,
     RunOut,
@@ -113,6 +114,17 @@ async def sync_source(
     source_id: uuid.UUID, state: StateDep, ctx: Writer, body: SourceSyncIn | None = None
 ) -> RunOut:
     return await connectors.sync(state, ctx, source_id, body or SourceSyncIn())
+
+
+@router.put(
+    "/{source_id}/files",
+    response_model=SourceOut,
+    summary="Replace a drive source's picked files (ADR-0147)",
+)
+async def set_source_files(
+    source_id: uuid.UUID, body: DriveFilesIn, state: StateDep, ctx: Writer
+) -> SourceOut:
+    return await connectors.set_files(state, ctx, source_id, body)
 
 
 @router.post(

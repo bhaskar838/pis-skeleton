@@ -8,7 +8,7 @@ deployment: cloud
 regions_common: [global, us, eu]
 channels:
   api:
-    connector: null
+    connector: dropbox
     auth: [oauth2]
     coverage: FULL
     objects: [files, folders]

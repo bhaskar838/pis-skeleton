@@ -8,7 +8,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: google_drive
     auth: [oauth2]
     coverage: FULL
     objects: [files, folders, shared_drives]

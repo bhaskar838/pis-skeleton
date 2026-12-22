@@ -25,6 +25,7 @@ CheckReason = Literal[
     "vendor_error",  # 5xx after every retry, or an answer that is not what the API documents
     "invalid_settings",  # the settings or credentials do not fit the spec
     "blocked_address",  # an address the owner typed is private, link-local or the metadata address
+    "file_too_large",  # a picked drive file above the deployment's upload limit (ADR-0147)
 ]
 LogLevel = Literal["info", "warning", "error"]
 

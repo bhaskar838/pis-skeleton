@@ -244,6 +244,7 @@ class ReplayAdapter(BaseAdapter):
         response.status_code = item.status
         response.headers = CaseInsensitiveDict(item.response_headers)
         response._content = item.body
+        response._content_consumed = True  # a streamed read (a drive's download) takes it in chunks
         response.url = request.url or ""
         response.request = request
         response.reason = "cassette"

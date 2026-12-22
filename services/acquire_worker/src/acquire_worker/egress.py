@@ -75,12 +75,18 @@ class EgressPolicy:
     hosts: frozenset[str]  # the host names this sync may reach
     private_ok: frozenset[str] = frozenset()  # of those, the ones allowed at private addresses and over http
     resolver: Resolver = resolve
+    # domains any of whose subdomains it may reach (a connector's ``*.<domain>`` HOSTS: a drive's per-tenant download
+    # hosts, ADR-0147); public addresses and https only, never private
+    domains: frozenset[str] = frozenset()
+
+    def allows(self, name: str) -> bool:
+        return name in self.hosts or any(name.endswith("." + d) for d in self.domains)
 
     def addresses(self, host: str, port: int, scheme: str) -> list[str]:
         """The checked addresses to connect to, in the resolver's order. ``ConnectorError`` when the host or any of
         its addresses is refused; ``OSError`` when the name does not resolve."""
         name = host.rstrip(".").lower()
-        if name not in self.hosts:
+        if not self.allows(name):
             raise ConnectorError("blocked_address")
         private = name in self.private_ok
         if scheme != "https" and not private:
@@ -106,7 +112,9 @@ def policy_for(
 ) -> EgressPolicy:
     """The hosts one sync may reach: the connector's own, its base URL for this source (the simulator's, the
     account's address its sign-in answered or its setting names, ADR-0130), the hosts the owner typed."""
-    hosts = {host_of(connector.BASE_URL), *(h.rstrip(".").lower() for h in connector.HOSTS)}
+    listed = [h.rstrip(".").lower() for h in connector.HOSTS]
+    hosts = {host_of(connector.BASE_URL), *(h for h in listed if not h.startswith("*."))}
+    domains = frozenset(h[2:] for h in listed if h.startswith("*.") and h.count(".") >= 2)
     with contextlib.suppress(ConnectorError):  # an address that does not fit: the connector refuses it first
         hosts.add(host_of(connector.base_for(spec, cfg)))
     for name in spec.get("hosts", []):
@@ -114,7 +122,7 @@ def policy_for(
         if typed:
             hosts.add(host_of(str(typed)))
     private = {h.rstrip(".").lower() for h in private_hosts}
-    return EgressPolicy(frozenset(hosts), frozenset(private & hosts), resolver)
+    return EgressPolicy(frozenset(hosts), frozenset(private & hosts), resolver, domains)
 
 
 class _Guarded:

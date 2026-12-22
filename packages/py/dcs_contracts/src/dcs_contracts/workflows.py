@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -904,3 +905,43 @@ class NeedsReauthInput:
     tenant_id: str
     source_id: str
     reason: str
+
+
+# Cloud drives (P4-T8a, ADR-0147): a drive source's sync fetches each picked file whose version changed into the
+# staging prefix (``<staging>drive/<tenant>/<upload>``); then the control worker, which may write uploads, makes each an
+# ``upload`` row (channel ``drive``) with a queued ``sync_run``, as SFTP's ``received`` does, and answers the ingests to
+# start; the sync workflow starts each ``IngestFileWorkflow`` as a child (``ingest:<tenant>:<upload>``, abandoned).
+# ``upload_id`` is a UUIDv5 of the sync run, the file and its version, so a retried hand-over makes nothing twice.
+DRIVE_FILES_ACTIVITY = "sources.drive_files"  # on queue control
+DRIVE_UPLOAD_NAMESPACE = uuid.UUID("2b8f6f1e-5c2a-4e57-9d43-8a1f0c7e9b21")
+
+
+@dataclass(frozen=True)
+class DriveFile:
+    """One fetched file: ``key`` the pick's (its drive and ID), ``version`` the vendor's, never the content."""
+
+    upload_id: str
+    key: str
+    name: str
+    version: str
+    size: int
+    staging_key: str
+    media_type: str | None = None
+
+
+@dataclass(frozen=True)
+class DriveFilesInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+    sync_run_id: str
+    files: list[DriveFile]
+
+
+@dataclass(frozen=True)
+class DriveFilesResult:
+    ingests: list[IngestFileInput]  # every handed-over file's, new or made by an earlier attempt
+
+
+def drive_upload_id(sync_run_id: str, key: str, version: str) -> str:
+    return str(uuid.uuid5(DRIVE_UPLOAD_NAMESPACE, f"{sync_run_id}\n{key}\n{version}"))

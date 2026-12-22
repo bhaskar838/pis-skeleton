@@ -60,6 +60,9 @@ COPY connectors/mailchimp/pyproject.toml connectors/mailchimp/pyproject.toml
 COPY connectors/klaviyo/pyproject.toml connectors/klaviyo/pyproject.toml
 COPY connectors/freshdesk/pyproject.toml connectors/freshdesk/pyproject.toml
 COPY connectors/zendesk/pyproject.toml connectors/zendesk/pyproject.toml
+COPY connectors/google_drive/pyproject.toml connectors/google_drive/pyproject.toml
+COPY connectors/onedrive/pyproject.toml connectors/onedrive/pyproject.toml
+COPY connectors/dropbox/pyproject.toml connectors/dropbox/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -104,6 +107,9 @@ COPY connectors/mailchimp/src connectors/mailchimp/src
 COPY connectors/klaviyo/src connectors/klaviyo/src
 COPY connectors/freshdesk/src connectors/freshdesk/src
 COPY connectors/zendesk/src connectors/zendesk/src
+COPY connectors/google_drive/src connectors/google_drive/src
+COPY connectors/onedrive/src connectors/onedrive/src
+COPY connectors/dropbox/src connectors/dropbox/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

@@ -1,0 +1,36 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "dropbox",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "dropbox"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "files",
+      "title": "Picked files",
+      "description": "A file from Dropbox, as you picked it. Fetched again when it changes, then read as an upload.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 5,
+    "burst": 10,
+    "scope": "credential"
+  }
+}

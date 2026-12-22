@@ -462,7 +462,8 @@ class Upload(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
-    channel: Mapped[str] = mapped_column(Text, nullable=False)  # upload | email | sftp | concierge
+    # upload | email | sftp | concierge | drive (a drive's fetched file, ADR-0147)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     filename: Mapped[str] = mapped_column(Text, nullable=False)
     content_type: Mapped[str | None] = mapped_column(Text)

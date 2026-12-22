@@ -1,0 +1,70 @@
+{
+  "cassette_version": 1,
+  "connector": "dropbox",
+  "synthetic": true,
+  "reference": "https://www.dropbox.com/developers/documentation/http/documentation#files-get_metadata",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/get_metadata",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "path": "id:a4ayc_80_OEAAAAAAAAAXw"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          ".tag": "file",
+          "name": "payroll.csv",
+          "id": "id:a4ayc_80_OEAAAAAAAAAXw",
+          "rev": "a1c10ce0dd78",
+          "size": 78,
+          "server_modified": "2026-11-20T10:00:00Z",
+          "content_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/download",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Dropbox-API-Arg": "{\"path\": \"id:a4ayc_80_OEAAAAAAAAAXw\"}"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "order_id,order_date,amount\nA-1001,2026-11-02,1250.00\nA-1002,2026-11-03,499.50\n"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/files/get_metadata",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "path": "id:gone"
+        }
+      },
+      "response": {
+        "status": 409,
+        "json": {
+          "error_summary": "path/not_found/..",
+          "error": {
+            ".tag": "path",
+            "path": {
+              ".tag": "not_found"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

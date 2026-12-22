@@ -8,7 +8,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: onedrive
     auth: [oauth2]
     coverage: FULL
     objects: [drives, drive_items, permissions]

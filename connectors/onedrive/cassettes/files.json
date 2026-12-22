@@ -1,0 +1,69 @@
+{
+  "cassette_version": 1,
+  "connector": "onedrive",
+  "synthetic": true,
+  "reference": "https://learn.microsoft.com/en-us/graph/api/driveitem-get",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/drives/b!cassetteDrive/items/01STOCKCSV",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name,size,cTag,file"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "01STOCKCSV",
+          "name": "stock.csv",
+          "size": 78,
+          "cTag": "\"c:{86EB4C8E-D20D-46B9-AD41-23B8868DDA8A},3\"",
+          "file": {
+            "mimeType": "text/csv"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/drives/b!cassetteDrive/items/01STOCKCSV/content",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "order_id,order_date,amount\nA-1001,2026-11-02,1250.00\nA-1002,2026-11-03,499.50\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/drives/b!cassetteDrive/items/01AFOLDER",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id,name,size,cTag,file"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "01AFOLDER",
+          "name": "Reports",
+          "size": 0,
+          "cTag": "\"c:{0},1\"",
+          "folder": {
+            "childCount": 3
+          }
+        }
+      }
+    }
+  ]
+}

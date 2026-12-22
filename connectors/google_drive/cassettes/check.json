@@ -1,0 +1,27 @@
+{
+  "cassette_version": 1,
+  "connector": "google_drive",
+  "synthetic": true,
+  "reference": "https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "pageSize": "1",
+          "fields": "files(id)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "files": []
+        }
+      }
+    }
+  ]
+}

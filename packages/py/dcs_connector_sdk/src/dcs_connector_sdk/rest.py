@@ -26,7 +26,7 @@ import importlib.resources
 import json
 import logging
 import os
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -214,6 +214,10 @@ class RestConnector:
         the ID of the list view a stream reads, ADR-0131). Its errors end the stream like a page's."""
         return self.STREAMS[name]
 
+    def streams_named(self) -> Iterable[str]:
+        """The streams its spec must name: ``STREAMS``' (a drive's one stream of files, which no page holds)."""
+        return self.STREAMS
+
     def answer_status(self, response: requests.Response) -> int:
         """The status an answer means: its own, unless the vendor says otherwise in a 200's body. A GraphQL API
         answers a throttled query or a field it does not grant with 200 and an error (Shopify's, ADR-0136); a
@@ -246,7 +250,7 @@ class RestConnector:
             spec = validate_spec(doc)
             if spec["connector"] != self.id or spec["version"] != self.version:
                 raise ValueError("spec.json names another connector or version")
-            missing = {s["name"] for s in spec["streams"]} ^ set(self.STREAMS)
+            missing = {s["name"] for s in spec["streams"]} ^ set(self.streams_named())
             if missing:
                 raise ValueError("spec.json and STREAMS name different streams")
             check_spec(spec)

@@ -32,6 +32,7 @@ from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import (
     SYNC_REFUSED,
     BeginResult,
+    CommitFilesInput,
     CommitInput,
     CommitResult,
     ExtractInput,
@@ -60,6 +61,7 @@ from control_api.realtime import MemoryPublisher
 from control_api.registry import RegistryActivities, bronze_parts
 from control_api.settings import ControlSettings
 from dcs_connector_sdk.cassette import ReplayAdapter
+from dcs_connector_sdk.cassette import load as load_cassette
 from dcs_connector_sdk.manifest import timestamp
 from dcs_connector_sdk.ratelimit import MemoryBuckets, Rate
 from dcs_connector_sdk.rest import default_session, format_param
@@ -96,7 +98,9 @@ class Rig:
     events: MemoryPublisher
     workdir: Path
 
-    def acts(self, replaying: Replaying | None = None, **settings: Any) -> SyncActivities:
+    def acts(
+        self, replaying: Replaying | None = None, connectors: dict[str, Any] | None = None, **settings: Any
+    ) -> SyncActivities:
         s = self.settings.model_copy(update=settings)
         return SyncActivities(
             s,
@@ -104,7 +108,7 @@ class Rig:
             Vault(build_key_service(s)),
             self.s3,
             ConfigRegistry(self.db, s, lambda: None, values_only=True),
-            ConnectorRegistry({"shop": Shop}),
+            ConnectorRegistry(connectors or {"shop": Shop}),
             self.events,
             self.workdir,
             sessions=replaying or Replaying(shop_cassette(me())),
@@ -148,6 +152,7 @@ async def api_source(
     status: str = "active",
     plaintext: bytes | None = json.dumps(FIELDS).encode(),
     sealed_for: str | None = None,
+    kind: str = "source_auth",
 ) -> ApiSource:
     """A source row and its credential, sealed with the tenant's key as the connection flow will (P4-T5a)."""
     source_id, org_id = uuid.uuid4(), uuid.UUID(org["id"])
@@ -167,14 +172,14 @@ async def api_source(
     if plaintext is not None:
         assert key is not None
         tkey = VaultTenantKey(org["tenant_id"], key.kms_key_arn, bytes(key.wrapped_dek))
-        aad = build_aad(org["tenant_id"], "source_auth", sealed_for or str(source_id))
+        aad = build_aad(org["tenant_id"], kind, sealed_for or str(source_id))
         sealed = await Vault(build_key_service(control.settings)).seal(tkey, plaintext, aad)
         async with control.state.db.platform_tx() as s:
             await s.execute(
                 insert(Credential).values(
                     org_id=org_id,
                     source_id=source_id,
-                    kind="source_auth",
+                    kind=kind,
                     ciphertext=sealed.ciphertext,
                     nonce=sealed.nonce,
                     aad=sealed.aad,
@@ -996,3 +1001,62 @@ async def test_dropping_a_webhook_batch_deletes_every_version_of_its_own_keys(
     assert await env(src).run(acts.drop_inbox, DropInboxInput(src.tenant, src.id, [key])) == 0  # already gone
     elsewhere = DropInboxInput(src.tenant, src.id, [f"tenants/{src.tenant}/bronze/{src.id}/x.json"])
     await refused_with(env(src).run(acts.drop_inbox, elsewhere), "inbox key")
+
+
+# ------------------------------------------------------------------------------------------- a drive (ADR-0147)
+DRIVE_TAPES = Path(__file__).resolve().parents[3] / "connectors" / "google_drive" / "cassettes"
+
+
+async def test_a_drive_fetches_only_changed_picks_and_keeps_their_versions_once_handed_over(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    from dcs_connector_google_drive import GoogleDrive
+
+    _, org = await control.signup("Drive Co", "IN")
+    picks = [{"id": "1XyZordersCsv", "name": "orders.csv"}, {"id": "1GoneFile", "name": "gone.csv"}]
+    src = await api_source(
+        control,
+        org,
+        catalog="google_drive",
+        kind="oauth_token",
+        config={"auth_type": "oauth2", "settings": {}, "streams": [], "files": picks},
+        plaintext=json.dumps({"access_token": "cassette-access-token"}).encode(),
+    )
+
+    def tapes() -> Replaying:
+        return Replaying(*(load_cassette(DRIVE_TAPES / f"{n}.json") for n in ("check", "files")), attempts=1)
+
+    acts = rig.acts(tapes(), {"google_drive": GoogleDrive})
+    run = await queued(control, src)
+    sync = src.sync(run)
+    await env(src).run(acts.begin, sync)
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    assert (result.check, result.manifest_key) == (None, None)
+    (fetched,) = result.files
+    assert (fetched.key, fetched.name, fetched.version) == (
+        "1XyZordersCsv",
+        "orders.csv",
+        "md5:5d41402abc4b2a76b9719d911017c592",
+    )
+    assert fetched.staging_key == f"{rig.settings.s3_staging_prefix}drive/{src.tenant}/{fetched.upload_id}"
+    body = s3_client.get_object(Bucket=BUCKET, Key=fetched.staging_key)["Body"].read()
+    assert body.startswith(b"order_id,order_date,amount") and len(body) == fetched.size
+    (outcome,) = result.streams
+    assert (outcome.status, outcome.records, outcome.logs) == ("read", 1, {"not_found": 1})
+    assert (
+        keys_under(s3_client, f"tenants/{src.tenant}/bronze/") == []
+    )  # the file pipeline lands it, not this
+
+    await env(src).run(acts.commit_files, CommitFilesInput(sync, result.batch_id, result.files))
+    kept = (await states(control, src))["files"]
+    assert kept.cursor == {"versions": {"1XyZordersCsv": "md5:5d41402abc4b2a76b9719d911017c592"}}
+    await env(src).run(acts.finish, FinishInput(sync, "partial", "not_found", {}))
+
+    again = src.sync(await queued(control, src))
+    acts = rig.acts(tapes(), {"google_drive": GoogleDrive})
+    await env(src).run(acts.begin, again)
+    unchanged = await env(src).run(acts.extract, ExtractInput(again, src.workflow_id))
+    (left,) = unchanged.streams  # one pick unchanged, the other gone
+    assert (unchanged.files, left.status, left.logs) == ([], "empty", {"not_found": 1})
+    with pytest.raises(ApplicationError, match="not a drive"):
+        await env(src).run(rig.acts(tapes()).commit_files, CommitFilesInput(again, result.batch_id, []))

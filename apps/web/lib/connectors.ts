@@ -186,6 +186,10 @@ export const CHECK_REASONS: Record<string, ReasonText> = {
   },
   invalid_settings: { title: "Settings do not fit", help: "The settings or credentials do not fit what the app expects." },
   blocked_address: { title: "Address not allowed", help: "DCS only connects to public internet addresses." },
+  file_too_large: {
+    title: "A file was too large",
+    help: "A picked file is larger than this workspace accepts for uploads. It was skipped; the others were read.",
+  },
   connector_unknown: { title: "Connector not available", help: "This release does not ship the source's connector." },
   source_needs_reauth: { title: "Sign in again", help: "The app stopped accepting the credential. Save a new one in Settings." },
   source_paused: { title: "Source paused", help: "The source was paused before the sync began." },

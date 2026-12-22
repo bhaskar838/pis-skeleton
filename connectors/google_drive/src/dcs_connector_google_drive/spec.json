@@ -1,0 +1,36 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "google_drive",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "google"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "files",
+      "title": "Picked files",
+      "description": "A file from Google Drive, or a Google Sheet (exported as an Excel workbook), as you picked it. Fetched again when it changes, then read as an upload.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 10,
+    "burst": 20,
+    "scope": "credential"
+  }
+}

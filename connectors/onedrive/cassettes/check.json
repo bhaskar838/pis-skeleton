@@ -1,0 +1,26 @@
+{
+  "cassette_version": 1,
+  "connector": "onedrive",
+  "synthetic": true,
+  "reference": "https://learn.microsoft.com/en-us/graph/api/drive-get",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1.0/me/drive",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "$select": "id"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "b!cassetteDrive"
+        }
+      }
+    }
+  ]
+}

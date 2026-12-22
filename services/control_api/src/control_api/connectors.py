@@ -48,6 +48,7 @@ from control_api.schemas import (
     ConnectorStreamOut,
     ConnectorWebhooksOut,
     DiscoveredStreamOut,
+    DriveFilesIn,
     RunOut,
     SourceCheckOut,
     SourceDiscoverOut,
@@ -62,6 +63,7 @@ from control_api.state import AppState, WorkflowRunningError, WorkflowUnavailabl
 from control_api.tool_registry import semver_key
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
+from dcs_connector_sdk.drive import DRIVE_CONNECTORS, picks_of
 from dcs_contracts.connector_spec import (
     ConnectorSpec,
     credential_errors,
@@ -447,6 +449,39 @@ async def update_api(state: AppState, ctx: OrgContext, source_id: uuid.UUID, bod
     if schedule is not None or "status" in changes:  # Temporal follows (ADR-0125)
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
+
+
+async def set_files(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: DriveFilesIn) -> SourceOut:
+    """A drive source's picks, replaced (P4-T8a, ADR-0147): what the owner picked in the vendor's picker, by the same
+    rules the acquire worker reads them with. Audited by count, never a name. The next sync fetches each new pick."""
+    _active(ctx)
+    picks = [p.model_dump(exclude_none=True) for p in body.files]
+    try:
+        picks_of({"files": picks})
+    except ValueError as exc:
+        raise ProblemError(422, slug="validation-error", detail=str(exc).capitalize() + ".") from None
+    policy = await source_schedules.policy_of(state.config)
+    async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
+        source = await _api_source(session, ctx, source_id, lock=True)
+        if source.catalog_id not in DRIVE_CONNECTORS:
+            raise ProblemError(409, slug="not-a-drive", detail="Only a drive source keeps picked files.")
+        config = dict(source.config)
+        config["files"] = picks
+        source.config = config
+        source.updated_at = _now()
+        await session.flush()
+        await audit.emit(
+            session,
+            actor=ctx.actor,
+            action="source.updated",
+            org_id=ctx.org_id,
+            target_type="source",
+            target_id=str(source.id),
+            details={"files": len(picks)},
+        )
+        return (
+            await _summaries(session, ctx.org_id, [source], policy, hook_base=state.settings.webhook_base_url)
+        )[0]
 
 
 # ------------------------------------------------------------------------------------- connector ops (P4-T5a2)

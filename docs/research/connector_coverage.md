@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 26 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 31 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -52,7 +52,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Deel (`deel`) | payroll, hr | cloud | PARTIAL | none | bearer_token | yes | [2026-12-21](https://developer.deel.com/docs/getting-started) |
 | Delhivery (`delhivery`) | logistics | cloud | PARTIAL | none | unknown | yes | [2026-12-22](https://delhivery-express-api-doc.readme.io/reference/order-tracking-api.md) |
 | Docusign (`docusign`) | productivity | cloud | PARTIAL | none | oauth2 | yes | [2026-12-22](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/liststatuschanges/) |
-| Dropbox (`dropbox`) | storage | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://docs.dropboxapi.com/dropbox-api/docs/webhooks) |
+| Dropbox (`dropbox`) | storage | cloud | FULL | `dropbox` | oauth2 | yes | [2026-12-22](https://docs.dropboxapi.com/dropbox-api/docs/webhooks) |
 | Dukaan (`dukaan`) | ecommerce | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Easebuzz (`easebuzz`) | payments | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | EasyPost (`easypost`) | logistics | cloud | PARTIAL | none | basic | yes | [2026-12-22](https://docs.easypost.com/docs/shipments) |
@@ -75,10 +75,10 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Google Analytics 4 (`google_analytics_4`) | analytics | cloud | PARTIAL | `google_analytics_4` | oauth2 | unknown | [2026-12-21](https://developers.google.com/analytics/devguides/reporting/data/v1) |
 | Google BigQuery (`bigquery`) | data_warehouse | cloud | NONE | none | unknown | unknown | [2026-12-22](https://docs.cloud.google.com/bigquery/docs/reference/rest) |
 | Google Business Profile (`google_business_profile`) | marketing | cloud | PARTIAL | none | unknown | yes | [2026-12-22](https://developers.google.com/my-business/content/limits.md.txt) |
-| Google Drive (`google_drive`) | storage | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) |
+| Google Drive (`google_drive`) | storage | cloud | FULL | `google_drive` | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) |
 | Google Forms (`google_forms`) | productivity | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms.responses/list) |
 | Google Search Console (`google_search_console`) | analytics, marketing | cloud | PARTIAL | `google_search_console` | oauth2 | unknown | [2026-12-21](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) |
-| Google Sheets (`google_sheets`) | productivity | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/sheets/api/guides/concepts) |
+| Google Sheets (`google_sheets`) | productivity | cloud | FULL | `google_drive` | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/sheets/api/guides/concepts) |
 | Gorgias (`gorgias`) | support, ecommerce | cloud | FULL | none | basic, oauth2 | unknown | [2026-12-21](https://developers.gorgias.com/reference/list-tickets.md) |
 | Greenhouse (`greenhouse`) | hr | cloud | PARTIAL | none | unknown | unknown | [2026-12-22](https://harvestdocs.greenhouse.io/) |
 | greytHR (`greythr`) | hr, payroll | cloud | PARTIAL | none | unknown | unknown | hypothesis |
@@ -119,9 +119,9 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Microsoft Dynamics 365 (`microsoft_dynamics_365`) | crm, erp | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview) |
 | Microsoft Dynamics 365 Business Central (`microsoft_business_central`) | erp, accounting | hybrid | PARTIAL | none | oauth2 | yes | [2026-12-21](https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/api-reference/v2.0/) |
 | Microsoft Excel Online (`microsoft_excel_online`) | productivity | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://learn.microsoft.com/en-us/graph/api/resources/excel) |
-| Microsoft OneDrive (`onedrive`) | storage | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://learn.microsoft.com/en-us/onedrive/developer/rest-api/) |
+| Microsoft OneDrive (`onedrive`) | storage | cloud | FULL | `onedrive` | oauth2 | unknown | [2026-12-22](https://learn.microsoft.com/en-us/onedrive/developer/rest-api/) |
 | Microsoft Outlook (`outlook`) | email, communication | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://learn.microsoft.com/en-us/graph/delta-query-messages) |
-| Microsoft SharePoint (`sharepoint`) | storage, productivity | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://learn.microsoft.com/en-us/graph/api/resources/sharepoint) |
+| Microsoft SharePoint (`sharepoint`) | storage, productivity | cloud | FULL | `onedrive` | oauth2 | unknown | [2026-12-22](https://learn.microsoft.com/en-us/graph/api/resources/sharepoint) |
 | Microsoft SQL Server (`mssql`) | database | hybrid | NONE | none | unknown | unknown | [2026-12-22](https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-tracking-sql-server) |
 | Microsoft Teams (`microsoft_teams`) | communication, messaging | cloud | PARTIAL | none | oauth2 | yes | [2026-12-22](https://learn.microsoft.com/en-us/graph/api/chatmessage-delta) |
 | Mindbody (`mindbody`) | fitness, vertical_saas | cloud | PARTIAL | none | unknown | unknown | hypothesis |

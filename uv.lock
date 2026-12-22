@@ -15,10 +15,12 @@ members = [
     "dcs-cbm",
     "dcs-common",
     "dcs-connector-amazon-seller",
+    "dcs-connector-dropbox",
     "dcs-connector-freshdesk",
     "dcs-connector-freshsales",
     "dcs-connector-google-ads",
     "dcs-connector-google-analytics-4",
+    "dcs-connector-google-drive",
     "dcs-connector-google-search-console",
     "dcs-connector-hubspot",
     "dcs-connector-klaviyo",
@@ -27,6 +29,7 @@ members = [
     "dcs-connector-mailchimp",
     "dcs-connector-meta-ads",
     "dcs-connector-odoo",
+    "dcs-connector-onedrive",
     "dcs-connector-paypal",
     "dcs-connector-pipedrive",
     "dcs-connector-quickbooks-online",
@@ -725,6 +728,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-dropbox"
+version = "1.0.0"
+source = { editable = "connectors/dropbox" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-freshdesk"
 version = "1.0.0"
 source = { editable = "connectors/freshdesk" }
@@ -777,6 +797,23 @@ requires-dist = [
 name = "dcs-connector-google-analytics-4"
 version = "1.0.0"
 source = { editable = "connectors/google_analytics_4" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-google-drive"
+version = "1.0.0"
+source = { editable = "connectors/google_drive" }
 dependencies = [
     { name = "dcs-connector-sdk" },
     { name = "dlt" },
@@ -909,6 +946,23 @@ requires-dist = [
 name = "dcs-connector-odoo"
 version = "1.0.0"
 source = { editable = "connectors/odoo" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-onedrive"
+version = "1.0.0"
+source = { editable = "connectors/onedrive" }
 dependencies = [
     { name = "dcs-connector-sdk" },
     { name = "dlt" },
@@ -1458,10 +1512,12 @@ dependencies = [
     { name = "dcs-cbm" },
     { name = "dcs-common" },
     { name = "dcs-connector-amazon-seller" },
+    { name = "dcs-connector-dropbox" },
     { name = "dcs-connector-freshdesk" },
     { name = "dcs-connector-freshsales" },
     { name = "dcs-connector-google-ads" },
     { name = "dcs-connector-google-analytics-4" },
+    { name = "dcs-connector-google-drive" },
     { name = "dcs-connector-google-search-console" },
     { name = "dcs-connector-hubspot" },
     { name = "dcs-connector-klaviyo" },
@@ -1470,6 +1526,7 @@ dependencies = [
     { name = "dcs-connector-mailchimp" },
     { name = "dcs-connector-meta-ads" },
     { name = "dcs-connector-odoo" },
+    { name = "dcs-connector-onedrive" },
     { name = "dcs-connector-paypal" },
     { name = "dcs-connector-pipedrive" },
     { name = "dcs-connector-quickbooks-online" },
@@ -1536,10 +1593,12 @@ requires-dist = [
     { name = "dcs-cbm", editable = "packages/py/dcs_cbm" },
     { name = "dcs-common", editable = "packages/py/dcs_common" },
     { name = "dcs-connector-amazon-seller", editable = "connectors/amazon_seller" },
+    { name = "dcs-connector-dropbox", editable = "connectors/dropbox" },
     { name = "dcs-connector-freshdesk", editable = "connectors/freshdesk" },
     { name = "dcs-connector-freshsales", editable = "connectors/freshsales" },
     { name = "dcs-connector-google-ads", editable = "connectors/google_ads" },
     { name = "dcs-connector-google-analytics-4", editable = "connectors/google_analytics_4" },
+    { name = "dcs-connector-google-drive", editable = "connectors/google_drive" },
     { name = "dcs-connector-google-search-console", editable = "connectors/google_search_console" },
     { name = "dcs-connector-hubspot", editable = "connectors/hubspot" },
     { name = "dcs-connector-klaviyo", editable = "connectors/klaviyo" },
@@ -1548,6 +1607,7 @@ requires-dist = [
     { name = "dcs-connector-mailchimp", editable = "connectors/mailchimp" },
     { name = "dcs-connector-meta-ads", editable = "connectors/meta_ads" },
     { name = "dcs-connector-odoo", editable = "connectors/odoo" },
+    { name = "dcs-connector-onedrive", editable = "connectors/onedrive" },
     { name = "dcs-connector-paypal", editable = "connectors/paypal" },
     { name = "dcs-connector-pipedrive", editable = "connectors/pipedrive" },
     { name = "dcs-connector-quickbooks-online", editable = "connectors/quickbooks_online" },

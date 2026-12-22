@@ -129,7 +129,7 @@ describe("connectBody", () => {
 
 describe("checkReason", () => {
   it("words every reason a connector gives, and falls back with the code", () => {
-    for (const code of ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings", "blocked_address"]) {
+    for (const code of ["unauthorized", "forbidden", "not_found", "rate_limited", "unreachable", "vendor_error", "invalid_settings", "blocked_address", "file_too_large"]) {
       expect(checkReason(code)?.title).not.toBe("Stopped");
     }
     expect(checkReason("new_code")).toEqual({ title: "Stopped", help: "The sync stopped (new_code)." });

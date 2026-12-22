@@ -1507,6 +1507,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sources/{source_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a drive source's picked files (ADR-0147) */
+        put: operations["set_source_files_v1_sources__source_id__files_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/runs": {
         parameters: {
             query?: never;
@@ -1957,6 +1974,11 @@ export interface components {
              * @description When the credential was stored or last replaced
              */
             credential_updated_at: string | null;
+            /**
+             * Files
+             * @description A drive source's picked files (ADR-0147); null for other connectors
+             */
+            files?: components["schemas"]["DrivePick"][] | null;
             /**
              * Settings
              * @description Values of the connector's config_schema (never secrets)
@@ -2912,6 +2934,29 @@ export interface components {
              * @description Panel setting body.dpa_version
              */
             version: string;
+        };
+        /**
+         * DriveFilesIn
+         * @description Every file a drive source reads, replaced (ADR-0147).
+         */
+        DriveFilesIn: {
+            /** Files */
+            files: components["schemas"]["DrivePick"][];
+        };
+        /**
+         * DrivePick
+         * @description A file picked in a drive's picker (ADR-0147): the vendor's IDs and the name it showed; never its contents.
+         */
+        DrivePick: {
+            /**
+             * Drive Id
+             * @description OneDrive and SharePoint
+             */
+            drive_id?: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** EditIn */
         EditIn: {
@@ -4367,7 +4412,7 @@ export interface components {
             streams?: components["schemas"]["RunStreamOut"][];
             /**
              * Trigger
-             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge
+             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)
              */
             trigger: string;
             /** Upload Id */
@@ -4427,7 +4472,7 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "partial" | "failed" | "quarantined" | "cancelled";
             /**
              * Trigger
-             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge
+             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)
              */
             trigger: string;
             /** Upload Id */
@@ -13562,6 +13607,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceDiscoverOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    set_source_files_v1_sources__source_id__files_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriveFilesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"];
                 };
             };
             /** @description Bad request */

@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import requests
 from botocore.exceptions import ClientError
@@ -52,10 +52,12 @@ from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
     COMMIT_ACTIVITY,
+    COMMIT_FILES_ACTIVITY,
     EXTRACT_ACTIVITY,
     FINISH_ACTIVITY,
     SYNC_REFUSED,
     BeginResult,
+    CommitFilesInput,
     CommitInput,
     CommitResult,
     ExtractInput,
@@ -64,6 +66,7 @@ from acquire_worker.contracts import (
     StreamOutcome,
     SyncOutcome,
 )
+from acquire_worker.drives import Fetched, fetch_changed, merged_versions, versions_of
 from acquire_worker.egress import EgressPolicy, guarded_session, policy_for
 from acquire_worker.sources import (
     WEBHOOK_CREDENTIAL,
@@ -81,11 +84,11 @@ from acquire_worker.storage import (
     manifest_key,
     put_args,
     put_bytes,
+    put_file,
     store_stream,
 )
 from acquire_worker.sync import (
     Progress,
-    Reading,
     StoppedError,
     StreamRead,
     Webhook,
@@ -101,6 +104,8 @@ from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_connector_sdk import simulator
+from dcs_connector_sdk.drive import FILES_SETTING, DriveConnector, is_drive
+from dcs_connector_sdk.drive import STREAM as DRIVE_STREAM
 from dcs_connector_sdk.manifest import api_manifest, timestamp
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.rest import RestConnector
@@ -121,6 +126,10 @@ from dcs_contracts.workflows import (
 )
 from dcs_vault import Sealed, Vault
 from dcs_vault import TenantKey as VaultTenantKey
+
+T = TypeVar("T")
+MB = 1 << 20
+MAX_UPLOAD_MB = "wheels.max_upload_mb"  # a drive's file is held to an upload's limit (ADR-0147)
 
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
@@ -165,7 +174,15 @@ class SyncActivities:
     buckets: BucketStore = field(default_factory=MemoryBuckets)  # the worker's are Redis's (``buckets``)
 
     def all(self) -> list[Any]:
-        return [self.begin, self.extract, self.commit, self.finish, self.check_source, self.drop_inbox]
+        return [
+            self.begin,
+            self.extract,
+            self.commit,
+            self.commit_files,
+            self.finish,
+            self.check_source,
+            self.drop_inbox,
+        ]
 
     def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
         return vendor_base_url(self.settings, connector_id, cls)
@@ -277,7 +294,11 @@ class SyncActivities:
             kind = WEBHOOK_CREDENTIAL if sync.inbox else credential_kind(config.auth_type)
             cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
-            states = await self._states(s, source_id)
+            # a drive keeps each pick's fetched version, not a stream's cursor (ADR-0147)
+            drive = is_drive(shipped.cls) and not sync.inbox
+            states = {} if drive else await self._states(s, source_id)
+            versions = versions_of(await self._cursor(s, source_id, DRIVE_STREAM)) if drive else {}
+            picks = source.config.get(FILES_SETTING) if drive else None
             started = (
                 await s.execute(select(SyncRun.started_at).where(SyncRun.id == uuid.UUID(sync.sync_run_id)))
             ).scalar_one_or_none() or _now()
@@ -289,8 +310,9 @@ class SyncActivities:
         if sync.inbox and not hooks:
             raise refused("the source's connector takes no webhooks")
         secret = fields.pop(WEBHOOK_SECRET_FIELD, "") if sync.inbox else ""
+        settings = {**config.settings, FILES_SETTING: picks} if drive else config.settings
         cfg = ResolvedConfig(
-            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
+            settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
         )
         chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
         if sync.inbox:  # the chosen streams webhooks bring records of; the rest wait for the schedule
@@ -302,6 +324,12 @@ class SyncActivities:
         extra = put_args(
             sync.tenant_id, batch_id, key.kms_key_arn if self.settings.s3_sse == "aws:kms" else None, lock
         )
+
+        if drive:
+            assert issubclass(shipped.cls, DriveConnector)  # noqa: S101 - is_drive above
+            return await self._drive(
+                sync, shipped.cls, cfg, policy, versions, batch_id, per_second, shipped.spec
+            )
 
         names = {c.name for c in chosen}
         kept = await asyncio.to_thread(self._resume, sync, {k: v for k, v in done.items() if k in names})
@@ -409,7 +437,62 @@ class SyncActivities:
             await asyncio.to_thread(put_bytes, self.s3, self.settings.s3_bucket, key_name, data, extra)
         return ExtractResult(batch_id, key_name, outcomes, webhooks=counts)
 
-    async def _read(self, run: Callable[[], Reading], progress: Progress) -> Reading:
+    async def _drive(
+        self,
+        sync: SyncSourceInput,
+        cls: type[DriveConnector],
+        cfg: ResolvedConfig,
+        policy: EgressPolicy,
+        versions: dict[str, str],
+        batch_id: str,
+        per_second: float | None,
+        spec: Any,
+    ) -> ExtractResult:
+        """A drive source's extract (ADR-0147): checked, then each changed pick fetched into staging. No manifest:
+        the file pipeline lands each file; the workflow hands them over and only then keeps their versions."""
+        max_bytes = await self.config.get_int(MAX_UPLOAD_MB) * MB
+        progress = Progress(stream=DRIVE_STREAM, batch_id=batch_id)
+        limiter = Limiter.for_source(
+            self.buckets, spec, tenant_id=sync.tenant_id, source_id=sync.source_id, per_second=per_second
+        )
+        session = limit(self.sessions(policy), limiter, sleep=progress.stop.wait)
+
+        def put(key: str, path: Path, sha: str) -> None:
+            put_file(self.s3, self.settings.s3_bucket, key, path, sha, {})
+
+        def run() -> Fetched | str:
+            connector = cls(session)
+            check = connector.check(cfg)
+            if not check.ok:
+                return check.reason or "vendor_error"
+            return fetch_changed(
+                connector,
+                cfg,
+                versions,
+                sync_run_id=sync.sync_run_id,
+                tenant_id=sync.tenant_id,
+                staging_prefix=self.settings.s3_staging_prefix,
+                max_bytes=max_bytes,
+                put=put,
+                workdir=self.workdir,
+            )
+
+        try:
+            fetched = await self._read(run, progress)
+        finally:
+            session.close()
+        if isinstance(fetched, str):
+            return ExtractResult(batch_id, None, [], check=fetched)
+        return ExtractResult(batch_id, None, [fetched.outcome()], files=fetched.files)
+
+    async def _cursor(self, s: Any, source_id: uuid.UUID, stream: str) -> Any:
+        return (
+            await s.execute(
+                select(SyncState.cursor).where(SyncState.source_id == source_id, SyncState.stream == stream)
+            )
+        ).scalar_one_or_none()
+
+    async def _read(self, run: Callable[[], T], progress: Progress) -> T:
         """The blocking read (``run``) in a thread; heartbeats with its progress meanwhile; stops it when
         cancelled."""
         activity.heartbeat(progress.details())  # at once: the batch, and what this attempt resumed
@@ -569,6 +652,38 @@ class SyncActivities:
                         )
                     )
         return CommitResult(len(rows))
+
+    @activity.defn(name=COMMIT_FILES_ACTIVITY)
+    async def commit_files(self, inp: CommitFilesInput) -> CommitResult:
+        """A drive's fetched versions kept once the control worker has made their uploads (ADR-0147): the next sync
+        fetches only what changed since."""
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        org_id, source_id = uuid.UUID(sync.org_id), uuid.UUID(sync.source_id)
+        async with self.db.org_tx(org_id, None) as s:
+            source = await self._source(s, sync)
+            shipped = self.connectors.get(source.catalog_id)
+            if shipped is None or not is_drive(shipped.cls):
+                raise refused("the source is not a drive's")
+            before = versions_of(await self._cursor(s, source_id, DRIVE_STREAM))
+            values = {
+                "source_id": source_id,
+                "stream": DRIVE_STREAM,
+                "org_id": org_id,
+                "cursor": merged_versions(before, inp.files),
+                "connector_version": f"{shipped.cls.id}/{shipped.cls.version}",
+                "batch_id": uuid.UUID(inp.batch_id),
+                "sync_run_id": uuid.UUID(sync.sync_run_id),
+                "updated_at": _now(),
+            }
+            stmt = insert(SyncState).values(**values)
+            await s.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[SyncState.source_id, SyncState.stream],
+                    set_={k: stmt.excluded[k] for k in values if k not in ("source_id", "stream", "org_id")},
+                )
+            )
+        return CommitResult(len(inp.files))
 
     # ------------------------------------------------------------------------------------------------ finish
     @activity.defn(name=FINISH_ACTIVITY)

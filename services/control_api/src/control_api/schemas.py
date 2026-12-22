@@ -819,7 +819,8 @@ class RunOut(BaseModel):
     source_id: uuid.UUID
     status: RunStatus
     trigger: str = Field(
-        description="upload | email | sftp | manual (a retry or a forced duplicate) | concierge"
+        description="upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | "
+        "drive (a drive's fetched file)"
     )
     outcome: str | None = Field(description="Once finished: ingested | duplicate | quarantined | failed")
     reason: str | None = Field(description="Why it stopped: a reason code, explained in the upload centre")
@@ -884,6 +885,26 @@ class ApiWebhookOut(BaseModel):
     secret_at: datetime = Field(description="When the signing secret DCS holds was made")
 
 
+class DrivePick(BaseModel):
+    """A file picked in a drive's picker (ADR-0147): the vendor's IDs and the name it showed; never its contents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9!._:@\-]+$")
+    name: str = Field(min_length=1, max_length=255)
+    drive_id: str | None = Field(
+        default=None, max_length=200, pattern=r"^[A-Za-z0-9!._:@\-]+$", description="OneDrive and SharePoint"
+    )
+
+
+class DriveFilesIn(BaseModel):
+    """Every file a drive source reads, replaced (ADR-0147)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    files: list[DrivePick] = Field(min_length=1, max_length=50)
+
+
 class ApiSourceOut(BaseModel):
     """What an API source reads and how it signs in (ADR-0118); never a secret, only whether DCS holds one."""
 
@@ -897,6 +918,9 @@ class ApiSourceOut(BaseModel):
     )
     webhook: ApiWebhookOut | None = Field(
         default=None, description="The source's webhooks once it has a signing secret (ADR-0127)"
+    )
+    files: list[DrivePick] | None = Field(
+        default=None, description="A drive source's picked files (ADR-0147); null for other connectors"
     )
 
 

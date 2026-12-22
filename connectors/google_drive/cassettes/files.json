@@ -1,0 +1,114 @@
+{
+  "cassette_version": 1,
+  "connector": "google_drive",
+  "synthetic": true,
+  "reference": "https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files/1XyZordersCsv",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "fields": "id,name,mimeType,size,md5Checksum,version",
+          "supportsAllDrives": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "1XyZordersCsv",
+          "name": "orders.csv",
+          "mimeType": "text/csv",
+          "size": "78",
+          "md5Checksum": "5d41402abc4b2a76b9719d911017c592",
+          "version": "7"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files/1XyZordersCsv",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "alt": "media",
+          "supportsAllDrives": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "order_id,order_date,amount\nA-1001,2026-11-02,1250.00\nA-1002,2026-11-03,499.50\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files/1AbCsalesSheet",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "fields": "id,name,mimeType,size,md5Checksum,version",
+          "supportsAllDrives": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "1AbCsalesSheet",
+          "name": "Sales 2026",
+          "mimeType": "application/vnd.google-apps.spreadsheet",
+          "version": "42"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files/1AbCsalesSheet/export",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": "synthetic workbook bytes"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/drive/v3/files/1GoneFile",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "query": {
+          "fields": "id,name,mimeType,size,md5Checksum,version",
+          "supportsAllDrives": "true"
+        }
+      },
+      "response": {
+        "status": 404,
+        "json": {
+          "error": {
+            "code": 404,
+            "message": "File not found: 1GoneFile.",
+            "errors": [
+              {
+                "reason": "notFound"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

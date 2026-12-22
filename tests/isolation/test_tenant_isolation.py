@@ -150,6 +150,7 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/catalog/requests": "tenant",  # S-02's "Request a connector": a candidate of the caller's org (ADR-0144)
     "GET /v1/acquisition-plan": "tenant",
     "PATCH /v1/acquisition-plan/{item_id}": "tenant",  # O-03's checklist: the caller's own items (ADR-0145)
+    "PUT /v1/sources/{source_id}/files": "tenant",  # a drive source's picks (ADR-0147)
     "GET /v1/oauth/{provider}/start": "tenant",
     "GET /v1/oauth/callback": "tenant",
     "POST /v1/mappings/{spec_id}/decision": "tenant",
@@ -226,6 +227,7 @@ BODIES: dict[str, Any] = {
     "POST /v1/acquisition-plan": {"tools": [{"name": "Shop till"}]},
     "POST /v1/catalog/requests": {"name": "Shop till"},
     "PATCH /v1/acquisition-plan/{item_id}": {"status": "skipped"},
+    "PUT /v1/sources/{source_id}/files": {"files": [{"id": "a1", "name": "a.csv"}]},
     "POST /v1/tools/{tool_id}/runs": {"params": {}},
     "POST /v1/toolkit/activate": {"tool_id": "ref.revenue_by_month"},
     "PATCH /v1/toolkit/activations/{tool_id}": {"status": "paused"},

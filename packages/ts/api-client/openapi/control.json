@@ -376,6 +376,21 @@
             "description": "When the credential was stored or last replaced",
             "title": "Credential Updated At"
           },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DrivePick"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A drive source's picked files (ADR-0147); null for other connectors",
+            "title": "Files"
+          },
           "settings": {
             "additionalProperties": true,
             "description": "Values of the connector's config_schema (never secrets)",
@@ -2827,6 +2842,65 @@
           "url"
         ],
         "title": "DpaOut",
+        "type": "object"
+      },
+      "DriveFilesIn": {
+        "additionalProperties": false,
+        "description": "Every file a drive source reads, replaced (ADR-0147).",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/DrivePick"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "DriveFilesIn",
+        "type": "object"
+      },
+      "DrivePick": {
+        "additionalProperties": false,
+        "description": "A file picked in a drive's picker (ADR-0147): the vendor's IDs and the name it showed; never its contents.",
+        "properties": {
+          "drive_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^[A-Za-z0-9!._:@\\-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "OneDrive and SharePoint",
+            "title": "Drive Id"
+          },
+          "id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9!._:@\\-]+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DrivePick",
         "type": "object"
       },
       "EditIn": {
@@ -6552,7 +6626,7 @@
             "type": "array"
           },
           "trigger": {
-            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge",
+            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)",
             "title": "Trigger",
             "type": "string"
           },
@@ -6736,7 +6810,7 @@
             "type": "string"
           },
           "trigger": {
-            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge",
+            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)",
             "title": "Trigger",
             "type": "string"
           },
@@ -20509,6 +20583,131 @@
           }
         },
         "summary": "The streams an API source can read",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/files": {
+      "put": {
+        "operationId": "set_source_files_v1_sources__source_id__files_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriveFilesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Replace a drive source's picked files (ADR-0147)",
         "tags": [
           "sources"
         ]

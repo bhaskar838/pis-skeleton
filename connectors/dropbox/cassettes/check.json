@@ -1,0 +1,26 @@
+{
+  "cassette_version": 1,
+  "connector": "dropbox",
+  "synthetic": true,
+  "reference": "https://www.dropbox.com/developers/documentation/http/documentation#check-user",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/2/check/user",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "query": "dcs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "result": "dcs"
+        }
+      }
+    }
+  ]
+}
