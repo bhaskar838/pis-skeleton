@@ -2506,6 +2506,11 @@ export interface components {
         /** ConnectorAuthOut */
         ConnectorAuthOut: {
             /**
+             * Awaiting Approval
+             * @description oauth2: true while the vendor has not approved DCS's app here, so its sources wait (ADR-0137)
+             */
+            awaiting_approval?: boolean | null;
+            /**
              * Fields
              * @description Empty for oauth2
              */
@@ -11716,6 +11721,7 @@ export interface operations {
                 error?: string | null;
                 server?: string | null;
                 realmId?: string | null;
+                selling_partner_id?: string | null;
             };
             header?: {
                 "X-DCS-Org"?: string | null;

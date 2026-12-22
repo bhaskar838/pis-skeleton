@@ -19,12 +19,16 @@ one provider may serve several connectors (Google's), so scopes are per connecto
   ``account_host``: a source's setting names the host before the sign-in, which happens there; the callback names it
   again, and the code is exchanged and every refresh sent there. ``token_params`` go with the code's exchange
   (Shopify's ``expiring=1``, which asks for an access token that lapses and a refresh token).
+* a vendor whose sign-in page names DCS's app by an ID of its own, not the OAuth client ID (Amazon's
+  ``application_id``, ADR-0137), says the parameter in ``app_id_param``: the page gets that ID (a third panel value)
+  and the state and callback address, and the code is exchanged with the client ID and secret as usual. A vendor that
+  must approve DCS's app before any call says ``vendor_approval``: until the app is set up, its sources wait.
 
 Rules a schema cannot say: the file is named after its ``provider``; every URL is https; a scope never holds the
 separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again); a
 kept field's pattern compiles and its simulator example fits it; the token endpoint's own server is a regional one;
 an account host's pattern compiles, its example fits it, and the sign-in and token addresses are written at the
-example's host; a provider is regional or per account, never both.
+example's host; a provider is regional or per account, never both; a page that takes an app ID uses no PKCE.
 Errors name the path and the rule, never a value. Nothing here performs I/O beyond reading the files.
 """
 
@@ -41,7 +45,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cache
 from importlib.resources.abc import Traversable
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import yaml
 from authlib.oauth2.rfc6749.parameters import prepare_grant_uri
@@ -129,6 +133,10 @@ class Provider:
     regional: Regional | None = None
     account_host: AccountHost | None = None
     token_params: Mapping[str, str] = field(default_factory=dict)  # sent with the code's exchange
+    app_id_param: str | None = (
+        None  # the sign-in page's name for DCS's app ID, in place of client_id (Amazon)
+    )
+    vendor_approval: bool = False  # the vendor approves DCS's app before any call (Amazon, LinkedIn)
 
     @property
     def from_callback(self) -> dict[str, Kept]:
@@ -236,6 +244,8 @@ def provider_errors(doc: Any, name: str | None = None) -> list[str]:
             for key in ("authorize_url", "token_url"):
                 if (urlsplit(doc[key]).hostname or "") != rule["example"]:
                     errors.append(f"/{key}: written at the account host's example")
+    if doc.get("app_id_param") and doc["pkce"]:
+        errors.append("/app_id_param: a sign-in page that takes an app ID takes no PKCE challenge")
     if "regional" in doc:
         servers = doc["regional"]["servers"]
         if any(urlsplit(s).scheme != "https" or urlsplit(s).path not in ("", "/") for s in servers):
@@ -291,6 +301,8 @@ def parse_provider(doc: Any, name: str | None = None) -> Provider:
             else None
         ),
         token_params=dict(doc.get("token_params", {})),
+        app_id_param=doc.get("app_id_param"),
+        vendor_approval=bool(doc.get("vendor_approval", False)),
     )
 
 
@@ -347,8 +359,16 @@ def authorize_url(
     scopes: Iterable[str],
     challenge: str | None = None,
     endpoint: str | None = None,
+    app_id: str | None = None,
 ) -> str:
-    """The vendor's sign-in address for one source (``endpoint``: the vendor simulator's, in dev and CI only)."""
+    """The vendor's sign-in address for one source (``endpoint``: the vendor simulator's, in dev and CI only). A
+    provider with an ``app_id_param`` gets ``app_id`` under that name, the state, the callback address and its fixed
+    parameters: its page takes no client ID, response type or scope (Amazon's)."""
+    if provider.app_id_param is not None:
+        if not app_id:
+            raise ValueError("the provider's sign-in page needs DCS's app ID")
+        query = {provider.app_id_param: app_id, "state": state, "redirect_uri": redirect_uri}
+        return f"{endpoint or provider.authorize_url}?{urlencode({**query, **provider.authorize_params})}"
     extra: dict[str, str] = dict(provider.authorize_params)
     if provider.pkce:
         if challenge is None:

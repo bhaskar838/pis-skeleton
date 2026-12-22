@@ -1,0 +1,139 @@
+{
+ "orders": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "order",
+     "fields": [
+      {
+       "field": "ordered_at",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "payment_status",
+       "misfits": 0,
+       "present": 4
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 4,
+     "reasons": {},
+     "rows": 4,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 489600,
+       "read": 489600,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 4
+  },
+  "fields": {
+   "channel": "map_values(col(\"salesChannel.channelName\"), {\"AMAZON\": \"amazon\", \"NON_AMAZON\": \"other\"}, \"amazon\")",
+   "currency": "upper(trim(col(\"proceeds.grandTotal.currencyCode\")))",
+   "number": "trim(col(\"orderId\"))",
+   "ordered_at": "parse_datetime(col(\"createdTime\"), \"ISO 8601\")",
+   "payment_status": "map_values(col(\"fulfillment.fulfillmentStatus\"), {\"PENDING\": \"pending\", \"PENDING_AVAILABILITY\": \"pending\", \"UNSHIPPED\": \"paid\", \"PARTIALLY_SHIPPED\": \"paid\", \"SHIPPED\": \"paid\"}, \"other\")",
+   "status": "map_values(col(\"fulfillment.fulfillmentStatus\"), {\"PENDING\": \"pending\", \"PENDING_AVAILABILITY\": \"pending\", \"UNSHIPPED\": \"paid\", \"PARTIALLY_SHIPPED\": \"shipped\", \"SHIPPED\": \"shipped\", \"CANCELLED\": \"cancelled\"}, \"other\")",
+   "total_minor": "to_minor(cast(col(\"proceeds.grandTotal.amount\"), decimal), upper(trim(col(\"proceeds.grandTotal.currencyCode\"))))"
+  },
+  "notes": [
+   "matched template amazon_seller_orders@1: Amazon orders: one row per order"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "channel": "amazon",
+    "currency": "INR",
+    "number": "403-1234567-7720123",
+    "ordered_at": "2026-01-04T05:12:40+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 1,
+    "status": "shipped",
+    "total_minor": "149900"
+   },
+   {
+    "channel": "amazon",
+    "currency": "INR",
+    "number": "403-2345678-7720234",
+    "ordered_at": "2026-01-18T14:20:05+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 2,
+    "status": "shipped",
+    "total_minor": "259800"
+   },
+   {
+    "channel": "amazon",
+    "currency": null,
+    "number": "403-3456789-7720345",
+    "ordered_at": "2026-02-02T11:45:10+00:00",
+    "payment_status": "other",
+    "reasons": [],
+    "row": 3,
+    "status": "cancelled",
+    "total_minor": null
+   },
+   {
+    "channel": "amazon",
+    "currency": "INR",
+    "number": "403-4567890-7720456",
+    "ordered_at": "2026-03-08T19:10:00+00:00",
+    "payment_status": "paid",
+    "reasons": [],
+    "row": 4,
+    "status": "paid",
+    "total_minor": "79900"
+   }
+  ],
+  "source_pk": "trim(col(\"orderId\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "order",
+  "template": "template:amazon_seller_orders@1"
+ },
+ "orders.orderItems": {
+  "template": null
+ }
+}

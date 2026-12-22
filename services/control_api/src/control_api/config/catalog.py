@@ -236,9 +236,14 @@ def oauth_client_secret_key(provider: str) -> str:
     return f"electricals.oauth_{provider}_client_secret"
 
 
+def oauth_app_id_key(provider: str) -> str:
+    return f"electricals.oauth_{provider}_app_id"
+
+
 def oauth_apps() -> list[SettingDef]:
-    """Electricals: each OAuth provider's app (ADR-0122), its client ID and secret, set by staff admins only. The
-    provider files (``dcs_connector_sdk.oauth``) name them; a provider without its app cannot be signed in to."""
+    """Electricals: each OAuth provider's app (ADR-0122), its client ID and secret, set by staff admins only, and
+    for a provider whose sign-in page names the app by an ID of its own (Amazon's application ID, ADR-0137) that ID.
+    The provider files (``dcs_connector_sdk.oauth``) name them; a provider without its app cannot be signed in to."""
     from dcs_connector_sdk.oauth import load_providers
 
     settings: list[SettingDef] = []
@@ -267,6 +272,23 @@ def oauth_apps() -> list[SettingDef]:
                 used_from="P4",
             ),
         ]
+        if provider.app_id_param is not None:
+            settings.append(
+                SettingDef(
+                    oauth_app_id_key(provider.id),
+                    "electricals",
+                    f"{provider.title} app: app ID",
+                    f"The ID {provider.title} gives DCS's app, which its sign-in page takes in place of the client ID "
+                    f"(ADR-0137). Empty: {provider.title} sources wait"
+                    + (f" for {provider.title} to approve the app." if provider.vendor_approval else "."),
+                    "string",
+                    "",
+                    max_length=300,
+                    optional=True,
+                    used_from="P4",
+                    guarded=True,
+                )
+            )
     return settings
 
 

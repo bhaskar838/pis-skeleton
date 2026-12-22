@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dcs_cbm.templates import (
+    amazon_seller,
     freshsales,
     generic,
     hubspot,
@@ -40,6 +41,7 @@ TEMPLATES: tuple[Template, ...] = (
     *paypal.TEMPLATES,
     *shopify.TEMPLATES,
     *woocommerce.TEMPLATES,
+    *amazon_seller.TEMPLATES,
     *generic.TEMPLATES,
 )
 

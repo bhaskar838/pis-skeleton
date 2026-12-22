@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from control_api.audit import Actor
 from control_api.bootstrap import CONTROL_DB
-from control_api.config.catalog import oauth_client_id_key
+from control_api.config.catalog import oauth_app_id_key, oauth_client_id_key
 from control_api.models import AuditEvent, Credential, OAuthState, Source
 from control_api.oauth import StateClaims, read_state, sign_state
 from control_api.reauth import token_workflow_id
@@ -704,3 +704,53 @@ async def test_an_account_hosts_sign_in_is_at_the_sources_shop_and_the_callback_
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": "server_invalid"}) in await audit_of(
         control, org["id"]
     )
+
+
+SELLER_SPEC: dict[str, Any] = {
+    **SPEC,
+    "connector": "sellerly",
+    "auth": [{"type": "oauth2", "provider": "amazon"}],
+}
+
+
+async def test_a_vendor_that_approves_apps_first_keeps_its_sources_waiting_until_the_app_is_set_up(
+    control: Any, org: dict[str, Any], exchange: Exchange, cluster: Any
+) -> None:
+    """ADR-0137: Amazon approves DCS's app before any call. Until its client ID and app ID are in the panel, S-03 sees
+    the connector waiting and a sign-in is refused before a state is kept; then the sign-in page gets the app ID in
+    place of the client ID, and the seller the callback names goes to the acquire worker."""
+    await seed_connector(cluster, SELLER_SPEC)
+    actor = Actor.system("test")
+    r = await control.client.get("/v1/connectors/sellerly", headers=org["headers"])
+    assert r.status_code == 200 and r.json()["auth"][0]["awaiting_approval"] is True
+    created = await control.client.post(
+        "/v1/sources",
+        json={"channel": "api", "connector": "sellerly", "name": "Seller", "auth_type": "oauth2", "settings": {},
+              "streams": []},
+        headers=org["headers"],
+    )  # fmt: skip
+    assert created.status_code == 201, created.text
+    source_id = created.json()["id"]
+    r = await start(control, org, source_id, provider="amazon")
+    assert r.status_code == 503 and slug(r) == "oauth-awaiting-approval", r.text
+    try:
+        await control.state.config.set(
+            oauth_client_id_key("amazon"), "amzn1.application-oa2-client.x", actor=actor
+        )
+        r = await start(control, org, source_id, provider="amazon")
+        assert r.status_code == 503 and slug(r) == "oauth-awaiting-approval"  # the app ID is still missing
+        await control.state.config.set(oauth_app_id_key("amazon"), "amzn1.sp.solution.cassette", actor=actor)
+        r = await control.client.get("/v1/connectors/sellerly", headers=org["headers"])
+        assert r.json()["auth"][0]["awaiting_approval"] is None
+        r = await start(control, org, source_id, provider="amazon")
+        assert r.status_code == 200, r.text
+        url = r.json()["authorize_url"]
+        assert url.startswith("https://sellercentral.amazon.in/apps/authorize/consent?")
+        query = query_of(url)
+        assert query["application_id"] == "amzn1.sp.solution.cassette" and "client_id" not in query
+        r = await finish(control, org, query["state"], selling_partner_id="A3CASSETTESELLER")
+        assert r.status_code == 200, r.text
+        assert exchange.seen[-1][0].callback == {"selling_partner_id": "A3CASSETTESELLER"}
+    finally:
+        await control.state.config.reset(oauth_client_id_key("amazon"), actor=actor)
+        await control.state.config.reset(oauth_app_id_key("amazon"), actor=actor)

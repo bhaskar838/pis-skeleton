@@ -50,6 +50,7 @@ AUTH_HEADERS = frozenset(
         "x-api-token",  # Pipedrive's API token (ADR-0130)
         "x-lsq-accesskey",  # LeadSquared's keys (ADR-0131)
         "x-lsq-secretkey",
+        "x-amz-access-token",  # Amazon's SP-API (ADR-0137)
     }
 )
 

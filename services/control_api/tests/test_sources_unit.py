@@ -306,9 +306,14 @@ def test_connector_out_keeps_names_and_rules_only() -> None:
             ],
             "help": None,
             "provider": None,
+            "awaiting_approval": None,
         },
-        {"type": "oauth2", "fields": [], "help": None, "provider": "shop"},
+        {"type": "oauth2", "fields": [], "help": None, "provider": "shop", "awaiting_approval": None},
     ]
+    waiting = connector_out(version, frozenset({"shop"})).model_dump()[
+        "auth"
+    ]  # the vendor's approval (ADR-0137)
+    assert [a["awaiting_approval"] for a in waiting] == [None, True]
     assert out["streams"][1] == {
         "name": "refunds",
         "title": "Refunds",

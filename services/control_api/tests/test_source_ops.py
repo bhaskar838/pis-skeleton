@@ -398,6 +398,7 @@ async def test_connectors_serve_the_newest_spec(control: Any, org: dict[str, Any
             "type": "api_key_pair",
             "help": "Settings, then API keys",
             "provider": None,
+            "awaiting_approval": None,  # only a provider whose vendor approves DCS's app first (ADR-0137)
             "fields": [
                 {"name": "key_id", "title": "Key ID", "secret": False, "pattern": "^k_", "max_length": None},
                 {
@@ -409,7 +410,7 @@ async def test_connectors_serve_the_newest_spec(control: Any, org: dict[str, Any
                 },
             ],
         },
-        {"type": "oauth2", "help": None, "provider": "tallyho", "fields": []},
+        {"type": "oauth2", "help": None, "provider": "tallyho", "awaiting_approval": None, "fields": []},
     ]
     assert [s["name"] for s in out["streams"]] == ["orders", "refunds"]
     listed = (await control.client.get("/v1/connectors", headers=org["headers"])).json()

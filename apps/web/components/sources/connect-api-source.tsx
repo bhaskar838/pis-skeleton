@@ -82,6 +82,7 @@ export function ConnectApiSource({
   }
   const oauth = auth.type === "oauth2";
   const provider = providerLabel(auth.provider);
+  const waiting = oauth && auth.awaiting_approval === true; // the vendor has not approved DCS's app yet (ADR-0137)
   const fields = oauth ? [] : (auth.fields ?? []);
   const chosenAuth = auth;
 
@@ -309,7 +310,12 @@ export function ConnectApiSource({
               </Select>
             </Field>
           ) : null}
-          {oauth ? (
+          {waiting ? (
+            <Notice>
+              {provider} approves each app before it can read sellers&apos; data, and has not approved DCS&apos;s yet. Until it
+              has, <Link href="/sources/upload">upload {provider}&apos;s reports as files</Link>.
+            </Notice>
+          ) : oauth ? (
             <p className="text-sm text-muted-foreground">
               You sign in at {provider}&apos;s own page and allow DCS to read your data. DCS never sees your password: it keeps
               only {provider}&apos;s sign-in, encrypted with your organisation&apos;s key.
@@ -367,7 +373,7 @@ export function ConnectApiSource({
       </Card>
       {failure ? <Notice tone="danger">{failure}</Notice> : null}
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || waiting}>
           {pending ? "Connecting…" : oauth ? `Connect and sign in with ${provider}` : "Connect and test"}
         </Button>
       </div>

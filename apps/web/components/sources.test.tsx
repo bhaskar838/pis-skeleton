@@ -253,6 +253,30 @@ describe("ConnectApiSource", () => {
     const HUBSPOT: Connector = { ...CONNECTOR, connector: "hubspot", auth: [{ type: "oauth2", provider: "hubspot" }] };
     const created = apiSource({ id: "h1", name: "Hubspot", status: "needs_reauth" });
 
+    it("says the vendor has not approved DCS's app yet, offers files and connects nothing (ADR-0137)", () => {
+      const connect = vi.fn();
+      const amazon: Connector = {
+        ...CONNECTOR,
+        connector: "amazon_seller",
+        auth: [{ type: "oauth2", provider: "amazon", awaiting_approval: true }],
+      };
+      render(
+        <ConnectApiSource
+          connector={amazon}
+          connect={connect}
+          check={vi.fn()}
+          sync={vi.fn()}
+          saveCredential={vi.fn()}
+          startSignIn={vi.fn()}
+          navigate={vi.fn()}
+        />,
+      );
+      expect(screen.getByText(/has not approved DCS's yet/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "upload Amazon's reports as files" })).toHaveAttribute("href", "/sources/upload");
+      expect(screen.getByRole("button", { name: "Connect and sign in with Amazon" })).toBeDisabled();
+      expect(screen.queryByText(/DCS never sees your password/)).not.toBeInTheDocument();
+    });
+
     it("creates the source without a credential and sends the browser to the provider's page", async () => {
       const connect = vi.fn(async () => ({ ok: true as const, source: created }));
       const startSignIn = vi.fn(async () => ({ ok: true as const, url: "https://app.hubspot.com/oauth/authorize?state=s" }));

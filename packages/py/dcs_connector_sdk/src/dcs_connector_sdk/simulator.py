@@ -66,7 +66,8 @@ MAX_BODY = 64 * 1024
 def simulated(provider: Provider, services_url: str, browser_url: str | None = None) -> Provider:
     """The provider with the simulator's addresses: the sign-in page where a browser reaches it, the token and
     revocation endpoints where the services do. A regional provider's servers, and a provider's account hosts
-    (ADR-0136), are dropped: the simulator is its one server, and a callback's server is ignored."""
+    (ADR-0136), are dropped: the simulator is its one server, and a callback's server is ignored. Its sign-in page is
+    OAuth's own, so a provider's app ID parameter is dropped too (ADR-0137)."""
     services = services_url.rstrip("/")
     browser = (browser_url or services_url).rstrip("/")
     return replace(
@@ -76,6 +77,7 @@ def simulated(provider: Provider, services_url: str, browser_url: str | None = N
         revoke_url=f"{services}/oauth/{provider.id}/revoke",
         regional=None,
         account_host=None,
+        app_id_param=None,
     )
 
 

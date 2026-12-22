@@ -1,0 +1,48 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "amazon_seller",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "amazon"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "region": {
+        "type": "string",
+        "title": "Amazon region",
+        "enum": [
+          "eu",
+          "na",
+          "fe"
+        ],
+        "default": "eu",
+        "description": "Where your seller account is: eu for Amazon India and Europe, na for the Americas, fe for Japan, Australia and Singapore."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "orders",
+      "title": "Orders",
+      "description": "Orders in every marketplace of your region with their status, fulfilment and grand total; no buyer details or addresses. Read by last change; a first sync reads two years.",
+      "primary_key": [
+        "orderId"
+      ],
+      "cursor_field": "lastUpdatedTime",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 0.0056,
+    "burst": 20,
+    "scope": "credential"
+  }
+}

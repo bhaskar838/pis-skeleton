@@ -35,6 +35,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         load_connectors()
     )  # every workspace member under the dcs.connectors entry points, as the image has
     assert [s.id for s in registry.shipped()] == [
+        "amazon_seller",
         "freshsales",
         "hubspot",
         "leadsquared",

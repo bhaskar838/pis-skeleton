@@ -90,6 +90,16 @@
         "example": {"type": "string", "maxLength": 255, "description": "A host that fits, at which the provider's addresses are written"}
       }
     },
+    "app_id_param": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{1,39}$",
+      "description": "The sign-in page's name for DCS's app ID, sent in place of client_id, response_type and scope (Amazon's application_id, ADR-0137); the ID is a panel value beside the client ID and secret"
+    },
+    "vendor_approval": {
+      "type": "boolean",
+      "default": false,
+      "description": "The vendor approves DCS's app before any call (Amazon's SP-API, LinkedIn's advertising API, P4-Q3): until the app is set up, its sources say they wait for the vendor"
+    },
     "token_params": {
       "type": "object",
       "description": "Fixed parameters sent with the code's exchange (Shopify: expiring=1, ADR-0136)",

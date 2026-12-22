@@ -1,0 +1,24 @@
+# Amazon (the Selling Partner API, ADR-0137): Login with Amazon. A seller signs in at their store's Seller Central
+# (India's, sellercentral.amazon.in) on /apps/authorize/consent, which names DCS's app by its SP-API application ID
+# (app_id_param), not the LWA client ID, and takes no response type, scope or PKCE: the app's roles are fixed when
+# Amazon approves it, which it must before any call, even in its sandbox (vendor_approval, P4-Q3). Amazon sends the
+# browser back with state, selling_partner_id and spapi_oauth_code (five minutes), which the web callback passes on as
+# the code; DCS keeps the selling partner's ID. The code is exchanged at api.amazon.com with the LWA client ID and
+# secret in the form; access tokens last an hour (expires_in). Amazon does not say whether a refresh answers a new
+# refresh token: one that does keeps it, one that does not keeps the earlier (static). Other stores' Seller Central
+# addresses wait for a business that sells there.
+provider: amazon
+title: Amazon
+reference: https://developer-docs.amazon/sp-api/docs/website-authorization-workflow
+authorize_url: https://sellercentral.amazon.in/apps/authorize/consent
+token_url: https://api.amazon.com/auth/o2/token
+pkce: false
+client_auth: body
+refresh: static
+app_id_param: application_id
+vendor_approval: true
+keep:
+  selling_partner_id:
+    from: callback
+    pattern: ^[A-Z0-9]{8,32}$
+    example: A3CASSETTESELLER

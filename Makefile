@@ -81,6 +81,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) connectors/paypal -q --cov=dcs_connector_paypal --cov-branch --cov-fail-under=95
 	$(PYTEST) connectors/shopify -q --cov=dcs_connector_shopify --cov-branch --cov-fail-under=95
 	$(PYTEST) connectors/woocommerce -q --cov=dcs_connector_woocommerce --cov-branch --cov-fail-under=95
+	$(PYTEST) connectors/amazon_seller -q --cov=dcs_connector_amazon_seller --cov-branch --cov-fail-under=95
 	$(PYTEST) engine/reference_tools -q -m "not integration"
 	$(PYTEST) packages/py/dcs_cbm -q --cov=dcs_cbm --cov-branch --cov-fail-under=95
 	$(PYTEST) packages/py/dcs_dsl -q -m "not integration" --cov=dcs_dsl --cov-branch --cov-fail-under=95
@@ -134,7 +135,7 @@ fmt: ## Auto-format
 	$(PNPM) -r --if-present format
 
 typecheck: ## mypy --strict + tsc --noEmit
-	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay -p dcs_connector_hubspot -p dcs_connector_zoho_crm -p dcs_connector_pipedrive -p dcs_connector_salesforce -p dcs_connector_freshsales -p dcs_connector_leadsquared -p dcs_connector_quickbooks_online -p dcs_connector_xero -p dcs_connector_zoho_books -p dcs_connector_odoo -p dcs_connector_stripe -p dcs_connector_paypal -p dcs_connector_shopify -p dcs_connector_woocommerce
+	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay -p dcs_connector_hubspot -p dcs_connector_zoho_crm -p dcs_connector_pipedrive -p dcs_connector_salesforce -p dcs_connector_freshsales -p dcs_connector_leadsquared -p dcs_connector_quickbooks_online -p dcs_connector_xero -p dcs_connector_zoho_books -p dcs_connector_odoo -p dcs_connector_stripe -p dcs_connector_paypal -p dcs_connector_shopify -p dcs_connector_woocommerce -p dcs_connector_amazon_seller
 	$(PNPM) -r --if-present typecheck
 
 codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, the catalog's coverage doc, OpenAPI specs and the TS client

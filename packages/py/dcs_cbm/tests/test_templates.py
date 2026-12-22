@@ -15,6 +15,7 @@ from dcs_cbm.templates import (
     Dsl,
     Role,
     Template,
+    amazon_seller,
     freshsales,
     hubspot,
     leadsquared,
@@ -1519,6 +1520,20 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "date_modified_gmt",
         ],
     },
+    "amazon_seller": {
+        "orders": [
+            "orderId",
+            "createdTime",
+            "lastUpdatedTime",
+            "salesChannel.channelName",
+            "salesChannel.marketplaceId",
+            "salesChannel.marketplaceName",
+            "fulfillment.fulfillmentStatus",
+            "fulfillment.fulfilledBy",
+            "proceeds.grandTotal.amount",
+            "proceeds.grandTotal.currencyCode",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1534,6 +1549,7 @@ CRM_MODULES = {
     "paypal": paypal,
     "shopify": shopify,
     "woocommerce": woocommerce,
+    "amazon_seller": amazon_seller,
 }
 
 

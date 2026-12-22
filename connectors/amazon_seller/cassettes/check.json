@@ -1,0 +1,29 @@
+{
+  "cassette_version": 1,
+  "connector": "amazon_seller",
+  "synthetic": true,
+  "reference": "https://raw.githubusercontent.com/amzn/selling-partner-api-models/main/models/orders-api-model/orders_2026-01-01.json",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/orders/2026-01-01/orders",
+        "query": {
+          "lastUpdatedAfter": "2026-03-09T00:00:00Z",
+          "maxResultsPerPage": "1"
+        },
+        "headers": {
+          "x-amz-access-token": "Atza|cassette-access-token",
+          "user-agent": "DCS-PIS/1.0 (Language=Python)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "orders": [],
+          "lastUpdatedBefore": "2026-03-09T23:58:00Z"
+        }
+      }
+    }
+  ]
+}

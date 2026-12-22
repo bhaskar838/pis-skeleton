@@ -1,4 +1,5 @@
 # Amazon Seller Central (SP-API) (marketplace). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0137): the Orders API 2026-01-01 by last change; it waits for Amazon's approval.
 id: amazon_seller
 display_name: Amazon Seller Central
 vendor_url: https://sellercentral.amazon.com
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: amazon_seller
     auth: [oauth2]
     coverage: PARTIAL
     objects: [orders, order_items, financial_events, reports]
@@ -20,7 +21,7 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: amazon_seller
 verified_source: https://developer-docs.amazon/sp-api/docs/orders-api-v0-use-case-guide
 verified_at: "2026-12-21"
 notes: "Orders from the last two years. DCS's app needs Amazon's approval first (P4-Q3)."

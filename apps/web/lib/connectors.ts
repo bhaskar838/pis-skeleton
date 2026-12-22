@@ -268,7 +268,7 @@ export function callbackQuery(params: URLSearchParams): URLSearchParams | undefi
   const state = params.get("state");
   if (!state || state.length > 1024) return undefined;
   const out = new URLSearchParams({ state });
-  const code = params.get("code");
+  const code = params.get("code") ?? params.get("spapi_oauth_code"); // Amazon names its code so (ADR-0137)
   const error = params.get("error");
   if (code !== null) out.set("code", code.slice(0, 4096));
   if (error !== null) out.set("error", error.slice(0, 64));
@@ -279,6 +279,9 @@ export function callbackQuery(params: URLSearchParams): URLSearchParams | undefi
   // QuickBooks names the company signed in to (ADR-0133); control-api checks it against the provider's pattern.
   const realm = params.get("realmId");
   if (realm !== null) out.set("realmId", realm.slice(0, 64));
+  // Amazon names the seller signed in (ADR-0137); control-api checks it against the provider's pattern.
+  const seller = params.get("selling_partner_id");
+  if (seller !== null) out.set("selling_partner_id", seller.slice(0, 64));
   return out;
 }
 

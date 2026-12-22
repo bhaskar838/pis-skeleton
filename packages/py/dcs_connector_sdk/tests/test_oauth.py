@@ -453,3 +453,39 @@ def test_an_account_hosts_tokens_keep_their_server_for_every_refresh() -> None:
 def test_rules_for_account_hosts_and_token_params(over: dict[str, Any], error: str | None) -> None:
     errors = provider_errors(DOC | over, "ledgerly")
     assert (errors == []) if error is None else (error in errors), errors
+
+
+# ------------------------------------------------------------------------------- app IDs and approval (ADR-0137)
+def query_of(url: str) -> dict[str, str]:
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
+def test_amazons_page_takes_dcss_app_id_and_no_oauth_parameters() -> None:
+    amazon = load_providers()["amazon"]
+    assert amazon.app_id_param == "application_id" and amazon.vendor_approval and not amazon.pkce
+    url = authorize_url(
+        amazon, client_id="lwa-client", redirect_uri="https://dcs.example/oauth/callback", state="s1", scopes=[],
+        app_id="amzn1.sp.solution.cassette",
+    )  # fmt: skip
+    assert url.startswith("https://sellercentral.amazon.in/apps/authorize/consent?")
+    assert query_of(url) == {
+        "application_id": "amzn1.sp.solution.cassette",
+        "state": "s1",
+        "redirect_uri": "https://dcs.example/oauth/callback",
+    }
+    with pytest.raises(ValueError, match="app ID"):
+        authorize_url(amazon, client_id="x", redirect_uri="https://dcs.example/cb", state="s", scopes=[])
+    assert amazon.from_callback["selling_partner_id"].fits("A3CASSETTESELLER")
+    assert not provider().vendor_approval and provider().app_id_param is None
+
+
+def test_a_page_that_takes_an_app_id_takes_no_pkce() -> None:
+    assert "/app_id_param: a sign-in page that takes an app ID takes no PKCE challenge" in provider_errors(
+        DOC | {"app_id_param": "application_id"}, "ledgerly"
+    )
+    assert (
+        provider_errors(
+            DOC | {"app_id_param": "application_id", "pkce": False, "vendor_approval": True}, "ledgerly"
+        )
+        == []
+    )

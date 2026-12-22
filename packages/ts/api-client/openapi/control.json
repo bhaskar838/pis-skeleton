@@ -2005,6 +2005,18 @@
       },
       "ConnectorAuthOut": {
         "properties": {
+          "awaiting_approval": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "oauth2: true while the vendor has not approved DCS's app here, so its sources wait (ADR-0137)",
+            "title": "Awaiting Approval"
+          },
           "fields": {
             "description": "Empty for oauth2",
             "items": {
@@ -17802,6 +17814,23 @@
                 }
               ],
               "title": "Realmid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "selling_partner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selling Partner Id"
             }
           },
           {

@@ -109,6 +109,9 @@ def test_providers_and_connectors_point_at_the_simulator() -> None:
     assert shop.account_host is None and shop.authorize_url_for(None) == "http://sim/oauth/shopify/authorize"
     assert shop.token_params == {"expiring": "1"} and shop.server("kesari.myshopify.com") is None
     assert (
+        simulated(load_providers()["amazon"], "http://sim").app_id_param is None
+    )  # OAuth's own page (ADR-0137)
+    assert (
         simulated_base_url("hubspot", "https://api.hubapi.com/crm/v3/", "http://sim/")
         == "http://sim/api/hubspot/crm/v3"
     )

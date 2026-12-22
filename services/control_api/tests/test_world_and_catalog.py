@@ -92,8 +92,9 @@ def test_catalog_is_well_formed() -> None:
     assert "electricals.oauth_hubspot_client_id" in oauth_apps  # each provider's app (ADR-0122)
     assert [d.key for d in CATALOG if d.guarded] == [
         "electricals.tool_signing_key",
-        *(k for k in oauth_apps if k.endswith("_client_id")),
+        *(k for k in oauth_apps if k.endswith(("_client_id", "_app_id"))),
     ]
+    assert "electricals.oauth_amazon_app_id" in oauth_apps  # a page that takes the vendor's app ID (ADR-0137)
     assert all(SETTINGS_BY_KEY[k].is_secret for k in oauth_apps if k.endswith("_client_secret"))
 
 

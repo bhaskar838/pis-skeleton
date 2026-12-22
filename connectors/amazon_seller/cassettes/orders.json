@@ -1,0 +1,166 @@
+{
+  "cassette_version": 1,
+  "connector": "amazon_seller",
+  "synthetic": true,
+  "reference": "https://raw.githubusercontent.com/amzn/selling-partner-api-models/main/models/orders-api-model/orders_2026-01-01.json",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/orders/2026-01-01/orders",
+        "query": {
+          "includedData": "PROCEEDS,FULFILLMENT",
+          "maxResultsPerPage": "100",
+          "lastUpdatedAfter": "2024-03-09T23:58:00Z",
+          "lastUpdatedBefore": "2026-03-09T23:58:00Z"
+        },
+        "headers": {
+          "x-amz-access-token": "Atza|cassette-access-token",
+          "user-agent": "DCS-PIS/1.0 (Language=Python)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "orders": [
+            {
+              "orderId": "403-1234567-7720123",
+              "createdTime": "2026-01-04T05:12:40Z",
+              "lastUpdatedTime": "2026-01-06T09:30:00Z",
+              "programs": [],
+              "salesChannel": {
+                "channelName": "AMAZON",
+                "marketplaceId": "A21TJRUUN4KGV",
+                "marketplaceName": "Amazon.in"
+              },
+              "fulfillment": {
+                "fulfillmentStatus": "SHIPPED",
+                "fulfilledBy": "MERCHANT"
+              },
+              "orderItems": [
+                {
+                  "orderItemId": "123456700",
+                  "quantityOrdered": 1
+                }
+              ],
+              "proceeds": {
+                "grandTotal": {
+                  "amount": "1499.00",
+                  "currencyCode": "INR"
+                }
+              }
+            },
+            {
+              "orderId": "403-2345678-7720234",
+              "createdTime": "2026-01-18T14:20:05Z",
+              "lastUpdatedTime": "2026-01-19T04:00:00Z",
+              "programs": [],
+              "salesChannel": {
+                "channelName": "AMAZON",
+                "marketplaceId": "A21TJRUUN4KGV",
+                "marketplaceName": "Amazon.in"
+              },
+              "fulfillment": {
+                "fulfillmentStatus": "SHIPPED",
+                "fulfilledBy": "AMAZON"
+              },
+              "orderItems": [
+                {
+                  "orderItemId": "234567800",
+                  "quantityOrdered": 1
+                },
+                {
+                  "orderItemId": "234567801",
+                  "quantityOrdered": 1
+                }
+              ],
+              "proceeds": {
+                "grandTotal": {
+                  "amount": "2598.00",
+                  "currencyCode": "INR"
+                }
+              }
+            }
+          ],
+          "pagination": {
+            "nextToken": "2YgYW55IGNhcm5hbCBwbGVhc3VyZS4="
+          },
+          "lastUpdatedBefore": "2026-03-09T23:58:00Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/orders/2026-01-01/orders",
+        "query": {
+          "includedData": "PROCEEDS,FULFILLMENT",
+          "maxResultsPerPage": "100",
+          "lastUpdatedAfter": "2024-03-09T23:58:00Z",
+          "lastUpdatedBefore": "2026-03-09T23:58:00Z",
+          "paginationToken": "2YgYW55IGNhcm5hbCBwbGVhc3VyZS4="
+        },
+        "headers": {
+          "x-amz-access-token": "Atza|cassette-access-token",
+          "user-agent": "DCS-PIS/1.0 (Language=Python)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "orders": [
+            {
+              "orderId": "403-3456789-7720345",
+              "createdTime": "2026-02-02T11:45:10Z",
+              "lastUpdatedTime": "2026-02-02T12:05:00Z",
+              "programs": [],
+              "salesChannel": {
+                "channelName": "AMAZON",
+                "marketplaceId": "A21TJRUUN4KGV",
+                "marketplaceName": "Amazon.in"
+              },
+              "fulfillment": {
+                "fulfillmentStatus": "CANCELLED",
+                "fulfilledBy": "MERCHANT"
+              },
+              "orderItems": [
+                {
+                  "orderItemId": "345678900",
+                  "quantityOrdered": 1
+                }
+              ]
+            },
+            {
+              "orderId": "403-4567890-7720456",
+              "createdTime": "2026-03-08T19:10:00Z",
+              "lastUpdatedTime": "2026-03-09T06:40:00Z",
+              "programs": [],
+              "salesChannel": {
+                "channelName": "AMAZON",
+                "marketplaceId": "A21TJRUUN4KGV",
+                "marketplaceName": "Amazon.in"
+              },
+              "fulfillment": {
+                "fulfillmentStatus": "UNSHIPPED",
+                "fulfilledBy": "MERCHANT"
+              },
+              "orderItems": [
+                {
+                  "orderItemId": "456789000",
+                  "quantityOrdered": 1
+                }
+              ],
+              "proceeds": {
+                "grandTotal": {
+                  "amount": "799.00",
+                  "currencyCode": "INR"
+                }
+              }
+            }
+          ],
+          "lastUpdatedBefore": "2026-03-09T23:58:00Z"
+        }
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 16 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 17 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -27,7 +27,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | AiSensy (`aisensy`) | messaging, marketing | cloud | EVENTS_ONLY | none | unknown | unknown | hypothesis |
 | Amazon Ads (`amazon_ads`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Amazon Redshift (`redshift`) | data_warehouse | cloud | NONE | none | unknown | unknown | [2026-12-22](https://docs.aws.amazon.com/redshift/latest/mgmt/data-api.html) |
-| Amazon Seller Central (`amazon_seller`) | marketplace, ecommerce | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developer-docs.amazon/sp-api/docs/orders-api-v0-use-case-guide) |
+| Amazon Seller Central (`amazon_seller`) | marketplace, ecommerce | cloud | PARTIAL | `amazon_seller` | oauth2 | unknown | [2026-12-21](https://developer-docs.amazon/sp-api/docs/orders-api-v0-use-case-guide) |
 | Amplitude (`amplitude`) | analytics | cloud | FULL | none | api_key_pair | unknown | [2026-12-21](https://amplitude.com/docs/apis/analytics/export) |
 | Asana (`asana`) | project_management | cloud | FULL | none | bearer_token, oauth2 | yes | [2026-12-21](https://developers.asana.com/docs/webhooks-guide) |
 | BambooHR (`bamboohr`) | hr | cloud | FULL | none | oauth2, api_key | yes | [2026-12-21](https://documentation.bamboohr.com/llms.txt) |

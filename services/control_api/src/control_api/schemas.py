@@ -1074,6 +1074,10 @@ class ConnectorAuthOut(BaseModel):
     fields: list[ConnectorAuthFieldOut] = Field(default_factory=list, description="Empty for oauth2")
     help: str | None = None
     provider: str | None = Field(default=None, description="oauth2: the OAuth provider")
+    awaiting_approval: bool | None = Field(
+        default=None,
+        description="oauth2: true while the vendor has not approved DCS's app here, so its sources wait (ADR-0137)",
+    )
 
 
 Coverage = Literal["FULL", "PARTIAL", "EVENTS_ONLY", "EXPORT_ONLY", "NONE"]

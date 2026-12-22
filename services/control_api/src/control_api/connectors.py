@@ -667,7 +667,8 @@ async def _end_run(state: AppState, ctx: OrgContext, run_id: uuid.UUID, status: 
 
 
 # ------------------------------------------------------------------------------------------ connectors (S-03)
-def connector_out(version: ConnectorVersion) -> ConnectorOut:
+def connector_out(version: ConnectorVersion, awaiting: frozenset[str] = frozenset()) -> ConnectorOut:
+    """``awaiting``: the OAuth providers whose vendor has not approved DCS's app here yet (ADR-0137)."""
     spec = version.spec
     auth = [
         ConnectorAuthOut(
@@ -684,6 +685,7 @@ def connector_out(version: ConnectorVersion) -> ConnectorOut:
             ],
             help=a.get("help"),
             provider=a.get("provider"),
+            awaiting_approval=True if a.get("provider") in awaiting else None,
         )
         for a in spec["auth"]
     ]
@@ -714,7 +716,8 @@ async def list_connectors(state: AppState, ctx: OrgContext) -> list[ConnectorOut
             newest[row.connector_id].version
         ):
             newest[row.connector_id] = row
-    return [connector_out(newest[k]) for k in sorted(newest)]
+    awaiting = await awaiting_approval(state)
+    return [connector_out(newest[k], awaiting) for k in sorted(newest)]
 
 
 async def get_connector(state: AppState, ctx: OrgContext, connector_id: str) -> ConnectorOut:
@@ -722,4 +725,17 @@ async def get_connector(state: AppState, ctx: OrgContext, connector_id: str) -> 
         version = await released(session, connector_id)
     if version is None:
         raise not_found()
-    return connector_out(version)
+    return connector_out(version, await awaiting_approval(state))
+
+
+async def awaiting_approval(state: AppState) -> frozenset[str]:
+    """The providers whose vendor must approve DCS's app and has not yet: their app is not set up here (ADR-0137).
+    None at the vendor simulator, which signs every provider in."""
+    if state.settings.vendor_simulator_url:
+        return frozenset()
+    from control_api.oauth import app_ready  # oauth imports this module
+
+    waiting = [
+        p.id for p in state.oauth_providers.values() if p.vendor_approval and not await app_ready(state, p)
+    ]
+    return frozenset(waiting)

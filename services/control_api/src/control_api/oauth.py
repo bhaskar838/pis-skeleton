@@ -42,7 +42,7 @@ from typing import Any, Final, Literal, cast
 from sqlalchemy import delete, select
 
 from control_api import audit, reauth, source_schedules
-from control_api.config.catalog import oauth_client_id_key
+from control_api.config.catalog import oauth_app_id_key, oauth_client_id_key
 from control_api.connectors import MENDABLE, _api_source, _not_shipped, released, transit_recipient
 from control_api.deps import OrgContext
 from control_api.models import OAuthState
@@ -197,6 +197,23 @@ async def _client_id(state: AppState, provider: Provider) -> str:
     return await state.config.get_str(oauth_client_id_key(provider.id))
 
 
+async def _app_id(state: AppState, provider: Provider) -> str | None:
+    """DCS's app ID for a provider whose sign-in page takes one (Amazon's application ID, ADR-0137); ``None`` for any
+    other, and at the vendor simulator, whose page is OAuth's own."""
+    if provider.app_id_param is None:
+        return None
+    return await state.config.get_str(oauth_app_id_key(provider.id))
+
+
+async def app_ready(state: AppState, provider: Provider) -> bool:
+    """Whether DCS's app for the provider is set up on this deployment: its client ID, and its app ID where the
+    sign-in page takes one. A provider whose vendor approves the app first (``vendor_approval``) is set up only once
+    it has, so until then its sources wait for the vendor (ADR-0137)."""
+    if not await _client_id(state, provider):
+        return False
+    return provider.app_id_param is None or bool(await _app_id(state, provider))
+
+
 def _not_oauth() -> ProblemError:
     return ProblemError(
         409, slug="not-an-oauth-source", detail="This source does not sign in with this app's sign-in page."
@@ -228,7 +245,13 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
         spec = cast(ConnectorSpec, version.spec)
         if not any(a["type"] == "oauth2" and a.get("provider") == provider.id for a in spec["auth"]):
             raise _not_oauth()
-        if not client_id:  # after the source: another organisation's is 404 whatever the deployment set up
+        if not await app_ready(state, provider):  # after the source: another org's is 404 whatever is set up
+            if provider.vendor_approval:
+                raise ProblemError(
+                    503,
+                    slug="oauth-awaiting-approval",
+                    detail=f"{provider.title} has not approved DCS's app yet: its sources wait until it has.",
+                )
             raise ProblemError(
                 503,
                 slug="oauth-app-missing",
@@ -282,6 +305,7 @@ async def start(state: AppState, ctx: OrgContext, provider_id: str, source_id: u
         scopes=scopes,
         challenge=challenge,
         endpoint=provider.authorize_url_for(server),
+        app_id=await _app_id(state, provider),
     )
     return OAuthStartOut(authorize_url=url, expires_at=expires)
 

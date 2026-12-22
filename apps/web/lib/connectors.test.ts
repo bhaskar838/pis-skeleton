@@ -190,6 +190,12 @@ describe("OAuth sign-in", () => {
     expect(q?.toString()).toBe("state=s&code=c&server=kesari-naturals.myshopify.com");
   });
 
+  it("passes Amazon's code and seller on, within their lengths (ADR-0137)", () => {
+    const q = callbackQuery(new URLSearchParams({ state: "s", spapi_oauth_code: "c", selling_partner_id: "A3SELLER" }));
+    expect(q?.toString()).toBe("state=s&code=c&selling_partner_id=A3SELLER");
+    expect(callbackQuery(new URLSearchParams({ state: "s", selling_partner_id: "9".repeat(100) }))?.get("selling_partner_id")).toHaveLength(64);
+  });
+
   it("passes the company QuickBooks names on, within its length", () => {
     const q = callbackQuery(new URLSearchParams({ state: "s", code: "c", realmId: "4620816365175201" }));
     expect(q?.toString()).toBe("state=s&code=c&realmId=4620816365175201");
