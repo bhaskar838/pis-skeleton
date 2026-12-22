@@ -1,0 +1,25 @@
+# Glofox (fitness). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: glofox
+display_name: Glofox
+vendor_url: https://www.glofox.com
+aliases: [ABC Glofox]
+categories: [fitness, vertical_saas]
+deployment: cloud
+regions_common: [global, eu, us, mena]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://www.glofox.com/
+verified_at: "2026-12-22"
+notes: "The vendor's pages name no data API: members and bookings leave as exports (SPEC §5.3.1)."

@@ -1,0 +1,27 @@
+# Account Aggregator (banking). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: account_aggregator
+display_name: Account Aggregator
+vendor_url: https://sahamati.org.in
+aliases: [AA framework, Sahamati]
+categories: [banking]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [pdf, csv, xlsx, other]
+cbm_template: null
+verified_source: https://sahamati.org.in/financial-information-user-fiu/
+verified_at: "2026-12-22"
+notes: "Data reaches only a Financial Information User registered with and regulated by RBI, SEBI, IRDAI or PFRDA and
+  certified to ReBIT's standards, with the customer's consent. DCS is none: out of scope until a licensed partner and
+  a legal review (SPEC R9, Phase 9+). Bank statements (PDF, CSV, OFX) come as files; netbanking is never scraped."

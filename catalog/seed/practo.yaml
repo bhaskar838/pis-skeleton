@@ -1,0 +1,25 @@
+# Practo (clinic). A hypothesis: practo.com shows consumer pages only and its developer site did not answer (P4-T1c).
+id: practo
+display_name: Practo
+vendor_url: https://www.practo.com
+aliases: [Practo Ray]
+categories: [clinic]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EXPORT_ONLY
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

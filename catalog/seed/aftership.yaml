@@ -1,0 +1,24 @@
+# AfterShip (logistics). A hypothesis: its site refused automated reading (P4-T1c).
+id: aftership
+display_name: AfterShip
+vendor_url: https://www.aftership.com
+categories: [logistics]
+deployment: cloud
+regions_common: [global, us, apac]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

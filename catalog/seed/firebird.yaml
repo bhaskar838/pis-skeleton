@@ -1,0 +1,25 @@
+# Firebird (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: firebird
+display_name: Firebird
+vendor_url: https://firebirdsql.org
+aliases: [Firebird SQL]
+categories: [database]
+deployment: self_hosted
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: firebird
+cbm_template: null
+verified_source: https://firebirdsql.org/en/odbc-driver/
+verified_at: "2026-12-22"
+notes: "Read through ODBC: driver 3.0 for Firebird 3, 4 and 5, driver 2 for 2.5 and older."

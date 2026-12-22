@@ -1,0 +1,25 @@
+# EasyPost (logistics). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: easypost
+display_name: EasyPost
+vendor_url: https://www.easypost.com
+categories: [logistics]
+deployment: cloud
+regions_common: [us, global]
+channels:
+  api:
+    connector: null
+    auth: [basic]
+    coverage: PARTIAL
+    objects: [shipments, trackers]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.easypost.com/docs/shipments
+verified_at: "2026-12-22"
+notes: "The API key as the basic-auth user, no password; webhooks need a 2xx answer, and an endpoint that keeps
+  failing may be turned off."

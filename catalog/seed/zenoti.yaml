@@ -1,0 +1,24 @@
+# Zenoti (vertical SaaS). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: zenoti
+display_name: Zenoti
+vendor_url: https://www.zenoti.com
+categories: [vertical_saas, clinic]
+deployment: cloud
+regions_common: [global, us, in]
+channels:
+  api:
+    connector: null
+    auth: [api_key, bearer_token]
+    coverage: PARTIAL
+    objects: [guests, memberships, appointments, products]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://docs.zenoti.com/docs/authentication.md
+verified_at: "2026-12-22"
+notes: "An API key, or a bearer token valid 24 hours; appointments by date."

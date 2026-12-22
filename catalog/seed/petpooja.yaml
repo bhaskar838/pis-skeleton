@@ -1,0 +1,25 @@
+# Petpooja (POS). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: petpooja
+display_name: Petpooja
+vendor_url: https://www.petpooja.com
+categories: [pos, hospitality]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.petpooja.com/poss
+verified_at: "2026-12-22"
+notes: "The vendor's pages name integrations but no data API: reports leave as files (often BROWSER/FILE in India,
+  SPEC §5.3.1)."

@@ -1,0 +1,25 @@
+# Microsoft OneDrive (storage). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: onedrive
+display_name: Microsoft OneDrive
+vendor_url: https://www.microsoft.com/microsoft-365/onedrive
+aliases: [OneDrive, OneDrive for Business]
+categories: [storage]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [drives, drive_items, permissions]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx, json, xml, zip]
+cbm_template: null
+verified_source: https://learn.microsoft.com/en-us/onedrive/developer/rest-api/
+verified_at: "2026-12-22"
+notes: "Feeds the File pipeline (Channel C, SPEC §5.3.1). Through Microsoft Graph."

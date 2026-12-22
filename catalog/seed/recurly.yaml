@@ -1,0 +1,24 @@
+# Recurly (billing). A hypothesis: its API reference gave no content when read (P4-T1c).
+id: recurly
+display_name: Recurly
+vendor_url: https://recurly.com
+categories: [payments]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

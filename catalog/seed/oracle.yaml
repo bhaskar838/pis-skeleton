@@ -1,0 +1,26 @@
+# Oracle Database (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: oracle
+display_name: Oracle Database
+vendor_url: https://www.oracle.com/database/
+aliases: [Oracle DB]
+categories: [database]
+deployment: hybrid
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: oracle
+cbm_template: null
+verified_source: https://docs.oracle.com/en/database/oracle/oracle-database/23/sutil/oracle-logminer-utility.html
+verified_at: "2026-12-22"
+notes: "SQL over a driver. LogMiner needs supplemental logging and the LOGMINING privilege, and Oracle calls it a
+  debugging tool not meant for third-party replication: changes are found by timestamps or keys."

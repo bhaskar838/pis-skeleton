@@ -1,0 +1,24 @@
+# Zoho Projects (work management). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: zoho_projects
+display_name: Zoho Projects
+vendor_url: https://www.zoho.com/projects/
+categories: [project_management]
+deployment: cloud
+regions_common: [in, global]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [projects, tasks]
+    gaps: []
+    rate_limits: "200 calls per 2 minutes per endpoint; over it, blocked 10 minutes"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://projects.zoho.com/api-docs
+verified_at: "2026-12-22"
+notes: "API V3; filters on last_updated_time by day."

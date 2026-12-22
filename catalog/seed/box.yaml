@@ -1,0 +1,24 @@
+# Box (storage). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: box
+display_name: Box
+vendor_url: https://www.box.com
+categories: [storage]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [files, folders, events]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx, json, xml, zip]
+cbm_template: null
+verified_source: https://developer.box.com/reference/get-events
+verified_at: "2026-12-22"
+notes: "Feeds the File pipeline (Channel C, SPEC §5.3.1). The events stream resumes from a stream_position."

@@ -1,0 +1,24 @@
+# Wodify (fitness). A hypothesis: its site refused automated reading (P4-T1c).
+id: wodify
+display_name: Wodify
+vendor_url: https://www.wodify.com
+categories: [fitness, vertical_saas]
+deployment: cloud
+regions_common: [us, global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EXPORT_ONLY
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

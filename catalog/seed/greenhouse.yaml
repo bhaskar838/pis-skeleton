@@ -1,0 +1,26 @@
+# Greenhouse (recruiting). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: greenhouse
+display_name: Greenhouse
+vendor_url: https://www.greenhouse.com
+aliases: [Greenhouse Recruiting]
+categories: [hr]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: [candidates, applications, jobs, offers, interviews, scorecards]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://harvestdocs.greenhouse.io/
+verified_at: "2026-12-22"
+notes: "Harvest v3, by cursor (v1 and v2 were to be removed on 31 August 2026). Candidates are personal data:
+  pseudonymised on the way in (SPEC §8.6)."

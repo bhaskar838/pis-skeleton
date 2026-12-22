@@ -1,0 +1,26 @@
+# Google Business Profile (local marketing). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: google_business_profile
+display_name: Google Business Profile
+vendor_url: https://www.google.com/business/
+aliases: [Google My Business, GMB]
+categories: [marketing]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: [reviews, performance]
+    gaps: []
+    rate_limits: "300 queries a minute for the Reviews and Performance APIs"
+    plan_requirements: "access on request through Google's form: a Google account, a business reason, a Cloud project
+      and a website"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.google.com/my-business/content/limits.md.txt
+verified_at: "2026-12-22"
+notes: "Pub/Sub notifications are recommended for changes."

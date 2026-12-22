@@ -1,0 +1,24 @@
+# Mindbody (fitness). A hypothesis: its developer pages render only in a browser (P4-T1c).
+id: mindbody
+display_name: Mindbody
+vendor_url: https://www.mindbodyonline.com
+categories: [fitness, vertical_saas]
+deployment: cloud
+regions_common: [us, uk, apac]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

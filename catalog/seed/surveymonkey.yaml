@@ -1,0 +1,24 @@
+# SurveyMonkey (surveys). A hypothesis: its developer portal renders only in a browser (P4-T1c).
+id: surveymonkey
+display_name: SurveyMonkey
+vendor_url: https://www.surveymonkey.com
+categories: [productivity, marketing]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

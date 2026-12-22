@@ -1,0 +1,25 @@
+# IBM Db2 for i (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: db2_ibm_i
+display_name: IBM Db2 for i
+vendor_url: https://www.ibm.com/products/ibm-i
+aliases: [AS/400, AS400, IBM i, iSeries]
+categories: [database]
+deployment: self_hosted
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: db2_ibm_i
+cbm_template: null
+verified_source: https://github.com/IBM/JTOpen
+verified_at: "2026-12-22"
+notes: "Read with JTOpen's JDBC 4.2 driver (jt400), which connects to IBM i 7.3 or later; JTOpen 21 needs Java 8."

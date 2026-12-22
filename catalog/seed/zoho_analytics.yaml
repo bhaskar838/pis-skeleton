@@ -1,0 +1,25 @@
+# Zoho Analytics (analytics). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: zoho_analytics
+display_name: Zoho Analytics
+vendor_url: https://www.zoho.com/analytics/
+categories: [analytics]
+deployment: cloud
+regions_common: [in, global]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [views]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: false
+    webhooks: null
+  file:
+    formats: [csv, xlsx, json, xml, pdf]
+cbm_template: null
+verified_source: https://www.zoho.com/analytics/api/v2/bulk-api/export-data.html
+verified_at: "2026-12-22"
+notes: "A view's data as CSV, JSON, XML, XLS, PDF, HTML or an image; tables over a million rows, live-connect tables,
+  dashboards and query tables use the asynchronous export."

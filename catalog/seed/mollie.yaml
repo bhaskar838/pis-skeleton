@@ -1,0 +1,24 @@
+# Mollie (payments). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: mollie
+display_name: Mollie
+vendor_url: https://www.mollie.com
+categories: [payments]
+deployment: cloud
+regions_common: [eu, uk]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: PARTIAL
+    objects: [payments]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.mollie.com/reference/list-payments
+verified_at: "2026-12-22"
+notes: "Payments page from an ID (from), 250 a page; no filter by change time. A webhook URL is set per payment."

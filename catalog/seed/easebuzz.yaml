@@ -1,0 +1,24 @@
+# Easebuzz (payments). A hypothesis: its developer guide renders only in a browser (P4-T1c).
+id: easebuzz
+display_name: Easebuzz
+vendor_url: https://easebuzz.in
+categories: [payments]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

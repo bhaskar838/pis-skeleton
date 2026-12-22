@@ -1,0 +1,25 @@
+# Ozonetel (telephony). A hypothesis: the vendor's pages read name no developer documentation (P4-T1c).
+id: ozonetel
+display_name: Ozonetel
+vendor_url: https://ozonetel.com
+aliases: [CloudAgent]
+categories: [telephony]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

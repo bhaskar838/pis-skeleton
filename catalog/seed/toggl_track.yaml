@@ -1,0 +1,25 @@
+# Toggl Track (time tracking). A hypothesis: its API reference gave no content when read (P4-T1c).
+id: toggl_track
+display_name: Toggl Track
+vendor_url: https://toggl.com/track/
+aliases: [Toggl]
+categories: [project_management]
+deployment: cloud
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

@@ -1,0 +1,25 @@
+# SAP ASE (database). A hypothesis: SAP's help portal renders only in a browser (P4-T1c).
+id: sybase_ase
+display_name: SAP ASE
+vendor_url: https://www.sap.com/products/technology-platform/sybase-ase.html
+aliases: [Sybase, Sybase ASE, SAP Adaptive Server Enterprise]
+categories: [database]
+deployment: self_hosted
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: sybase_ase
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "Read through ODBC or JDBC (SPEC §5.3.1), once checked."

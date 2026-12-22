@@ -1,0 +1,24 @@
+# Unicommerce (e-commerce operations). A hypothesis: its documentation did not answer (P4-T1c).
+id: unicommerce
+display_name: Unicommerce
+vendor_url: https://unicommerce.com
+categories: [ecommerce, logistics]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

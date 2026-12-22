@@ -1,0 +1,27 @@
+# Dropbox (storage). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: dropbox
+display_name: Dropbox
+vendor_url: https://www.dropbox.com
+aliases: [Dropbox Business]
+categories: [storage]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [files, folders]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "scoped apps need files.metadata.read"
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx, json, xml, zip]
+cbm_template: null
+verified_source: https://docs.dropboxapi.com/dropbox-api/docs/webhooks
+verified_at: "2026-12-22"
+notes: "Feeds the File pipeline (Channel C, SPEC §5.3.1). A webhook names the accounts that changed, never the files:
+  the app reads them with list_folder/continue from its cursor. Signed with X-Dropbox-Signature (HMAC-SHA256 under the
+  app secret) and answered within 10 seconds."

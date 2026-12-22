@@ -1,0 +1,26 @@
+# ClickHouse (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: clickhouse
+display_name: ClickHouse
+vendor_url: https://clickhouse.com
+aliases: [ClickHouse Cloud]
+categories: [data_warehouse, database]
+deployment: hybrid
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: clickhouse
+cbm_template: null
+verified_source: https://clickhouse.com/docs/interfaces/http
+verified_at: "2026-12-22"
+notes: "Read through the database channel (P5): queries over HTTP (8123, or 8443 with TLS) with basic auth or the
+  X-ClickHouse-User and X-ClickHouse-Key headers. An error after the answer starts shows in its body, not its status."

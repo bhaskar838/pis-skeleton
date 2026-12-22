@@ -1,0 +1,25 @@
+# PostgreSQL (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: postgres
+display_name: PostgreSQL
+vendor_url: https://www.postgresql.org
+aliases: [Postgres]
+categories: [database]
+deployment: hybrid
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: postgres
+cbm_template: null
+verified_source: https://www.postgresql.org/docs/current/logicaldecoding-explanation.html
+verified_at: "2026-12-22"
+notes: "SQL over its wire protocol; changes through logical decoding from a replication slot (wal_level=logical)."

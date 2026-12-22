@@ -1,0 +1,25 @@
+# IBM Informix (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: informix
+display_name: IBM Informix
+vendor_url: https://www.ibm.com/products/informix
+aliases: [Informix]
+categories: [database]
+deployment: self_hosted
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: informix
+cbm_template: null
+verified_source: https://www.ibm.com/docs/en/informix-servers/14.10
+verified_at: "2026-12-22"
+notes: "Read through IBM's Informix ODBC driver (4.50) or JDBC driver."

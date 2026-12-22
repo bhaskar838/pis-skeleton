@@ -1,0 +1,25 @@
+# RingCentral (telephony). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: ringcentral
+display_name: RingCentral
+vendor_url: https://www.ringcentral.com
+categories: [telephony]
+deployment: cloud
+regions_common: [global, us, uk, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [call_log, call_recordings]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "the ReadCallLog permission; the whole account's log needs an administrator"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.ringcentral.com/guide/voice/call-log/api
+verified_at: "2026-12-22"
+notes: "The call log by dateFrom and dateTo; a call appears 15 to 30 seconds after it ends. Telephony session events
+  for calls as they happen."

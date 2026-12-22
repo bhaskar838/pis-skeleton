@@ -1,0 +1,26 @@
+# Slack (communication). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: slack
+display_name: Slack
+vendor_url: https://slack.com
+categories: [communication, messaging]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [conversations, messages]
+    gaps: []
+    rate_limits: "conversations.history is Tier 3; apps outside the Marketplace made after 29 May 2025: Tier 1 (1 a
+      minute) and 15 messages a page"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [json, zip]
+cbm_template: null
+verified_source: https://docs.slack.dev/reference/methods/conversations.history
+verified_at: "2026-12-22"
+notes: "A channel's messages by cursor, between oldest and latest. Metadata and threads only; message bodies only when
+  the owner opts in (SPEC §5.3.1)."

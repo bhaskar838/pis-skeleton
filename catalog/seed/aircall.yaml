@@ -1,0 +1,25 @@
+# Aircall (telephony). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: aircall
+display_name: Aircall
+vendor_url: https://aircall.io
+categories: [telephony]
+deployment: cloud
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [basic, oauth2]
+    coverage: PARTIAL
+    objects: [calls, users, contacts, teams, numbers]
+    gaps: []
+    rate_limits: "120 requests a minute per company; lists of calls and contacts stop at 10,000 items"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.aircall.io/api-references
+verified_at: "2026-12-22"
+notes: "Basic auth with an API ID and token for customers, OAuth for partners; calls and users by creation time (from,
+  to)."

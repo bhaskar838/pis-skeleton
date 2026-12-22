@@ -1,0 +1,25 @@
+# Acuity Scheduling (scheduling). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: acuity_scheduling
+display_name: Acuity Scheduling
+vendor_url: https://acuityscheduling.com
+aliases: [Acuity]
+categories: [productivity, vertical_saas]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [basic, oauth2]
+    coverage: PARTIAL
+    objects: [appointments]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.acuityscheduling.com/reference/quick-start
+verified_at: "2026-12-22"
+notes: "Basic auth with the numeric user ID and the API key; OAuth2 for apps across accounts."

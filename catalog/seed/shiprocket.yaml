@@ -1,0 +1,24 @@
+# Shiprocket (logistics). A hypothesis: its API pages gave only a title when read (P4-T1c).
+id: shiprocket
+display_name: Shiprocket
+vendor_url: https://www.shiprocket.in
+categories: [logistics]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

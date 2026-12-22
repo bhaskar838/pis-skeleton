@@ -91,7 +91,9 @@ memory. `FULL` means the pages show every business record the product holds reac
 whose pages show only some of them, or only a window of history, is `PARTIAL`, and one whose site names no data API
 is `NONE`, with the Bridge or files beside it. A site that refuses automated reading, or renders only in a browser,
 leaves its entry a hypothesis: the spike does not work around a refusal. Since hypotheses do not count, the spike
-adds systems beyond SPEC §5.3.1 where it must to reach 150 verified entries.
+adds systems beyond SPEC §5.3.1 where it must to reach 150 verified entries. A database or warehouse holds the
+client's own tables, not a product's records: its API coverage is `NONE` and its `database` channel names the
+engine, with how a program reads it (a wire protocol, a driver or an SQL API) and finds changes in its notes.
 
 ## Consequences
 - The release's seeds are the only source of research data; changing an entry's coverage is a pull request with its

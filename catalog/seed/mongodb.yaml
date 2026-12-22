@@ -1,0 +1,26 @@
+# MongoDB (database). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: mongodb
+display_name: MongoDB
+vendor_url: https://www.mongodb.com
+aliases: [MongoDB Atlas, Mongo]
+categories: [database]
+deployment: hybrid
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: mongodb
+cbm_template: null
+verified_source: https://www.mongodb.com/docs/manual/changestreams/
+verified_at: "2026-12-22"
+notes: "Read with a driver; changes through change streams, resumed from a token, on a replica set or sharded cluster
+  (WiredTiger) whose oplog still holds them."

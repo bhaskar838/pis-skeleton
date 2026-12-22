@@ -1,0 +1,26 @@
+# Snowflake (data warehouse). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: snowflake
+display_name: Snowflake
+vendor_url: https://www.snowflake.com
+aliases: [Snowflake Data Cloud]
+categories: [data_warehouse]
+deployment: cloud
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  database:
+    engine: snowflake
+cbm_template: null
+verified_source: https://docs.snowflake.com/en/developer-guide/sql-api/authenticating
+verified_at: "2026-12-22"
+notes: "Read through the database channel (P5): the SQL API submits a statement and returns its result. OAuth, a
+  key-pair JWT (valid an hour at most) or a programmatic access token."

@@ -1,0 +1,26 @@
+# Toast (POS). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: toast
+display_name: Toast
+vendor_url: https://pos.toasttab.com
+aliases: [Toast POS]
+categories: [pos, hospitality]
+deployment: cloud
+regions_common: [us, uk]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: [orders, menus, stock, labor, cash_management]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "partner or standard API access; standard access on RMS Essentials or higher with Manage
+      Integrations"
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://doc.toasttab.com/doc/devguide/apiOverview.html
+verified_at: "2026-12-22"
+notes: ""

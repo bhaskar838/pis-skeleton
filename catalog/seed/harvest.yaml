@@ -1,0 +1,25 @@
+# Harvest (time tracking). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: harvest
+display_name: Harvest
+vendor_url: https://www.getharvest.com
+aliases: [Harvest Time Tracking]
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: PARTIAL
+    objects: [time_entries]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://help.getharvest.com/api-v2/timesheets-api/timesheets/time-entries/
+verified_at: "2026-12-22"
+notes: "A token and the Harvest-Account-Id header; time entries by updated_since, 2,000 a page."

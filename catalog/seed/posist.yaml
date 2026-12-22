@@ -1,0 +1,25 @@
+# Restroworks (POS). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: posist
+display_name: Restroworks
+vendor_url: https://www.restroworks.com
+aliases: [POSist]
+categories: [pos, hospitality]
+deployment: cloud
+regions_common: [in, mena, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, bearer_token]
+    coverage: PARTIAL
+    objects: [orders, payments, menus, inventory, sales]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "production access through the vendor's account team"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.restroworks.com/restroworks-api/
+verified_at: "2026-12-22"
+notes: ""

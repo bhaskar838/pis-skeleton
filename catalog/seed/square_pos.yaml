@@ -1,0 +1,26 @@
+# Square Point of Sale (POS). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: square_pos
+display_name: Square Point of Sale
+vendor_url: https://squareup.com/us/en/point-of-sale
+aliases: [Square POS]
+categories: [pos, retail]
+deployment: cloud
+regions_common: [us, uk, eu, apac]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, bearer_token]
+    coverage: PARTIAL
+    objects: [orders]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "the ORDERS_READ permission"
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.squareup.com/reference/square/orders-api/search-orders
+verified_at: "2026-12-22"
+notes: "Point of Sale sales are orders in the Orders API, searched by updated_at, 1,000 a page. A sale made offline
+  can reach Square up to 72 hours late (created_at is when Square received it), so a sync reads back by updated_at."

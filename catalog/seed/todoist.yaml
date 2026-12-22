@@ -1,0 +1,24 @@
+# Todoist (work management). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: todoist
+display_name: Todoist
+vendor_url: https://www.todoist.com
+categories: [project_management, productivity]
+deployment: cloud
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: FULL
+    objects: [items, projects, sections, labels, filters, reminders, notes]
+    gaps: []
+    rate_limits: "a user's partial syncs 1,000 and full syncs 100 per 15 minutes"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.todoist.com/api/v1/sync/overview.md
+verified_at: "2026-12-22"
+notes: "A full sync, then changes from its sync_token; tasks are items."

@@ -1,0 +1,24 @@
+# Gmail (email). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: gmail
+display_name: Gmail
+vendor_url: https://workspace.google.com/products/gmail/
+aliases: [Google Mail]
+categories: [email, communication]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [messages, threads, labels, drafts, history]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+cbm_template: null
+verified_source: https://developers.google.com/workspace/gmail/api/guides/push
+verified_at: "2026-12-22"
+notes: "Changes from a historyId with history.list; watch pushes through Pub/Sub and is renewed every 7 days. Metadata
+  and threads only; message bodies only when the owner opts in (SPEC §5.3.1)."

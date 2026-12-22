@@ -1,0 +1,24 @@
+# Typeform (forms). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: typeform
+display_name: Typeform
+vendor_url: https://www.typeform.com
+categories: [productivity, marketing]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: [responses]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.typeform.com/developers/responses/reference/retrieve-responses/
+verified_at: "2026-12-22"
+notes: "A form's responses by since and until, with before and after cursors."

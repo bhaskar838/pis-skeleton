@@ -1,0 +1,25 @@
+# Paddle (billing). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: paddle
+display_name: Paddle
+vendor_url: https://www.paddle.com
+aliases: [Paddle Billing]
+categories: [payments]
+deployment: cloud
+regions_common: [global, eu, uk, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: FULL
+    objects: [transactions, subscriptions, customers, events]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "a key with transaction.read"
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.paddle.com/api-reference/transactions/list-transactions
+verified_at: "2026-12-22"
+notes: "Transactions by updated_at (also created_at and billed_at), 30 a page."

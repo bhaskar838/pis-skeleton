@@ -1,0 +1,24 @@
+# OpenCart (e-commerce). A hypothesis: its documentation manages API keys but names no endpoint (P4-T1c).
+id: opencart
+display_name: OpenCart
+vendor_url: https://www.opencart.com
+categories: [ecommerce]
+deployment: self_hosted
+regions_common: [global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

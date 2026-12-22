@@ -1,0 +1,25 @@
+# Twilio (telephony). Checked against the vendor's documentation on 2026-12-22 (P4-T1c).
+id: twilio
+display_name: Twilio
+vendor_url: https://www.twilio.com
+categories: [telephony, messaging]
+deployment: cloud
+regions_common: [global, us, eu, in]
+channels:
+  api:
+    connector: null
+    auth: [basic]
+    coverage: FULL
+    objects: [calls, recordings, messages]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://www.twilio.com/docs/voice/api/call-resource
+verified_at: "2026-12-22"
+notes: "An API key's SID and secret as basic auth; calls filtered by StartTime and messages by DateSent; status
+  callbacks for each call and message."

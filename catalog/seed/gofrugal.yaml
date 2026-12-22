@@ -1,0 +1,25 @@
+# GoFrugal (POS). A hypothesis: the vendor names an Ecommerce Open API but publishes no documentation; integrations
+# are by request (P4-T1c).
+id: gofrugal
+display_name: GoFrugal
+vendor_url: https://www.gofrugal.com
+categories: [pos, retail]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""
