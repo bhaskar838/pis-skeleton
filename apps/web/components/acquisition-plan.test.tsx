@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 
 import { PlanView } from "./onboarding/plan-view";
+import { StatusTimeline } from "./onboarding/status-timeline";
 import { ToolPicker } from "./onboarding/tool-picker";
 
 const push = vi.fn();
@@ -49,21 +50,19 @@ function item(extra: Partial<AcquisitionPlanItem> = {}): AcquisitionPlanItem {
 
 describe("O-02, what do you use? (P4-T9b)", () => {
   it("searches by words or a category chip, adds what it finds once, and types what is not listed", async () => {
-    const search = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        entries: [
-          entry(),
-          entry({
-            id: "busy",
-            display_name: "Busy",
-            deployment: "hybrid",
-            coverage: "NONE",
-            connector: null,
-          }),
-        ],
-      });
+    const search = vi.fn().mockResolvedValue({
+      ok: true,
+      entries: [
+        entry(),
+        entry({
+          id: "busy",
+          display_name: "Busy",
+          deployment: "hybrid",
+          coverage: "NONE",
+          connector: null,
+        }),
+      ],
+    });
     const save = vi.fn().mockResolvedValue({ ok: true, items: [] });
     render(<ToolPicker initial={[]} search={search} save={save} canEdit />);
     fireEvent.change(screen.getByLabelText("Find a tool"), { target: { value: "zoho" } });
@@ -203,25 +202,21 @@ describe("O-03, the plan (P4-T9b)", () => {
   });
 
   it("takes a suggestion and ticks the checklist through the API, drawing its answer", async () => {
-    const take = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        items: [
-          item({
-            id: dukaan.id,
-            tool_label: "Zoho Bks",
-            display_name: "Zoho Books",
-            catalog_id: "zoho_books",
-          }),
-        ],
-      });
-    const mark = vi
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        items: [item({ status: "connected", source_id: "44444444-4444-4444-8444-444444444444" })],
-      });
+    const take = vi.fn().mockResolvedValue({
+      ok: true,
+      items: [
+        item({
+          id: dukaan.id,
+          tool_label: "Zoho Bks",
+          display_name: "Zoho Books",
+          catalog_id: "zoho_books",
+        }),
+      ],
+    });
+    const mark = vi.fn().mockResolvedValue({
+      ok: true,
+      items: [item({ status: "connected", source_id: "44444444-4444-4444-8444-444444444444" })],
+    });
     const { unmount } = render(<PlanView items={[dukaan]} canEdit take={take} mark={mark} />);
     fireEvent.click(screen.getByRole("button", { name: "Yes, it is" }));
     await waitFor(() => expect(take).toHaveBeenCalledWith(dukaan.id));
@@ -247,5 +242,66 @@ describe("O-03, the plan (P4-T9b)", () => {
     render(<PlanView items={[item()]} canEdit={false} take={vi.fn()} mark={vi.fn()} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("link", { name: "Connect" })).toBeNull();
+  });
+});
+
+describe("O-05, the onboarding status (P4-T9d)", () => {
+  it("draws each stage with its state in words and a link where there is one", () => {
+    render(
+      <StatusTimeline
+        stages={[
+          {
+            key: "connected",
+            label: "Connected",
+            state: "done",
+            detail: "2 sources connected",
+            href: "/sources",
+          },
+          {
+            key: "mapping",
+            label: "Mapping",
+            state: "needs_you",
+            detail: "Needs you: 3",
+            href: "/studio/reviews",
+          },
+          {
+            key: "readiness",
+            label: "Readiness",
+            state: "hidden",
+            detail: "Your role does not show this step",
+            href: "/studio/readiness",
+          },
+          {
+            key: "toolkit",
+            label: "Toolkit ready",
+            state: "waiting",
+            detail: "Assessed once your data is ready",
+          },
+        ]}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "Onboarding progress" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((li) => li.getAttribute("aria-label"))).toEqual([
+      "Connected",
+      "Mapping",
+      "Readiness",
+      "Toolkit ready",
+    ]);
+    expect(items[0]).toHaveTextContent("Done");
+    expect(within(items[1] as HTMLElement).getByRole("link", { name: "Needs you: 3" })).toHaveAttribute(
+      "href",
+      "/studio/reviews",
+    );
+    expect(within(items[2] as HTMLElement).queryByRole("link")).toBeNull();
+    expect(items[3]).toHaveTextContent("Not yet");
+  });
+
+  it("leads from the plan to the progress", () => {
+    render(<PlanView items={[item()]} canEdit take={vi.fn()} mark={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "Follow progress" })).toHaveAttribute(
+      "href",
+      "/onboarding/status",
+    );
   });
 });

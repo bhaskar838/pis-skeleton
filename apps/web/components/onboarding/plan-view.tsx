@@ -77,11 +77,14 @@ export function PlanView({ items: initial, canEdit, take, mark }: PlanViewProps)
           </li>
         ))}
       </ul>
-      <p className="text-sm">
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <Link href="/onboarding/status" className={buttonVariants({})}>
+          Follow progress
+        </Link>
         <Link href="/onboarding/tools" className="text-primary underline-offset-4 hover:underline">
           Change my tools
         </Link>
-      </p>
+      </div>
     </div>
   );
 }

@@ -473,7 +473,9 @@ Commit format: conventional commits.
   unlock links (`UNLOCK_HREF`) lead to it. O-02 `onboarding/tools` and O-03 `onboarding/plan` (ADR-0145): `lib/plan.ts`
   keeps O-02's list (`ToolDraft`; `ask` where the owner's deployment decides) and words O-03's items (`actionFor`,
   `channelLine`); a suggestion is taken only by the owner (`takeSuggestion`); the checklist is `PATCH
-  /v1/acquisition-plan/{item_id}`, which S-03 calls when opened with `?plan=` (`connectPlannedSource`)
+  /v1/acquisition-plan/{item_id}`, which S-03 calls when opened with `?plan=` (`connectPlannedSource`). O-05
+  `onboarding/status` (ADR-0146): `lib/onboarding.ts`'s `stages` from the APIs H-01 reads, `hidden` where the person
+  may not read one; `LiveRefresh` on the events that move a stage
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through
