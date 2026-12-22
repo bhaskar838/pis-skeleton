@@ -1,0 +1,31 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/limits",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "DailyApiRequests": {
+            "Max": 100000,
+            "Remaining": 99512
+          },
+          "DailyBulkV2QueryJobs": {
+            "Max": 10000,
+            "Remaining": 9998
+          }
+        }
+      }
+    }
+  ]
+}

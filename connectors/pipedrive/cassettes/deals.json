@@ -1,0 +1,134 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Deals#getDeals",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/deals",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 101,
+              "title": "Lotus Wellness: equipment refresh",
+              "owner_id": 9001,
+              "person_id": 501,
+              "org_id": 301,
+              "pipeline_id": 1,
+              "stage_id": 4,
+              "value": 450000,
+              "currency": "INR",
+              "add_time": "2026-01-05T09:00:00Z",
+              "update_time": "2026-02-02T12:00:00Z",
+              "stage_change_time": "2026-02-02T12:00:00Z",
+              "is_deleted": false,
+              "status": "won",
+              "probability": null,
+              "lost_reason": null,
+              "visible_to": 3,
+              "close_time": "2026-02-02T12:00:00Z",
+              "won_time": "2026-02-02T12:00:00Z",
+              "lost_time": null,
+              "expected_close_date": "2026-01-31",
+              "label_ids": [],
+              "custom_fields": {}
+            },
+            {
+              "id": 102,
+              "title": "Kumar Traders: corporate pilot",
+              "owner_id": 9001,
+              "person_id": 502,
+              "org_id": 302,
+              "pipeline_id": 1,
+              "stage_id": 3,
+              "value": 125000.5,
+              "currency": "inr",
+              "add_time": "2026-01-22T09:00:00Z",
+              "update_time": "2026-02-07T06:00:00Z",
+              "stage_change_time": "2026-02-07T06:00:00Z",
+              "is_deleted": false,
+              "status": "open",
+              "probability": 60,
+              "lost_reason": null,
+              "visible_to": 3,
+              "close_time": null,
+              "won_time": null,
+              "lost_time": null,
+              "expected_close_date": "2026-03-15",
+              "label_ids": [],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJdealsIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/deals",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc",
+          "cursor": "eyJdealsIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 103,
+              "title": "Coastal Sports Club: franchise",
+              "owner_id": 9002,
+              "person_id": null,
+              "org_id": null,
+              "pipeline_id": 2,
+              "stage_id": 7,
+              "value": 0,
+              "currency": "USD",
+              "add_time": "2026-01-09T09:00:00Z",
+              "update_time": "2026-02-13T08:30:00Z",
+              "stage_change_time": "2026-01-20T08:00:00Z",
+              "is_deleted": false,
+              "status": "lost",
+              "probability": null,
+              "lost_reason": "Chose another vendor",
+              "visible_to": 3,
+              "close_time": "2026-02-13T08:30:00Z",
+              "won_time": null,
+              "lost_time": "2026-02-13T08:30:00Z",
+              "expected_close_date": null,
+              "label_ids": [],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

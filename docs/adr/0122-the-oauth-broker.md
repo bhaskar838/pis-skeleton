@@ -2,7 +2,9 @@
 - Status: Accepted (P4-T5b1; §8 and §9 P4-T5b2). Builds on ADR-0004 (an in-house broker), ADR-0011 (panel and deployment values), ADR-0116
   (Connector Spec v1: an `oauth2` auth names a provider), ADR-0117 (the acquire worker and its egress guard), ADR-0118
   (the transit key and the secrets write path). P4-T5b2 adds the vendor simulator, S-03's sign-in button and the web
-  app's `/oauth/callback`; P4-T5c the token lifecycle (refresh, probe, `needs_reauth`)
+  app's `/oauth/callback`; P4-T5c the token lifecycle (refresh, probe, `needs_reauth`). Amended by ADR-0130 §1-§2:
+  a provider keeps named fields of the token answer (an account's API address) and may be regional (the callback
+  names the account's server, where the code is exchanged and every refresh goes)
 - Date: 2026-12-20
 - Spec references: §5.5 ("provider configs live in `oauth_providers/*.yaml`"; only the acquire worker decrypts source
   secrets), §8.8 (credential theft), §11 (`GET /v1/oauth/{provider}/start`, `GET /v1/oauth/callback`), §14.6 (isolation

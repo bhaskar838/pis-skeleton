@@ -758,7 +758,8 @@ OAUTH_VERIFIER_KIND = "oauth_verifier"  # the verifier's box: ``dcs:v1:<tenant>:
 @dataclass(frozen=True)
 class ExchangeCodeInput:
     """``state_id``: the sign-in (``oauth_state``); ``verifier_box``: empty when the provider takes no PKCE;
-    ``redirect_uri``: the callback address the vendor was given, which the exchange must repeat."""
+    ``redirect_uri``: the callback address the vendor was given, which the exchange must repeat; ``server``: the
+    regional server the vendor's callback named, one of the provider's (ADR-0130), else empty."""
 
     org_id: str
     tenant_id: str
@@ -768,6 +769,7 @@ class ExchangeCodeInput:
     code_box: str
     verifier_box: str
     redirect_uri: str
+    server: str = ""
 
 
 @dataclass(frozen=True)

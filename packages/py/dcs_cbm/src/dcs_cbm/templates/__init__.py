@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from dcs_cbm.templates import generic, hubspot, razorpay, tally
+from dcs_cbm.templates import generic, hubspot, pipedrive, razorpay, salesforce, tally, zoho_crm
 from dcs_cbm.templates.format import CURRENCY, Dsl, Found, Role, Template, Value, match, normalise
 
 TEMPLATES: tuple[Template, ...] = (
     *tally.TEMPLATES,
     *razorpay.TEMPLATES,
     *hubspot.TEMPLATES,
+    *zoho_crm.TEMPLATES,
+    *pipedrive.TEMPLATES,
+    *salesforce.TEMPLATES,
     *generic.TEMPLATES,
 )
 

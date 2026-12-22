@@ -1,0 +1,103 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, Name, FirstName, LastName, Email, Title, Department, IsActive, ManagerId, CreatedDate, LastModifiedDate, SystemModstamp FROM User ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QUSE1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "User",
+                "url": "/services/data/v68.0/sobjects/User/005Hs00000A1bcDIAR"
+              },
+              "Id": "005Hs00000A1bcDIAR",
+              "Name": "Asha Rao",
+              "FirstName": "Asha",
+              "LastName": "Rao",
+              "Email": "asha.rao@example.com",
+              "Title": "CEO",
+              "Department": "Management",
+              "IsActive": true,
+              "ManagerId": null,
+              "CreatedDate": "2025-11-01T08:00:00.000+0000",
+              "LastModifiedDate": "2026-01-02T08:00:00.000+0000",
+              "SystemModstamp": "2026-01-02T08:00:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "User",
+                "url": "/services/data/v68.0/sobjects/User/005Hs00000A1bcEIAR"
+              },
+              "Id": "005Hs00000A1bcEIAR",
+              "Name": "Vikram Shah",
+              "FirstName": "Vikram",
+              "LastName": "Shah",
+              "Email": "vikram.shah@example.com",
+              "Title": "Sales Manager",
+              "Department": "Sales",
+              "IsActive": true,
+              "ManagerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2025-11-03T08:00:00.000+0000",
+              "LastModifiedDate": "2026-01-02T08:05:00.000+0000",
+              "SystemModstamp": "2026-01-02T08:05:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QUSE1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "User",
+                "url": "/services/data/v68.0/sobjects/User/005Hs00000A1bcFIAR"
+              },
+              "Id": "005Hs00000A1bcFIAR",
+              "Name": "Leela Menon",
+              "FirstName": "Leela",
+              "LastName": "Menon",
+              "Email": "leela.menon@example.com",
+              "Title": null,
+              "Department": "Sales",
+              "IsActive": false,
+              "ManagerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2025-11-05T08:00:00.000+0000",
+              "LastModifiedDate": "2026-01-20T12:30:00.000+0000",
+              "SystemModstamp": "2026-01-20T12:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

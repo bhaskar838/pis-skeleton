@@ -1,0 +1,126 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Accounts",
+        "query": {
+          "fields": "Account_Name,Account_Type,Industry,Phone,Website,Billing_City,Billing_Country,Employees,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000600002",
+              "Account_Name": "Lotus Wellness Pvt Ltd",
+              "Account_Type": "Customer",
+              "Industry": "Health and Fitness",
+              "Phone": "+91 80 2555 0101",
+              "Website": "https://lotus.example.com",
+              "Billing_City": "Bengaluru",
+              "Billing_Country": "India",
+              "Employees": 45,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-02T10:00:00+05:30",
+              "Modified_Time": "2026-01-04T12:05:00+05:30"
+            },
+            {
+              "id": "4876876000000600001",
+              "Account_Name": "Kumar Traders",
+              "Account_Type": "Prospect",
+              "Industry": "Retail",
+              "Phone": null,
+              "Website": null,
+              "Billing_City": "Mysuru",
+              "Billing_Country": "India",
+              "Employees": null,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-21T10:00:00+05:30",
+              "Modified_Time": "2026-01-21T15:05:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "accounts-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Accounts",
+        "query": {
+          "fields": "Account_Name,Account_Type,Industry,Phone,Website,Billing_City,Billing_Country,Employees,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "accounts-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000600003",
+              "Account_Name": "FitGear Supplies",
+              "Account_Type": "Vendor",
+              "Industry": "Manufacturing",
+              "Phone": "+91 22 6000 7000",
+              "Website": "https://fitgear.example.com",
+              "Billing_City": "Mumbai",
+              "Billing_Country": "India",
+              "Employees": 120,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-15T10:00:00+05:30",
+              "Modified_Time": "2026-02-05T10:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "accounts-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

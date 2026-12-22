@@ -1,0 +1,55 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Users#getCurrentUser",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/users/me",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": {
+            "id": 9001,
+            "name": "Asha Rao",
+            "default_currency": "INR",
+            "locale": "en_IN",
+            "lang": 1,
+            "email": "asha.rao@example.com",
+            "phone": null,
+            "activated": true,
+            "last_login": "2026-03-09 08:00:00",
+            "created": "2025-11-01 08:00:00",
+            "modified": "2026-01-02 08:00:00",
+            "has_created_company": true,
+            "access": [
+              {
+                "app": "sales",
+                "admin": true,
+                "permission_set_id": "62"
+              }
+            ],
+            "active_flag": true,
+            "timezone_name": "Asia/Kolkata",
+            "timezone_offset": "+05:30",
+            "role_id": 1,
+            "icon_url": null,
+            "is_you": true,
+            "is_deleted": false,
+            "company_id": 7001234,
+            "company_name": "Northwind Fitness",
+            "company_domain": "northwind-fitness"
+          }
+        }
+      }
+    }
+  ]
+}

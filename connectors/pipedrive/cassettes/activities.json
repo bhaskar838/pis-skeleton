@@ -1,0 +1,134 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Activities#getActivities",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/activities",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 7001,
+              "subject": "Discovery call",
+              "type": "call",
+              "owner_id": 9001,
+              "deal_id": 101,
+              "person_id": 501,
+              "org_id": 301,
+              "lead_id": null,
+              "project_id": null,
+              "done": true,
+              "due_date": "2026-01-06",
+              "due_time": "05:30",
+              "duration": "00:15",
+              "busy": false,
+              "add_time": "2026-01-05T10:00:00Z",
+              "update_time": "2026-01-06T06:00:00Z",
+              "marked_as_done_time": "2026-01-06T06:00:00Z",
+              "is_deleted": false,
+              "private": false,
+              "priority": null,
+              "location": null,
+              "public_description": null,
+              "participants": null
+            },
+            {
+              "id": 7002,
+              "subject": "Site visit",
+              "type": "meeting",
+              "owner_id": 9001,
+              "deal_id": 101,
+              "person_id": null,
+              "org_id": 301,
+              "lead_id": null,
+              "project_id": null,
+              "done": false,
+              "due_date": "2026-02-12",
+              "due_time": null,
+              "duration": null,
+              "busy": true,
+              "add_time": "2026-02-05T04:00:00Z",
+              "update_time": "2026-02-05T04:05:00Z",
+              "marked_as_done_time": null,
+              "is_deleted": false,
+              "private": false,
+              "priority": null,
+              "location": null,
+              "public_description": null,
+              "participants": null
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJactivitiesIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/activities",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc",
+          "cursor": "eyJactivitiesIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 7003,
+              "subject": "Send revised quote",
+              "type": "task",
+              "owner_id": 9002,
+              "deal_id": 102,
+              "person_id": 502,
+              "org_id": 302,
+              "lead_id": null,
+              "project_id": null,
+              "done": true,
+              "due_date": "2026-02-08",
+              "due_time": null,
+              "duration": null,
+              "busy": false,
+              "add_time": "2026-02-06T03:00:00Z",
+              "update_time": "2026-02-08T11:00:00Z",
+              "marked_as_done_time": "2026-02-08T11:00:00Z",
+              "is_deleted": false,
+              "private": false,
+              "priority": null,
+              "location": null,
+              "public_description": null,
+              "participants": null
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

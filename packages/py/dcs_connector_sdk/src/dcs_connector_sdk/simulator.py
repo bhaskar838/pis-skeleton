@@ -65,7 +65,8 @@ MAX_BODY = 64 * 1024
 # ------------------------------------------------------------------------------------- pointing at the simulator
 def simulated(provider: Provider, services_url: str, browser_url: str | None = None) -> Provider:
     """The provider with the simulator's addresses: the sign-in page where a browser reaches it, the token and
-    revocation endpoints where the services do."""
+    revocation endpoints where the services do. A regional provider's servers are dropped: the simulator is its one
+    server, and a callback's server is ignored."""
     services = services_url.rstrip("/")
     browser = (browser_url or services_url).rstrip("/")
     return replace(
@@ -73,6 +74,7 @@ def simulated(provider: Provider, services_url: str, browser_url: str | None = N
         authorize_url=f"{browser}/oauth/{provider.id}/authorize",
         token_url=f"{services}/oauth/{provider.id}/token",
         revoke_url=f"{services}/oauth/{provider.id}/revoke",
+        regional=None,
     )
 
 
@@ -134,6 +136,9 @@ class Simulator:
         token = _Token(provider.id, scope, self.clock() + lifetime, family)
         self.access[access] = token
         answer: dict[str, Any] = {"access_token": access, "token_type": "bearer", "expires_in": lifetime}
+        answer.update(
+            {name: rule.example for name, rule in provider.keep.items()}
+        )  # an account's API address
         if scope:
             answer["scope"] = scope
         if provider.refresh != "none":

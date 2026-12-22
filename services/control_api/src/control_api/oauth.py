@@ -329,7 +329,12 @@ async def _claim(state: AppState, ctx: OrgContext, claims: StateClaims) -> OAuth
 
 
 async def callback(
-    state: AppState, ctx: OrgContext, state_text: str, code: str | None, error: str | None
+    state: AppState,
+    ctx: OrgContext,
+    state_text: str,
+    code: str | None,
+    error: str | None,
+    server: str | None = None,
 ) -> SourceOut:
     key = state_key(state)
     try:
@@ -375,6 +380,16 @@ async def callback(
             detail="The app sent no usable sign-in code.",
             source_id=str(claims.source_id),
         )
+    try:  # a regional provider's callback names the account's server: one of the provider's (ADR-0130)
+        chosen = provider.server(server)
+    except ValueError:
+        await _refused(state, ctx, claims.source_id, provider.id, "server_invalid")
+        raise ProblemError(
+            400,
+            slug="oauth-code-invalid",
+            detail=f"The sign-in named a {provider.title} server DCS does not know.",
+            source_id=str(claims.source_id),
+        ) from None
 
     recipient = transit_recipient(state.settings)
     box = seal_to(recipient, code.encode(), build_aad(ctx.tenant_id, OAUTH_CODE_KIND, str(claims.source_id)))
@@ -387,6 +402,7 @@ async def callback(
         box.to_text(),
         row.verifier_box or "",
         row.redirect_uri,
+        chosen or "",
     )
     try:
         result = await state.workflows.execute(

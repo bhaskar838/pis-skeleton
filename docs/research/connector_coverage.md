@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 160 verified, 41 hypotheses; 3 with a DCS connector.
+201 systems: 160 verified, 41 hypotheses; 6 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -147,7 +147,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Personio (`personio`) | hr | cloud | PARTIAL | none | api_key_pair | yes | [2026-12-21](https://developer.personio.de/docs/getting-started-with-the-personio-api) |
 | Petpooja (`petpooja`) | pos, hospitality | cloud | NONE | none | unknown | unknown | [2026-12-22](https://www.petpooja.com/poss) |
 | PhonePe Business (`phonepe_business`) | payments | cloud | PARTIAL | none | other | unknown | [2026-12-21](https://developer.phonepe.com/offline-integration/integrated-static-qr/transaction-list-api) |
-| Pipedrive (`pipedrive`) | crm | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://developers.pipedrive.com/docs/api/v1/Deals) |
+| Pipedrive (`pipedrive`) | crm | cloud | FULL | `pipedrive` | api_key, oauth2 | yes | [2026-12-21](https://developers.pipedrive.com/docs/api/v1/Deals) |
 | Plausible Analytics (`plausible`) | analytics | cloud | PARTIAL | none | bearer_token | unknown | [2026-12-21](https://plausible.io/docs/stats-api) |
 | PostgreSQL (`postgres`) | database | hybrid | NONE | none | unknown | unknown | [2026-12-22](https://www.postgresql.org/docs/current/logicaldecoding-explanation.html) |
 | Practo (`practo`) | clinic | cloud | EXPORT_ONLY | none | unknown | unknown | hypothesis |
@@ -162,7 +162,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | RingCentral (`ringcentral`) | telephony | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://developers.ringcentral.com/guide/voice/call-log/api) |
 | Rippling (`rippling`) | hr, payroll | cloud | PARTIAL | none | bearer_token | unknown | [2026-12-21](https://developer.rippling.com/documentation/rest-api/essentials/api-limits) |
 | Sage Business Cloud Accounting (`sage_business_cloud`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
-| Salesforce (`salesforce`) | crm | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://trailhead.salesforce.com/content/learn/modules/api_basics/api_basics_overview) |
+| Salesforce (`salesforce`) | crm | cloud | FULL | `salesforce` | oauth2 | unknown | [2026-12-21](https://trailhead.salesforce.com/content/learn/modules/api_basics/api_basics_overview) |
 | SAP ASE (`sybase_ase`) | database | self_hosted | NONE | none | unknown | unknown | hypothesis |
 | SAP Business One (`sap_business_one`) | erp, accounting | hybrid | PARTIAL | none | other | unknown | hypothesis |
 | SAP S/4HANA (`sap_s4hana`) | erp | hybrid | PARTIAL | none | oauth2, basic | unknown | hypothesis |
@@ -210,7 +210,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Zenoti (`zenoti`) | vertical_saas, clinic | cloud | PARTIAL | none | api_key, bearer_token | unknown | [2026-12-22](https://docs.zenoti.com/docs/authentication.md) |
 | Zoho Analytics (`zoho_analytics`) | analytics | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/analytics/api/v2/bulk-api/export-data.html) |
 | Zoho Books (`zoho_books`) | accounting | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://www.zoho.com/books/api/v3/introduction/) |
-| Zoho CRM (`zoho_crm`) | crm | cloud | FULL | none | oauth2 | yes | [2026-12-21](https://www.zoho.com/crm/developer/docs/api/v8/get-records.html) |
+| Zoho CRM (`zoho_crm`) | crm | cloud | FULL | `zoho_crm` | oauth2 | yes | [2026-12-21](https://www.zoho.com/crm/developer/docs/api/v8/get-records.html) |
 | Zoho Desk (`zoho_desk`) | support | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Zoho Inventory (`zoho_inventory`) | erp, retail | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/inventory/api/v1/invoices/) |
 | Zoho Invoice (`zoho_invoice`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/invoice/api/v3/invoices/) |

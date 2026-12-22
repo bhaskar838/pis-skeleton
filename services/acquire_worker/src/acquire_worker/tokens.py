@@ -122,7 +122,7 @@ class TokenActivities:
             self.oauth.vault, token.tenant_id, token.source_id, OAUTH_CREDENTIAL, key, cred
         )
         try:
-            tokens = TokenSet.from_fields(fields)
+            tokens = TokenSet.from_fields(fields, provider)
         except (KeyError, ValueError):
             log.warning("stored tokens DCS cannot read", extra={"source_id": token.source_id})
             return None
@@ -146,7 +146,10 @@ class TokenActivities:
         app = await self.oauth.app(held.provider)
         if app is None:
             return RefreshTokenResult("retry", "app_missing", expires)
-        url = held.provider.token_url
+        try:  # the regional server the account signed in at (ADR-0130)
+            url = held.provider.token_url_for(old.token_server)
+        except ValueError:  # a server this release no longer lists: only a new sign-in mends it
+            return RefreshTokenResult("refused", "refresh_refused", expires)
         session = token_session(held.provider, url, *app, None, self.oauth.policy(url), self.oauth.adapters)
         answer, reason = await asyncio.to_thread(call_refresh, session, url, old.refresh_token)
         if answer is None:

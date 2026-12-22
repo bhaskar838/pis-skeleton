@@ -1,0 +1,110 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Users#getUsers",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/users",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 9001,
+              "name": "Asha Rao",
+              "default_currency": "INR",
+              "locale": "en_IN",
+              "lang": 1,
+              "email": "asha.rao@example.com",
+              "phone": null,
+              "activated": true,
+              "last_login": "2026-03-09 08:00:00",
+              "created": "2025-11-01 08:00:00",
+              "modified": "2026-01-02 08:00:00",
+              "has_created_company": true,
+              "access": [
+                {
+                  "app": "sales",
+                  "admin": true,
+                  "permission_set_id": "62"
+                }
+              ],
+              "active_flag": true,
+              "timezone_name": "Asia/Kolkata",
+              "timezone_offset": "+05:30",
+              "role_id": 1,
+              "icon_url": null,
+              "is_you": true,
+              "is_deleted": false
+            },
+            {
+              "id": 9002,
+              "name": "Vikram Shah",
+              "default_currency": "INR",
+              "locale": "en_IN",
+              "lang": 1,
+              "email": "vikram.shah@example.com",
+              "phone": "+91 98450 77889",
+              "activated": true,
+              "last_login": "2026-03-08 12:30:00",
+              "created": "2025-11-03 08:00:00",
+              "modified": "2026-01-02 08:05:00",
+              "has_created_company": false,
+              "access": [
+                {
+                  "app": "sales",
+                  "admin": false,
+                  "permission_set_id": "63"
+                }
+              ],
+              "active_flag": true,
+              "timezone_name": "Asia/Kolkata",
+              "timezone_offset": "+05:30",
+              "role_id": 1,
+              "icon_url": null,
+              "is_you": false,
+              "is_deleted": false
+            },
+            {
+              "id": 9003,
+              "name": "Leela Menon",
+              "default_currency": "INR",
+              "locale": "en_IN",
+              "lang": 1,
+              "email": "leela.menon@example.com",
+              "phone": null,
+              "activated": true,
+              "last_login": "2026-01-19 17:00:00",
+              "created": "2025-11-05 08:00:00",
+              "modified": "2026-01-20 12:30:00",
+              "has_created_company": false,
+              "access": [
+                {
+                  "app": "sales",
+                  "admin": false,
+                  "permission_set_id": "63"
+                }
+              ],
+              "active_flag": false,
+              "timezone_name": "Asia/Kolkata",
+              "timezone_offset": "+05:30",
+              "role_id": 1,
+              "icon_url": null,
+              "is_you": false,
+              "is_deleted": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

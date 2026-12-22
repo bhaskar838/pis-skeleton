@@ -1,0 +1,135 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Leads",
+        "query": {
+          "fields": "First_Name,Last_Name,Full_Name,Email,Phone,Mobile,Company,Designation,Industry,Lead_Source,Lead_Status,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000500001",
+              "First_Name": "Ravi",
+              "Last_Name": "Kumar",
+              "Full_Name": "Ravi Kumar",
+              "Email": "ravi.kumar@example.com",
+              "Phone": "+91 98450 11223",
+              "Mobile": null,
+              "Company": "Kumar Traders",
+              "Designation": "Owner",
+              "Industry": "Retail",
+              "Lead_Source": "Web Download",
+              "Lead_Status": "Contacted",
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-05T10:00:00+05:30",
+              "Modified_Time": "2026-01-06T09:00:00+05:30"
+            },
+            {
+              "id": "4876876000000500002",
+              "First_Name": "Nisha",
+              "Last_Name": "Pillai",
+              "Full_Name": "Nisha Pillai",
+              "Email": "nisha.pillai@example.com",
+              "Phone": null,
+              "Mobile": "+91 99001 22334",
+              "Company": "Pillai Fitness Studio",
+              "Designation": "Founder",
+              "Industry": null,
+              "Lead_Source": "Trade Show",
+              "Lead_Status": "Pre-Qualified",
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-08T10:00:00+05:30",
+              "Modified_Time": "2026-01-12T11:30:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "leads-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Leads",
+        "query": {
+          "fields": "First_Name,Last_Name,Full_Name,Email,Phone,Mobile,Company,Designation,Industry,Lead_Source,Lead_Status,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "leads-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000500003",
+              "First_Name": null,
+              "Last_Name": "Fernandes",
+              "Full_Name": "Fernandes",
+              "Email": null,
+              "Phone": "+91 80 4000 1234",
+              "Mobile": null,
+              "Company": "Coastal Sports Club",
+              "Designation": null,
+              "Industry": "Sports",
+              "Lead_Source": "Cold Call",
+              "Lead_Status": "Lost Lead",
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-10T10:00:00+05:30",
+              "Modified_Time": "2026-01-20T16:45:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "leads-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

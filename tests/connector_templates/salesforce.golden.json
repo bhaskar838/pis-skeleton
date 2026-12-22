@@ -1,0 +1,897 @@
+{
+ "accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"Id\"))",
+   "first_seen_at": "parse_datetime(col(\"CreatedDate\"), \"ISO 8601\")",
+   "industry": "trim(col(\"Industry\"))",
+   "lifecycle_stage": "map_values(col(\"Type\"), {\"Prospect\": \"prospect\", \"Customer - Direct\": \"active\", \"Customer - Channel\": \"active\"}, \"other\")",
+   "name": "trim(col(\"Name\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")",
+   "type": "\"b2b\"",
+   "website": "trim(col(\"Website\"))"
+  },
+  "notes": [
+   "matched template salesforce_accounts@1: Salesforce accounts: one row per company"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "001Hs00000B2cdAIAR",
+    "first_seen_at": "2026-01-02T09:00:00+00:00",
+    "industry": "Healthcare",
+    "lifecycle_stage": "active",
+    "name": "Lotus Wellness Pvt Ltd",
+    "phone_e164": "+918025550101",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b",
+    "website": "https://lotus.example.com"
+   },
+   {
+    "code": "001Hs00000B2cdBIAR",
+    "first_seen_at": "2026-01-21T09:00:00+00:00",
+    "industry": "Retail",
+    "lifecycle_stage": "prospect",
+    "name": "Kumar Traders",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2b",
+    "website": null
+   },
+   {
+    "code": "001Hs00000B2cdCIAR",
+    "first_seen_at": "2026-01-15T09:00:00+00:00",
+    "industry": "Manufacturing",
+    "lifecycle_stage": "other",
+    "name": "FitGear Supplies",
+    "phone_e164": "+912260007000",
+    "reasons": [],
+    "row": 3,
+    "type": "b2b",
+    "website": "https://fitgear.example.com"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:salesforce_accounts@1"
+ },
+ "cases": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ticket",
+     "fields": [
+      {
+       "field": "channel",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "priority",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "opened_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "resolved_at",
+       "misfits": 0,
+       "present": 1
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"Type\"))",
+   "channel": "map_values(col(\"Origin\"), {\"Phone\": \"phone\", \"Email\": \"email\", \"Web\": \"web_form\"}, \"other\")",
+   "number": "coalesce(col(\"CaseNumber\"), col(\"Id\"))",
+   "opened_at": "parse_datetime(col(\"CreatedDate\"), \"ISO 8601\")",
+   "priority": "map_values(col(\"Priority\"), {\"Low\": \"low\", \"Medium\": \"normal\", \"High\": \"high\"}, \"other\")",
+   "resolved_at": "parse_datetime(col(\"ClosedDate\"), \"ISO 8601\")",
+   "status": "if_(regex_match(col(\"IsClosed\"), \"^true$\"), \"closed\", map_values(col(\"Status\"), {\"New\": \"new\", \"Working\": \"open\", \"Escalated\": \"open\", \"Closed\": \"closed\"}, \"open\"))",
+   "subject": "trim(col(\"Subject\"))"
+  },
+  "notes": [
+   "matched template salesforce_cases@1: Salesforce cases: one row per support case"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "Problem",
+    "channel": "phone",
+    "number": "00001001",
+    "opened_at": "2026-01-10T05:00:00+00:00",
+    "priority": "high",
+    "reasons": [],
+    "resolved_at": "2026-01-12T10:00:00+00:00",
+    "row": 1,
+    "status": "closed",
+    "subject": "Treadmill belt slipping"
+   },
+   {
+    "category": "Question",
+    "channel": "email",
+    "number": "00001002",
+    "opened_at": "2026-02-03T06:00:00+00:00",
+    "priority": "normal",
+    "reasons": [],
+    "resolved_at": null,
+    "row": 2,
+    "status": "open",
+    "subject": "Invoice copy needed"
+   },
+   {
+    "category": null,
+    "channel": "web_form",
+    "number": "00001003",
+    "opened_at": "2026-02-12T09:00:00+00:00",
+    "priority": "low",
+    "reasons": [],
+    "resolved_at": null,
+    "row": 3,
+    "status": "new",
+    "subject": "Website form: membership pause"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ticket",
+  "template": "template:salesforce_cases@1"
+ },
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"Id\"))",
+   "email": "email_norm(col(\"Email\"))",
+   "first_name": "trim(col(\"FirstName\"))",
+   "full_name": "trim(col(\"Name\"))",
+   "job_title": "trim(col(\"Title\"))",
+   "last_name": "trim(col(\"LastName\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")"
+  },
+  "notes": [
+   "matched template salesforce_contacts@1: Salesforce contacts: one row per person at an account"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "003Hs00000C3deAIAR",
+    "email": "meera.iyer@example.com",
+    "first_name": "Meera",
+    "full_name": "Meera Iyer",
+    "job_title": "Operations Head",
+    "last_name": "Iyer",
+    "phone_e164": "+919886044556",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "003Hs00000C3deBIAR",
+    "email": "ravi.kumar@example.com",
+    "first_name": "Ravi",
+    "full_name": "Ravi Kumar",
+    "job_title": "Owner",
+    "last_name": "Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "003Hs00000C3deCIAR",
+    "email": null,
+    "first_name": "Tara",
+    "full_name": "Tara Singh",
+    "job_title": null,
+    "last_name": "Singh",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:salesforce_contacts@1"
+ },
+ "events": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "duration_minutes",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "duration_minutes": "cast(col(\"DurationInMinutes\"), int)",
+   "kind": "\"meeting\"",
+   "occurred_at": "parse_datetime(col(\"StartDateTime\"), \"ISO 8601\")",
+   "subject": "trim(col(\"Subject\"))"
+  },
+  "notes": [
+   "matched template salesforce_events@1: Salesforce events: one row per calendar event or meeting (from the Bulk API)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "duration_minutes": "120",
+    "kind": "meeting",
+    "occurred_at": "2026-01-12T04:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "subject": "Site visit: Lotus Wellness"
+   },
+   {
+    "duration_minutes": "60",
+    "kind": "meeting",
+    "occurred_at": "2026-01-26T10:30:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "subject": "Equipment demo"
+   },
+   {
+    "duration_minutes": "1440",
+    "kind": "meeting",
+    "occurred_at": "2026-02-12T00:00:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "subject": "Quarterly review"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:salesforce_events@1"
+ },
+ "leads": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "lead",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"Id\"))",
+   "company_name": "trim(col(\"Company\"))",
+   "email": "email_norm(col(\"Email\"))",
+   "full_name": "trim(col(\"Name\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")",
+   "source": "trim(col(\"LeadSource\"))",
+   "status": "if_(regex_match(col(\"IsConverted\"), \"^true$\"), \"converted\", map_values(col(\"Status\"), {\"Open - Not Contacted\": \"new\", \"Working - Contacted\": \"contacted\", \"Closed - Converted\": \"converted\", \"Closed - Not Converted\": \"lost\"}, \"other\"))"
+  },
+  "notes": [
+   "matched template salesforce_leads@1: Salesforce leads: one row per lead"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "00QHs00000E5fgAIAR",
+    "company_name": "Pillai Fitness Studio",
+    "email": "nisha.pillai@example.com",
+    "full_name": "Nisha Pillai",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 1,
+    "source": "Trade Show",
+    "status": "contacted"
+   },
+   {
+    "code": "00QHs00000E5fgBIAR",
+    "company_name": "Kumar Traders",
+    "email": "ravi.kumar@example.com",
+    "full_name": "Ravi Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 2,
+    "source": "Web",
+    "status": "converted"
+   },
+   {
+    "code": "00QHs00000E5fgCIAR",
+    "company_name": "Coastal Sports Club",
+    "email": null,
+    "full_name": "Fernandes",
+    "phone_e164": "+918040001234",
+    "reasons": [],
+    "row": 3,
+    "source": "Phone Inquiry",
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "lead",
+  "template": "template:salesforce_leads@1"
+ },
+ "opportunities": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "opportunity",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "expected_close",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 57500050,
+       "read": 57500050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"Amount\"), decimal), \"INR\")",
+   "code": "trim(col(\"Id\"))",
+   "currency": "\"INR\"",
+   "expected_close": "parse_date(col(\"CloseDate\"), \"%Y-%m-%d\")",
+   "name": "trim(col(\"Name\"))",
+   "status": "if_(regex_match(col(\"IsWon\"), \"^true$\"), \"won\", if_(regex_match(col(\"IsClosed\"), \"^true$\"), \"lost\", \"open\"))"
+  },
+  "notes": [
+   "matched template salesforce_opportunities@1: Salesforce opportunities: one row per deal"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "45000000",
+    "code": "006Hs00000D4efAIAR",
+    "currency": "INR",
+    "expected_close": "2026-01-30",
+    "name": "Lotus Wellness: equipment refresh",
+    "reasons": [],
+    "row": 1,
+    "status": "won"
+   },
+   {
+    "amount_minor": "12500050",
+    "code": "006Hs00000D4efBIAR",
+    "currency": "INR",
+    "expected_close": "2026-03-15",
+    "name": "Kumar Traders: corporate pilot",
+    "reasons": [],
+    "row": 2,
+    "status": "open"
+   },
+   {
+    "amount_minor": null,
+    "code": "006Hs00000D4efCIAR",
+    "currency": "INR",
+    "expected_close": "2026-02-10",
+    "name": "Coastal Sports Club: franchise",
+    "reasons": [],
+    "row": 3,
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "opportunity",
+  "template": "template:salesforce_opportunities@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"Family\"))",
+   "code": "coalesce(col(\"ProductCode\"), col(\"Id\"))",
+   "is_active": "regex_match(col(\"IsActive\"), \"^true$\")",
+   "name": "trim(col(\"Name\"))"
+  },
+  "notes": [
+   "matched template salesforce_products@1: Salesforce products: one row per product"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "Equipment",
+    "code": "TM-T9",
+    "is_active": "true",
+    "name": "Commercial treadmill T9",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "category": "Services",
+    "code": "PT-10",
+    "is_active": "true",
+    "name": "Personal training (10 sessions)",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "category": null,
+    "code": "01tHs00000F6ghCIAR",
+    "is_active": "false",
+    "name": "Resistance bands set",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:salesforce_products@1"
+ },
+ "tasks": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 1
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "direction": "map_values(col(\"CallType\"), {\"Inbound\": \"inbound\", \"Outbound\": \"outbound\", \"Internal\": \"internal\"}, \"internal\")",
+   "kind": "map_values(col(\"TaskSubtype\"), {\"Call\": \"call\", \"Email\": \"email\", \"Task\": \"task\"}, \"task\")",
+   "occurred_at": "coalesce(parse_datetime(col(\"ActivityDate\"), \"%Y-%m-%d\", \"UTC\"), parse_datetime(col(\"CreatedDate\"), \"ISO 8601\"))",
+   "status": "map_values(col(\"Status\"), {\"Not Started\": \"planned\", \"In Progress\": \"planned\", \"Waiting on someone else\": \"planned\", \"Deferred\": \"planned\", \"Completed\": \"done\"}, \"other\")",
+   "subject": "trim(col(\"Subject\"))"
+  },
+  "notes": [
+   "matched template salesforce_tasks@1: Salesforce tasks: one row per task or logged call (from the Bulk API)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "direction": "outbound",
+    "kind": "call",
+    "occurred_at": "2026-01-06T00:00:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Call"
+   },
+   {
+    "direction": null,
+    "kind": "task",
+    "occurred_at": "2026-01-28T00:00:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "done",
+    "subject": "Send revised quote"
+   },
+   {
+    "direction": null,
+    "kind": "task",
+    "occurred_at": "2026-02-12T00:00:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "planned",
+    "subject": "Follow up on pilot terms"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:salesforce_tasks@1"
+ },
+ "users": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"Email\"))",
+   "employee_code": "trim(col(\"Id\"))",
+   "full_name": "trim(col(\"Name\"))",
+   "status": "if_(regex_match(col(\"IsActive\"), \"^true$\"), \"active\", \"left\")"
+  },
+  "notes": [
+   "matched template salesforce_users@1: Salesforce users: one row per person who owns records"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_mrvhmerkhq6vespuygo7jsguwq",
+    "employee_code": "p_dg7msqhc75njse7n6qbwq5ezo4",
+    "full_name": "p_q7pordatgldyqhssyyp6qeh2mx",
+    "reasons": [],
+    "row": 1,
+    "status": "active"
+   },
+   {
+    "email": "p_bjekjougrpp7e65vq5skejzzjd",
+    "employee_code": "p_kasrei6v6t5hvaevqiww7of4ji",
+    "full_name": "p_cfnofnnazcircvzioifln52jiq",
+    "reasons": [],
+    "row": 2,
+    "status": "active"
+   },
+   {
+    "email": "p_x6ytievh6crusxlwfttle2ewvo",
+    "employee_code": "p_ebm4qhma3d5nodxvot74t2imia",
+    "full_name": "p_5towqjwcxba2zaap5pub662zfs",
+    "reasons": [],
+    "row": 3,
+    "status": "left"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:salesforce_users@1"
+ }
+}

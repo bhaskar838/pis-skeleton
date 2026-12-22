@@ -1,0 +1,117 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Products",
+        "query": {
+          "fields": "Product_Name,Product_Code,Product_Category,Unit_Price,Product_Active,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000800001",
+              "Product_Name": "Commercial treadmill T9",
+              "Product_Code": "TM-T9",
+              "Product_Category": "Equipment",
+              "Unit_Price": 285000,
+              "Product_Active": true,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-01T10:00:00+05:30",
+              "Modified_Time": "2026-01-02T10:00:00+05:30"
+            },
+            {
+              "id": "4876876000000800002",
+              "Product_Name": "Personal training (10 sessions)",
+              "Product_Code": "PT-10",
+              "Product_Category": "Services",
+              "Unit_Price": 15000.5,
+              "Product_Active": true,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-01T10:00:00+05:30",
+              "Modified_Time": "2026-01-07T10:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "products-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Products",
+        "query": {
+          "fields": "Product_Name,Product_Code,Product_Category,Unit_Price,Product_Active,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "products-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000800003",
+              "Product_Name": "Resistance bands set",
+              "Product_Code": null,
+              "Product_Category": null,
+              "Unit_Price": null,
+              "Product_Active": false,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-03T10:00:00+05:30",
+              "Modified_Time": "2026-02-01T10:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "products-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

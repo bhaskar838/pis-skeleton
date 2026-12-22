@@ -1,0 +1,91 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, Name, ProductCode, Family, IsActive, CreatedDate, LastModifiedDate, SystemModstamp FROM Product2 ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QPRO1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Product2",
+                "url": "/services/data/v68.0/sobjects/Product2/01tHs00000F6ghAIAR"
+              },
+              "Id": "01tHs00000F6ghAIAR",
+              "Name": "Commercial treadmill T9",
+              "ProductCode": "TM-T9",
+              "Family": "Equipment",
+              "IsActive": true,
+              "CreatedDate": "2026-01-01T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-02T04:30:00.000+0000",
+              "SystemModstamp": "2026-01-02T04:30:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Product2",
+                "url": "/services/data/v68.0/sobjects/Product2/01tHs00000F6ghBIAR"
+              },
+              "Id": "01tHs00000F6ghBIAR",
+              "Name": "Personal training (10 sessions)",
+              "ProductCode": "PT-10",
+              "Family": "Services",
+              "IsActive": true,
+              "CreatedDate": "2026-01-01T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-07T04:30:00.000+0000",
+              "SystemModstamp": "2026-01-07T04:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QPRO1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Product2",
+                "url": "/services/data/v68.0/sobjects/Product2/01tHs00000F6ghCIAR"
+              },
+              "Id": "01tHs00000F6ghCIAR",
+              "Name": "Resistance bands set",
+              "ProductCode": null,
+              "Family": null,
+              "IsActive": false,
+              "CreatedDate": "2026-01-03T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-01T04:30:00.000+0000",
+              "SystemModstamp": "2026-02-01T04:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

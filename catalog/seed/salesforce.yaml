@@ -1,4 +1,5 @@
 # Salesforce (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0130): REST queries, and the Bulk API 2.0 for tasks and events.
 id: salesforce
 display_name: Salesforce
 vendor_url: https://www.salesforce.com
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, in, eu, us]
 channels:
   api:
-    connector: null
+    connector: salesforce
     auth: [oauth2]
     coverage: FULL
     objects: [accounts, contacts, leads, opportunities, cases, campaigns, tasks, events, products, price_books,
@@ -22,7 +23,7 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: salesforce
 verified_source: https://trailhead.salesforce.com/content/learn/modules/api_basics/api_basics_overview
 verified_at: "2026-12-21"
 notes: "Bulk API 2.0 for 50,000 records and more; changes through Change Data Capture on the Pub/Sub API.

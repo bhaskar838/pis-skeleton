@@ -10,9 +10,15 @@ one provider may serve several connectors (Google's), so scopes are per connecto
   (``challenge_of``, S256 only).
 * the acquire worker exchanges the code and later refreshes (Authlib's client, behind the egress guard), and keeps the
   answer as a :class:`TokenSet` (``token_set``): the access token, the refresh token, when the access token expires.
+* a vendor that gives each account its own API address in the token answer (Salesforce's ``instance_url``, Zoho's and
+  Pipedrive's ``api_domain``) names that field under ``keep``, with the pattern every value must fit; the value is
+  kept with the tokens and a connector reads its API there (``RestConnector.BASE_FROM``, ADR-0130). A vendor that
+  signs each account in at its own region's server (Zoho's ``accounts-server``) lists those servers under
+  ``regional``; the callback's server, when it is one of them, is where the code is exchanged and every refresh goes.
 
 Rules a schema cannot say: the file is named after its ``provider``; every URL is https; a scope never holds the
-separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again).
+separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again); a
+kept field's pattern compiles and its simulator example fits it; the token endpoint's own server is a regional one.
 Errors name the path and the rule, never a value. Nothing here performs I/O beyond reading the files.
 """
 
@@ -21,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import importlib.resources
 import json
+import re
 import secrets
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -58,6 +65,26 @@ Refresh = Literal["none", "static", "rotating"]
 
 
 @dataclass(frozen=True)
+class Kept:
+    """A field of the token answer DCS keeps with the tokens: every value must fit ``pattern`` (whole), and the
+    vendor simulator answers ``example``."""
+
+    pattern: re.Pattern[str]
+    example: str
+
+    def fits(self, value: object) -> bool:
+        return isinstance(value, str) and len(value) <= 300 and self.pattern.fullmatch(value) is not None
+
+
+@dataclass(frozen=True)
+class Regional:
+    """Servers that each sign in their own region's accounts: the callback names one in ``param``."""
+
+    param: str
+    servers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Provider:
     id: str
     title: str
@@ -75,10 +102,28 @@ class Provider:
     authorize_params: Mapping[str, str] = field(default_factory=dict)
     access_lifetime_s: int | None = None  # when the token answer has no expires_in
     revoke_url: str | None = None
+    keep: Mapping[str, Kept] = field(default_factory=dict)
+    regional: Regional | None = None
 
     @property
     def token_host(self) -> str:
         return (urlsplit(self.token_url).hostname or "").lower()
+
+    def server(self, value: str | None) -> str | None:
+        """A callback's regional server as one of the provider's (``None``: none named, or the provider has none).
+        Raises ``ValueError`` for a server the provider does not list."""
+        if value is None or self.regional is None:
+            return None
+        server = value.strip().rstrip("/").lower()
+        if server not in self.regional.servers:
+            raise ValueError("not one of the provider's regional servers")
+        return server
+
+    def token_url_for(self, server: str | None) -> str:
+        """Where a code is exchanged and a token refreshed: the token endpoint's path on the account's regional
+        server, else the token endpoint itself."""
+        chosen = self.server(server)
+        return self.token_url if chosen is None else chosen + urlsplit(self.token_url).path
 
     @property
     def token_auth_method(self) -> str:
@@ -122,6 +167,21 @@ def provider_errors(doc: Any, name: str | None = None) -> list[str]:
         errors.append("/scopes: a scope holds the separator")
     if doc["refresh"] == "none" and "access_lifetime_s" not in doc.get("tokens", {}):
         errors.append("/tokens/access_lifetime_s: required when there is no refresh token")
+    for field_name, kept in doc.get("keep", {}).items():
+        try:
+            pattern = re.compile(kept["pattern"])
+        except re.error:
+            errors.append(f"/keep/{field_name}/pattern: a regular expression")
+            continue
+        if pattern.fullmatch(kept["example"]) is None:
+            errors.append(f"/keep/{field_name}/example: fits the pattern")
+    if "regional" in doc:
+        servers = doc["regional"]["servers"]
+        if any(urlsplit(s).scheme != "https" or urlsplit(s).path not in ("", "/") for s in servers):
+            errors.append("/regional/servers: https origins")
+        origin = urlsplit(doc["token_url"])
+        if f"{origin.scheme}://{origin.netloc}".lower() not in [s.rstrip("/").lower() for s in servers]:
+            errors.append("/regional/servers: the token endpoint's own server")
     return errors
 
 
@@ -148,6 +208,17 @@ def parse_provider(doc: Any, name: str | None = None) -> Provider:
         authorize_params=dict(doc.get("authorize_params", {})),
         access_lifetime_s=doc.get("tokens", {}).get("access_lifetime_s"),
         revoke_url=doc.get("revoke_url"),
+        keep={
+            name: Kept(re.compile(kept["pattern"]), kept["example"])
+            for name, kept in doc.get("keep", {}).items()
+        },
+        regional=(
+            Regional(
+                doc["regional"]["param"], tuple(s.rstrip("/").lower() for s in doc["regional"]["servers"])
+            )
+            if "regional" in doc
+            else None
+        ),
     )
 
 
@@ -227,35 +298,45 @@ def authorize_url(
 @dataclass(frozen=True)
 class TokenSet:
     """What DCS keeps of a token answer, sealed as the source's ``oauth_token`` credential. ``scope`` is what the
-    vendor granted when it says so."""
+    vendor granted when it says so; ``kept`` the answer's fields the provider keeps (an account's API address);
+    ``token_server`` the regional server the account signs in at, which every refresh goes to."""
 
     access_token: str = field(repr=False)
     refresh_token: str | None = field(default=None, repr=False)
     expires_at: datetime | None = None
     scope: str | None = None
+    kept: Mapping[str, str] = field(default_factory=dict)
+    token_server: str | None = None
 
     def fields(self) -> dict[str, str]:
-        """The credential's fields: text only, as a source's credential always is."""
-        out = {"access_token": self.access_token, "token_type": "bearer"}
+        """The credential's fields: text only, as a source's credential always is. Kept fields go under their own
+        names, which a connector reads (``BASE_FROM``)."""
+        out = {**self.kept, "access_token": self.access_token, "token_type": "bearer"}
         if self.refresh_token:
             out["refresh_token"] = self.refresh_token
         if self.expires_at is not None:
             out["expires_at"] = self.expires_at.astimezone(UTC).isoformat()
         if self.scope:
             out["scope"] = self.scope
+        if self.token_server:
+            out["token_server"] = self.token_server
         return out
 
     @classmethod
-    def from_fields(cls, fields: Mapping[str, str]) -> TokenSet:
+    def from_fields(cls, fields: Mapping[str, str], provider: Provider | None = None) -> TokenSet:
+        """The stored credential as a token set; ``provider`` says which fields were kept."""
         access = fields.get("access_token")
         if not access:
             raise TokenAnswerError("the credential holds no access token")
         expires = fields.get("expires_at")
+        names = provider.keep if provider is not None else {}
         return cls(
             access,
             fields.get("refresh_token") or None,
             datetime.fromisoformat(expires) if expires else None,
             fields.get("scope") or None,
+            {name: fields[name] for name in names if fields.get(name)},
+            fields.get("token_server") or None,
         )
 
     def fingerprint(self) -> str:
@@ -264,11 +345,18 @@ class TokenSet:
 
 
 def token_set(
-    answer: Mapping[str, Any], *, provider: Provider, now: datetime, earlier: TokenSet | None = None
+    answer: Mapping[str, Any],
+    *,
+    provider: Provider,
+    now: datetime,
+    earlier: TokenSet | None = None,
+    server: str | None = None,
 ) -> TokenSet:
     """A token endpoint's answer as a :class:`TokenSet`. A bearer access token is required; ``expires_in`` (or the
     provider's lifetime) gives ``expires_at``; a refresh answer without a refresh token keeps the earlier one
-    (``static``), while a ``rotating`` provider must send a new one."""
+    (``static``), while a ``rotating`` provider must send a new one. Each field the provider keeps must fit its
+    pattern; a code's answer must hold it, a refresh's may leave it out and the earlier value stays. ``server``: the
+    regional server the code was exchanged at (a refresh keeps the earlier one)."""
     access = answer.get("access_token")
     if not isinstance(access, str) or not access or len(access) > MAX_TOKEN:
         raise TokenAnswerError("the answer holds no access token")
@@ -291,9 +379,21 @@ def token_set(
     scope = answer.get("scope")
     if isinstance(scope, list):
         scope = provider.scope_separator.join(str(s) for s in scope)
+    kept: dict[str, str] = {}
+    for name, rule in provider.keep.items():
+        value = answer.get(name)
+        if value is None and earlier is not None and name in earlier.kept:
+            value = earlier.kept[name]
+        if value is None:
+            raise TokenAnswerError(f"the answer holds no {name}")
+        if not rule.fits(value):
+            raise TokenAnswerError(f"the answer's {name} is not an address DCS reaches")
+        kept[name] = str(value)
     return TokenSet(
         access,
         refresh or None,
         expires,
         scope if isinstance(scope, str) and scope else (earlier.scope if earlier else None),
+        kept,
+        provider.server(server) if server is not None else (earlier.token_server if earlier else None),
     )

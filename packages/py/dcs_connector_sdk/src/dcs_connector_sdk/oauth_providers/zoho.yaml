@@ -1,0 +1,45 @@
+# Zoho (ADR-0130): one sign-in page for every region, but each account lives in one data centre: the callback names
+# its accounts server (accounts-server), where the code is exchanged and every refresh goes (Zoho refuses a token call
+# at another), and the token answer names its API address (api_domain), which DCS keeps and Zoho CRM's requests go
+# to. access_type=offline asks for a refresh token; it never expires, and a refresh answers no new one. Zoho documents
+# neither PKCE nor whether a second sign-in answers a refresh token again (P4-Q2: checked when DCS's app exists).
+# Access tokens last an hour (expires_in). Scopes are comma-separated. Revocation takes the token in the query.
+provider: zoho
+title: Zoho
+reference: https://www.zoho.com/crm/developer/docs/api/v8/multi-dc.html
+authorize_url: https://accounts.zoho.com/oauth/v2/auth
+token_url: https://accounts.zoho.com/oauth/v2/token
+revoke_url: https://accounts.zoho.com/oauth/v2/token/revoke
+pkce: false
+client_auth: body
+refresh: static
+scope_separator: ","
+authorize_params:
+  access_type: offline
+scopes:
+  base: [ZohoCRM.users.READ, ZohoCRM.settings.modules.READ]
+  connectors:
+    zoho_crm:
+      leads: [ZohoCRM.modules.leads.READ]
+      contacts: [ZohoCRM.modules.contacts.READ]
+      accounts: [ZohoCRM.modules.accounts.READ]
+      deals: [ZohoCRM.modules.deals.READ]
+      products: [ZohoCRM.modules.products.READ]
+      tasks: [ZohoCRM.modules.tasks.READ]
+      calls: [ZohoCRM.modules.calls.READ]
+      events: [ZohoCRM.modules.events.READ]
+      users: [ZohoCRM.users.READ]
+keep:
+  api_domain:
+    pattern: ^https://www\.zohoapis\.(com|eu|in|com\.au|jp|com\.cn|ca)$
+    example: https://www.zohoapis.in
+regional:
+  param: accounts-server
+  servers:
+    - https://accounts.zoho.com
+    - https://accounts.zoho.eu
+    - https://accounts.zoho.in
+    - https://accounts.zoho.com.au
+    - https://accounts.zoho.jp
+    - https://accounts.zoho.com.cn
+    - https://accounts.zohocloud.ca

@@ -1,0 +1,115 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, Name, AccountId, Amount, StageName, Probability, CloseDate, Type, LeadSource, IsClosed, IsWon, ForecastCategory, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Opportunity ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QOPP1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Opportunity",
+                "url": "/services/data/v68.0/sobjects/Opportunity/006Hs00000D4efAIAR"
+              },
+              "Id": "006Hs00000D4efAIAR",
+              "Name": "Lotus Wellness: equipment refresh",
+              "AccountId": "001Hs00000B2cdAIAR",
+              "Amount": 450000.0,
+              "StageName": "Closed Won",
+              "Probability": 100.0,
+              "CloseDate": "2026-01-30",
+              "Type": "Existing Customer - Upgrade",
+              "LeadSource": "Partner Referral",
+              "IsClosed": true,
+              "IsWon": true,
+              "ForecastCategory": "Closed",
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-05T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-02T12:30:00.000+0000",
+              "SystemModstamp": "2026-02-02T12:30:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Opportunity",
+                "url": "/services/data/v68.0/sobjects/Opportunity/006Hs00000D4efBIAR"
+              },
+              "Id": "006Hs00000D4efBIAR",
+              "Name": "Kumar Traders: corporate pilot",
+              "AccountId": "001Hs00000B2cdBIAR",
+              "Amount": 125000.5,
+              "StageName": "Negotiation/Review",
+              "Probability": 90.0,
+              "CloseDate": "2026-03-15",
+              "Type": "New Customer",
+              "LeadSource": "Web",
+              "IsClosed": false,
+              "IsWon": false,
+              "ForecastCategory": "Commit",
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-22T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-07T06:30:00.000+0000",
+              "SystemModstamp": "2026-02-07T06:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QOPP1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Opportunity",
+                "url": "/services/data/v68.0/sobjects/Opportunity/006Hs00000D4efCIAR"
+              },
+              "Id": "006Hs00000D4efCIAR",
+              "Name": "Coastal Sports Club: franchise",
+              "AccountId": null,
+              "Amount": null,
+              "StageName": "Closed Lost",
+              "Probability": 0.0,
+              "CloseDate": "2026-02-10",
+              "Type": "New Customer",
+              "LeadSource": "Phone Inquiry",
+              "IsClosed": true,
+              "IsWon": false,
+              "ForecastCategory": "Omitted",
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2026-01-09T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-13T08:50:00.000+0000",
+              "SystemModstamp": "2026-02-13T08:50:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

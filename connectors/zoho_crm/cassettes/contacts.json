@@ -1,0 +1,138 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Contacts",
+        "query": {
+          "fields": "First_Name,Last_Name,Full_Name,Email,Phone,Mobile,Title,Department,Account_Name,Lead_Source,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000550001",
+              "First_Name": "Meera",
+              "Last_Name": "Iyer",
+              "Full_Name": "Meera Iyer",
+              "Email": "meera.iyer@example.com",
+              "Phone": "+91 98860 44556",
+              "Mobile": null,
+              "Title": "Operations Head",
+              "Department": "Operations",
+              "Account_Name": {
+                "name": "Lotus Wellness Pvt Ltd",
+                "id": "4876876000000600002"
+              },
+              "Lead_Source": "Partner",
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-03T10:00:00+05:30",
+              "Modified_Time": "2026-01-04T12:00:00+05:30"
+            },
+            {
+              "id": "4876876000000550002",
+              "First_Name": "Ravi",
+              "Last_Name": "Kumar",
+              "Full_Name": "Ravi Kumar",
+              "Email": "ravi.kumar@example.com",
+              "Phone": "+91 98450 11223",
+              "Mobile": null,
+              "Title": "Owner",
+              "Department": null,
+              "Account_Name": {
+                "name": "Kumar Traders",
+                "id": "4876876000000600001"
+              },
+              "Lead_Source": "Web Download",
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-21T10:00:00+05:30",
+              "Modified_Time": "2026-01-21T15:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "contacts-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Contacts",
+        "query": {
+          "fields": "First_Name,Last_Name,Full_Name,Email,Phone,Mobile,Title,Department,Account_Name,Lead_Source,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "contacts-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000550003",
+              "First_Name": "Tara",
+              "Last_Name": "Singh",
+              "Full_Name": "Tara Singh",
+              "Email": null,
+              "Phone": null,
+              "Mobile": "+91 97000 12121",
+              "Title": null,
+              "Department": null,
+              "Account_Name": null,
+              "Lead_Source": null,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-25T10:00:00+05:30",
+              "Modified_Time": "2026-02-02T09:15:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "contacts-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

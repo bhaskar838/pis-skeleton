@@ -51,6 +51,31 @@
       "properties": {
         "access_lifetime_s": {"type": "integer", "minimum": 60, "description": "How long an access token lasts when the answer has no expires_in"}
       }
+    },
+    "keep": {
+      "type": "object",
+      "description": "Fields of the token answer kept with the tokens (an account's own API address: Salesforce's instance_url), each checked against its pattern (ADR-0130)",
+      "maxProperties": 4,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]{1,39}$", "not": {"enum": ["access_token", "refresh_token", "token_type", "expires_at", "expires_in", "scope", "token_server"]}},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "example"],
+        "properties": {
+          "pattern": {"type": "string", "minLength": 10, "maxLength": 300, "pattern": "^\\^https://.*\\$$", "description": "A regular expression every value must fit whole: an https address"},
+          "example": {"type": "string", "maxLength": 300, "description": "The value the vendor simulator answers"}
+        }
+      }
+    },
+    "regional": {
+      "type": "object",
+      "description": "Servers that each sign in their own region's accounts (Zoho's accounts-server): the callback names one, and the code is exchanged and every refresh sent there (ADR-0130)",
+      "additionalProperties": false,
+      "required": ["param", "servers"],
+      "properties": {
+        "param": {"type": "string", "pattern": "^[a-z][a-z-]{1,39}$"},
+        "servers": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "format": "uri", "maxLength": 100}}
+      }
     }
   },
   "$defs": {

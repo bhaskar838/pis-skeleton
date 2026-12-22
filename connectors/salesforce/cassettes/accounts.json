@@ -1,0 +1,112 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, Name, Type, Industry, AccountNumber, Phone, Website, BillingCity, BillingCountry, NumberOfEmployees, OwnerId, ParentId, CreatedDate, LastModifiedDate, SystemModstamp FROM Account ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QACC1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Account",
+                "url": "/services/data/v68.0/sobjects/Account/001Hs00000B2cdAIAR"
+              },
+              "Id": "001Hs00000B2cdAIAR",
+              "Name": "Lotus Wellness Pvt Ltd",
+              "Type": "Customer - Direct",
+              "Industry": "Healthcare",
+              "AccountNumber": "LW-1001",
+              "Phone": "+91 80 2555 0101",
+              "Website": "https://lotus.example.com",
+              "BillingCity": "Bengaluru",
+              "BillingCountry": "India",
+              "NumberOfEmployees": 45,
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "ParentId": null,
+              "CreatedDate": "2026-01-02T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-04T06:35:00.000+0000",
+              "SystemModstamp": "2026-01-04T06:35:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Account",
+                "url": "/services/data/v68.0/sobjects/Account/001Hs00000B2cdBIAR"
+              },
+              "Id": "001Hs00000B2cdBIAR",
+              "Name": "Kumar Traders",
+              "Type": "Prospect",
+              "Industry": "Retail",
+              "AccountNumber": null,
+              "Phone": null,
+              "Website": null,
+              "BillingCity": "Mysuru",
+              "BillingCountry": "India",
+              "NumberOfEmployees": null,
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "ParentId": null,
+              "CreatedDate": "2026-01-21T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-21T09:35:00.000+0000",
+              "SystemModstamp": "2026-01-21T09:35:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QACC1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Account",
+                "url": "/services/data/v68.0/sobjects/Account/001Hs00000B2cdCIAR"
+              },
+              "Id": "001Hs00000B2cdCIAR",
+              "Name": "FitGear Supplies",
+              "Type": "Other",
+              "Industry": "Manufacturing",
+              "AccountNumber": "FG-77",
+              "Phone": "+91 22 6000 7000",
+              "Website": "https://fitgear.example.com",
+              "BillingCity": "Mumbai",
+              "BillingCountry": "India",
+              "NumberOfEmployees": 120,
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "ParentId": null,
+              "CreatedDate": "2026-01-15T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-05T04:30:00.000+0000",
+              "SystemModstamp": "2026-02-05T04:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

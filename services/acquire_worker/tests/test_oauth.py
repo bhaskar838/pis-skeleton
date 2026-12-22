@@ -1,7 +1,8 @@
 """``acquire.exchange_code`` (P4-T5b, ADR-0122) on a real Control DB, as ``dcs_control_acquire``, behind control-api's
 OAuth start and callback: the code and the verifier are opened only for the source and sign-in they were sealed for,
 exchanged at the provider's token endpoint with the panel's app (its secret read by this login alone), and the tokens
-sealed with the tenant's key as the source's ``oauth_token`` credential. The vendor's refusals come back as reason
+sealed with the tenant's key as the source's ``oauth_token`` credential; a regional account at its own server, with its
+API address kept (ADR-0130). The vendor's refusals come back as reason
 codes; no log line holds a code, a verifier, the app's secret or a token. The token endpoint is a stand-in adapter;
 ``test_a_private_token_host_is_blocked`` goes through the real egress guard."""
 
@@ -10,6 +11,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -38,7 +40,7 @@ from control_api.keys import build_key_service
 from control_api.models import Credential, TenantKey
 from control_api.state import WorkflowUnavailableError
 from control_api.testing import TRANSIT_PUBLIC
-from dcs_connector_sdk.oauth import Provider
+from dcs_connector_sdk.oauth import Kept, Provider, Regional
 from dcs_connector_sdk.rest import RestConnector, RestStream
 from dcs_contracts.workflows import (
     EXCHANGE_CODE_WORKFLOW,
@@ -212,15 +214,16 @@ async def oauth_source(control: Any, org: dict[str, Any]) -> str:
     return str(r.json()["id"])
 
 
-async def sign_in(control: Any, org: dict[str, Any], source_id: str, code: str = CODE) -> Any:
+async def sign_in(
+    control: Any, org: dict[str, Any], source_id: str, code: str = CODE, server: str | None = None
+) -> Any:
     r = await control.client.get(
         "/v1/oauth/hubspot/start", params={"source_id": source_id}, headers=org["headers"]
     )
     assert r.status_code == 200, r.text
     state = parse_qs(urlsplit(r.json()["authorize_url"]).query)["state"][0]
-    return await control.client.get(
-        "/v1/oauth/callback", params={"state": state, "code": code}, headers=org["headers"]
-    )
+    params = {"state": state, "code": code} | ({"server": server} if server is not None else {})
+    return await control.client.get("/v1/oauth/callback", params=params, headers=org["headers"])
 
 
 def service_logs(caplog: pytest.LogCaptureFixture) -> str:
@@ -424,3 +427,44 @@ def test_token_errors_become_reasons() -> None:
     assert reason_for("invalid_grant") == "code_refused"
     assert reason_for("invalid_client") == reason_for("unauthorized_client") == "app_refused"
     assert reason_for("server_error") == reason_for(None) == "vendor_error"
+
+
+async def test_a_regional_account_is_exchanged_at_its_server_and_its_address_kept(
+    control: Any,
+    org: dict[str, Any],
+    worker: tuple[OAuthActivities, TokenEndpoint],
+    provider: Provider,
+) -> None:
+    """ADR-0130: the callback names the account's server, where the code is exchanged; the answer's API address is
+    kept with the tokens, with the server every refresh goes to. A server the provider does not list sends nothing."""
+    acts, endpoint = worker
+    regional = dataclasses.replace(
+        provider,
+        keep={"api_domain": Kept(re.compile(r"^https://api\.hubapi\.(com|eu)$"), "https://api.hubapi.com")},
+        regional=Regional("accounts-server", ("https://api.hubapi.com", "https://api.hubapi.eu")),
+    )
+    control.state.oauth_providers["hubspot"] = regional
+    acts.providers["hubspot"] = regional
+    endpoint.answer = endpoint.answer | {"api_domain": "https://api.hubapi.eu"}
+    source_id = await oauth_source(control, org)
+
+    r = await sign_in(control, org, source_id, server="https://api.hubapi.EU/")
+    assert r.status_code == 200, r.text
+    [request] = endpoint.requests
+    assert request.url == "https://api.hubapi.eu/oauth/2026-03/token"
+    assert endpoint.policies[-1].hosts == frozenset({"api.hubapi.eu"})
+    held = await tokens_of(control, org, source_id)
+    assert held is not None
+    assert held[0]["api_domain"] == "https://api.hubapi.eu"
+    assert held[0]["token_server"] == "https://api.hubapi.eu"
+
+    endpoint.requests.clear()
+    refused = await sign_in(control, org, source_id, server="https://evil.test")
+    assert refused.status_code == 400 and refused.json()["type"].endswith("/oauth-code-invalid")
+    assert endpoint.requests == []
+
+    endpoint.answer = endpoint.answer | {"api_domain": "https://api.evil.test"}  # not an address DCS reaches
+    bad = await sign_in(control, org, source_id)
+    assert bad.status_code == 409 and bad.json()["reason"] == "vendor_error", bad.text
+    again = await tokens_of(control, org, source_id)
+    assert again is not None and again[0]["api_domain"] == "https://api.hubapi.eu"  # the earlier tokens stay

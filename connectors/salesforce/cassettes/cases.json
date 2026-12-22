@@ -1,0 +1,115 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, CaseNumber, Subject, Status, Priority, Origin, Type, Reason, IsClosed, ClosedDate, AccountId, ContactId, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Case ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QCAS1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Case",
+                "url": "/services/data/v68.0/sobjects/Case/500Hs00000G7hiAIAR"
+              },
+              "Id": "500Hs00000G7hiAIAR",
+              "CaseNumber": "00001001",
+              "Subject": "Treadmill belt slipping",
+              "Status": "Closed",
+              "Priority": "High",
+              "Origin": "Phone",
+              "Type": "Problem",
+              "Reason": "Equipment Complexity",
+              "IsClosed": true,
+              "ClosedDate": "2026-01-12T10:00:00.000+0000",
+              "AccountId": "001Hs00000B2cdAIAR",
+              "ContactId": "003Hs00000C3deAIAR",
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2026-01-10T05:00:00.000+0000",
+              "LastModifiedDate": "2026-01-12T10:00:00.000+0000",
+              "SystemModstamp": "2026-01-12T10:00:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Case",
+                "url": "/services/data/v68.0/sobjects/Case/500Hs00000G7hiBIAR"
+              },
+              "Id": "500Hs00000G7hiBIAR",
+              "CaseNumber": "00001002",
+              "Subject": "Invoice copy needed",
+              "Status": "Working",
+              "Priority": "Medium",
+              "Origin": "Email",
+              "Type": "Question",
+              "Reason": null,
+              "IsClosed": false,
+              "ClosedDate": null,
+              "AccountId": "001Hs00000B2cdBIAR",
+              "ContactId": null,
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2026-02-03T06:00:00.000+0000",
+              "LastModifiedDate": "2026-02-04T07:00:00.000+0000",
+              "SystemModstamp": "2026-02-04T07:00:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QCAS1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Case",
+                "url": "/services/data/v68.0/sobjects/Case/500Hs00000G7hiCIAR"
+              },
+              "Id": "500Hs00000G7hiCIAR",
+              "CaseNumber": "00001003",
+              "Subject": "Website form: membership pause",
+              "Status": "New",
+              "Priority": "Low",
+              "Origin": "Web",
+              "Type": null,
+              "Reason": null,
+              "IsClosed": false,
+              "ClosedDate": null,
+              "AccountId": null,
+              "ContactId": null,
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-02-12T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-12T09:00:00.000+0000",
+              "SystemModstamp": "2026-02-12T09:00:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

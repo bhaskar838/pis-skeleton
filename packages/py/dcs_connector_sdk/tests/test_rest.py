@@ -680,3 +680,153 @@ def test_a_page_cap_ends_the_read_before_the_page_the_vendor_would_refuse(
         )
     )
     assert out.logs == [] and replay.unplayed() == []
+
+
+# -- an account's own address (ADR-0130) ------------------------------------------------------------------------------
+class Seen(Refuse):
+    """Records each request's address, then fails it."""
+
+    def __init__(self) -> None:
+        super().__init__(requests.ConnectionError())
+        self.urls: list[str] = []
+
+    def send(self, request: requests.PreparedRequest, **kwargs: Any) -> requests.Response:
+        self.urls.append(request.url or "")
+        return super().send(request, **kwargs)
+
+
+def _own_address(acme_cls: Any) -> Any:
+    spec = dict(acme_cls.SPEC_DOC) | {"auth": [{"type": "oauth2", "provider": "salesforce"}]}
+    return type("OwnAddress", (acme_cls,), {"BASE_FROM": "instance_url", "SPEC_DOC": spec})
+
+
+OAUTH = ResolvedConfig(
+    settings={"start_date": "2026-01-01"},
+    auth_type="oauth2",
+    credentials={"access_token": "at", "instance_url": "https://northwind.my.salesforce.com"},
+)
+
+
+def test_requests_go_to_the_address_the_sign_in_answered(acme_cls: Any) -> None:
+    seen = Seen()
+    own = _own_address(acme_cls)(requests.Session())  # no retries: each address once
+    own.session.mount("https://", seen)
+    spec = own.spec()
+    assert own.base_for(spec, OAUTH) == "https://northwind.my.salesforce.com"
+    assert own.check(OAUTH) == CheckResult(False, "unreachable")
+    with pytest.raises(ConnectorError):
+        list(own.read(OAUTH, [ORDERS], {}))
+    assert [u.split("?")[0] for u in seen.urls] == [
+        "https://northwind.my.salesforce.com/v1/me",
+        "https://northwind.my.salesforce.com/v1/orders",
+    ]
+    simulated = dataclasses.replace(OAUTH, base_url="http://simulator:8090/api/acme")
+    assert own.base_for(spec, simulated) == "http://simulator:8090/api/acme"  # the deployment's address wins
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        {"access_token": "at"},
+        {"access_token": "at", "instance_url": "https://evil.test"},
+        {"access_token": "at", "instance_url": "https://northwind.my.salesforce.com.evil.test"},
+    ],
+)
+def test_an_address_that_does_not_fit_is_refused_before_any_request(
+    acme_cls: Any, credentials: dict[str, str]
+) -> None:
+    seen = Seen()
+    own = _own_address(acme_cls)(requests.Session())  # no retries: each address once
+    own.session.mount("https://", seen)
+    cfg = dataclasses.replace(OAUTH, credentials=credentials)
+    assert own.settings_errors(cfg) == ["/credentials/instance_url: the sign-in's address"]
+    assert own.check(cfg) == CheckResult(False, "invalid_settings")
+    with pytest.raises(ConnectorError) as exc:
+        list(own.read(cfg, [ORDERS], {}))
+    assert exc.value.reason == "invalid_settings" and seen.urls == []
+    with pytest.raises(ConnectorError):
+        own.base_for(own.spec(), cfg)
+
+
+def test_an_api_key_source_of_a_connector_with_an_own_address_uses_the_base_url(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    own = _own_address(acme_cls)
+    doc = dict(own.SPEC_DOC) | {
+        "auth": [*acme_cls.SPEC_DOC["auth"][:1], {"type": "oauth2", "provider": "salesforce"}]
+    }
+    keyed = type("Keyed", (own,), {"SPEC_DOC": doc})()
+    assert keyed.base_for(keyed.spec(), cfg) == "https://api.acme.test"
+    assert keyed.settings_errors(cfg) == []
+
+
+SYNC = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+# -- a filter in a query language or a header (ADR-0130) ---------------------------------------------------------------
+def _filtered(acme_cls: Any) -> Any:
+    from dcs_connector_sdk.rest import RestStream
+
+    stream = RestStream(
+        "/v1/orders",
+        "data",
+        {"type": "cursor", "cursor_path": "next", "cursor_param": "page_token"},
+        params={"per_page": "2"},
+        cursor_kind="datetime",
+        param_format="iso",
+        query=lambda start, end: {
+            "q": "SELECT id FROM orders" + (f" WHERE updated_at >= {start}" if start else "")
+        },
+        request_headers=lambda start, end: {"If-Modified-Since": start} if start else {},
+    )
+    return type("Filtered", (acme_cls,), {"STREAMS": {**acme_cls.STREAMS, "orders": stream}})
+
+
+def test_a_filter_goes_into_a_query_and_a_header_built_from_the_start(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    asked = {"per_page": "2", "q": "SELECT id FROM orders WHERE updated_at >= 2026-01-01T00:00:00Z"}
+    since = {"If-Modified-Since": "2026-01-01T00:00:00Z"}
+    rows = [
+        {"id": "o1", "updated_at": "2026-02-01T00:00:00Z"},
+        {"id": "o2", "updated_at": "2026-02-02T00:00:00Z"},
+    ]
+    tape = cassette(
+        "acme",
+        interaction("/v1/orders", asked, request_headers=since, json={"data": rows[:1], "next": "t2"}),
+        interaction(
+            "/v1/orders", asked | {"page_token": "t2"}, request_headers=since, json={"data": rows[1:]}
+        ),
+    )
+    session, replay = replay_session(tape)
+    out = collect(_filtered(acme_cls)(session, clock=lambda: SYNC).read(cfg, [ORDERS], {}))
+    assert replay.unplayed() == [] and [r["id"] for r in out.records["orders"]] == ["o1", "o2"]
+
+    whole = dataclasses.replace(cfg, settings={})  # nothing to start from: no filter at all
+    tape = cassette(
+        "acme", interaction("/v1/orders", {"per_page": "2", "q": "SELECT id FROM orders"}, json={"data": []})
+    )
+    session, replay = replay_session(tape)
+    filtered = _filtered(acme_cls)(session, clock=lambda: SYNC)
+    collect(filtered.read(whole, [ORDERS], {}))
+    assert replay.unplayed() == []
+    assert filtered._headers(whole, filtered.STREAMS["orders"], StreamState(), SYNC) == {}
+
+
+@pytest.mark.parametrize("status", [204, 304])
+def test_no_content_ends_the_stream_and_keeps_its_cursor(
+    acme_cls: Any, cfg: ResolvedConfig, status: int
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    before = StreamState("2026-03-01T00:00:00Z", frozenset({"k"}))
+    asked = {"per_page": "2", "q": "SELECT id FROM orders WHERE updated_at >= 2026-03-01T00:00:00Z"}
+    tape = cassette("acme", interaction("/v1/orders", asked, status=status, body=""))
+    session, replay = replay_session(tape)
+    out = collect(_filtered(acme_cls)(session, clock=lambda: SYNC).read(cfg, [ORDERS], {"orders": before}))
+    assert (
+        replay.unplayed() == [] and out.records.get("orders", []) == [] and out.pages.get("orders", []) == []
+    )
+    assert out.states["orders"] == before

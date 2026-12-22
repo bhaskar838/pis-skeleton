@@ -1,0 +1,129 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Calls",
+        "query": {
+          "fields": "Subject,Call_Type,Call_Start_Time,Call_Duration,Call_Result,What_Id,Who_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000950001",
+              "Subject": "Discovery call",
+              "Call_Type": "Outbound",
+              "Call_Start_Time": "2026-01-06T11:00:00+05:30",
+              "Call_Duration": "12:30",
+              "Call_Result": "Interested",
+              "What_Id": null,
+              "Who_Id": {
+                "name": "Meera Iyer",
+                "id": "4876876000000550001"
+              },
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-06T11:15:00+05:30",
+              "Modified_Time": "2026-01-06T11:15:00+05:30"
+            },
+            {
+              "id": "4876876000000950002",
+              "Subject": "Pricing question",
+              "Call_Type": "Inbound",
+              "Call_Start_Time": "2026-01-14T15:00:00+05:30",
+              "Call_Duration": "04:05",
+              "Call_Result": null,
+              "What_Id": {
+                "name": "Annual gym equipment refresh",
+                "id": "4876876000000700001"
+              },
+              "Who_Id": null,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-14T15:05:00+05:30",
+              "Modified_Time": "2026-01-14T15:06:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "calls-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Calls",
+        "query": {
+          "fields": "Subject,Call_Type,Call_Start_Time,Call_Duration,Call_Result,What_Id,Who_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "calls-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000950003",
+              "Subject": "Missed call from Ravi",
+              "Call_Type": "Missed",
+              "Call_Start_Time": "2026-01-22T09:40:00+05:30",
+              "Call_Duration": "00:00",
+              "Call_Result": null,
+              "What_Id": null,
+              "Who_Id": null,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-22T09:41:00+05:30",
+              "Modified_Time": "2026-01-22T09:41:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "calls-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -28,7 +28,7 @@ from control_api.models import AuditEvent, Credential, OAuthState, Source
 from control_api.oauth import StateClaims, read_state, sign_state
 from control_api.reauth import token_workflow_id
 from control_api.testing import OAUTH_STATE_SECRET, TRANSIT_PRIVATE, seed_connector
-from dcs_connector_sdk.oauth import Provider, challenge_of
+from dcs_connector_sdk.oauth import Provider, Regional, challenge_of
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     EXCHANGE_CODE_WORKFLOW,
@@ -614,3 +614,29 @@ async def test_a_viewer_cannot_finish_a_sign_in(
 def test_state_claims_round_trip() -> None:
     claims = StateClaims(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), "hubspot", 1_900_000_000)
     assert read_state(KEY, sign_state(KEY, claims)) == claims
+
+
+async def test_a_regional_callback_passes_its_server_and_an_unknown_one_is_refused(
+    control: Any, org: dict[str, Any], exchange: Exchange, provider: Provider
+) -> None:
+    """ADR-0130: a regional provider's callback names the account's server; control-api passes one of the provider's
+    on, normalised, and refuses any other before the code reaches the acquire worker."""
+    servers = ("https://api.hubapi.com", "https://api.hubapi.eu")
+    control.state.oauth_providers["hubspot"] = dataclasses.replace(
+        provider, regional=Regional("accounts-server", servers)
+    )
+    source = await oauth_source(control, org)
+    r = await finish(
+        control, org, await signed_in(control, org, source["id"]), server="https://API.hubapi.eu/"
+    )
+    assert r.status_code == 200, r.text
+    assert exchange.seen[-1][0].server == "https://api.hubapi.eu"
+    r = await finish(control, org, await signed_in(control, org, source["id"]))
+    assert r.status_code == 200 and exchange.seen[-1][0].server == ""
+    count = len(exchange.seen)
+    r = await finish(control, org, await signed_in(control, org, source["id"]), server="https://evil.test")
+    assert r.status_code == 400 and slug(r) == "oauth-code-invalid" and r.json()["source_id"] == source["id"]
+    assert "evil" not in r.text and len(exchange.seen) == count
+    assert ("source.oauth_refused", {"provider": "hubspot", "reason": "server_invalid"}) in await audit_of(
+        control, org["id"]
+    )

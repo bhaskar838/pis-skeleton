@@ -12,6 +12,10 @@ which only this worker's login may read (Control migration 0020). The answer mus
 (``dcs_connector_sdk.oauth.token_set``); it is sealed with the tenant's key as the source's ``oauth_token``
 credential, its access token's expiry in ``credential.expires_at`` for the token workflow (P4-T5c).
 
+A regional provider's code is exchanged at the account's own server, which the callback named and both control-api and
+this worker check against the provider's list, and the server is kept with the tokens for every refresh; the fields
+the provider keeps (an account's API address) must fit their patterns (ADR-0130).
+
 What goes back is a reason code (``code_refused``, ``app_refused``, ``app_missing``, ``unreachable``, ``vendor_error``,
 ``blocked_address``): never the vendor's words, which can echo the code, and no log line holds a code, a verifier,
 a secret or a token. A request that cannot be honoured as it stands is ``SyncRefused``.
@@ -277,7 +281,11 @@ class OAuthActivities:
         app = await self.app(provider)
         if app is None:
             return ExchangeCodeResult(False, "app_missing")
-        token_url = provider.token_url
+        try:  # a regional provider's accounts sign in at their own server, which the callback named (ADR-0130)
+            server = provider.server(inp.server or None)
+        except ValueError:
+            raise refused("the sign-in names a server the provider does not list") from None
+        token_url = provider.token_url_for(server)
         session = token_session(
             provider, token_url, *app, inp.redirect_uri, self.policy(token_url), self.adapters
         )
@@ -290,7 +298,7 @@ class OAuthActivities:
             log.info("a code exchange was refused", extra={"provider": provider.id, "reason": reason})
             return ExchangeCodeResult(False, reason)
         try:
-            tokens = token_set(answer, provider=provider, now=self.clock())
+            tokens = token_set(answer, provider=provider, now=self.clock(), server=server)
         except TokenAnswerError as exc:
             log.info("a token answer DCS cannot keep", extra={"provider": provider.id, "why": str(exc)})
             return ExchangeCodeResult(False, "vendor_error")

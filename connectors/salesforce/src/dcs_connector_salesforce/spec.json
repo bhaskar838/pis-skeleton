@@ -1,0 +1,123 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "salesforce",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "salesforce"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "accounts",
+      "title": "Accounts",
+      "description": "Companies: type, industry, billing city and country. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "People at accounts: name, e-mail, phone, title. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "leads",
+      "title": "Leads",
+      "description": "Prospects not yet converted: company, source, status. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "opportunities",
+      "title": "Opportunities",
+      "description": "Deals with their amount, stage, probability and close date. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "The product catalogue: code, family, active. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "users",
+      "title": "Users",
+      "description": "The org's users, who own records. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "cases",
+      "title": "Cases",
+      "description": "Support cases: status, priority, origin, closed date. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "tasks",
+      "title": "Tasks",
+      "description": "Tasks and logged calls. Read by last change through the Bulk API.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "events",
+      "title": "Events",
+      "description": "Calendar events and meetings. Read by last change through the Bulk API.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "SystemModstamp",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}

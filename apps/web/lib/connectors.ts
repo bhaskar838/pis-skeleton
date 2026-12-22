@@ -263,7 +263,7 @@ function own(table: object, key: unknown): key is string {
   return typeof key === "string" && Object.prototype.hasOwnProperty.call(table, key);
 }
 
-/** The callback's query for control-api: only the state, the code and OAuth's error, each within its length. */
+/** The callback's query for control-api: only the state, the code, OAuth's error and a regional server, each within its length. */
 export function callbackQuery(params: URLSearchParams): URLSearchParams | undefined {
   const state = params.get("state");
   if (!state || state.length > 1024) return undefined;
@@ -272,6 +272,9 @@ export function callbackQuery(params: URLSearchParams): URLSearchParams | undefi
   const error = params.get("error");
   if (code !== null) out.set("code", code.slice(0, 4096));
   if (error !== null) out.set("error", error.slice(0, 64));
+  // A regional provider's server (ADR-0130): Zoho names the account's in `accounts-server`; control-api checks it.
+  const server = params.get("accounts-server");
+  if (server !== null) out.set("server", server.slice(0, 200));
   return out;
 }
 

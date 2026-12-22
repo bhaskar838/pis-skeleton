@@ -5,7 +5,9 @@
   it (`payments`, `invoices-line_items`), not numbered; by ADR-0124 §1-§2: a stream may read a search API (`POST`,
   a JSON body, a page cap) and a cassette may name the body it answers; by ADR-0126 §3: the session's retries are
   DCS's `Retrier`, a token per attempt; by ADR-0127 §4-§5: a connector with `webhooks` reads its events
-  (`webhook_records`) and their time (`webhook_time`)
+  (`webhook_records`) and their time (`webhook_time`); by ADR-0130 §3-§4: where requests go is `base_for` (an
+  account's own address, `BASE_FROM`), a stream may build its query and headers from its start, a paginator may be
+  a class, and an answer without content ends the stream
 - Date: 2026-12-18
 - Spec references: §5.4 (the connector interface: `spec`, `check`, `discover`, `read`; incremental cursors; rate
   limits), §5.5 (only the acquire worker decrypts credentials), §14.2 (CI never calls a vendor), §17 (versioned

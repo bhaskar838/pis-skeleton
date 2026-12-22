@@ -1,0 +1,24 @@
+# Salesforce (ADR-0130): DCS's connected app signs in with the web server flow (authorization code) and PKCE, as
+# Salesforce's own Mobile SDK and CLI do. The token answer names the org's own API address in instance_url, which DCS
+# keeps (only an https address on salesforce.com or force.com) and every request goes to. The answer has no expires_in:
+# an access token lasts the org's session timeout (two hours unless the admin set another), and a probe the org
+# refuses earlier forces a refresh (ADR-0123). The refresh token stays the same unless the app turns on rotation, and
+# a rotating answer carries the new one. Sandboxes sign in at test.salesforce.com: production orgs only for now.
+provider: salesforce
+title: Salesforce
+reference: https://raw.githubusercontent.com/forcedotcom/SalesforceMobileSDK-Android/dev/libs/SalesforceSDK/src/com/salesforce/androidsdk/auth/OAuth2.java
+authorize_url: https://login.salesforce.com/services/oauth2/authorize
+token_url: https://login.salesforce.com/services/oauth2/token
+revoke_url: https://login.salesforce.com/services/oauth2/revoke
+pkce: true
+client_auth: body
+refresh: static
+scope_separator: " "
+scopes:
+  base: [api, refresh_token]
+tokens:
+  access_lifetime_s: 7200
+keep:
+  instance_url:
+    pattern: ^https://[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.(salesforce\.com|force\.com)$
+    example: https://northwind-fitness.my.salesforce.com

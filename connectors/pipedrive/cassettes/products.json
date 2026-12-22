@@ -1,0 +1,121 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Products#getProducts",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/products",
+        "query": {
+          "limit": "500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 41,
+              "name": "Commercial treadmill T9",
+              "code": "TM-T9",
+              "unit": "piece",
+              "tax": 18,
+              "category": "12",
+              "owner_id": 9002,
+              "is_linkable": true,
+              "is_deleted": false,
+              "visible_to": 3,
+              "add_time": "2026-01-01T09:00:00Z",
+              "update_time": "2026-01-02T04:30:00Z",
+              "prices": [
+                {
+                  "product_id": 41,
+                  "price": 285000,
+                  "currency": "INR",
+                  "cost": 210000,
+                  "direct_cost": null,
+                  "notes": null
+                }
+              ],
+              "custom_fields": {}
+            },
+            {
+              "id": 42,
+              "name": "Personal training (10 sessions)",
+              "code": "PT-10",
+              "unit": "pack",
+              "tax": 18,
+              "category": null,
+              "owner_id": 9002,
+              "is_linkable": true,
+              "is_deleted": false,
+              "visible_to": 3,
+              "add_time": "2026-01-01T09:00:00Z",
+              "update_time": "2026-01-07T04:30:00Z",
+              "prices": [
+                {
+                  "product_id": 42,
+                  "price": 15000.5,
+                  "currency": "INR",
+                  "cost": 0,
+                  "direct_cost": null,
+                  "notes": null
+                }
+              ],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJproductsIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/products",
+        "query": {
+          "limit": "500",
+          "cursor": "eyJproductsIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 43,
+              "name": "Resistance bands set",
+              "code": null,
+              "unit": null,
+              "tax": 0,
+              "category": null,
+              "owner_id": 9001,
+              "is_linkable": true,
+              "is_deleted": true,
+              "visible_to": 3,
+              "add_time": "2026-01-03T09:00:00Z",
+              "update_time": "2026-02-01T04:30:00Z",
+              "prices": [],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

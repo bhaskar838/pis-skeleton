@@ -1,0 +1,112 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, AccountId, FirstName, LastName, Name, Email, Phone, MobilePhone, Title, Department, LeadSource, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Contact ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QCON1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Contact",
+                "url": "/services/data/v68.0/sobjects/Contact/003Hs00000C3deAIAR"
+              },
+              "Id": "003Hs00000C3deAIAR",
+              "AccountId": "001Hs00000B2cdAIAR",
+              "FirstName": "Meera",
+              "LastName": "Iyer",
+              "Name": "Meera Iyer",
+              "Email": "meera.iyer@example.com",
+              "Phone": "+91 98860 44556",
+              "MobilePhone": null,
+              "Title": "Operations Head",
+              "Department": "Operations",
+              "LeadSource": "Partner Referral",
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-03T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-04T06:00:00.000+0000",
+              "SystemModstamp": "2026-01-04T06:00:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Contact",
+                "url": "/services/data/v68.0/sobjects/Contact/003Hs00000C3deBIAR"
+              },
+              "Id": "003Hs00000C3deBIAR",
+              "AccountId": "001Hs00000B2cdBIAR",
+              "FirstName": "Ravi",
+              "LastName": "Kumar",
+              "Name": "Ravi Kumar",
+              "Email": "ravi.kumar@example.com",
+              "Phone": "+91 98450 11223",
+              "MobilePhone": null,
+              "Title": "Owner",
+              "Department": null,
+              "LeadSource": "Web",
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-21T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-21T09:30:00.000+0000",
+              "SystemModstamp": "2026-01-21T09:30:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QCON1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Contact",
+                "url": "/services/data/v68.0/sobjects/Contact/003Hs00000C3deCIAR"
+              },
+              "Id": "003Hs00000C3deCIAR",
+              "AccountId": null,
+              "FirstName": "Tara",
+              "LastName": "Singh",
+              "Name": "Tara Singh",
+              "Email": null,
+              "Phone": null,
+              "MobilePhone": "+91 97000 12121",
+              "Title": null,
+              "Department": null,
+              "LeadSource": null,
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2026-01-25T09:00:00.000+0000",
+              "LastModifiedDate": "2026-02-02T03:45:00.000+0000",
+              "SystemModstamp": "2026-02-02T03:45:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

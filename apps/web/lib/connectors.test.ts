@@ -175,6 +175,14 @@ describe("OAuth sign-in", () => {
     expect(callbackQuery(new URLSearchParams({ state: "s".repeat(1025) }))).toBeUndefined();
   });
 
+  it("passes a regional provider's server on as server, for control-api to check", () => {
+    const q = callbackQuery(
+      new URLSearchParams({ state: "s", code: "c", location: "eu", "accounts-server": "https://accounts.zoho.eu" }),
+    );
+    expect(q?.toString()).toBe("state=s&code=c&server=https%3A%2F%2Faccounts.zoho.eu");
+    expect(callbackQuery(new URLSearchParams({ state: "s", "accounts-server": "x".repeat(300) }))?.get("server")).toHaveLength(200);
+  });
+
   it("returns to the source with fixed words, never the app's or the code", () => {
     expect(signinTarget({ ok: true, sourceId: SOURCE })).toBe(`/sources/${SOURCE}?signin=ok`);
     expect(signinTarget({ ok: false, slug: "oauth-denied", sourceId: SOURCE, reason: "access_denied" })).toBe(

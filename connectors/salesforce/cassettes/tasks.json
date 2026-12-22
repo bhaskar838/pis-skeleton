@@ -1,0 +1,146 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_asynch.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/services/data/v68.0/jobs/query",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "operation": "query",
+          "query": "SELECT Id, Subject, Status, Priority, ActivityDate, TaskSubtype, CallType, CallDurationInSeconds, IsClosed, WhoId, WhatId, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Task"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JTASAIAQ",
+          "operation": "query",
+          "object": "Task",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:01.000+0000",
+          "state": "UploadComplete",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JTASAIAQ",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JTASAIAQ",
+          "operation": "query",
+          "object": "Task",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:01.000+0000",
+          "state": "InProgress",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA",
+          "jobType": "V2Query",
+          "numberRecordsProcessed": 0,
+          "retries": 0,
+          "totalProcessingTime": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JTASAIAQ",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JTASAIAQ",
+          "operation": "query",
+          "object": "Task",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:04.000+0000",
+          "state": "JobComplete",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA",
+          "jobType": "V2Query",
+          "numberRecordsProcessed": 3,
+          "retries": 0,
+          "totalProcessingTime": 1830
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JTASAIAQ/results",
+        "query": {
+          "maxRecords": "50000"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "text/csv"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/csv",
+          "Sforce-Locator": "MTAwMDA",
+          "Sforce-NumberOfRecords": "2"
+        },
+        "body": "\"Id\",\"Subject\",\"Status\",\"Priority\",\"ActivityDate\",\"TaskSubtype\",\"CallType\",\"CallDurationInSeconds\",\"IsClosed\",\"WhoId\",\"WhatId\",\"OwnerId\",\"CreatedDate\",\"LastModifiedDate\",\"SystemModstamp\"\n\"00THs00000H8ijAIAR\",\"Call\",\"Completed\",\"Normal\",\"2026-01-06\",\"Call\",\"Outbound\",\"900\",\"true\",\"003Hs00000C3deAIAR\",\"006Hs00000D4efAIAR\",\"005Hs00000A1bcDIAR\",\"2026-01-06T05:00:00.000+0000\",\"2026-01-06T06:00:00.000+0000\",\"2026-01-06T06:00:00.000+0000\"\n\"00THs00000H8ijBIAR\",\"Send revised quote\",\"Completed\",\"High\",\"2026-01-28\",\"Task\",,,\"true\",\"003Hs00000C3deAIAR\",\"006Hs00000D4efAIAR\",\"005Hs00000A1bcDIAR\",\"2026-01-20T04:00:00.000+0000\",\"2026-01-28T11:30:00.000+0000\",\"2026-01-28T11:30:00.000+0000\"\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JTASAIAQ/results",
+        "query": {
+          "maxRecords": "50000",
+          "locator": "MTAwMDA"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "text/csv"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/csv",
+          "Sforce-Locator": "null",
+          "Sforce-NumberOfRecords": "1"
+        },
+        "body": "\"Id\",\"Subject\",\"Status\",\"Priority\",\"ActivityDate\",\"TaskSubtype\",\"CallType\",\"CallDurationInSeconds\",\"IsClosed\",\"WhoId\",\"WhatId\",\"OwnerId\",\"CreatedDate\",\"LastModifiedDate\",\"SystemModstamp\"\n\"00THs00000H8ijCIAR\",\"Follow up on pilot terms\",\"Not Started\",\"Normal\",\"2026-02-12\",\"Task\",,,\"false\",,\"006Hs00000D4efBIAR\",\"005Hs00000A1bcDIAR\",\"2026-02-05T04:00:00.000+0000\",\"2026-02-05T04:30:00.000+0000\",\"2026-02-05T04:30:00.000+0000\"\n"
+      }
+    }
+  ]
+}

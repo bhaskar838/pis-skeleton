@@ -1,0 +1,129 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Tasks",
+        "query": {
+          "fields": "Subject,Status,Priority,Due_Date,Closed_Time,What_Id,Who_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000900001",
+              "Subject": "Send revised quote",
+              "Status": "Completed",
+              "Priority": "High",
+              "Due_Date": "2026-01-28",
+              "Closed_Time": "2026-01-28T17:00:00+05:30",
+              "What_Id": {
+                "name": "Annual gym equipment refresh",
+                "id": "4876876000000700001"
+              },
+              "Who_Id": {
+                "name": "Meera Iyer",
+                "id": "4876876000000550001"
+              },
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-20T10:00:00+05:30",
+              "Modified_Time": "2026-01-28T17:00:00+05:30"
+            },
+            {
+              "id": "4876876000000900002",
+              "Subject": "Follow up on pilot terms",
+              "Status": "Not Started",
+              "Priority": "Normal",
+              "Due_Date": "2026-02-12",
+              "Closed_Time": null,
+              "What_Id": null,
+              "Who_Id": null,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-02-05T10:00:00+05:30",
+              "Modified_Time": "2026-02-05T10:30:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "tasks-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Tasks",
+        "query": {
+          "fields": "Subject,Status,Priority,Due_Date,Closed_Time,What_Id,Who_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "tasks-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000900003",
+              "Subject": "Collect site photos",
+              "Status": "Deferred",
+              "Priority": "Low",
+              "Due_Date": null,
+              "Closed_Time": null,
+              "What_Id": null,
+              "Who_Id": null,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-02-08T10:00:00+05:30",
+              "Modified_Time": "2026-02-09T09:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "tasks-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

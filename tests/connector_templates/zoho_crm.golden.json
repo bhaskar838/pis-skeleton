@@ -1,0 +1,891 @@
+{
+ "accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "first_seen_at": "parse_datetime(col(\"Created_Time\"), \"ISO 8601\")",
+   "industry": "trim(col(\"Industry\"))",
+   "lifecycle_stage": "map_values(col(\"Account_Type\"), {\"Customer\": \"active\", \"Prospect\": \"prospect\"}, \"other\")",
+   "name": "trim(col(\"Account_Name\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")",
+   "type": "if_(regex_match(col(\"Account_Type\"), \"^Vendor$\"), \"vendor\", \"b2b\")",
+   "website": "trim(col(\"Website\"))"
+  },
+  "notes": [
+   "matched template zoho_crm_accounts@1: Zoho CRM accounts: one row per company in the CRM"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "4876876000000600002",
+    "first_seen_at": "2026-01-02T04:30:00+00:00",
+    "industry": "Health and Fitness",
+    "lifecycle_stage": "active",
+    "name": "Lotus Wellness Pvt Ltd",
+    "phone_e164": "+918025550101",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b",
+    "website": "https://lotus.example.com"
+   },
+   {
+    "code": "4876876000000600001",
+    "first_seen_at": "2026-01-21T04:30:00+00:00",
+    "industry": "Retail",
+    "lifecycle_stage": "prospect",
+    "name": "Kumar Traders",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2b",
+    "website": null
+   },
+   {
+    "code": "4876876000000600003",
+    "first_seen_at": "2026-01-15T04:30:00+00:00",
+    "industry": "Manufacturing",
+    "lifecycle_stage": "other",
+    "name": "FitGear Supplies",
+    "phone_e164": "+912260007000",
+    "reasons": [],
+    "row": 3,
+    "type": "vendor",
+    "website": "https://fitgear.example.com"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:zoho_crm_accounts@1"
+ },
+ "calls": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "direction": "map_values(col(\"Call_Type\"), {\"Inbound\": \"inbound\", \"Missed\": \"inbound\", \"Outbound\": \"outbound\"}, \"internal\")",
+   "kind": "\"call\"",
+   "occurred_at": "parse_datetime(col(\"Call_Start_Time\"), \"ISO 8601\")",
+   "outcome": "trim(col(\"Call_Result\"))",
+   "status": "\"done\"",
+   "subject": "trim(col(\"Subject\"))"
+  },
+  "notes": [
+   "matched template zoho_crm_calls@1: Zoho CRM calls: one row per logged call"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "direction": "outbound",
+    "kind": "call",
+    "occurred_at": "2026-01-06T05:30:00+00:00",
+    "outcome": "Interested",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Discovery call"
+   },
+   {
+    "direction": "inbound",
+    "kind": "call",
+    "occurred_at": "2026-01-14T09:30:00+00:00",
+    "outcome": null,
+    "reasons": [],
+    "row": 2,
+    "status": "done",
+    "subject": "Pricing question"
+   },
+   {
+    "direction": "inbound",
+    "kind": "call",
+    "occurred_at": "2026-01-22T04:10:00+00:00",
+    "outcome": null,
+    "reasons": [],
+    "row": 3,
+    "status": "done",
+    "subject": "Missed call from Ravi"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:zoho_crm_calls@1"
+ },
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"Email\"))",
+   "first_name": "trim(col(\"First_Name\"))",
+   "full_name": "trim(col(\"Full_Name\"))",
+   "job_title": "trim(col(\"Title\"))",
+   "last_name": "trim(col(\"Last_Name\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")"
+  },
+  "notes": [
+   "matched template zoho_crm_contacts@1: Zoho CRM contacts: one row per person in the CRM"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "4876876000000550001",
+    "email": "meera.iyer@example.com",
+    "first_name": "Meera",
+    "full_name": "Meera Iyer",
+    "job_title": "Operations Head",
+    "last_name": "Iyer",
+    "phone_e164": "+919886044556",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "4876876000000550002",
+    "email": "ravi.kumar@example.com",
+    "first_name": "Ravi",
+    "full_name": "Ravi Kumar",
+    "job_title": "Owner",
+    "last_name": "Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "4876876000000550003",
+    "email": null,
+    "first_name": "Tara",
+    "full_name": "Tara Singh",
+    "job_title": null,
+    "last_name": "Singh",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:zoho_crm_contacts@1"
+ },
+ "deals": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "opportunity",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "expected_close",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 57500050,
+       "read": 57500050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"Amount\"), decimal), \"INR\")",
+   "code": "trim(col(\"id\"))",
+   "currency": "\"INR\"",
+   "expected_close": "parse_date(col(\"Closing_Date\"), \"%Y-%m-%d\")",
+   "name": "trim(col(\"Deal_Name\"))",
+   "status": "if_(regex_match(col(\"Stage\"), \"^Closed Won$\"), \"won\", if_(regex_match(col(\"Stage\"), \"^Closed Lost\"), \"lost\", \"open\"))"
+  },
+  "notes": [
+   "matched template zoho_crm_deals@1: Zoho CRM deals: one row per deal"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "45000000",
+    "code": "4876876000000700001",
+    "currency": "INR",
+    "expected_close": "2026-01-30",
+    "name": "Annual gym equipment refresh",
+    "reasons": [],
+    "row": 1,
+    "status": "won"
+   },
+   {
+    "amount_minor": "12500050",
+    "code": "4876876000000700002",
+    "currency": "INR",
+    "expected_close": "2026-03-15",
+    "name": "Corporate wellness pilot",
+    "reasons": [],
+    "row": 2,
+    "status": "open"
+   },
+   {
+    "amount_minor": null,
+    "code": "4876876000000700003",
+    "currency": "INR",
+    "expected_close": "2026-02-10",
+    "name": "Studio franchise",
+    "reasons": [],
+    "row": 3,
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "opportunity",
+  "template": "template:zoho_crm_deals@1"
+ },
+ "events": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"meeting\"",
+   "occurred_at": "parse_datetime(col(\"Start_DateTime\"), \"ISO 8601\")",
+   "subject": "trim(col(\"Event_Title\"))"
+  },
+  "notes": [
+   "matched template zoho_crm_events@1: Zoho CRM meetings: one row per calendar event"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-01-12T04:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "subject": "Site visit: Lotus Wellness"
+   },
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-01-26T10:30:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "subject": "Equipment demo"
+   },
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-02-11T18:30:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "subject": "Quarterly review"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:zoho_crm_events@1"
+ },
+ "leads": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "lead",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "company_name": "trim(col(\"Company\"))",
+   "email": "email_norm(col(\"Email\"))",
+   "full_name": "trim(col(\"Full_Name\"))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")",
+   "source": "trim(col(\"Lead_Source\"))",
+   "status": "map_values(col(\"Lead_Status\"), {\"Not Contacted\": \"new\", \"Attempted to Contact\": \"contacted\", \"Contact in Future\": \"contacted\", \"Contacted\": \"contacted\", \"Pre-Qualified\": \"qualified\", \"Junk Lead\": \"lost\", \"Lost Lead\": \"lost\", \"Not Qualified\": \"lost\"}, \"other\")"
+  },
+  "notes": [
+   "matched template zoho_crm_leads@1: Zoho CRM leads: one row per lead"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "4876876000000500001",
+    "company_name": "Kumar Traders",
+    "email": "ravi.kumar@example.com",
+    "full_name": "Ravi Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 1,
+    "source": "Web Download",
+    "status": "contacted"
+   },
+   {
+    "code": "4876876000000500002",
+    "company_name": "Pillai Fitness Studio",
+    "email": "nisha.pillai@example.com",
+    "full_name": "Nisha Pillai",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "source": "Trade Show",
+    "status": "qualified"
+   },
+   {
+    "code": "4876876000000500003",
+    "company_name": "Coastal Sports Club",
+    "email": null,
+    "full_name": "Fernandes",
+    "phone_e164": "+918040001234",
+    "reasons": [],
+    "row": 3,
+    "source": "Cold Call",
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "lead",
+  "template": "template:zoho_crm_leads@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "price_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "price_minor",
+       "loaded": 30000050,
+       "read": 30000050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"Product_Category\"))",
+   "code": "coalesce(col(\"Product_Code\"), col(\"id\"))",
+   "currency": "\"INR\"",
+   "is_active": "regex_match(col(\"Product_Active\"), \"^true$\")",
+   "name": "trim(col(\"Product_Name\"))",
+   "price_minor": "to_minor(cast(col(\"Unit_Price\"), decimal), \"INR\")"
+  },
+  "notes": [
+   "matched template zoho_crm_products@1: Zoho CRM products: one row per product in the catalogue"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "Equipment",
+    "code": "TM-T9",
+    "currency": "INR",
+    "is_active": "true",
+    "name": "Commercial treadmill T9",
+    "price_minor": "28500000",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "category": "Services",
+    "code": "PT-10",
+    "currency": "INR",
+    "is_active": "true",
+    "name": "Personal training (10 sessions)",
+    "price_minor": "1500050",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "category": null,
+    "code": "4876876000000800003",
+    "currency": "INR",
+    "is_active": "false",
+    "name": "Resistance bands set",
+    "price_minor": null,
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:zoho_crm_products@1"
+ },
+ "tasks": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"task\"",
+   "occurred_at": "coalesce(parse_datetime(col(\"Closed_Time\"), \"ISO 8601\"), parse_datetime(col(\"Due_Date\"), \"%Y-%m-%d\", \"UTC\"), parse_datetime(col(\"Created_Time\"), \"ISO 8601\"))",
+   "status": "map_values(col(\"Status\"), {\"Not Started\": \"planned\", \"Deferred\": \"planned\", \"In Progress\": \"planned\", \"Waiting for input\": \"planned\", \"Completed\": \"done\"}, \"other\")",
+   "subject": "trim(col(\"Subject\"))"
+  },
+  "notes": [
+   "matched template zoho_crm_tasks@1: Zoho CRM tasks: one row per task"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "task",
+    "occurred_at": "2026-01-28T11:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Send revised quote"
+   },
+   {
+    "kind": "task",
+    "occurred_at": "2026-02-12T00:00:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "planned",
+    "subject": "Follow up on pilot terms"
+   },
+   {
+    "kind": "task",
+    "occurred_at": "2026-02-08T04:30:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "planned",
+    "subject": "Collect site photos"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:zoho_crm_tasks@1"
+ },
+ "users": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"email\"))",
+   "employee_code": "trim(col(\"id\"))",
+   "full_name": "trim(col(\"full_name\"))",
+   "status": "map_values(col(\"status\"), {\"active\": \"active\", \"disabled\": \"left\", \"deleted\": \"left\"}, \"other\")"
+  },
+  "notes": [
+   "matched template zoho_crm_users@1: Zoho CRM users: one row per person records are assigned to"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_mrvhmerkhq6vespuygo7jsguwq",
+    "employee_code": "p_vee4jzdcvcxrzp5pa7wfl7mafa",
+    "full_name": "p_q7pordatgldyqhssyyp6qeh2mx",
+    "reasons": [],
+    "row": 1,
+    "status": "active"
+   },
+   {
+    "email": "p_bjekjougrpp7e65vq5skejzzjd",
+    "employee_code": "p_jz4zslqkxj5nc3zb2ktkzavrbf",
+    "full_name": "p_cfnofnnazcircvzioifln52jiq",
+    "reasons": [],
+    "row": 2,
+    "status": "active"
+   },
+   {
+    "email": "p_x6ytievh6crusxlwfttle2ewvo",
+    "employee_code": "p_ruylk3gtycjev5wqsh5u5o7ndb",
+    "full_name": "p_5towqjwcxba2zaap5pub662zfs",
+    "reasons": [],
+    "row": 3,
+    "status": "left"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:zoho_crm_users@1"
+ }
+}

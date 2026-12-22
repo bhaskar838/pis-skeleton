@@ -237,3 +237,108 @@ def test_answers_that_are_not_tokens(answer: dict[str, Any], words: str) -> None
 def test_a_credential_without_an_access_token() -> None:
     with pytest.raises(TokenAnswerError):
         TokenSet.from_fields({"refresh_token": "rt"})
+
+
+# -- an account's own addresses (ADR-0130) ----------------------------------------------------------------------------
+BASE = {"pattern": r"^https://[a-z]+\.ledgerly\.test$", "example": "https://eu.ledgerly.test"}
+REGIONAL = {"param": "server", "servers": ["https://api.ledgerly.test", "https://api.ledgerly.eu/"]}
+
+
+def test_the_shipped_providers_that_keep_an_accounts_address() -> None:
+    shipped = load_providers()
+    salesforce, zoho, pipedrive = shipped["salesforce"], shipped["zoho"], shipped["pipedrive"]
+    assert salesforce.pkce and salesforce.access_lifetime_s == 7200
+    assert salesforce.keep["instance_url"].fits("https://acme.my.salesforce.com")
+    assert salesforce.keep["instance_url"].fits("https://acme--uat.sandbox.my.salesforce.com")
+    for wrong in (
+        "https://salesforce.com.evil.test",
+        "http://acme.my.salesforce.com",
+        "https://evil.test/x.salesforce.com",
+    ):
+        assert not salesforce.keep["instance_url"].fits(wrong)
+    assert zoho.scope_separator == "," and zoho.authorize_params == {"access_type": "offline"}
+    assert zoho.keep["api_domain"].fits("https://www.zohoapis.eu")
+    assert not zoho.keep["api_domain"].fits("https://www.zohoapis.evil.test")
+    assert zoho.token_url_for("https://accounts.zoho.in") == "https://accounts.zoho.in/oauth/v2/token"
+    assert zoho.token_url_for(None) == zoho.token_url
+    assert pipedrive.client_auth == "basic" and pipedrive.base_scopes == ()
+    assert pipedrive.keep["api_domain"].fits("https://northwind.pipedrive.com")
+    assert not pipedrive.keep["api_domain"].fits("https://northwind.pipedrive.com.evil.test")
+    assert not pipedrive.keep["api_domain"].fits("https://a.b.pipedrive.com")
+    for p in (salesforce, zoho, pipedrive):  # what the simulator answers keeps to the rule
+        assert all(rule.fits(rule.example) for rule in p.keep.values())
+
+
+@pytest.mark.parametrize(
+    ("over", "error"),
+    [
+        ({"keep": {"base": BASE}}, None),
+        ({"keep": {"scope": BASE}}, "/keep: not"),  # a token field is never a kept one
+        ({"keep": {"base": {"pattern": "^http://x$", "example": "x"}}}, "/keep/base/pattern: pattern"),
+        (
+            {"keep": {"base": {"pattern": "^https://($", "example": "x"}}},
+            "/keep/base/pattern: a regular expression",
+        ),
+        ({"keep": {"base": BASE | {"example": "https://evil.test"}}}, "/keep/base/example: fits the pattern"),
+        ({"regional": REGIONAL}, None),
+        (
+            {"regional": {"param": "server", "servers": ["https://api.ledgerly.eu"]}},
+            "/regional/servers: the token endpoint's own server",
+        ),
+    ],
+)
+def test_rules_for_kept_fields_and_regional_servers(over: dict[str, Any], error: str | None) -> None:
+    assert provider_errors(DOC | over, "ledgerly") == ([] if error is None else [error])
+
+
+def test_a_regional_server_is_one_of_the_providers() -> None:
+    p = provider(regional=REGIONAL)
+    assert p.server(" https://API.ledgerly.eu/ ") == "https://api.ledgerly.eu"
+    assert p.server(None) is None
+    with pytest.raises(ValueError, match="regional"):
+        p.server("https://evil.test")
+    assert p.token_url_for("https://api.ledgerly.eu") == "https://api.ledgerly.eu/oauth/token"
+    assert provider().server("https://evil.test") is None  # a provider without regions ignores one
+
+
+def test_a_kept_field_and_the_server_stay_with_the_tokens() -> None:
+    p = provider(keep={"base": BASE}, regional=REGIONAL, refresh="static")
+    answer = {"access_token": "at-1", "refresh_token": "rt-1", "base": "https://eu.ledgerly.test"}
+    tokens = token_set(answer, provider=p, now=NOW, server="https://api.ledgerly.eu/")
+    assert (
+        tokens.kept == {"base": "https://eu.ledgerly.test"}
+        and tokens.token_server == "https://api.ledgerly.eu"
+    )
+    fields = tokens.fields()
+    assert (
+        fields["base"] == "https://eu.ledgerly.test" and fields["token_server"] == "https://api.ledgerly.eu"
+    )
+    assert TokenSet.from_fields(fields, p) == tokens
+    assert TokenSet.from_fields(fields).kept == {}  # only the provider says which fields were kept
+    refreshed = token_set({"access_token": "at-2"}, provider=p, now=NOW, earlier=tokens)
+    assert refreshed.kept == tokens.kept and refreshed.token_server == tokens.token_server
+    moved = token_set(
+        {"access_token": "at-3", "base": "https://in.ledgerly.test"}, provider=p, now=NOW, earlier=tokens
+    )
+    assert moved.kept == {"base": "https://in.ledgerly.test"}
+    with pytest.raises(ValueError):
+        token_set(answer, provider=p, now=NOW, server="https://evil.test")
+
+
+@pytest.mark.parametrize(
+    ("value", "words"),
+    [
+        (None, "holds no base"),
+        ("https://evil.test", "not an address DCS reaches"),
+        ("https://eu.ledgerly.test/../x", "not an address DCS reaches"),
+        (7, "not an address DCS reaches"),
+        ("https://" + "e" * 300 + ".ledgerly.test", "not an address DCS reaches"),
+    ],
+)
+def test_a_kept_field_that_does_not_fit_is_refused(value: Any, words: str) -> None:
+    answer: dict[str, Any] = {"access_token": "at", "refresh_token": "rt"}
+    if value is not None:
+        answer["base"] = value
+    with pytest.raises(TokenAnswerError, match=words) as exc:
+        token_set(answer, provider=provider(keep={"base": BASE}), now=NOW)
+    assert "evil" not in str(exc.value)  # the answer's value never shows

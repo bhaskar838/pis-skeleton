@@ -12,6 +12,12 @@ A connector is a subclass: its ``spec.json`` beside its module, a ``RestStream``
 parameters with ``{start}`` and ``{end}``, or a search's JSON body built from them), how it signs in and where a check
 asks. Errors leave ``read`` as a
 ``ConnectorError`` with a reason code; the vendor's words never do (they can echo what was sent).
+
+Where requests go is ``base_for``: the vendor simulator's address when the deployment sets one, else ``BASE_URL``. A
+vendor that answers each account at its own address names it in the sign-in's token answer: the provider keeps that
+field (``keep``, checked against its pattern) and the connector reads it as ``BASE_FROM``; a connector whose address
+is a setting overrides ``base_for`` and checks the setting there (ADR-0130). The acquire worker's egress guard
+allows the address ``base_for`` gives and no other.
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ os.environ["RUNTIME__LOG_LEVEL"] = "WARNING"
 from dlt.common import jsonpath
 from dlt.sources.helpers.requests import Client
 from dlt.sources.helpers.rest_client.client import RESTClient
+from dlt.sources.helpers.rest_client.exceptions import IgnoreResponseException
 from dlt.sources.rest_api.config_setup import create_paginator
 
 from dcs_connector_sdk.ratelimit import Retrier
@@ -79,14 +86,18 @@ class RestStream:
     (``None``: from the beginning) and end; its paginator puts the next page's cursor in the body (dlt's
     ``cursor_body_path``). ``max_pages``: a vendor that refuses to page further (HubSpot's search, 10,000 results)
     is read that far and the read ends there (``page_cap_reached``); only safe when the records come in cursor
-    order, so the next sync goes on from where this one stopped."""
+    order, so the next sync goes on from where this one stopped.
+
+    ``query`` and ``request_headers`` build query parameters and headers from the same formatted start and end, for a
+    vendor whose filter is not a parameter of its own: a query language (Salesforce's SOQL in ``q``) or a header
+    (Zoho's ``If-Modified-Since``). Both are sent with every page (ADR-0130)."""
 
     path: str
     data_selector: (
         str | None
     )  # a JSONPath to the records; None: the body is the records (a list, or one object)
     paginator: (
-        Any  # a dlt paginator config: "single_page", {"type": "offset", ...}, {"type": "json_link", ...}
+        Any  # a dlt paginator config ("single_page", {"type": "offset", ...}), or a class making a fresh one
     )
     params: Mapping[str, str] = field(default_factory=dict)
     cursor_kind: CursorKind | None = None
@@ -94,6 +105,8 @@ class RestStream:
     method: Literal["GET", "POST"] = "GET"
     body: BodyBuilder | None = None
     max_pages: int | None = None
+    query: BodyBuilder | None = None
+    request_headers: BodyBuilder | None = None
 
 
 def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
@@ -162,6 +175,7 @@ class RestConnector:
         tuple[str, ...]
     ] = ()  # other hosts it reaches (a report's download), for the egress guard
     START_SETTING: ClassVar[str | None] = "start_date"
+    BASE_FROM: ClassVar[str | None] = None  # the kept token-answer field that is the account's API address
     SPEC_DOC: ClassVar[Mapping[str, Any] | None] = None  # the spec inline instead of spec.json (tests)
 
     def __init__(
@@ -254,7 +268,28 @@ class RestConnector:
             ]
         elif not cfg.credentials.get("access_token"):
             errors.append("/credentials/access_token: required")
+        if not errors:
+            try:
+                self.base_for(spec, cfg)
+            except ConnectorError:
+                errors.append(
+                    f"/credentials/{self.BASE_FROM}: the sign-in's address"
+                    if self.BASE_FROM and cfg.auth_type == "oauth2"
+                    else "/settings: the address"
+                )
         return errors
+
+    @classmethod
+    def base_for(cls, spec: ConnectorSpec, cfg: ResolvedConfig) -> str:
+        """Where this source's requests go: the simulator's address when set; else, for a connector whose API
+        address is the account's (``BASE_FROM``), the address its sign-in answered, which must still fit the
+        provider's pattern; else ``BASE_URL``. A subclass whose address is a setting overrides this and raises
+        ``ConnectorError("invalid_settings")`` for one it does not reach."""
+        if cfg.base_url:
+            return cfg.base_url
+        if cls.BASE_FROM is not None and cfg.auth_type == "oauth2":
+            return kept_base(spec, cfg, cls.BASE_FROM)
+        return cls.BASE_URL
 
     def check(self, cfg: ResolvedConfig) -> CheckResult:
         if self.settings_errors(cfg):
@@ -294,7 +329,7 @@ class RestConnector:
 
     # -- reading ----------------------------------------------------------------------------------------------------
     def _url(self, cfg: ResolvedConfig, path: str) -> str:
-        return (cfg.base_url or self.BASE_URL).rstrip("/") + "/" + path.lstrip("/")
+        return self.base_for(self.spec(), cfg).rstrip("/") + "/" + path.lstrip("/")
 
     def start_value(self, cfg: ResolvedConfig) -> datetime | None:
         """Where a stream never read before starts: the start date setting, at midnight UTC."""
@@ -317,15 +352,25 @@ class RestConnector:
     def _params(
         self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
     ) -> dict[str, str]:
-        if rest.cursor_kind is None:
-            return dict(rest.params)
         begin, end = self._bounds(cfg, rest, start, started)
-        params = {}
-        for key, template in rest.params.items():
-            if "{start}" in template and begin is None:
-                continue  # nothing to start from: read from the beginning
-            params[key] = template.replace("{start}", begin or "").replace("{end}", end)
+        if rest.cursor_kind is None:
+            params = dict(rest.params)
+        else:
+            params = {}
+            for key, template in rest.params.items():
+                if "{start}" in template and begin is None:
+                    continue  # nothing to start from: read from the beginning
+                params[key] = template.replace("{start}", begin or "").replace("{end}", end)
+        if rest.query is not None:
+            params.update(rest.query(begin, end))
         return params
+
+    def _headers(
+        self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
+    ) -> dict[str, str] | None:
+        if rest.request_headers is None:
+            return None
+        return dict(rest.request_headers(*self._bounds(cfg, rest, start, started)))
 
     def _body(
         self, cfg: ResolvedConfig, rest: RestStream, start: StreamState, started: datetime
@@ -350,12 +395,12 @@ class RestConnector:
             else None
         )
         client = _Client(
-            base_url=(cfg.base_url or self.BASE_URL),
+            base_url=self.base_for(self.spec(), cfg),
             headers=self.headers(cfg),
             auth=self.auth(cfg),
-            paginator=create_paginator(
-                rest.paginator
-            ),  # a new one per read: dlt's paginators keep their place
+            paginator=(  # a new one per read: dlt's paginators keep their place
+                rest.paginator() if callable(rest.paginator) else create_paginator(rest.paginator)
+            ),
             data_selector=rest.data_selector or "$",
             session=self.session,
         )
@@ -364,6 +409,7 @@ class RestConnector:
             method=rest.method,
             params=self._params(cfg, rest, start, started),
             json=self._body(cfg, rest, start, started),
+            headers=self._headers(cfg, rest, start, started),
             hooks={"response": [_raise]},
         )
         sequence = 0
@@ -407,22 +453,46 @@ class RestConnector:
             raise ConnectorError("unreachable", stream=name) from None
         except ValueError:  # a body that is not JSON, or records not where the API documents them
             raise ConnectorError("vendor_error", stream=name) from None
-        if tracker is not None:
-            for code, count in (
-                ("cursor_unreadable", tracker.unreadable),
-                ("records_before_cursor", tracker.before_cursor),
-                ("records_read_again", tracker.repeated),
-            ):
-                if count:
-                    yield LogEvent("info" if code == "records_read_again" else "warning", code, name, count)
-            if tracker.boundary_full:
-                yield LogEvent("warning", "boundary_full", name)
-        yield StateCheckpoint(name, tracker.state() if tracker is not None else StreamState())
+        yield from closing_events(name, tracker)
+
+
+def closing_events(name: str, tracker: CursorTracker | None) -> Iterator[Event]:
+    """How a stream's read ends: what its cursor dropped or could not read, then its checkpoint (for a connector that
+    reads a stream its own way, as Salesforce's Bulk API streams are)."""
+    if tracker is not None:
+        for code, count in (
+            ("cursor_unreadable", tracker.unreadable),
+            ("records_before_cursor", tracker.before_cursor),
+            ("records_read_again", tracker.repeated),
+        ):
+            if count:
+                yield LogEvent("info" if code == "records_read_again" else "warning", code, name, count)
+        if tracker.boundary_full:
+            yield LogEvent("warning", "boundary_full", name)
+    yield StateCheckpoint(name, tracker.state() if tracker is not None else StreamState())
+
+
+def kept_base(spec: ConnectorSpec, cfg: ResolvedConfig, name: str) -> str:
+    """The account's API address its sign-in answered (the credential's ``name`` field), if it still fits the
+    pattern the connector's OAuth provider keeps it by; else ``ConnectorError("invalid_settings")``."""
+    from dcs_connector_sdk.oauth import load_providers  # the providers' files are read once, at first use
+
+    auth = next((a for a in spec["auth"] if a["type"] == "oauth2"), None)
+    provider = load_providers().get(str(auth.get("provider"))) if auth is not None else None
+    rule = provider.keep.get(name) if provider is not None else None
+    value = cfg.credentials.get(name)
+    if rule is None or not rule.fits(value):
+        raise ConnectorError("invalid_settings")
+    return str(value).rstrip("/")
 
 
 def _raise(response: requests.Response, *args: Any, **kwargs: Any) -> None:
     """An error status as an ``HTTPError`` holding the response, which dlt's retry reads (429 and 5xx are tried
-    again); the message is the status alone, never the vendor's words."""
+    again); the message is the status alone, never the vendor's words. ``204 No Content`` and ``304 Not Modified``
+    end the stream: the vendor has no records to send (Zoho, which does not say which it answers when nothing changed
+    since ``If-Modified-Since``)."""
+    if response.status_code in (204, 304):
+        raise IgnoreResponseException
     if response.status_code >= 400:
         raise requests.HTTPError(f"HTTP {response.status_code}", response=response)
 

@@ -1,0 +1,714 @@
+{
+ "activities": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "map_values(col(\"type\"), {\"call\": \"call\", \"meeting\": \"meeting\", \"lunch\": \"meeting\", \"task\": \"task\", \"deadline\": \"task\", \"email\": \"email\"}, \"other\")",
+   "occurred_at": "coalesce(parse_datetime(col(\"marked_as_done_time\"), \"ISO 8601\"), parse_datetime(col(\"due_date\"), \"%Y-%m-%d\", \"UTC\"), parse_datetime(col(\"add_time\"), \"ISO 8601\"))",
+   "status": "if_(regex_match(col(\"done\"), \"^true$\"), \"done\", \"planned\")",
+   "subject": "trim(col(\"subject\"))"
+  },
+  "notes": [
+   "matched template pipedrive_activities@1: Pipedrive activities: one row per call, meeting, task or e-mail"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "call",
+    "occurred_at": "2026-01-06T06:00:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "done",
+    "subject": "Discovery call"
+   },
+   {
+    "kind": "meeting",
+    "occurred_at": "2026-02-12T00:00:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "planned",
+    "subject": "Site visit"
+   },
+   {
+    "kind": "task",
+    "occurred_at": "2026-02-08T11:00:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "done",
+    "subject": "Send revised quote"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:pipedrive_activities@1"
+ },
+ "deals": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "opportunity",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "expected_close",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 57500050,
+       "read": 57500050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"value\"), decimal), coalesce(upper(trim(col(\"currency\"))), \"INR\"))",
+   "code": "trim(col(\"id\"))",
+   "currency": "coalesce(upper(trim(col(\"currency\"))), \"INR\")",
+   "expected_close": "parse_date(col(\"expected_close_date\"), \"%Y-%m-%d\")",
+   "lost_reason": "trim(col(\"lost_reason\"))",
+   "name": "trim(col(\"title\"))",
+   "status": "map_values(col(\"status\"), {\"open\": \"open\", \"won\": \"won\", \"lost\": \"lost\", \"deleted\": \"abandoned\"}, \"open\")"
+  },
+  "notes": [
+   "matched template pipedrive_deals@1: Pipedrive deals: one row per deal, in any pipeline"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "45000000",
+    "code": "101",
+    "currency": "INR",
+    "expected_close": "2026-01-31",
+    "lost_reason": null,
+    "name": "Lotus Wellness: equipment refresh",
+    "reasons": [],
+    "row": 1,
+    "status": "won"
+   },
+   {
+    "amount_minor": "12500050",
+    "code": "102",
+    "currency": "INR",
+    "expected_close": "2026-03-15",
+    "lost_reason": null,
+    "name": "Kumar Traders: corporate pilot",
+    "reasons": [],
+    "row": 2,
+    "status": "open"
+   },
+   {
+    "amount_minor": "0",
+    "code": "103",
+    "currency": "USD",
+    "expected_close": null,
+    "lost_reason": "Chose another vendor",
+    "name": "Coastal Sports Club: franchise",
+    "reasons": [],
+    "row": 3,
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "opportunity",
+  "template": "template:pipedrive_deals@1"
+ },
+ "organizations": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "first_seen_at": "parse_datetime(col(\"add_time\"), \"ISO 8601\")",
+   "name": "trim(col(\"name\"))",
+   "type": "\"b2b\""
+  },
+  "notes": [
+   "matched template pipedrive_organizations@1: Pipedrive organizations: one row per company"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "301",
+    "first_seen_at": "2026-01-02T09:00:00+00:00",
+    "name": "Lotus Wellness Pvt Ltd",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b"
+   },
+   {
+    "code": "302",
+    "first_seen_at": "2026-01-21T09:00:00+00:00",
+    "name": "Kumar Traders",
+    "reasons": [],
+    "row": 2,
+    "type": "b2b"
+   },
+   {
+    "code": "303",
+    "first_seen_at": "2026-01-15T09:00:00+00:00",
+    "name": "FitGear Supplies",
+    "reasons": [],
+    "row": 3,
+    "type": "b2b"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:pipedrive_organizations@1"
+ },
+ "persons": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "first_name": "trim(col(\"first_name\"))",
+   "full_name": "trim(col(\"name\"))",
+   "last_name": "trim(col(\"last_name\"))"
+  },
+  "notes": [
+   "matched template pipedrive_persons@1: Pipedrive people: one row per person (their e-mails and phones are child tables)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "501",
+    "first_name": "Meera",
+    "full_name": "Meera Iyer",
+    "last_name": "Iyer",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "502",
+    "first_name": "Ravi",
+    "full_name": "Ravi Kumar",
+    "last_name": "Kumar",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "503",
+    "first_name": "Tara",
+    "full_name": "Tara Singh",
+    "last_name": "Singh",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:pipedrive_persons@1"
+ },
+ "persons.emails": {
+  "template": null
+ },
+ "persons.phones": {
+  "template": null
+ },
+ "pipelines": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "pipeline",
+     "fields": [],
+     "loaded": 2,
+     "reasons": {},
+     "rows": 2,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 2
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "name": "trim(col(\"name\"))"
+  },
+  "notes": [
+   "matched template pipedrive_pipelines@1: Pipedrive pipelines: one row per deal pipeline"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "1",
+    "name": "Sales",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "2",
+    "name": "Franchise",
+    "reasons": [],
+    "row": 2
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "pipeline",
+  "template": "template:pipedrive_pipelines@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "tax_rate",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"code\"), col(\"id\"))",
+   "is_active": "regex_match(col(\"is_deleted\"), \"^false$\")",
+   "name": "trim(col(\"name\"))",
+   "tax_rate": "cast(col(\"tax\"), decimal)",
+   "unit": "trim(col(\"unit\"))"
+  },
+  "notes": [
+   "matched template pipedrive_products@1: Pipedrive products: one row per product (its prices are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "TM-T9",
+    "is_active": "true",
+    "name": "Commercial treadmill T9",
+    "reasons": [],
+    "row": 1,
+    "tax_rate": "18.0000000000",
+    "unit": "piece"
+   },
+   {
+    "code": "PT-10",
+    "is_active": "true",
+    "name": "Personal training (10 sessions)",
+    "reasons": [],
+    "row": 2,
+    "tax_rate": "18.0000000000",
+    "unit": "pack"
+   },
+   {
+    "code": "43",
+    "is_active": "false",
+    "name": "Resistance bands set",
+    "reasons": [],
+    "row": 3,
+    "tax_rate": "0.0000000000",
+    "unit": null
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:pipedrive_products@1"
+ },
+ "products.prices": {
+  "template": null
+ },
+ "stages": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "pipeline_stage",
+     "fields": [
+      {
+       "field": "position",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "name": "trim(col(\"name\"))",
+   "position": "cast(col(\"order_nr\"), int)"
+  },
+  "notes": [
+   "matched template pipedrive_stages@1: Pipedrive stages: one row per stage of a pipeline, in its order"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "1",
+    "name": "Qualified",
+    "position": "1",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "3",
+    "name": "Proposal made",
+    "position": "3",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "7",
+    "name": "First meeting",
+    "position": "1",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "pipeline_stage",
+  "template": "template:pipedrive_stages@1"
+ },
+ "users": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"email\"))",
+   "employee_code": "trim(col(\"id\"))",
+   "full_name": "trim(col(\"name\"))",
+   "status": "if_(regex_match(col(\"active_flag\"), \"^true$\"), \"active\", \"left\")"
+  },
+  "notes": [
+   "matched template pipedrive_users@1: Pipedrive users: one row per person who owns deals and activities"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_mrvhmerkhq6vespuygo7jsguwq",
+    "employee_code": "p_rshxjxy7zqfbmu2rrtouhgjygy",
+    "full_name": "p_q7pordatgldyqhssyyp6qeh2mx",
+    "reasons": [],
+    "row": 1,
+    "status": "active"
+   },
+   {
+    "email": "p_bjekjougrpp7e65vq5skejzzjd",
+    "employee_code": "p_dusqvlfbxqkzkc5xsph3anyzhc",
+    "full_name": "p_cfnofnnazcircvzioifln52jiq",
+    "reasons": [],
+    "row": 2,
+    "status": "active"
+   },
+   {
+    "email": "p_x6ytievh6crusxlwfttle2ewvo",
+    "employee_code": "p_xvt4ffje24yxtogcsdv73fe7zo",
+    "full_name": "p_5towqjwcxba2zaap5pub662zfs",
+    "reasons": [],
+    "row": 3,
+    "status": "left"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:pipedrive_users@1"
+ },
+ "users.access": {
+  "template": null
+ }
+}

@@ -1,0 +1,105 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Organizations#getOrganizations",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/organizations",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 301,
+              "name": "Lotus Wellness Pvt Ltd",
+              "owner_id": 9001,
+              "add_time": "2026-01-02T09:00:00Z",
+              "update_time": "2026-01-04T06:05:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "label_ids": [],
+              "address": {
+                "value": "12 CMH Road, Indiranagar, Bengaluru",
+                "locality": "Bengaluru",
+                "country": "India",
+                "postal_code": "560038"
+              },
+              "custom_fields": {}
+            },
+            {
+              "id": 302,
+              "name": "Kumar Traders",
+              "owner_id": 9001,
+              "add_time": "2026-01-21T09:00:00Z",
+              "update_time": "2026-01-21T09:35:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "label_ids": [],
+              "address": null,
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJorganizationsIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/organizations",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc",
+          "cursor": "eyJorganizationsIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 303,
+              "name": "FitGear Supplies",
+              "owner_id": 9002,
+              "add_time": "2026-01-15T09:00:00Z",
+              "update_time": "2026-02-05T04:30:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "label_ids": [],
+              "address": {
+                "value": "Andheri East, Mumbai",
+                "locality": "Mumbai",
+                "country": "India",
+                "postal_code": "400069"
+              },
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

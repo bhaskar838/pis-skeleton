@@ -1,0 +1,136 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Persons#getPersons",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/persons",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 501,
+              "name": "Meera Iyer",
+              "first_name": "Meera",
+              "last_name": "Iyer",
+              "owner_id": 9001,
+              "org_id": 301,
+              "add_time": "2026-01-03T09:00:00Z",
+              "update_time": "2026-01-04T06:00:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "emails": [
+                {
+                  "value": "meera.iyer@example.com",
+                  "primary": true,
+                  "label": "work"
+                }
+              ],
+              "phones": [
+                {
+                  "value": "+91 98860 44556",
+                  "primary": true,
+                  "label": "work"
+                }
+              ],
+              "label_ids": [],
+              "custom_fields": {}
+            },
+            {
+              "id": 502,
+              "name": "Ravi Kumar",
+              "first_name": "Ravi",
+              "last_name": "Kumar",
+              "owner_id": 9001,
+              "org_id": 302,
+              "add_time": "2026-01-21T09:00:00Z",
+              "update_time": "2026-01-21T09:30:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "emails": [
+                {
+                  "value": "ravi.kumar@example.com",
+                  "primary": true,
+                  "label": "work"
+                },
+                {
+                  "value": "ravi@kumartraders.example.com",
+                  "primary": false,
+                  "label": "other"
+                }
+              ],
+              "phones": [],
+              "label_ids": [],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJpersonsIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/persons",
+        "query": {
+          "limit": "500",
+          "sort_by": "update_time",
+          "sort_direction": "asc",
+          "cursor": "eyJpersonsIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 503,
+              "name": "Tara Singh",
+              "first_name": "Tara",
+              "last_name": "Singh",
+              "owner_id": 9002,
+              "org_id": null,
+              "add_time": "2026-01-25T09:00:00Z",
+              "update_time": "2026-02-02T03:45:00Z",
+              "is_deleted": false,
+              "visible_to": 3,
+              "emails": [],
+              "phones": [
+                {
+                  "value": "+91 97000 12121",
+                  "primary": true,
+                  "label": "mobile"
+                }
+              ],
+              "label_ids": [],
+              "custom_fields": {}
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

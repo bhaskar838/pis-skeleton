@@ -19,6 +19,7 @@ the environment are ignored and a proxy is refused, so nothing routes around the
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import socket
 from collections.abc import Callable, Iterable, Sequence
@@ -103,10 +104,11 @@ def policy_for(
     private_hosts: Iterable[str] = (),
     resolver: Resolver = resolve,
 ) -> EgressPolicy:
-    """The hosts one sync may reach: the connector's own, its base URL for this source, the hosts the owner typed."""
+    """The hosts one sync may reach: the connector's own, its base URL for this source (the simulator's, the
+    account's address its sign-in answered or its setting names, ADR-0130), the hosts the owner typed."""
     hosts = {host_of(connector.BASE_URL), *(h.rstrip(".").lower() for h in connector.HOSTS)}
-    if cfg.base_url:
-        hosts.add(host_of(cfg.base_url))
+    with contextlib.suppress(ConnectorError):  # an address that does not fit: the connector refuses it first
+        hosts.add(host_of(connector.base_for(spec, cfg)))
     for name in spec.get("hosts", []):
         typed = cfg.settings.get(name)
         if typed:

@@ -1,0 +1,123 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "zoho_crm",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "zoho"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "leads",
+      "title": "Leads",
+      "description": "People and businesses not yet qualified: name, company, source, status. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "People in the CRM: name, e-mail, phone, title, account. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "accounts",
+      "title": "Accounts",
+      "description": "Companies in the CRM: type, industry, city, website. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "deals",
+      "title": "Deals",
+      "description": "Deals with their amount, stage, probability and closing date. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "The product catalogue: code, category, unit price. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "tasks",
+      "title": "Tasks",
+      "description": "Tasks with their status, priority and due date. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "calls",
+      "title": "Calls",
+      "description": "Logged calls: type, start time, duration, result. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "events",
+      "title": "Meetings",
+      "description": "Calendar events: title, start and end, venue. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "Modified_Time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "users",
+      "title": "Users",
+      "description": "The people records are assigned to, active or not. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 2,
+    "scope": "credential"
+  }
+}

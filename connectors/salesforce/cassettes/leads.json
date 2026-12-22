@@ -1,0 +1,118 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_rest.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query",
+        "query": {
+          "q": "SELECT Id, FirstName, LastName, Name, Company, Email, Phone, Title, Status, LeadSource, Industry, IsConverted, ConvertedDate, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Lead ORDER BY SystemModstamp ASC"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": false,
+          "nextRecordsUrl": "/services/data/v68.0/query/01gHs00000QLEA1IAC-2000",
+          "records": [
+            {
+              "attributes": {
+                "type": "Lead",
+                "url": "/services/data/v68.0/sobjects/Lead/00QHs00000E5fgAIAR"
+              },
+              "Id": "00QHs00000E5fgAIAR",
+              "FirstName": "Nisha",
+              "LastName": "Pillai",
+              "Name": "Nisha Pillai",
+              "Company": "Pillai Fitness Studio",
+              "Email": "nisha.pillai@example.com",
+              "Phone": null,
+              "Title": "Founder",
+              "Status": "Working - Contacted",
+              "LeadSource": "Trade Show",
+              "Industry": null,
+              "IsConverted": false,
+              "ConvertedDate": null,
+              "OwnerId": "005Hs00000A1bcEIAR",
+              "CreatedDate": "2026-01-08T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-12T06:00:00.000+0000",
+              "SystemModstamp": "2026-01-12T06:00:00.000+0000"
+            },
+            {
+              "attributes": {
+                "type": "Lead",
+                "url": "/services/data/v68.0/sobjects/Lead/00QHs00000E5fgBIAR"
+              },
+              "Id": "00QHs00000E5fgBIAR",
+              "FirstName": "Ravi",
+              "LastName": "Kumar",
+              "Name": "Ravi Kumar",
+              "Company": "Kumar Traders",
+              "Email": "ravi.kumar@example.com",
+              "Phone": "+91 98450 11223",
+              "Title": "Owner",
+              "Status": "Closed - Converted",
+              "LeadSource": "Web",
+              "Industry": "Retail",
+              "IsConverted": true,
+              "ConvertedDate": "2026-01-21",
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-05T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-21T09:25:00.000+0000",
+              "SystemModstamp": "2026-01-21T09:25:00.000+0000"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/query/01gHs00000QLEA1IAC-2000",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "totalSize": 3,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Lead",
+                "url": "/services/data/v68.0/sobjects/Lead/00QHs00000E5fgCIAR"
+              },
+              "Id": "00QHs00000E5fgCIAR",
+              "FirstName": null,
+              "LastName": "Fernandes",
+              "Name": "Fernandes",
+              "Company": "Coastal Sports Club",
+              "Email": null,
+              "Phone": "+91 80 4000 1234",
+              "Title": null,
+              "Status": "Closed - Not Converted",
+              "LeadSource": "Phone Inquiry",
+              "Industry": null,
+              "IsConverted": false,
+              "ConvertedDate": null,
+              "OwnerId": "005Hs00000A1bcDIAR",
+              "CreatedDate": "2026-01-10T09:00:00.000+0000",
+              "LastModifiedDate": "2026-01-20T11:15:00.000+0000",
+              "SystemModstamp": "2026-01-20T11:15:00.000+0000"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

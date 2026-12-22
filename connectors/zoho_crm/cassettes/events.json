@@ -1,0 +1,123 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-records.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Events",
+        "query": {
+          "fields": "Event_Title,Start_DateTime,End_DateTime,Venue,All_day,What_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000980001",
+              "Event_Title": "Site visit: Lotus Wellness",
+              "Start_DateTime": "2026-01-12T10:00:00+05:30",
+              "End_DateTime": "2026-01-12T12:00:00+05:30",
+              "Venue": "Indiranagar, Bengaluru",
+              "All_day": false,
+              "What_Id": {
+                "name": "Annual gym equipment refresh",
+                "id": "4876876000000700001"
+              },
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-01-08T10:00:00+05:30",
+              "Modified_Time": "2026-01-12T13:00:00+05:30"
+            },
+            {
+              "id": "4876876000000980002",
+              "Event_Title": "Equipment demo",
+              "Start_DateTime": "2026-01-26T16:00:00+05:30",
+              "End_DateTime": "2026-01-26T17:00:00+05:30",
+              "Venue": null,
+              "All_day": false,
+              "What_Id": null,
+              "Owner": {
+                "name": "Vikram Shah",
+                "id": "4876876000000381002"
+              },
+              "Created_Time": "2026-01-20T10:00:00+05:30",
+              "Modified_Time": "2026-01-26T17:30:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 2,
+            "page": 1,
+            "more_records": true,
+            "next_page_token": "events-2a7f9c",
+            "previous_page_token": null
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/Events",
+        "query": {
+          "fields": "Event_Title,Start_DateTime,End_DateTime,Venue,All_day,What_Id,Owner,Created_Time,Modified_Time",
+          "per_page": "200",
+          "sort_by": "Modified_Time",
+          "sort_order": "asc",
+          "page_token": "events-2a7f9c"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "id": "4876876000000980003",
+              "Event_Title": "Quarterly review",
+              "Start_DateTime": "2026-02-12T00:00:00+05:30",
+              "End_DateTime": "2026-02-12T23:59:00+05:30",
+              "Venue": "Head office",
+              "All_day": true,
+              "What_Id": null,
+              "Owner": {
+                "name": "Asha Rao",
+                "id": "4876876000000381001"
+              },
+              "Created_Time": "2026-02-03T10:00:00+05:30",
+              "Modified_Time": "2026-02-03T10:00:00+05:30"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "sort_by": "Modified_Time",
+            "sort_order": "asc",
+            "page_token_expiry": "2026-03-11T10:00:00+05:30",
+            "count": 1,
+            "page": 2,
+            "more_records": false,
+            "next_page_token": null,
+            "previous_page_token": "events-2a7f9c-p"
+          }
+        }
+      }
+    }
+  ]
+}

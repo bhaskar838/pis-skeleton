@@ -1,0 +1,74 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Pipelines#getPipelines",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pipelines",
+        "query": {
+          "limit": "500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 1,
+              "name": "Sales",
+              "order_nr": 1,
+              "is_deleted": false,
+              "is_deal_probability_enabled": true,
+              "add_time": "2025-11-01T08:00:00Z",
+              "update_time": "2025-11-01T08:00:00Z",
+              "is_selected": true
+            },
+            {
+              "id": 2,
+              "name": "Franchise",
+              "order_nr": 2,
+              "is_deleted": false,
+              "is_deal_probability_enabled": false,
+              "add_time": "2025-12-01T08:00:00Z",
+              "update_time": "2026-01-15T08:00:00Z",
+              "is_selected": false
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJpipelinesIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/pipelines",
+        "query": {
+          "limit": "500",
+          "cursor": "eyJpipelinesIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

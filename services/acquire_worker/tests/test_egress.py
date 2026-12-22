@@ -316,3 +316,30 @@ def test_a_connectors_check_and_read_say_blocked_address() -> None:
     with pytest.raises(ConnectorError) as refused:
         list(shop.read(cfg(), [StreamSelection("orders")], {}))
     assert (refused.value.reason, refused.value.stream) == ("blocked_address", "orders")
+
+
+class OwnAddress(Shop):
+    """A connector whose API address is the account's, kept from its sign-in (ADR-0130)."""
+
+    id = "own"
+    BASE_FROM = "instance_url"
+    SPEC_DOC: ClassVar[dict[str, Any]] = Shop.SPEC_DOC | {
+        "connector": "own",
+        "auth": [{"type": "oauth2", "provider": "salesforce"}],
+    }
+
+
+@pytest.mark.parametrize(
+    ("instance_url", "reached"),
+    [
+        ("https://Northwind.my.salesforce.com", "northwind.my.salesforce.com"),
+        ("https://evil.test", None),  # does not fit the provider's pattern: never allowed
+        (None, None),
+    ],
+)
+def test_a_sync_reaches_the_address_its_sign_in_answered_when_it_fits(
+    instance_url: str | None, reached: str | None
+) -> None:
+    credentials = {"access_token": "at"} | ({"instance_url": instance_url} if instance_url else {})
+    policy = policy_for(OwnAddress, OwnAddress().spec(), ResolvedConfig({}, "oauth2", credentials))
+    assert policy.hosts == {"api.shop.test", "files.shop.test", *([reached] if reached else [])}

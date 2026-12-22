@@ -1,0 +1,91 @@
+{
+  "cassette_version": 1,
+  "connector": "pipedrive",
+  "synthetic": true,
+  "reference": "https://developers.pipedrive.com/docs/api/v1/Stages#getStages",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/stages",
+        "query": {
+          "limit": "500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 1,
+              "order_nr": 1,
+              "name": "Qualified",
+              "is_deleted": false,
+              "deal_probability": 10,
+              "pipeline_id": 1,
+              "is_deal_rot_enabled": false,
+              "days_to_rotten": null,
+              "add_time": "2025-11-01T08:00:00Z",
+              "update_time": "2025-11-01T08:00:00Z"
+            },
+            {
+              "id": 3,
+              "order_nr": 3,
+              "name": "Proposal made",
+              "is_deleted": false,
+              "deal_probability": 60,
+              "pipeline_id": 1,
+              "is_deal_rot_enabled": true,
+              "days_to_rotten": 14,
+              "add_time": "2025-11-01T08:00:00Z",
+              "update_time": "2025-11-20T08:00:00Z"
+            }
+          ],
+          "additional_data": {
+            "next_cursor": "eyJstagesIjoyfQ"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/stages",
+        "query": {
+          "limit": "500",
+          "cursor": "eyJstagesIjoyfQ"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "success": true,
+          "data": [
+            {
+              "id": 7,
+              "order_nr": 1,
+              "name": "First meeting",
+              "is_deleted": false,
+              "deal_probability": 100,
+              "pipeline_id": 2,
+              "is_deal_rot_enabled": false,
+              "days_to_rotten": null,
+              "add_time": "2025-12-01T08:00:00Z",
+              "update_time": "2025-12-01T08:00:00Z"
+            }
+          ],
+          "additional_data": {
+            "next_cursor": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -102,9 +102,15 @@ Commit format: conventional commits.
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
   Dockerfile name each one. Its streams' templates live in `dcs_cbm/templates/<id>.py`, bound to the parser family
   `<id>`; `tests/connector_templates` maps its cassettes through Bronze, the profiler, the template and the dry run
-  against golden core rows (`DCS_UPDATE_GOLDEN=1`). A connector with webhooks keeps its events in
+  against golden core rows (`golden.py`, shared; `DCS_UPDATE_GOLDEN=1`). A connector with webhooks keeps its events in
   `webhooks/events.json` (synthetic until recorded). `razorpay` is the first (webhooks too); `hubspot` the OAuth
-  reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole)
+  reference (ADR-0124: the CRM search by last change, oldest first, 50 pages a sync; owners and pipelines read whole);
+  `salesforce`, `zoho_crm` and `pipedrive` (ADR-0130) answer each account at its own address: the provider `keep`s
+  the token answer's field (`instance_url`, `api_domain`), the connector names it in `BASE_FROM`, and `base_for` and
+  the egress guard use it (Pipedrive's API token: the `company_domain` setting); Zoho is `regional` (the callback's
+  `accounts-server`: the code is exchanged and every refresh sent there); Salesforce reads tasks and events by the
+  Bulk API 2.0 (a query job, polled, its CSV result sets). The Makefile, CI and `gate.sh` (which loops over
+  `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

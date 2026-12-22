@@ -1,0 +1,131 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "pipedrive",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "pipedrive"
+    },
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_token",
+          "title": "API token",
+          "secret": true,
+          "max_length": 128
+        }
+      ],
+      "help": "In Pipedrive: Personal preferences, then API. Set your company domain below too."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "company_domain": {
+        "type": "string",
+        "title": "Company domain",
+        "description": "With an API token: the part before .pipedrive.com in your Pipedrive address. Signing in with Pipedrive needs none.",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "deals",
+      "title": "Deals",
+      "description": "Deals with their value, currency, pipeline, stage and status. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "update_time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "persons",
+      "title": "People",
+      "description": "Contacts: names, e-mails and phones (child tables), organization. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "update_time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "organizations",
+      "title": "Organizations",
+      "description": "Companies, with their address. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "update_time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "activities",
+      "title": "Activities",
+      "description": "Calls, meetings, tasks and e-mails: due date, done or not. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "update_time",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "The product catalogue, each with its prices (a child table). Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "pipelines",
+      "title": "Pipelines",
+      "description": "The deal pipelines. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "stages",
+      "title": "Stages",
+      "description": "Each pipeline's stages, in order, with their probability. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "users",
+      "title": "Users",
+      "description": "The company's users, who own deals and activities. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}

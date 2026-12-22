@@ -1,0 +1,17 @@
+# Pipedrive (ADR-0130): DCS's Marketplace app signs in with the authorization code; the app's secret goes as Basic
+# auth. Scopes are the app's, set in Pipedrive's Developer Hub (base, deals:read, contacts:read, activities:read,
+# products:read, users:read), not asked for in the sign-in address. The token answer names the company's own API
+# address in api_domain (https://<company>.pipedrive.com), which DCS keeps and every request goes to. Access tokens
+# last an hour (expires_in); the refresh token stays the same, and lapses after 60 days unused.
+provider: pipedrive
+title: Pipedrive
+reference: https://pipedrive.readme.io/docs/marketplace-oauth-authorization
+authorize_url: https://oauth.pipedrive.com/oauth/authorize
+token_url: https://oauth.pipedrive.com/oauth/token
+pkce: false
+client_auth: basic
+refresh: static
+keep:
+  api_domain:
+    pattern: ^https://[a-z0-9][a-z0-9-]{0,62}\.pipedrive\.com$
+    example: https://northwind-fitness.pipedrive.com

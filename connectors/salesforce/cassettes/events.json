@@ -1,0 +1,146 @@
+{
+  "cassette_version": 1,
+  "connector": "salesforce",
+  "synthetic": true,
+  "reference": "https://resources.docs.salesforce.com/latest/latest/en-us/sfdc/pdf/api_asynch.pdf",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/services/data/v68.0/jobs/query",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "operation": "query",
+          "query": "SELECT Id, Subject, StartDateTime, EndDateTime, DurationInMinutes, IsAllDayEvent, Location, WhoId, WhatId, OwnerId, CreatedDate, LastModifiedDate, SystemModstamp FROM Event"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JEVEAIAQ",
+          "operation": "query",
+          "object": "Event",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:01.000+0000",
+          "state": "UploadComplete",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JEVEAIAQ",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JEVEAIAQ",
+          "operation": "query",
+          "object": "Event",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:01.000+0000",
+          "state": "InProgress",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA",
+          "jobType": "V2Query",
+          "numberRecordsProcessed": 0,
+          "retries": 0,
+          "totalProcessingTime": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JEVEAIAQ",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "750Hs00000JEVEAIAQ",
+          "operation": "query",
+          "object": "Event",
+          "createdById": "005Hs00000A1bcDIAR",
+          "createdDate": "2026-03-10T00:00:01.000+0000",
+          "systemModstamp": "2026-03-10T00:00:04.000+0000",
+          "state": "JobComplete",
+          "concurrencyMode": "Parallel",
+          "contentType": "CSV",
+          "apiVersion": 68.0,
+          "lineEnding": "LF",
+          "columnDelimiter": "COMMA",
+          "jobType": "V2Query",
+          "numberRecordsProcessed": 3,
+          "retries": 0,
+          "totalProcessingTime": 1830
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JEVEAIAQ/results",
+        "query": {
+          "maxRecords": "50000"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "text/csv"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/csv",
+          "Sforce-Locator": "MTAwMDA",
+          "Sforce-NumberOfRecords": "2"
+        },
+        "body": "\"Id\",\"Subject\",\"StartDateTime\",\"EndDateTime\",\"DurationInMinutes\",\"IsAllDayEvent\",\"Location\",\"WhoId\",\"WhatId\",\"OwnerId\",\"CreatedDate\",\"LastModifiedDate\",\"SystemModstamp\"\n\"00UHs00000I9jkAIAR\",\"Site visit: Lotus Wellness\",\"2026-01-12T04:30:00.000+0000\",\"2026-01-12T06:30:00.000+0000\",\"120\",\"false\",\"Indiranagar, Bengaluru\",\"003Hs00000C3deAIAR\",\"006Hs00000D4efAIAR\",\"005Hs00000A1bcDIAR\",\"2026-01-08T04:00:00.000+0000\",\"2026-01-12T07:30:00.000+0000\",\"2026-01-12T07:30:00.000+0000\"\n\"00UHs00000I9jkBIAR\",\"Equipment demo\",\"2026-01-26T10:30:00.000+0000\",\"2026-01-26T11:30:00.000+0000\",\"60\",\"false\",,,,\"005Hs00000A1bcEIAR\",\"2026-01-20T06:00:00.000+0000\",\"2026-01-26T12:00:00.000+0000\",\"2026-01-26T12:00:00.000+0000\"\n"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/services/data/v68.0/jobs/query/750Hs00000JEVEAIAQ/results",
+        "query": {
+          "maxRecords": "50000",
+          "locator": "MTAwMDA"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "text/csv"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/csv",
+          "Sforce-Locator": "null",
+          "Sforce-NumberOfRecords": "1"
+        },
+        "body": "\"Id\",\"Subject\",\"StartDateTime\",\"EndDateTime\",\"DurationInMinutes\",\"IsAllDayEvent\",\"Location\",\"WhoId\",\"WhatId\",\"OwnerId\",\"CreatedDate\",\"LastModifiedDate\",\"SystemModstamp\"\n\"00UHs00000I9jkCIAR\",\"Quarterly review\",\"2026-02-12T00:00:00.000+0000\",\"2026-02-13T00:00:00.000+0000\",\"1440\",\"true\",\"Head office\",,,\"005Hs00000A1bcDIAR\",\"2026-02-03T04:30:00.000+0000\",\"2026-02-03T04:30:00.000+0000\",\"2026-02-03T04:30:00.000+0000\"\n"
+      }
+    }
+  ]
+}

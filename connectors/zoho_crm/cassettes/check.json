@@ -1,0 +1,53 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_crm",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/crm/developer/docs/api/v8/get-users.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/v8/users",
+        "query": {
+          "type": "CurrentUser"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "users": [
+            {
+              "id": "4876876000000381001",
+              "first_name": "Asha",
+              "last_name": "Rao",
+              "full_name": "Asha Rao",
+              "email": "asha.rao@example.com",
+              "status": "active",
+              "role": {
+                "name": "CEO",
+                "id": "4876876000000026005"
+              },
+              "profile": {
+                "name": "Administrator",
+                "id": "4876876000000026011"
+              },
+              "created_time": "2025-11-01T09:00:00+05:30",
+              "Modified_Time": "2026-01-02T09:00:00+05:30",
+              "time_zone": "Asia/Kolkata",
+              "country": "IN"
+            }
+          ],
+          "info": {
+            "per_page": 200,
+            "count": 1,
+            "page": 1,
+            "more_records": false
+          }
+        }
+      }
+    }
+  ]
+}

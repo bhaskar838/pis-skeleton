@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 import requests
 
-from dcs_connector_sdk.oauth import Provider, challenge_of, new_verifier
+from dcs_connector_sdk.oauth import Provider, Regional, challenge_of, load_providers, new_verifier
 from dcs_connector_sdk.simulator import (
     CLIENT_ID,
     CLIENT_SECRET,
@@ -101,6 +101,8 @@ def test_providers_and_connectors_point_at_the_simulator() -> None:
     assert moved.revoke_url == "http://vendor-sim:8090/oauth/acme/revoke"
     assert simulated(ACME, "http://sim").authorize_url == "http://sim/oauth/acme/authorize"
     assert moved.pkce and moved.refresh == "rotating"  # nothing else changes
+    regional = replace(ACME, regional=Regional("server", ("https://api.acme.example",)))
+    assert simulated(regional, "http://sim").regional is None  # the simulator is the one server
     assert (
         simulated_base_url("hubspot", "https://api.hubapi.com/crm/v3/", "http://sim/")
         == "http://sim/api/hubspot/crm/v3"
@@ -181,6 +183,15 @@ def test_a_code_is_exchanged_once_with_its_bindings(sim: tuple[Simulator, str]) 
         base, grant_type="authorization_code", code=code, redirect_uri=CALLBACK, code_verifier=verifier
     )
     assert replayed.status_code == 400 and replayed.json() == {"error": "invalid_grant"}
+
+
+def test_a_token_answer_names_the_accounts_address_as_the_vendor_would() -> None:
+    salesforce = load_providers()["salesforce"]
+    answer = Simulator(providers={"salesforce": salesforce}, cassettes={})._issue(
+        salesforce, "api", "f", None
+    )
+    assert answer["instance_url"] == "https://northwind-fitness.my.salesforce.com"
+    assert salesforce.keep["instance_url"].fits(answer["instance_url"])
 
 
 def test_codes_expire(sim: tuple[Simulator, str]) -> None:
