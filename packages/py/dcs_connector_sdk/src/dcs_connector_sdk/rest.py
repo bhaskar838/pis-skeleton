@@ -95,7 +95,11 @@ class RestStream:
 
     ``transform`` turns each record as the vendor sends it into the record DCS keeps, before the cursor reads it: a
     vendor that sends a record as a list of name and value pairs (LeadSquared's leads) gives an object. It raises
-    ``ValueError`` for a record it cannot read. The page as received still goes to landing (ADR-0131)."""
+    ``ValueError`` for a record it cannot read. The page as received still goes to landing (ADR-0131).
+
+    ``absent_is_empty``: an answer whose object for the records lacks their key is an empty page, for a vendor that
+    leaves the key out when it has none (QuickBooks' ``QueryResponse`` without ``Invoice``, ADR-0133); a missing
+    object, or a missing key without the flag, is a changed API and fails."""
 
     path: str
     data_selector: (
@@ -113,6 +117,7 @@ class RestStream:
     query: BodyBuilder | None = None
     request_headers: BodyBuilder | None = None
     transform: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None
+    absent_is_empty: bool = False
 
 
 def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
@@ -302,10 +307,14 @@ class RestConnector:
             return kept_base(spec, cfg, cls.BASE_FROM)
         return cls.BASE_URL
 
+    def check_request(self, cfg: ResolvedConfig) -> tuple[str, Mapping[str, str]]:
+        """Where a check asks: ``CHECK``, unless the path is the account's (QuickBooks' company, ADR-0133)."""
+        return self.CHECK
+
     def check(self, cfg: ResolvedConfig) -> CheckResult:
         if self.settings_errors(cfg):
             return CheckResult(False, "invalid_settings")
-        path, params = self.CHECK
+        path, params = self.check_request(cfg)
         try:
             response = self.session.get(
                 self._url(cfg, path),
@@ -433,6 +442,7 @@ class RestConnector:
             data_selector=rest.data_selector or "$",
             session=self.session,
         )
+        client.absent_is_empty = rest.absent_is_empty
         pages = client.paginate(
             rest.path,
             method=rest.method,
@@ -538,19 +548,32 @@ def _raise(response: requests.Response, *args: Any, **kwargs: Any) -> None:
         raise requests.HTTPError(f"HTTP {response.status_code}", response=response)
 
 
+def _parent_found(selector: Any, body: Any) -> bool:
+    """Whether the object that would hold the records is there (``QueryResponse`` for ``QueryResponse.Invoice``)."""
+    text = str(selector)
+    if "." not in text:
+        return isinstance(body, Mapping)
+    found = jsonpath.find_values(text.rsplit(".", 1)[0], body)
+    return len(found) == 1 and isinstance(found[0], Mapping)
+
+
 class _Client(RESTClient):
     """dlt's client, with two changes to how a page's records are found:
 
     * numbers keep the text the vendor wrote (``1200.50``, ``1E+5``), as Bronze keeps a file's (ADR-0022): the page
       is parsed with ``Decimal`` for fractions, never ``float``;
     * records missing from where the API documents them are an error, not an empty page: a changed API must not
-      look like a quiet day. ``null`` there is an empty page."""
+      look like a quiet day (unless the stream says the vendor leaves the key out when it has none). ``null`` there is
+      an empty page."""
+
+    absent_is_empty: bool = False
 
     def extract_response(self, response: requests.Response, data_selector: Any) -> list[Any]:
-        found = jsonpath.find_values(
-            data_selector, json.loads(response.content or b"null", parse_float=Decimal)
-        )
+        body = json.loads(response.content or b"null", parse_float=Decimal)
+        found = jsonpath.find_values(data_selector, body)
         if not found:
+            if self.absent_is_empty and _parent_found(data_selector, body):
+                return []
             raise ValueError("no records where the API documents them")
         data = found[0] if len(found) == 1 else found
         if data is None:

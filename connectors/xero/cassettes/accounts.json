@@ -1,0 +1,80 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Accounts",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Accounts": [
+            {
+              "AccountID": "e1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a41",
+              "Code": "090",
+              "Name": "Business Bank Account",
+              "Type": "BANK",
+              "TaxType": "NONE",
+              "Status": "ACTIVE",
+              "Class": "ASSET",
+              "UpdatedDateUTC": "/Date(1767241800000+0000)/"
+            },
+            {
+              "AccountID": "e1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a42",
+              "Code": "200",
+              "Name": "Sales",
+              "Type": "REVENUE",
+              "TaxType": "OUTPUT2",
+              "Status": "ACTIVE",
+              "Class": "REVENUE",
+              "UpdatedDateUTC": "/Date(1767245400000+0000)/"
+            },
+            {
+              "AccountID": "e1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a43",
+              "Code": null,
+              "Name": "Old Equipment",
+              "Type": "FIXED",
+              "TaxType": "NONE",
+              "Status": "ARCHIVED",
+              "Class": "ASSET",
+              "UpdatedDateUTC": "/Date(1768365000000+0000)/"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

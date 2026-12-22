@@ -1,0 +1,966 @@
+{
+ "accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ledger_account",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_bank",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"AcctNum\"), col(\"Id\"))",
+   "currency": "coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\")",
+   "group_name": "trim(col(\"AccountType\"))",
+   "is_bank": "regex_match(col(\"AccountType\"), \"^Bank$\")",
+   "kind": "map_values(col(\"Classification\"), {\"Asset\": \"asset\", \"Liability\": \"liability\", \"Equity\": \"equity\", \"Revenue\": \"income\", \"Expense\": \"expense\"}, \"other\")",
+   "name": "trim(col(\"Name\"))"
+  },
+  "notes": [
+   "matched template quickbooks_online_accounts@1: QuickBooks chart of accounts: one row per account"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "1010",
+    "currency": "USD",
+    "group_name": "Bank",
+    "is_bank": "true",
+    "kind": "asset",
+    "name": "Checking",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "79",
+    "currency": "USD",
+    "group_name": "Income",
+    "is_bank": "false",
+    "kind": "income",
+    "name": "Sales of Product Income",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "6200",
+    "currency": "USD",
+    "group_name": "Expense",
+    "is_bank": "false",
+    "kind": "expense",
+    "name": "Utilities",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ledger_account",
+  "template": "template:quickbooks_online_accounts@1"
+ },
+ "bills": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "bill",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 390180,
+       "read": 390180,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 348900,
+       "read": 348900,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"Balance\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))",
+   "currency": "coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\")",
+   "due_on": "parse_date(col(\"DueDate\"), \"%Y-%m-%d\")",
+   "issued_on": "parse_date(col(\"TxnDate\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"DocNumber\"), col(\"Id\"))",
+   "status": "if_(regex_match(col(\"Balance\"), \"^0[.0]*$\"), \"paid\", \"issued\")",
+   "total_minor": "to_minor(cast(col(\"TotalAmt\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))"
+  },
+  "notes": [
+   "matched template quickbooks_online_bills@1: QuickBooks bills: one row per vendor's bill (its lines are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "340000",
+    "currency": "USD",
+    "due_on": "2026-02-05",
+    "issued_on": "2026-01-03",
+    "number": "FG-551",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "total_minor": "340000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "USD",
+    "due_on": "2026-01-20",
+    "issued_on": "2026-01-10",
+    "number": "211",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "total_minor": "41280"
+   },
+   {
+    "balance_due_minor": "8900",
+    "currency": "USD",
+    "due_on": null,
+    "issued_on": "2026-01-24",
+    "number": "OT-9",
+    "reasons": [],
+    "row": 3,
+    "status": "issued",
+    "total_minor": "8900"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "bill",
+  "template": "template:quickbooks_online_bills@1"
+ },
+ "bills.Line": {
+  "template": null
+ },
+ "credit_memos": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "credit_note",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 8000,
+       "read": 8000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "currency": "coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\")",
+   "issued_on": "parse_date(col(\"TxnDate\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"DocNumber\"), col(\"Id\"))",
+   "status": "if_(regex_match(col(\"RemainingCredit\"), \"^0[.0]*$\"), \"applied\", \"open\")",
+   "total_minor": "to_minor(cast(col(\"TotalAmt\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))"
+  },
+  "notes": [
+   "matched template quickbooks_online_credit_memos@1: QuickBooks credit memos: one row per credit given to a customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "currency": "USD",
+    "issued_on": "2026-01-12",
+    "number": "CM-12",
+    "reasons": [],
+    "row": 1,
+    "status": "open",
+    "total_minor": "5000"
+   },
+   {
+    "currency": "USD",
+    "issued_on": "2026-01-16",
+    "number": "CM-13",
+    "reasons": [],
+    "row": 2,
+    "status": "applied",
+    "total_minor": "2000"
+   },
+   {
+    "currency": "USD",
+    "issued_on": "2026-02-05",
+    "number": "403",
+    "reasons": [],
+    "row": 3,
+    "status": "open",
+    "total_minor": "1000"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "credit_note",
+  "template": "template:quickbooks_online_credit_memos@1"
+ },
+ "customers": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"Id\"))",
+   "email": "email_norm(col(\"PrimaryEmailAddr.Address\"))",
+   "first_seen_at": "parse_datetime(col(\"MetaData.CreateTime\"), \"ISO 8601\")",
+   "legal_name": "trim(col(\"CompanyName\"))",
+   "lifecycle_stage": "if_(regex_match(col(\"Active\"), \"^true$\"), \"active\", \"inactive\")",
+   "name": "trim(col(\"DisplayName\"))",
+   "phone_e164": "phone_e164(col(\"PrimaryPhone.FreeFormNumber\"), \"US\")",
+   "type": "if_(is_null(col(\"CompanyName\")), \"b2c\", \"b2b\")"
+  },
+  "notes": [
+   "matched template quickbooks_online_customers@1: QuickBooks customers: one row per customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "58",
+    "email": "amy@studio.example.com",
+    "first_seen_at": "2026-01-02T18:15:00+00:00",
+    "legal_name": "Amy's Fitness Studio",
+    "lifecycle_stage": "active",
+    "name": "Amy's Fitness Studio",
+    "phone_e164": "+16505553311",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b"
+   },
+   {
+    "code": "59",
+    "email": "ben.ortiz@example.com",
+    "first_seen_at": "2026-01-05T18:15:00+00:00",
+    "legal_name": null,
+    "lifecycle_stage": "active",
+    "name": "Ben Ortiz",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2c"
+   },
+   {
+    "code": "60",
+    "email": null,
+    "first_seen_at": "2026-01-07T18:15:00+00:00",
+    "legal_name": "Coastal Gyms LLC",
+    "lifecycle_stage": "inactive",
+    "name": "Coastal Gyms LLC",
+    "phone_e164": "+14155550182",
+    "reasons": [],
+    "row": 3,
+    "type": "b2b"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:quickbooks_online_customers@1"
+ },
+ "invoices": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "invoice",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 157575,
+       "read": 157575,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 127575,
+       "read": 127575,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"Balance\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))",
+   "currency": "coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\")",
+   "due_on": "parse_date(col(\"DueDate\"), \"%Y-%m-%d\")",
+   "issued_on": "parse_date(col(\"TxnDate\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"DocNumber\"), col(\"Id\"))",
+   "status": "if_(regex_match(col(\"Balance\"), \"^0[.0]*$\"), \"paid\", \"issued\")",
+   "total_minor": "to_minor(cast(col(\"TotalAmt\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))"
+  },
+  "notes": [
+   "matched template quickbooks_online_invoices@1: QuickBooks invoices: one row per sales invoice (its lines are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "120050",
+    "currency": "USD",
+    "due_on": "2026-02-07",
+    "issued_on": "2026-01-05",
+    "number": "1037",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "total_minor": "120050"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "USD",
+    "due_on": "2026-02-10",
+    "issued_on": "2026-01-08",
+    "number": "1038",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "total_minor": "30000"
+   },
+   {
+    "balance_due_minor": "7525",
+    "currency": "USD",
+    "due_on": null,
+    "issued_on": "2026-01-20",
+    "number": "132",
+    "reasons": [],
+    "row": 3,
+    "status": "issued",
+    "total_minor": "7525"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "invoice",
+  "template": "template:quickbooks_online_invoices@1"
+ },
+ "invoices.Line": {
+  "template": null
+ },
+ "items": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "price_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "cost_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "price_minor",
+       "loaded": 425499,
+       "read": 425499,
+       "total_row": null
+      },
+      {
+       "field": "cost_minor",
+       "loaded": 310000,
+       "read": 310000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"Sku\"), col(\"Id\"))",
+   "cost_minor": "to_minor(cast(col(\"PurchaseCost\"), decimal), \"USD\")",
+   "currency": "\"USD\"",
+   "is_active": "regex_match(col(\"Active\"), \"^true$\")",
+   "kind": "map_values(col(\"Type\"), {\"Inventory\": \"goods\", \"NonInventory\": \"goods\", \"Service\": \"service\", \"Group\": \"bundle\"}, \"other\")",
+   "name": "trim(col(\"Name\"))",
+   "price_minor": "to_minor(cast(col(\"UnitPrice\"), decimal), \"USD\")"
+  },
+  "notes": [
+   "matched template quickbooks_online_items@1: QuickBooks products and services: one row per item"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "TM-T9",
+    "cost_minor": "310000",
+    "currency": "USD",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Commercial treadmill T9",
+    "price_minor": "420000",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "12",
+    "cost_minor": "0",
+    "currency": "USD",
+    "is_active": "true",
+    "kind": "service",
+    "name": "Personal training session",
+    "price_minor": "3000",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "RB-3",
+    "cost_minor": null,
+    "currency": "USD",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Resistance bands set",
+    "price_minor": "2499",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:quickbooks_online_items@1"
+ },
+ "payments": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 57525,
+       "read": 57525,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"TotalAmt\"), decimal), coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\"))",
+   "code": "trim(col(\"Id\"))",
+   "currency": "coalesce(upper(trim(col(\"CurrencyRef.value\"))), \"USD\")",
+   "direction": "\"received\"",
+   "paid_at": "parse_datetime(col(\"TxnDate\"), \"%Y-%m-%d\", \"UTC\")",
+   "reference": "trim(col(\"PaymentRefNum\"))",
+   "status": "\"captured\""
+  },
+  "notes": [
+   "matched template quickbooks_online_payments@1: QuickBooks payments: one row per payment received from a customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "30000",
+    "code": "301",
+    "currency": "USD",
+    "direction": "received",
+    "paid_at": "2026-01-15T00:00:00+00:00",
+    "reasons": [],
+    "reference": "CHK-1188",
+    "row": 1,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "20000",
+    "code": "302",
+    "currency": "USD",
+    "direction": "received",
+    "paid_at": "2026-01-22T00:00:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 2,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "7525",
+    "code": "303",
+    "currency": "USD",
+    "direction": "received",
+    "paid_at": "2026-02-02T00:00:00+00:00",
+    "reasons": [],
+    "reference": "ACH-77",
+    "row": 3,
+    "status": "captured"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:quickbooks_online_payments@1"
+ },
+ "payments.Line": {
+  "template": null
+ },
+ "payments.Line.LinkedTxn": {
+  "template": null
+ },
+ "vendors": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"Id\"))",
+   "email": "email_norm(col(\"PrimaryEmailAddr.Address\"))",
+   "first_seen_at": "parse_datetime(col(\"MetaData.CreateTime\"), \"ISO 8601\")",
+   "legal_name": "trim(col(\"CompanyName\"))",
+   "lifecycle_stage": "if_(regex_match(col(\"Active\"), \"^true$\"), \"active\", \"inactive\")",
+   "name": "trim(col(\"DisplayName\"))",
+   "phone_e164": "phone_e164(col(\"PrimaryPhone.FreeFormNumber\"), \"US\")",
+   "type": "\"vendor\""
+  },
+  "notes": [
+   "matched template quickbooks_online_vendors@1: QuickBooks vendors: one row per vendor"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "30",
+    "email": "orders@fitgear.example.com",
+    "first_seen_at": "2026-01-01T18:15:00+00:00",
+    "legal_name": "FitGear Supplies Inc",
+    "lifecycle_stage": "active",
+    "name": "FitGear Supplies",
+    "phone_e164": "+12125557000",
+    "reasons": [],
+    "row": 1,
+    "type": "vendor"
+   },
+   {
+    "code": "31",
+    "email": null,
+    "first_seen_at": "2026-01-01T18:15:00+00:00",
+    "legal_name": null,
+    "lifecycle_stage": "active",
+    "name": "City Power & Light",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "vendor"
+   },
+   {
+    "code": "32",
+    "email": null,
+    "first_seen_at": "2026-01-01T18:15:00+00:00",
+    "legal_name": "Old Towels Co",
+    "lifecycle_stage": "inactive",
+    "name": "Old Towels Co",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 3,
+    "type": "vendor"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:quickbooks_online_vendors@1"
+ }
+}

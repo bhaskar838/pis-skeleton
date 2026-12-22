@@ -286,6 +286,9 @@ class OAuthActivities:
         except ValueError:
             raise refused("the sign-in names a server the provider does not list") from None
         token_url = provider.token_url_for(server)
+        named = {name: inp.callback.get(name, "") for name in provider.from_callback}
+        if not all(provider.keep[name].fits(value) for name, value in named.items()):
+            raise refused("the sign-in's callback names no account the provider keeps")
         session = token_session(
             provider, token_url, *app, inp.redirect_uri, self.policy(token_url), self.adapters
         )
@@ -298,7 +301,7 @@ class OAuthActivities:
             log.info("a code exchange was refused", extra={"provider": provider.id, "reason": reason})
             return ExchangeCodeResult(False, reason)
         try:
-            tokens = token_set(answer, provider=provider, now=self.clock(), server=server)
+            tokens = token_set(answer, provider=provider, now=self.clock(), server=server, callback=named)
         except TokenAnswerError as exc:
             log.info("a token answer DCS cannot keep", extra={"provider": provider.id, "why": str(exc)})
             return ExchangeCodeResult(False, "vendor_error")

@@ -66,11 +66,13 @@ Refresh = Literal["none", "static", "rotating"]
 
 @dataclass(frozen=True)
 class Kept:
-    """A field of the token answer DCS keeps with the tokens: every value must fit ``pattern`` (whole), and the
-    vendor simulator answers ``example``."""
+    """A value DCS keeps with the tokens: a field of the token answer (an account's API address), or of the sign-in's
+    callback (``source="callback"``: QuickBooks' company, ``realmId``, ADR-0133). Every value must fit ``pattern``
+    (whole); the vendor simulator answers ``example``."""
 
     pattern: re.Pattern[str]
     example: str
+    source: Literal["answer", "callback"] = "answer"
 
     def fits(self, value: object) -> bool:
         return isinstance(value, str) and len(value) <= 300 and self.pattern.fullmatch(value) is not None
@@ -104,6 +106,11 @@ class Provider:
     revoke_url: str | None = None
     keep: Mapping[str, Kept] = field(default_factory=dict)
     regional: Regional | None = None
+
+    @property
+    def from_callback(self) -> dict[str, Kept]:
+        """The kept values the sign-in's callback names, by its parameter's name."""
+        return {name: rule for name, rule in self.keep.items() if rule.source == "callback"}
 
     @property
     def token_host(self) -> str:
@@ -175,6 +182,8 @@ def provider_errors(doc: Any, name: str | None = None) -> list[str]:
             continue
         if pattern.fullmatch(kept["example"]) is None:
             errors.append(f"/keep/{field_name}/example: fits the pattern")
+        if kept.get("from", "answer") == "answer" and not kept["pattern"].startswith("^https://"):
+            errors.append(f"/keep/{field_name}/pattern: an https address")
     if "regional" in doc:
         servers = doc["regional"]["servers"]
         if any(urlsplit(s).scheme != "https" or urlsplit(s).path not in ("", "/") for s in servers):
@@ -209,7 +218,7 @@ def parse_provider(doc: Any, name: str | None = None) -> Provider:
         access_lifetime_s=doc.get("tokens", {}).get("access_lifetime_s"),
         revoke_url=doc.get("revoke_url"),
         keep={
-            name: Kept(re.compile(kept["pattern"]), kept["example"])
+            name: Kept(re.compile(kept["pattern"]), kept["example"], kept.get("from", "answer"))
             for name, kept in doc.get("keep", {}).items()
         },
         regional=(
@@ -351,12 +360,14 @@ def token_set(
     now: datetime,
     earlier: TokenSet | None = None,
     server: str | None = None,
+    callback: Mapping[str, str] | None = None,
 ) -> TokenSet:
     """A token endpoint's answer as a :class:`TokenSet`. A bearer access token is required; ``expires_in`` (or the
     provider's lifetime) gives ``expires_at``; a refresh answer without a refresh token keeps the earlier one
     (``static``), while a ``rotating`` provider must send a new one. Each field the provider keeps must fit its
     pattern; a code's answer must hold it, a refresh's may leave it out and the earlier value stays. ``server``: the
-    regional server the code was exchanged at (a refresh keeps the earlier one)."""
+    regional server the code was exchanged at (a refresh keeps the earlier one). ``callback``: the values the sign-in's
+    callback named that the provider keeps (a code's exchange; a refresh keeps the earlier ones)."""
     access = answer.get("access_token")
     if not isinstance(access, str) or not access or len(access) > MAX_TOKEN:
         raise TokenAnswerError("the answer holds no access token")
@@ -381,7 +392,7 @@ def token_set(
         scope = provider.scope_separator.join(str(s) for s in scope)
     kept: dict[str, str] = {}
     for name, rule in provider.keep.items():
-        value = answer.get(name)
+        value = (callback or {}).get(name) if rule.source == "callback" else answer.get(name)
         if value is None and earlier is not None and name in earlier.kept:
             value = earlier.kept[name]
         if value is None:

@@ -1,0 +1,108 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "xero",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "xero"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "organisation": {
+        "type": "string",
+        "title": "Organisation",
+        "maxLength": 200,
+        "description": "Only when the sign-in connected several organisations: the one to read, by its name in Xero."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "invoices",
+      "title": "Sales invoices",
+      "description": "Invoices to customers, with dates, totals and what is due; lines a child table. Read by last change.",
+      "primary_key": [
+        "InvoiceID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "bills",
+      "title": "Bills",
+      "description": "Bills from suppliers, with dates, totals and what is due; lines a child table. Read by last change.",
+      "primary_key": [
+        "InvoiceID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "credit_notes",
+      "title": "Sales credit notes",
+      "description": "Credit given to customers, and what remains of it. Read by last change.",
+      "primary_key": [
+        "CreditNoteID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "payments",
+      "title": "Payments",
+      "description": "Payments received and made, against invoices and bills. Read by last change.",
+      "primary_key": [
+        "PaymentID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "Customers and suppliers: name, e-mail, status. Read by last change.",
+      "primary_key": [
+        "ContactID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "accounts",
+      "title": "Chart of accounts",
+      "description": "Accounts with their code, type and class. Read by last change.",
+      "primary_key": [
+        "AccountID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "users",
+      "title": "Users",
+      "description": "The organisation's users. Read by last change.",
+      "primary_key": [
+        "UserID"
+      ],
+      "cursor_field": "UpdatedDateUTC",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 1,
+    "scope": "credential"
+  }
+}

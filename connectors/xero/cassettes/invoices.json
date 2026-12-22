@@ -1,0 +1,184 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCREC\"",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": [
+            {
+              "Type": "ACCREC",
+              "InvoiceID": "a1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a01",
+              "InvoiceNumber": "INV-0041",
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-1111-4c3d-9e4f-0a1b2c3d4e01",
+                "Name": "Kiwi Fitness Ltd"
+              },
+              "Date": "/Date(1767571200000+0000)/",
+              "DueDate": "/Date(1770422400000+0000)/",
+              "Status": "AUTHORISED",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 1000,
+              "TotalTax": 150,
+              "Total": 1150,
+              "AmountDue": 1150,
+              "AmountPaid": 0,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1767587400000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 1000,
+                  "LineAmount": 1000,
+                  "AccountCode": "200"
+                }
+              ]
+            },
+            {
+              "Type": "ACCREC",
+              "InvoiceID": "a1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a02",
+              "InvoiceNumber": "INV-0042",
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-2222-4c3d-9e4f-0a1b2c3d4e02",
+                "Name": "Mana Yoga"
+              },
+              "Date": "/Date(1767830400000+0000)/",
+              "DueDate": "/Date(1769040000000+0000)/",
+              "Status": "PAID",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 200,
+              "TotalTax": 30,
+              "Total": 230,
+              "AmountDue": 0,
+              "AmountPaid": 230,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1768710600000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 200,
+                  "LineAmount": 200,
+                  "AccountCode": "200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCREC\"",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": [
+            {
+              "Type": "ACCREC",
+              "InvoiceID": "a1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a03",
+              "InvoiceNumber": null,
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-1111-4c3d-9e4f-0a1b2c3d4e01",
+                "Name": "Kiwi Fitness Ltd"
+              },
+              "Date": "/Date(1769990400000+0000)/",
+              "DueDate": null,
+              "Status": "DRAFT",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 99.5,
+              "TotalTax": 0,
+              "Total": 99.5,
+              "AmountDue": 99.5,
+              "AmountPaid": 0,
+              "CurrencyCode": "AUD",
+              "UpdatedDateUTC": "/Date(1770006600000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 99.5,
+                  "LineAmount": 99.5,
+                  "AccountCode": "200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCREC\"",
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": []
+        }
+      }
+    }
+  ]
+}

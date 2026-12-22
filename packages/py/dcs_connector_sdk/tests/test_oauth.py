@@ -274,7 +274,19 @@ def test_the_shipped_providers_that_keep_an_accounts_address() -> None:
     [
         ({"keep": {"base": BASE}}, None),
         ({"keep": {"scope": BASE}}, "/keep: not"),  # a token field is never a kept one
-        ({"keep": {"base": {"pattern": "^http://x$", "example": "x"}}}, "/keep/base/pattern: pattern"),
+        (
+            {"keep": {"base": {"pattern": "^http://x$", "example": "http://x"}}},
+            "/keep/base/pattern: an https address",
+        ),
+        (
+            {"keep": {"base": {"pattern": "https://x", "example": "https://x"}}},
+            "/keep/base/pattern: pattern",
+        ),  # not anchored
+        ({"keep": {"realmId": {"pattern": "^[0-9]{1,20}$", "example": "123", "from": "callback"}}}, None),
+        (
+            {"keep": {"realmId": {"pattern": "^[0-9]+$", "example": "x", "from": "callback"}}},
+            "/keep/realmId/example: fits the pattern",
+        ),
         (
             {"keep": {"base": {"pattern": "^https://($", "example": "x"}}},
             "/keep/base/pattern: a regular expression",
@@ -342,3 +354,24 @@ def test_a_kept_field_that_does_not_fit_is_refused(value: Any, words: str) -> No
     with pytest.raises(TokenAnswerError, match=words) as exc:
         token_set(answer, provider=provider(keep={"base": BASE}), now=NOW)
     assert "evil" not in str(exc.value)  # the answer's value never shows
+
+
+def test_a_value_the_callback_names_is_kept_and_a_refresh_keeps_it() -> None:
+    """ADR-0133: QuickBooks names the company in the callback (``realmId``), not in the token answer."""
+    realm = {"pattern": r"^[0-9]{1,32}$", "example": "4620816365175201", "from": "callback"}
+    p = provider(keep={"realmId": realm}, refresh="static")
+    assert set(p.from_callback) == {"realmId"}
+    answer = {
+        "access_token": "at-1",
+        "refresh_token": "rt-1",
+        "realmId": "999",
+    }  # never taken from the answer
+    tokens = token_set(answer, provider=p, now=NOW, callback={"realmId": "123456"})
+    assert tokens.kept == {"realmId": "123456"} and tokens.fields()["realmId"] == "123456"
+    assert TokenSet.from_fields(tokens.fields(), p) == tokens
+    refreshed = token_set({"access_token": "at-2"}, provider=p, now=NOW, earlier=tokens)
+    assert refreshed.kept == {"realmId": "123456"}
+    with pytest.raises(TokenAnswerError, match="holds no realmId"):
+        token_set(answer, provider=p, now=NOW)
+    with pytest.raises(TokenAnswerError, match="not an address DCS reaches"):
+        token_set(answer, provider=p, now=NOW, callback={"realmId": "12/../34"})

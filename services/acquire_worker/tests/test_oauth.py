@@ -215,7 +215,12 @@ async def oauth_source(control: Any, org: dict[str, Any]) -> str:
 
 
 async def sign_in(
-    control: Any, org: dict[str, Any], source_id: str, code: str = CODE, server: str | None = None
+    control: Any,
+    org: dict[str, Any],
+    source_id: str,
+    code: str = CODE,
+    server: str | None = None,
+    realm: str | None = None,
 ) -> Any:
     r = await control.client.get(
         "/v1/oauth/hubspot/start", params={"source_id": source_id}, headers=org["headers"]
@@ -223,6 +228,7 @@ async def sign_in(
     assert r.status_code == 200, r.text
     state = parse_qs(urlsplit(r.json()["authorize_url"]).query)["state"][0]
     params = {"state": state, "code": code} | ({"server": server} if server is not None else {})
+    params |= {"realmId": realm} if realm is not None else {}
     return await control.client.get("/v1/oauth/callback", params=params, headers=org["headers"])
 
 
@@ -444,7 +450,7 @@ async def test_a_regional_account_is_exchanged_at_its_server_and_its_address_kep
         regional=Regional("accounts-server", ("https://api.hubapi.com", "https://api.hubapi.eu")),
     )
     control.state.oauth_providers["hubspot"] = regional
-    acts.providers["hubspot"] = regional
+    acts.providers["hubspot"] = regional  # type: ignore[index]  # the worker's own dict
     endpoint.answer = endpoint.answer | {"api_domain": "https://api.hubapi.eu"}
     source_id = await oauth_source(control, org)
 
@@ -468,3 +474,22 @@ async def test_a_regional_account_is_exchanged_at_its_server_and_its_address_kep
     assert bad.status_code == 409 and bad.json()["reason"] == "vendor_error", bad.text
     again = await tokens_of(control, org, source_id)
     assert again is not None and again[0]["api_domain"] == "https://api.hubapi.eu"  # the earlier tokens stay
+
+
+async def test_the_company_the_callback_names_is_kept_with_the_tokens(
+    control: Any,
+    org: dict[str, Any],
+    worker: tuple[OAuthActivities, TokenEndpoint],
+    provider: Provider,
+) -> None:
+    """ADR-0133: QuickBooks' realmId comes in the callback, not the token answer; it is kept with the tokens."""
+    acts, _ = worker
+    realm = Kept(re.compile(r"^[0-9]{1,32}$"), "4620816365175201", "callback")
+    kept = dataclasses.replace(provider, keep={"realmId": realm})
+    control.state.oauth_providers["hubspot"] = kept
+    acts.providers["hubspot"] = kept  # type: ignore[index]  # the worker's own dict
+    source_id = await oauth_source(control, org)
+    r = await sign_in(control, org, source_id, realm="4620816365175201")
+    assert r.status_code == 200, r.text
+    held = await tokens_of(control, org, source_id)
+    assert held is not None and held[0]["realmId"] == "4620816365175201"

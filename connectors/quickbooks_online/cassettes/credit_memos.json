@@ -1,0 +1,138 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from CreditMemo orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "CreditMemo": [
+              {
+                "Id": "401",
+                "SyncToken": "0",
+                "DocNumber": "CM-12",
+                "TxnDate": "2026-01-12",
+                "CustomerRef": {
+                  "value": "58",
+                  "name": "Amy's Fitness Studio"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 50,
+                "RemainingCredit": 50,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-12T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-12T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "402",
+                "SyncToken": "1",
+                "DocNumber": "CM-13",
+                "TxnDate": "2026-01-16",
+                "CustomerRef": {
+                  "value": "59",
+                  "name": "Ben Ortiz"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 20,
+                "RemainingCredit": 0,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-16T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-19T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from CreditMemo orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "CreditMemo": [
+              {
+                "Id": "403",
+                "SyncToken": "0",
+                "DocNumber": null,
+                "TxnDate": "2026-02-05",
+                "CustomerRef": {
+                  "value": "60",
+                  "name": "Coastal Gyms LLC"
+                },
+                "CurrencyRef": null,
+                "TotalAmt": 10,
+                "RemainingCredit": 10,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-02-05T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-02-05T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from CreditMemo orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

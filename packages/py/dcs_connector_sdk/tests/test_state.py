@@ -195,3 +195,11 @@ def test_decimal_cursors_compare_and_are_kept_as_their_text() -> None:
     kept = tracker.state()
     assert kept.cursor == "10.50" and StreamState.from_json(kept.to_json()) == kept
     assert order("number", kept.cursor) == Decimal("10.50")
+
+
+def test_a_microsoft_json_date_is_an_instant() -> None:
+    """Xero's last change (ADR-0133): milliseconds since 1970, the offset only where it was shown."""
+    assert order("datetime", "/Date(1573755038314+0000)/") == datetime(
+        2019, 11, 14, 18, 10, 38, 314000, tzinfo=UTC
+    )
+    assert order("datetime", "/Date(1573755038314)/") == order("datetime", "/Date(1573755038314+1300)/")

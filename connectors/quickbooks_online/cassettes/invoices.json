@@ -1,0 +1,157 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Invoice orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Invoice": [
+              {
+                "Id": "130",
+                "SyncToken": "0",
+                "DocNumber": "1037",
+                "TxnDate": "2026-01-05",
+                "DueDate": "2026-02-07",
+                "CustomerRef": {
+                  "value": "58",
+                  "name": "Amy's Fitness Studio"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 1200.5,
+                "Balance": 1200.5,
+                "Line": [
+                  {
+                    "Id": "1",
+                    "LineNum": 1,
+                    "Amount": 1200.5,
+                    "DetailType": "SalesItemLineDetail",
+                    "Description": "Annual service plan"
+                  }
+                ],
+                "MetaData": {
+                  "CreateTime": "2026-01-05T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-05T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "131",
+                "SyncToken": "1",
+                "DocNumber": "1038",
+                "TxnDate": "2026-01-08",
+                "DueDate": "2026-02-10",
+                "CustomerRef": {
+                  "value": "59",
+                  "name": "Ben Ortiz"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 300,
+                "Balance": 0,
+                "Line": [
+                  {
+                    "Id": "1",
+                    "LineNum": 1,
+                    "Amount": 300,
+                    "DetailType": "SalesItemLineDetail",
+                    "Description": "Personal training, 10 sessions"
+                  }
+                ],
+                "MetaData": {
+                  "CreateTime": "2026-01-08T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-15T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Invoice orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Invoice": [
+              {
+                "Id": "132",
+                "SyncToken": "0",
+                "DocNumber": null,
+                "TxnDate": "2026-01-20",
+                "DueDate": null,
+                "CustomerRef": {
+                  "value": "60",
+                  "name": "Coastal Gyms LLC"
+                },
+                "CurrencyRef": null,
+                "TotalAmt": 75.25,
+                "Balance": 75.25,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-20T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-20T16:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Invoice orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

@@ -111,7 +111,10 @@ Commit format: conventional commits.
   `accounts-server`: the code is exchanged and every refresh sent there); Salesforce reads tasks and events by the
   Bulk API 2.0 (a query job, polled, its CSV result sets); `freshsales` and `leadsquared` (ADR-0131): an address the
   owner types or picks (`base_for`), Freshsales' list view found first (`stream_for`) and read whole, LeadSquared's
-  leads made objects from attribute pairs (`transform`). The Makefile, CI and `gate.sh` (which loops over
+  leads made objects from attribute pairs (`transform`); `quickbooks_online` and `xero` (ADR-0133): QuickBooks'
+  company kept from the sign-in's callback (`realmId`, a provider `keep` with `from: callback`) and its paging
+  written into the query (`QueryPages`), Xero's organisation found by `GET /Connections` (`stream_for`) and its
+  Microsoft JSON dates written as instants (`iso_dates`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

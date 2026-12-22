@@ -1,0 +1,120 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Item orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Item": [
+              {
+                "Id": "11",
+                "SyncToken": "0",
+                "Name": "Commercial treadmill T9",
+                "Sku": "TM-T9",
+                "Type": "Inventory",
+                "UnitPrice": 4200,
+                "PurchaseCost": 3100,
+                "Active": true,
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-02T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "12",
+                "SyncToken": "0",
+                "Name": "Personal training session",
+                "Sku": null,
+                "Type": "Service",
+                "UnitPrice": 30,
+                "PurchaseCost": 0,
+                "Active": true,
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-06T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Item orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Item": [
+              {
+                "Id": "13",
+                "SyncToken": "3",
+                "Name": "Resistance bands set",
+                "Sku": "RB-3",
+                "Type": "NonInventory",
+                "UnitPrice": 24.99,
+                "PurchaseCost": null,
+                "Active": false,
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-18T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Item orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -73,11 +74,17 @@ def record_key(record: Mapping[str, Any], primary_key: Sequence[str]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
+# Microsoft's JSON date, as Xero writes a record's last change: /Date(1573755038314+0000)/, milliseconds since 1970
+MS_DATE = re.compile(r"/Date\((-?\d{1,15})([+-]\d{4})?\)/")
+
+
 def _datetime(value: Any) -> datetime:  # never a bool: ``order`` refuses those first
     if isinstance(value, int | float | Decimal):
         return datetime.fromtimestamp(float(value), tz=UTC)
     if isinstance(value, str):
         text = value.strip()
+        if ms := MS_DATE.fullmatch(text):  # the instant is UTC; the offset only says where it was shown
+            return datetime.fromtimestamp(int(ms.group(1)) / 1000, tz=UTC)
         if text.replace(".", "", 1).isdigit():
             return datetime.fromtimestamp(float(text), tz=UTC)
         parsed = datetime.fromisoformat(text)

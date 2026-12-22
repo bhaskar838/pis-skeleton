@@ -28,7 +28,7 @@ from control_api.models import AuditEvent, Credential, OAuthState, Source
 from control_api.oauth import StateClaims, read_state, sign_state
 from control_api.reauth import token_workflow_id
 from control_api.testing import OAUTH_STATE_SECRET, TRANSIT_PRIVATE, seed_connector
-from dcs_connector_sdk.oauth import Provider, Regional, challenge_of
+from dcs_connector_sdk.oauth import Kept, Provider, Regional, challenge_of
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     EXCHANGE_CODE_WORKFLOW,
@@ -638,5 +638,24 @@ async def test_a_regional_callback_passes_its_server_and_an_unknown_one_is_refus
     assert r.status_code == 400 and slug(r) == "oauth-code-invalid" and r.json()["source_id"] == source["id"]
     assert "evil" not in r.text and len(exchange.seen) == count
     assert ("source.oauth_refused", {"provider": "hubspot", "reason": "server_invalid"}) in await audit_of(
+        control, org["id"]
+    )
+
+
+async def test_a_value_the_callback_names_is_checked_and_passed_on(
+    control: Any, org: dict[str, Any], exchange: Exchange, provider: Provider
+) -> None:
+    """ADR-0133: QuickBooks names the company in the callback; control-api passes one that fits on, refuses others."""
+    realm = Kept(re.compile(r"^[0-9]{1,32}$"), "4620816365175201", "callback")
+    control.state.oauth_providers["hubspot"] = dataclasses.replace(provider, keep={"realmId": realm})
+    source = await oauth_source(control, org)
+    r = await finish(control, org, await signed_in(control, org, source["id"]), realmId="4620816365175201")
+    assert r.status_code == 200, r.text
+    assert exchange.seen[-1][0].callback == {"realmId": "4620816365175201"}
+    count = len(exchange.seen)
+    for given in ({}, {"realmId": "46/../20"}):
+        r = await finish(control, org, await signed_in(control, org, source["id"]), **given)
+        assert r.status_code == 400 and slug(r) == "oauth-code-invalid" and len(exchange.seen) == count
+    assert ("source.oauth_refused", {"provider": "hubspot", "reason": "callback_invalid"}) in await audit_of(
         control, org["id"]
     )

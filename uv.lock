@@ -18,9 +18,11 @@ members = [
     "dcs-connector-hubspot",
     "dcs-connector-leadsquared",
     "dcs-connector-pipedrive",
+    "dcs-connector-quickbooks-online",
     "dcs-connector-razorpay",
     "dcs-connector-salesforce",
     "dcs-connector-sdk",
+    "dcs-connector-xero",
     "dcs-connector-zoho-crm",
     "dcs-contracts",
     "dcs-control-api",
@@ -750,6 +752,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-quickbooks-online"
+version = "1.0.0"
+source = { editable = "connectors/quickbooks_online" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-razorpay"
 version = "1.1.0"
 source = { editable = "connectors/razorpay" }
@@ -803,6 +822,23 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pyarrow", specifier = ">=18" },
     { name = "pyyaml", specifier = ">=6.0" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-xero"
+version = "1.0.0"
+source = { editable = "connectors/xero" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
     { name = "requests", specifier = ">=2.32" },
 ]
 
@@ -1137,9 +1173,11 @@ dependencies = [
     { name = "dcs-connector-hubspot" },
     { name = "dcs-connector-leadsquared" },
     { name = "dcs-connector-pipedrive" },
+    { name = "dcs-connector-quickbooks-online" },
     { name = "dcs-connector-razorpay" },
     { name = "dcs-connector-salesforce" },
     { name = "dcs-connector-sdk" },
+    { name = "dcs-connector-xero" },
     { name = "dcs-connector-zoho-crm" },
     { name = "dcs-contracts" },
     { name = "dcs-control-api" },
@@ -1197,9 +1235,11 @@ requires-dist = [
     { name = "dcs-connector-hubspot", editable = "connectors/hubspot" },
     { name = "dcs-connector-leadsquared", editable = "connectors/leadsquared" },
     { name = "dcs-connector-pipedrive", editable = "connectors/pipedrive" },
+    { name = "dcs-connector-quickbooks-online", editable = "connectors/quickbooks_online" },
     { name = "dcs-connector-razorpay", editable = "connectors/razorpay" },
     { name = "dcs-connector-salesforce", editable = "connectors/salesforce" },
     { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dcs-connector-xero", editable = "connectors/xero" },
     { name = "dcs-connector-zoho-crm", editable = "connectors/zoho_crm" },
     { name = "dcs-contracts", editable = "packages/py/dcs_contracts" },
     { name = "dcs-control-api", editable = "services/control_api" },

@@ -8,7 +8,8 @@
   (`webhook_records`) and their time (`webhook_time`); by ADR-0130 §3-§4: where requests go is `base_for` (an
   account's own address, `BASE_FROM`), a stream may build its query and headers from its start, a paginator may be
   a class, and an answer without content ends the stream; by ADR-0131 §1: `stream_for` (a lookup before a
-  stream), `transform` (each record as DCS keeps it) and `call` (a request beside a stream's pages)
+  stream), `transform` (each record as DCS keeps it) and `call` (a request beside a stream's pages); by ADR-0133
+  §2: a Microsoft JSON date is a cursor, `absent_is_empty`, `check_request`
 - Date: 2026-12-18
 - Spec references: §5.4 (the connector interface: `spec`, `check`, `discover`, `read`; incremental cursors; rate
   limits), §5.5 (only the acquire worker decrypts credentials), §14.2 (CI never calls a vendor), §17 (versioned

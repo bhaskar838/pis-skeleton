@@ -4,12 +4,12 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 160 verified, 41 hypotheses; 8 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 10 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
 | FULL | 57 | 0 |
-| PARTIAL | 78 | 31 |
+| PARTIAL | 79 | 30 |
 | EVENTS_ONLY | 2 | 2 |
 | EXPORT_ONLY | 0 | 4 |
 | NONE | 23 | 4 |
@@ -153,7 +153,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Practo (`practo`) | clinic | cloud | EXPORT_ONLY | none | unknown | unknown | hypothesis |
 | PrestaShop (`prestashop`) | ecommerce | self_hosted | PARTIAL | none | api_key | unknown | [2026-12-22](https://devdocs.prestashop-project.org/9/webservice/tutorials/creating-access/) |
 | QuickBooks Desktop (`quickbooks_desktop`) | accounting | desktop | NONE | none | unknown | unknown | hypothesis |
-| QuickBooks Online (`quickbooks_online`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
+| QuickBooks Online (`quickbooks_online`) | accounting | cloud | PARTIAL | `quickbooks_online` | oauth2 | unknown | [2026-12-22](https://github.com/intuit/QuickBooks-V3-Java-SDK/blob/develop/ipp-v3-java-data/src/main/xsd/Finance.xsd) |
 | Razorpay (`razorpay`) | payments | cloud | FULL | `razorpay` | api_key_pair | yes | [2026-12-21](https://razorpay.com/docs/api/understand.md) |
 | RazorpayX (`razorpayx`) | payments, banking | cloud | PARTIAL | none | api_key_pair | yes | [2026-12-21](https://razorpay.com/docs/api/x/) |
 | RazorpayX Payroll (`razorpay_payroll`) | payroll | cloud | NONE | none | unknown | unknown | [2026-12-21](https://razorpay.com/docs/payroll/integrations) |
@@ -203,7 +203,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Workday (`workday`) | hr, payroll, erp | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Wrike (`wrike`) | project_management | cloud | PARTIAL | none | oauth2, bearer_token | yes | [2026-12-22](https://developers.wrike.com/api/v4/tasks/) |
 | X Ads (`x_ads`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
-| Xero (`xero`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml) |
+| Xero (`xero`) | accounting | cloud | PARTIAL | `xero` | oauth2 | unknown | [2026-12-21](https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml) |
 | YouTube Analytics (`youtube_analytics`) | analytics, marketing | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/youtube/reporting/v1/reports) |
 | Zendesk (`zendesk`) | support | cloud | FULL | none | oauth2, basic | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
 | Zendesk Sell (`zendesk_sell`) | crm | cloud | PARTIAL | none | oauth2, bearer_token | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/sales-crm/introduction/) |

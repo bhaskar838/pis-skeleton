@@ -328,3 +328,18 @@ def test_a_search_is_answered_by_its_body(sim: tuple[Simulator, str]) -> None:
     assert requests.post(url, data='{"after": "1", "q": "a"}', timeout=5).json() == {"results": [2]}
     assert requests.post(url, json={"q": "a"}, timeout=5).json()["after"] == "1"  # again and again
     assert requests.post(url, json={"q": "b"}, timeout=5).status_code == 501
+
+
+def test_a_provider_that_names_a_value_in_its_callback_gets_the_example() -> None:
+    """QuickBooks' realmId (ADR-0133): the simulator's sign-in sends it back with the code."""
+    intuit = load_providers()["intuit"]
+    state = Simulator(providers={"intuit": intuit}, cassettes={})
+    server = serve(state)
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        no_pkce = {"code_challenge": "", "code_challenge_method": ""}
+        _, q = code_from(authorize(base, "intuit", decision="allow", **no_pkce))
+        assert q["realmId"] == [intuit.keep["realmId"].example]
+    finally:
+        server.shutdown()
+        server.server_close()

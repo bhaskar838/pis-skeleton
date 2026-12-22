@@ -1,0 +1,145 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/CreditNotes",
+        "query": {
+          "where": "Type==\"ACCRECCREDIT\"",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "CreditNotes": [
+            {
+              "Type": "ACCRECCREDIT",
+              "CreditNoteID": "c1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a21",
+              "CreditNoteNumber": "CN-0007",
+              "Contact": {
+                "ContactID": "6d0f1e2a-1111-4c3d-9e4f-0a1b2c3d4e01",
+                "Name": "Kiwi Fitness Ltd"
+              },
+              "Date": "/Date(1768176000000+0000)/",
+              "Status": "AUTHORISED",
+              "SubTotal": 40,
+              "TotalTax": 6,
+              "Total": 46,
+              "RemainingCredit": 46,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1768192200000+0000)/"
+            },
+            {
+              "Type": "ACCRECCREDIT",
+              "CreditNoteID": "c1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a22",
+              "CreditNoteNumber": "CN-0008",
+              "Contact": {
+                "ContactID": "6d0f1e2a-2222-4c3d-9e4f-0a1b2c3d4e02",
+                "Name": "Mana Yoga"
+              },
+              "Date": "/Date(1768521600000+0000)/",
+              "Status": "PAID",
+              "SubTotal": 20,
+              "TotalTax": 3,
+              "Total": 23,
+              "RemainingCredit": 0,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1768797000000+0000)/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/CreditNotes",
+        "query": {
+          "where": "Type==\"ACCRECCREDIT\"",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "CreditNotes": [
+            {
+              "Type": "ACCRECCREDIT",
+              "CreditNoteID": "c1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a23",
+              "CreditNoteNumber": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-2222-4c3d-9e4f-0a1b2c3d4e02",
+                "Name": "Mana Yoga"
+              },
+              "Date": "/Date(1770249600000+0000)/",
+              "Status": "DRAFT",
+              "SubTotal": 10,
+              "TotalTax": 0,
+              "Total": 10,
+              "RemainingCredit": 10,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1770265800000+0000)/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/CreditNotes",
+        "query": {
+          "where": "Type==\"ACCRECCREDIT\"",
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "CreditNotes": []
+        }
+      }
+    }
+  ]
+}

@@ -275,6 +275,9 @@ export function callbackQuery(params: URLSearchParams): URLSearchParams | undefi
   // A regional provider's server (ADR-0130): Zoho names the account's in `accounts-server`; control-api checks it.
   const server = params.get("accounts-server");
   if (server !== null) out.set("server", server.slice(0, 200));
+  // QuickBooks names the company signed in to (ADR-0133); control-api checks it against the provider's pattern.
+  const realm = params.get("realmId");
+  if (realm !== null) out.set("realmId", realm.slice(0, 64));
   return out;
 }
 

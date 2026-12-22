@@ -1,0 +1,133 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Payments",
+        "query": {
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Payments": [
+            {
+              "PaymentID": "d1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a31",
+              "Date": "/Date(1768694400000+0000)/",
+              "Amount": 230,
+              "Reference": "DD 1188",
+              "Status": "AUTHORISED",
+              "PaymentType": "ACCRECPAYMENT",
+              "UpdatedDateUTC": "/Date(1768710600000+0000)/",
+              "Invoice": {
+                "InvoiceID": "a1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a02",
+                "InvoiceNumber": "INV-0042",
+                "CurrencyCode": "NZD"
+              }
+            },
+            {
+              "PaymentID": "d1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a32",
+              "Date": "/Date(1768953600000+0000)/",
+              "Amount": 460,
+              "Reference": null,
+              "Status": "AUTHORISED",
+              "PaymentType": "ACCPAYPAYMENT",
+              "UpdatedDateUTC": "/Date(1768969800000+0000)/",
+              "Invoice": {
+                "InvoiceID": "b1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a12",
+                "InvoiceNumber": "PWR-12",
+                "CurrencyCode": "NZD"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Payments",
+        "query": {
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Payments": [
+            {
+              "PaymentID": "d1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a33",
+              "Date": "/Date(1769299200000+0000)/",
+              "Amount": 50,
+              "Reference": "Refund",
+              "Status": "DELETED",
+              "PaymentType": "ACCRECPAYMENT",
+              "UpdatedDateUTC": "/Date(1769488200000+0000)/",
+              "Invoice": {
+                "InvoiceID": "a1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a01",
+                "InvoiceNumber": "INV-0041",
+                "CurrencyCode": "NZD"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Payments",
+        "query": {
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Payments": []
+        }
+      }
+    }
+  ]
+}

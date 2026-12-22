@@ -11715,6 +11715,7 @@ export interface operations {
                 code?: string | null;
                 error?: string | null;
                 server?: string | null;
+                realmId?: string | null;
             };
             header?: {
                 "X-DCS-Org"?: string | null;

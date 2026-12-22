@@ -902,3 +902,46 @@ def test_a_stream_may_ask_the_vendor_first_and_its_refusal_ends_the_stream(
                 _looked_up(acme_cls)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {})
             )
         assert (caught.value.reason, caught.value.stream, caught.value.status) == (reason, "plans", status)
+
+
+def _absent(acme_cls: Any, selector: str) -> Any:
+    from dcs_connector_sdk.rest import RestStream
+
+    plans = RestStream("/v1/plans", selector, "single_page", absent_is_empty=True)
+    return type("Absent", (acme_cls,), {"STREAMS": {**acme_cls.STREAMS, "plans": plans}})
+
+
+@pytest.mark.parametrize(
+    ("selector", "answer", "records"),
+    [
+        ("QueryResponse.Plan", {"QueryResponse": {}, "time": "t"}, []),  # the key left out: nothing to send
+        ("QueryResponse.Plan", {"QueryResponse": {"Plan": [{"id": "p1"}]}}, [{"id": "p1"}]),
+        ("plans", {"time": "t"}, []),
+    ],
+)
+def test_a_records_key_a_vendor_leaves_out_is_an_empty_page(
+    acme_cls: Any, cfg: ResolvedConfig, selector: str, answer: Any, records: list[Any]
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    session, _ = replay_session(cassette("acme", interaction("/v1/plans", json=answer)))
+    out = collect(
+        _absent(acme_cls, selector)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {})
+    )
+    assert out.records.get("plans", []) == records
+
+
+@pytest.mark.parametrize("answer", [{"time": "t"}, {"QueryResponse": "x"}, []])
+def test_without_the_object_that_holds_the_records_the_api_changed(
+    acme_cls: Any, cfg: ResolvedConfig, answer: Any
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    session, _ = replay_session(cassette("acme", interaction("/v1/plans", json=answer)))
+    with pytest.raises(ConnectorError) as caught:
+        collect(
+            _absent(acme_cls, "QueryResponse.Plan")(session, clock=lambda: SYNC).read(
+                cfg, [StreamSelection("plans")], {}
+            )
+        )
+    assert caught.value.reason == "vendor_error"

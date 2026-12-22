@@ -1,0 +1,135 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Account orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Account": [
+              {
+                "Id": "35",
+                "SyncToken": "0",
+                "Name": "Checking",
+                "AcctNum": "1010",
+                "AccountType": "Bank",
+                "AccountSubType": "Checking",
+                "Classification": "Asset",
+                "Active": true,
+                "CurrentBalance": 18250.4,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-02T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "79",
+                "SyncToken": "0",
+                "Name": "Sales of Product Income",
+                "AcctNum": null,
+                "AccountType": "Income",
+                "AccountSubType": "SalesOfProductIncome",
+                "Classification": "Revenue",
+                "Active": true,
+                "CurrentBalance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-02T11:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Account orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Account": [
+              {
+                "Id": "7",
+                "SyncToken": "1",
+                "Name": "Utilities",
+                "AcctNum": "6200",
+                "AccountType": "Expense",
+                "AccountSubType": "Utilities",
+                "Classification": "Expense",
+                "Active": true,
+                "CurrentBalance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-10T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Account orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

@@ -371,7 +371,9 @@ class _Handler(BaseHTTPRequestHandler):
         decision = q.get("decision")
         if decision == "allow":
             code = sim.grant(provider, q["client_id"], redirect, q.get("scope", ""), q.get("code_challenge"))
-            self._redirect(_with_query(redirect, {"code": code, "state": q["state"]}))
+            # a provider that names a value in its callback (QuickBooks' realmId) gets the example's
+            back = {name: rule.example for name, rule in provider.from_callback.items()}
+            self._redirect(_with_query(redirect, {"code": code, "state": q["state"], **back}))
         elif decision == "deny":
             self._redirect(_with_query(redirect, {"error": "access_denied", "state": q["state"]}))
         else:

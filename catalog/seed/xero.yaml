@@ -1,5 +1,6 @@
 # Xero (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
 # The evidence is Xero's own OpenAPI file; its pages render only in a browser.
+# DCS ships its connector (ADR-0133): the connected organisation's invoices, bills, payments and contacts.
 id: xero
 display_name: Xero
 vendor_url: https://www.xero.com
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, uk, apac, us]
 channels:
   api:
-    connector: null
+    connector: xero
     auth: [oauth2]
     coverage: PARTIAL
     objects: [accounts, contacts, bank_transactions, bank_transfers, batch_payments, repeating_invoices, reports,
@@ -20,7 +21,7 @@ channels:
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: xero
 verified_source: https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml
 verified_at: "2026-12-21"
 notes: "ifModifiedSince on accounts, contacts, bank transactions, transfers and batch payments. The file was read in

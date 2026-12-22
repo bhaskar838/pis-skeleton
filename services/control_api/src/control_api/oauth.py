@@ -335,6 +335,7 @@ async def callback(
     code: str | None,
     error: str | None,
     server: str | None = None,
+    named: dict[str, str] | None = None,
 ) -> SourceOut:
     key = state_key(state)
     try:
@@ -390,6 +391,17 @@ async def callback(
             detail=f"The sign-in named a {provider.title} server DCS does not know.",
             source_id=str(claims.source_id),
         ) from None
+    kept = {
+        name: (named or {}).get(name, "") for name in provider.from_callback
+    }  # QuickBooks' realmId (ADR-0133)
+    if not all(provider.keep[name].fits(value) for name, value in kept.items()):
+        await _refused(state, ctx, claims.source_id, provider.id, "callback_invalid")
+        raise ProblemError(
+            400,
+            slug="oauth-code-invalid",
+            detail=f"{provider.title} sent the sign-in back without the account it was for.",
+            source_id=str(claims.source_id),
+        )
 
     recipient = transit_recipient(state.settings)
     box = seal_to(recipient, code.encode(), build_aad(ctx.tenant_id, OAUTH_CODE_KIND, str(claims.source_id)))
@@ -403,6 +415,7 @@ async def callback(
         row.verifier_box or "",
         row.redirect_uri,
         chosen or "",
+        kept,
     )
     try:
         result = await state.workflows.execute(

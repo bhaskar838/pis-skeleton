@@ -1,0 +1,146 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Customer orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Customer": [
+              {
+                "Id": "58",
+                "SyncToken": "0",
+                "DisplayName": "Amy's Fitness Studio",
+                "GivenName": "Amy",
+                "FamilyName": "Lauren",
+                "CompanyName": "Amy's Fitness Studio",
+                "PrimaryEmailAddr": {
+                  "Address": "amy@studio.example.com"
+                },
+                "PrimaryPhone": {
+                  "FreeFormNumber": "(650) 555-3311"
+                },
+                "Active": true,
+                "Balance": 1200.5,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-02T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-04T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "59",
+                "SyncToken": "1",
+                "DisplayName": "Ben Ortiz",
+                "GivenName": "Ben",
+                "FamilyName": "Ortiz",
+                "CompanyName": null,
+                "PrimaryEmailAddr": {
+                  "Address": "ben.ortiz@example.com"
+                },
+                "PrimaryPhone": null,
+                "Active": true,
+                "Balance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-05T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-09T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Customer orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Customer": [
+              {
+                "Id": "60",
+                "SyncToken": "0",
+                "DisplayName": "Coastal Gyms LLC",
+                "GivenName": null,
+                "FamilyName": null,
+                "CompanyName": "Coastal Gyms LLC",
+                "PrimaryEmailAddr": null,
+                "PrimaryPhone": {
+                  "FreeFormNumber": "(415) 555-0182"
+                },
+                "Active": false,
+                "Balance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-07T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-20T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Customer orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Bill orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Bill": [
+              {
+                "Id": "210",
+                "SyncToken": "0",
+                "DocNumber": "FG-551",
+                "TxnDate": "2026-01-03",
+                "DueDate": "2026-02-05",
+                "VendorRef": {
+                  "value": "30",
+                  "name": "FitGear Supplies"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 3400,
+                "Balance": 3400,
+                "Line": [
+                  {
+                    "Id": "1",
+                    "Amount": 3400,
+                    "DetailType": "AccountBasedExpenseLineDetail",
+                    "Description": "Treadmill"
+                  }
+                ],
+                "MetaData": {
+                  "CreateTime": "2026-01-03T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-03T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "211",
+                "SyncToken": "1",
+                "DocNumber": null,
+                "TxnDate": "2026-01-10",
+                "DueDate": "2026-01-20",
+                "VendorRef": {
+                  "value": "31",
+                  "name": "City Power & Light"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 412.8,
+                "Balance": 0,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-10T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-21T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Bill orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Bill": [
+              {
+                "Id": "212",
+                "SyncToken": "0",
+                "DocNumber": "OT-9",
+                "TxnDate": "2026-01-24",
+                "DueDate": null,
+                "VendorRef": {
+                  "value": "32",
+                  "name": "Old Towels Co"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 89,
+                "Balance": 89,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-24T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-24T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Bill orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

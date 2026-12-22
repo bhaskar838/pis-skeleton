@@ -1,4 +1,6 @@
-# QuickBooks Online (accounting). A hypothesis: Intuit's developer pages render only in a browser (P4-T1a).
+# QuickBooks Online (accounting). Checked on 2026-12-22 (P4-T7e) against Intuit's own sources: its OpenID discovery
+# document, its OAuth client and sample app, and the V3 Java SDK's data definitions and query builder on GitHub,
+# since Intuit's developer pages render only in a browser. DCS ships its connector (ADR-0133).
 id: quickbooks_online
 display_name: QuickBooks Online
 vendor_url: https://quickbooks.intuit.com
@@ -8,18 +10,19 @@ deployment: cloud
 regions_common: [global, us, uk]
 channels:
   api:
-    connector: null
+    connector: quickbooks_online
     auth: [oauth2]
     coverage: PARTIAL
-    objects: []
+    objects: [invoices, payments, items, accounts, credit_memos, deposits, transfers, purchase_orders, company_info]
     gaps: []
     rate_limits: null
     plan_requirements: null
-    incremental: null
+    incremental: true
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
-verified_source: null
-verified_at: null
-notes: "To be checked when its connector is built (P4-T7e)."
+cbm_template: quickbooks_online
+verified_source: https://github.com/intuit/QuickBooks-V3-Java-SDK/blob/develop/ipp-v3-java-data/src/main/xsd/Finance.xsd
+verified_at: "2026-12-22"
+notes: "Query statements page by STARTPOSITION and MAXRESULTS (the SDK's QueryMessage); MetaData.LastUpdatedTime is
+  filterable and sortable (IntuitBaseTypes.xsd); the sign-in's callback names the company (realmId)."

@@ -1,0 +1,25 @@
+# Xero (ADR-0133): the authorization code at Xero's identity server (the endpoints of Xero's own OpenAPI file). The
+# organisation is chosen at sign-in and found after it (GET /Connections): the connector reads it, so nothing of the
+# answer is kept beyond the tokens. offline_access asks for a refresh token (60 days); access tokens last 30 minutes
+# (expires_in). Xero's files read do not say whether refresh tokens rotate: a refresh that answers one keeps it
+# (static keeps the earlier only when none comes). Neither PKCE nor how the app's secret is sent is in the files read:
+# Basic auth, which the token endpoint takes.
+provider: xero
+title: Xero
+reference: https://raw.githubusercontent.com/XeroAPI/Xero-OpenAPI/master/xero-identity.yaml
+authorize_url: https://login.xero.com/identity/connect/authorize
+token_url: https://identity.xero.com/connect/token
+pkce: false
+client_auth: basic
+refresh: static
+scopes:
+  base: [offline_access]
+  connectors:
+    xero:
+      invoices: [accounting.transactions.read]
+      bills: [accounting.transactions.read]
+      credit_notes: [accounting.transactions.read]
+      payments: [accounting.transactions.read]
+      contacts: [accounting.contacts.read]
+      accounts: [accounting.settings.read]
+      users: [accounting.settings.read]

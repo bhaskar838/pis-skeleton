@@ -183,6 +183,12 @@ describe("OAuth sign-in", () => {
     expect(callbackQuery(new URLSearchParams({ state: "s", "accounts-server": "x".repeat(300) }))?.get("server")).toHaveLength(200);
   });
 
+  it("passes the company QuickBooks names on, within its length", () => {
+    const q = callbackQuery(new URLSearchParams({ state: "s", code: "c", realmId: "4620816365175201" }));
+    expect(q?.toString()).toBe("state=s&code=c&realmId=4620816365175201");
+    expect(callbackQuery(new URLSearchParams({ state: "s", realmId: "9".repeat(100) }))?.get("realmId")).toHaveLength(64);
+  });
+
   it("returns to the source with fixed words, never the app's or the code", () => {
     expect(signinTarget({ ok: true, sourceId: SOURCE })).toBe(`/sources/${SOURCE}?signin=ok`);
     expect(signinTarget({ ok: false, slug: "oauth-denied", sourceId: SOURCE, reason: "access_denied" })).toBe(

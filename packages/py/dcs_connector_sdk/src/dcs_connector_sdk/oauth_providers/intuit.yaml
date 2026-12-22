@@ -1,0 +1,21 @@
+# Intuit (QuickBooks Online, ADR-0133): the authorization code at Intuit's app center, the endpoints from Intuit's
+# OpenID discovery document; the app's secret goes as Basic auth (it takes either). The callback names the company the
+# owner picked (realmId): DCS keeps it with the tokens, and every request goes to that company. The discovery names no
+# PKCE. Whether a refresh answers a new refresh token is not stated: a refresh that answers one keeps it, one that does
+# not keeps the earlier (static). Access tokens last as expires_in says.
+provider: intuit
+title: QuickBooks
+reference: https://developer.api.intuit.com/.well-known/openid_configuration/
+authorize_url: https://appcenter.intuit.com/connect/oauth2
+token_url: https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer
+revoke_url: https://developer.api.intuit.com/v2/oauth2/tokens/revoke
+pkce: false
+client_auth: basic
+refresh: static
+scopes:
+  base: [com.intuit.quickbooks.accounting]
+keep:
+  realmId:
+    from: callback
+    pattern: ^[0-9]{1,32}$
+    example: "4620816365175201"

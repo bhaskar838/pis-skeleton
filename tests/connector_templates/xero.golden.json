@@ -1,0 +1,847 @@
+{
+ "accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ledger_account",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_bank",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"Code\"), col(\"AccountID\"))",
+   "group_name": "trim(col(\"Type\"))",
+   "is_bank": "regex_match(col(\"Type\"), \"^BANK$\")",
+   "kind": "map_values(col(\"Class\"), {\"ASSET\": \"asset\", \"LIABILITY\": \"liability\", \"EQUITY\": \"equity\", \"REVENUE\": \"income\", \"EXPENSE\": \"expense\"}, \"other\")",
+   "name": "trim(col(\"Name\"))"
+  },
+  "notes": [
+   "matched template xero_accounts@1: Xero chart of accounts: one row per account"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "090",
+    "group_name": "BANK",
+    "is_bank": "true",
+    "kind": "asset",
+    "name": "Business Bank Account",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "200",
+    "group_name": "REVENUE",
+    "is_bank": "false",
+    "kind": "income",
+    "name": "Sales",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "e1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a43",
+    "group_name": "FIXED",
+    "is_bank": "false",
+    "kind": "asset",
+    "name": "Old Equipment",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"AccountID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ledger_account",
+  "template": "template:xero_accounts@1"
+ },
+ "bills": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "bill",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 348000,
+       "read": 348000,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 51000,
+       "read": 51000,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 399000,
+       "read": 399000,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 353000,
+       "read": 353000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"AmountDue\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "currency": "upper(trim(col(\"CurrencyCode\")))",
+   "due_on": "local_date(parse_datetime(col(\"DueDate\"), \"ISO 8601\"), \"UTC\")",
+   "issued_on": "local_date(parse_datetime(col(\"Date\"), \"ISO 8601\"), \"UTC\")",
+   "number": "coalesce(col(\"InvoiceNumber\"), col(\"InvoiceID\"))",
+   "status": "map_values(col(\"Status\"), {\"DRAFT\": \"draft\", \"SUBMITTED\": \"draft\", \"AUTHORISED\": \"issued\", \"PAID\": \"paid\", \"VOIDED\": \"void\", \"DELETED\": \"cancelled\"}, \"other\")",
+   "subtotal_minor": "to_minor(cast(col(\"SubTotal\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "tax_minor": "to_minor(cast(col(\"TotalTax\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "total_minor": "to_minor(cast(col(\"Total\"), decimal), upper(trim(col(\"CurrencyCode\"))))"
+  },
+  "notes": [
+   "matched template xero_bills@1: Xero bills: one row per document (its line items are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "345000",
+    "currency": "NZD",
+    "due_on": "2026-02-05",
+    "issued_on": "2026-01-03",
+    "number": "FG-551",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "subtotal_minor": "300000",
+    "tax_minor": "45000",
+    "total_minor": "345000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "NZD",
+    "due_on": "2026-01-20",
+    "issued_on": "2026-01-10",
+    "number": "PWR-12",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "subtotal_minor": "40000",
+    "tax_minor": "6000",
+    "total_minor": "46000"
+   },
+   {
+    "balance_due_minor": "8000",
+    "currency": "NZD",
+    "due_on": null,
+    "issued_on": "2026-01-12",
+    "number": "OLD-9",
+    "reasons": [],
+    "row": 3,
+    "status": "void",
+    "subtotal_minor": "8000",
+    "tax_minor": "0",
+    "total_minor": "8000"
+   }
+  ],
+  "source_pk": "trim(col(\"InvoiceID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "bill",
+  "template": "template:xero_bills@1"
+ },
+ "bills.LineItems": {
+  "template": null
+ },
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"ContactID\"))",
+   "email": "email_norm(col(\"EmailAddress\"))",
+   "lifecycle_stage": "map_values(col(\"ContactStatus\"), {\"ACTIVE\": \"active\", \"ARCHIVED\": \"inactive\"}, \"other\")",
+   "name": "trim(col(\"Name\"))",
+   "type": "if_(regex_match(col(\"IsSupplier\"), \"^true$\"), if_(regex_match(col(\"IsCustomer\"), \"^true$\"), \"both\", \"vendor\"), \"b2b\")"
+  },
+  "notes": [
+   "matched template xero_contacts@1: Xero contacts: one row per customer or supplier (their phones are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "6d0f1e2a-1111-4c3d-9e4f-0a1b2c3d4e01",
+    "email": "accounts@kiwifit.example.com",
+    "lifecycle_stage": "active",
+    "name": "Kiwi Fitness Ltd",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b"
+   },
+   {
+    "code": "6d0f1e2a-2222-4c3d-9e4f-0a1b2c3d4e02",
+    "email": null,
+    "lifecycle_stage": "active",
+    "name": "Mana Yoga",
+    "reasons": [],
+    "row": 2,
+    "type": "b2b"
+   },
+   {
+    "code": "6d0f1e2a-3333-4c3d-9e4f-0a1b2c3d4e03",
+    "email": "orders@fitgear.example.com",
+    "lifecycle_stage": "inactive",
+    "name": "FitGear Supplies",
+    "reasons": [],
+    "row": 3,
+    "type": "vendor"
+   }
+  ],
+  "source_pk": "trim(col(\"ContactID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:xero_contacts@1"
+ },
+ "contacts.Phones": {
+  "template": null
+ },
+ "credit_notes": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "credit_note",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "tax_minor",
+       "loaded": 900,
+       "read": 900,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 7900,
+       "read": 7900,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "currency": "upper(trim(col(\"CurrencyCode\")))",
+   "issued_on": "local_date(parse_datetime(col(\"Date\"), \"ISO 8601\"), \"UTC\")",
+   "number": "coalesce(col(\"CreditNoteNumber\"), col(\"CreditNoteID\"))",
+   "status": "map_values(col(\"Status\"), {\"DRAFT\": \"draft\", \"SUBMITTED\": \"draft\", \"AUTHORISED\": \"open\", \"PAID\": \"applied\", \"VOIDED\": \"void\"}, \"other\")",
+   "tax_minor": "to_minor(cast(col(\"TotalTax\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "total_minor": "to_minor(cast(col(\"Total\"), decimal), upper(trim(col(\"CurrencyCode\"))))"
+  },
+  "notes": [
+   "matched template xero_credit_notes@1: Xero sales credit notes: one row per credit note"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "currency": "NZD",
+    "issued_on": "2026-01-12",
+    "number": "CN-0007",
+    "reasons": [],
+    "row": 1,
+    "status": "open",
+    "tax_minor": "600",
+    "total_minor": "4600"
+   },
+   {
+    "currency": "NZD",
+    "issued_on": "2026-01-16",
+    "number": "CN-0008",
+    "reasons": [],
+    "row": 2,
+    "status": "applied",
+    "tax_minor": "300",
+    "total_minor": "2300"
+   },
+   {
+    "currency": "NZD",
+    "issued_on": "2026-02-05",
+    "number": "c1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a23",
+    "reasons": [],
+    "row": 3,
+    "status": "draft",
+    "tax_minor": "0",
+    "total_minor": "1000"
+   }
+  ],
+  "source_pk": "trim(col(\"CreditNoteID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "credit_note",
+  "template": "template:xero_credit_notes@1"
+ },
+ "invoices": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "invoice",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 129950,
+       "read": 129950,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 18000,
+       "read": 18000,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 147950,
+       "read": 147950,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 124950,
+       "read": 124950,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"AmountDue\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "currency": "upper(trim(col(\"CurrencyCode\")))",
+   "due_on": "local_date(parse_datetime(col(\"DueDate\"), \"ISO 8601\"), \"UTC\")",
+   "issued_on": "local_date(parse_datetime(col(\"Date\"), \"ISO 8601\"), \"UTC\")",
+   "number": "coalesce(col(\"InvoiceNumber\"), col(\"InvoiceID\"))",
+   "status": "map_values(col(\"Status\"), {\"DRAFT\": \"draft\", \"SUBMITTED\": \"draft\", \"AUTHORISED\": \"issued\", \"PAID\": \"paid\", \"VOIDED\": \"void\", \"DELETED\": \"cancelled\"}, \"other\")",
+   "subtotal_minor": "to_minor(cast(col(\"SubTotal\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "tax_minor": "to_minor(cast(col(\"TotalTax\"), decimal), upper(trim(col(\"CurrencyCode\"))))",
+   "total_minor": "to_minor(cast(col(\"Total\"), decimal), upper(trim(col(\"CurrencyCode\"))))"
+  },
+  "notes": [
+   "matched template xero_invoices@1: Xero sales invoices: one row per document (its line items are a child table)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "115000",
+    "currency": "NZD",
+    "due_on": "2026-02-07",
+    "issued_on": "2026-01-05",
+    "number": "INV-0041",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "subtotal_minor": "100000",
+    "tax_minor": "15000",
+    "total_minor": "115000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "NZD",
+    "due_on": "2026-01-22",
+    "issued_on": "2026-01-08",
+    "number": "INV-0042",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "subtotal_minor": "20000",
+    "tax_minor": "3000",
+    "total_minor": "23000"
+   },
+   {
+    "balance_due_minor": "9950",
+    "currency": "AUD",
+    "due_on": null,
+    "issued_on": "2026-02-02",
+    "number": "a1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a03",
+    "reasons": [],
+    "row": 3,
+    "status": "draft",
+    "subtotal_minor": "9950",
+    "tax_minor": "0",
+    "total_minor": "9950"
+   }
+  ],
+  "source_pk": "trim(col(\"InvoiceID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "invoice",
+  "template": "template:xero_invoices@1"
+ },
+ "invoices.LineItems": {
+  "template": null
+ },
+ "payments": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 74000,
+       "read": 74000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"Amount\"), decimal), upper(trim(col(\"Invoice.CurrencyCode\"))))",
+   "code": "trim(col(\"PaymentID\"))",
+   "currency": "upper(trim(col(\"Invoice.CurrencyCode\")))",
+   "direction": "map_values(col(\"PaymentType\"), {\"ACCRECPAYMENT\": \"received\", \"ARCREDITPAYMENT\": \"paid\", \"ACCPAYPAYMENT\": \"paid\", \"APCREDITPAYMENT\": \"received\"}, \"received\")",
+   "paid_at": "parse_datetime(col(\"Date\"), \"ISO 8601\")",
+   "reference": "trim(col(\"Reference\"))",
+   "status": "if_(regex_match(col(\"Status\"), \"^AUTHORISED$\"), \"captured\", \"other\")"
+  },
+  "notes": [
+   "matched template xero_payments@1: Xero payments: one row per payment received or made against an invoice or bill"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "23000",
+    "code": "d1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a31",
+    "currency": "NZD",
+    "direction": "received",
+    "paid_at": "2026-01-18T00:00:00+00:00",
+    "reasons": [],
+    "reference": "DD 1188",
+    "row": 1,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "46000",
+    "code": "d1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a32",
+    "currency": "NZD",
+    "direction": "paid",
+    "paid_at": "2026-01-21T00:00:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 2,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "5000",
+    "code": "d1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a33",
+    "currency": "NZD",
+    "direction": "received",
+    "paid_at": "2026-01-25T00:00:00+00:00",
+    "reasons": [],
+    "reference": "Refund",
+    "row": 3,
+    "status": "other"
+   }
+  ],
+  "source_pk": "trim(col(\"PaymentID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:xero_payments@1"
+ },
+ "users": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"EmailAddress\"))",
+   "employee_code": "trim(col(\"UserID\"))",
+   "full_name": "trim(concat(coalesce(col(\"FirstName\"), \"\"), \" \", coalesce(col(\"LastName\"), \"\")))"
+  },
+  "notes": [
+   "matched template xero_users@1: Xero users: one row per person with access to the organisation"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_keo5zlimcmxqmreiijnt6wmhxi",
+    "employee_code": "p_kbastncujj3b5dejlvb5tchdqa",
+    "full_name": "p_mjz37tq5kfytarxaurbh3jenyc",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "email": "p_74xdmu2yzftmwczrwxxhe46e4b",
+    "employee_code": "p_rz4r6ucyehue2ck4ar2m6mw6yh",
+    "full_name": "p_osjcrnxjh3qifqq7jxazk74oe4",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "email": "p_qqg5cytvor4rn5s43x32w4kt47",
+    "employee_code": "p_fnnt7nnhigby57vwzshlxn5fyi",
+    "full_name": "p_jhtr4546k6el3nncucpydubewv",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"UserID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:xero_users@1"
+ }
+}

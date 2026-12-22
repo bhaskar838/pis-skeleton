@@ -1,0 +1,136 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Vendor orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Vendor": [
+              {
+                "Id": "30",
+                "SyncToken": "0",
+                "DisplayName": "FitGear Supplies",
+                "CompanyName": "FitGear Supplies Inc",
+                "PrimaryEmailAddr": {
+                  "Address": "orders@fitgear.example.com"
+                },
+                "PrimaryPhone": {
+                  "FreeFormNumber": "(212) 555-7000"
+                },
+                "Active": true,
+                "Balance": 3400,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-03T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "31",
+                "SyncToken": "2",
+                "DisplayName": "City Power & Light",
+                "CompanyName": null,
+                "PrimaryEmailAddr": null,
+                "PrimaryPhone": null,
+                "Active": true,
+                "Balance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-12T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Vendor orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Vendor": [
+              {
+                "Id": "32",
+                "SyncToken": "0",
+                "DisplayName": "Old Towels Co",
+                "CompanyName": "Old Towels Co",
+                "PrimaryEmailAddr": null,
+                "PrimaryPhone": null,
+                "Active": false,
+                "Balance": 0,
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "MetaData": {
+                  "CreateTime": "2026-01-01T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-25T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Vendor orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

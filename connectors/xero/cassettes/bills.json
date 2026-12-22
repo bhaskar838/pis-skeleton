@@ -1,0 +1,184 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCPAY\"",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": [
+            {
+              "Type": "ACCPAY",
+              "InvoiceID": "b1b2c3d4-0001-4e5f-8a9b-1c2d3e4f5a11",
+              "InvoiceNumber": "FG-551",
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-3333-4c3d-9e4f-0a1b2c3d4e03",
+                "Name": "FitGear Supplies"
+              },
+              "Date": "/Date(1767398400000+0000)/",
+              "DueDate": "/Date(1770249600000+0000)/",
+              "Status": "AUTHORISED",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 3000,
+              "TotalTax": 450,
+              "Total": 3450,
+              "AmountDue": 3450,
+              "AmountPaid": 0,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1767414600000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 3000,
+                  "LineAmount": 3000,
+                  "AccountCode": "200"
+                }
+              ]
+            },
+            {
+              "Type": "ACCPAY",
+              "InvoiceID": "b1b2c3d4-0002-4e5f-8a9b-1c2d3e4f5a12",
+              "InvoiceNumber": "PWR-12",
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-3333-4c3d-9e4f-0a1b2c3d4e03",
+                "Name": "FitGear Supplies"
+              },
+              "Date": "/Date(1768003200000+0000)/",
+              "DueDate": "/Date(1768867200000+0000)/",
+              "Status": "PAID",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 400,
+              "TotalTax": 60,
+              "Total": 460,
+              "AmountDue": 0,
+              "AmountPaid": 460,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1768969800000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 400,
+                  "LineAmount": 400,
+                  "AccountCode": "200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCPAY\"",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": [
+            {
+              "Type": "ACCPAY",
+              "InvoiceID": "b1b2c3d4-0003-4e5f-8a9b-1c2d3e4f5a13",
+              "InvoiceNumber": "OLD-9",
+              "Reference": null,
+              "Contact": {
+                "ContactID": "6d0f1e2a-3333-4c3d-9e4f-0a1b2c3d4e03",
+                "Name": "FitGear Supplies"
+              },
+              "Date": "/Date(1768176000000+0000)/",
+              "DueDate": null,
+              "Status": "VOIDED",
+              "LineAmountTypes": "Exclusive",
+              "SubTotal": 80,
+              "TotalTax": 0,
+              "Total": 80,
+              "AmountDue": 80,
+              "AmountPaid": 0,
+              "CurrencyCode": "NZD",
+              "UpdatedDateUTC": "/Date(1769401800000+0000)/",
+              "LineItems": [
+                {
+                  "Description": "Membership",
+                  "Quantity": 1,
+                  "UnitAmount": 80,
+                  "LineAmount": 80,
+                  "AccountCode": "200"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Invoices",
+        "query": {
+          "where": "Type==\"ACCPAY\"",
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Invoices": []
+        }
+      }
+    }
+  ]
+}

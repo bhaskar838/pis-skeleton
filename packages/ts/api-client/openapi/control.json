@@ -17788,6 +17788,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "realmId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Realmid"
+            }
+          },
+          {
             "in": "header",
             "name": "X-DCS-Org",
             "required": false,

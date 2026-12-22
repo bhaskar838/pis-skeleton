@@ -1,0 +1,148 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/intuit/QuickBooks-V3-Java-SDK",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Payment orderby MetaData.LastUpdatedTime STARTPOSITION 1 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Payment": [
+              {
+                "Id": "301",
+                "SyncToken": "0",
+                "TxnDate": "2026-01-15",
+                "CustomerRef": {
+                  "value": "59",
+                  "name": "Ben Ortiz"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 300,
+                "UnappliedAmt": 0,
+                "PaymentRefNum": "CHK-1188",
+                "Line": [
+                  {
+                    "Amount": 300,
+                    "LinkedTxn": [
+                      {
+                        "TxnId": "131",
+                        "TxnType": "Invoice"
+                      }
+                    ]
+                  }
+                ],
+                "MetaData": {
+                  "CreateTime": "2026-01-15T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-15T10:15:00-08:00"
+                }
+              },
+              {
+                "Id": "302",
+                "SyncToken": "0",
+                "TxnDate": "2026-01-22",
+                "CustomerRef": {
+                  "value": "58",
+                  "name": "Amy's Fitness Studio"
+                },
+                "CurrencyRef": {
+                  "value": "USD",
+                  "name": "United States Dollar"
+                },
+                "TotalAmt": 200,
+                "UnappliedAmt": 200,
+                "PaymentRefNum": null,
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-01-22T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-01-22T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 1,
+            "maxResults": 2
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Payment orderby MetaData.LastUpdatedTime STARTPOSITION 3 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {
+            "Payment": [
+              {
+                "Id": "303",
+                "SyncToken": "1",
+                "TxnDate": "2026-02-02",
+                "CustomerRef": {
+                  "value": "60",
+                  "name": "Coastal Gyms LLC"
+                },
+                "CurrencyRef": null,
+                "TotalAmt": 75.25,
+                "UnappliedAmt": 0,
+                "PaymentRefNum": "ACH-77",
+                "Line": [],
+                "MetaData": {
+                  "CreateTime": "2026-02-02T10:15:00-08:00",
+                  "LastUpdatedTime": "2026-02-03T10:15:00-08:00"
+                }
+              }
+            ],
+            "startPosition": 3,
+            "maxResults": 1
+          },
+          "time": "2026-03-10T00:00:01.000-08:00"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/query",
+        "query": {
+          "query": "select * from Payment orderby MetaData.LastUpdatedTime STARTPOSITION 4 MAXRESULTS 500"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "QueryResponse": {},
+          "time": "2026-03-10T00:00:02.000-08:00"
+        }
+      }
+    }
+  ]
+}

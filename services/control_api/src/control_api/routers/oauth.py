@@ -4,7 +4,8 @@
   vendor's sign-in address to send the browser to (``sources:write``).
 - ``GET /v1/oauth/callback?state=&code=``: the sign-in finished; the web app's ``/oauth/callback`` calls it with the
   owner's own session and what the vendor sent back (``sources:write``); ``server``: the regional server a regional
-  provider's callback named (ADR-0130). The tokens are stored by the acquire worker, never returned.
+  provider's callback named (ADR-0130); ``realmId``: the company QuickBooks' callback names (ADR-0133). The tokens are
+  stored by the acquire worker, never returned.
 """
 
 from __future__ import annotations
@@ -34,8 +35,10 @@ async def oauth_callback(
     code: Annotated[str | None, Query(max_length=oauth.MAX_CODE)] = None,
     error: Annotated[str | None, Query(max_length=64)] = None,
     server: Annotated[str | None, Query(max_length=200)] = None,
+    realm_id: Annotated[str | None, Query(alias="realmId", max_length=64)] = None,
 ) -> SourceOut:
-    return await oauth.callback(state, ctx, signed_state, code, error, server)
+    named = {"realmId": realm_id} if realm_id is not None else {}
+    return await oauth.callback(state, ctx, signed_state, code, error, server, named)
 
 
 @router.get(

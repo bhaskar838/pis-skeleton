@@ -1,0 +1,34 @@
+{
+  "cassette_version": 1,
+  "connector": "quickbooks_online",
+  "synthetic": true,
+  "reference": "https://github.com/IntuitDeveloper/SampleOAuth2_UsingPythonClient",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v3/company/4620816365175201/companyinfo/4620816365175201",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "Accept": "application/json"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "CompanyInfo": {
+            "Id": "1",
+            "CompanyName": "Northwind Fitness LLC",
+            "Country": "US",
+            "MetaData": {
+              "CreateTime": "2026-01-01T10:15:00-08:00",
+              "LastUpdatedTime": "2026-01-01T10:15:00-08:00"
+            }
+          },
+          "time": "2026-03-10T00:00:00.000-08:00"
+        }
+      }
+    }
+  ]
+}

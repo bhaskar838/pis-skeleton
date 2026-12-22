@@ -2,6 +2,7 @@
 - Status: Accepted (P4-T7c). Builds on ADR-0116 (the Connector SDK), ADR-0117 (the acquire worker and its egress
   guard), ADR-0122 (the OAuth broker), ADR-0123 (the token lifecycle), ADR-0124 (HubSpot, a search API), ADR-0128
   (the catalog). Amends ADR-0116 §5 and ADR-0122 §3 (§1 to §3 below)
+- Amended by ADR-0133 §1: a kept value may come from the sign-in's callback (QuickBooks' `realmId`)
 - Date: 2026-12-22
 - Spec references: §5.4 (connectors), §5.5 (the OAuth broker), §6.4 (mapping templates), §8.8 (egress), R7 (no model
   where a template knows the data), §14.2 (CI never calls a vendor); Phase 4 plan D3, D9, P4-Q2

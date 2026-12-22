@@ -1,0 +1,143 @@
+{
+  "cassette_version": 1,
+  "connector": "xero",
+  "synthetic": true,
+  "reference": "https://github.com/XeroAPI/Xero-OpenAPI",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/Connections",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": "9a8b7c6d-0001-4e5f-8a9b-1c2d3e4f5a61",
+            "authEventId": "9a8b7c6d-0002-4e5f-8a9b-1c2d3e4f5a62",
+            "tenantId": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b",
+            "tenantType": "ORGANISATION",
+            "tenantName": "Northwind Fitness NZ",
+            "createdDateUtc": "2026-01-01T08:00:00.0000000",
+            "updatedDateUtc": "2026-01-01T08:00:00.0000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Contacts",
+        "query": {
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Contacts": [
+            {
+              "ContactID": "6d0f1e2a-1111-4c3d-9e4f-0a1b2c3d4e01",
+              "ContactNumber": null,
+              "AccountNumber": "KF-01",
+              "ContactStatus": "ACTIVE",
+              "Name": "Kiwi Fitness Ltd",
+              "FirstName": "Aroha",
+              "LastName": "Ngata",
+              "EmailAddress": "accounts@kiwifit.example.com",
+              "IsSupplier": false,
+              "IsCustomer": true,
+              "DefaultCurrency": "NZD",
+              "UpdatedDateUTC": "/Date(1767328200000+0000)/",
+              "Phones": [
+                {
+                  "PhoneType": "DEFAULT",
+                  "PhoneNumber": "555 0101",
+                  "PhoneAreaCode": "09",
+                  "PhoneCountryCode": "64"
+                }
+              ]
+            },
+            {
+              "ContactID": "6d0f1e2a-2222-4c3d-9e4f-0a1b2c3d4e02",
+              "ContactNumber": null,
+              "AccountNumber": null,
+              "ContactStatus": "ACTIVE",
+              "Name": "Mana Yoga",
+              "FirstName": null,
+              "LastName": null,
+              "EmailAddress": null,
+              "IsSupplier": false,
+              "IsCustomer": true,
+              "DefaultCurrency": null,
+              "UpdatedDateUTC": "/Date(1767933000000+0000)/",
+              "Phones": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Contacts",
+        "query": {
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Contacts": [
+            {
+              "ContactID": "6d0f1e2a-3333-4c3d-9e4f-0a1b2c3d4e03",
+              "ContactNumber": "SUP-3",
+              "AccountNumber": null,
+              "ContactStatus": "ARCHIVED",
+              "Name": "FitGear Supplies",
+              "FirstName": null,
+              "LastName": null,
+              "EmailAddress": "orders@fitgear.example.com",
+              "IsSupplier": true,
+              "IsCustomer": false,
+              "DefaultCurrency": "NZD",
+              "UpdatedDateUTC": "/Date(1769401800000+0000)/",
+              "Phones": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/api.xro/2.0/Contacts",
+        "query": {
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token",
+          "xero-tenant-id": "b1e3a8f2-5c4d-4e6f-8a9b-0c1d2e3f4a5b"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "Contacts": []
+        }
+      }
+    }
+  ]
+}

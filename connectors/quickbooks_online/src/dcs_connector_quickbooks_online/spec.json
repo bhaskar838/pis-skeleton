@@ -1,0 +1,112 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "quickbooks_online",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "intuit"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "customers",
+      "title": "Customers",
+      "description": "Customers: display name, company, e-mail, phone, balance. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "vendors",
+      "title": "Vendors",
+      "description": "Vendors the company buys from: name, e-mail, phone, balance. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "invoices",
+      "title": "Invoices",
+      "description": "Sales invoices with their dates, totals and balance; lines a child table. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "bills",
+      "title": "Bills",
+      "description": "Vendors' bills with their dates, totals and balance; lines a child table. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "payments",
+      "title": "Payments",
+      "description": "Payments received from customers, with what they paid. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "items",
+      "title": "Products and services",
+      "description": "Items sold and bought: SKU, type, price and cost. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "accounts",
+      "title": "Chart of accounts",
+      "description": "Accounts with their type and classification. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "credit_memos",
+      "title": "Credit memos",
+      "description": "Credit given to customers, and what remains of it. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "MetaData.LastUpdatedTime",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}
