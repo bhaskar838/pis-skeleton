@@ -297,6 +297,14 @@ class OAuthActivities:
             body["code_verifier"] = verifier
         answer, reason = await asyncio.to_thread(call_token_endpoint, session, token_url, **body)
         del code, verifier, body
+        if answer is not None and provider.exchange_grant is not None:  # Meta's long-lived token (ADR-0139)
+            first = answer.get("access_token")
+            if not isinstance(first, str) or not first:
+                answer, reason = None, "vendor_error"
+            else:
+                grant = {"grant_type": provider.exchange_grant, provider.exchange_grant: first}
+                answer, reason = await asyncio.to_thread(call_token_endpoint, session, token_url, **grant)
+                del first, grant
         if answer is None:
             log.info("a code exchange was refused", extra={"provider": provider.id, "reason": reason})
             return ExchangeCodeResult(False, reason)

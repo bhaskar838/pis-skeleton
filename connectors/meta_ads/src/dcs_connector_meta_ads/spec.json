@@ -1,0 +1,52 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "meta_ads",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "meta"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "ad_account_id": {
+        "type": "string",
+        "title": "Ad account ID",
+        "pattern": "^(act_)?[0-9]{4,24}$",
+        "description": "The ad account to read, as Ads Manager shows it in its address (act=…): 1234567890."
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "format": "date",
+        "description": "The first day a first sync reads; a year back when empty."
+      }
+    },
+    "required": [
+      "ad_account_id"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "ad_insights",
+      "title": "Ad insights by day",
+      "description": "Each ad's impressions, reach, clicks, spend, purchases and their value per day, with its campaign and ad set. Read by day; the last 28 days are read again each sync, as Meta restates results within its attribution window.",
+      "primary_key": [
+        "date_start",
+        "ad_id"
+      ],
+      "cursor_field": "date_start",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 1,
+    "burst": 5,
+    "scope": "credential"
+  }
+}

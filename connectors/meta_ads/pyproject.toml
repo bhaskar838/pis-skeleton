@@ -1,0 +1,22 @@
+[project]
+name = "dcs-connector-meta-ads"
+version = "1.0.0"
+description = "DCS connector for Meta Ads: each ad's daily insights, by the Marketing API (P4-T7j2)"
+requires-python = ">=3.12,<3.13"
+# A connector stands on the Connector SDK alone (import-linter, ADR-0116): no service code, keys or database.
+dependencies = [
+  "dcs-connector-sdk",
+  "dlt>=1.33",
+  "requests>=2.32",
+]
+
+# The acquire worker loads each connector its image ships from this group (ADR-0117).
+[project.entry-points."dcs.connectors"]
+meta_ads = "dcs_connector_meta_ads:MetaAds"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_meta_ads"]

@@ -1,0 +1,22 @@
+# Meta (Facebook Login, ADR-0139): Meta's ads through DCS's Facebook app. The dialog at www.facebook.com and the code's
+# exchange at graph.facebook.com, both at the Graph API version the connector pins (v25.0). The code buys a short-lived
+# user token, which a second grant (fb_exchange_token) trades for a long-lived one, about 60 days (expires_in). Meta has
+# no refresh tokens: when the long-lived token lapses, the owner signs in again (ADR-0123). No PKCE; scopes are
+# comma-separated. ads_read reads the ad accounts of the people with a role on DCS's app until Meta's App Review grants
+# it advanced access, for everyone's (P4-Q2).
+provider: meta
+title: Meta
+reference: https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow
+authorize_url: https://www.facebook.com/v25.0/dialog/oauth
+token_url: https://graph.facebook.com/v25.0/oauth/access_token
+pkce: false
+client_auth: body
+refresh: none
+scope_separator: ","
+exchange_grant: fb_exchange_token
+tokens:
+  access_lifetime_s: 5184000
+scopes:
+  connectors:
+    meta_ads:
+      ad_insights: [ads_read]

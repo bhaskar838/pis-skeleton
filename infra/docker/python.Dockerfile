@@ -52,6 +52,7 @@ COPY connectors/shopify/pyproject.toml connectors/shopify/pyproject.toml
 COPY connectors/woocommerce/pyproject.toml connectors/woocommerce/pyproject.toml
 COPY connectors/amazon_seller/pyproject.toml connectors/amazon_seller/pyproject.toml
 COPY connectors/google_ads/pyproject.toml connectors/google_ads/pyproject.toml
+COPY connectors/meta_ads/pyproject.toml connectors/meta_ads/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -88,6 +89,7 @@ COPY connectors/shopify/src connectors/shopify/src
 COPY connectors/woocommerce/src connectors/woocommerce/src
 COPY connectors/amazon_seller/src connectors/amazon_seller/src
 COPY connectors/google_ads/src connectors/google_ads/src
+COPY connectors/meta_ads/src connectors/meta_ads/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

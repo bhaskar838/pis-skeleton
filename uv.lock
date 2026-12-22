@@ -19,6 +19,7 @@ members = [
     "dcs-connector-google-ads",
     "dcs-connector-hubspot",
     "dcs-connector-leadsquared",
+    "dcs-connector-meta-ads",
     "dcs-connector-odoo",
     "dcs-connector-paypal",
     "dcs-connector-pipedrive",
@@ -779,6 +780,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-meta-ads"
+version = "1.0.0"
+source = { editable = "connectors/meta_ads" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-odoo"
 version = "1.0.0"
 source = { editable = "connectors/odoo" }
@@ -1318,6 +1336,7 @@ dependencies = [
     { name = "dcs-connector-google-ads" },
     { name = "dcs-connector-hubspot" },
     { name = "dcs-connector-leadsquared" },
+    { name = "dcs-connector-meta-ads" },
     { name = "dcs-connector-odoo" },
     { name = "dcs-connector-paypal" },
     { name = "dcs-connector-pipedrive" },
@@ -1388,6 +1407,7 @@ requires-dist = [
     { name = "dcs-connector-google-ads", editable = "connectors/google_ads" },
     { name = "dcs-connector-hubspot", editable = "connectors/hubspot" },
     { name = "dcs-connector-leadsquared", editable = "connectors/leadsquared" },
+    { name = "dcs-connector-meta-ads", editable = "connectors/meta_ads" },
     { name = "dcs-connector-odoo", editable = "connectors/odoo" },
     { name = "dcs-connector-paypal", editable = "connectors/paypal" },
     { name = "dcs-connector-pipedrive", editable = "connectors/pipedrive" },

@@ -100,6 +100,11 @@
       "default": false,
       "description": "The vendor approves DCS's app before any call (Amazon's SP-API, LinkedIn's advertising API, P4-Q3): until the app is set up, its sources say they wait for the vendor"
     },
+    "exchange_grant": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]{1,39}$",
+      "description": "A second grant that trades the code's short-lived token for a long-lived one, sent with the first token under the grant's name (Meta's fb_exchange_token, ADR-0139); only for a provider without refresh tokens"
+    },
     "token_params": {
       "type": "object",
       "description": "Fixed parameters sent with the code's exchange (Shopify: expiring=1, ADR-0136)",

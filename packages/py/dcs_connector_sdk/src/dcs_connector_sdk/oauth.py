@@ -23,6 +23,9 @@ one provider may serve several connectors (Google's), so scopes are per connecto
   ``application_id``, ADR-0137), says the parameter in ``app_id_param``: the page gets that ID (a third panel value)
   and the state and callback address, and the code is exchanged with the client ID and secret as usual. A vendor that
   must approve DCS's app before any call says ``vendor_approval``: until the app is set up, its sources wait.
+* a vendor whose code buys a short-lived token that a second grant trades for a long-lived one (Meta's
+  ``fb_exchange_token``, ADR-0139) names that grant in ``exchange_grant``: the acquire worker sends it, with the first
+  token under the grant's own name, right after the code's exchange, and keeps the long-lived answer.
 
 Rules a schema cannot say: the file is named after its ``provider``; every URL is https; a scope never holds the
 separator; a provider without refresh tokens says how long its access tokens last (when to ask the owner again); a
@@ -133,10 +136,9 @@ class Provider:
     regional: Regional | None = None
     account_host: AccountHost | None = None
     token_params: Mapping[str, str] = field(default_factory=dict)  # sent with the code's exchange
-    app_id_param: str | None = (
-        None  # the sign-in page's name for DCS's app ID, in place of client_id (Amazon)
-    )
+    app_id_param: str | None = None  # the sign-in page's name for DCS's app ID, in place of client_id
     vendor_approval: bool = False  # the vendor approves DCS's app before any call (Amazon, LinkedIn)
+    exchange_grant: str | None = None  # a second grant for a long-lived token, after the code's (Meta)
 
     @property
     def from_callback(self) -> dict[str, Kept]:
@@ -244,6 +246,8 @@ def provider_errors(doc: Any, name: str | None = None) -> list[str]:
             for key in ("authorize_url", "token_url"):
                 if (urlsplit(doc[key]).hostname or "") != rule["example"]:
                     errors.append(f"/{key}: written at the account host's example")
+    if doc.get("exchange_grant") and doc["refresh"] != "none":
+        errors.append("/exchange_grant: only for a provider without refresh tokens")
     if doc.get("app_id_param") and doc["pkce"]:
         errors.append("/app_id_param: a sign-in page that takes an app ID takes no PKCE challenge")
     if "regional" in doc:
@@ -303,6 +307,7 @@ def parse_provider(doc: Any, name: str | None = None) -> Provider:
         token_params=dict(doc.get("token_params", {})),
         app_id_param=doc.get("app_id_param"),
         vendor_approval=bool(doc.get("vendor_approval", False)),
+        exchange_grant=doc.get("exchange_grant"),
     )
 
 

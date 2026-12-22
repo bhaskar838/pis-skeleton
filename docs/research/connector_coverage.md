@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 18 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 19 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -114,7 +114,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | MariaDB (`mariadb`) | database | hybrid | NONE | none | unknown | unknown | [2026-12-22](https://mariadb.com/docs/server/server-management/server-monitoring-logs/binary-log/overview-of-the-binary-log) |
 | Matomo (`matomo`) | analytics | hybrid | FULL | none | api_key | unknown | [2026-12-21](https://developer.matomo.org/api-reference/api) |
 | Meesho (`meesho`) | marketplace | cloud | EXPORT_ONLY | none | unknown | unknown | hypothesis |
-| Meta Ads (`meta_ads`) | advertising | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://developers.facebook.com/docs/marketing-api/insights) |
+| Meta Ads (`meta_ads`) | advertising | cloud | FULL | `meta_ads` | oauth2 | unknown | [2026-12-21](https://developers.facebook.com/docs/marketing-api/insights) |
 | Microsoft Advertising (`microsoft_ads`) | advertising | cloud | FULL | none | unknown | unknown | [2026-12-21](https://learn.microsoft.com/en-us/advertising/guides/request-download-report) |
 | Microsoft Dynamics 365 (`microsoft_dynamics_365`) | crm, erp | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview) |
 | Microsoft Dynamics 365 Business Central (`microsoft_business_central`) | erp, accounting | hybrid | PARTIAL | none | oauth2 | yes | [2026-12-21](https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/api-reference/v2.0/) |

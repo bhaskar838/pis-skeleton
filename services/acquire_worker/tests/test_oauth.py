@@ -529,3 +529,39 @@ async def test_a_shops_code_is_exchanged_at_the_shop_with_the_providers_token_pa
     assert endpoint.policies[-1].hosts == frozenset({"kesari-naturals.myshopify.com"})
     held = await tokens_of(control, org, source_id)
     assert held is not None and held[0]["token_server"] == "https://kesari-naturals.myshopify.com"
+
+
+async def test_a_short_lived_token_is_traded_for_a_long_lived_one_before_it_is_kept(
+    control: Any,
+    org: dict[str, Any],
+    worker: tuple[OAuthActivities, TokenEndpoint],
+    provider: Provider,
+) -> None:
+    """ADR-0139: Meta's code buys a short-lived token; the provider's second grant trades it, sent under the grant's
+    own name, and the long-lived answer is what DCS keeps. An answer without a token to trade is the vendor's error."""
+    acts, endpoint = worker
+    meta = dataclasses.replace(
+        provider, refresh="none", access_lifetime_s=5184000, exchange_grant="fb_exchange_token"
+    )
+    control.state.oauth_providers["hubspot"] = meta
+    acts.providers["hubspot"] = meta  # type: ignore[index]  # the worker's own dict
+    source_id = await oauth_source(control, org)
+    endpoint.answer = {"access_token": "EAAcassette-long", "token_type": "bearer", "expires_in": 5183944}
+
+    r = await sign_in(control, org, source_id)
+    assert r.status_code == 200, r.text
+    code, trade = endpoint.requests
+    raw = trade.body.decode() if isinstance(trade.body, bytes) else str(trade.body)
+    sent = {k: v[0] for k, v in parse_qs(raw).items()}
+    assert sent["grant_type"] == "fb_exchange_token" and sent["fb_exchange_token"] == "EAAcassette-long"
+    assert code.url == trade.url
+    held = await tokens_of(control, org, source_id)
+    assert (
+        held is not None and held[0]["access_token"] == "EAAcassette-long" and "refresh_token" not in held[0]
+    )
+
+    endpoint.requests.clear()
+    endpoint.answer = {"token_type": "bearer"}  # nothing to trade
+    bad = await sign_in(control, org, source_id)
+    assert bad.status_code == 409 and bad.json()["reason"] == "vendor_error", bad.text
+    assert len(endpoint.requests) == 1

@@ -1,0 +1,29 @@
+{
+  "cassette_version": 1,
+  "connector": "meta_ads",
+  "synthetic": true,
+  "reference": "https://developers.facebook.com/docs/marketing-api/insights",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v25.0/act_1234567890",
+        "query": {
+          "fields": "id,name,currency,timezone_name"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "act_1234567890",
+          "name": "Kesari Naturals",
+          "currency": "INR",
+          "timezone_name": "Asia/Kolkata"
+        }
+      }
+    }
+  ]
+}

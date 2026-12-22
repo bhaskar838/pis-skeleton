@@ -1,0 +1,215 @@
+{
+  "cassette_version": 1,
+  "connector": "meta_ads",
+  "synthetic": true,
+  "reference": "https://developers.facebook.com/docs/marketing-api/insights",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v25.0/act_1234567890/insights",
+        "query": {
+          "level": "ad",
+          "time_increment": "1",
+          "fields": "date_start,date_stop,account_id,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,impressions,reach,clicks,spend,actions,action_values",
+          "limit": "500",
+          "time_range": "{\"since\":\"2025-03-10\",\"until\":\"2026-03-10\"}"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "date_start": "2026-03-08",
+              "date_stop": "2026-03-08",
+              "account_id": "1234567890",
+              "account_currency": "INR",
+              "campaign_id": "120211000000001",
+              "campaign_name": "Diwali gifting - Advantage+",
+              "adset_id": "120212000000001",
+              "adset_name": "India 25-44",
+              "ad_id": "120213000000001",
+              "ad_name": "Gift box reel",
+              "impressions": "21840",
+              "reach": "15210",
+              "spend": "3120.55",
+              "clicks": "412",
+              "actions": [
+                {
+                  "action_type": "link_click",
+                  "value": "412"
+                },
+                {
+                  "action_type": "add_to_cart",
+                  "value": "18"
+                },
+                {
+                  "action_type": "purchase",
+                  "value": "6"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "6"
+                }
+              ],
+              "action_values": [
+                {
+                  "action_type": "purchase",
+                  "value": "11994.00"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "11994.00"
+                }
+              ]
+            },
+            {
+              "date_start": "2026-03-08",
+              "date_stop": "2026-03-08",
+              "account_id": "1234567890",
+              "account_currency": "INR",
+              "campaign_id": "120211000000001",
+              "campaign_name": "Diwali gifting - Advantage+",
+              "adset_id": "120212000000001",
+              "adset_name": "India 25-44",
+              "ad_id": "120213000000002",
+              "ad_name": "Saffron oil carousel",
+              "impressions": "9310",
+              "reach": "7702",
+              "spend": "1288.40",
+              "clicks": "118"
+            }
+          ],
+          "paging": {
+            "cursors": {
+              "before": "QVFIUmJlZm9yZQ",
+              "after": "QVFIUmN1cnNvcjEyMw"
+            },
+            "next": "https://graph.facebook.com/v25.0/act_1234567890/insights?after=QVFIUmN1cnNvcjEyMw"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v25.0/act_1234567890/insights",
+        "query": {
+          "level": "ad",
+          "time_increment": "1",
+          "fields": "date_start,date_stop,account_id,account_currency,campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,impressions,reach,clicks,spend,actions,action_values",
+          "limit": "500",
+          "time_range": "{\"since\":\"2025-03-10\",\"until\":\"2026-03-10\"}",
+          "after": "QVFIUmN1cnNvcjEyMw"
+        },
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "data": [
+            {
+              "date_start": "2026-03-08",
+              "date_stop": "2026-03-08",
+              "account_id": "1234567890",
+              "account_currency": "INR",
+              "campaign_id": "120211000000002",
+              "campaign_name": "Retargeting 30d",
+              "adset_id": "120212000000002",
+              "adset_name": "Site visitors 30d",
+              "ad_id": "120213000000003",
+              "ad_name": "Come back - 10% off",
+              "impressions": "2210",
+              "reach": "1404",
+              "spend": "644.10",
+              "clicks": "61",
+              "actions": [
+                {
+                  "action_type": "link_click",
+                  "value": "61"
+                },
+                {
+                  "action_type": "add_to_cart",
+                  "value": "9"
+                },
+                {
+                  "action_type": "purchase",
+                  "value": "3"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "3"
+                }
+              ],
+              "action_values": [
+                {
+                  "action_type": "purchase",
+                  "value": "4497.00"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "4497.00"
+                }
+              ]
+            },
+            {
+              "date_start": "2026-03-09",
+              "date_stop": "2026-03-09",
+              "account_id": "1234567890",
+              "account_currency": "INR",
+              "campaign_id": "120211000000001",
+              "campaign_name": "Diwali gifting - Advantage+",
+              "adset_id": "120212000000001",
+              "adset_name": "India 25-44",
+              "ad_id": "120213000000001",
+              "ad_name": "Gift box reel",
+              "impressions": "19020",
+              "reach": "13880",
+              "spend": "2986.00",
+              "actions": [
+                {
+                  "action_type": "link_click",
+                  "value": "0"
+                },
+                {
+                  "action_type": "add_to_cart",
+                  "value": "12"
+                },
+                {
+                  "action_type": "purchase",
+                  "value": "4"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "4"
+                }
+              ],
+              "action_values": [
+                {
+                  "action_type": "purchase",
+                  "value": "7996.00"
+                },
+                {
+                  "action_type": "offsite_conversion.fb_pixel_purchase",
+                  "value": "7996.00"
+                }
+              ]
+            }
+          ],
+          "paging": {
+            "cursors": {
+              "before": "QVFIUmJlZm9yZTI",
+              "after": "QVFIUmVuZA"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

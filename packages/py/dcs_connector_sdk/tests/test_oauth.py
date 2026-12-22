@@ -489,3 +489,17 @@ def test_a_page_that_takes_an_app_id_takes_no_pkce() -> None:
         )
         == []
     )
+
+
+def test_a_second_grant_is_only_for_a_provider_without_refresh_tokens() -> None:
+    """ADR-0139: Meta trades the code's short-lived token for a long-lived one; it has no refresh tokens."""
+    meta = load_providers()["meta"]
+    assert (
+        meta.exchange_grant == "fb_exchange_token" and meta.refresh == "none" and meta.scope_separator == ","
+    )
+    over = {"exchange_grant": "fb_exchange_token"}
+    assert "/exchange_grant: only for a provider without refresh tokens" in provider_errors(
+        DOC | over, "ledgerly"
+    )
+    lived = DOC | over | {"refresh": "none", "tokens": {"access_lifetime_s": 5184000}}
+    assert provider_errors(lived, "ledgerly") == []

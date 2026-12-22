@@ -40,6 +40,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "google_ads",
         "hubspot",
         "leadsquared",
+        "meta_ads",
         "odoo",
         "paypal",
         "pipedrive",

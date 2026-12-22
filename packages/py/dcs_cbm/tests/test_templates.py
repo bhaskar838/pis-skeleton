@@ -21,6 +21,7 @@ from dcs_cbm.templates import (
     hubspot,
     leadsquared,
     match,
+    meta_ads,
     normalise,
     odoo,
     paypal,
@@ -1560,6 +1561,27 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "rowKey",
         ]
     },
+    "meta_ads": {
+        "ad_insights": [
+            "date_start",
+            "date_stop",
+            "account_id",
+            "account_currency",
+            "campaign_id",
+            "campaign_name",
+            "adset_id",
+            "adset_name",
+            "ad_id",
+            "ad_name",
+            "impressions",
+            "reach",
+            "spend",
+            "clicks",
+            "purchases",
+            "purchase_value",
+            "rowKey",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1577,6 +1599,7 @@ CRM_MODULES = {
     "woocommerce": woocommerce,
     "amazon_seller": amazon_seller,
     "google_ads": google_ads,
+    "meta_ads": meta_ads,
 }
 
 
