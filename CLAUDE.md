@@ -124,7 +124,10 @@ Commit format: conventional commits.
   the store's typed address; their cassettes and Odoo's are recordings (`cassette.Recorder`, from instances on the
   build server). `amazon_seller` (ADR-0137): the `amazon` provider's page takes DCS's app ID (`app_id_param`, a
   third panel value) and the seller is kept from the callback; `vendor_approval` keeps a provider's sources waiting
-  (`awaiting_approval` on S-03's connector, `oauth-awaiting-approval` on a start) until its app is set up. The Makefile, CI and `gate.sh` (which loops over
+  (`awaiting_approval` on S-03's connector, `oauth-awaiting-approval` on a start) until its app is set up.
+  `google_ads` (ADR-0138): `RestStream.lookback` reads restated days again (the cursor never moves back); the
+  `google` provider serves Ads, Analytics and Search Console; a row's identity is one value (`rowKey`) when the
+  vendor's is several fields. The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

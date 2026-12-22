@@ -1,0 +1,163 @@
+{
+ "ad_performance": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ad_performance_daily",
+     "fields": [
+      {
+       "field": "date",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "impressions",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "clicks",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "spend_minor",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "conversions",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "conversion_value_minor",
+       "misfits": 0,
+       "present": 5
+      }
+     ],
+     "loaded": 5,
+     "reasons": {},
+     "rows": 5,
+     "totals": [
+      {
+       "field": "spend_minor",
+       "loaded": 604050,
+       "read": 604050,
+       "total_row": null
+      },
+      {
+       "field": "conversion_value_minor",
+       "loaded": 1549050,
+       "read": 1549050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 5
+  },
+  "fields": {
+   "clicks": "cast(col(\"metrics.clicks\"), int)",
+   "conversion_value_minor": "to_minor(cast(col(\"metrics.conversionsValue\"), decimal), upper(trim(col(\"customer.currencyCode\"))))",
+   "conversions": "cast(col(\"metrics.conversions\"), decimal)",
+   "currency": "upper(trim(col(\"customer.currencyCode\")))",
+   "date": "parse_date(col(\"segments.date\"), \"%Y-%m-%d\")",
+   "impressions": "cast(col(\"metrics.impressions\"), int)",
+   "spend_minor": "to_minor(cast(regex_replace(concat(\"000000\", col(\"metrics.costMicros\")), \"([0-9]{6})$\", \".\\\\1\"), decimal), upper(trim(col(\"customer.currencyCode\"))))"
+  },
+  "notes": [
+   "matched template google_ads_ad_performance@1: Google Ads: one row per ad per day"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "clicks": "92",
+    "conversion_value_minor": "599600",
+    "conversions": "4.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "impressions": "1840",
+    "reasons": [],
+    "row": 1,
+    "spend_minor": "145000"
+   },
+   {
+    "clicks": "11",
+    "conversion_value_minor": "0",
+    "conversions": "0.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "impressions": "640",
+    "reasons": [],
+    "row": 2,
+    "spend_minor": "21250"
+   },
+   {
+    "clicks": "143",
+    "conversion_value_minor": "499750",
+    "conversions": "2.5000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "impressions": "5210",
+    "reasons": [],
+    "row": 3,
+    "spend_minor": "299000"
+   },
+   {
+    "clicks": "88",
+    "conversion_value_minor": "449700",
+    "conversions": "3.0000000000",
+    "currency": "INR",
+    "date": "2026-03-09",
+    "impressions": "1702",
+    "reasons": [],
+    "row": 4,
+    "spend_minor": "138800"
+   },
+   {
+    "clicks": "0",
+    "conversion_value_minor": "0",
+    "conversions": "0.0000000000",
+    "currency": "INR",
+    "date": "2026-03-09",
+    "impressions": "4980",
+    "reasons": [],
+    "row": 5,
+    "spend_minor": "0"
+   }
+  ],
+  "source_pk": "trim(col(\"rowKey\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ad_performance_daily",
+  "template": "template:google_ads_ad_performance@1"
+ }
+}

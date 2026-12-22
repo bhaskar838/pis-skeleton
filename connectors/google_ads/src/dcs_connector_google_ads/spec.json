@@ -1,0 +1,59 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "google_ads",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "google"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "customer_id": {
+        "type": "string",
+        "title": "Customer ID",
+        "pattern": "^[0-9]{3}-?[0-9]{3}-?[0-9]{4}$",
+        "description": "The Google Ads account to read, as Google Ads shows it at the top: 123-456-7890."
+      },
+      "login_customer_id": {
+        "type": "string",
+        "title": "Manager account ID",
+        "pattern": "^[0-9]{3}-?[0-9]{3}-?[0-9]{4}$",
+        "description": "Only when you reach the account through a manager account: the manager's customer ID."
+      },
+      "start_date": {
+        "type": "string",
+        "title": "Read data from",
+        "format": "date",
+        "description": "The first day a first sync reads; a year back when empty."
+      }
+    },
+    "required": [
+      "customer_id"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "ad_performance",
+      "title": "Ad performance by day",
+      "description": "Each ad's impressions, clicks, cost, conversions and conversion value per day, with its campaign and ad group. Read by day; the last 30 days are read again each sync, as Google counts conversions late.",
+      "primary_key": [
+        "segments.date",
+        "adGroup.id",
+        "adGroupAd.ad.id"
+      ],
+      "cursor_field": "segments.date",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 0.03,
+    "burst": 10,
+    "scope": "app"
+  }
+}

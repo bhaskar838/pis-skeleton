@@ -17,6 +17,7 @@ from dcs_cbm.templates import (
     Template,
     amazon_seller,
     freshsales,
+    google_ads,
     hubspot,
     leadsquared,
     match,
@@ -1534,6 +1535,31 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "proceeds.grandTotal.currencyCode",
         ]
     },
+    "google_ads": {
+        "ad_performance": [
+            "customer.resourceName",
+            "customer.id",
+            "customer.currencyCode",
+            "campaign.resourceName",
+            "campaign.id",
+            "campaign.name",
+            "adGroup.resourceName",
+            "adGroup.id",
+            "adGroup.name",
+            "adGroupAd.resourceName",
+            "adGroupAd.status",
+            "adGroupAd.ad.resourceName",
+            "adGroupAd.ad.id",
+            "adGroupAd.ad.name",
+            "metrics.impressions",
+            "metrics.clicks",
+            "metrics.costMicros",
+            "metrics.conversions",
+            "metrics.conversionsValue",
+            "segments.date",
+            "rowKey",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1550,6 +1576,7 @@ CRM_MODULES = {
     "shopify": shopify,
     "woocommerce": woocommerce,
     "amazon_seller": amazon_seller,
+    "google_ads": google_ads,
 }
 
 

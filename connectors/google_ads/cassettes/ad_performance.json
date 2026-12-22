@@ -1,0 +1,224 @@
+{
+  "cassette_version": 1,
+  "connector": "google_ads",
+  "synthetic": true,
+  "reference": "https://developers.google.com/google-ads/api/rest/examples",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v26/customers/1234567890/googleAds:search",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "query": "SELECT segments.date, customer.id, customer.currency_code, campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.status, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM ad_group_ad WHERE segments.date BETWEEN '2025-03-10' AND '2026-03-10' ORDER BY segments.date"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "results": [
+            {
+              "customer": {
+                "resourceName": "customers/1234567890",
+                "id": "1234567890",
+                "currencyCode": "INR"
+              },
+              "campaign": {
+                "resourceName": "customers/1234567890/campaigns/2001",
+                "id": "2001",
+                "name": "Search - Saffron oil"
+              },
+              "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/3001",
+                "id": "3001",
+                "name": "Face oil exact"
+              },
+              "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/3001~4001",
+                "status": "ENABLED",
+                "ad": {
+                  "resourceName": "customers/1234567890/ads/4001",
+                  "id": "4001",
+                  "name": "RSA saffron 1"
+                }
+              },
+              "metrics": {
+                "impressions": "1840",
+                "clicks": "92",
+                "costMicros": "1450000000",
+                "conversions": 4.0,
+                "conversionsValue": 5996.0
+              },
+              "segments": {
+                "date": "2026-03-08"
+              }
+            },
+            {
+              "customer": {
+                "resourceName": "customers/1234567890",
+                "id": "1234567890",
+                "currencyCode": "INR"
+              },
+              "campaign": {
+                "resourceName": "customers/1234567890/campaigns/2001",
+                "id": "2001",
+                "name": "Search - Saffron oil"
+              },
+              "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/3001",
+                "id": "3001",
+                "name": "Face oil exact"
+              },
+              "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/3001~4002",
+                "status": "ENABLED",
+                "ad": {
+                  "resourceName": "customers/1234567890/ads/4002",
+                  "id": "4002",
+                  "name": "RSA saffron 2"
+                }
+              },
+              "metrics": {
+                "impressions": "640",
+                "clicks": "11",
+                "costMicros": "212500000"
+              },
+              "segments": {
+                "date": "2026-03-08"
+              }
+            },
+            {
+              "customer": {
+                "resourceName": "customers/1234567890",
+                "id": "1234567890",
+                "currencyCode": "INR"
+              },
+              "campaign": {
+                "resourceName": "customers/1234567890/campaigns/2002",
+                "id": "2002",
+                "name": "Diwali gifting"
+              },
+              "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/3002",
+                "id": "3002",
+                "name": "Gift boxes"
+              },
+              "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/3002~4003",
+                "status": "ENABLED",
+                "ad": {
+                  "resourceName": "customers/1234567890/ads/4003",
+                  "id": "4003",
+                  "name": "Gift box carousel"
+                }
+              },
+              "metrics": {
+                "impressions": "5210",
+                "clicks": "143",
+                "costMicros": "2990000000",
+                "conversions": 2.5,
+                "conversionsValue": 4997.5
+              },
+              "segments": {
+                "date": "2026-03-08"
+              }
+            }
+          ],
+          "nextPageToken": "CJ8BEAAYASIA",
+          "fieldMask": "segments.date,customer.id,customer.currencyCode,campaign.id,campaign.name,adGroup.id,adGroup.name,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.status,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v26/customers/1234567890/googleAds:search",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "query": "SELECT segments.date, customer.id, customer.currency_code, campaign.id, campaign.name, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.status, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM ad_group_ad WHERE segments.date BETWEEN '2025-03-10' AND '2026-03-10' ORDER BY segments.date",
+          "pageToken": "CJ8BEAAYASIA"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "results": [
+            {
+              "customer": {
+                "resourceName": "customers/1234567890",
+                "id": "1234567890",
+                "currencyCode": "INR"
+              },
+              "campaign": {
+                "resourceName": "customers/1234567890/campaigns/2001",
+                "id": "2001",
+                "name": "Search - Saffron oil"
+              },
+              "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/3001",
+                "id": "3001",
+                "name": "Face oil exact"
+              },
+              "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/3001~4001",
+                "status": "ENABLED",
+                "ad": {
+                  "resourceName": "customers/1234567890/ads/4001",
+                  "id": "4001",
+                  "name": "RSA saffron 1"
+                }
+              },
+              "metrics": {
+                "impressions": "1702",
+                "clicks": "88",
+                "costMicros": "1388000000",
+                "conversions": 3.0,
+                "conversionsValue": 4497.0
+              },
+              "segments": {
+                "date": "2026-03-09"
+              }
+            },
+            {
+              "customer": {
+                "resourceName": "customers/1234567890",
+                "id": "1234567890",
+                "currencyCode": "INR"
+              },
+              "campaign": {
+                "resourceName": "customers/1234567890/campaigns/2002",
+                "id": "2002",
+                "name": "Diwali gifting"
+              },
+              "adGroup": {
+                "resourceName": "customers/1234567890/adGroups/3002",
+                "id": "3002",
+                "name": "Gift boxes"
+              },
+              "adGroupAd": {
+                "resourceName": "customers/1234567890/adGroupAds/3002~4003",
+                "status": "ENABLED",
+                "ad": {
+                  "resourceName": "customers/1234567890/ads/4003",
+                  "id": "4003",
+                  "name": "Gift box carousel"
+                }
+              },
+              "metrics": {
+                "impressions": "4980"
+              },
+              "segments": {
+                "date": "2026-03-09"
+              }
+            }
+          ],
+          "fieldMask": "segments.date,customer.id,customer.currencyCode,campaign.id,campaign.name,adGroup.id,adGroup.name,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.status,metrics.impressions,metrics.clicks,metrics.costMicros,metrics.conversions,metrics.conversionsValue"
+        }
+      }
+    }
+  ]
+}

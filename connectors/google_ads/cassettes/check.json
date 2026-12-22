@@ -1,0 +1,26 @@
+{
+  "cassette_version": 1,
+  "connector": "google_ads",
+  "synthetic": true,
+  "reference": "https://developers.google.com/google-ads/api/rest/examples",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v26/customers:listAccessibleCustomers",
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "resourceNames": [
+            "customers/1234567890",
+            "customers/9876543210"
+          ]
+        }
+      }
+    }
+  ]
+}

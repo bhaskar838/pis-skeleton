@@ -37,6 +37,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     assert [s.id for s in registry.shipped()] == [
         "amazon_seller",
         "freshsales",
+        "google_ads",
         "hubspot",
         "leadsquared",
         "odoo",

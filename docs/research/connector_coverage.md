@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 17 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 18 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -71,7 +71,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Glofox (`glofox`) | fitness, vertical_saas | cloud | NONE | none | unknown | unknown | [2026-12-22](https://www.glofox.com/) |
 | Gmail (`gmail`) | email, communication | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://developers.google.com/workspace/gmail/api/guides/push) |
 | GoFrugal (`gofrugal`) | pos, retail | cloud | PARTIAL | none | unknown | unknown | hypothesis |
-| Google Ads (`google_ads`) | advertising | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/google-ads/api/docs/reporting/overview) |
+| Google Ads (`google_ads`) | advertising | cloud | FULL | `google_ads` | oauth2 | unknown | [2026-12-21](https://developers.google.com/google-ads/api/docs/reporting/overview) |
 | Google Analytics 4 (`google_analytics_4`) | analytics | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/analytics/devguides/reporting/data/v1) |
 | Google BigQuery (`bigquery`) | data_warehouse | cloud | NONE | none | unknown | unknown | [2026-12-22](https://docs.cloud.google.com/bigquery/docs/reference/rest) |
 | Google Business Profile (`google_business_profile`) | marketing | cloud | PARTIAL | none | unknown | yes | [2026-12-22](https://developers.google.com/my-business/content/limits.md.txt) |

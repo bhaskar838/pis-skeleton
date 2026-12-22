@@ -6,6 +6,7 @@ from dcs_cbm.templates import (
     amazon_seller,
     freshsales,
     generic,
+    google_ads,
     hubspot,
     leadsquared,
     odoo,
@@ -43,6 +44,7 @@ TEMPLATES: tuple[Template, ...] = (
     *woocommerce.TEMPLATES,
     *amazon_seller.TEMPLATES,
     *generic.TEMPLATES,
+    *google_ads.TEMPLATES,
 )
 
 __all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -981,3 +981,34 @@ def test_a_200_that_means_429_is_retried_and_one_that_means_403_fails(
     with pytest.raises(ConnectorError) as caught:
         graphy(session).call(cfg, "GET", "/v1/me")
     assert caught.value.status == 403
+
+
+def test_a_lookback_reads_restated_records_again_and_never_moves_the_state_back(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    """ADR-0138: a stream with a lookback starts each read that long before its state, admits every record from
+    there again, and keeps its state when it reads nothing newer."""
+    orders = dataclasses.replace(acme_cls.STREAMS["orders"], lookback=timedelta(days=2))
+    looking = type("Looking", (acme_cls,), {"STREAMS": {**acme_cls.STREAMS, "orders": orders}})
+    started = datetime(2026, 12, 1, tzinfo=UTC)
+    since = str(int(datetime(2026, 2, 8, tzinfo=UTC).timestamp()))  # two days before the state
+    state = StreamState("2026-02-10T00:00:00Z", frozenset({record_key({"id": "o2"}, ["id"])}))
+
+    def read(*records: dict[str, Any]) -> Any:
+        session, replay = replay_session(
+            cassette("acme", *_orders(("0", list(records), len(records)), since=since))
+        )
+        out = collect(looking(session, clock=lambda: started).read(cfg, [ORDERS], {"orders": state}))
+        assert replay.unplayed() == []
+        return out
+
+    out = read(
+        {"id": "o1", "updated_at": "2026-02-08T09:00:00Z"},
+        {"id": "o2", "updated_at": "2026-02-10T00:00:00Z"},  # at the state, read before: read again
+    )
+    assert [r["id"] for r in out.records["orders"]] == ["o1", "o2"]
+    assert out.states["orders"] == state  # nothing newer: the state stays
+    out = read({"id": "o3", "updated_at": "2026-02-11T00:00:00Z"})
+    assert out.states["orders"].cursor == "2026-02-11T00:00:00Z"
+    out = read()
+    assert out.states["orders"] == state

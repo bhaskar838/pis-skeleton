@@ -115,8 +115,18 @@ def order(kind: CursorKind, value: Any) -> Any:
 class CursorTracker:
     """Admits the records of one stream's read and works out its next state."""
 
-    def __init__(self, kind: CursorKind, field: str, primary_key: Sequence[str], start: StreamState) -> None:
+    def __init__(
+        self,
+        kind: CursorKind,
+        field: str,
+        primary_key: Sequence[str],
+        start: StreamState,
+        keep: StreamState | None = None,
+    ) -> None:
+        """``keep``: for a read that starts before the stream's state (a lookback, ADR-0138), that state, kept when
+        nothing newer is read."""
         self.kind, self.field, self.primary_key, self.start = kind, field, tuple(primary_key), start
+        self.keep = keep
         self._start = order(kind, start.cursor) if start.cursor is not None else None
         self._best: CursorValue | None = None
         self._best_order: Any = None
@@ -154,6 +164,10 @@ class CursorTracker:
 
     def state(self) -> StreamState:
         """The state to keep once every admitted record is committed: unchanged when nothing new was read."""
+        if self.keep is not None and self.keep.cursor is not None:
+            kept = order(self.kind, self.keep.cursor)
+            if self._best is None or self._best_order < kept:
+                return self.keep  # a lookback read nothing past the state it started before
         if self._best is None:
             return self.start
         keys = set(self._keys)

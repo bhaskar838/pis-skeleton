@@ -29,7 +29,7 @@ import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, ClassVar, Literal
 
@@ -99,7 +99,11 @@ class RestStream:
 
     ``absent_is_empty``: an answer whose object for the records lacks their key is an empty page, for a vendor that
     leaves the key out when it has none (QuickBooks' ``QueryResponse`` without ``Invoice``, ADR-0133); a missing
-    object, or a missing key without the flag, is a changed API and fails."""
+    object, or a missing key without the flag, is a changed API and fails.
+
+    ``lookback``: for figures the vendor restates (an ad's conversions, counted days later), each read of a date-time
+    cursor starts this long before the stream's state and admits every record from there again; the loader keeps one
+    row per record, updated in place. A read with nothing newer keeps the state (ADR-0138)."""
 
     path: str
     data_selector: (
@@ -118,6 +122,7 @@ class RestStream:
     request_headers: BodyBuilder | None = None
     transform: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None
     absent_is_empty: bool = False
+    lookback: timedelta | None = None
 
 
 def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
@@ -443,8 +448,12 @@ class RestConnector:
         with _errors(self, name):
             rest = self.stream_for(cfg, name)
         start = StreamState() if selection.full_refresh else state.get(name, StreamState())
+        keep = None
+        if rest.lookback is not None and rest.cursor_kind == "datetime" and start.cursor is not None:
+            keep = start  # restated figures: read again from the lookback before the state (ADR-0138)
+            start = StreamState((order("datetime", start.cursor) - rest.lookback).isoformat())
         tracker = (
-            CursorTracker(rest.cursor_kind, stream["cursor_field"], stream["primary_key"], start)
+            CursorTracker(rest.cursor_kind, stream["cursor_field"], stream["primary_key"], start, keep)
             if rest.cursor_kind is not None and stream["cursor_field"] is not None
             else None
         )

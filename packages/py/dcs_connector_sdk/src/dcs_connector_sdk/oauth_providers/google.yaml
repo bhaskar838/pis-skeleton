@@ -1,0 +1,21 @@
+# Google (ADR-0138): one app for Google Ads, Analytics and Search Console. OAuth 2.0 for web server apps: offline access
+# asks for a refresh token, which Google answers only at the first consent, so every sign-in asks for consent again
+# (prompt=consent); it lasts until revoked and a refresh answers none (static). Access tokens last as expires_in says
+# (about an hour). Scopes are space-separated; each stream asks for its product's read-only scope. An app that asks for
+# these scopes needs Google's verification before more than a hundred people may sign in (P4-Q2).
+provider: google
+title: Google
+reference: https://developers.google.com/identity/protocols/oauth2/web-server
+authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+token_url: https://oauth2.googleapis.com/token
+revoke_url: https://oauth2.googleapis.com/revoke
+pkce: true
+client_auth: body
+refresh: static
+authorize_params:
+  access_type: offline
+  prompt: consent
+scopes:
+  connectors:
+    google_ads:
+      ad_performance: [https://www.googleapis.com/auth/adwords]
