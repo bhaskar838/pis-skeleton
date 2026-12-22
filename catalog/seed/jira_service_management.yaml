@@ -1,0 +1,25 @@
+# Jira Service Management (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: jira_service_management
+display_name: Jira Service Management
+vendor_url: https://www.atlassian.com/software/jira/service-management
+aliases: [Jira Service Desk, JSM]
+categories: [support]
+deployment: cloud
+regions_common: [global, us, eu, in]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, basic]
+    coverage: PARTIAL
+    objects: [service_desks, requests, request_types, customers, organizations, queues]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.atlassian.com/cloud/jira/service-desk/rest/intro/
+verified_at: "2026-12-21"
+notes: "Requests are Jira issues too (see jira)."

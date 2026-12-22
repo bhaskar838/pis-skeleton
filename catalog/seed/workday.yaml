@@ -1,0 +1,25 @@
+# Workday (HR). A hypothesis: its API reference is behind a customer login (P4-T1b).
+id: workday
+display_name: Workday
+vendor_url: https://www.workday.com
+aliases: [Workday HCM]
+categories: [hr, payroll, erp]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

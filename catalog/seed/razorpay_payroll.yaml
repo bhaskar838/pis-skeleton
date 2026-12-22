@@ -1,0 +1,25 @@
+# RazorpayX Payroll (payroll). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: razorpay_payroll
+display_name: RazorpayX Payroll
+vendor_url: https://razorpay.com/payroll/
+aliases: [Razorpay Payroll, Opfin]
+categories: [payroll]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: https://razorpay.com/docs/payroll/integrations
+verified_at: "2026-12-21"
+notes: "No public API: data moves through its partner integrations (Keka, Darwinbox, greytHR, Zoho People)."

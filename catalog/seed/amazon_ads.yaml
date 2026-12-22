@@ -1,0 +1,25 @@
+# Amazon Ads (advertising). A hypothesis: its API docs render only in a browser (P4-T1b).
+id: amazon_ads
+display_name: Amazon Ads
+vendor_url: https://advertising.amazon.com
+aliases: [Amazon Advertising, Sponsored Products]
+categories: [advertising]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "Reports are aggregated: stored at daily grain per ad (SPEC §5.3.1)."

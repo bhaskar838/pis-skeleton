@@ -1,0 +1,22 @@
+# Mixpanel (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: mixpanel
+display_name: Mixpanel
+vendor_url: https://mixpanel.com
+categories: [analytics]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [basic]
+    coverage: FULL
+    objects: [events]
+    gaps: []
+    rate_limits: "60 queries an hour, 3 a second, 100 at once"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+cbm_template: null
+verified_source: https://docs.mixpanel.com/reference/raw-event-export
+verified_at: "2026-12-21"
+notes: "Raw events as JSON lines by date (project secret or a service account)."

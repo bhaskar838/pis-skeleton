@@ -1,0 +1,24 @@
+# ClickUp (work management). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: clickup
+display_name: ClickUp
+vendor_url: https://clickup.com
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [tasks, lists, folders, spaces, comments, custom_fields, docs, views]
+    gaps: []
+    rate_limits: "per token a minute: 100, 1,000 on Business Plus, 10,000 on Enterprise"
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.clickup.com/docs/tasks.md
+verified_at: "2026-12-21"
+notes: ""

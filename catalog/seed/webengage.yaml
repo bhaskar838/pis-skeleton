@@ -1,0 +1,24 @@
+# WebEngage (engagement). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: webengage
+display_name: WebEngage
+vendor_url: https://webengage.com
+categories: [marketing, messaging]
+deployment: cloud
+regions_common: [in, mena, apac]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.webengage.com/docs/rest-api-on-site-survey
+verified_at: "2026-12-21"
+notes: "Its REST APIs write users, events and transactions; the only read is a survey response by ID."

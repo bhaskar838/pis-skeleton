@@ -1,0 +1,25 @@
+# Asana (work management). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: asana
+display_name: Asana
+vendor_url: https://asana.com
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token, oauth2]
+    coverage: FULL
+    objects: [tasks, projects, sections, stories, tags, teams, portfolios, goals, attachments, workspaces,
+              time_tracking_entries]
+    gaps: []
+    rate_limits: "150 a minute on free domains, 1,500 on paid; search 60"
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.asana.com/docs/webhooks-guide
+verified_at: "2026-12-21"
+notes: ""

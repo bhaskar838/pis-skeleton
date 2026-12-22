@@ -1,0 +1,26 @@
+# Meta Ads (advertising). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: meta_ads
+display_name: Meta Ads
+vendor_url: https://www.facebook.com/business/ads
+aliases: [Facebook Ads, Instagram Ads, Meta Marketing API]
+categories: [advertising]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [ad_accounts, campaigns, ad_sets, ads, insights]
+    gaps: []
+    rate_limits: "load limits per app and per ad account (x-fb-ads-insights-throttle)"
+    plan_requirements: "the Marketing API access tier; full access after 500 calls in 15 days"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developers.facebook.com/docs/marketing-api/insights
+verified_at: "2026-12-21"
+notes: "Reports are aggregated: stored at daily grain per ad (SPEC §5.3.1). Reach is left out of breakdowns that start
+  more than 13 months back."

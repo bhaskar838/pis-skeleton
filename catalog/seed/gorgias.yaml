@@ -1,0 +1,24 @@
+# Gorgias (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: gorgias
+display_name: Gorgias
+vendor_url: https://www.gorgias.com
+categories: [support, ecommerce]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [basic, oauth2]
+    coverage: FULL
+    objects: [tickets, ticket_messages, customers, users, teams, tags, satisfaction_surveys, events, voice_calls]
+    gaps: []
+    rate_limits: "40 requests per 20 s with an API key, 80 for OAuth apps"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.gorgias.com/reference/list-tickets.md
+verified_at: "2026-12-21"
+notes: "Tickets sorted by updated_datetime (no since filter), 100 a page."

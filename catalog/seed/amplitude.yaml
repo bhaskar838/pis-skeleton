@@ -1,0 +1,22 @@
+# Amplitude (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: amplitude
+display_name: Amplitude
+vendor_url: https://amplitude.com
+categories: [analytics]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key_pair]
+    coverage: FULL
+    objects: [events]
+    gaps: []
+    rate_limits: "360 requests an hour per key, 4 at once"
+    plan_requirements: "all plans"
+    incremental: true
+    webhooks: null
+cbm_template: null
+verified_source: https://amplitude.com/docs/apis/analytics/export
+verified_at: "2026-12-21"
+notes: "Raw events by the hour of upload, up to 365 days a request."

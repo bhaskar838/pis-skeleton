@@ -1,0 +1,26 @@
+# HubSpot Service Hub (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# Tickets are CRM objects: read by DCS's hubspot connector.
+id: hubspot_service
+display_name: HubSpot Service Hub
+vendor_url: https://www.hubspot.com/products/service
+aliases: [HubSpot Help Desk]
+categories: [support]
+deployment: cloud
+regions_common: [global, in, eu, us]
+channels:
+  api:
+    connector: hubspot
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [tickets, pipelines, owners]
+    gaps: []
+    rate_limits: "as HubSpot's CRM: by subscription, the CRM search 5 a second"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: hubspot
+verified_source: https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm.md
+verified_at: "2026-12-21"
+notes: "Feedback submissions and conversations were not on the pages read."

@@ -1,0 +1,26 @@
+# Google Search Console (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: google_search_console
+display_name: Google Search Console
+vendor_url: https://search.google.com/search-console
+aliases: [Search Console, Google Webmaster Tools]
+categories: [analytics, marketing]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [search_analytics, sites, sitemaps]
+    gaps: []
+    rate_limits: "25,000 rows a request; 50,000 rows a day per search type"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developers.google.com/webmaster-tools/v1/searchanalytics/query
+verified_at: "2026-12-21"
+notes: "Aggregated rows by query, page, country, device and date; the top rows, not every one; two to three days
+  late."

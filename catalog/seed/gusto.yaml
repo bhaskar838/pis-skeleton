@@ -1,0 +1,24 @@
+# Gusto (payroll). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: gusto
+display_name: Gusto
+vendor_url: https://gusto.com
+categories: [payroll, hr]
+deployment: cloud
+regions_common: [us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [companies, employees, payrolls]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "partners only (App Integrations and Embedded Payroll), after a security review"
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.gusto.com/app-integrations/docs/introduction
+verified_at: "2026-12-21"
+notes: ""

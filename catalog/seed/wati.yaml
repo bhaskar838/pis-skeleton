@@ -1,0 +1,24 @@
+# WATI (messaging). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: wati
+display_name: WATI
+vendor_url: https://www.wati.io
+categories: [messaging, marketing]
+deployment: cloud
+regions_common: [in, apac, mena]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: PARTIAL
+    objects: [conversations, messages, contacts]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.wati.io/reference/introduction
+verified_at: "2026-12-21"
+notes: "Message history per conversation, from and to a time once V3 time filtering is on."

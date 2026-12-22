@@ -1,0 +1,24 @@
+# BambooHR (HR). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: bamboohr
+display_name: BambooHR
+vendor_url: https://www.bamboohr.com
+categories: [hr]
+deployment: cloud
+regions_common: [global, us, uk]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, api_key]
+    coverage: FULL
+    objects: [employees, employee_tables, time_off_requests, time_off_balances, files, benefits, reports, applicants]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://documentation.bamboohr.com/llms.txt
+verified_at: "2026-12-21"
+notes: "Changed employees and table rows since a time. Personal data: pseudonymised on ingestion."

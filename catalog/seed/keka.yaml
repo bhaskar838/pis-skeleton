@@ -1,0 +1,26 @@
+# Keka HR (HR). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: keka
+display_name: Keka HR
+vendor_url: https://www.keka.com
+aliases: [Keka]
+categories: [hr, payroll]
+deployment: cloud
+regions_common: [in, mena]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [employees, departments, locations, job_titles, leave_requests, leave_balances, attendance, salaries,
+              pay_registers, payments, expense_claims, projects, timesheet_entries]
+    gaps: []
+    rate_limits: "50 requests a minute"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: https://developers.keka.com/
+verified_at: "2026-12-21"
+notes: "Personal data: pseudonymised on ingestion (SPEC §8.6). Attendance and leave by date range."

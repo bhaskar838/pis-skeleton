@@ -1,0 +1,25 @@
+# Mailchimp (e-mail). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: mailchimp
+display_name: Mailchimp
+vendor_url: https://mailchimp.com
+aliases: [Intuit Mailchimp]
+categories: [marketing, email]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [audiences, members, campaigns, campaign_reports, segments]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://mailchimp.com/developer/marketing/api/campaigns/
+verified_at: "2026-12-21"
+notes: "Campaigns since a send or create time; members carry last_changed."

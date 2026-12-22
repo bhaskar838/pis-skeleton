@@ -1,0 +1,24 @@
+# Hotjar (analytics). A hypothesis: its help centre refuses automated reading (P4-T1b).
+id: hotjar
+display_name: Hotjar
+vendor_url: https://www.hotjar.com
+categories: [analytics]
+deployment: cloud
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "Now part of Contentsquare."

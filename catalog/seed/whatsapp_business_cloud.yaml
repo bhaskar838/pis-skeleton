@@ -1,0 +1,26 @@
+# WhatsApp Business Platform (messaging). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: whatsapp_business_cloud
+display_name: WhatsApp Business Platform
+vendor_url: https://business.whatsapp.com
+aliases: [WhatsApp Cloud API, WhatsApp Business API]
+categories: [messaging]
+deployment: cloud
+regions_common: [global, in, latam, mena]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: EVENTS_ONLY
+    objects: [messages, message_statuses, message_templates, phone_numbers, analytics]
+    gaps: [message_history]
+    rate_limits: "200 requests an hour per app and account, 5,000 for active ones"
+    plan_requirements: "a business portfolio, a WhatsApp Business account and an app"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [other]
+cbm_template: null
+verified_source: https://developers.facebook.com/docs/whatsapp/cloud-api
+verified_at: "2026-12-21"
+notes: "No read of past messages: incoming messages and statuses arrive by webhook from the moment of connection.
+  History before then comes as a chat export file or a provider's export."

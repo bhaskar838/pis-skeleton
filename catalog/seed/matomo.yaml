@@ -1,0 +1,28 @@
+# Matomo (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: matomo
+display_name: Matomo
+vendor_url: https://matomo.org
+aliases: [Piwik]
+categories: [analytics]
+deployment: hybrid
+regions_common: [global, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: FULL
+    objects: [reports, visits]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  database:
+    engine: mysql
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developer.matomo.org/api-reference/api
+verified_at: "2026-12-21"
+notes: "Aggregated reports by period, and each visit's raw data through the Live API (token_auth). Self-hosted Matomo
+  keeps its data in MySQL or MariaDB."

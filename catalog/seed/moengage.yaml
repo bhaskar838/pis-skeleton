@@ -1,0 +1,25 @@
+# MoEngage (engagement). A hypothesis: its developer guide reads as SDK integration only and names no export API
+# (P4-T1b).
+id: moengage
+display_name: MoEngage
+vendor_url: https://www.moengage.com
+categories: [marketing, messaging]
+deployment: cloud
+regions_common: [in, apac, global]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

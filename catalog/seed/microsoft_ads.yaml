@@ -1,0 +1,26 @@
+# Microsoft Advertising (advertising). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: microsoft_ads
+display_name: Microsoft Advertising
+vendor_url: https://ads.microsoft.com
+aliases: [Bing Ads]
+categories: [advertising]
+deployment: cloud
+regions_common: [global, us, eu, uk]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: FULL
+    objects: [accounts, campaigns, ad_groups, ads, keywords, reports]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://learn.microsoft.com/en-us/advertising/guides/request-download-report
+verified_at: "2026-12-21"
+notes: "Reports are aggregated: stored at daily grain per ad (SPEC §5.3.1). Performance reports are requested, polled
+  and downloaded; daily data is kept 36 months, hourly 6."

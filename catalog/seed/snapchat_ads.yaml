@@ -1,0 +1,25 @@
+# Snapchat Ads (advertising). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: snapchat_ads
+display_name: Snapchat Ads
+vendor_url: https://forbusiness.snapchat.com
+aliases: [Snap Ads, Snapchat Marketing API]
+categories: [advertising]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [organizations, ad_accounts, campaigns, ad_squads, ads, creatives, media, audience_segments, stats]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "an OAuth app in Snap Business Manager, set up by an organisation admin"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.snap.com/marketing-api/Ads-API/overview
+verified_at: "2026-12-21"
+notes: "Reports are aggregated: stored at daily grain per ad (SPEC §5.3.1). Stats by the hour, the day or in total."

@@ -1,0 +1,25 @@
+# monday.com (work management). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: monday
+display_name: monday.com
+vendor_url: https://monday.com
+aliases: [monday work management]
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [boards, items, subitems, column_values, updates]
+    gaps: []
+    rate_limits: "a minute's limit by plan (1,000 to 5,000) and a daily call quota"
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx, csv]
+cbm_template: null
+verified_source: https://developer.monday.com/api-reference/docs/querying-board-items.md
+verified_at: "2026-12-21"
+notes: "GraphQL; items 500 a query with a cursor."

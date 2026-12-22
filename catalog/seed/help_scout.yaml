@@ -1,0 +1,24 @@
+# Help Scout (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: help_scout
+display_name: Help Scout
+vendor_url: https://www.helpscout.com
+categories: [support]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [conversations, threads, customers, mailboxes, users, tags, workflows]
+    gaps: []
+    rate_limits: "a minute's quota by plan; writes count double"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.helpscout.com/mailbox-api/endpoints/conversations/list-v3/
+verified_at: "2026-12-21"
+notes: "Conversations by modifiedSince, sorted by modifiedAt."

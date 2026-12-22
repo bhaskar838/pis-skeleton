@@ -1,0 +1,24 @@
+# Zoho Desk (support). A hypothesis: its API reference is a single page too large to read (P4-T1b).
+id: zoho_desk
+display_name: Zoho Desk
+vendor_url: https://www.zoho.com/desk/
+categories: [support]
+deployment: cloud
+regions_common: [global, in, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

@@ -1,0 +1,24 @@
+# Basecamp (work management). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: basecamp
+display_name: Basecamp
+vendor_url: https://basecamp.com
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [projects, todos, todolists, comments, people, schedule_entries, documents]
+    gaps: []
+    rate_limits: "50 requests per 10 s per IP"
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [other]
+cbm_template: null
+verified_source: https://github.com/basecamp/bc-api/blob/master/sections/todos.md
+verified_at: "2026-12-21"
+notes: ""

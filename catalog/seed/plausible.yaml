@@ -1,0 +1,25 @@
+# Plausible Analytics (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: plausible
+display_name: Plausible Analytics
+vendor_url: https://plausible.io
+aliases: [Plausible]
+categories: [analytics]
+deployment: cloud
+regions_common: [global, eu]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token]
+    coverage: PARTIAL
+    objects: [aggregates, breakdowns, timeseries]
+    gaps: []
+    rate_limits: "600 requests an hour per team"
+    plan_requirements: "the Business plan (and its trial)"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://plausible.io/docs/stats-api
+verified_at: "2026-12-21"
+notes: "The Stats API is aggregated."

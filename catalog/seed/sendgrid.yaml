@@ -1,0 +1,25 @@
+# Twilio SendGrid (e-mail). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: sendgrid
+display_name: Twilio SendGrid
+vendor_url: https://sendgrid.com
+aliases: [SendGrid]
+categories: [email]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: PARTIAL
+    objects: [email_activity, stats, contacts]
+    gaps: []
+    rate_limits: "Email Activity 6 requests a minute"
+    plan_requirements: "the Email Activity history is an add-on"
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://www.twilio.com/docs/sendgrid/api-reference/email-activity
+verified_at: "2026-12-21"
+notes: "Category statistics cover the previous thirteen months."

@@ -1,0 +1,24 @@
+# Trello (work management). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: trello
+display_name: Trello
+vendor_url: https://trello.com
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [boards, lists, cards, checklists, labels, members, actions, attachments, custom_field_items]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [json, csv]
+cbm_template: null
+verified_source: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/
+verified_at: "2026-12-21"
+notes: ""

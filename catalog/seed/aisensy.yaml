@@ -1,0 +1,24 @@
+# AiSensy (messaging). A hypothesis: aisensy.com links API help pages not read yet (P4-T1b).
+id: aisensy
+display_name: AiSensy
+vendor_url: https://aisensy.com
+categories: [messaging, marketing]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EVENTS_ONLY
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

@@ -1,0 +1,24 @@
+# Intercom (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: intercom
+display_name: Intercom
+vendor_url: https://www.intercom.com
+categories: [support, messaging]
+deployment: cloud
+regions_common: [global, us, eu, apac]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token, oauth2]
+    coverage: PARTIAL
+    objects: [conversations, tickets, ticket_parts, contacts, companies, admins, teams, tags]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.intercom.com/docs/references/rest-api/api.intercom.io/Tickets/ticket
+verified_at: "2026-12-21"
+notes: "Hosts in the US, the EU and Australia; a ticket returns at most 500 parts."

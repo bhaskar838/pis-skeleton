@@ -1,0 +1,24 @@
+# Darwinbox (HR). A hypothesis: darwinbox.com links no public API documentation (P4-T1b).
+id: darwinbox
+display_name: Darwinbox
+vendor_url: https://darwinbox.com
+categories: [hr, payroll]
+deployment: cloud
+regions_common: [in, apac, mena]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

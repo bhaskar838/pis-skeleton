@@ -1,0 +1,24 @@
+# Gupshup (messaging). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: gupshup
+display_name: Gupshup
+vendor_url: https://www.gupshup.io
+categories: [messaging]
+deployment: cloud
+regions_common: [in, apac, latam]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EVENTS_ONLY
+    objects: [message_events, delivery_reports]
+    gaps: [message_history]
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.gupshup.io/
+verified_at: "2026-12-21"
+notes: "Its APIs send messages and manage templates; messages and delivery reports arrive by webhook."

@@ -1,0 +1,24 @@
+# Personio (HR). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: personio
+display_name: Personio
+vendor_url: https://www.personio.com
+categories: [hr]
+deployment: cloud
+regions_common: [eu, uk]
+channels:
+  api:
+    connector: null
+    auth: [api_key_pair]
+    coverage: PARTIAL
+    objects: [employees, attendances, absences, applications, custom_reports]
+    gaps: [payroll]
+    rate_limits: null
+    plan_requirements: "a user with API access rights"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developer.personio.de/docs/getting-started-with-the-personio-api
+verified_at: "2026-12-21"
+notes: "Salary data only as fixed salary and hourly wage; webhooks for people only."

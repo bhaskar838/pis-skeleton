@@ -1,0 +1,24 @@
+# Interakt (messaging). A hypothesis: interakt.shop names no developer docs (P4-T1b).
+id: interakt
+display_name: Interakt
+vendor_url: https://www.interakt.shop
+categories: [messaging, marketing]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EVENTS_ONLY
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

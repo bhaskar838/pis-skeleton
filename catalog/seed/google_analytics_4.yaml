@@ -1,0 +1,28 @@
+# Google Analytics 4 (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: google_analytics_4
+display_name: Google Analytics 4
+vendor_url: https://marketingplatform.google.com/about/analytics/
+aliases: [GA4, Google Analytics]
+categories: [analytics]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [reports, realtime_reports, audience_exports]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  database:
+    engine: bigquery
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.google.com/analytics/devguides/reporting/data/v1
+verified_at: "2026-12-21"
+notes: "The Data API gives aggregated reports only, and the web app says so; raw events only through the BigQuery
+  export (Standard up to 1 million events a day)."

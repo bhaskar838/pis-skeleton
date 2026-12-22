@@ -1,0 +1,24 @@
+# greytHR (HR). A hypothesis: greythr.com names an API but links no documentation (P4-T1b).
+id: greythr
+display_name: greytHR
+vendor_url: https://www.greythr.com
+categories: [hr, payroll]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

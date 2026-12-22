@@ -1,0 +1,25 @@
+# Jira (work management). A hypothesis: its REST reference renders only in a browser (P4-T1b).
+id: jira
+display_name: Jira
+vendor_url: https://www.atlassian.com/software/jira
+aliases: [Jira Software]
+categories: [project_management]
+deployment: cloud
+regions_common: [global, us, eu, in]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, basic]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "Atlassian's rate-limit page (65,000 points an hour) was read; the issue reference was not."

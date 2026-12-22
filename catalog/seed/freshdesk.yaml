@@ -1,0 +1,24 @@
+# Freshdesk (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: freshdesk
+display_name: Freshdesk
+vendor_url: https://www.freshworks.com/freshdesk/
+categories: [support]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: FULL
+    objects: [tickets, conversations, contacts, agents, groups, companies, satisfaction_ratings, time_entries]
+    gaps: []
+    rate_limits: "an hour's quota by plan: 3,000 on Blossom and Garden, 5,000 on Estate and Forest"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developers.freshdesk.com/api/
+verified_at: "2026-12-21"
+notes: "Tickets by updated_since; a list stops at 300 pages (30,000 tickets) and defaults to the last 30 days."

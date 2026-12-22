@@ -1,0 +1,25 @@
+# YouTube Analytics (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: youtube_analytics
+display_name: YouTube Analytics
+vendor_url: https://www.youtube.com
+aliases: [YouTube Studio]
+categories: [analytics, marketing]
+deployment: cloud
+regions_common: [global, in, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [channel_reports, video_reports]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.google.com/youtube/reporting/v1/reports
+verified_at: "2026-12-21"
+notes: "Bulk daily reports per channel and video, kept 60 days (historical ones 30) once a job exists."

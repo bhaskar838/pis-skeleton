@@ -1,0 +1,25 @@
+# Zendesk (support). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+id: zendesk
+display_name: Zendesk
+vendor_url: https://www.zendesk.com
+aliases: [Zendesk Support]
+categories: [support]
+deployment: cloud
+regions_common: [global, us, eu, in]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, basic]
+    coverage: FULL
+    objects: [tickets, ticket_events, users, organizations, satisfaction_ratings]
+    gaps: []
+    rate_limits: "incremental exports 10 a minute; incremental users 20 a minute (60 with High Volume)"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, json]
+cbm_template: null
+verified_source: https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/
+verified_at: "2026-12-21"
+notes: "Cursor-based incremental exports of tickets, ticket events and users from a start time."
