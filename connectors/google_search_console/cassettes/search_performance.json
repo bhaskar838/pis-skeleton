@@ -1,0 +1,79 @@
+{
+  "cassette_version": 1,
+  "connector": "google_search_console",
+  "synthetic": true,
+  "reference": "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/webmasters/v3/sites/sc-domain%3Akesari-naturals.example/searchAnalytics/query",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "startDate": "2024-11-09",
+          "endDate": "2026-03-10",
+          "dimensions": [
+            "date",
+            "query",
+            "page",
+            "country",
+            "device"
+          ],
+          "type": "web",
+          "dataState": "final",
+          "rowLimit": 25000,
+          "startRow": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "rows": [
+            {
+              "keys": [
+                "2026-03-06",
+                "saffron face oil",
+                "https://kesari-naturals.example/products/saffron-face-oil",
+                "ind",
+                "MOBILE"
+              ],
+              "clicks": 42,
+              "impressions": 1310,
+              "ctr": 0.03206,
+              "position": 4.2
+            },
+            {
+              "keys": [
+                "2026-03-06",
+                "kesari naturals",
+                "https://kesari-naturals.example/",
+                "ind",
+                "DESKTOP"
+              ],
+              "clicks": 19,
+              "impressions": 44,
+              "ctr": 0.43182,
+              "position": 1.1
+            },
+            {
+              "keys": [
+                "2026-03-07",
+                "ubtan gift box",
+                "https://kesari-naturals.example/products/ubtan-gift-box",
+                "are",
+                "MOBILE"
+              ],
+              "impressions": 220,
+              "ctr": 0,
+              "position": 11.8
+            }
+          ],
+          "responseAggregationType": "byProperty"
+        }
+      }
+    }
+  ]
+}

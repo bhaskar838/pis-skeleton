@@ -54,6 +54,8 @@ COPY connectors/amazon_seller/pyproject.toml connectors/amazon_seller/pyproject.
 COPY connectors/google_ads/pyproject.toml connectors/google_ads/pyproject.toml
 COPY connectors/meta_ads/pyproject.toml connectors/meta_ads/pyproject.toml
 COPY connectors/linkedin_ads/pyproject.toml connectors/linkedin_ads/pyproject.toml
+COPY connectors/google_analytics_4/pyproject.toml connectors/google_analytics_4/pyproject.toml
+COPY connectors/google_search_console/pyproject.toml connectors/google_search_console/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -92,6 +94,8 @@ COPY connectors/amazon_seller/src connectors/amazon_seller/src
 COPY connectors/google_ads/src connectors/google_ads/src
 COPY connectors/meta_ads/src connectors/meta_ads/src
 COPY connectors/linkedin_ads/src connectors/linkedin_ads/src
+COPY connectors/google_analytics_4/src connectors/google_analytics_4/src
+COPY connectors/google_search_console/src connectors/google_search_console/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

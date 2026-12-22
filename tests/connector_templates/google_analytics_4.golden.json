@@ -1,0 +1,191 @@
+{
+ "traffic_daily": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "web_traffic_daily",
+     "fields": [
+      {
+       "field": "date",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "device",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "sessions",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "users",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "new_users",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "pageviews",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "conversions",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 5
+      },
+      {
+       "field": "revenue_minor",
+       "misfits": 0,
+       "present": 5
+      }
+     ],
+     "loaded": 5,
+     "reasons": {},
+     "rows": 5,
+     "totals": [
+      {
+       "field": "revenue_minor",
+       "loaded": 6895550,
+       "read": 6895550,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 5
+  },
+  "fields": {
+   "conversions": "cast(col(\"keyEvents\"), decimal)",
+   "currency": "upper(trim(col(\"currency\")))",
+   "date": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "device": "map_values(col(\"deviceCategory\"), {\"desktop\": \"desktop\", \"mobile\": \"mobile\", \"tablet\": \"tablet\"}, \"other\")",
+   "medium": "trim(col(\"sessionMedium\"))",
+   "new_users": "cast(col(\"newUsers\"), int)",
+   "pageviews": "cast(col(\"screenPageViews\"), int)",
+   "revenue_minor": "to_minor(cast(col(\"totalRevenue\"), decimal), upper(trim(col(\"currency\"))))",
+   "sessions": "cast(col(\"sessions\"), int)",
+   "source": "trim(col(\"sessionSource\"))",
+   "users": "cast(col(\"totalUsers\"), int)"
+  },
+  "notes": [
+   "matched template google_analytics_4_traffic_daily@1: Google Analytics 4: one row per day, source, medium, campaign and device (aggregated)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "conversions": "31.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "device": "mobile",
+    "medium": "organic",
+    "new_users": "910",
+    "pageviews": "5210",
+    "reasons": [],
+    "revenue_minor": "4647050",
+    "row": 1,
+    "sessions": "1840",
+    "source": "google",
+    "users": "1502"
+   },
+   {
+    "conversions": "9.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "device": "mobile",
+    "medium": "paid_social",
+    "new_users": "702",
+    "pageviews": "2400",
+    "reasons": [],
+    "revenue_minor": "1349100",
+    "row": 2,
+    "sessions": "990",
+    "source": "facebook",
+    "users": "870"
+   },
+   {
+    "conversions": "4.0000000000",
+    "currency": "INR",
+    "date": "2026-03-08",
+    "device": "desktop",
+    "medium": "(none)",
+    "new_users": "120",
+    "pageviews": "1630",
+    "reasons": [],
+    "revenue_minor": "599600",
+    "row": 3,
+    "sessions": "410",
+    "source": "(direct)",
+    "users": "355"
+   },
+   {
+    "conversions": "0.0000000000",
+    "currency": "INR",
+    "date": "2026-03-09",
+    "device": "mobile",
+    "medium": "cpc",
+    "new_users": "533",
+    "pageviews": "1801",
+    "reasons": [],
+    "revenue_minor": "0",
+    "row": 4,
+    "sessions": "702",
+    "source": "google",
+    "users": "640"
+   },
+   {
+    "conversions": "2.0000000000",
+    "currency": "INR",
+    "date": "2026-03-09",
+    "device": "desktop",
+    "medium": "email",
+    "new_users": "12",
+    "pageviews": "390",
+    "reasons": [],
+    "revenue_minor": "299800",
+    "row": 5,
+    "sessions": "122",
+    "source": "newsletter",
+    "users": "118"
+   }
+  ],
+  "source_pk": "trim(col(\"rowKey\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "web_traffic_daily",
+  "template": "template:google_analytics_4_traffic_daily@1"
+ }
+}

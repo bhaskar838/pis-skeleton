@@ -18,6 +18,7 @@ from dcs_cbm.templates import (
     amazon_seller,
     freshsales,
     google_ads,
+    google_analytics_4,
     hubspot,
     leadsquared,
     linkedin_ads,
@@ -1602,6 +1603,24 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "rowKey",
         ]
     },
+    "google_analytics_4": {
+        "traffic_daily": [
+            "date",
+            "sessionSource",
+            "sessionMedium",
+            "sessionCampaignName",
+            "deviceCategory",
+            "sessions",
+            "totalUsers",
+            "newUsers",
+            "screenPageViews",
+            "engagedSessions",
+            "keyEvents",
+            "totalRevenue",
+            "currency",
+            "rowKey",
+        ]
+    },
 }
 CRM_MODULES = {
     "zoho_crm": zoho_crm,
@@ -1621,6 +1640,7 @@ CRM_MODULES = {
     "google_ads": google_ads,
     "meta_ads": meta_ads,
     "linkedin_ads": linkedin_ads,
+    "google_analytics_4": google_analytics_4,
 }
 
 

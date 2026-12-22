@@ -1,0 +1,478 @@
+{
+  "cassette_version": 1,
+  "connector": "google_analytics_4",
+  "synthetic": true,
+  "reference": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1beta/properties/312345678",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "name": "properties/312345678",
+          "displayName": "Kesari Naturals",
+          "currencyCode": "INR",
+          "timeZone": "Asia/Kolkata"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/properties/312345678:runReport",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "dateRanges": [
+            {
+              "startDate": "2025-03-10",
+              "endDate": "2026-03-10"
+            }
+          ],
+          "dimensions": [
+            {
+              "name": "date"
+            },
+            {
+              "name": "sessionSource"
+            },
+            {
+              "name": "sessionMedium"
+            },
+            {
+              "name": "sessionCampaignName"
+            },
+            {
+              "name": "deviceCategory"
+            }
+          ],
+          "metrics": [
+            {
+              "name": "sessions"
+            },
+            {
+              "name": "totalUsers"
+            },
+            {
+              "name": "newUsers"
+            },
+            {
+              "name": "screenPageViews"
+            },
+            {
+              "name": "engagedSessions"
+            },
+            {
+              "name": "keyEvents"
+            },
+            {
+              "name": "totalRevenue"
+            }
+          ],
+          "limit": 10000,
+          "offset": 0,
+          "keepEmptyRows": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "dimensionHeaders": [
+            {
+              "name": "date"
+            },
+            {
+              "name": "sessionSource"
+            },
+            {
+              "name": "sessionMedium"
+            },
+            {
+              "name": "sessionCampaignName"
+            },
+            {
+              "name": "deviceCategory"
+            }
+          ],
+          "metricHeaders": [
+            {
+              "name": "sessions",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "totalUsers",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "newUsers",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "screenPageViews",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "engagedSessions",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "keyEvents",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "totalRevenue",
+              "type": "TYPE_FLOAT"
+            }
+          ],
+          "rows": [
+            {
+              "dimensionValues": [
+                {
+                  "value": "20260308"
+                },
+                {
+                  "value": "google"
+                },
+                {
+                  "value": "organic"
+                },
+                {
+                  "value": "(organic)"
+                },
+                {
+                  "value": "mobile"
+                }
+              ],
+              "metricValues": [
+                {
+                  "value": "1840"
+                },
+                {
+                  "value": "1502"
+                },
+                {
+                  "value": "910"
+                },
+                {
+                  "value": "5210"
+                },
+                {
+                  "value": "1220"
+                },
+                {
+                  "value": "31"
+                },
+                {
+                  "value": "46470.5"
+                }
+              ]
+            },
+            {
+              "dimensionValues": [
+                {
+                  "value": "20260308"
+                },
+                {
+                  "value": "facebook"
+                },
+                {
+                  "value": "paid_social"
+                },
+                {
+                  "value": "Diwali gifting"
+                },
+                {
+                  "value": "mobile"
+                }
+              ],
+              "metricValues": [
+                {
+                  "value": "990"
+                },
+                {
+                  "value": "870"
+                },
+                {
+                  "value": "702"
+                },
+                {
+                  "value": "2400"
+                },
+                {
+                  "value": "512"
+                },
+                {
+                  "value": "9"
+                },
+                {
+                  "value": "13491"
+                }
+              ]
+            },
+            {
+              "dimensionValues": [
+                {
+                  "value": "20260308"
+                },
+                {
+                  "value": "(direct)"
+                },
+                {
+                  "value": "(none)"
+                },
+                {
+                  "value": "(direct)"
+                },
+                {
+                  "value": "desktop"
+                }
+              ],
+              "metricValues": [
+                {
+                  "value": "410"
+                },
+                {
+                  "value": "355"
+                },
+                {
+                  "value": "120"
+                },
+                {
+                  "value": "1630"
+                },
+                {
+                  "value": "301"
+                },
+                {
+                  "value": "4"
+                },
+                {
+                  "value": "5996"
+                }
+              ]
+            }
+          ],
+          "rowCount": 5,
+          "metadata": {
+            "currencyCode": "INR",
+            "timeZone": "Asia/Kolkata"
+          },
+          "kind": "analyticsData#runReport"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/properties/312345678:runReport",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        },
+        "json": {
+          "dateRanges": [
+            {
+              "startDate": "2025-03-10",
+              "endDate": "2026-03-10"
+            }
+          ],
+          "dimensions": [
+            {
+              "name": "date"
+            },
+            {
+              "name": "sessionSource"
+            },
+            {
+              "name": "sessionMedium"
+            },
+            {
+              "name": "sessionCampaignName"
+            },
+            {
+              "name": "deviceCategory"
+            }
+          ],
+          "metrics": [
+            {
+              "name": "sessions"
+            },
+            {
+              "name": "totalUsers"
+            },
+            {
+              "name": "newUsers"
+            },
+            {
+              "name": "screenPageViews"
+            },
+            {
+              "name": "engagedSessions"
+            },
+            {
+              "name": "keyEvents"
+            },
+            {
+              "name": "totalRevenue"
+            }
+          ],
+          "limit": 10000,
+          "offset": 3,
+          "keepEmptyRows": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "dimensionHeaders": [
+            {
+              "name": "date"
+            },
+            {
+              "name": "sessionSource"
+            },
+            {
+              "name": "sessionMedium"
+            },
+            {
+              "name": "sessionCampaignName"
+            },
+            {
+              "name": "deviceCategory"
+            }
+          ],
+          "metricHeaders": [
+            {
+              "name": "sessions",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "totalUsers",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "newUsers",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "screenPageViews",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "engagedSessions",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "keyEvents",
+              "type": "TYPE_INTEGER"
+            },
+            {
+              "name": "totalRevenue",
+              "type": "TYPE_FLOAT"
+            }
+          ],
+          "rows": [
+            {
+              "dimensionValues": [
+                {
+                  "value": "20260309"
+                },
+                {
+                  "value": "google"
+                },
+                {
+                  "value": "cpc"
+                },
+                {
+                  "value": "Search - Saffron oil"
+                },
+                {
+                  "value": "mobile"
+                }
+              ],
+              "metricValues": [
+                {
+                  "value": "702"
+                },
+                {
+                  "value": "640"
+                },
+                {
+                  "value": "533"
+                },
+                {
+                  "value": "1801"
+                },
+                {
+                  "value": "455"
+                },
+                {
+                  "value": "0"
+                },
+                {
+                  "value": "0"
+                }
+              ]
+            },
+            {
+              "dimensionValues": [
+                {
+                  "value": "20260309"
+                },
+                {
+                  "value": "newsletter"
+                },
+                {
+                  "value": "email"
+                },
+                {
+                  "value": "March offers"
+                },
+                {
+                  "value": "desktop"
+                }
+              ],
+              "metricValues": [
+                {
+                  "value": "122"
+                },
+                {
+                  "value": "118"
+                },
+                {
+                  "value": "12"
+                },
+                {
+                  "value": "390"
+                },
+                {
+                  "value": "98"
+                },
+                {
+                  "value": "2"
+                },
+                {
+                  "value": "2998"
+                }
+              ]
+            }
+          ],
+          "rowCount": 5,
+          "metadata": {
+            "currencyCode": "INR"
+          },
+          "kind": "analyticsData#runReport"
+        }
+      }
+    }
+  ]
+}

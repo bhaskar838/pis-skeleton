@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 20 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 22 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -72,12 +72,12 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Gmail (`gmail`) | email, communication | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://developers.google.com/workspace/gmail/api/guides/push) |
 | GoFrugal (`gofrugal`) | pos, retail | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Google Ads (`google_ads`) | advertising | cloud | FULL | `google_ads` | oauth2 | unknown | [2026-12-21](https://developers.google.com/google-ads/api/docs/reporting/overview) |
-| Google Analytics 4 (`google_analytics_4`) | analytics | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/analytics/devguides/reporting/data/v1) |
+| Google Analytics 4 (`google_analytics_4`) | analytics | cloud | PARTIAL | `google_analytics_4` | oauth2 | unknown | [2026-12-21](https://developers.google.com/analytics/devguides/reporting/data/v1) |
 | Google BigQuery (`bigquery`) | data_warehouse | cloud | NONE | none | unknown | unknown | [2026-12-22](https://docs.cloud.google.com/bigquery/docs/reference/rest) |
 | Google Business Profile (`google_business_profile`) | marketing | cloud | PARTIAL | none | unknown | yes | [2026-12-22](https://developers.google.com/my-business/content/limits.md.txt) |
 | Google Drive (`google_drive`) | storage | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) |
 | Google Forms (`google_forms`) | productivity | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://developers.google.com/workspace/forms/api/reference/rest/v1/forms.responses/list) |
-| Google Search Console (`google_search_console`) | analytics, marketing | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) |
+| Google Search Console (`google_search_console`) | analytics, marketing | cloud | PARTIAL | `google_search_console` | oauth2 | unknown | [2026-12-21](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) |
 | Google Sheets (`google_sheets`) | productivity | cloud | FULL | none | oauth2 | unknown | [2026-12-22](https://developers.google.com/workspace/sheets/api/guides/concepts) |
 | Gorgias (`gorgias`) | support, ecommerce | cloud | FULL | none | basic, oauth2 | unknown | [2026-12-21](https://developers.gorgias.com/reference/list-tickets.md) |
 | Greenhouse (`greenhouse`) | hr | cloud | PARTIAL | none | unknown | unknown | [2026-12-22](https://harvestdocs.greenhouse.io/) |

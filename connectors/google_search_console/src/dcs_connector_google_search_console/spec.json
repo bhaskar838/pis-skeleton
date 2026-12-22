@@ -1,0 +1,46 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "google_search_console",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "google"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "site_url": {
+        "type": "string",
+        "title": "Site",
+        "maxLength": 300,
+        "pattern": "^(sc-domain:[a-z0-9.-]+\\.[a-z]{2,}|https?://[^\\s/?#]+(/[^\\s?#]*)?/)$",
+        "description": "The property as Search Console names it: sc-domain:example.com for a domain, https://www.example.com/ for an address."
+      }
+    },
+    "required": [
+      "site_url"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "search_performance",
+      "title": "Search performance by day (aggregated)",
+      "description": "Aggregated top rows, not every search: clicks, impressions, click-through rate and average position per day by query, page, country and device; anonymised queries left out. Read by day; the last 3 days are read again each sync; a first sync reads 16 months.",
+      "primary_key": [
+        "rowKey"
+      ],
+      "cursor_field": "date",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 2,
+    "burst": 5,
+    "scope": "credential"
+  }
+}

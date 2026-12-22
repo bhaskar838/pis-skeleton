@@ -17,6 +17,8 @@ members = [
     "dcs-connector-amazon-seller",
     "dcs-connector-freshsales",
     "dcs-connector-google-ads",
+    "dcs-connector-google-analytics-4",
+    "dcs-connector-google-search-console",
     "dcs-connector-hubspot",
     "dcs-connector-leadsquared",
     "dcs-connector-linkedin-ads",
@@ -751,6 +753,40 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-google-analytics-4"
+version = "1.0.0"
+source = { editable = "connectors/google_analytics_4" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
+name = "dcs-connector-google-search-console"
+version = "1.0.0"
+source = { editable = "connectors/google_search_console" }
+dependencies = [
+    { name = "dcs-connector-sdk" },
+    { name = "dlt" },
+    { name = "requests" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "dlt", specifier = ">=1.33" },
+    { name = "requests", specifier = ">=2.32" },
+]
+
+[[package]]
 name = "dcs-connector-hubspot"
 version = "1.0.0"
 source = { editable = "connectors/hubspot" }
@@ -1352,6 +1388,8 @@ dependencies = [
     { name = "dcs-connector-amazon-seller" },
     { name = "dcs-connector-freshsales" },
     { name = "dcs-connector-google-ads" },
+    { name = "dcs-connector-google-analytics-4" },
+    { name = "dcs-connector-google-search-console" },
     { name = "dcs-connector-hubspot" },
     { name = "dcs-connector-leadsquared" },
     { name = "dcs-connector-linkedin-ads" },
@@ -1424,6 +1462,8 @@ requires-dist = [
     { name = "dcs-connector-amazon-seller", editable = "connectors/amazon_seller" },
     { name = "dcs-connector-freshsales", editable = "connectors/freshsales" },
     { name = "dcs-connector-google-ads", editable = "connectors/google_ads" },
+    { name = "dcs-connector-google-analytics-4", editable = "connectors/google_analytics_4" },
+    { name = "dcs-connector-google-search-console", editable = "connectors/google_search_console" },
     { name = "dcs-connector-hubspot", editable = "connectors/hubspot" },
     { name = "dcs-connector-leadsquared", editable = "connectors/leadsquared" },
     { name = "dcs-connector-linkedin-ads", editable = "connectors/linkedin_ads" },

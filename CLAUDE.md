@@ -130,7 +130,9 @@ Commit format: conventional commits.
   vendor's is several fields. `meta_ads` (ADR-0139): the `meta` provider's `exchange_grant` trades the code's
   short-lived token for a long-lived one (no refresh tokens); Meta's 400s are read by code (`answer_status`).
   `linkedin_ads` (ADR-0140): `vendor_approval`; `AnalyticsWindows` writes Rest.li's query into each address itself
-  (structure unencoded, URNs encoded), 30 days a request. The Makefile, CI and `gate.sh` (which loops over
+  (structure unencoded, URNs encoded), 30 days a request. `google_analytics_4` and `google_search_console`
+  (ADR-0141): aggregated reports, said so in their streams; GA4 reads its property's currency from the Admin API
+  (`HOSTS`); Search Console has no template until the CBM has a place for it (P4-Q12). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

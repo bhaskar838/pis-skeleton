@@ -7,6 +7,7 @@ from dcs_cbm.templates import (
     freshsales,
     generic,
     google_ads,
+    google_analytics_4,
     hubspot,
     leadsquared,
     linkedin_ads,
@@ -49,6 +50,7 @@ TEMPLATES: tuple[Template, ...] = (
     *google_ads.TEMPLATES,
     *meta_ads.TEMPLATES,
     *linkedin_ads.TEMPLATES,
+    *google_analytics_4.TEMPLATES,
 )
 
 __all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]

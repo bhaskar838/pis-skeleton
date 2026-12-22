@@ -19,3 +19,7 @@ scopes:
   connectors:
     google_ads:
       ad_performance: [https://www.googleapis.com/auth/adwords]
+    google_analytics_4:
+      traffic_daily: [https://www.googleapis.com/auth/analytics.readonly]
+    google_search_console:
+      search_performance: [https://www.googleapis.com/auth/webmasters.readonly]

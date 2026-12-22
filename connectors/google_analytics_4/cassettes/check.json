@@ -1,0 +1,34 @@
+{
+  "cassette_version": 1,
+  "connector": "google_analytics_4",
+  "synthetic": true,
+  "reference": "https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1beta/properties/312345678/metadata",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "name": "properties/312345678/metadata",
+          "dimensions": [
+            {
+              "apiName": "date"
+            }
+          ],
+          "metrics": [
+            {
+              "apiName": "sessions"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

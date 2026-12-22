@@ -1,0 +1,29 @@
+{
+  "cassette_version": 1,
+  "connector": "google_search_console",
+  "synthetic": true,
+  "reference": "https://developers.google.com/webmaster-tools/v1/searchanalytics/query",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/webmasters/v3/sites",
+        "query": {},
+        "headers": {
+          "Authorization": "Bearer cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "siteEntry": [
+            {
+              "siteUrl": "sc-domain:kesari-naturals.example",
+              "permissionLevel": "siteOwner"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 # Google Analytics 4 (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
+# DCS ships its connector (ADR-0141): a daily traffic report, aggregated, the last 3 days read again.
 id: google_analytics_4
 display_name: Google Analytics 4
 vendor_url: https://marketingplatform.google.com/about/analytics/
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, in, us, eu]
 channels:
   api:
-    connector: null
+    connector: google_analytics_4
     auth: [oauth2]
     coverage: PARTIAL
     objects: [reports, realtime_reports, audience_exports]
@@ -21,7 +22,7 @@ channels:
     engine: bigquery
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: google_analytics_4
 verified_source: https://developers.google.com/analytics/devguides/reporting/data/v1
 verified_at: "2026-12-21"
 notes: "The Data API gives aggregated reports only, and the web app says so; raw events only through the BigQuery

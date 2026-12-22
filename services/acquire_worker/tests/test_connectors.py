@@ -38,6 +38,8 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "amazon_seller",
         "freshsales",
         "google_ads",
+        "google_analytics_4",
+        "google_search_console",
         "hubspot",
         "leadsquared",
         "linkedin_ads",
