@@ -1,0 +1,382 @@
+{
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "person",
+     "fields": [],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"email\"))",
+   "first_name": "trim(col(\"first_name\"))",
+   "full_name": "trim(col(\"display_name\"))",
+   "job_title": "trim(col(\"job_title\"))",
+   "last_name": "trim(col(\"last_name\"))",
+   "phone_e164": "phone_e164(col(\"mobile_number\"), \"IN\")"
+  },
+  "notes": [
+   "matched template freshsales_contacts@1: Freshsales contacts: one row per person in the CRM"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "50001",
+    "email": "meera.iyer@example.com",
+    "first_name": "Meera",
+    "full_name": "Meera Iyer",
+    "job_title": "Operations Head",
+    "last_name": "Iyer",
+    "phone_e164": "+919886044556",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "50002",
+    "email": "ravi.kumar@example.com",
+    "first_name": "Ravi",
+    "full_name": "Ravi Kumar",
+    "job_title": "Owner",
+    "last_name": "Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "50003",
+    "email": null,
+    "first_name": null,
+    "full_name": "Singh",
+    "job_title": null,
+    "last_name": "Singh",
+    "phone_e164": "+919700012121",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "person",
+  "template": "template:freshsales_contacts@1"
+ },
+ "contacts.emails": {
+  "template": null
+ },
+ "deals": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "opportunity",
+     "fields": [
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "expected_close",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 57500050,
+       "read": 57500050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"amount\"), decimal), \"INR\")",
+   "code": "trim(col(\"id\"))",
+   "currency": "\"INR\"",
+   "expected_close": "parse_date(col(\"expected_close\"), \"%Y-%m-%d\")",
+   "name": "trim(col(\"name\"))"
+  },
+  "notes": [
+   "matched template freshsales_deals@1: Freshsales deals: one row per deal"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "45000000",
+    "code": "80001",
+    "currency": "INR",
+    "expected_close": "2026-01-30",
+    "name": "Annual gym equipment refresh",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "amount_minor": "12500050",
+    "code": "80002",
+    "currency": "INR",
+    "expected_close": "2026-03-15",
+    "name": "Corporate wellness pilot",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "amount_minor": null,
+    "code": "80003",
+    "currency": "INR",
+    "expected_close": null,
+    "name": "Studio franchise",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "opportunity",
+  "template": "template:freshsales_deals@1"
+ },
+ "sales_accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "first_seen_at": "parse_datetime(col(\"created_at\"), \"ISO 8601\")",
+   "name": "trim(col(\"name\"))",
+   "phone_e164": "phone_e164(col(\"phone\"), \"IN\")",
+   "type": "\"b2b\"",
+   "website": "trim(col(\"website\"))"
+  },
+  "notes": [
+   "matched template freshsales_sales_accounts@1: Freshsales accounts: one row per company"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "70001",
+    "first_seen_at": "2026-01-02T04:30:00+00:00",
+    "name": "Lotus Wellness Pvt Ltd",
+    "phone_e164": "+918025550101",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b",
+    "website": "https://lotus.example.com"
+   },
+   {
+    "code": "70002",
+    "first_seen_at": "2026-01-21T04:30:00+00:00",
+    "name": "Kumar Traders",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2b",
+    "website": null
+   },
+   {
+    "code": "70003",
+    "first_seen_at": "2026-01-15T04:30:00+00:00",
+    "name": "FitGear Supplies",
+    "phone_e164": "+912260007000",
+    "reasons": [],
+    "row": 3,
+    "type": "b2b",
+    "website": "https://fitgear.example.com"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:freshsales_sales_accounts@1"
+ },
+ "sales_activities": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"other\"",
+   "occurred_at": "parse_datetime(col(\"start_date\"), \"ISO 8601\")",
+   "subject": "trim(col(\"title\"))"
+  },
+  "notes": [
+   "matched template freshsales_sales_activities@1: Freshsales sales activities: one row per call, meeting or visit logged"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "other",
+    "occurred_at": "2026-01-06T05:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "subject": "Discovery call with Meera"
+   },
+   {
+    "kind": "other",
+    "occurred_at": "2026-01-12T04:30:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "subject": "Site visit: Lotus Wellness"
+   },
+   {
+    "kind": "other",
+    "occurred_at": "2026-02-08T09:30:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "subject": "Pricing follow-up"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:freshsales_sales_activities@1"
+ }
+}

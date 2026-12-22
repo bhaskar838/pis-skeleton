@@ -1,0 +1,85 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "freshsales",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_key",
+          "title": "API key",
+          "secret": true,
+          "max_length": 128
+        }
+      ],
+      "help": "In Freshsales: Profile Settings, then API Settings: your API key, and below it your bundle alias."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "bundle_alias": {
+        "type": "string",
+        "title": "Bundle alias",
+        "description": "Your account's address, as API Settings shows it: acme.myfreshworks.com",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}\\.(myfreshworks|freshworks)\\.com$"
+      }
+    },
+    "required": [
+      "bundle_alias"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "People in the CRM: name, e-mails, phones, job title, owner. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "sales_accounts",
+      "title": "Accounts",
+      "description": "Companies: website, phone, city, employees. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "deals",
+      "title": "Deals",
+      "description": "Deals with their amount, expected and closed dates, pipeline and stage. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "sales_activities",
+      "title": "Sales activities",
+      "description": "Calls, meetings and visits logged against contacts, accounts and deals. Read whole on every sync.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 1,
+    "scope": "credential"
+  }
+}

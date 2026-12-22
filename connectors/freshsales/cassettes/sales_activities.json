@@ -1,0 +1,124 @@
+{
+  "cassette_version": 1,
+  "connector": "freshsales",
+  "synthetic": true,
+  "reference": "https://developers.freshworks.com/crm/api/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/sales_activities",
+        "query": {
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "sales_activities": [
+            {
+              "id": 90001,
+              "title": "Discovery call with Meera",
+              "sales_activity_type_id": 3,
+              "sales_activity_outcome_id": 11,
+              "start_date": "2026-01-06T11:00:00+05:30",
+              "end_date": "2026-01-06T11:15:00+05:30",
+              "owner_id": 9001,
+              "targetable_id": 50001,
+              "targetable_type": "Contact",
+              "creater_id": 9001,
+              "location": null,
+              "created_at": "2026-01-06T11:20:00+05:30",
+              "updated_at": "2026-01-06T11:20:00+05:30",
+              "custom_field": {}
+            },
+            {
+              "id": 90002,
+              "title": "Site visit: Lotus Wellness",
+              "sales_activity_type_id": 5,
+              "sales_activity_outcome_id": null,
+              "start_date": "2026-01-12T10:00:00+05:30",
+              "end_date": "2026-01-12T12:00:00+05:30",
+              "owner_id": 9001,
+              "targetable_id": 80001,
+              "targetable_type": "Deal",
+              "creater_id": 9001,
+              "location": "Indiranagar",
+              "created_at": "2026-01-08T10:00:00+05:30",
+              "updated_at": "2026-01-12T13:00:00+05:30",
+              "custom_field": {}
+            }
+          ],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/sales_activities",
+        "query": {
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "sales_activities": [
+            {
+              "id": 90003,
+              "title": "Pricing follow-up",
+              "sales_activity_type_id": 3,
+              "sales_activity_outcome_id": 12,
+              "start_date": "2026-02-08T15:00:00+05:30",
+              "end_date": "2026-02-08T15:10:00+05:30",
+              "owner_id": 9002,
+              "targetable_id": 70002,
+              "targetable_type": "SalesAccount",
+              "creater_id": 9002,
+              "location": null,
+              "created_at": "2026-02-08T15:15:00+05:30",
+              "updated_at": "2026-02-08T15:15:00+05:30",
+              "custom_field": {}
+            }
+          ],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/sales_activities",
+        "query": {
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "sales_activities": [],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    }
+  ]
+}

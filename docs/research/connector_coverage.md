@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 160 verified, 41 hypotheses; 6 with a DCS connector.
+201 systems: 160 verified, 41 hypotheses; 8 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -65,7 +65,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | FreshBooks (`freshbooks`) | accounting | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Freshchat (`freshchat`) | messaging, support | cloud | PARTIAL | none | bearer_token | unknown | [2026-12-22](https://developers.freshchat.com/api/) |
 | Freshdesk (`freshdesk`) | support | cloud | FULL | none | api_key | unknown | [2026-12-21](https://developers.freshdesk.com/api/) |
-| Freshsales (`freshsales`) | crm | cloud | PARTIAL | none | api_key | unknown | [2026-12-21](https://developers.freshworks.com/crm/api/) |
+| Freshsales (`freshsales`) | crm | cloud | PARTIAL | `freshsales` | api_key | unknown | [2026-12-21](https://developers.freshworks.com/crm/api/) |
 | Freshservice (`freshservice`) | support | cloud | PARTIAL | none | basic, oauth2 | unknown | [2026-12-22](https://api.freshservice.com/) |
 | Front (`front`) | support, communication | cloud | PARTIAL | none | oauth2, api_key | unknown | [2026-12-22](https://dev.frontapp.com/reference/introduction) |
 | Glofox (`glofox`) | fitness, vertical_saas | cloud | NONE | none | unknown | unknown | [2026-12-22](https://www.glofox.com/) |
@@ -102,7 +102,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Klaviyo (`klaviyo`) | marketing, email | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://developers.klaviyo.com/en/reference/api_overview) |
 | Knowlarity (`knowlarity`) | telephony | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Kylas (`kylas`) | crm | cloud | PARTIAL | none | unknown | unknown | hypothesis |
-| LeadSquared (`leadsquared`) | crm | cloud | FULL | none | api_key_pair | yes | [2026-12-21](https://apidocs.leadsquared.com/get-leads-by-date-range/) |
+| LeadSquared (`leadsquared`) | crm | cloud | FULL | `leadsquared` | api_key_pair | yes | [2026-12-21](https://apidocs.leadsquared.com/get-leads-by-date-range/) |
 | Lever (`lever`) | hr | cloud | FULL | none | basic, oauth2 | yes | [2026-12-22](https://hire.lever.co/developer/documentation) |
 | Lightspeed Retail (`lightspeed`) | pos, retail | cloud | FULL | none | oauth2 | yes | [2026-12-22](https://x-series-api.lightspeedhq.com/) |
 | Linear (`linear`) | project_management | cloud | FULL | none | api_key, oauth2 | yes | [2026-12-21](https://linear.app/developers/webhooks.md) |

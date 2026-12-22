@@ -27,6 +27,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -90,7 +91,11 @@ class RestStream:
 
     ``query`` and ``request_headers`` build query parameters and headers from the same formatted start and end, for a
     vendor whose filter is not a parameter of its own: a query language (Salesforce's SOQL in ``q``) or a header
-    (Zoho's ``If-Modified-Since``). Both are sent with every page (ADR-0130)."""
+    (Zoho's ``If-Modified-Since``). Both are sent with every page (ADR-0130).
+
+    ``transform`` turns each record as the vendor sends it into the record DCS keeps, before the cursor reads it: a
+    vendor that sends a record as a list of name and value pairs (LeadSquared's leads) gives an object. It raises
+    ``ValueError`` for a record it cannot read. The page as received still goes to landing (ADR-0131)."""
 
     path: str
     data_selector: (
@@ -107,6 +112,7 @@ class RestStream:
     max_pages: int | None = None
     query: BodyBuilder | None = None
     request_headers: BodyBuilder | None = None
+    transform: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None
 
 
 def format_param(value: Any, kind: CursorKind, how: ParamFormat) -> str:
@@ -192,6 +198,11 @@ class RestConnector:
 
     def headers(self, cfg: ResolvedConfig) -> dict[str, str]:
         return {}
+
+    def stream_for(self, cfg: ResolvedConfig, name: str) -> RestStream:
+        """How one stream is read this time: its ``RestStream``, unless the vendor must be asked first (Freshsales:
+        the ID of the list view a stream reads, ADR-0131). Its errors end the stream like a page's."""
+        return self.STREAMS[name]
 
     def reason_for(self, response: requests.Response) -> CheckReason:
         """The reason code for an error answer, by its status. A vendor that answers a bad key with another status
@@ -328,6 +339,22 @@ class RestConnector:
             yield from self._read_stream(cfg, by_name[selection.name], selection, state, started)
 
     # -- reading ----------------------------------------------------------------------------------------------------
+    def call(self, cfg: ResolvedConfig, method: str, path: str, **kw: Any) -> requests.Response:
+        """One request beside a stream's pages (a lookup, a Bulk API job): to ``base_for``'s address, signed in, on the
+        connector's session; an error status raises ``ConnectorError`` by its reason, never the vendor's words."""
+        headers = {**self.headers(cfg), **kw.pop("headers", {})}
+        response = self.session.request(
+            method,
+            self._url(cfg, path),
+            auth=self.auth(cfg),
+            headers=headers,
+            timeout=REQUEST_TIMEOUT_S,
+            **kw,
+        )
+        if response.status_code >= 400:
+            raise ConnectorError(self.reason_for(response), status=response.status_code)
+        return response
+
     def _url(self, cfg: ResolvedConfig, path: str) -> str:
         return self.base_for(self.spec(), cfg).rstrip("/") + "/" + path.lstrip("/")
 
@@ -387,7 +414,9 @@ class RestConnector:
         state: Mapping[str, StreamState],
         started: datetime,
     ) -> Iterator[Event]:
-        name, rest = stream["name"], self.STREAMS[stream["name"]]
+        name = stream["name"]
+        with _errors(self, name):
+            rest = self.stream_for(cfg, name)
         start = StreamState() if selection.full_refresh else state.get(name, StreamState())
         tracker = (
             CursorTracker(rest.cursor_kind, stream["cursor_field"], stream["primary_key"], start)
@@ -413,16 +442,20 @@ class RestConnector:
             hooks={"response": [_raise]},
         )
         sequence = 0
-        try:
+        with _errors(self, name):
             for page in pages:
                 sequence += 1
                 response = page.response
+                records = [
+                    rest.transform(r) if rest.transform is not None and isinstance(r, Mapping) else r
+                    for r in page
+                ]
                 kept = [
                     (i, r)
-                    for i, r in enumerate(page)
+                    for i, r in enumerate(records)
                     if isinstance(r, Mapping) and (tracker is None or tracker.admit(r))
                 ]
-                if strays := sum(1 for r in page if not isinstance(r, Mapping)):
+                if strays := sum(1 for r in records if not isinstance(r, Mapping)):
                     yield LogEvent("warning", "record_not_an_object", name, strays)
                 yield RecordBatch(
                     name,
@@ -442,18 +475,26 @@ class RestConnector:
                 ):  # dlt's copy, as read
                     yield LogEvent("info", "page_cap_reached", name)  # the next sync goes on from the cursor
                     break  # before dlt asks for the page the vendor would refuse
-        except ConnectorError as exc:
-            raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
-        except requests.HTTPError as exc:  # after dlt's retries
-            if exc.response is None:
-                raise ConnectorError("vendor_error", stream=name) from None
-            status = exc.response.status_code
-            raise ConnectorError(self.reason_for(exc.response), stream=name, status=status) from None
-        except (requests.ConnectionError, requests.Timeout):
-            raise ConnectorError("unreachable", stream=name) from None
-        except ValueError:  # a body that is not JSON, or records not where the API documents them
-            raise ConnectorError("vendor_error", stream=name) from None
         yield from closing_events(name, tracker)
+
+
+@contextmanager
+def _errors(connector: RestConnector, name: str) -> Iterator[None]:
+    """A stream's failures as ``ConnectorError`` by reason, naming the stream: a vendor's error status (after dlt's
+    retries), no answer, or an answer that is not what the API documents."""
+    try:
+        yield
+    except ConnectorError as exc:
+        raise ConnectorError(exc.reason, stream=name, status=exc.status) from None
+    except requests.HTTPError as exc:  # after dlt's retries
+        if exc.response is None:
+            raise ConnectorError("vendor_error", stream=name) from None
+        status = exc.response.status_code
+        raise ConnectorError(connector.reason_for(exc.response), stream=name, status=status) from None
+    except (requests.ConnectionError, requests.Timeout):
+        raise ConnectorError("unreachable", stream=name) from None
+    except ValueError:  # a body that is not JSON, or records not where the API documents them
+        raise ConnectorError("vendor_error", stream=name) from None
 
 
 def closing_events(name: str, tracker: CursorTracker | None) -> Iterator[Event]:

@@ -1,0 +1,24 @@
+{
+  "cassette_version": 1,
+  "connector": "freshsales",
+  "synthetic": true,
+  "reference": "https://developers.freshworks.com/crm/api/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/contacts/filters",
+        "query": {},
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "filters": []
+        }
+      }
+    }
+  ]
+}

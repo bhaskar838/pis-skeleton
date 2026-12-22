@@ -1,0 +1,54 @@
+{
+  "cassette_version": 1,
+  "connector": "leadsquared",
+  "synthetic": true,
+  "reference": "https://apidocs.leadsquared.com/get-users/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v2/UserManagement.svc/Users.Get",
+        "query": {},
+        "headers": {
+          "x-LSQ-AccessKey": "u$cassette-access-key",
+          "x-LSQ-SecretKey": "cassette-secret-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "ID": "5f0e1a2b-9001-4c3d-8e4f-0a1b2c3d4e51",
+            "FirstName": "Asha",
+            "LastName": "Rao",
+            "EmailAddress": "asha.rao@example.com",
+            "Role": "Administrator",
+            "StatusCode": 0,
+            "Tag": null,
+            "IsPhoneCallAgent": false
+          },
+          {
+            "ID": "5f0e1a2b-9002-4c3d-8e4f-0a1b2c3d4e52",
+            "FirstName": "Vikram",
+            "LastName": "Shah",
+            "EmailAddress": "vikram.shah@example.com",
+            "Role": "Sales_User",
+            "StatusCode": 0,
+            "Tag": "North",
+            "IsPhoneCallAgent": true
+          },
+          {
+            "ID": "5f0e1a2b-9003-4c3d-8e4f-0a1b2c3d4e53",
+            "FirstName": "Leela",
+            "LastName": "Menon",
+            "EmailAddress": "leela.menon@example.com",
+            "Role": "Sales_User",
+            "StatusCode": 1,
+            "Tag": null,
+            "IsPhoneCallAgent": false
+          }
+        ]
+      }
+    }
+  ]
+}

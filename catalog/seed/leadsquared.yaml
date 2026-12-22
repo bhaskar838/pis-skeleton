@@ -1,4 +1,5 @@
 # LeadSquared (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0131): leads and activities by last change, at the region's host.
 id: leadsquared
 display_name: LeadSquared
 vendor_url: https://www.leadsquared.com
@@ -7,7 +8,7 @@ deployment: cloud
 regions_common: [in, apac, mena]
 channels:
   api:
-    connector: null
+    connector: leadsquared
     auth: [api_key_pair]
     coverage: FULL
     objects: [leads, opportunities, activities, sales_activities, tasks, appointments, lists, users, accounts, notes,
@@ -19,7 +20,7 @@ channels:
     webhooks: true
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: leadsquared
 verified_source: https://apidocs.leadsquared.com/get-leads-by-date-range/
 verified_at: "2026-12-21"
 notes: "Access and secret keys in headers; leads by date range, 5,000 a call."

@@ -40,7 +40,6 @@ import requests
 from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
 from dcs_connector_sdk.rest import (
-    REQUEST_TIMEOUT_S,
     ConnectorError,
     RestConnector,
     RestStream,
@@ -187,20 +186,6 @@ class Salesforce(RestConnector):
             raise ConnectorError("vendor_error", stream=name) from None
 
     # -- the Bulk API 2.0 -------------------------------------------------------------------------------------------
-    def _call(self, cfg: ResolvedConfig, method: str, path: str, **kw: Any) -> requests.Response:
-        headers = {**self.headers(cfg), **kw.pop("headers", {})}
-        response = self.session.request(
-            method,
-            self._url(cfg, path),
-            auth=self.auth(cfg),
-            headers=headers,
-            timeout=REQUEST_TIMEOUT_S,
-            **kw,
-        )
-        if response.status_code >= 400:
-            raise ConnectorError(self.reason_for(response), status=response.status_code)
-        return response
-
     def _bulk(
         self,
         cfg: ResolvedConfig,
@@ -215,7 +200,7 @@ class Salesforce(RestConnector):
             raise ValueError("a Bulk API stream reads by its cursor")
         tracker = CursorTracker(rest.cursor_kind, stream["cursor_field"], stream["primary_key"], start)
         begin, _ = self._bounds(cfg, rest, start, started)
-        job = self._call(
+        job = self.call(
             cfg,
             "POST",
             f"{API}/jobs/query",
@@ -227,7 +212,7 @@ class Salesforce(RestConnector):
         for polled in range(POLLS):
             if polled:  # the first poll comes at once: a small job is often done
                 self.sleep(POLL_S)
-            status = self._call(cfg, "GET", f"{API}/jobs/query/{job_id}").json()["state"]
+            status = self.call(cfg, "GET", f"{API}/jobs/query/{job_id}").json()["state"]
             if status == "JobComplete":
                 break
             if status in ("Failed", "Aborted"):
@@ -238,7 +223,7 @@ class Salesforce(RestConnector):
         params = {"maxRecords": BULK_SET}
         sequence = 0
         while True:
-            response = self._call(
+            response = self.call(
                 cfg,
                 "GET",
                 f"{API}/jobs/query/{job_id}/results",

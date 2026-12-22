@@ -1,0 +1,89 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "leadsquared",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        {
+          "name": "access_key",
+          "title": "Access key",
+          "secret": false,
+          "max_length": 128
+        },
+        {
+          "name": "secret_key",
+          "title": "Secret key",
+          "secret": true,
+          "max_length": 128
+        }
+      ],
+      "help": "In LeadSquared: My Account, then Settings, then API and Webhooks: the access and secret keys, and your API host."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "api_host": {
+        "type": "string",
+        "title": "API host",
+        "description": "As API and Webhooks shows it; it depends on your account's region.",
+        "enum": [
+          "api.leadsquared.com",
+          "api-us11.leadsquared.com",
+          "api-in21.leadsquared.com",
+          "api-in22.leadsquared.com",
+          "api-me61.leadsquared.com",
+          "api-ir31.leadsquared.com",
+          "api-ca12.leadsquared.com"
+        ],
+        "default": "api-in21.leadsquared.com"
+      }
+    },
+    "required": [
+      "api_host"
+    ],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "leads",
+      "title": "Leads",
+      "description": "Leads with their source, stage and owner. Read by last change, 1,000 a page.",
+      "primary_key": [
+        "ProspectID"
+      ],
+      "cursor_field": "ModifiedOn",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "activities",
+      "title": "Activities",
+      "description": "Activities posted on leads: calls, e-mails, visits. Read by last change.",
+      "primary_key": [
+        "Id"
+      ],
+      "cursor_field": "ModifiedOn",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "users",
+      "title": "Users",
+      "description": "The account's users, who own leads. Read whole on every sync.",
+      "primary_key": [
+        "ID"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 4,
+    "scope": "credential"
+  }
+}

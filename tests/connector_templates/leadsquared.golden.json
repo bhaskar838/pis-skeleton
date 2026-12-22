@@ -1,0 +1,273 @@
+{
+ "activities": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "activity",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "occurred_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "kind": "\"other\"",
+   "occurred_at": "parse_datetime(col(\"CreatedOn\"), \"%Y-%m-%d %H:%M:%S\", \"UTC\")",
+   "subject": "trim(col(\"EventName\"))"
+  },
+  "notes": [
+   "matched template leadsquared_activities@1: LeadSquared activities: one row per activity posted on a lead"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "kind": "other",
+    "occurred_at": "2026-01-06T05:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "subject": "Phone Call"
+   },
+   {
+    "kind": "other",
+    "occurred_at": "2026-01-14T09:30:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "subject": "Email Opened"
+   },
+   {
+    "kind": "other",
+    "occurred_at": "2026-01-22T06:30:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "subject": "Site Visit"
+   }
+  ],
+  "source_pk": "trim(col(\"Id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "activity",
+  "template": "template:leadsquared_activities@1"
+ },
+ "activities.Data": {
+  "template": null
+ },
+ "activities.Fields": {
+  "template": null
+ },
+ "leads": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "lead",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"ProspectID\"))",
+   "company_name": "trim(col(\"Company\"))",
+   "email": "email_norm(col(\"EmailAddress\"))",
+   "full_name": "trim(concat(coalesce(col(\"FirstName\"), \"\"), \" \", coalesce(col(\"LastName\"), \"\")))",
+   "phone_e164": "phone_e164(col(\"Phone\"), \"IN\")",
+   "source": "trim(col(\"Source\"))",
+   "status": "map_values(col(\"ProspectStage\"), {\"Prospect\": \"new\", \"Opportunity\": \"qualified\", \"Customer\": \"converted\", \"Invalid\": \"lost\"}, \"other\")"
+  },
+  "notes": [
+   "matched template leadsquared_leads@1: LeadSquared leads: one row per lead"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "0f3c6e2a-0001-4b1e-9e1d-5a1b2c3d4e01",
+    "company_name": "Kumar Traders",
+    "email": "ravi.kumar@example.com",
+    "full_name": "Ravi Kumar",
+    "phone_e164": "+919845011223",
+    "reasons": [],
+    "row": 1,
+    "source": "Website",
+    "status": "new"
+   },
+   {
+    "code": "0f3c6e2a-0002-4b1e-9e1d-5a1b2c3d4e02",
+    "company_name": "Pillai Fitness Studio",
+    "email": "nisha.pillai@example.com",
+    "full_name": "Nisha Pillai",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "source": "Trade Show",
+    "status": "qualified"
+   },
+   {
+    "code": "0f3c6e2a-0003-4b1e-9e1d-5a1b2c3d4e03",
+    "company_name": "Coastal Sports Club",
+    "email": null,
+    "full_name": "Fernandes",
+    "phone_e164": "+918040001234",
+    "reasons": [],
+    "row": 3,
+    "source": "Inbound Phone Call",
+    "status": "converted"
+   }
+  ],
+  "source_pk": "trim(col(\"ProspectID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "lead",
+  "template": "template:leadsquared_leads@1"
+ },
+ "users": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "employee",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "email": "email_norm(col(\"EmailAddress\"))",
+   "employee_code": "trim(col(\"ID\"))",
+   "full_name": "trim(concat(coalesce(col(\"FirstName\"), \"\"), \" \", coalesce(col(\"LastName\"), \"\")))",
+   "status": "if_(regex_match(col(\"StatusCode\"), \"^0$\"), \"active\", \"left\")"
+  },
+  "notes": [
+   "matched template leadsquared_users@1: LeadSquared users: one row per person who owns leads"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "email": "p_mrvhmerkhq6vespuygo7jsguwq",
+    "employee_code": "p_fwmqkizzkpvmivrbwmkwkg4apc",
+    "full_name": "p_q7pordatgldyqhssyyp6qeh2mx",
+    "reasons": [],
+    "row": 1,
+    "status": "active"
+   },
+   {
+    "email": "p_bjekjougrpp7e65vq5skejzzjd",
+    "employee_code": "p_bfjwfrbvjicqprqybtxsadic7f",
+    "full_name": "p_cfnofnnazcircvzioifln52jiq",
+    "reasons": [],
+    "row": 2,
+    "status": "active"
+   },
+   {
+    "email": "p_x6ytievh6crusxlwfttle2ewvo",
+    "employee_code": "p_teueont2vjd726ytg2orpv63u6",
+    "full_name": "p_5towqjwcxba2zaap5pub662zfs",
+    "reasons": [],
+    "row": 3,
+    "status": "left"
+   }
+  ],
+  "source_pk": "trim(col(\"ID\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "employee",
+  "template": "template:leadsquared_users@1"
+ }
+}

@@ -109,7 +109,9 @@ Commit format: conventional commits.
   the token answer's field (`instance_url`, `api_domain`), the connector names it in `BASE_FROM`, and `base_for` and
   the egress guard use it (Pipedrive's API token: the `company_domain` setting); Zoho is `regional` (the callback's
   `accounts-server`: the code is exchanged and every refresh sent there); Salesforce reads tasks and events by the
-  Bulk API 2.0 (a query job, polled, its CSV result sets). The Makefile, CI and `gate.sh` (which loops over
+  Bulk API 2.0 (a query job, polled, its CSV result sets); `freshsales` and `leadsquared` (ADR-0131): an address the
+  owner types or picks (`base_for`), Freshsales' list view found first (`stream_for`) and read whole, LeadSquared's
+  leads made objects from attribute pairs (`transform`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

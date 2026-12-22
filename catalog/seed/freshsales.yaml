@@ -1,4 +1,5 @@
 # Freshsales (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0131): read whole through each list view, at the bundle alias.
 id: freshsales
 display_name: Freshsales
 vendor_url: https://www.freshworks.com/crm/sales/
@@ -8,7 +9,7 @@ deployment: cloud
 regions_common: [global, in, us]
 channels:
   api:
-    connector: null
+    connector: freshsales
     auth: [api_key]
     coverage: PARTIAL
     objects: [contacts, sales_accounts, deals, notes, tasks, appointments, sales_activities, products, cpq_documents,
@@ -20,7 +21,7 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: freshsales
 verified_source: https://developers.freshworks.com/crm/api/
 verified_at: "2026-12-21"
 notes: "Lists are read through saved views, sorted by updated_at; the reference names no modified-since filter."

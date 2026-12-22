@@ -15,7 +15,9 @@ from dcs_cbm.templates import (
     Dsl,
     Role,
     Template,
+    freshsales,
     hubspot,
+    leadsquared,
     match,
     normalise,
     pipedrive,
@@ -819,8 +821,126 @@ CRM_COLUMNS: dict[str, dict[str, list[str]]] = {
             "SystemModstamp",
         ],
     },
+    "freshsales": {
+        "contacts": [
+            "id",
+            "first_name",
+            "last_name",
+            "display_name",
+            "email",
+            "job_title",
+            "work_number",
+            "mobile_number",
+            "city",
+            "country",
+            "time_zone",
+            "lead_score",
+            "last_contacted",
+            "open_deals_amount",
+            "owner_id",
+            "created_at",
+            "updated_at",
+        ],
+        "deals": [
+            "id",
+            "name",
+            "amount",
+            "base_currency_amount",
+            "expected_close",
+            "closed_date",
+            "stage_updated_time",
+            "probability",
+            "deal_pipeline_id",
+            "deal_stage_id",
+            "sales_account_id",
+            "owner_id",
+            "currency_id",
+            "age",
+            "expected_deal_value",
+            "created_at",
+            "updated_at",
+        ],
+        "sales_accounts": [
+            "id",
+            "name",
+            "city",
+            "country",
+            "number_of_employees",
+            "annual_revenue",
+            "website",
+            "phone",
+            "industry_type_id",
+            "business_type_id",
+            "open_deals_amount",
+            "open_deals_count",
+            "last_contacted",
+            "owner_id",
+            "created_at",
+            "updated_at",
+        ],
+        "sales_activities": [
+            "id",
+            "title",
+            "sales_activity_type_id",
+            "sales_activity_outcome_id",
+            "start_date",
+            "end_date",
+            "owner_id",
+            "targetable_id",
+            "targetable_type",
+            "creater_id",
+            "location",
+            "created_at",
+            "updated_at",
+        ],
+    },
+    "leadsquared": {
+        "activities": [
+            "Id",
+            "EventCode",
+            "EventName",
+            "ActivityScore",
+            "CreatedOn",
+            "ModifiedOn",
+            "ActivityType",
+            "IsEmailType",
+            "Type",
+            "RelatedProspectId",
+        ],
+        "leads": [
+            "ProspectID",
+            "FirstName",
+            "LastName",
+            "EmailAddress",
+            "Phone",
+            "Mobile",
+            "Company",
+            "JobTitle",
+            "Source",
+            "ProspectStage",
+            "OwnerId",
+            "CreatedOn",
+            "ModifiedOn",
+        ],
+        "users": [
+            "ID",
+            "FirstName",
+            "LastName",
+            "EmailAddress",
+            "Role",
+            "StatusCode",
+            "Tag",
+            "IsPhoneCallAgent",
+        ],
+    },
 }
-CRM_MODULES = {"zoho_crm": zoho_crm, "pipedrive": pipedrive, "salesforce": salesforce}
+CRM_MODULES = {
+    "zoho_crm": zoho_crm,
+    "pipedrive": pipedrive,
+    "salesforce": salesforce,
+    "freshsales": freshsales,
+    "leadsquared": leadsquared,
+}
 
 
 @pytest.mark.parametrize(
@@ -829,12 +949,14 @@ CRM_MODULES = {"zoho_crm": zoho_crm, "pipedrive": pipedrive, "salesforce": sales
 def test_each_crm_stream_has_its_template(connector: str, stream: str) -> None:
     by_stream = {t.stream: t for t in CRM_MODULES[connector].TEMPLATES}
     template, columns = found(CRM_COLUMNS[connector][stream], parser=connector, stream=stream)
-    assert template == by_stream[stream].id
-    assert columns == {role.name: role.name for role in by_stream[stream].roles}
+    assert template == by_stream[normalise(stream)].id
+    assert columns == {role.name: role.name for role in by_stream[normalise(stream)].roles}
 
 
 def test_every_crm_template_is_tested() -> None:
-    assert {c: frozenset(s) for c, s in CRM_COLUMNS.items()} == {c: m.STREAMS for c, m in CRM_MODULES.items()}
+    assert {c: frozenset(map(normalise, s)) for c, s in CRM_COLUMNS.items()} == {
+        c: m.STREAMS for c, m in CRM_MODULES.items()
+    }
 
 
 def test_a_crm_template_needs_its_connector_and_its_stream() -> None:

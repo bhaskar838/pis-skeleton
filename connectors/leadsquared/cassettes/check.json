@@ -1,0 +1,34 @@
+{
+  "cassette_version": 1,
+  "connector": "leadsquared",
+  "synthetic": true,
+  "reference": "https://apidocs.leadsquared.com/get-users/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v2/UserManagement.svc/Users.Get",
+        "query": {},
+        "headers": {
+          "x-LSQ-AccessKey": "u$cassette-access-key",
+          "x-LSQ-SecretKey": "cassette-secret-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "ID": "5f0e1a2b-9001-4c3d-8e4f-0a1b2c3d4e51",
+            "FirstName": "Asha",
+            "LastName": "Rao",
+            "EmailAddress": "asha.rao@example.com",
+            "Role": "Administrator",
+            "StatusCode": 0,
+            "Tag": null,
+            "IsPhoneCallAgent": false
+          }
+        ]
+      }
+    }
+  ]
+}

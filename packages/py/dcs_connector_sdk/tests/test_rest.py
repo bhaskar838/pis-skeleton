@@ -830,3 +830,75 @@ def test_no_content_ends_the_stream_and_keeps_its_cursor(
         replay.unplayed() == [] and out.records.get("orders", []) == [] and out.pages.get("orders", []) == []
     )
     assert out.states["orders"] == before
+
+
+# -- a lookup before a stream, records made from what the vendor sent, a request beside the pages (ADR-0131) -------
+def _pairs(acme_cls: Any) -> Any:
+    from dcs_connector_sdk.rest import RestStream
+
+    def flat(raw: Any) -> Any:
+        if not isinstance(raw.get("pairs"), list):
+            raise ValueError("not pairs")
+        return {p["k"]: p["v"] for p in raw["pairs"]}
+
+    plans = RestStream("/v1/plans", "data", "single_page", transform=flat)
+    return type("Pairs", (acme_cls,), {"STREAMS": {**acme_cls.STREAMS, "plans": plans}})
+
+
+def test_a_transform_makes_each_record_and_landing_keeps_the_page(acme_cls: Any, cfg: ResolvedConfig) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    raw = {"data": [{"pairs": [{"k": "id", "v": "p1"}, {"k": "name", "v": "Gold"}]}, 7]}
+    session, replay = replay_session(cassette("acme", interaction("/v1/plans", json=raw)))
+    out = collect(_pairs(acme_cls)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {}))
+    assert replay.unplayed() == [] and out.records["plans"] == [{"id": "p1", "name": "Gold"}]
+    assert b"pairs" in out.pages["plans"][0].body
+    assert [(e.code, e.count) for e in out.logs] == [("record_not_an_object", 1)]
+    session, _ = replay_session(cassette("acme", interaction("/v1/plans", json={"data": [{"pairs": "x"}]})))
+    with pytest.raises(ConnectorError) as caught:
+        collect(_pairs(acme_cls)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {}))
+    assert (caught.value.reason, caught.value.stream) == ("vendor_error", "plans")
+
+
+def _looked_up(acme_cls: Any) -> Any:
+    import dataclasses as dc
+
+    class LookedUp(acme_cls):  # type: ignore[misc, valid-type]
+        def stream_for(self, cfg: ResolvedConfig, name: str) -> Any:
+            rest = self.STREAMS[name]
+            if name != "plans":
+                return rest
+            found = self.call(cfg, "GET", "/v1/views", params={"of": "plans"}).json()["id"]
+            return dc.replace(rest, path=f"/v1/views/{found}/plans")
+
+    return LookedUp
+
+
+def test_a_stream_may_ask_the_vendor_first_and_its_refusal_ends_the_stream(
+    acme_cls: Any, cfg: ResolvedConfig
+) -> None:
+    from dcs_connector_sdk.testing import replay_session
+
+    tape = cassette(
+        "acme",
+        interaction(
+            "/v1/views",
+            {"of": "plans"},
+            json={"id": "v9"},
+            request_headers={"Authorization": "Bearer cassette-key"},
+        ),
+        interaction("/v1/views/v9/plans", json={"data": [{"id": "p1"}]}),
+    )
+    session, replay = replay_session(tape)
+    out = collect(_looked_up(acme_cls)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {}))
+    assert replay.unplayed() == [] and out.records["plans"] == [{"id": "p1"}]
+    for status, reason in ((403, "forbidden"), (500, "vendor_error")):
+        session, _ = replay_session(
+            cassette("acme", interaction("/v1/views", {"of": "plans"}, status=status, repeat=True)),
+            attempts=1,
+        )
+        with pytest.raises(ConnectorError) as caught:
+            collect(
+                _looked_up(acme_cls)(session, clock=lambda: SYNC).read(cfg, [StreamSelection("plans")], {})
+            )
+        assert (caught.value.reason, caught.value.stream, caught.value.status) == (reason, "plans", status)

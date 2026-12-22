@@ -1,0 +1,322 @@
+{
+  "cassette_version": 1,
+  "connector": "leadsquared",
+  "synthetic": true,
+  "reference": "https://apidocs.leadsquared.com/get-leads-by-date-range/",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v2/LeadManagement.svc/Leads.RecentlyModified",
+        "query": {},
+        "headers": {
+          "x-LSQ-AccessKey": "u$cassette-access-key",
+          "x-LSQ-SecretKey": "cassette-secret-key"
+        },
+        "json": {
+          "Parameter": {
+            "FromDate": "2000-01-01 00:00:00",
+            "ToDate": "2026-03-10 00:00:00"
+          },
+          "Columns": {
+            "Include_CSV": "ProspectID,FirstName,LastName,EmailAddress,Phone,Mobile,Company,JobTitle,Source,ProspectStage,OwnerId,CreatedOn,ModifiedOn"
+          },
+          "Paging": {
+            "PageIndex": 1,
+            "PageSize": 1000
+          },
+          "Sorting": {
+            "ColumnName": "ModifiedOn",
+            "Direction": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "RecordCount": 3,
+          "Leads": [
+            {
+              "LeadPropertyList": [
+                {
+                  "Attribute": "ProspectID",
+                  "Value": "0f3c6e2a-0001-4b1e-9e1d-5a1b2c3d4e01",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "FirstName",
+                  "Value": "Ravi",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "LastName",
+                  "Value": "Kumar",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "EmailAddress",
+                  "Value": "ravi.kumar@example.com",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Phone",
+                  "Value": "+91-9845011223",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Mobile",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Company",
+                  "Value": "Kumar Traders",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "JobTitle",
+                  "Value": "Owner",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Source",
+                  "Value": "Website",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ProspectStage",
+                  "Value": "Prospect",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "OwnerId",
+                  "Value": "5f0e1a2b-9001-4c3d-8e4f-0a1b2c3d4e51",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "CreatedOn",
+                  "Value": "2026-01-05 04:30:00",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ModifiedOn",
+                  "Value": "2026-01-06 04:30:00",
+                  "Fields": null
+                }
+              ]
+            },
+            {
+              "LeadPropertyList": [
+                {
+                  "Attribute": "ProspectID",
+                  "Value": "0f3c6e2a-0002-4b1e-9e1d-5a1b2c3d4e02",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "FirstName",
+                  "Value": "Nisha",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "LastName",
+                  "Value": "Pillai",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "EmailAddress",
+                  "Value": "nisha.pillai@example.com",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Phone",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Mobile",
+                  "Value": "+91-9900122334",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Company",
+                  "Value": "Pillai Fitness Studio",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "JobTitle",
+                  "Value": "Founder",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Source",
+                  "Value": "Trade Show",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ProspectStage",
+                  "Value": "Opportunity",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "OwnerId",
+                  "Value": "5f0e1a2b-9002-4c3d-8e4f-0a1b2c3d4e52",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "CreatedOn",
+                  "Value": "2026-01-08 04:30:00",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ModifiedOn",
+                  "Value": "2026-01-12 06:30:00",
+                  "Fields": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v2/LeadManagement.svc/Leads.RecentlyModified",
+        "query": {},
+        "headers": {
+          "x-LSQ-AccessKey": "u$cassette-access-key",
+          "x-LSQ-SecretKey": "cassette-secret-key"
+        },
+        "json": {
+          "Parameter": {
+            "FromDate": "2000-01-01 00:00:00",
+            "ToDate": "2026-03-10 00:00:00"
+          },
+          "Columns": {
+            "Include_CSV": "ProspectID,FirstName,LastName,EmailAddress,Phone,Mobile,Company,JobTitle,Source,ProspectStage,OwnerId,CreatedOn,ModifiedOn"
+          },
+          "Paging": {
+            "PageIndex": 2,
+            "PageSize": 1000
+          },
+          "Sorting": {
+            "ColumnName": "ModifiedOn",
+            "Direction": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "RecordCount": 3,
+          "Leads": [
+            {
+              "LeadPropertyList": [
+                {
+                  "Attribute": "ProspectID",
+                  "Value": "0f3c6e2a-0003-4b1e-9e1d-5a1b2c3d4e03",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "FirstName",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "LastName",
+                  "Value": "Fernandes",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "EmailAddress",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Phone",
+                  "Value": "+91-8040001234",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Mobile",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Company",
+                  "Value": "Coastal Sports Club",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "JobTitle",
+                  "Value": null,
+                  "Fields": null
+                },
+                {
+                  "Attribute": "Source",
+                  "Value": "Inbound Phone Call",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ProspectStage",
+                  "Value": "Customer",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "OwnerId",
+                  "Value": "5f0e1a2b-9001-4c3d-8e4f-0a1b2c3d4e51",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "CreatedOn",
+                  "Value": "2026-01-10 04:30:00",
+                  "Fields": null
+                },
+                {
+                  "Attribute": "ModifiedOn",
+                  "Value": "2026-01-20 11:15:00",
+                  "Fields": null
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v2/LeadManagement.svc/Leads.RecentlyModified",
+        "query": {},
+        "headers": {
+          "x-LSQ-AccessKey": "u$cassette-access-key",
+          "x-LSQ-SecretKey": "cassette-secret-key"
+        },
+        "json": {
+          "Parameter": {
+            "FromDate": "2000-01-01 00:00:00",
+            "ToDate": "2026-03-10 00:00:00"
+          },
+          "Columns": {
+            "Include_CSV": "ProspectID,FirstName,LastName,EmailAddress,Phone,Mobile,Company,JobTitle,Source,ProspectStage,OwnerId,CreatedOn,ModifiedOn"
+          },
+          "Paging": {
+            "PageIndex": 3,
+            "PageSize": 1000
+          },
+          "Sorting": {
+            "ColumnName": "ModifiedOn",
+            "Direction": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "RecordCount": 3,
+          "Leads": []
+        }
+      }
+    }
+  ]
+}

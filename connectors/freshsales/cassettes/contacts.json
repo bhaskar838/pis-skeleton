@@ -1,0 +1,188 @@
+{
+  "cassette_version": 1,
+  "connector": "freshsales",
+  "synthetic": true,
+  "reference": "https://developers.freshworks.com/crm/api/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/contacts/filters",
+        "query": {},
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "filters": [
+            {
+              "id": 31,
+              "name": "My Contacts",
+              "model_class_name": "Contact",
+              "user_id": 9001,
+              "is_default": false,
+              "is_public": false,
+              "updated_at": "2025-11-01T08:00:00+05:30"
+            },
+            {
+              "id": 34,
+              "name": "All Contacts",
+              "model_class_name": "Contact",
+              "user_id": 9001,
+              "is_default": true,
+              "is_public": true,
+              "updated_at": "2025-11-01T08:00:00+05:30"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/contacts/view/34",
+        "query": {
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "contacts": [
+            {
+              "id": 50001,
+              "first_name": "Meera",
+              "last_name": "Iyer",
+              "display_name": "Meera Iyer",
+              "email": "meera.iyer@example.com",
+              "emails": [
+                {
+                  "id": 1,
+                  "value": "meera.iyer@example.com",
+                  "is_primary": true,
+                  "label": null
+                }
+              ],
+              "job_title": "Operations Head",
+              "work_number": "+91 80 2555 0101",
+              "mobile_number": "+91 98860 44556",
+              "city": "Bengaluru",
+              "country": "India",
+              "time_zone": "Chennai",
+              "lead_score": 72,
+              "last_contacted": "2026-01-04T12:00:00+05:30",
+              "open_deals_amount": "450000.0",
+              "owner_id": 9001,
+              "created_at": "2026-01-03T10:00:00+05:30",
+              "updated_at": "2026-01-04T12:00:00+05:30",
+              "custom_field": {}
+            },
+            {
+              "id": 50002,
+              "first_name": "Ravi",
+              "last_name": "Kumar",
+              "display_name": "Ravi Kumar",
+              "email": "ravi.kumar@example.com",
+              "emails": [
+                {
+                  "id": 2,
+                  "value": "ravi.kumar@example.com",
+                  "is_primary": true,
+                  "label": "Work"
+                }
+              ],
+              "job_title": "Owner",
+              "work_number": null,
+              "mobile_number": "+91 98450 11223",
+              "city": "Mysuru",
+              "country": "India",
+              "time_zone": "Chennai",
+              "lead_score": 40,
+              "last_contacted": null,
+              "open_deals_amount": "125000.5",
+              "owner_id": 9001,
+              "created_at": "2026-01-21T10:00:00+05:30",
+              "updated_at": "2026-01-21T15:00:00+05:30",
+              "custom_field": {}
+            }
+          ],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/contacts/view/34",
+        "query": {
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "contacts": [
+            {
+              "id": 50003,
+              "first_name": null,
+              "last_name": "Singh",
+              "display_name": "Singh",
+              "email": null,
+              "emails": [],
+              "job_title": null,
+              "work_number": null,
+              "mobile_number": "+91 97000 12121",
+              "city": null,
+              "country": null,
+              "time_zone": null,
+              "lead_score": 5,
+              "last_contacted": null,
+              "open_deals_amount": "0.0",
+              "owner_id": 9002,
+              "created_at": "2026-01-25T10:00:00+05:30",
+              "updated_at": "2026-02-02T09:15:00+05:30",
+              "custom_field": {}
+            }
+          ],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/crm/sales/api/contacts/view/34",
+        "query": {
+          "page": "3"
+        },
+        "headers": {
+          "Authorization": "Token token=cassette-api-key"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "contacts": [],
+          "meta": {
+            "total_pages": 2,
+            "total": 3
+          }
+        }
+      }
+    }
+  ]
+}
