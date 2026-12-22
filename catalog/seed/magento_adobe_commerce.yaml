@@ -1,0 +1,27 @@
+# Adobe Commerce and Magento Open Source (e-commerce). Checked against the vendor's documentation on 2026-12-21
+# (P4-T1a).
+id: magento_adobe_commerce
+display_name: Adobe Commerce
+vendor_url: https://business.adobe.com/products/magento/
+aliases: [Magento, Magento Open Source]
+categories: [ecommerce]
+deployment: hybrid
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [bearer_token, other]
+    coverage: PARTIAL
+    objects: [orders, invoices, products, customers, shipments]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.adobe.com/commerce/webapi/rest/use-rest/performing-searches/
+verified_at: "2026-12-21"
+notes: "searchCriteria filters on top-level fields (created_at to poll); OAuth 1.0a for integrations, admin tokens,
+  Adobe IMS on Cloud Service."

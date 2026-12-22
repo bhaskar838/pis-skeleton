@@ -1,0 +1,27 @@
+# Zoho CRM (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: zoho_crm
+display_name: Zoho CRM
+vendor_url: https://www.zoho.com/crm/
+aliases: [Zoho CRM Plus]
+categories: [crm]
+deployment: cloud
+regions_common: [global, in, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [leads, accounts, contacts, deals, campaigns, tasks, cases, meetings, calls, products, vendors,
+              price_books, quotes, sales_orders, purchase_orders, invoices, appointments, services, custom_modules]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.zoho.com/crm/developer/docs/api/v8/get-records.html
+verified_at: "2026-12-21"
+notes: "If-Modified-Since and sort by Modified_Time; 200 records a page, 2,000 by page number and up to 100,000 by
+  page token (valid 24 hours)."

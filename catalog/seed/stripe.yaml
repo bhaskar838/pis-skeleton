@@ -1,0 +1,25 @@
+# Stripe (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: stripe
+display_name: Stripe
+vendor_url: https://stripe.com
+categories: [payments]
+deployment: cloud
+regions_common: [global, us, eu, uk, apac]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: FULL
+    objects: [charges, payment_intents, customers, invoices, subscriptions, payouts, balance_transactions, refunds,
+              disputes, products, prices, events]
+    gaps: []
+    rate_limits: "live 100 requests a second, 25 a second per endpoint, 50 at once"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.stripe.com/api/events.md
+verified_at: "2026-12-21"
+notes: "Restricted keys recommended; events are kept for 30 days."

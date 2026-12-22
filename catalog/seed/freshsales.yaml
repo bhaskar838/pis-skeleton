@@ -1,0 +1,26 @@
+# Freshsales (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: freshsales
+display_name: Freshsales
+vendor_url: https://www.freshworks.com/crm/sales/
+aliases: [Freshworks CRM, Freshsales Suite]
+categories: [crm]
+deployment: cloud
+regions_common: [global, in, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: PARTIAL
+    objects: [contacts, sales_accounts, deals, notes, tasks, appointments, sales_activities, products, cpq_documents,
+              marketing_lists, custom_modules]
+    gaps: []
+    rate_limits: "1,000 requests an hour per account"
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.freshworks.com/crm/api/
+verified_at: "2026-12-21"
+notes: "Lists are read through saved views, sorted by updated_at; the reference names no modified-since filter."

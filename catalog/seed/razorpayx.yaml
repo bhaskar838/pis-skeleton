@@ -1,0 +1,25 @@
+# RazorpayX (payouts). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: razorpayx
+display_name: RazorpayX
+vendor_url: https://razorpay.com/x/
+aliases: [Razorpay Payouts]
+categories: [payments, banking]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [api_key_pair]
+    coverage: PARTIAL
+    objects: [contacts, fund_accounts, payouts]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "an activated RazorpayX account (KYC)"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://razorpay.com/docs/api/x/
+verified_at: "2026-12-21"
+notes: "The same keys as Razorpay; loading funds is not an API action."

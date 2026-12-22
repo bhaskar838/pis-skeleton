@@ -1,0 +1,24 @@
+# FreshBooks (accounting). A hypothesis: freshbooks.com refuses automated reading of its API pages (P4-T1a).
+id: freshbooks
+display_name: FreshBooks
+vendor_url: https://www.freshbooks.com
+categories: [accounting]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

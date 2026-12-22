@@ -1,0 +1,26 @@
+# Dukaan (e-commerce). A hypothesis: mydukaan.io names a REST API and signed order webhooks, but its docs list only
+# theme development (P4-T1a).
+id: dukaan
+display_name: Dukaan
+vendor_url: https://mydukaan.io
+aliases: [MyDukaan]
+categories: [ecommerce]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

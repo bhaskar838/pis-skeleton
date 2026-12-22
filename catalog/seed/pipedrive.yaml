@@ -1,0 +1,25 @@
+# Pipedrive (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: pipedrive
+display_name: Pipedrive
+vendor_url: https://www.pipedrive.com
+categories: [crm]
+deployment: cloud
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [deals, persons, organizations, leads, activities, notes, files, products, pipelines, stages, users,
+              projects, tasks]
+    gaps: []
+    rate_limits: "a token budget per company; a deals list costs 10 units"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developers.pipedrive.com/docs/api/v1/Deals
+verified_at: "2026-12-21"
+notes: "API v2 lists take updated_since and updated_until; deleted deals stay readable for 30 days."

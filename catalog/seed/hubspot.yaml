@@ -1,5 +1,5 @@
-# HubSpot (SPEC §5.3, the example entry; CRM). DCS ships its connector, the OAuth reference (ADR-0124). A hypothesis
-# until the research spike checks it against HubSpot's current docs (P4-T1a): no verified_source yet.
+# HubSpot (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector, the OAuth reference (ADR-0124).
 id: hubspot
 display_name: HubSpot
 vendor_url: https://www.hubspot.com
@@ -11,17 +11,18 @@ channels:
   api:
     connector: hubspot
     auth: [oauth2]
-    coverage: PARTIAL
-    objects: [contacts, companies, deals, pipelines, owners, products, line_items, tickets, calls, emails, meetings,
-              notes, tasks]
+    coverage: FULL
+    objects: [contacts, companies, deals, tickets, leads, invoices, orders, products, quotes, line_items, pipelines,
+              owners, calls, emails, meetings, notes, tasks]
     gaps: []
-    rate_limits: "per-app daily limit and a 10-second burst; the CRM search has its own, lower limit"
+    rate_limits: "Free and Starter 100 per 10 s and 250,000 a day; Professional and Enterprise 190 per 10 s; the CRM
+      search 5 a second"
     plan_requirements: null
     incremental: true
-    webhooks: false
+    webhooks: true
   file:
     formats: [csv, xlsx]
 cbm_template: hubspot
-verified_source: null
-verified_at: null
-notes: ""
+verified_source: https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm.md
+verified_at: "2026-12-21"
+notes: "The CRM search filters and sorts by hs_lastmodifieddate and returns at most 10,000 results a query."

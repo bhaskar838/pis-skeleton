@@ -1,0 +1,26 @@
+# Vyapar (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# vyaparapp.in names no API or developer page.
+id: vyapar
+display_name: Vyapar
+vendor_url: https://vyaparapp.in
+aliases: [Vyapar App]
+categories: [accounting]
+deployment: hybrid
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx, pdf]
+cbm_template: null
+verified_source: https://vyaparapp.in/
+verified_at: "2026-12-21"
+notes: "A mobile and desktop billing app with cloud sync; reached by files or a browser recipe."

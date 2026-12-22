@@ -1,0 +1,23 @@
+# SAP S/4HANA (ERP). A hypothesis: SAP's API hub renders only in a browser (P4-T1a).
+id: sap_s4hana
+display_name: SAP S/4HANA
+vendor_url: https://www.sap.com/products/erp/s4hana.html
+aliases: [S4HANA, SAP S4]
+categories: [erp]
+deployment: hybrid
+regions_common: [global, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, basic]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "OData APIs on the SAP Business Accelerator Hub."

@@ -1,0 +1,29 @@
+# Salesforce (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: salesforce
+display_name: Salesforce
+vendor_url: https://www.salesforce.com
+aliases: [Salesforce Sales Cloud, SFDC]
+categories: [crm]
+deployment: cloud
+regions_common: [global, in, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [accounts, contacts, leads, opportunities, cases, campaigns, tasks, events, products, price_books,
+              quotes, orders, contracts, users, custom_objects]
+    gaps: []
+    rate_limits: "rolling 24-hour total, concurrency and timeout limits by edition; usage in the Sforce-Limit-Info
+      header and the /limits resource"
+    plan_requirements: "API access in Enterprise, Unlimited, Performance and Developer editions, or Professional with
+      the API add-on; the user needs the API Enabled permission"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://trailhead.salesforce.com/content/learn/modules/api_basics/api_basics_overview
+verified_at: "2026-12-21"
+notes: "Bulk API 2.0 for 50,000 records and more; changes through Change Data Capture on the Pub/Sub API.
+  developer.salesforce.com refuses automated reading, so the evidence is Salesforce's Trailhead."

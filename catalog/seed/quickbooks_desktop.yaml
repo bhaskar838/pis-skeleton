@@ -1,0 +1,27 @@
+# QuickBooks Desktop (accounting). A hypothesis: Intuit's SDK pages render only in a browser (P4-T1a).
+id: quickbooks_desktop
+display_name: QuickBooks Desktop
+vendor_url: https://quickbooks.intuit.com/desktop/
+aliases: [QuickBooks Enterprise, QuickBooks Pro]
+categories: [accounting]
+deployment: desktop
+regions_common: [us]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  bridge:
+    adapter: quickbooks_desktop
+  file:
+    formats: [csv, xlsx, other]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "QBXML through the SDK or Web Connector on the desktop; IIF and report exports."

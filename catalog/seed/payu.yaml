@@ -1,0 +1,26 @@
+# PayU India (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: payu
+display_name: PayU India
+vendor_url: https://payu.in
+aliases: [PayU, PayU Money]
+categories: [payments]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [other]
+    coverage: PARTIAL
+    objects: [settlements, settlement_transactions]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://docs.payu.in/reference/settlement-detail-range-api.md
+verified_at: "2026-12-21"
+notes: "Settlements by date range (three days a call) with their transactions; HMAC-SHA512 with the merchant key and
+  salt."

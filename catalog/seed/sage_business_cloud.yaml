@@ -1,0 +1,25 @@
+# Sage Business Cloud Accounting (accounting). A hypothesis: developer.sage.com refuses automated reading (P4-T1a).
+id: sage_business_cloud
+display_name: Sage Business Cloud Accounting
+vendor_url: https://www.sage.com
+aliases: [Sage Accounting, Sage One]
+categories: [accounting]
+deployment: cloud
+regions_common: [uk, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

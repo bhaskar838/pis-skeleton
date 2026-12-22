@@ -1,0 +1,26 @@
+# Cashfree Payments (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: cashfree
+display_name: Cashfree Payments
+vendor_url: https://www.cashfree.com
+aliases: [Cashfree]
+categories: [payments]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [api_key_pair]
+    coverage: PARTIAL
+    objects: [settlements, orders, payments, refunds, disputes, payment_links]
+    gaps: []
+    rate_limits: "per call, in x-ratelimit-limit (200 a minute for settlements)"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.cashfree.com/docs/api-reference/payments/latest/settlement-reconciliation/get-all-settlements.md
+verified_at: "2026-12-21"
+notes: "Settlements list by date range (cursor, 1,000 a page); orders, payments and refunds are read per order, with
+  no account-wide list."

@@ -1,0 +1,26 @@
+# Paytm for Business (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: paytm_business
+display_name: Paytm for Business
+vendor_url: https://business.paytm.com
+aliases: [Paytm Payment Gateway, Paytm Payments]
+categories: [payments]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [other]
+    coverage: PARTIAL
+    objects: [settlements]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.paytmpayments.com/docs/api/settlement-api
+verified_at: "2026-12-21"
+notes: "Settlement list a day per call, the last six months, 20 a page; requests carry a checksum. Order and refund
+  lists exist but were not read."

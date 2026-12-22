@@ -1,0 +1,25 @@
+# Wix Stores (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: wix_stores
+display_name: Wix Stores
+vendor_url: https://www.wix.com/ecommerce
+aliases: [Wix eCommerce]
+categories: [ecommerce]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: [products, inventory_items, variants, categories, brands, collections]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://dev.wix.com/docs/rest/business-solutions/stores/
+verified_at: "2026-12-21"
+notes: "Orders are in the eCommerce APIs, not on the Stores page read."

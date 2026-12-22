@@ -1,0 +1,26 @@
+# Flipkart Seller Hub (marketplace). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: flipkart_seller
+display_name: Flipkart Seller Hub
+vendor_url: https://seller.flipkart.com
+aliases: [Flipkart Seller, Flipkart Marketplace]
+categories: [marketplace]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [shipments, invoices, labels, returns, cancellations]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "a registered seller: a self-access app from the Seller Dashboard, or a third-party app
+      registered on the Partner Dashboard"
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://seller.flipkart.com/api-docs/FMSAPI.html
+verified_at: "2026-12-21"
+notes: "Order notifications by support ticket, with a VAPT and an NDA certificate."

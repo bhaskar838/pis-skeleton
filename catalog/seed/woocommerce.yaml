@@ -1,0 +1,26 @@
+# WooCommerce (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: woocommerce
+display_name: WooCommerce
+vendor_url: https://woocommerce.com
+categories: [ecommerce]
+deployment: self_hosted
+regions_common: [global, in, eu, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key_pair]
+    coverage: FULL
+    objects: [orders, order_notes, order_refunds, products, product_variations, product_categories, customers,
+              coupons, tax_rates, shipping_zones, reports]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "WooCommerce 3.5+, WordPress 4.4+ and pretty permalinks"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://woocommerce.github.io/woocommerce-rest-api-docs/
+verified_at: "2026-12-21"
+notes: "Consumer key and secret over HTTPS; the reference filters lists by publish date only. The store is on a host
+  the owner types, behind the egress guard."

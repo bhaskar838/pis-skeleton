@@ -1,0 +1,26 @@
+# Zoho Books (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: zoho_books
+display_name: Zoho Books
+vendor_url: https://www.zoho.com/books/
+categories: [accounting]
+deployment: cloud
+regions_common: [global, in, us, mena]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [contacts, invoices, estimates, sales_orders, sales_receipts, recurring_invoices, credit_notes,
+              customer_payments, delivery_challans, debit_notes, expenses, bills, vendor_payments, vendor_credits,
+              purchase_orders, bank_transactions, chart_of_accounts, journals, items, projects, time_entries, taxes]
+    gaps: []
+    rate_limits: "100 a minute per organisation; 1,000 to 10,000 a day by plan; 5 at once on Free, 10 paid"
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://www.zoho.com/books/api/v3/introduction/
+verified_at: "2026-12-21"
+notes: ""

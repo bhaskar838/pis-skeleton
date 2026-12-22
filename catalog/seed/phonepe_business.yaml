@@ -1,0 +1,26 @@
+# PhonePe Business (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: phonepe_business
+display_name: PhonePe Business
+vendor_url: https://business.phonepe.com
+aliases: [PhonePe Payment Gateway]
+categories: [payments]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: [other]
+    coverage: PARTIAL
+    objects: [qr_transactions]
+    gaps: [settlements, gateway_transactions]
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://developer.phonepe.com/offline-integration/integrated-static-qr/transaction-list-api
+verified_at: "2026-12-21"
+notes: "A transaction list only for static QR (by store, from a start time); gateway payments by status one at a time;
+  settlements in the dashboard only. Requests signed with a salt (X-VERIFY)."

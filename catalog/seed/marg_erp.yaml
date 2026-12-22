@@ -1,0 +1,26 @@
+# Marg ERP 9+ (accounting). A hypothesis: margcompusoft.com could not be read (its certificate chain did not verify)
+# (P4-T1a).
+id: marg_erp
+display_name: Marg ERP 9+
+vendor_url: https://margcompusoft.com
+aliases: [Marg ERP, Marg]
+categories: [accounting, erp]
+deployment: desktop
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: ""

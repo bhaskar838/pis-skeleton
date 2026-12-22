@@ -1,0 +1,25 @@
+# Copper (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: copper
+display_name: Copper
+vendor_url: https://www.copper.com
+aliases: [Copper CRM, ProsperWorks]
+categories: [crm]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: PARTIAL
+    objects: [leads, people, companies, opportunities, projects, tasks, activities, tags, custom_fields, users]
+    gaps: [files]
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.copper.com/
+verified_at: "2026-12-21"
+notes: "Search by minimum_modified_date; a search returns at most its first 100,000 records."

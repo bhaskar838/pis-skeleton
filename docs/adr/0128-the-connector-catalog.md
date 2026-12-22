@@ -82,6 +82,17 @@ rate-limit override come with M-04 as their own columns, so a reload never overw
 routes that change them and their audit events. ADR-0126 §1 said the override would be wired here; it is wired
 there.
 
+### 7. The research spike (P4-T1)
+Each entry is checked against the vendor's own public pages: its documentation, or a file in the vendor's own
+repository (Xero's OpenAPI file) or learning site (Salesforce's Trailhead) where the documentation itself cannot be
+read. `verified_source` is the one page that best shows what the API reaches, and the entry says only what pages read
+that day state: an object, a filter or a limit that no page read names is left out, or `null`, never filled from
+memory. `FULL` means the pages show every business record the product holds reachable with its history; a product
+whose pages show only some of them, or only a window of history, is `PARTIAL`, and one whose site names no data API
+is `NONE`, with the Bridge or files beside it. A site that refuses automated reading, or renders only in a browser,
+leaves its entry a hypothesis: the spike does not work around a refusal. Since hypotheses do not count, the spike
+adds systems beyond SPEC §5.3.1 where it must to reach 150 verified entries.
+
 ## Consequences
 - The release's seeds are the only source of research data; changing an entry's coverage is a pull request with its
   evidence, reviewed like code. The database cannot drift from them: the app role cannot write those columns.

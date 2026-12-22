@@ -1,0 +1,25 @@
+# Bitrix24 (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: bitrix24
+display_name: Bitrix24
+vendor_url: https://www.bitrix24.com
+categories: [crm, project_management]
+deployment: cloud
+regions_common: [global, eu, latam]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, other]
+    coverage: FULL
+    objects: [deals, leads, contacts, companies, quotes, smart_invoices, spa_items, product_rows, activities,
+              requisites, addresses, tasks, catalog_products]
+    gaps: []
+    rate_limits: "2 requests a second with a burst of 50; Enterprise 5 a second with 250; 50 records a page"
+    plan_requirements: "REST needs a plan with webhooks and local apps (or the 15-day trial); none on Essentials"
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://apidocs.bitrix24.com/api-reference/crm/index.html
+verified_at: "2026-12-21"
+notes: "Inbound webhooks (a token in the address) or applications (OAuth 2.0)."

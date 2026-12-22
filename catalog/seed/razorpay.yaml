@@ -1,5 +1,5 @@
-# Razorpay (SPEC §5.3.1, payments). DCS ships its connector (ADR-0119, webhooks ADR-0127). A hypothesis until the
-# research spike checks it against Razorpay's current docs (P4-T1a): no verified_source yet.
+# Razorpay (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0119, webhooks ADR-0127).
 id: razorpay
 display_name: Razorpay
 vendor_url: https://razorpay.com
@@ -11,16 +11,18 @@ channels:
   api:
     connector: razorpay
     auth: [api_key_pair]
-    coverage: PARTIAL
-    objects: [payments, orders, refunds, settlements, invoices, customers, subscriptions]
+    coverage: FULL
+    objects: [payments, orders, refunds, settlements, invoices, customers, subscriptions, payment_links, disputes,
+              qr_codes, transfers]
     gaps: []
-    rate_limits: "Retry-After on 429"
+    rate_limits: "a request rate limiter answering 429; no figures published"
     plan_requirements: null
     incremental: true
     webhooks: true
   file:
     formats: [csv, xlsx]
 cbm_template: razorpay
-verified_source: null
-verified_at: null
-notes: "RazorpayX (payouts) is a separate product with its own API."
+verified_source: https://razorpay.com/docs/api/understand.md
+verified_at: "2026-12-21"
+notes: "Key ID and secret over Basic auth; lists by creation time (from, to) with count and skip. RazorpayX (payouts)
+  is a separate product (razorpayx)."

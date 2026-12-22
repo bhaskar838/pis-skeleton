@@ -1,0 +1,25 @@
+# Close (CRM). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: close
+display_name: Close
+vendor_url: https://www.close.com
+aliases: [Close CRM, Close.io]
+categories: [crm]
+deployment: cloud
+regions_common: [global, us]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: FULL
+    objects: [leads, contacts, opportunities, activities, custom_fields]
+    gaps: []
+    rate_limits: "per endpoint group, per key and per organisation (three times the key's); 429 with rate_reset"
+    plan_requirements: null
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.close.com/api
+verified_at: "2026-12-21"
+notes: "Changes to any object through the event log, kept 30 days; 40 webhook subscriptions per organisation."

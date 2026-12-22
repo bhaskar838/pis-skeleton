@@ -1,0 +1,26 @@
+# Squarespace Commerce (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: squarespace_commerce
+display_name: Squarespace Commerce
+vendor_url: https://www.squarespace.com/ecommerce-website
+aliases: [Squarespace]
+categories: [ecommerce]
+deployment: cloud
+regions_common: [global, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [api_key, oauth2]
+    coverage: PARTIAL
+    objects: [orders, products, inventory, profiles, transactions, discounts]
+    gaps: []
+    rate_limits: null
+    plan_requirements: "API keys need the Commerce Advanced plan; OAuth extensions work on any plan"
+    incremental: true
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.squarespace.com/commerce-apis/orders
+verified_at: "2026-12-21"
+notes: "Orders by modifiedAfter and modifiedBefore, 50 a page; the profiles API is in maintenance; analytics are
+  aggregated."

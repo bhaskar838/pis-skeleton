@@ -1,0 +1,25 @@
+# BigCommerce (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: bigcommerce
+display_name: BigCommerce
+vendor_url: https://www.bigcommerce.com
+categories: [ecommerce]
+deployment: cloud
+regions_common: [global, us, eu, apac]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, bearer_token]
+    coverage: FULL
+    objects: [orders, products, product_variants, customers, inventory, carts, checkouts, promotions, price_lists,
+              subscribers, wishlists, locations]
+    gaps: []
+    rate_limits: "20,000 to 60,000 requests an hour by plan, refilled every 30 seconds, shared per store"
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://docs.bigcommerce.com/llms.txt
+verified_at: "2026-12-21"
+notes: ""

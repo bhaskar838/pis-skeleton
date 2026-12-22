@@ -1,0 +1,26 @@
+# Amazon Seller Central (SP-API) (marketplace). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: amazon_seller
+display_name: Amazon Seller Central
+vendor_url: https://sellercentral.amazon.com
+aliases: [Amazon SP-API, Selling Partner API, Amazon Seller]
+categories: [marketplace, ecommerce]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [orders, order_items, financial_events, reports]
+    gaps: []
+    rate_limits: "a token bucket per operation and per seller and app; 429 is retried"
+    plan_requirements: "developer registration; a private app needs a Professional selling account, a public one the
+      Selling Partner Appstore; personal data needs a restricted data token"
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer-docs.amazon/sp-api/docs/orders-api-v0-use-case-guide
+verified_at: "2026-12-21"
+notes: "Orders from the last two years. DCS's app needs Amazon's approval first (P4-Q3)."

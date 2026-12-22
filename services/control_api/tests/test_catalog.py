@@ -93,15 +93,15 @@ async def listed(control: Any, org: dict[str, Any], **params: Any) -> list[dict[
 async def test_a_deploy_loads_the_releases_catalog(control: Any, org: dict[str, Any]) -> None:
     """The cluster was bootstrapped as a deploy is: the seeds under ``catalog/`` are there."""
     found = await listed(control, org, q="razorpay")
-    assert (
-        found[0]["id"] == "razorpay" and found[0]["coverage"] == "PARTIAL" and found[0]["verified"] is False
-    )
+    assert found[0]["id"] == "razorpay" and found[0]["coverage"] == "FULL" and found[0]["verified"] is True
     r = await control.client.get("/v1/catalog/hubspot", headers=org["headers"])
     assert r.status_code == 200, r.text
     hubspot = r.json()
     assert hubspot["categories"] == ["crm", "marketing"] and hubspot["api"]["auth"] == ["oauth2"]
     assert "contacts" in hubspot["api"]["objects"] and hubspot["channels"] == ["api", "file"]
-    assert hubspot["cbm_template"] == "hubspot" and hubspot["verified_source"] is None
+    assert hubspot["cbm_template"] == "hubspot" and hubspot["verified_source"].startswith(
+        "https://developers.hubspot.com/"
+    )
 
 
 async def test_a_load_writes_what_changed_and_never_the_operators_switch(

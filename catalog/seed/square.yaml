@@ -1,0 +1,25 @@
+# Square (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: square
+display_name: Square
+vendor_url: https://squareup.com
+categories: [payments, pos]
+deployment: cloud
+regions_common: [us, uk, eu, apac]
+channels:
+  api:
+    connector: null
+    auth: [oauth2, bearer_token]
+    coverage: FULL
+    objects: [payments, refunds, disputes, invoices, subscriptions, payouts, orders, catalog, inventory, customers,
+              loyalty, gift_cards, locations, bookings, team]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developer.squareup.com/reference/square
+verified_at: "2026-12-21"
+notes: "A personal access token for one's own account, OAuth for apps; the Events API keeps 28 days."

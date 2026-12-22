@@ -1,0 +1,29 @@
+# TallyPrime (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# No cloud API: its data is reached on the machine that runs it, through the Bridge.
+id: tally_prime
+display_name: TallyPrime
+vendor_url: https://tallysolutions.com
+aliases: [Tally, Tally ERP 9, Tally.ERP 9]
+categories: [accounting, erp]
+deployment: desktop
+regions_common: [in, mena, africa]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  bridge:
+    adapter: tally
+  file:
+    formats: [xlsx, xml, pdf]
+cbm_template: null
+verified_source: https://help.tallysolutions.com/xml-integration/
+verified_at: "2026-12-21"
+notes: "XML over HTTP to the running TallyPrime (port 9000 by default, its HTTP server enabled in settings): masters
+  and vouchers by report name."

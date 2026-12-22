@@ -1,0 +1,27 @@
+# Xero (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# The evidence is Xero's own OpenAPI file; its pages render only in a browser.
+id: xero
+display_name: Xero
+vendor_url: https://www.xero.com
+categories: [accounting]
+deployment: cloud
+regions_common: [global, uk, apac, us]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: PARTIAL
+    objects: [accounts, contacts, bank_transactions, bank_transfers, batch_payments, repeating_invoices, reports,
+              tax_rates, tracking_categories, users, budgets, attachments]
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: true
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: https://github.com/XeroAPI/Xero-OpenAPI/blob/master/xero_accounting.yaml
+verified_at: "2026-12-21"
+notes: "ifModifiedSince on accounts, contacts, bank transactions, transfers and batch payments. The file was read in
+  part: coverage stays PARTIAL until its invoices and payments are confirmed."

@@ -1,0 +1,25 @@
+# Meesho (marketplace). A hypothesis: supplier.meesho.com refuses automated reading (P4-T1a).
+id: meesho
+display_name: Meesho
+vendor_url: https://supplier.meesho.com
+aliases: [Meesho Supplier]
+categories: [marketplace]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: EXPORT_ONLY
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "Supplier panel reports as files."

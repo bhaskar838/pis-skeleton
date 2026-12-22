@@ -1,0 +1,25 @@
+# Shopify (e-commerce). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: shopify
+display_name: Shopify
+vendor_url: https://www.shopify.com
+categories: [ecommerce]
+deployment: cloud
+regions_common: [global, in, us, eu]
+channels:
+  api:
+    connector: null
+    auth: [oauth2]
+    coverage: FULL
+    objects: [orders, fulfillments, draft_orders, abandoned_checkouts, products, product_variants, collections,
+              customers, inventory_items, inventory_levels, locations, gift_cards, payouts, disputes]
+    gaps: []
+    rate_limits: "GraphQL cost points: a bucket of 2,000 refilled at 100 a second"
+    plan_requirements: "orders older than 60 days need the read_all_orders scope"
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://shopify.dev/docs/api/usage/access-scopes
+verified_at: "2026-12-21"
+notes: "Admin GraphQL API; paging stops at 25,000 objects a query."

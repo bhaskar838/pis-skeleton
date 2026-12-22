@@ -1,0 +1,26 @@
+# BUSY (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# busy.in names no API, ODBC or developer page.
+id: busy
+display_name: BUSY
+vendor_url: https://busy.in
+aliases: [BUSY Accounting Software, BUSY Online]
+categories: [accounting]
+deployment: hybrid
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: NONE
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: https://busy.in/
+verified_at: "2026-12-21"
+notes: "Reached by files (its reports to Excel) until a Bridge adapter exists."

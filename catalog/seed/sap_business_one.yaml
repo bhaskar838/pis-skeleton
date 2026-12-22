@@ -1,0 +1,25 @@
+# SAP Business One (ERP). A hypothesis: SAP's help portal renders only in a browser (P4-T1a).
+id: sap_business_one
+display_name: SAP Business One
+vendor_url: https://www.sap.com/products/erp/business-one.html
+aliases: [SAP B1]
+categories: [erp, accounting]
+deployment: hybrid
+regions_common: [global, in, eu]
+channels:
+  api:
+    connector: null
+    auth: [other]
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "The Service Layer (OData over HTTP) runs on the customer's server."

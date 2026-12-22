@@ -1,0 +1,24 @@
+# Etsy (marketplace). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+id: etsy
+display_name: Etsy
+vendor_url: https://www.etsy.com
+categories: [marketplace, ecommerce]
+deployment: cloud
+regions_common: [global, us, eu, uk]
+channels:
+  api:
+    connector: null
+    auth: [api_key]
+    coverage: PARTIAL
+    objects: [receipts, listings, inventory]
+    gaps: []
+    rate_limits: "per key, a second's and a day's quota (sliding 24 hours); 429 with retry-after"
+    plan_requirements: "commercial access after a manual review; new personal apps are no longer offered"
+    incremental: null
+    webhooks: true
+  file:
+    formats: [csv]
+cbm_template: null
+verified_source: https://developers.etsy.com/documentation/essentials/rate-limits
+verified_at: "2026-12-21"
+notes: ""

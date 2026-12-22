@@ -1,0 +1,26 @@
+# Kylas (CRM). A hypothesis: its API reference, a Postman page linked from kylas.io, renders only in a browser
+# (P4-T1a).
+id: kylas
+display_name: Kylas
+vendor_url: https://kylas.io
+aliases: [Kylas CRM]
+categories: [crm]
+deployment: cloud
+regions_common: [in]
+channels:
+  api:
+    connector: null
+    auth: []
+    coverage: PARTIAL
+    objects: []
+    gaps: []
+    rate_limits: null
+    plan_requirements: null
+    incremental: null
+    webhooks: null
+  file:
+    formats: [csv, xlsx]
+cbm_template: null
+verified_source: null
+verified_at: null
+notes: "kylas.io links a \"Kylas API\" reference on Postman's documenter; not read yet."
