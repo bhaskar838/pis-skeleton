@@ -1,0 +1,121 @@
+{
+  "cassette_version": 1,
+  "connector": "stripe",
+  "synthetic": true,
+  "reference": "https://docs.stripe.com/api/charges/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/charges",
+        "query": {
+          "limit": "100"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/charges",
+          "has_more": true,
+          "data": [
+            {
+              "id": "ch_3Qc0003",
+              "object": "charge",
+              "amount": 450000,
+              "amount_captured": 450000,
+              "amount_refunded": 450000,
+              "currency": "usd",
+              "status": "succeeded",
+              "paid": true,
+              "refunded": true,
+              "captured": true,
+              "created": 1770013800,
+              "customer": "cus_Q0001",
+              "description": "Annual plan",
+              "payment_intent": "pi_3Qc0003",
+              "payment_method_details": {
+                "type": "card"
+              },
+              "balance_transaction": "txn_0003",
+              "disputed": false,
+              "livemode": false
+            },
+            {
+              "id": "ch_3Qc0002",
+              "object": "charge",
+              "amount": 2999,
+              "amount_captured": 0,
+              "amount_refunded": 0,
+              "currency": "inr",
+              "status": "failed",
+              "paid": false,
+              "refunded": false,
+              "captured": false,
+              "created": 1768199400,
+              "customer": null,
+              "description": null,
+              "payment_intent": "pi_3Qc0002",
+              "payment_method_details": {
+                "type": "upi"
+              },
+              "balance_transaction": null,
+              "disputed": false,
+              "livemode": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/charges",
+        "query": {
+          "limit": "100",
+          "starting_after": "ch_3Qc0002"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/charges",
+          "has_more": false,
+          "data": [
+            {
+              "id": "ch_3Qc0001",
+              "object": "charge",
+              "amount": 120050,
+              "amount_captured": 120050,
+              "amount_refunded": 0,
+              "currency": "usd",
+              "status": "succeeded",
+              "paid": true,
+              "refunded": false,
+              "captured": true,
+              "created": 1767594600,
+              "customer": "cus_Q0001",
+              "description": "Membership, January",
+              "payment_intent": "pi_3Qc0001",
+              "payment_method_details": {
+                "type": "card"
+              },
+              "balance_transaction": "txn_0001",
+              "disputed": false,
+              "livemode": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

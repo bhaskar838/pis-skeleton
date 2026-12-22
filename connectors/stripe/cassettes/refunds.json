@@ -1,0 +1,91 @@
+{
+  "cassette_version": 1,
+  "connector": "stripe",
+  "synthetic": true,
+  "reference": "https://docs.stripe.com/api/refunds/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/refunds",
+        "query": {
+          "limit": "100"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/refunds",
+          "has_more": true,
+          "data": [
+            {
+              "id": "re_Q0003",
+              "object": "refund",
+              "amount": 450000,
+              "currency": "usd",
+              "charge": "ch_3Qc0003",
+              "payment_intent": "pi_3Qc0003",
+              "balance_transaction": "txn_0007",
+              "created": 1770100200,
+              "status": "succeeded",
+              "reason": "requested_by_customer"
+            },
+            {
+              "id": "re_Q0002",
+              "object": "refund",
+              "amount": 1000,
+              "currency": "usd",
+              "charge": "ch_3Qc0001",
+              "payment_intent": "pi_3Qc0001",
+              "balance_transaction": null,
+              "created": 1768458600,
+              "status": "pending",
+              "reason": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/refunds",
+        "query": {
+          "limit": "100",
+          "starting_after": "re_Q0002"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/refunds",
+          "has_more": false,
+          "data": [
+            {
+              "id": "re_Q0001",
+              "object": "refund",
+              "amount": 500,
+              "currency": "usd",
+              "charge": "ch_3Qc0001",
+              "payment_intent": "pi_3Qc0001",
+              "balance_transaction": null,
+              "created": 1767853800,
+              "status": "failed",
+              "reason": "duplicate"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

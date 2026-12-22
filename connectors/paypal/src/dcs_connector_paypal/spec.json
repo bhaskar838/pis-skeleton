@@ -1,0 +1,60 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "paypal",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key_pair",
+      "fields": [
+        {
+          "name": "client_id",
+          "title": "Client ID",
+          "secret": false,
+          "max_length": 128
+        },
+        {
+          "name": "client_secret",
+          "title": "Secret",
+          "secret": true,
+          "max_length": 256
+        }
+      ],
+      "help": "In PayPal's developer dashboard: Apps & Credentials, your app's client ID and secret. The app needs Transaction Search."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "environment": {
+        "type": "string",
+        "title": "Environment",
+        "enum": [
+          "live",
+          "sandbox"
+        ],
+        "default": "live",
+        "description": "Live for the business's account; sandbox for PayPal's test accounts."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "transactions",
+      "title": "Transactions",
+      "description": "Payments received and sent, fees, refunds and reversals, with the payer. Read by last change, three years back on a first sync.",
+      "primary_key": [
+        "transaction_info.transaction_id"
+      ],
+      "cursor_field": "transaction_info.transaction_updated_date",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 2,
+    "scope": "credential"
+  }
+}

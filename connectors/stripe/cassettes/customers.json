@@ -1,0 +1,91 @@
+{
+  "cassette_version": 1,
+  "connector": "stripe",
+  "synthetic": true,
+  "reference": "https://docs.stripe.com/api/customers/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "limit": "100"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/customers",
+          "has_more": true,
+          "data": [
+            {
+              "id": "cus_Q0003",
+              "object": "customer",
+              "name": null,
+              "email": "guest@example.com",
+              "phone": null,
+              "created": 1769581800,
+              "currency": null,
+              "balance": 0,
+              "delinquent": false,
+              "livemode": false
+            },
+            {
+              "id": "cus_Q0002",
+              "object": "customer",
+              "name": "Ben Ortiz",
+              "email": "ben.ortiz@example.com",
+              "phone": "+1 650 555 0102",
+              "created": 1767940200,
+              "currency": "usd",
+              "balance": 0,
+              "delinquent": false,
+              "livemode": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "limit": "100",
+          "starting_after": "cus_Q0002"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/customers",
+          "has_more": false,
+          "data": [
+            {
+              "id": "cus_Q0001",
+              "object": "customer",
+              "name": "Amy's Fitness Studio",
+              "email": "amy@studio.example.com",
+              "phone": "+1 650 555 3311",
+              "created": 1767335400,
+              "currency": "usd",
+              "balance": -500,
+              "delinquent": true,
+              "livemode": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1105 @@
+{
+  "cassette_version": 1,
+  "connector": "paypal",
+  "synthetic": true,
+  "reference": "https://developer.paypal.com/api/transaction-search/v1/search-get",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/oauth2/token",
+        "query": {},
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGUtY2xpZW50LWlkOmNhc3NldHRlLWNsaWVudC1zZWNyZXQ="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "scope": "https://uri.paypal.com/services/reporting/search/read",
+          "access_token": "A21AAcassette-access-token",
+          "token_type": "Bearer",
+          "app_id": "APP-80W284485P519543T",
+          "expires_in": 32400,
+          "nonce": "2026-03-10T00:00:00ZcassetteNonce"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-03-11T00:00:00Z",
+          "end_date": "2023-04-11T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-04-11T00:00:00Z",
+          "end_date": "2023-05-12T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-05-12T00:00:00Z",
+          "end_date": "2023-06-12T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-06-12T00:00:00Z",
+          "end_date": "2023-07-13T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-07-13T00:00:00Z",
+          "end_date": "2023-08-13T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-08-13T00:00:00Z",
+          "end_date": "2023-09-13T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-09-13T00:00:00Z",
+          "end_date": "2023-10-14T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-10-14T00:00:00Z",
+          "end_date": "2023-11-14T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-11-14T00:00:00Z",
+          "end_date": "2023-12-15T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2023-12-15T00:00:00Z",
+          "end_date": "2024-01-15T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-01-15T00:00:00Z",
+          "end_date": "2024-02-15T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-02-15T00:00:00Z",
+          "end_date": "2024-03-17T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-03-17T00:00:00Z",
+          "end_date": "2024-04-17T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-04-17T00:00:00Z",
+          "end_date": "2024-05-18T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-05-18T00:00:00Z",
+          "end_date": "2024-06-18T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-06-18T00:00:00Z",
+          "end_date": "2024-07-19T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-07-19T00:00:00Z",
+          "end_date": "2024-08-19T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-08-19T00:00:00Z",
+          "end_date": "2024-09-19T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-09-19T00:00:00Z",
+          "end_date": "2024-10-20T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-10-20T00:00:00Z",
+          "end_date": "2024-11-20T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-11-20T00:00:00Z",
+          "end_date": "2024-12-21T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2024-12-21T00:00:00Z",
+          "end_date": "2025-01-21T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-01-21T00:00:00Z",
+          "end_date": "2025-02-21T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-02-21T00:00:00Z",
+          "end_date": "2025-03-24T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-03-24T00:00:00Z",
+          "end_date": "2025-04-24T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-04-24T00:00:00Z",
+          "end_date": "2025-05-25T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-05-25T00:00:00Z",
+          "end_date": "2025-06-25T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-06-25T00:00:00Z",
+          "end_date": "2025-07-26T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-07-26T00:00:00Z",
+          "end_date": "2025-08-26T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-08-26T00:00:00Z",
+          "end_date": "2025-09-26T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-09-26T00:00:00Z",
+          "end_date": "2025-10-27T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-10-27T00:00:00Z",
+          "end_date": "2025-11-27T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-11-27T00:00:00Z",
+          "end_date": "2025-12-28T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-12-28T00:00:00Z",
+          "end_date": "2026-01-28T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [
+            {
+              "transaction_info": {
+                "paypal_account_id": "6STWC2LSUYYYE",
+                "transaction_id": "5TY05013RG002845M",
+                "transaction_event_code": "T0006",
+                "transaction_initiation_date": "2026-01-06T09:15:00+0000",
+                "transaction_updated_date": "2026-01-06T10:15:00+0000",
+                "transaction_amount": {
+                  "currency_code": "USD",
+                  "value": "300.00"
+                },
+                "transaction_status": "S",
+                "invoice_id": "INV-1038",
+                "custom_field": null,
+                "fee_amount": {
+                  "currency_code": "USD",
+                  "value": "-9.00"
+                }
+              },
+              "payer_info": {
+                "account_id": "Z8XBX3NLRW8BJ",
+                "email_address": "ben.ortiz@example.com",
+                "payer_status": "Y",
+                "payer_name": {
+                  "alternate_full_name": "Ben Ortiz"
+                },
+                "country_code": "US"
+              }
+            }
+          ],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 3,
+          "total_pages": 2
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2025-12-28T00:00:00Z",
+          "end_date": "2026-01-28T00:00:00Z",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [
+            {
+              "transaction_info": {
+                "paypal_account_id": "6STWC2LSUYYYE",
+                "transaction_id": "8BC91740H8322804B",
+                "transaction_event_code": "T0006",
+                "transaction_initiation_date": "2026-01-20T09:15:00+0000",
+                "transaction_updated_date": "2026-01-21T10:15:00+0000",
+                "transaction_amount": {
+                  "currency_code": "USD",
+                  "value": "75.25"
+                },
+                "transaction_status": "S",
+                "invoice_id": null,
+                "custom_field": null,
+                "fee_amount": {
+                  "currency_code": "USD",
+                  "value": "-2.48"
+                }
+              },
+              "payer_info": {
+                "account_id": "Z8XBX3NLRW8BJ",
+                "email_address": "amy@studio.example.com",
+                "payer_status": "Y",
+                "payer_name": {
+                  "alternate_full_name": "Ben Ortiz"
+                },
+                "country_code": "US"
+              }
+            },
+            {
+              "transaction_info": {
+                "paypal_account_id": "6STWC2LSUYYYE",
+                "transaction_id": "2HK51163UM6342312",
+                "transaction_event_code": "T0004",
+                "transaction_initiation_date": "2026-01-25T09:15:00+0000",
+                "transaction_updated_date": "2026-01-25T10:15:00+0000",
+                "transaction_amount": {
+                  "currency_code": "EUR",
+                  "value": "-120.00"
+                },
+                "transaction_status": "P",
+                "invoice_id": null,
+                "custom_field": null
+              },
+              "payer_info": {}
+            }
+          ],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 2,
+          "total_items": 3,
+          "total_pages": 2
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2026-01-28T00:00:00Z",
+          "end_date": "2026-02-28T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/reporting/transactions",
+        "query": {
+          "fields": "transaction_info,payer_info",
+          "page_size": "500",
+          "balance_affecting_records_only": "Y",
+          "start_date": "2026-02-28T00:00:00Z",
+          "end_date": "2026-03-10T00:00:00Z",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer A21AAcassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "transaction_details": [],
+          "account_number": "6STWC2LSUYYYE",
+          "page": 1,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    }
+  ]
+}

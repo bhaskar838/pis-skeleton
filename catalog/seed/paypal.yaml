@@ -1,4 +1,5 @@
 # PayPal (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0135): Transaction Search with the app's client ID and secret.
 id: paypal
 display_name: PayPal
 vendor_url: https://www.paypal.com
@@ -7,8 +8,8 @@ deployment: cloud
 regions_common: [global, us, eu, uk]
 channels:
   api:
-    connector: null
-    auth: [oauth2]
+    connector: paypal
+    auth: [api_key_pair]
     coverage: PARTIAL
     objects: [transactions, balances]
     gaps: []
@@ -18,7 +19,8 @@ channels:
     webhooks: null
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: paypal
 verified_source: https://developer.paypal.com/api/transaction-search/v1/search-get
 verified_at: "2026-12-21"
-notes: "Transaction Search: the last three years, 31 days a request, up to three hours late."
+notes: "Transaction Search: the last three years, 31 days a request, up to three hours late. The
+  token is OAuth 2.0's client credentials grant: the app's client ID and secret, no sign-in."

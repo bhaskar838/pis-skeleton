@@ -1,0 +1,153 @@
+{
+ "transactions": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "method",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "fee_minor",
+       "misfits": 0,
+       "present": 2
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 49525,
+       "read": 49525,
+       "total_row": null
+      },
+      {
+       "field": "fee_minor",
+       "loaded": 1148,
+       "read": 1148,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(regex_replace(col(\"transaction_info.transaction_amount.value\"), \"^-\", \"\"), decimal), upper(trim(col(\"transaction_info.transaction_amount.currency_code\"))))",
+   "code": "trim(col(\"transaction_info.transaction_id\"))",
+   "currency": "upper(trim(col(\"transaction_info.transaction_amount.currency_code\")))",
+   "direction": "if_(regex_match(col(\"transaction_info.transaction_amount.value\"), \"^-\"), \"paid\", \"received\")",
+   "fee_minor": "to_minor(cast(regex_replace(col(\"transaction_info.fee_amount.value\"), \"^-\", \"\"), decimal), upper(trim(col(\"transaction_info.transaction_amount.currency_code\"))))",
+   "gateway": "\"paypal\"",
+   "method": "\"wallet\"",
+   "paid_at": "parse_datetime(col(\"transaction_info.transaction_initiation_date\"), \"ISO 8601\")",
+   "reference": "trim(col(\"transaction_info.invoice_id\"))",
+   "status": "map_values(col(\"transaction_info.transaction_status\"), {\"S\": \"captured\", \"P\": \"pending\", \"D\": \"failed\", \"V\": \"refunded\"}, \"other\")"
+  },
+  "notes": [
+   "matched template paypal_transactions@1: PayPal transactions: one row per payment received or sent, refund or reversal"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "30000",
+    "code": "5TY05013RG002845M",
+    "currency": "USD",
+    "direction": "received",
+    "fee_minor": "900",
+    "gateway": "paypal",
+    "method": "wallet",
+    "paid_at": "2026-01-06T09:15:00+00:00",
+    "reasons": [],
+    "reference": "INV-1038",
+    "row": 1,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "7525",
+    "code": "8BC91740H8322804B",
+    "currency": "USD",
+    "direction": "received",
+    "fee_minor": "248",
+    "gateway": "paypal",
+    "method": "wallet",
+    "paid_at": "2026-01-20T09:15:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 2,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "12000",
+    "code": "2HK51163UM6342312",
+    "currency": "EUR",
+    "direction": "paid",
+    "fee_minor": null,
+    "gateway": "paypal",
+    "method": "wallet",
+    "paid_at": "2026-01-25T09:15:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 3,
+    "status": "pending"
+   }
+  ],
+  "source_pk": "trim(col(\"transaction_info.transaction_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:paypal_transactions@1"
+ }
+}

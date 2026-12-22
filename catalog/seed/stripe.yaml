@@ -1,4 +1,5 @@
 # Stripe (payments). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0135): charges, customers, invoices and refunds by creation time.
 id: stripe
 display_name: Stripe
 vendor_url: https://stripe.com
@@ -7,7 +8,7 @@ deployment: cloud
 regions_common: [global, us, eu, uk, apac]
 channels:
   api:
-    connector: null
+    connector: stripe
     auth: [api_key]
     coverage: FULL
     objects: [charges, payment_intents, customers, invoices, subscriptions, payouts, balance_transactions, refunds,
@@ -19,7 +20,7 @@ channels:
     webhooks: true
   file:
     formats: [csv]
-cbm_template: null
+cbm_template: stripe
 verified_source: https://docs.stripe.com/api/events.md
 verified_at: "2026-12-21"
 notes: "Restricted keys recommended; events are kept for 30 days."

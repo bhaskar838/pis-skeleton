@@ -1,0 +1,133 @@
+{
+  "cassette_version": 1,
+  "connector": "stripe",
+  "synthetic": true,
+  "reference": "https://docs.stripe.com/api/invoices/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/invoices",
+        "query": {
+          "limit": "100"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/invoices",
+          "has_more": true,
+          "data": [
+            {
+              "id": "in_Q0003",
+              "object": "invoice",
+              "number": null,
+              "status": "draft",
+              "customer": "cus_Q0002",
+              "customer_email": "ben.ortiz@example.com",
+              "customer_name": "Ben Ortiz",
+              "currency": "usd",
+              "amount_due": 3000,
+              "amount_paid": 0,
+              "amount_remaining": 3000,
+              "subtotal": 3000,
+              "total": 3000,
+              "total_excluding_tax": 3000,
+              "created": 1770273000,
+              "due_date": null,
+              "period_start": 1770273000,
+              "period_end": 1770273000,
+              "status_transitions": {
+                "finalized_at": null,
+                "paid_at": null,
+                "voided_at": null,
+                "marked_uncollectible_at": null
+              }
+            },
+            {
+              "id": "in_Q0002",
+              "object": "invoice",
+              "number": "A1B2C3-0002",
+              "status": "open",
+              "customer": "cus_Q0001",
+              "customer_email": "amy@studio.example.com",
+              "customer_name": "Amy's Fitness Studio",
+              "currency": "usd",
+              "amount_due": 120050,
+              "amount_paid": 0,
+              "amount_remaining": 120050,
+              "subtotal": 110000,
+              "total": 120050,
+              "total_excluding_tax": 110000,
+              "created": 1768890600,
+              "due_date": 1771741800,
+              "period_start": 1768890600,
+              "period_end": 1768890600,
+              "status_transitions": {
+                "finalized_at": 1768894200,
+                "paid_at": null,
+                "voided_at": null,
+                "marked_uncollectible_at": null
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/invoices",
+        "query": {
+          "limit": "100",
+          "starting_after": "in_Q0002"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/invoices",
+          "has_more": false,
+          "data": [
+            {
+              "id": "in_Q0001",
+              "object": "invoice",
+              "number": "A1B2C3-0001",
+              "status": "paid",
+              "customer": "cus_Q0001",
+              "customer_email": "amy@studio.example.com",
+              "customer_name": "Amy's Fitness Studio",
+              "currency": "usd",
+              "amount_due": 120050,
+              "amount_paid": 120050,
+              "amount_remaining": 0,
+              "subtotal": 110000,
+              "total": 120050,
+              "total_excluding_tax": 110000,
+              "created": 1767508200,
+              "due_date": 1770359400,
+              "period_start": 1767508200,
+              "period_end": 1767508200,
+              "status_transitions": {
+                "finalized_at": 1767511800,
+                "paid_at": 1767594600,
+                "voided_at": null,
+                "marked_uncollectible_at": null
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

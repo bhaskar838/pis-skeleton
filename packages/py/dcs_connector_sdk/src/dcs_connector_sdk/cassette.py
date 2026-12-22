@@ -38,7 +38,18 @@ METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
 # The only credential values a cassette may hold: what tests and the simulator use. Anything else in a request header
 # that signs in is a real credential that was not scrubbed.
 FAKE_MARKERS = ("cassette", "Y2Fzc2V0dGU")  # "cassette", and its base64 inside Basic auth
-AUTH_HEADERS = frozenset({"authorization", "x-api-key", "api-key", "x-shopify-access-token", "cookie"})
+AUTH_HEADERS = frozenset(
+    {
+        "authorization",
+        "x-api-key",
+        "api-key",
+        "x-shopify-access-token",
+        "cookie",
+        "x-api-token",  # Pipedrive's API token (ADR-0130)
+        "x-lsq-accesskey",  # LeadSquared's keys (ADR-0131)
+        "x-lsq-secretkey",
+    }
+)
 
 
 class CassetteError(ValueError):

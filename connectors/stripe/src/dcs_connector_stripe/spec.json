@@ -1,0 +1,77 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "stripe",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "secret_key",
+          "title": "Restricted key",
+          "secret": true,
+          "pattern": "^(sk|rk)_(live|test)_[A-Za-z0-9]{8,247}$",
+          "max_length": 256
+        }
+      ],
+      "help": "In Stripe's Dashboard: Developers, then API keys. A restricted key with read access to charges, customers, invoices and refunds is enough."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "charges",
+      "title": "Charges",
+      "description": "Payments taken, with their method, status and what was refunded. Read by creation.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "created",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "customers",
+      "title": "Customers",
+      "description": "Customers: name, e-mail, phone, balance. Read by creation.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "created",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "invoices",
+      "title": "Invoices",
+      "description": "Invoices with their status, totals and what remains due. Read by creation.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "created",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "refunds",
+      "title": "Refunds",
+      "description": "Refunds of charges, with their reason and status. Read by creation.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "created",
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "header_retry_after",
+    "default_rps": 20,
+    "scope": "credential"
+  }
+}

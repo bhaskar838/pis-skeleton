@@ -1,0 +1,29 @@
+{
+  "cassette_version": 1,
+  "connector": "paypal",
+  "synthetic": true,
+  "reference": "https://developer.paypal.com/api/rest/authentication/",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/oauth2/token",
+        "query": {},
+        "headers": {
+          "Authorization": "Basic Y2Fzc2V0dGUtY2xpZW50LWlkOmNhc3NldHRlLWNsaWVudC1zZWNyZXQ="
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "scope": "https://uri.paypal.com/services/reporting/search/read",
+          "access_token": "A21AAcassette-access-token",
+          "token_type": "Bearer",
+          "app_id": "APP-80W284485P519543T",
+          "expires_in": 32400,
+          "nonce": "2026-03-10T00:00:00ZcassetteNonce"
+        }
+      }
+    }
+  ]
+}

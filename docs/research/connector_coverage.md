@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 12 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 14 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -141,7 +141,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Oracle NetSuite (`netsuite`) | erp, accounting | cloud | PARTIAL | none | oauth2, other | unknown | [2026-12-21](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/chapter_1540391670.html) |
 | Ozonetel (`ozonetel`) | telephony | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Paddle (`paddle`) | payments | cloud | FULL | none | api_key | yes | [2026-12-22](https://developer.paddle.com/api-reference/transactions/list-transactions) |
-| PayPal (`paypal`) | payments | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-21](https://developer.paypal.com/api/transaction-search/v1/search-get) |
+| PayPal (`paypal`) | payments | cloud | PARTIAL | `paypal` | api_key_pair | unknown | [2026-12-21](https://developer.paypal.com/api/transaction-search/v1/search-get) |
 | Paytm for Business (`paytm_business`) | payments | cloud | PARTIAL | none | other | unknown | [2026-12-21](https://www.paytmpayments.com/docs/api/settlement-api) |
 | PayU India (`payu`) | payments | cloud | PARTIAL | none | other | unknown | [2026-12-21](https://docs.payu.in/reference/settlement-detail-range-api.md) |
 | Personio (`personio`) | hr | cloud | PARTIAL | none | api_key_pair | yes | [2026-12-21](https://developer.personio.de/docs/getting-started-with-the-personio-api) |
@@ -180,7 +180,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Square (`square`) | payments, pos | cloud | FULL | none | oauth2, bearer_token | yes | [2026-12-21](https://developer.squareup.com/reference/square) |
 | Square Point of Sale (`square_pos`) | pos, retail | cloud | PARTIAL | none | oauth2, bearer_token | yes | [2026-12-22](https://developer.squareup.com/reference/square/orders-api/search-orders) |
 | Squarespace Commerce (`squarespace_commerce`) | ecommerce | cloud | PARTIAL | none | api_key, oauth2 | yes | [2026-12-21](https://developers.squarespace.com/commerce-apis/orders) |
-| Stripe (`stripe`) | payments | cloud | FULL | none | api_key | yes | [2026-12-21](https://docs.stripe.com/api/events.md) |
+| Stripe (`stripe`) | payments | cloud | FULL | `stripe` | api_key | yes | [2026-12-21](https://docs.stripe.com/api/events.md) |
 | SurveyMonkey (`surveymonkey`) | productivity, marketing | cloud | PARTIAL | none | unknown | unknown | hypothesis |
 | Taboola (`taboola`) | advertising | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | TallyPrime (`tally_prime`) | accounting, erp | desktop | NONE | none | unknown | unknown | [2026-12-21](https://help.tallysolutions.com/xml-integration/) |

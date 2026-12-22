@@ -116,7 +116,9 @@ Commit format: conventional commits.
   written into the query (`QueryPages`), Xero's organisation found by `GET /Connections` (`stream_for`) and its
   Microsoft JSON dates written as instants (`iso_dates`); `zoho_books` and `odoo` (ADR-0134): Zoho Books' one
   organisation found by `GET /organizations`, Odoo's JSON-RPC at the address the owner types (a spec `hosts`
-  setting), its `[id, name]` links made objects (`odoo_record`). The Makefile, CI and `gate.sh` (which loops over
+  setting), its `[id, name]` links made objects (`odoo_record`). `stripe` and `paypal` (ADR-0135): Stripe's lists
+  by creation time (`StripePages`, a pinned `Stripe-Version`), PayPal's client-credentials token kept in memory and
+  Transaction Search walked in 31-day windows (`TransactionWindows`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

@@ -46,6 +46,8 @@ COPY connectors/quickbooks_online/pyproject.toml connectors/quickbooks_online/py
 COPY connectors/xero/pyproject.toml connectors/xero/pyproject.toml
 COPY connectors/zoho_books/pyproject.toml connectors/zoho_books/pyproject.toml
 COPY connectors/odoo/pyproject.toml connectors/odoo/pyproject.toml
+COPY connectors/stripe/pyproject.toml connectors/stripe/pyproject.toml
+COPY connectors/paypal/pyproject.toml connectors/paypal/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace
 COPY packages/py packages/py
 COPY services/control_api services/control_api
@@ -76,6 +78,8 @@ COPY connectors/quickbooks_online/src connectors/quickbooks_online/src
 COPY connectors/xero/src connectors/xero/src
 COPY connectors/zoho_books/src connectors/zoho_books/src
 COPY connectors/odoo/src connectors/odoo/src
+COPY connectors/stripe/src connectors/stripe/src
+COPY connectors/paypal/src connectors/paypal/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
 # The embedding model, pinned to one revision and checked file by file against its SHA-256 (mapping_worker.embeddings)

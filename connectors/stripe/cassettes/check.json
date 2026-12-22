@@ -1,0 +1,43 @@
+{
+  "cassette_version": 1,
+  "connector": "stripe",
+  "synthetic": true,
+  "reference": "https://docs.stripe.com/api/customers/list",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/customers",
+        "query": {
+          "limit": "1"
+        },
+        "headers": {
+          "Authorization": "Bearer rk_test_cassette0000000001",
+          "Stripe-Version": "2026-12-16.endive"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "object": "list",
+          "url": "/v1/customers",
+          "has_more": true,
+          "data": [
+            {
+              "id": "cus_Q0003",
+              "object": "customer",
+              "name": null,
+              "email": "guest@example.com",
+              "phone": null,
+              "created": 1769581800,
+              "currency": null,
+              "balance": 0,
+              "delinquent": false,
+              "livemode": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
