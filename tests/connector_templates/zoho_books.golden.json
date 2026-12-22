@@ -1,0 +1,825 @@
+{
+ "bills": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "bill",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 35952000,
+       "read": 35952000,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 35480000,
+       "read": 35480000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"balance\"), decimal), upper(trim(col(\"currency_code\"))))",
+   "currency": "upper(trim(col(\"currency_code\")))",
+   "due_on": "parse_date(col(\"due_date\"), \"%Y-%m-%d\")",
+   "issued_on": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"bill_number\"), col(\"bill_id\"))",
+   "status": "map_values(col(\"status\"), {\"draft\": \"draft\", \"open\": \"issued\", \"overdue\": \"overdue\", \"partially_paid\": \"partially_paid\", \"paid\": \"paid\", \"void\": \"void\"}, \"other\")",
+   "total_minor": "to_minor(cast(col(\"total\"), decimal), upper(trim(col(\"currency_code\"))))"
+  },
+  "notes": [
+   "matched template zoho_books_bills@1: Zoho Books bills: one row per document"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "35400000",
+    "currency": "INR",
+    "due_on": "2026-02-05",
+    "issued_on": "2026-01-03",
+    "number": "FG-551",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "total_minor": "35400000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "INR",
+    "due_on": "2026-01-20",
+    "issued_on": "2026-01-10",
+    "number": "PWR-12",
+    "reasons": [],
+    "row": 2,
+    "status": "paid",
+    "total_minor": "472000"
+   },
+   {
+    "balance_due_minor": "80000",
+    "currency": "INR",
+    "due_on": "2026-01-19",
+    "issued_on": "2026-01-12",
+    "number": "OLD-9",
+    "reasons": [],
+    "row": 3,
+    "status": "overdue",
+    "total_minor": "80000"
+   }
+  ],
+  "source_pk": "trim(col(\"bill_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "bill",
+  "template": "template:zoho_books_bills@1"
+ },
+ "chart_of_accounts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "ledger_account",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_bank",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"account_code\"), col(\"account_id\"))",
+   "group_name": "trim(col(\"account_type\"))",
+   "is_bank": "regex_match(col(\"account_type\"), \"^bank$\")",
+   "kind": "map_values(col(\"account_type\"), {\"cash\": \"asset\", \"bank\": \"asset\", \"other_current_asset\": \"asset\", \"fixed_asset\": \"asset\", \"other_asset\": \"asset\", \"accounts_receivable\": \"asset\", \"stock\": \"asset\", \"other_current_liability\": \"liability\", \"credit_card\": \"liability\", \"long_term_liability\": \"liability\", \"other_liability\": \"liability\", \"accounts_payable\": \"liability\", \"equity\": \"equity\", \"income\": \"income\", \"other_income\": \"income\", \"expense\": \"expense\", \"cost_of_goods_sold\": \"expense\", \"other_expense\": \"expense\"}, \"other\")",
+   "name": "trim(col(\"account_name\"))"
+  },
+  "notes": [
+   "matched template zoho_books_chart_of_accounts@1: Zoho Books chart of accounts: one row per account"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "1001",
+    "group_name": "cash",
+    "is_bank": "false",
+    "kind": "asset",
+    "name": "Petty Cash",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "code": "460000000000388",
+    "group_name": "income",
+    "is_bank": "false",
+    "kind": "income",
+    "name": "Sales",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "code": "1010",
+    "group_name": "bank",
+    "is_bank": "true",
+    "kind": "asset",
+    "name": "HDFC Current Account",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"account_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "ledger_account",
+  "template": "template:zoho_books_chart_of_accounts@1"
+ },
+ "contacts": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"contact_id\"))",
+   "legal_name": "trim(col(\"company_name\"))",
+   "lifecycle_stage": "map_values(col(\"status\"), {\"active\": \"active\", \"inactive\": \"inactive\"}, \"other\")",
+   "name": "trim(col(\"contact_name\"))",
+   "type": "if_(regex_match(col(\"contact_type\"), \"^vendor$\"), \"vendor\", \"b2b\")"
+  },
+  "notes": [
+   "matched template zoho_books_contacts@1: Zoho Books contacts: one row per customer or vendor"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "460000000050001",
+    "legal_name": "Kumar Traders",
+    "lifecycle_stage": "active",
+    "name": "Kumar Traders",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b"
+   },
+   {
+    "code": "460000000050002",
+    "legal_name": "Lotus Wellness Pvt Ltd",
+    "lifecycle_stage": "active",
+    "name": "Lotus Wellness Pvt Ltd",
+    "reasons": [],
+    "row": 2,
+    "type": "b2b"
+   },
+   {
+    "code": "460000000050003",
+    "legal_name": null,
+    "lifecycle_stage": "inactive",
+    "name": "FitGear Supplies",
+    "reasons": [],
+    "row": 3,
+    "type": "vendor"
+   }
+  ],
+  "source_pk": "trim(col(\"contact_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:zoho_books_contacts@1"
+ },
+ "credit_notes": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "credit_note",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 808000,
+       "read": 808000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "currency": "upper(trim(col(\"currency_code\")))",
+   "issued_on": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"creditnote_number\"), col(\"creditnote_id\"))",
+   "status": "map_values(col(\"status\"), {\"draft\": \"draft\", \"open\": \"open\", \"closed\": \"applied\", \"void\": \"void\"}, \"other\")",
+   "total_minor": "to_minor(cast(col(\"total\"), decimal), upper(trim(col(\"currency_code\"))))"
+  },
+  "notes": [
+   "matched template zoho_books_credit_notes@1: Zoho Books credit notes: one row per credit given to a customer"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "currency": "INR",
+    "issued_on": "2026-01-12",
+    "number": "CN-00007",
+    "reasons": [],
+    "row": 1,
+    "status": "open",
+    "total_minor": "472000"
+   },
+   {
+    "currency": "INR",
+    "issued_on": "2026-01-16",
+    "number": "CN-00008",
+    "reasons": [],
+    "row": 2,
+    "status": "applied",
+    "total_minor": "236000"
+   },
+   {
+    "currency": "INR",
+    "issued_on": "2026-02-05",
+    "number": "CN-00009",
+    "reasons": [],
+    "row": 3,
+    "status": "void",
+    "total_minor": "100000"
+   }
+  ],
+  "source_pk": "trim(col(\"creditnote_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "credit_note",
+  "template": "template:zoho_books_credit_notes@1"
+ },
+ "customer_payments": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "method",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 10370075,
+       "read": 10370075,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"bcy_amount\"), decimal), \"INR\")",
+   "code": "coalesce(col(\"payment_number\"), col(\"payment_id\"))",
+   "currency": "\"INR\"",
+   "direction": "\"received\"",
+   "method": "map_values(col(\"payment_mode\"), {\"cash\": \"cash\", \"check\": \"cheque\", \"cheque\": \"cheque\", \"bank transfer\": \"bank_transfer\", \"bank remittance\": \"bank_transfer\", \"credit card\": \"card\", \"upi\": \"upi\"}, \"other\")",
+   "paid_at": "parse_datetime(col(\"date\"), \"%Y-%m-%d\", \"UTC\")",
+   "reference": "trim(col(\"reference_number\"))",
+   "status": "\"captured\""
+  },
+  "notes": [
+   "matched template zoho_books_customer_payments@1: Zoho Books customer payments: one row per payment received"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "10000000",
+    "code": "PAY-0007",
+    "currency": "INR",
+    "direction": "received",
+    "method": "bank_transfer",
+    "paid_at": "2026-01-25T00:00:00+00:00",
+    "reasons": [],
+    "reference": "UTR8812",
+    "row": 1,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "250000",
+    "code": "PAY-0008",
+    "currency": "INR",
+    "direction": "received",
+    "method": "cash",
+    "paid_at": "2026-01-27T00:00:00+00:00",
+    "reasons": [],
+    "reference": null,
+    "row": 2,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "120075",
+    "code": "PAY-0009",
+    "currency": "INR",
+    "direction": "received",
+    "method": "cheque",
+    "paid_at": "2026-02-03T00:00:00+00:00",
+    "reasons": [],
+    "reference": "CHQ-55",
+    "row": 3,
+    "status": "captured"
+   }
+  ],
+  "source_pk": "trim(col(\"payment_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:zoho_books_customer_payments@1"
+ },
+ "invoices": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "invoice",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "total_minor",
+       "loaded": 17745050,
+       "read": 17745050,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 7745050,
+       "read": 7745050,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"balance\"), decimal), upper(trim(col(\"currency_code\"))))",
+   "currency": "upper(trim(col(\"currency_code\")))",
+   "due_on": "parse_date(col(\"due_date\"), \"%Y-%m-%d\")",
+   "issued_on": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "number": "coalesce(col(\"invoice_number\"), col(\"invoice_id\"))",
+   "status": "map_values(col(\"status\"), {\"draft\": \"draft\", \"sent\": \"issued\", \"viewed\": \"issued\", \"unpaid\": \"issued\", \"overdue\": \"overdue\", \"partially_paid\": \"partially_paid\", \"paid\": \"paid\", \"void\": \"void\"}, \"other\")",
+   "total_minor": "to_minor(cast(col(\"total\"), decimal), upper(trim(col(\"currency_code\"))))"
+  },
+  "notes": [
+   "matched template zoho_books_invoices@1: Zoho Books invoices: one row per document"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "5900000",
+    "currency": "INR",
+    "due_on": "2026-01-20",
+    "issued_on": "2026-01-05",
+    "number": "INV-000041",
+    "reasons": [],
+    "row": 1,
+    "status": "overdue",
+    "total_minor": "5900000"
+   },
+   {
+    "balance_due_minor": "1800050",
+    "currency": "INR",
+    "due_on": "2026-02-10",
+    "issued_on": "2026-01-08",
+    "number": "INV-000042",
+    "reasons": [],
+    "row": 2,
+    "status": "partially_paid",
+    "total_minor": "11800050"
+   },
+   {
+    "balance_due_minor": "45000",
+    "currency": "USD",
+    "due_on": null,
+    "issued_on": "2026-02-05",
+    "number": "INV-000043",
+    "reasons": [],
+    "row": 3,
+    "status": "draft",
+    "total_minor": "45000"
+   }
+  ],
+  "source_pk": "trim(col(\"invoice_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "invoice",
+  "template": "template:zoho_books_invoices@1"
+ },
+ "items": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_rate",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "price_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "price_minor",
+       "loaded": 30089950,
+       "read": 30089950,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "coalesce(col(\"sku\"), col(\"item_id\"))",
+   "currency": "\"INR\"",
+   "is_active": "regex_match(col(\"status\"), \"^active$\")",
+   "kind": "map_values(col(\"product_type\"), {\"goods\": \"goods\", \"service\": \"service\", \"digital_service\": \"digital\"}, \"other\")",
+   "name": "trim(col(\"name\"))",
+   "price_minor": "to_minor(cast(col(\"rate\"), decimal), \"INR\")",
+   "tax_rate": "cast(col(\"tax_percentage\"), decimal)",
+   "unit": "trim(col(\"unit\"))"
+  },
+  "notes": [
+   "matched template zoho_books_items@1: Zoho Books items: one row per good or service"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "TM-T9",
+    "currency": "INR",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Commercial treadmill T9",
+    "price_minor": "28500000",
+    "reasons": [],
+    "row": 1,
+    "tax_rate": "18.0000000000",
+    "unit": "pcs"
+   },
+   {
+    "code": "460000000060002",
+    "currency": "INR",
+    "is_active": "true",
+    "kind": "service",
+    "name": "Personal training (10 sessions)",
+    "price_minor": "1500050",
+    "reasons": [],
+    "row": 2,
+    "tax_rate": "18.0000000000",
+    "unit": "pack"
+   },
+   {
+    "code": "RB-3",
+    "currency": "INR",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Resistance bands set",
+    "price_minor": "89900",
+    "reasons": [],
+    "row": 3,
+    "tax_rate": "12.0000000000",
+    "unit": "pcs"
+   }
+  ],
+  "source_pk": "trim(col(\"item_id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:zoho_books_items@1"
+ }
+}

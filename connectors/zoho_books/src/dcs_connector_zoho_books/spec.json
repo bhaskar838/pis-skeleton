@@ -1,0 +1,108 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "zoho_books",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "oauth2",
+      "provider": "zoho"
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "organization_id": {
+        "type": "string",
+        "title": "Organisation ID",
+        "pattern": "^[0-9]{1,24}$",
+        "description": "Only to read another than the default organisation: its ID, as Zoho Books shows it."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "streams": [
+    {
+      "name": "invoices",
+      "title": "Invoices",
+      "description": "Invoices with their status, dates, totals and balance. Read whole on every sync.",
+      "primary_key": [
+        "invoice_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "contacts",
+      "title": "Contacts",
+      "description": "Customers and vendors: name, company, type, status. Read whole on every sync.",
+      "primary_key": [
+        "contact_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "customer_payments",
+      "title": "Customer payments",
+      "description": "Payments received: date, mode, amount, reference. Read whole on every sync.",
+      "primary_key": [
+        "payment_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "bills",
+      "title": "Bills",
+      "description": "Vendors' bills with their status, dates, totals and balance. Read whole on every sync.",
+      "primary_key": [
+        "bill_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "items",
+      "title": "Items",
+      "description": "Goods and services sold: SKU, rate, unit, tax. Read whole on every sync.",
+      "primary_key": [
+        "item_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "chart_of_accounts",
+      "title": "Chart of accounts",
+      "description": "Accounts with their code and type. Read whole on every sync.",
+      "primary_key": [
+        "account_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "credit_notes",
+      "title": "Credit notes",
+      "description": "Credit given to customers, and what remains of it. Read whole on every sync.",
+      "primary_key": [
+        "creditnote_id"
+      ],
+      "cursor_field": null,
+      "default": true,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 1,
+    "scope": "credential"
+  }
+}

@@ -4,7 +4,7 @@ Generated from `catalog/seed/` by `scripts/catalog_coverage.py` (ADR-0128); do n
 without evidence (`verified_source`, `verified_at`) is a hypothesis and does not count as researched
 (Phase 4 plan D11).
 
-201 systems: 161 verified, 40 hypotheses; 10 with a DCS connector.
+201 systems: 161 verified, 40 hypotheses; 12 with a DCS connector.
 
 | API coverage | Verified | Hypotheses |
 |---|---|---|
@@ -133,7 +133,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | MSG91 (`msg91`) | messaging | cloud | PARTIAL | none | api_key | unknown | [2026-12-22](https://docs.msg91.com/sms) |
 | MySQL (`mysql`) | database | hybrid | NONE | none | unknown | unknown | [2026-12-22](https://dev.mysql.com/doc/refman/8.4/en/binary-log.html) |
 | Notion (`notion`) | productivity, project_management | cloud | FULL | none | bearer_token, oauth2 | yes | [2026-12-21](https://developers.notion.com/reference/post-database-query) |
-| Odoo (`odoo`) | erp, accounting | hybrid | FULL | none | api_key | unknown | [2026-12-21](https://www.odoo.com/documentation/18.0/developer/reference/external_api.html) |
+| Odoo (`odoo`) | erp, accounting | hybrid | FULL | `odoo` | api_key | unknown | [2026-12-21](https://www.odoo.com/documentation/18.0/developer/reference/external_api.html) |
 | Odoo CRM (`odoo_crm`) | crm | hybrid | FULL | none | api_key | unknown | [2026-12-21](https://www.odoo.com/documentation/18.0/developer/reference/external_api.html) |
 | Omnisend (`omnisend`) | email, marketing | cloud | PARTIAL | none | api_key, oauth2 | unknown | [2026-12-22](https://api-docs.omnisend.com/reference/get_contacts.md) |
 | OpenCart (`opencart`) | ecommerce | self_hosted | NONE | none | unknown | unknown | hypothesis |
@@ -209,7 +209,7 @@ without evidence (`verified_source`, `verified_at`) is a hypothesis and does not
 | Zendesk Sell (`zendesk_sell`) | crm | cloud | PARTIAL | none | oauth2, bearer_token | unknown | [2026-12-21](https://developer.zendesk.com/api-reference/sales-crm/introduction/) |
 | Zenoti (`zenoti`) | vertical_saas, clinic | cloud | PARTIAL | none | api_key, bearer_token | unknown | [2026-12-22](https://docs.zenoti.com/docs/authentication.md) |
 | Zoho Analytics (`zoho_analytics`) | analytics | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/analytics/api/v2/bulk-api/export-data.html) |
-| Zoho Books (`zoho_books`) | accounting | cloud | FULL | none | oauth2 | unknown | [2026-12-21](https://www.zoho.com/books/api/v3/introduction/) |
+| Zoho Books (`zoho_books`) | accounting | cloud | FULL | `zoho_books` | oauth2 | unknown | [2026-12-21](https://www.zoho.com/books/api/v3/introduction/) |
 | Zoho CRM (`zoho_crm`) | crm | cloud | FULL | `zoho_crm` | oauth2 | yes | [2026-12-21](https://www.zoho.com/crm/developer/docs/api/v8/get-records.html) |
 | Zoho Desk (`zoho_desk`) | support | cloud | PARTIAL | none | oauth2 | unknown | hypothesis |
 | Zoho Inventory (`zoho_inventory`) | erp, retail | cloud | PARTIAL | none | oauth2 | unknown | [2026-12-22](https://www.zoho.com/inventory/api/v1/invoices/) |

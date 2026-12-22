@@ -1,0 +1,137 @@
+{
+  "connector_spec_version": "1.0",
+  "connector": "odoo",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "api_key",
+      "fields": [
+        {
+          "name": "api_key",
+          "title": "API key",
+          "secret": true,
+          "max_length": 128
+        }
+      ],
+      "help": "In Odoo: your Preferences, then Account Security, then New API Key. Odoo Online needs a Custom plan for its external API."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "title": "Odoo address",
+        "format": "uri",
+        "description": "Your database's address, https only: https://northwind.odoo.com"
+      },
+      "database": {
+        "type": "string",
+        "title": "Database",
+        "maxLength": 100,
+        "pattern": "^[^\\s].*$",
+        "description": "Its name, as the database selector shows it (on Odoo Online, the address's name)."
+      },
+      "login": {
+        "type": "string",
+        "title": "Login",
+        "maxLength": 200,
+        "pattern": "^[^\\s].*$",
+        "description": "The user the API key belongs to, as they sign in to Odoo."
+      }
+    },
+    "required": [
+      "url",
+      "database",
+      "login"
+    ],
+    "additionalProperties": false
+  },
+  "hosts": [
+    "url"
+  ],
+  "streams": [
+    {
+      "name": "partners",
+      "title": "Contacts",
+      "description": "Customers, vendors and people (res.partner), archived ones too. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "invoices",
+      "title": "Customer invoices",
+      "description": "Posted and draft invoices (account.move) with totals and what is due. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "bills",
+      "title": "Vendor bills",
+      "description": "Vendors' bills (account.move) with totals and what is due. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "payments",
+      "title": "Payments",
+      "description": "Payments received and sent (account.payment). Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "products",
+      "title": "Products",
+      "description": "Products and services (product.product), archived ones too. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "sale_orders",
+      "title": "Sales orders",
+      "description": "Quotations and orders (sale.order) with their totals. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": true,
+      "history": "all"
+    },
+    {
+      "name": "crm_leads",
+      "title": "CRM leads",
+      "description": "Leads and opportunities (crm.lead), when the CRM app is installed. Read by last change.",
+      "primary_key": [
+        "id"
+      ],
+      "cursor_field": "write_date",
+      "default": false,
+      "history": "all"
+    }
+  ],
+  "rate_limit": {
+    "strategy": "fixed",
+    "default_rps": 2,
+    "scope": "credential"
+  }
+}

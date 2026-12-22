@@ -1,0 +1,144 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/invoices/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/invoices",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "invoices": [
+            {
+              "invoice_id": "460000000081001",
+              "invoice_number": "INV-000041",
+              "status": "overdue",
+              "date": "2026-01-05",
+              "due_date": "2026-01-20",
+              "customer_id": "460000000050001",
+              "customer_name": "Kumar Traders",
+              "currency_code": "INR",
+              "total": 59000,
+              "balance": 59000,
+              "last_modified_time": "2026-01-21T10:15:00+0530"
+            },
+            {
+              "invoice_id": "460000000081002",
+              "invoice_number": "INV-000042",
+              "status": "partially_paid",
+              "date": "2026-01-08",
+              "due_date": "2026-02-10",
+              "customer_id": "460000000050002",
+              "customer_name": "Lotus Wellness Pvt Ltd",
+              "currency_code": "INR",
+              "total": 118000.5,
+              "balance": 18000.5,
+              "last_modified_time": "2026-02-02T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "invoices",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/invoices",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "invoices": [
+            {
+              "invoice_id": "460000000081003",
+              "invoice_number": "INV-000043",
+              "status": "draft",
+              "date": "2026-02-05",
+              "due_date": null,
+              "customer_id": "460000000050002",
+              "customer_name": "Lotus Wellness Pvt Ltd",
+              "currency_code": "USD",
+              "total": 450,
+              "balance": 450,
+              "last_modified_time": "2026-02-05T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "invoices",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

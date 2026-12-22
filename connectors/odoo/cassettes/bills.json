@@ -1,0 +1,172 @@
+{
+  "cassette_version": 1,
+  "connector": "odoo",
+  "synthetic": true,
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "common",
+            "method": "authenticate",
+            "args": [
+              "northwind-fitness",
+              "accounts@northwind.example.com",
+              "cassette-api-key",
+              {}
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": 7
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "object",
+            "method": "execute_kw",
+            "args": [
+              "northwind-fitness",
+              7,
+              "cassette-api-key",
+              "account.move",
+              "search_read",
+              [
+                [
+                  [
+                    "move_type",
+                    "=",
+                    "in_invoice"
+                  ]
+                ]
+              ],
+              {
+                "fields": [
+                  "id",
+                  "name",
+                  "move_type",
+                  "state",
+                  "payment_state",
+                  "partner_id",
+                  "invoice_date",
+                  "invoice_date_due",
+                  "currency_id",
+                  "amount_untaxed",
+                  "amount_tax",
+                  "amount_total",
+                  "amount_residual",
+                  "create_date",
+                  "write_date"
+                ],
+                "offset": 0,
+                "limit": 500,
+                "order": "write_date asc, id asc"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": [
+            {
+              "id": 401,
+              "name": "BILL/2026/01/0005",
+              "move_type": "in_invoice",
+              "state": "posted",
+              "payment_state": "paid",
+              "partner_id": [
+                16,
+                "FitGear Supplies"
+              ],
+              "invoice_date": "2026-01-03",
+              "invoice_date_due": "2026-02-05",
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 300000,
+              "amount_tax": 54000,
+              "amount_total": 354000,
+              "amount_residual": 0,
+              "create_date": "2026-01-03 04:30:00",
+              "write_date": "2026-01-28 04:30:00"
+            },
+            {
+              "id": 402,
+              "name": "BILL/2026/01/0006",
+              "move_type": "in_invoice",
+              "state": "cancel",
+              "payment_state": "not_paid",
+              "partner_id": [
+                16,
+                "FitGear Supplies"
+              ],
+              "invoice_date": "2026-01-10",
+              "invoice_date_due": "2026-01-20",
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 4000,
+              "amount_tax": 720,
+              "amount_total": 4720,
+              "amount_residual": 4720,
+              "create_date": "2026-01-10 04:30:00",
+              "write_date": "2026-02-01 04:30:00"
+            },
+            {
+              "id": 403,
+              "name": "BILL/2026/02/0001",
+              "move_type": "in_invoice",
+              "state": "posted",
+              "payment_state": "in_payment",
+              "partner_id": [
+                16,
+                "FitGear Supplies"
+              ],
+              "invoice_date": "2026-02-02",
+              "invoice_date_due": false,
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 800,
+              "amount_tax": 0,
+              "amount_total": 800,
+              "amount_residual": 0,
+              "create_date": "2026-02-02 04:30:00",
+              "write_date": "2026-02-03 04:30:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

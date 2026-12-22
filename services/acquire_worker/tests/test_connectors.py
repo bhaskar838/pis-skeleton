@@ -38,11 +38,13 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "freshsales",
         "hubspot",
         "leadsquared",
+        "odoo",
         "pipedrive",
         "quickbooks_online",
         "razorpay",
         "salesforce",
         "xero",
+        "zoho_books",
         "zoho_crm",
     ]
     shipped = registry.get("razorpay")

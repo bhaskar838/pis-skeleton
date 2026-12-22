@@ -1,0 +1,172 @@
+{
+  "cassette_version": 1,
+  "connector": "odoo",
+  "synthetic": true,
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "common",
+            "method": "authenticate",
+            "args": [
+              "northwind-fitness",
+              "accounts@northwind.example.com",
+              "cassette-api-key",
+              {}
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": 7
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "object",
+            "method": "execute_kw",
+            "args": [
+              "northwind-fitness",
+              7,
+              "cassette-api-key",
+              "account.move",
+              "search_read",
+              [
+                [
+                  [
+                    "move_type",
+                    "=",
+                    "out_invoice"
+                  ]
+                ]
+              ],
+              {
+                "fields": [
+                  "id",
+                  "name",
+                  "move_type",
+                  "state",
+                  "payment_state",
+                  "partner_id",
+                  "invoice_date",
+                  "invoice_date_due",
+                  "currency_id",
+                  "amount_untaxed",
+                  "amount_tax",
+                  "amount_total",
+                  "amount_residual",
+                  "create_date",
+                  "write_date"
+                ],
+                "offset": 0,
+                "limit": 500,
+                "order": "write_date asc, id asc"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": [
+            {
+              "id": 301,
+              "name": "INV/2026/00041",
+              "move_type": "out_invoice",
+              "state": "posted",
+              "payment_state": "not_paid",
+              "partner_id": [
+                14,
+                "Lotus Wellness Pvt Ltd"
+              ],
+              "invoice_date": "2026-01-05",
+              "invoice_date_due": "2026-02-07",
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 50000,
+              "amount_tax": 9000,
+              "amount_total": 59000,
+              "amount_residual": 59000,
+              "create_date": "2026-01-05 04:30:00",
+              "write_date": "2026-01-05 04:30:00"
+            },
+            {
+              "id": 302,
+              "name": "INV/2026/00042",
+              "move_type": "out_invoice",
+              "state": "posted",
+              "payment_state": "partial",
+              "partner_id": [
+                15,
+                "Ravi Kumar"
+              ],
+              "invoice_date": "2026-01-08",
+              "invoice_date_due": "2026-01-23",
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "amount_untaxed": 1000.5,
+              "amount_tax": 180.09,
+              "amount_total": 1180.59,
+              "amount_residual": 180.59,
+              "create_date": "2026-01-08 04:30:00",
+              "write_date": "2026-01-25 04:30:00"
+            },
+            {
+              "id": 303,
+              "name": "/",
+              "move_type": "out_invoice",
+              "state": "draft",
+              "payment_state": "not_paid",
+              "partner_id": [
+                14,
+                "Lotus Wellness Pvt Ltd"
+              ],
+              "invoice_date": false,
+              "invoice_date_due": false,
+              "currency_id": [
+                2,
+                "USD"
+              ],
+              "amount_untaxed": 450,
+              "amount_tax": 0,
+              "amount_total": 450,
+              "amount_residual": 450,
+              "create_date": "2026-02-05 04:30:00",
+              "write_date": "2026-02-05 04:30:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

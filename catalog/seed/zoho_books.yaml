@@ -1,4 +1,5 @@
 # Zoho Books (accounting). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0134): one organisation of the account, read whole.
 id: zoho_books
 display_name: Zoho Books
 vendor_url: https://www.zoho.com/books/
@@ -7,7 +8,7 @@ deployment: cloud
 regions_common: [global, in, us, mena]
 channels:
   api:
-    connector: null
+    connector: zoho_books
     auth: [oauth2]
     coverage: FULL
     objects: [contacts, invoices, estimates, sales_orders, sales_receipts, recurring_invoices, credit_notes,
@@ -20,7 +21,7 @@ channels:
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: zoho_books
 verified_source: https://www.zoho.com/books/api/v3/introduction/
 verified_at: "2026-12-21"
 notes: ""

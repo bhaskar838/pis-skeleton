@@ -1,0 +1,138 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/credit-notes/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/creditnotes",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "creditnotes": [
+            {
+              "creditnote_id": "460000000095001",
+              "creditnote_number": "CN-00007",
+              "status": "open",
+              "date": "2026-01-12",
+              "customer_id": "460000000050001",
+              "customer_name": "Kumar Traders",
+              "currency_code": "INR",
+              "total": 4720,
+              "balance": 4720
+            },
+            {
+              "creditnote_id": "460000000095002",
+              "creditnote_number": "CN-00008",
+              "status": "closed",
+              "date": "2026-01-16",
+              "customer_id": "460000000050002",
+              "customer_name": "Lotus Wellness Pvt Ltd",
+              "currency_code": "INR",
+              "total": 2360,
+              "balance": 0
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "credit_notes",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/creditnotes",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "creditnotes": [
+            {
+              "creditnote_id": "460000000095003",
+              "creditnote_number": "CN-00009",
+              "status": "void",
+              "date": "2026-02-05",
+              "customer_id": "460000000050002",
+              "customer_name": "Lotus Wellness Pvt Ltd",
+              "currency_code": "INR",
+              "total": 1000,
+              "balance": 0
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "credit_notes",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/contacts/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/contacts",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "contacts": [
+            {
+              "contact_id": "460000000050001",
+              "contact_name": "Kumar Traders",
+              "company_name": "Kumar Traders",
+              "contact_type": "customer",
+              "status": "active",
+              "currency_code": "INR",
+              "outstanding_receivable_amount": 59000,
+              "last_modified_time": "2026-01-04T10:15:00+0530"
+            },
+            {
+              "contact_id": "460000000050002",
+              "contact_name": "Lotus Wellness Pvt Ltd",
+              "company_name": "Lotus Wellness Pvt Ltd",
+              "contact_type": "customer",
+              "status": "active",
+              "currency_code": "INR",
+              "outstanding_receivable_amount": 18450.5,
+              "last_modified_time": "2026-01-09T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "contacts",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/contacts",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "contacts": [
+            {
+              "contact_id": "460000000050003",
+              "contact_name": "FitGear Supplies",
+              "company_name": null,
+              "contact_type": "vendor",
+              "status": "inactive",
+              "currency_code": "INR",
+              "outstanding_receivable_amount": 0,
+              "last_modified_time": "2026-01-26T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "contacts",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/chart-of-accounts/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/chartofaccounts",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "chartofaccounts": [
+            {
+              "account_id": "460000000000361",
+              "account_name": "Petty Cash",
+              "account_code": "1001",
+              "account_type": "cash",
+              "is_active": true,
+              "is_user_created": false,
+              "last_modified_time": "2026-01-01T10:15:00+0530"
+            },
+            {
+              "account_id": "460000000000388",
+              "account_name": "Sales",
+              "account_code": null,
+              "account_type": "income",
+              "is_active": true,
+              "is_user_created": false,
+              "last_modified_time": "2026-01-01T11:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "chart_of_accounts",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/chartofaccounts",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "chartofaccounts": [
+            {
+              "account_id": "460000000000412",
+              "account_name": "HDFC Current Account",
+              "account_code": "1010",
+              "account_type": "bank",
+              "is_active": true,
+              "is_user_created": true,
+              "last_modified_time": "2026-01-14T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "chart_of_accounts",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

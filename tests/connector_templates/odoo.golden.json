@@ -1,0 +1,924 @@
+{
+ "bills": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "bill",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 30480000,
+       "read": 30480000,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 5472000,
+       "read": 5472000,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 35952000,
+       "read": 35952000,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 472000,
+       "read": 472000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"amount_residual\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "currency": "coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\")",
+   "due_on": "parse_date(col(\"invoice_date_due\"), \"%Y-%m-%d\")",
+   "issued_on": "coalesce(parse_date(col(\"invoice_date\"), \"%Y-%m-%d\"), local_date(parse_datetime(col(\"create_date\"), \"%Y-%m-%d %H:%M:%S\", \"UTC\"), \"UTC\"))",
+   "number": "trim(col(\"name\"))",
+   "status": "if_(regex_match(col(\"state\"), \"^draft$\"), \"draft\", if_(regex_match(col(\"state\"), \"^cancel$\"), \"cancelled\", map_values(col(\"payment_state\"), {\"not_paid\": \"issued\", \"partial\": \"partially_paid\", \"in_payment\": \"paid\", \"paid\": \"paid\", \"reversed\": \"void\"}, \"other\")))",
+   "subtotal_minor": "to_minor(cast(col(\"amount_untaxed\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "tax_minor": "to_minor(cast(col(\"amount_tax\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "total_minor": "to_minor(cast(col(\"amount_total\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))"
+  },
+  "notes": [
+   "matched template odoo_bills@1: Odoo vendor bills: one row per document"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "0",
+    "currency": "INR",
+    "due_on": "2026-02-05",
+    "issued_on": "2026-01-03",
+    "number": "BILL/2026/01/0005",
+    "reasons": [],
+    "row": 1,
+    "status": "paid",
+    "subtotal_minor": "30000000",
+    "tax_minor": "5400000",
+    "total_minor": "35400000"
+   },
+   {
+    "balance_due_minor": "472000",
+    "currency": "INR",
+    "due_on": "2026-01-20",
+    "issued_on": "2026-01-10",
+    "number": "BILL/2026/01/0006",
+    "reasons": [],
+    "row": 2,
+    "status": "cancelled",
+    "subtotal_minor": "400000",
+    "tax_minor": "72000",
+    "total_minor": "472000"
+   },
+   {
+    "balance_due_minor": "0",
+    "currency": "INR",
+    "due_on": null,
+    "issued_on": "2026-02-02",
+    "number": "BILL/2026/02/0001",
+    "reasons": [],
+    "row": 3,
+    "status": "paid",
+    "subtotal_minor": "80000",
+    "tax_minor": "0",
+    "total_minor": "80000"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "bill",
+  "template": "template:odoo_bills@1"
+ },
+ "crm_leads": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "lead",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "company_name": "trim(col(\"partner_name\"))",
+   "email": "email_norm(col(\"email_from\"))",
+   "full_name": "coalesce(col(\"contact_name\"), col(\"name\"))",
+   "interest": "trim(col(\"name\"))",
+   "phone_e164": "phone_e164(col(\"phone\"), \"IN\")",
+   "status": "if_(regex_match(col(\"active\"), \"^true$\"), if_(regex_match(col(\"type\"), \"^opportunity$\"), \"qualified\", \"new\"), \"lost\")"
+  },
+  "notes": [
+   "matched template odoo_crm_leads@1: Odoo CRM: one row per lead or opportunity, archived (lost) ones too"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "91",
+    "company_name": "Lotus Wellness Pvt Ltd",
+    "email": "meera.iyer@example.com",
+    "full_name": "Meera Iyer",
+    "interest": "Corporate wellness pilot",
+    "phone_e164": "+919886044556",
+    "reasons": [],
+    "row": 1,
+    "status": "qualified"
+   },
+   {
+    "code": "92",
+    "company_name": "Pillai Fitness Studio",
+    "email": "nisha.pillai@example.com",
+    "full_name": "Nisha Pillai",
+    "interest": "Website enquiry",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "status": "new"
+   },
+   {
+    "code": "93",
+    "company_name": "Coastal Sports Club",
+    "email": null,
+    "full_name": "Franchise",
+    "interest": "Franchise",
+    "phone_e164": "+918040001234",
+    "reasons": [],
+    "row": 3,
+    "status": "lost"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "lead",
+  "template": "template:odoo_crm_leads@1"
+ },
+ "invoices": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "invoice",
+     "fields": [
+      {
+       "field": "issued_on",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "due_on",
+       "misfits": 0,
+       "present": 2
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "balance_due_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 5145050,
+       "read": 5145050,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 918009,
+       "read": 918009,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 6063059,
+       "read": 6063059,
+       "total_row": null
+      },
+      {
+       "field": "balance_due_minor",
+       "loaded": 5963059,
+       "read": 5963059,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "balance_due_minor": "to_minor(cast(col(\"amount_residual\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "currency": "coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\")",
+   "due_on": "parse_date(col(\"invoice_date_due\"), \"%Y-%m-%d\")",
+   "issued_on": "coalesce(parse_date(col(\"invoice_date\"), \"%Y-%m-%d\"), local_date(parse_datetime(col(\"create_date\"), \"%Y-%m-%d %H:%M:%S\", \"UTC\"), \"UTC\"))",
+   "number": "trim(col(\"name\"))",
+   "status": "if_(regex_match(col(\"state\"), \"^draft$\"), \"draft\", if_(regex_match(col(\"state\"), \"^cancel$\"), \"cancelled\", map_values(col(\"payment_state\"), {\"not_paid\": \"issued\", \"partial\": \"partially_paid\", \"in_payment\": \"paid\", \"paid\": \"paid\", \"reversed\": \"void\"}, \"other\")))",
+   "subtotal_minor": "to_minor(cast(col(\"amount_untaxed\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "tax_minor": "to_minor(cast(col(\"amount_tax\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "total_minor": "to_minor(cast(col(\"amount_total\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))"
+  },
+  "notes": [
+   "matched template odoo_invoices@1: Odoo customer invoices: one row per document"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "balance_due_minor": "5900000",
+    "currency": "INR",
+    "due_on": "2026-02-07",
+    "issued_on": "2026-01-05",
+    "number": "INV/2026/00041",
+    "reasons": [],
+    "row": 1,
+    "status": "issued",
+    "subtotal_minor": "5000000",
+    "tax_minor": "900000",
+    "total_minor": "5900000"
+   },
+   {
+    "balance_due_minor": "18059",
+    "currency": "INR",
+    "due_on": "2026-01-23",
+    "issued_on": "2026-01-08",
+    "number": "INV/2026/00042",
+    "reasons": [],
+    "row": 2,
+    "status": "partially_paid",
+    "subtotal_minor": "100050",
+    "tax_minor": "18009",
+    "total_minor": "118059"
+   },
+   {
+    "balance_due_minor": "45000",
+    "currency": "USD",
+    "due_on": null,
+    "issued_on": "2026-02-05",
+    "number": "/",
+    "reasons": [],
+    "row": 3,
+    "status": "draft",
+    "subtotal_minor": "45000",
+    "tax_minor": "0",
+    "total_minor": "45000"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "invoice",
+  "template": "template:odoo_invoices@1"
+ },
+ "partners": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "party",
+     "fields": [
+      {
+       "field": "type",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "lifecycle_stage",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "first_seen_at",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "code": "trim(col(\"id\"))",
+   "email": "email_norm(col(\"email\"))",
+   "first_seen_at": "parse_datetime(col(\"create_date\"), \"%Y-%m-%d %H:%M:%S\", \"UTC\")",
+   "lifecycle_stage": "if_(regex_match(col(\"active\"), \"^true$\"), \"active\", \"inactive\")",
+   "name": "trim(col(\"name\"))",
+   "phone_e164": "phone_e164(col(\"phone\"), \"IN\")",
+   "type": "if_(regex_match(col(\"supplier_rank\"), \"^0$\"), if_(regex_match(col(\"is_company\"), \"^true$\"), \"b2b\", \"b2c\"), if_(regex_match(col(\"customer_rank\"), \"^0$\"), \"vendor\", \"both\"))"
+  },
+  "notes": [
+   "matched template odoo_partners@1: Odoo contacts: one row per partner, archived ones too"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "code": "14",
+    "email": "accounts@lotus.example.com",
+    "first_seen_at": "2026-01-02T04:30:00+00:00",
+    "lifecycle_stage": "active",
+    "name": "Lotus Wellness Pvt Ltd",
+    "phone_e164": "+918025550101",
+    "reasons": [],
+    "row": 1,
+    "type": "b2b"
+   },
+   {
+    "code": "15",
+    "email": null,
+    "first_seen_at": "2026-01-21T04:30:00+00:00",
+    "lifecycle_stage": "active",
+    "name": "Ravi Kumar",
+    "phone_e164": null,
+    "reasons": [],
+    "row": 2,
+    "type": "b2c"
+   },
+   {
+    "code": "16",
+    "email": "orders@fitgear.example.com",
+    "first_seen_at": "2026-01-15T04:30:00+00:00",
+    "lifecycle_stage": "inactive",
+    "name": "FitGear Supplies",
+    "phone_e164": "+912260007000",
+    "reasons": [],
+    "row": 3,
+    "type": "vendor"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "party",
+  "template": "template:odoo_partners@1"
+ },
+ "payments": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "payment",
+     "fields": [
+      {
+       "field": "direction",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "paid_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "amount_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "amount_minor",
+       "loaded": 35550025,
+       "read": 35550025,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "amount_minor": "to_minor(cast(col(\"amount\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "code": "coalesce(col(\"name\"), col(\"id\"))",
+   "currency": "coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\")",
+   "direction": "map_values(col(\"payment_type\"), {\"inbound\": \"received\", \"outbound\": \"paid\"}, \"received\")",
+   "paid_at": "parse_datetime(col(\"date\"), \"%Y-%m-%d\", \"UTC\")",
+   "status": "map_values(col(\"state\"), {\"draft\": \"pending\", \"posted\": \"captured\", \"paid\": \"captured\", \"cancel\": \"failed\"}, \"other\")"
+  },
+  "notes": [
+   "matched template odoo_payments@1: Odoo payments: one row per payment received or sent"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "amount_minor": "100000",
+    "code": "PBNK1/2026/00007",
+    "currency": "INR",
+    "direction": "received",
+    "paid_at": "2026-01-25T00:00:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "35400000",
+    "code": "PBNK1/2026/00008",
+    "currency": "INR",
+    "direction": "paid",
+    "paid_at": "2026-01-28T00:00:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "captured"
+   },
+   {
+    "amount_minor": "50025",
+    "code": "53",
+    "currency": "INR",
+    "direction": "received",
+    "paid_at": "2026-02-06T00:00:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "pending"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "payment",
+  "template": "template:odoo_payments@1"
+ },
+ "products": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "product",
+     "fields": [
+      {
+       "field": "kind",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "price_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "cost_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "is_active",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "price_minor",
+       "loaded": 30089950,
+       "read": 30089950,
+       "total_row": null
+      },
+      {
+       "field": "cost_minor",
+       "loaded": 21045000,
+       "read": 21045000,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "category": "trim(col(\"categ_id.name\"))",
+   "code": "coalesce(col(\"default_code\"), col(\"id\"))",
+   "cost_minor": "to_minor(cast(col(\"standard_price\"), decimal), \"INR\")",
+   "currency": "\"INR\"",
+   "is_active": "regex_match(col(\"active\"), \"^true$\")",
+   "kind": "map_values(col(\"type\"), {\"consu\": \"goods\", \"product\": \"goods\", \"service\": \"service\", \"combo\": \"bundle\"}, \"other\")",
+   "name": "trim(col(\"name\"))",
+   "price_minor": "to_minor(cast(col(\"list_price\"), decimal), \"INR\")"
+  },
+  "notes": [
+   "matched template odoo_products@1: Odoo products: one row per product or service, archived ones too"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "category": "All / Equipment",
+    "code": "TM-T9",
+    "cost_minor": "21000000",
+    "currency": "INR",
+    "is_active": "true",
+    "kind": "goods",
+    "name": "Commercial treadmill T9",
+    "price_minor": "28500000",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "category": "All / Services",
+    "code": "32",
+    "cost_minor": "0",
+    "currency": "INR",
+    "is_active": "true",
+    "kind": "service",
+    "name": "Personal training (10 sessions)",
+    "price_minor": "1500050",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "category": "All / Equipment",
+    "code": "RB-3",
+    "cost_minor": "45000",
+    "currency": "INR",
+    "is_active": "false",
+    "kind": "goods",
+    "name": "Resistance bands set",
+    "price_minor": "89900",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "product",
+  "template": "template:odoo_products@1"
+ },
+ "sale_orders": {
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "order",
+     "fields": [
+      {
+       "field": "status",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "ordered_at",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "currency",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "subtotal_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "tax_minor",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "total_minor",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": [
+      {
+       "field": "subtotal_minor",
+       "loaded": 5145050,
+       "read": 5145050,
+       "total_row": null
+      },
+      {
+       "field": "tax_minor",
+       "loaded": 918009,
+       "read": 918009,
+       "total_row": null
+      },
+      {
+       "field": "total_minor",
+       "loaded": 6063059,
+       "read": 6063059,
+       "total_row": null
+      }
+     ]
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "currency": "coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\")",
+   "number": "trim(col(\"name\"))",
+   "ordered_at": "parse_datetime(col(\"date_order\"), \"%Y-%m-%d %H:%M:%S\", \"UTC\")",
+   "status": "map_values(col(\"state\"), {\"draft\": \"pending\", \"sent\": \"pending\", \"sale\": \"confirmed\", \"done\": \"fulfilled\", \"cancel\": \"cancelled\"}, \"other\")",
+   "subtotal_minor": "to_minor(cast(col(\"amount_untaxed\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "tax_minor": "to_minor(cast(col(\"amount_tax\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))",
+   "total_minor": "to_minor(cast(col(\"amount_total\"), decimal), coalesce(upper(trim(col(\"currency_id.name\"))), \"INR\"))"
+  },
+  "notes": [
+   "matched template odoo_sale_orders@1: Odoo sales orders: one row per quotation or order"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "currency": "INR",
+    "number": "S00041",
+    "ordered_at": "2026-01-04T06:30:00+00:00",
+    "reasons": [],
+    "row": 1,
+    "status": "confirmed",
+    "subtotal_minor": "5000000",
+    "tax_minor": "900000",
+    "total_minor": "5900000"
+   },
+   {
+    "currency": "INR",
+    "number": "S00042",
+    "ordered_at": "2026-01-07T11:30:00+00:00",
+    "reasons": [],
+    "row": 2,
+    "status": "pending",
+    "subtotal_minor": "100050",
+    "tax_minor": "18009",
+    "total_minor": "118059"
+   },
+   {
+    "currency": "USD",
+    "number": "S00043",
+    "ordered_at": "2026-02-04T09:30:00+00:00",
+    "reasons": [],
+    "row": 3,
+    "status": "cancelled",
+    "subtotal_minor": "45000",
+    "tax_minor": "0",
+    "total_minor": "45000"
+   }
+  ],
+  "source_pk": "trim(col(\"id\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "order",
+  "template": "template:odoo_sale_orders@1"
+ }
+}

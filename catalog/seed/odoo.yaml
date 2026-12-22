@@ -1,4 +1,5 @@
 # Odoo (ERP). Checked against the vendor's documentation on 2026-12-21 (P4-T1a).
+# DCS ships its connector (ADR-0134): JSON-RPC at the database's own address, by last change.
 id: odoo
 display_name: Odoo
 vendor_url: https://www.odoo.com
@@ -8,7 +9,7 @@ deployment: hybrid
 regions_common: [global, in, eu, mena]
 channels:
   api:
-    connector: null
+    connector: odoo
     auth: [api_key]
     coverage: FULL
     objects: [partners, sale_orders, purchase_orders, invoices, payments, products, stock_moves, crm_leads, projects,
@@ -16,11 +17,11 @@ channels:
     gaps: []
     rate_limits: null
     plan_requirements: "Odoo Online: the external API only on Custom plans; any self-hosted or Odoo.sh database"
-    incremental: null
+    incremental: true
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: odoo
 verified_source: https://www.odoo.com/documentation/18.0/developer/reference/external_api.html
 verified_at: "2026-12-21"
 notes: "XML-RPC search, read and search_read on any model, with a password or an API key (14.0 on). A self-hosted

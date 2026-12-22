@@ -1,0 +1,149 @@
+{
+  "cassette_version": 1,
+  "connector": "odoo",
+  "synthetic": true,
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "common",
+            "method": "authenticate",
+            "args": [
+              "northwind-fitness",
+              "accounts@northwind.example.com",
+              "cassette-api-key",
+              {}
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": 7
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "object",
+            "method": "execute_kw",
+            "args": [
+              "northwind-fitness",
+              7,
+              "cassette-api-key",
+              "product.product",
+              "search_read",
+              [
+                [
+                  "|",
+                  [
+                    "active",
+                    "=",
+                    true
+                  ],
+                  [
+                    "active",
+                    "=",
+                    false
+                  ]
+                ]
+              ],
+              {
+                "fields": [
+                  "id",
+                  "name",
+                  "default_code",
+                  "type",
+                  "list_price",
+                  "standard_price",
+                  "categ_id",
+                  "active",
+                  "create_date",
+                  "write_date"
+                ],
+                "offset": 0,
+                "limit": 500,
+                "order": "write_date asc, id asc"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": [
+            {
+              "id": 31,
+              "name": "Commercial treadmill T9",
+              "default_code": "TM-T9",
+              "type": "consu",
+              "list_price": 285000,
+              "standard_price": 210000,
+              "categ_id": [
+                6,
+                "All / Equipment"
+              ],
+              "active": true,
+              "create_date": "2026-01-01 04:30:00",
+              "write_date": "2026-01-02 04:30:00"
+            },
+            {
+              "id": 32,
+              "name": "Personal training (10 sessions)",
+              "default_code": false,
+              "type": "service",
+              "list_price": 15000.5,
+              "standard_price": 0,
+              "categ_id": [
+                7,
+                "All / Services"
+              ],
+              "active": true,
+              "create_date": "2026-01-01 04:30:00",
+              "write_date": "2026-01-07 04:30:00"
+            },
+            {
+              "id": 33,
+              "name": "Resistance bands set",
+              "default_code": "RB-3",
+              "type": "consu",
+              "list_price": 899,
+              "standard_price": 450,
+              "categ_id": [
+                6,
+                "All / Equipment"
+              ],
+              "active": false,
+              "create_date": "2026-01-03 04:30:00",
+              "write_date": "2026-02-01 04:30:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "cassette_version": 1,
+  "connector": "odoo",
+  "synthetic": true,
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "common",
+            "method": "authenticate",
+            "args": [
+              "northwind-fitness",
+              "accounts@northwind.example.com",
+              "cassette-api-key",
+              {}
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": 7
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "object",
+            "method": "execute_kw",
+            "args": [
+              "northwind-fitness",
+              7,
+              "cassette-api-key",
+              "sale.order",
+              "search_read",
+              [
+                []
+              ],
+              {
+                "fields": [
+                  "id",
+                  "name",
+                  "partner_id",
+                  "date_order",
+                  "state",
+                  "amount_untaxed",
+                  "amount_tax",
+                  "amount_total",
+                  "currency_id",
+                  "create_date",
+                  "write_date"
+                ],
+                "offset": 0,
+                "limit": 500,
+                "order": "write_date asc, id asc"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": [
+            {
+              "id": 81,
+              "name": "S00041",
+              "partner_id": [
+                14,
+                "Lotus Wellness Pvt Ltd"
+              ],
+              "date_order": "2026-01-04 06:30:00",
+              "state": "sale",
+              "amount_untaxed": 50000,
+              "amount_tax": 9000,
+              "amount_total": 59000,
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "create_date": "2026-01-04 04:30:00",
+              "write_date": "2026-01-05 04:30:00"
+            },
+            {
+              "id": 82,
+              "name": "S00042",
+              "partner_id": [
+                15,
+                "Ravi Kumar"
+              ],
+              "date_order": "2026-01-07 11:30:00",
+              "state": "sent",
+              "amount_untaxed": 1000.5,
+              "amount_tax": 180.09,
+              "amount_total": 1180.59,
+              "currency_id": [
+                20,
+                "INR"
+              ],
+              "create_date": "2026-01-07 04:30:00",
+              "write_date": "2026-01-08 04:30:00"
+            },
+            {
+              "id": 83,
+              "name": "S00043",
+              "partner_id": [
+                14,
+                "Lotus Wellness Pvt Ltd"
+              ],
+              "date_order": "2026-02-04 09:30:00",
+              "state": "cancel",
+              "amount_untaxed": 450,
+              "amount_tax": 0,
+              "amount_total": 450,
+              "currency_id": [
+                2,
+                "USD"
+              ],
+              "create_date": "2026-02-04 04:30:00",
+              "write_date": "2026-02-05 04:30:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

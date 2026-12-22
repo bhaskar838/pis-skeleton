@@ -1,0 +1,141 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/customer-payments/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/customerpayments",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "customerpayments": [
+            {
+              "payment_id": "460000000090001",
+              "payment_number": "PAY-0007",
+              "invoice_number": "INV-000042",
+              "date": "2026-01-25",
+              "payment_mode": "Bank Transfer",
+              "amount": 100000,
+              "bcy_amount": 100000,
+              "reference_number": "UTR8812",
+              "customer_id": "460000000050002",
+              "customer_name": "Lotus Wellness Pvt Ltd"
+            },
+            {
+              "payment_id": "460000000090002",
+              "payment_number": "PAY-0008",
+              "invoice_number": null,
+              "date": "2026-01-27",
+              "payment_mode": "Cash",
+              "amount": 2500,
+              "bcy_amount": 2500,
+              "reference_number": null,
+              "customer_id": "460000000050001",
+              "customer_name": "Kumar Traders"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "customer_payments",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/customerpayments",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "customerpayments": [
+            {
+              "payment_id": "460000000090003",
+              "payment_number": "PAY-0009",
+              "invoice_number": null,
+              "date": "2026-02-03",
+              "payment_mode": "Check",
+              "amount": 1200.75,
+              "bcy_amount": 1200.75,
+              "reference_number": "CHQ-55",
+              "customer_id": "460000000050001",
+              "customer_name": "Kumar Traders"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "customer_payments",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

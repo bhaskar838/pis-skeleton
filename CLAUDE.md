@@ -114,7 +114,9 @@ Commit format: conventional commits.
   leads made objects from attribute pairs (`transform`); `quickbooks_online` and `xero` (ADR-0133): QuickBooks'
   company kept from the sign-in's callback (`realmId`, a provider `keep` with `from: callback`) and its paging
   written into the query (`QueryPages`), Xero's organisation found by `GET /Connections` (`stream_for`) and its
-  Microsoft JSON dates written as instants (`iso_dates`). The Makefile, CI and `gate.sh` (which loops over
+  Microsoft JSON dates written as instants (`iso_dates`); `zoho_books` and `odoo` (ADR-0134): Zoho Books' one
+  organisation found by `GET /organizations`, Odoo's JSON-RPC at the address the owner types (a spec `hosts`
+  setting), its `[id, name]` links made objects (`odoo_record`). The Makefile, CI and `gate.sh` (which loops over
   `connectors/*`) run each connector's tests at a 95% floor
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for

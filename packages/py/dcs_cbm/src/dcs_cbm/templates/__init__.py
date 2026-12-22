@@ -7,12 +7,14 @@ from dcs_cbm.templates import (
     generic,
     hubspot,
     leadsquared,
+    odoo,
     pipedrive,
     quickbooks_online,
     razorpay,
     salesforce,
     tally,
     xero,
+    zoho_books,
     zoho_crm,
 )
 from dcs_cbm.templates.format import CURRENCY, Dsl, Found, Role, Template, Value, match, normalise
@@ -28,6 +30,8 @@ TEMPLATES: tuple[Template, ...] = (
     *leadsquared.TEMPLATES,
     *quickbooks_online.TEMPLATES,
     *xero.TEMPLATES,
+    *zoho_books.TEMPLATES,
+    *odoo.TEMPLATES,
     *generic.TEMPLATES,
 )
 

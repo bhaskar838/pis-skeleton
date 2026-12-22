@@ -90,7 +90,7 @@ def test_every_stream_has_its_scope_in_the_provider_file() -> None:
     provider = load_providers()["zoho"]
     assert set(provider.connector_scopes["zoho_crm"]) == set(STREAMS)
     assert scopes_for(provider, "zoho_crm", ["deals", "users"]) == [
-        "ZohoCRM.modules.deals.READ", "ZohoCRM.settings.modules.READ", "ZohoCRM.users.READ",
+        "ZohoCRM.modules.deals.READ", "ZohoCRM.users.READ",
     ]  # fmt: skip
 
 

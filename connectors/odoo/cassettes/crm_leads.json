@@ -1,0 +1,150 @@
+{
+  "cassette_version": 1,
+  "connector": "odoo",
+  "synthetic": true,
+  "reference": "https://www.odoo.com/documentation/18.0/developer/reference/external_api.html",
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "common",
+            "method": "authenticate",
+            "args": [
+              "northwind-fitness",
+              "accounts@northwind.example.com",
+              "cassette-api-key",
+              {}
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": 7
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/jsonrpc",
+        "query": {},
+        "headers": {},
+        "json": {
+          "jsonrpc": "2.0",
+          "method": "call",
+          "id": 1,
+          "params": {
+            "service": "object",
+            "method": "execute_kw",
+            "args": [
+              "northwind-fitness",
+              7,
+              "cassette-api-key",
+              "crm.lead",
+              "search_read",
+              [
+                [
+                  "|",
+                  [
+                    "active",
+                    "=",
+                    true
+                  ],
+                  [
+                    "active",
+                    "=",
+                    false
+                  ]
+                ]
+              ],
+              {
+                "fields": [
+                  "id",
+                  "name",
+                  "type",
+                  "contact_name",
+                  "partner_name",
+                  "email_from",
+                  "phone",
+                  "stage_id",
+                  "active",
+                  "create_date",
+                  "write_date"
+                ],
+                "offset": 0,
+                "limit": 500,
+                "order": "write_date asc, id asc"
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": [
+            {
+              "id": 91,
+              "name": "Corporate wellness pilot",
+              "type": "opportunity",
+              "contact_name": "Meera Iyer",
+              "partner_name": "Lotus Wellness Pvt Ltd",
+              "email_from": "meera.iyer@example.com",
+              "phone": "+91 98860 44556",
+              "stage_id": [
+                2,
+                "Qualified"
+              ],
+              "active": true,
+              "create_date": "2026-01-06 04:30:00",
+              "write_date": "2026-01-12 04:30:00"
+            },
+            {
+              "id": 92,
+              "name": "Website enquiry",
+              "type": "lead",
+              "contact_name": "Nisha Pillai",
+              "partner_name": "Pillai Fitness Studio",
+              "email_from": "nisha.pillai@example.com",
+              "phone": false,
+              "stage_id": false,
+              "active": true,
+              "create_date": "2026-01-09 04:30:00",
+              "write_date": "2026-01-09 04:30:00"
+            },
+            {
+              "id": 93,
+              "name": "Franchise",
+              "type": "opportunity",
+              "contact_name": false,
+              "partner_name": "Coastal Sports Club",
+              "email_from": false,
+              "phone": "+91 80 4000 1234",
+              "stage_id": [
+                1,
+                "New"
+              ],
+              "active": false,
+              "create_date": "2026-01-10 04:30:00",
+              "write_date": "2026-01-20 04:30:00"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

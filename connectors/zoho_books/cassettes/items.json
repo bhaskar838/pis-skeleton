@@ -1,0 +1,135 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/items/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/items",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "items": [
+            {
+              "item_id": "460000000060001",
+              "name": "Commercial treadmill T9",
+              "status": "active",
+              "rate": 285000,
+              "unit": "pcs",
+              "sku": "TM-T9",
+              "product_type": "goods",
+              "tax_percentage": 18
+            },
+            {
+              "item_id": "460000000060002",
+              "name": "Personal training (10 sessions)",
+              "status": "active",
+              "rate": 15000.5,
+              "unit": "pack",
+              "sku": null,
+              "product_type": "service",
+              "tax_percentage": 18
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "items",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/items",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "items": [
+            {
+              "item_id": "460000000060003",
+              "name": "Resistance bands set",
+              "status": "inactive",
+              "rate": 899,
+              "unit": "pcs",
+              "sku": "RB-3",
+              "product_type": "goods",
+              "tax_percentage": 12
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "items",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}

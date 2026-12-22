@@ -17,7 +17,6 @@ scope_separator: ","
 authorize_params:
   access_type: offline
 scopes:
-  base: [ZohoCRM.users.READ, ZohoCRM.settings.modules.READ]
   connectors:
     zoho_crm:
       leads: [ZohoCRM.modules.leads.READ]
@@ -29,6 +28,17 @@ scopes:
       calls: [ZohoCRM.modules.calls.READ]
       events: [ZohoCRM.modules.events.READ]
       users: [ZohoCRM.users.READ]
+    # Zoho Books (P4-T7f, ADR-0134): every stream also reads the organisations (ZohoBooks.settings.READ). Its reference
+    # confirms invoices, contacts, customerpayments and settings; bills, creditnotes and the chart of accounts'
+    # (accountants) are checked when DCS's app exists (P4-Q2).
+    zoho_books:
+      invoices: [ZohoBooks.invoices.READ, ZohoBooks.settings.READ]
+      contacts: [ZohoBooks.contacts.READ, ZohoBooks.settings.READ]
+      customer_payments: [ZohoBooks.customerpayments.READ, ZohoBooks.settings.READ]
+      bills: [ZohoBooks.bills.READ, ZohoBooks.settings.READ]
+      items: [ZohoBooks.settings.READ]
+      chart_of_accounts: [ZohoBooks.accountants.READ, ZohoBooks.settings.READ]
+      credit_notes: [ZohoBooks.creditnotes.READ, ZohoBooks.settings.READ]
 keep:
   api_domain:
     pattern: ^https://www\.zohoapis\.(com|eu|in|com\.au|jp|com\.cn|ca)$

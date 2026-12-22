@@ -1,0 +1,144 @@
+{
+  "cassette_version": 1,
+  "connector": "zoho_books",
+  "synthetic": true,
+  "reference": "https://www.zoho.com/books/api/v3/bills/",
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/organizations",
+        "query": {},
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "organizations": [
+            {
+              "organization_id": "60012345678",
+              "name": "Northwind Fitness",
+              "is_default_org": true,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            },
+            {
+              "organization_id": "60012345999",
+              "name": "Northwind Test Org",
+              "is_default_org": false,
+              "currency_code": "INR",
+              "country": "India",
+              "time_zone": "Asia/Calcutta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/bills",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "1"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "bills": [
+            {
+              "bill_id": "460000000070001",
+              "bill_number": "FG-551",
+              "vendor_id": "460000000050003",
+              "vendor_name": "FitGear Supplies",
+              "status": "open",
+              "date": "2026-01-03",
+              "due_date": "2026-02-05",
+              "currency_code": "INR",
+              "total": 354000,
+              "balance": 354000,
+              "last_modified_time": "2026-01-03T10:15:00+0530"
+            },
+            {
+              "bill_id": "460000000070002",
+              "bill_number": "PWR-12",
+              "vendor_id": "460000000050003",
+              "vendor_name": "FitGear Supplies",
+              "status": "paid",
+              "date": "2026-01-10",
+              "due_date": "2026-01-20",
+              "currency_code": "INR",
+              "total": 4720,
+              "balance": 0,
+              "last_modified_time": "2026-01-21T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "bills",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 1,
+            "has_more_page": true
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/books/v3/bills",
+        "query": {
+          "per_page": "200",
+          "organization_id": "60012345678",
+          "page": "2"
+        },
+        "headers": {
+          "Authorization": "Zoho-oauthtoken cassette-access-token"
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "code": 0,
+          "message": "success",
+          "bills": [
+            {
+              "bill_id": "460000000070003",
+              "bill_number": "OLD-9",
+              "vendor_id": "460000000050003",
+              "vendor_name": "FitGear Supplies",
+              "status": "overdue",
+              "date": "2026-01-12",
+              "due_date": "2026-01-19",
+              "currency_code": "INR",
+              "total": 800,
+              "balance": 800,
+              "last_modified_time": "2026-01-26T10:15:00+0530"
+            }
+          ],
+          "page_context": {
+            "per_page": 200,
+            "report_name": "bills",
+            "sort_column": "created_time",
+            "sort_order": "D",
+            "page": 2,
+            "has_more_page": false
+          }
+        }
+      }
+    }
+  ]
+}
