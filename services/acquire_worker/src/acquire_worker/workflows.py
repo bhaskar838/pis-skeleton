@@ -388,8 +388,8 @@ class ExchangeCodeWorkflow:
         return result
 
 
-REFRESH_AHEAD = timedelta(minutes=10)
-PROBE_EVERY = timedelta(minutes=5)
+REFRESH_AHEAD = timedelta(minutes=10)  # until an activity answers the panel's (wheels.token_refresh_minutes)
+PROBE_EVERY = timedelta(minutes=5)  # likewise (wheels.token_probe_minutes)
 RETRY_EVERY = timedelta(minutes=5)
 IDLE_TURN = timedelta(days=1)  # with nothing due it still wakes daily: a turn, so history stays bounded
 TURNS = 200  # loop turns before continue-as-new: about a day of probes
@@ -411,11 +411,13 @@ class TokenWorkflow:
     """An OAuth source's tokens kept usable (P4-T5c, plan D5, ADR-0123): its only refresher, so two refreshes never
     race over a rotating refresh token.
 
-    * Refresh ahead: ``REFRESH_AHEAD`` before the access token expires (``acquire.refresh_token``, which refreshes
-      only when it must unless forced). A refresh that fails for a reason that may pass (the vendor out of reach, an
-      error) is tried again ``RETRY_EVERY`` later.
-    * Probe: every ``PROBE_EVERY``, the connector's cheap check with the stored access token (``acquire.probe_token``;
-      not while the source is paused). A refused probe forces a refresh and probes again.
+    * Refresh ahead: the panel's ``wheels.token_refresh_minutes`` before the access token expires
+      (``acquire.refresh_token``, which refreshes only when it must unless forced). A refresh that fails for a reason
+      that may pass (the vendor out of reach, an error) is tried again ``RETRY_EVERY`` later.
+    * Probe: every ``wheels.token_probe_minutes``, the connector's cheap check with the stored access token
+      (``acquire.probe_token``; not while the source is paused). A refused probe forces a refresh and probes again.
+      Both minutes come back with each activity's answer, so a change on the panel holds from the next refresh or
+      probe.
     * A sync's request (``TOKEN_REFRESH_SIGNAL`` with the sync's workflow ID): answered with ``TOKEN_ANSWER_SIGNAL``.
       One forced refresh serves every request that arrived before it began; one that arrives while it runs is served
       by its result. So the vendor sees one refresh, whoever asks.
@@ -438,6 +440,8 @@ class TokenWorkflow:
         self.refresh_due: datetime | None = None
         self.probe_due: datetime | None = None
         self.expires_at: str | None = None
+        self.ahead = REFRESH_AHEAD
+        self.probe_every = PROBE_EVERY
 
     @workflow.signal(name=TOKEN_STORED_SIGNAL)
     def on_stored(self, why: str) -> None:
@@ -459,14 +463,14 @@ class TokenWorkflow:
         try:
             if not self.waiting and not self.signed_in:
                 await self._refresh(token, force=False)
-                self.probe_due = workflow.now() + PROBE_EVERY
+                self.probe_due = workflow.now() + self.probe_every
             turns = 0
             while True:
                 if self.signed_in:
                     self.signed_in, self.waiting = False, False
                     self.generation += 1
                     await self._refresh(token, force=False)  # learns the new tokens' expiry
-                    self.probe_due = workflow.now() + PROBE_EVERY
+                    self.probe_due = workflow.now() + self.probe_every
                 elif self.waiting:
                     await self._answer_all(TokenAnswer(False, self.generation, "needs_reauth"))
                     await self._signalled(IDLE_TURN)
@@ -518,6 +522,9 @@ class TokenWorkflow:
                 raise SourceGoneError from None
             workflow.logger.warning("a token refresh failed", extra={"cause": type(exc.cause).__name__})
             result = RefreshTokenResult("retry", INTERNAL_ERROR)
+        else:
+            self.ahead = timedelta(minutes=result.ahead_minutes)
+            self.probe_every = timedelta(minutes=result.probe_minutes)
         if result.status == "gone":
             raise SourceGoneError
         if result.status == "refused":
@@ -532,12 +539,14 @@ class TokenWorkflow:
         self.can_refresh = result.can_refresh
         self.expires_at = result.expires_at
         expires = datetime.fromisoformat(result.expires_at) if result.expires_at else None
-        self.refresh_due = expires - REFRESH_AHEAD if expires is not None and result.can_refresh else None
+        self.refresh_due = expires - self.ahead if expires is not None and result.can_refresh else None
         return result.status
 
     async def _probe(self, token: TokenInput) -> None:
-        self.probe_due = workflow.now() + PROBE_EVERY
+        started = workflow.now()
+        self.probe_due = started + self.probe_every
         probed = await self._probe_once(token)
+        self.probe_due = started + self.probe_every  # the interval the panel gives now
         if probed != "refused":
             return
         if not self.can_refresh:
@@ -563,6 +572,7 @@ class TokenWorkflow:
                 raise SourceGoneError from None
             workflow.logger.warning("a token probe failed", extra={"cause": type(exc.cause).__name__})
             return "retry"
+        self.probe_every = timedelta(minutes=result.probe_minutes)
         if result.status == "gone":
             raise SourceGoneError
         return result.status

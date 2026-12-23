@@ -37,6 +37,7 @@ from control_api.quota import QuotaActivities
 from control_api.realtime import RedisPublisher
 from control_api.reauth import ReauthActivities, ensure
 from control_api.registry import RegistryActivities
+from control_api.run_files import RunFileActivities
 from control_api.settings import ControlSettings, get_settings
 from control_api.temporal import connect
 from control_api.toolkit import AssessmentActivities, ClientStarter
@@ -48,6 +49,9 @@ from control_api.workflows.inputs import (
     FRESHNESS_SCHEDULE_ID,
     FRESHNESS_WORKFLOW,
     FRESHNESS_WORKFLOW_ID,
+    RUN_FILES_SCHEDULE_ID,
+    RUN_FILES_WORKFLOW,
+    RUN_FILES_WORKFLOW_ID,
     TENANT_MIGRATE_WORKFLOW,
 )
 from dcs_cbm import CBM_VERSION
@@ -146,6 +150,24 @@ async def ensure_freshness_schedule(client: Client, settings: ControlSettings) -
         pass
 
 
+async def ensure_run_files_schedule(client: Client, settings: ControlSettings) -> None:
+    """Run-file retention daily at 03:30 UTC (P4-Q8, ADR-0151), created once; Temporal keeps it."""
+    try:
+        await client.create_schedule(
+            RUN_FILES_SCHEDULE_ID,
+            Schedule(
+                action=ScheduleActionStartWorkflow(
+                    RUN_FILES_WORKFLOW, id=RUN_FILES_WORKFLOW_ID, task_queue=settings.temporal_task_queue
+                ),
+                spec=ScheduleSpec(cron_expressions=["30 3 * * *"]),
+                policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP),
+            ),
+        )
+        log.info("created schedule", extra={"schedule": RUN_FILES_SCHEDULE_ID})
+    except ScheduleAlreadyRunningError:
+        pass
+
+
 def tenant_migrate_workflow_id(version: str = CBM_VERSION) -> str:
     return f"wf:tenant-migrate:platform:cbm-{version}"
 
@@ -194,6 +216,7 @@ async def main() -> None:
     await ensure_schedules(client, settings)
     await ensure_tenant_migrations(client, settings)
     await ensure_freshness_schedule(client, settings)
+    await ensure_run_files_schedule(client, settings)
     acts = build_activities(settings)
     assessment = AssessmentActivities(settings, acts.db, acts.vault, acts.publisher, acts.config)
     tool_schedules = schedules.ScheduleActivities(settings, acts.db)
@@ -205,6 +228,7 @@ async def main() -> None:
     drives = DriveFileActivities(settings, acts.db)  # a drive's fetched files made uploads (ADR-0147)
     # API sources' schedules, each firing's run and the freshness sweep (ADR-0125)
     source_acts = source_schedules.SourceScheduleActivities(acts.db, acts.config, acts.publisher, acts.mailer)
+    run_files = RunFileActivities(acts.db, acts.config, acts.store)  # run-file retention (ADR-0151)
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
@@ -216,7 +240,8 @@ async def main() -> None:
         + contract.all()
         + reauth.all()
         + drives.all()
-        + source_acts.all(),
+        + source_acts.all()
+        + run_files.all(),
         interceptors=[TracingInterceptor()],
     )
     registry = Worker(

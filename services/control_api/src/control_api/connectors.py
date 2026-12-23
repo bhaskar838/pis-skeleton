@@ -617,6 +617,13 @@ async def sync(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: Sou
         )
         if busy is not None:
             raise _running(busy)
+        cap = await state.config.get_int(source_schedules.CAP_KEY)
+        if await source_schedules.syncs_under_way(session, ctx.org_id) >= cap:
+            raise ProblemError(
+                409,
+                slug="syncs-busy",
+                detail=f"{cap} of your sources are syncing now, as many as may at once. Try again when one ends.",
+            )
         run = SyncRun(
             org_id=ctx.org_id, source_id=source_id, trigger="manual", status="queued", workflow_id=wf_id
         )

@@ -29,8 +29,9 @@ from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import RefreshTokenInput
 from acquire_worker.credentials import transit_key
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
-from acquire_worker.tokens import TokenActivities
+from acquire_worker.tokens import TOKEN_PROBE_MINUTES, TOKEN_REFRESH_MINUTES, TokenActivities
 from acquire_worker.worker import record_versions
+from control_api.audit import Actor
 from control_api.config import ConfigRegistry
 from control_api.db import Database
 from control_api.keys import build_key_service
@@ -279,16 +280,31 @@ async def test_the_token_lifecycle_keeps_a_sign_in_usable_until_the_vendor_revok
     later = timedelta()
     tokens = TokenActivities(oauth, clock=lambda: datetime.now(UTC) + later)
 
-    # Thirty minutes to go: nothing to do, the vendor is not asked.
+    # Thirty minutes to go: nothing to do, the vendor is not asked. Each answer carries the panel's minutes.
     fresh = await tokens.refresh_token(RefreshTokenInput(token))
     assert (fresh.status, fresh.can_refresh) == ("fresh", True) and len(state.access) == 1
+    assert (fresh.ahead_minutes, fresh.probe_minutes) == (10, 5)
     assert (await tokens.probe_token(token)).status == "ok"
+
+    # Refresh 40 minutes ahead on the panel: thirty to go is due, and the probe answers its new interval.
+    actor = Actor.system("test")
+    await control.state.config.set(TOKEN_REFRESH_MINUTES, 40, actor=actor)
+    await control.state.config.set(TOKEN_PROBE_MINUTES, 2, actor=actor)
+    oauth.config.invalidate()
+    try:
+        early = await tokens.refresh_token(RefreshTokenInput(token))
+        assert (early.status, early.ahead_minutes, early.probe_minutes) == ("refreshed", 40, 2)
+        assert (await tokens.probe_token(token)).probe_minutes == 2
+    finally:
+        await control.state.config.reset(TOKEN_REFRESH_MINUTES, actor=actor)
+        await control.state.config.reset(TOKEN_PROBE_MINUTES, actor=actor)
+        oauth.config.invalidate()
 
     # Due (25 minutes on): refreshed, the new set sealed in place of the old; the static refresh token kept.
     before = await sealed(control, source_id)
     later = timedelta(minutes=25)
     due = await tokens.refresh_token(RefreshTokenInput(token))
-    assert due.status == "refreshed" and due.can_refresh and len(state.access) == 2
+    assert due.status == "refreshed" and due.can_refresh and len(state.access) == 3
     assert due.expires_at is not None and datetime.fromisoformat(due.expires_at) > datetime.now(UTC) + later
     assert await sealed(control, source_id) != before and len(state.refresh) == 1
     assert (await tokens.probe_token(token)).status == "ok"

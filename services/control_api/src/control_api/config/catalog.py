@@ -839,6 +839,44 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         max=48,
         used_from="P4",
     ),
+    SettingDef(
+        "wheels.max_concurrent_syncs",
+        "wheels",
+        "Syncs at once per organisation",
+        "How many of an organisation's API sources may sync at the same time. A sync asked for beyond it is refused "
+        "with a word to try again; a schedule's firing is skipped until its next turn, and webhooks wait. Until plans "
+        "set it per tier (Phase 8), it is one value for every organisation.",
+        "int",
+        2,
+        min=1,
+        max=20,
+        used_from="P4",
+    ),
+    # ---- OAuth tokens (P4-T5c, plan D5, ADR-0123)
+    SettingDef(
+        "wheels.token_refresh_minutes",
+        "wheels",
+        "Refresh tokens ahead (minutes)",
+        "An OAuth source's access token is refreshed this long before it expires, so a sync never starts with one "
+        "about to lapse.",
+        "int",
+        10,
+        min=2,
+        max=60,
+        used_from="P4",
+    ),
+    SettingDef(
+        "wheels.token_probe_minutes",
+        "wheels",
+        "Check tokens every (minutes)",
+        "How often each OAuth source's token is tried with the vendor's cheapest call. A token the vendor revoked is "
+        "found within this time: the source then asks for a new sign-in and its managers are told.",
+        "int",
+        5,
+        min=1,
+        max=60,
+        used_from="P4",
+    ),
     # ---- Webhooks from API sources (P4-T6c, plan D7, ADR-0127)
     SettingDef(
         "wheels.webhook_max_kib",
@@ -1190,6 +1228,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         min=0,
         max=1_000_000,
         used_from="P3",
+    ),
+    SettingDef(
+        "engine_bay.run_file_days",
+        "engine_bay",
+        "Keep run files (days)",
+        "A tool run's files (its tables and downloads) are deleted this many days after the run wrote them, once a "
+        "day. The run, its insights and figures stay; only the copy of each file goes.",
+        "int",
+        365,
+        min=1,
+        max=3650,
+        used_from="P4",
     ),
     # ---- Engine bay: the assessment (SPEC §7.3, P3-T5b, ADR-0091, ADR-0092).
     SettingDef(

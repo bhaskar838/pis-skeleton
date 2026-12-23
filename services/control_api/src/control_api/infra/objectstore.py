@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 ZONES = ("landing", "bronze", "exports", "browser-artifacts")
 LOCKED_ZONES = ("landing", "bronze")  # written under Object Lock (compliance) when the deployment enables it
 MARKER = ".dcs-prefix"
+RUN_FILES = "exports/tool-runs/"  # the tool runner's run files (ADR-0102), never under Object Lock
 
 LockMode = Literal["none", "compliance"]
 
@@ -125,6 +126,27 @@ class TenantObjectStore:
             return sorted(o["Key"] for o in out.get("Contents", []))
 
         return await asyncio.to_thread(_list)
+
+    async def expire_run_files(self, tenant_id: str, before: datetime) -> int:
+        """Every version (and delete marker) of the tenant's tool-run files written before ``before`` deleted: the
+        run-file retention (P4-Q8, ADR-0151). How many it deleted."""
+        prefix = f"{tenant_prefix(tenant_id)}{RUN_FILES}"
+
+        def _expire() -> int:
+            old: list[dict[str, str]] = []
+            paginator = self._s3.get_paginator("list_object_versions")
+            for page in paginator.paginate(Bucket=self._cfg.bucket, Prefix=prefix):
+                for v in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]:
+                    if v["LastModified"] < before:
+                        old.append({"Key": v["Key"], "VersionId": v["VersionId"]})
+            for i in range(0, len(old), 1000):
+                self._s3.delete_objects(
+                    Bucket=self._cfg.bucket,
+                    Delete={"Objects": old[i : i + 1000], "Quiet": True},  # type: ignore[typeddict-item]
+                )
+            return len(old)
+
+        return await asyncio.to_thread(_expire)
 
     async def delete_prefix(self, tenant_id: str) -> tuple[int, str]:
         """Returns (objects affected, mode) where mode is ``deleted`` or ``lifecycle-tagged``."""

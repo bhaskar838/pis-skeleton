@@ -359,6 +359,30 @@ async def test_a_firing_makes_a_queued_run_where_the_source_may_sync(
     assert ended is not None and (ended.status, ended.error) == ("cancelled", {"code": "sync_running"})
 
 
+async def test_a_firing_waits_while_the_organisations_syncs_are_at_the_panels_cap(
+    control: Any, org: dict[str, Any], acts: ss.SourceScheduleActivities, panel: Any
+) -> None:
+    """``wheels.max_concurrent_syncs`` (default 2): API syncs running or queued count; a file source's runs never."""
+    first, second, third = [await api_source(control, org) for _ in range(3)]
+    files = await api_source(control, org, channel="upload")
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            insert(SyncRun).values(
+                org_id=uuid.UUID(org["id"]), source_id=uuid.UUID(files), trigger="upload", status="running"
+            )
+        )
+    fire = ActivityEnvironment().run
+    assert (await fire(acts.scheduled_sync, ScheduledSyncInput(org["id"], org["tenant"], first))).sync_run_id
+    assert (await fire(acts.scheduled_sync, ScheduledSyncInput(org["id"], org["tenant"], second))).sync_run_id
+    found = await fire(acts.scheduled_sync, ScheduledSyncInput(org["id"], org["tenant"], third))
+    assert found == ScheduledSync(reason=ss.ORG_BUSY)
+    await panel(ss.CAP_KEY, 3)
+    assert (await fire(acts.scheduled_sync, ScheduledSyncInput(org["id"], org["tenant"], third))).sync_run_id
+    async with control.state.db.platform_tx() as s:  # another organisation's syncs are its own
+        assert await ss.syncs_under_way(s, uuid.uuid4()) == 0
+        assert await ss.syncs_under_way(s, uuid.UUID(org["id"])) == 3
+
+
 @pytest.mark.parametrize(
     ("status", "credential", "reason"),
     [

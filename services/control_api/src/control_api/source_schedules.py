@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -88,6 +88,8 @@ log = logging.getLogger(__name__)
 DEFAULT_KEY: Final = "wheels.api_sync_minutes"
 MIN_KEY: Final = "wheels.min_sync_minutes"
 FACTOR_KEY: Final = "wheels.freshness_factor"
+CAP_KEY: Final = "wheels.max_concurrent_syncs"
+ORG_BUSY: Final = "org_busy"  # the organisation's API syncs are at the panel's cap
 SETTINGS: Final = frozenset({DEFAULT_KEY, MIN_KEY})  # a change to either asks every source's schedule again
 CHANGED_ACTION: Final = "source.schedule_changed"
 STALE_EVENT: Final = "source.stale"
@@ -98,6 +100,25 @@ CREDENTIAL_KINDS: Final = (SOURCE_AUTH_KIND, OAUTH_TOKEN_KIND)
 
 Kind = Literal["default", "custom", "off"]
 State = Literal["fresh", "stale", "unknown", "off"]
+
+
+async def syncs_under_way(s: AsyncSession, org_id: uuid.UUID) -> int:
+    """The organisation's API syncs running, or queued and still to start: what ``wheels.max_concurrent_syncs``
+    caps. Counted under a lock on the organisation for the rest of the transaction, so two requests for different
+    sources count one after the other and never both take the last place."""
+    await s.execute(select(func.pg_advisory_xact_lock(int.from_bytes(org_id.bytes[:8], "big", signed=True))))
+    count = await s.scalar(
+        select(func.count())
+        .select_from(SyncRun)
+        .join(Source, Source.id == SyncRun.source_id)
+        .where(
+            SyncRun.org_id == org_id,
+            Source.channel == "api",
+            (SyncRun.status == "running")
+            | ((SyncRun.status == "queued") & (SyncRun.created_at > _now() - QUEUED_FOR)),
+        )
+    )
+    return int(count or 0)
 
 
 @dataclass(frozen=True)
@@ -401,6 +422,8 @@ class SourceScheduleActivities:
             )
             if busy is not None:
                 return ScheduledSync(reason="sync_running")
+            if await syncs_under_way(s, org_id) >= await self.config.get_int(CAP_KEY):
+                return ScheduledSync(reason=ORG_BUSY)  # the next firing tries again; webhooks wait
             run = SyncRun(
                 org_id=org_id,
                 source_id=source_id,

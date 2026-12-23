@@ -88,6 +88,13 @@ FRESHNESS_ACTIVITY = "sources.freshness"
 FRESHNESS_SCHEDULE_ID = "source-freshness"
 FRESHNESS_WORKFLOW_ID = "wf:source-freshness:platform:sweep"
 
+# Run-file retention (P4-Q8, ADR-0151): ``RunFilesWorkflow``, daily, deletes tool-run files older than the panel's
+# ``engine_bay.run_file_days`` from every tenant's exports zone; the runs and their figures stay.
+RUN_FILES_WORKFLOW = "RunFilesWorkflow"
+RUN_FILES_ACTIVITY = "retention.run_files"
+RUN_FILES_SCHEDULE_ID = "run-files"
+RUN_FILES_WORKFLOW_ID = "wf:run-files:platform:sweep"
+
 
 def sync_schedule_id(tenant_id: str, source_id: str) -> str:
     """The Temporal Schedule of one API source."""

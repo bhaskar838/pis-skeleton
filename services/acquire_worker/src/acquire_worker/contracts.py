@@ -148,18 +148,24 @@ class RefreshTokenResult:
     """``refreshed``: new tokens stored; ``fresh``: none needed (or none possible: ``can_refresh`` false, no refresh
     token); ``refused``: the vendor refused the refresh token (``invalid_grant``), so only a new sign-in helps;
     ``retry``: try again later (``reason``: ``unreachable``, ``vendor_error``, ``app_refused``, ``app_missing``,
-    ``blocked_address``); ``gone``: no OAuth source or tokens to keep. ``expires_at``: ISO 8601, if known."""
+    ``blocked_address``); ``gone``: no OAuth source or tokens to keep. ``expires_at``: ISO 8601, if known.
+    ``ahead_minutes`` and ``probe_minutes``: the panel's ``wheels.token_refresh_minutes`` and
+    ``wheels.token_probe_minutes`` when the activity ran, which the workflow schedules by."""
 
     status: TokenStatus
     reason: str | None = None
     expires_at: str | None = None
     can_refresh: bool = True
+    ahead_minutes: int = 10
+    probe_minutes: int = 5
 
 
 @dataclass(frozen=True)
 class ProbeTokenResult:
     """The connector's cheap check with the stored access token: ``ok``; ``refused`` (401); ``retry`` (anything else
-    the vendor answers, ``reason`` its code); ``paused`` (not probed); ``gone``."""
+    the vendor answers, ``reason`` its code); ``paused`` (not probed); ``gone``. ``probe_minutes``: the panel's
+    ``wheels.token_probe_minutes`` when the activity ran."""
 
     status: ProbeStatus
     reason: str | None = None
+    probe_minutes: int = 5

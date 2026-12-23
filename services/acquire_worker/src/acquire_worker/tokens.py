@@ -1,14 +1,16 @@
 """An OAuth source's tokens kept usable (P4-T5c, plan D5, ADR-0123): the activities ``TokenWorkflow`` runs.
 
 * ``acquire.refresh_token``: opens the source's ``oauth_token`` credential and, when forced or when the access token
-  expires within ``REFRESH_AHEAD``, exchanges the refresh token at the provider's token endpoint with Authlib, behind
-  the egress guard (the token host only) and with the deployment's app, as the code exchange does. The new token set
-  (``token_set``: a static refresh token kept, a rotating one replaced) is sealed in place of the old one. The
-  vendor's ``invalid_grant`` is ``refused``: only a new sign-in helps. Anything else that fails is ``retry``.
+  expires within the panel's ``wheels.token_refresh_minutes``, exchanges the refresh token at the provider's token
+  endpoint with Authlib, behind the egress guard (the token host only) and with the deployment's app, as the code
+  exchange does. The new token set (``token_set``: a static refresh token kept, a rotating one replaced) is sealed in
+  place of the old one. The vendor's ``invalid_grant`` is ``refused``: only a new sign-in helps. Anything else that
+  fails is ``retry``.
 * ``acquire.probe_token``: the connector's own cheap check (``CHECK``) with the stored access token, as a sync makes
   it; a 401 is ``refused``, any other refusal ``retry``. A paused source is not probed.
 
-Both answer ``gone`` when there is nothing to keep: the source deleted, not an OAuth source of a connector this image
+Both answer the panel's refresh-ahead and probe minutes too, which ``TokenWorkflow`` schedules by, and both answer
+``gone`` when there is nothing to keep: the source deleted, not an OAuth source of a connector this image
 ships, or no tokens. Like every activity of this worker they answer statuses and reason codes, never the vendor's
 words, and no log line holds a token or the app's secret.
 """
@@ -19,7 +21,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
@@ -56,7 +58,8 @@ from dcs_contracts.workflows import TokenInput
 
 log = logging.getLogger(__name__)
 
-REFRESH_AHEAD: Final = timedelta(minutes=10)
+TOKEN_REFRESH_MINUTES: Final = "wheels.token_refresh_minutes"  # noqa: S105 - a panel key, not a secret
+TOKEN_PROBE_MINUTES: Final = "wheels.token_probe_minutes"  # noqa: S105
 
 
 def _now() -> datetime:
@@ -131,9 +134,21 @@ class TokenActivities:
             return None
         return _Held(shipped, provider, dict(config.settings), source.status, key, tokens, fields, per_second)
 
+    async def _minutes(self) -> tuple[int, int]:
+        """The panel's refresh-ahead and probe intervals, in minutes."""
+        return (
+            await self.oauth.config.get_int(TOKEN_REFRESH_MINUTES),
+            await self.oauth.config.get_int(TOKEN_PROBE_MINUTES),
+        )
+
     # ------------------------------------------------------------------------------------------------ refresh
     @activity.defn(name=REFRESH_TOKEN_ACTIVITY)
     async def refresh_token(self, inp: RefreshTokenInput) -> RefreshTokenResult:
+        ahead, probe = await self._minutes()
+        result = await self._refresh(inp, timedelta(minutes=ahead))
+        return replace(result, ahead_minutes=ahead, probe_minutes=probe)
+
+    async def _refresh(self, inp: RefreshTokenInput, ahead: timedelta) -> RefreshTokenResult:
         token = inp.token
         context.tenant_id_var.set(token.tenant_id)
         held = await self._held(token)
@@ -144,7 +159,7 @@ class TokenActivities:
         expires = _iso(old.expires_at)
         if not old.refresh_token:
             return RefreshTokenResult("fresh", expires_at=expires, can_refresh=False)
-        if not inp.force and old.expires_at is not None and old.expires_at - now > REFRESH_AHEAD:
+        if not inp.force and old.expires_at is not None and old.expires_at - now > ahead:
             return RefreshTokenResult("fresh", expires_at=expires)
         app = await self.oauth.app(held.provider)
         if app is None:
@@ -183,6 +198,10 @@ class TokenActivities:
     # -------------------------------------------------------------------------------------------------- probe
     @activity.defn(name=PROBE_TOKEN_ACTIVITY)
     async def probe_token(self, token: TokenInput) -> ProbeTokenResult:
+        _, probe = await self._minutes()
+        return replace(await self._probe(token), probe_minutes=probe)
+
+    async def _probe(self, token: TokenInput) -> ProbeTokenResult:
         context.tenant_id_var.set(token.tenant_id)
         held = await self._held(token)
         if held is None:

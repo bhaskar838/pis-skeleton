@@ -145,8 +145,9 @@ async def test_hooks_a_source_cannot_sync_are_dropped_at_once(env: WorkflowEnvir
     assert [d.keys for d in dropped] == [["k1"]]
 
 
-async def test_hooks_wait_for_a_sync_already_running(env: WorkflowEnvironment) -> None:
-    answers = [ScheduledSync(reason="sync_running"), ScheduledSync(sync_run_id="r3")]
+@pytest.mark.parametrize("busy", ["sync_running", "org_busy"])  # the source's own sync, or the org's cap
+async def test_hooks_wait_for_a_sync_already_running(env: WorkflowEnvironment, busy: str) -> None:
+    answers = [ScheduledSync(reason=busy), ScheduledSync(sync_run_id="r3")]
     result, asked, dropped = await hooks(env, answers, ["k1"])
     assert result == 1
     assert [a.inbox for a in asked] == [["k1"], ["k1"]]

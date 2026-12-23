@@ -312,6 +312,9 @@ Commit format: conventional commits.
     at once goes to `NormaliseToolWorkflow` on queue `mapping` for three seconds at most, unless the panel's
     `fuel_lines.tool_normalisation` or the org's LLM processing is off; only an entry it was shown is kept, as a
     suggestion `by: model`. Tests answer through `InlineWorkflows.handlers`. Names are never logged or audited
+  - `run_files.py` (ADR-0151): `RunFilesWorkflow`, daily, deletes tool-run files older than the panel's
+    `engine_bay.run_file_days`; `source_schedules.syncs_under_way` counts an org's API syncs against
+    `wheels.max_concurrent_syncs` (the sync route's 409 `syncs-busy`, a firing's `org_busy`)
   - `keys.py` (`build_key_service`) and `consent_records.py` (`record_at`) import no route or workflow code, so
     workers that may not reach `tenant_rw` (the acquire worker) use them
 - `services/data_api` — tenant-scoped FastAPI; every request goes through `TenantContext`. The Model explorer's
@@ -387,7 +390,8 @@ Commit format: conventional commits.
   `/api/<connector>`. Tests replay cassettes through `testing.Replaying` and the `Shop` connector; token endpoints are
   stand-in adapters; `test_simulator_flow.py` signs in, exchanges and checks through a real in-process simulator.
   `TokenWorkflow` (`wf:token:<tenant>:<source>`, ADR-0123) is an OAuth source's only refresher: `tokens.py`'s
-  `acquire.refresh_token` ten minutes before expiry and `acquire.probe_token` (the connector's `CHECK`) every five; a
+  `acquire.refresh_token` before expiry and `acquire.probe_token` (the connector's `CHECK`), by the minutes the panel
+  gives (`wheels.token_refresh_minutes`, `wheels.token_probe_minutes`, answered with each result, ADR-0151); a
   sync's 401 signals it `refresh` and waits for `token_answer` (one refresh however many ask, by generation); refused
   for good, it asks the control worker for `sources.needs_reauth` and waits for a sign-in. Its tests run on the
   time-skipping server with stand-in activities (`test_token_workflow.py`). Webhooks (ADR-0127): an extract with an

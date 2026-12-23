@@ -312,6 +312,27 @@ async def test_a_finished_syncs_run_shows_each_streams_counts(control: Any, org:
     assert (source["rows"], source["runs"], source["problems"]) == (5, 1, 1)
 
 
+async def test_a_sync_beyond_the_organisations_cap_is_refused_until_one_ends(
+    control: Any, org: dict[str, Any]
+) -> None:
+    """``wheels.max_concurrent_syncs`` (default 2): two syncs under way, a third source's waits."""
+    sources = [await api_source(control, org) for _ in range(3)]
+    for src in sources[:2]:
+        assert (
+            await control.client.post(f"/v1/sources/{src}/sync", headers=org["headers"])
+        ).status_code == 202
+    r = await control.client.post(f"/v1/sources/{sources[2]}/sync", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/syncs-busy")
+    assert r.json()["detail"].startswith("2 of your sources are syncing now")
+    assert len(await runs_of(control, sources[2])) == 0
+    async with control.state.db.platform_tx() as s:  # one ends
+        await s.execute(
+            update(SyncRun).where(SyncRun.source_id == uuid.UUID(sources[0])).values(status="succeeded")
+        )
+    r = await control.client.post(f"/v1/sources/{sources[2]}/sync", headers=org["headers"])
+    assert r.status_code == 202, r.text
+
+
 async def test_a_sync_that_cannot_start_ends_its_run(control: Any, org: dict[str, Any]) -> None:
     src = await api_source(control, org)
     wf = sync_workflow_id(org["tenant"], src)

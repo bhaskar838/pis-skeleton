@@ -105,6 +105,8 @@ class Vendor:
         self.hold: asyncio.Event | None = None  # a forced refresh waits for it: a slow vendor
         self.extracts = 0
         self.checks: list[str | None] = [None]
+        # the panel's refresh-ahead and probe minutes, answered with each result
+        self.ahead, self.every = 10, 5
 
     def acquire(self) -> list[Any]:
         @activity.defn(name=REFRESH_TOKEN_ACTIVITY)
@@ -118,16 +120,17 @@ class Vendor:
                 return answer
             if self.expires is None:
                 self.expires = now + LIFETIME
-            if inp.force or self.expires - now <= timedelta(minutes=10):
+            times = {"ahead_minutes": self.ahead, "probe_minutes": self.every}
+            if inp.force or self.expires - now <= timedelta(minutes=self.ahead):
                 self.expires = now + LIFETIME
-                return RefreshTokenResult("refreshed", expires_at=self.expires.isoformat())
-            return RefreshTokenResult("fresh", expires_at=self.expires.isoformat())
+                return RefreshTokenResult("refreshed", expires_at=self.expires.isoformat(), **times)
+            return RefreshTokenResult("fresh", expires_at=self.expires.isoformat(), **times)
 
         @activity.defn(name=PROBE_TOKEN_ACTIVITY)
         async def probe(inp: TokenInput) -> ProbeTokenResult:
             self.probes.append(await self.env.get_current_time())
             status = self.probe_answers.pop(0) if self.probe_answers else "ok"
-            return ProbeTokenResult(status)  # type: ignore[arg-type]
+            return ProbeTokenResult(status, probe_minutes=self.every)  # type: ignore[arg-type]
 
         # the sync's side, for the sync tests
         @activity.defn(name=BEGIN_ACTIVITY)
@@ -243,6 +246,25 @@ async def test_it_refreshes_ahead_of_expiry_and_probes_every_five_minutes(
         assert minutes([when for _, when in vendor.refreshes], began) == [0, 20, 40]
         assert minutes(vendor.probes, began) == [5, 10, 15, 20, 25, 30, 35, 40]
         assert (await state(handle))["generation"] == 2 and vendor.reauth == []
+        await handle.terminate()
+
+
+async def test_the_panels_minutes_schedule_refreshes_and_probes_and_a_change_holds_from_the_next_probe(
+    env: WorkflowEnvironment, token: TokenInput
+) -> None:
+    """``wheels.token_refresh_minutes`` and ``wheels.token_probe_minutes`` come back with each activity's answer."""
+    vendor = Vendor(env)
+    vendor.ahead, vendor.every = 15, 4
+    async with workers(env, vendor):
+        began = await env.get_current_time()
+        handle = await start(env, token)
+        await env.sleep(timedelta(minutes=17))
+        # fifteen minutes before the token's 30 are up; a probe every four minutes
+        assert minutes([when for _, when in vendor.refreshes], began) == [0, 15]
+        assert minutes(vendor.probes, began) == [4, 8, 12, 16]
+        vendor.every = 1  # changed on the panel: the probe at 20 answers it, and the next is a minute later
+        await env.sleep(timedelta(minutes=6, seconds=30))
+        assert minutes(vendor.probes, began) == [4, 8, 12, 16, 20, 21, 22, 23]
         await handle.terminate()
 
 

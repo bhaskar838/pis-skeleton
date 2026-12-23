@@ -22,6 +22,8 @@ with workflow.unsafe.imports_passed_through():
         FRESHNESS_ACTIVITY,
         FRESHNESS_WORKFLOW,
         PROVISION_WORKFLOW,
+        RUN_FILES_ACTIVITY,
+        RUN_FILES_WORKFLOW,
         SCHEDULED_SYNC_ACTIVITY,
         SCHEDULED_SYNC_WORKFLOW,
         SOURCE_SCHEDULES_SIGNAL,
@@ -416,7 +418,8 @@ WEBHOOK_ROUNDS = 100  # rounds before continue-as-new
 DROP_RETRY = RetryPolicy(initial_interval=timedelta(seconds=5), maximum_interval=timedelta(minutes=1))
 DROPPED = ("synced",)  # a hook synced is done with
 RETRIED = ("partial", "failed")  # a hook a sync failed is tried again, up to WEBHOOK_TRIES
-WAITING = ("sync_running",)  # another sync of the source holds its ID: the hooks wait for it, untouched
+# another sync of the source holds its ID, or the organisation's syncs are at the panel's cap: the hooks wait, untouched
+WAITING = ("sync_running", "org_busy")
 
 
 @workflow.defn(name=WEBHOOK_WORKFLOW)
@@ -517,6 +520,25 @@ class SourceFreshnessWorkflow:
         return result
 
 
+RUN_FILES_TIMEOUT = timedelta(hours=1)
+
+
+@workflow.defn(name=RUN_FILES_WORKFLOW)
+class RunFilesWorkflow:
+    """Run-file retention (P4-Q8, ADR-0151), started daily by a Temporal Schedule."""
+
+    @workflow.run
+    async def run(self, _: None = None) -> int:
+        deleted: int = await workflow.execute_activity(
+            RUN_FILES_ACTIVITY,
+            result_type=int,
+            start_to_close_timeout=RUN_FILES_TIMEOUT,
+            heartbeat_timeout=SYNC_HEARTBEAT,
+            retry_policy=RETRY,
+        )
+        return deleted
+
+
 WORKFLOWS = [
     ProvisionTenantWorkflow,
     DeprovisionTenantWorkflow,
@@ -529,4 +551,5 @@ WORKFLOWS = [
     ScheduledSyncWorkflow,
     SourceFreshnessWorkflow,
     WebhookWorkflow,
+    RunFilesWorkflow,
 ]
