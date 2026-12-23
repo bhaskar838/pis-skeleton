@@ -299,14 +299,17 @@ class RestConnector:
         auth = next((a for a in spec["auth"] if a["type"] == cfg.auth_type), None)
         if auth is None:
             return [*errors, "/auth_type: not offered by the connector"]
-        if auth["type"] != "oauth2":
+        if auth["type"] == "oauth2":
+            if not cfg.credentials.get("access_token"):
+                errors.append("/credentials/access_token: required")
+        elif auth["type"] == "generated_key_pair":  # a database's (ADR-0152); no REST API signs in so
+            errors.append("/auth_type: not offered by the connector")
+        else:
             errors += [
                 f"/credentials/{f['name']}: required"
                 for f in auth["fields"]
                 if not cfg.credentials.get(f["name"])
             ]
-        elif not cfg.credentials.get("access_token"):
-            errors.append("/credentials/access_token: required")
         if not errors:
             try:
                 self.base_for(spec, cfg)

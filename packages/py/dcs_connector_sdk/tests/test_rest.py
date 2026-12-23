@@ -760,6 +760,17 @@ def test_an_api_key_source_of_a_connector_with_an_own_address_uses_the_base_url(
     assert keyed.settings_errors(cfg) == []
 
 
+def test_no_rest_api_signs_in_with_a_generated_key_pair(acme_cls: Any) -> None:
+    """A generated key pair is a database's (Connector Spec v2, ADR-0152): a REST connector offering one refuses it."""
+    doc = dict(acme_cls.SPEC_DOC) | {
+        "connector_spec_version": "2.0",
+        "auth": [*acme_cls.SPEC_DOC["auth"], {"type": "generated_key_pair", "algorithm": "ed25519"}],
+    }
+    keyed = type("Keyed", (acme_cls,), {"SPEC_DOC": doc})()
+    cfg = ResolvedConfig({}, "generated_key_pair", {"private_key": "k"})
+    assert keyed.settings_errors(cfg) == ["/auth_type: not offered by the connector"]
+
+
 SYNC = datetime(2026, 12, 1, tzinfo=UTC)
 
 

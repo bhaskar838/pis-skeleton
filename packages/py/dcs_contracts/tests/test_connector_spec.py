@@ -1,6 +1,7 @@
-"""Connector Spec v1 (ADR-0116): the package ships the contract unchanged, the example (§17.7's Razorpay) passes, and
-the rules a schema cannot say are checked: unique streams and auth types, a secret never doubling as a setting,
-defaults that fit, hosts the egress guard can read."""
+"""Connector Spec v1 and v2 (ADR-0116, ADR-0152): the package ships both contracts unchanged, the examples (§17.7's
+Razorpay, v1; Postgres, v2) pass, and the rules a schema cannot say are checked: unique streams and auth types, a
+secret never doubling as a setting, defaults that fit, hosts the egress guard can read, and a database's streams,
+transport and networks."""
 
 from __future__ import annotations
 
@@ -16,19 +17,33 @@ from dcs_contracts import connector_spec as cs
 ROOT = Path(__file__).resolve().parents[4]
 
 
-def example() -> dict[str, Any]:
+def _example(version: str) -> dict[str, Any]:
     doc: dict[str, Any] = json.loads(
-        (ROOT / "contracts" / "examples" / cs.SCHEMA_FILE).read_text(encoding="utf-8")
+        (ROOT / "contracts" / "examples" / cs.VERSIONS[version]).read_text(encoding="utf-8")
     )
     return doc
 
 
-def test_the_package_ships_the_contract_unchanged() -> None:
-    shipped = Path(cs.__file__).parent / "schemas" / cs.SCHEMA_FILE
-    assert shipped.read_bytes() == (ROOT / "contracts" / cs.SCHEMA_FILE).read_bytes(), "run make codegen"
+def example() -> dict[str, Any]:
+    """Razorpay's v1 spec (§17.7)."""
+    return _example("1.0")
+
+
+def database() -> dict[str, Any]:
+    """Postgres's v2 spec."""
+    return _example("2.0")
+
+
+@pytest.mark.parametrize("version", ["1.0", "2.0"])
+def test_the_package_ships_the_contracts_unchanged(version: str) -> None:
+    file = cs.VERSIONS[version]
+    shipped = Path(cs.__file__).parent / "schemas" / file
+    assert shipped.read_bytes() == (ROOT / "contracts" / file).read_bytes(), "run make codegen"
+    assert cs.schema(version)["properties"]["connector_spec_version"]["const"] == version
+    assert tuple(cs.schema(version)["$defs"]["auth"]["oneOf"][1]["properties"]["type"]["enum"]) == cs.KEY_AUTH
     assert cs.schema()["$id"] == cs.SCHEMA_ID
-    assert cs.schema()["properties"]["connector_spec_version"]["const"] == cs.SPEC_VERSION
-    assert tuple(cs.schema()["$defs"]["auth"]["oneOf"][1]["properties"]["type"]["enum"]) == cs.KEY_AUTH
+    assert cs.schema()["properties"]["connector_spec_version"]["const"] == cs.SPEC_VERSION == cs.LATEST
+    assert tuple(cs.schema()["$defs"]["database"]["properties"]["engine"]["enum"]) == cs.ENGINES
 
 
 def test_the_example_passes() -> None:
@@ -141,8 +156,8 @@ def test_the_schema_refuses(path: str, value: Any, error: str) -> None:
         ("auth/0/fields/1/name", "start_date", "/auth/0/fields/1/name: also a setting"),
         ("auth/0/fields/1/secret", False, "/auth/0/fields: at least one secret"),
         ("config_schema/required/0", "end_date", "/config_schema/required/0: not a property"),
-        ("hosts", ["start_date"], "/hosts/0: a string setting with format uri"),
-        ("hosts", ["nowhere"], "/hosts/0: a string setting with format uri"),
+        ("hosts", ["start_date"], "/hosts/0: a string setting with format uri or hostname"),
+        ("hosts", ["nowhere"], "/hosts/0: a string setting with format uri or hostname"),
     ],
 )
 def test_the_rules_a_schema_cannot_say(path: str, value: Any, error: str | None) -> None:
@@ -255,7 +270,111 @@ def test_a_key_auths_fields_are_checked_without_their_values() -> None:
     limited["auth"][0]["fields"][0]["max_length"] = 3
     spec2 = cs.validate_spec(limited)
     first = spec2["auth"][0]
-    if first["type"] != "oauth2":
+    if first["type"] != "oauth2" and first["type"] != "generated_key_pair":
         name = first["fields"][0]["name"]
         fields = {f["name"]: "abcd" for f in first["fields"]}
         assert f"/credentials/{name}: maxLength" in cs.credential_errors(spec2, first["type"], fields)
+
+
+# ------------------------------------------------------------------------------------------------- v2: databases
+
+
+def test_the_database_example_passes() -> None:
+    assert cs.spec_errors(database()) == []
+    spec = cs.validate_spec(database())
+    assert cs.is_database(spec) and not cs.is_database(cs.validate_spec(example()))
+    assert spec["database"]["engine"] == "postgres"
+    assert cs.secret_fields(spec, "basic") == {"password"}
+    assert cs.generated_auth(spec) is None
+
+
+def test_v2_holds_every_v1_spec() -> None:
+    assert cs.spec_errors(example() | {"connector_spec_version": "2.0"}) == []
+    assert cs.version_of(example()) == "1.0"
+    assert cs.version_of({"connector_spec_version": "9.9"}) == cs.version_of(None) == cs.LATEST
+
+
+def test_v1_has_no_database() -> None:
+    doc = database() | {"connector_spec_version": "1.0"}
+    errors = cs.spec_errors(doc)
+    assert "/: additionalProperties" in errors
+    assert "/streams: minItems" in errors
+
+
+def test_a_generated_key_pair() -> None:
+    doc = database()
+    doc["auth"] = [{"type": "generated_key_pair", "algorithm": "rsa_2048", "help": "Run the snippet."}]
+    assert cs.spec_errors(doc) == []
+    spec = cs.validate_spec(doc)
+    assert cs.generated_auth(spec) == doc["auth"][0]
+    assert cs.key_auth(spec, "generated_key_pair") is None
+    assert cs.secret_fields(spec, "generated_key_pair") == frozenset()
+    assert cs.credential_errors(spec, "generated_key_pair", {}) == [
+        "/auth_type: not one of the connector's key auths"
+    ]
+    with_fields = _set(doc, "auth/0/fields", [{"name": "k", "title": "K", "secret": True}])
+    assert "/auth/0: additionalProperties" in cs.spec_errors(with_fields)
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "error"),
+    [
+        ("database/engine", "db2", "/database/engine: enum"),
+        ("database/namespace", "catalog", "/database/namespace: enum"),
+        ("database/transport", "plain", "/database/transport: enum"),
+        ("database/networks", [], "/database/networks: minItems"),
+        ("database/networks", ["direct", "direct"], "/database/networks: uniqueItems"),
+        ("database/networks", ["vpn"], "/database/networks/0: enum"),
+        ("database/snippet/language", "python", "/database/snippet/language: enum"),
+        ("database/snippet/text", "", "/database/snippet/text: minLength"),
+        ("database/default_namespaces", ["public", "public"], "/database/default_namespaces: uniqueItems"),
+        ("config_schema/properties/host/format", "ipv4", "/config_schema/properties/host/format: enum"),
+    ],
+)
+def test_the_v2_schema_refuses(path: str, value: Any, error: str) -> None:
+    assert error in cs.spec_errors(_set(database(), path, value))
+
+
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"streams": example()["streams"]}, "/streams: a database's streams are the tables discovery finds"),
+        ({"webhooks": example()["webhooks"]}, "/webhooks: a database takes none"),
+        ({"hosts": []}, "/hosts: a database reached directly names its host setting"),
+    ],
+)
+def test_a_database_lists_no_streams_and_names_its_host(changes: dict[str, Any], error: str) -> None:
+    assert error in cs.spec_errors(database() | changes)
+
+
+@pytest.mark.parametrize(
+    ("transport", "networks", "error"),
+    [
+        ("file", ["bridge"], None),
+        ("file", ["direct", "bridge"], "/database/networks: a file is read only through the Bridge"),
+        ("https", ["direct"], None),
+        (
+            "https",
+            ["direct", "ssh"],
+            "/database/networks: an SSH tunnel carries the engine's own protocol only",
+        ),
+        ("tls", ["ssh", "bridge"], None),
+    ],
+)
+def test_transport_and_networks(transport: str, networks: list[str], error: str | None) -> None:
+    doc = _set(_set(database(), "database/transport", transport), "database/networks", networks)
+    assert cs.spec_errors(doc) == ([] if error is None else [error])
+
+
+def test_an_api_spec_in_v2_still_needs_a_default_stream() -> None:
+    doc = example() | {"connector_spec_version": "2.0", "streams": []}
+    del doc["webhooks"]
+    assert cs.spec_errors(doc) == ["/streams: at least one chosen by default"]
+
+
+def test_hostname_hosts_are_v2_only() -> None:
+    host = {"type": "string", "title": "Host", "format": "hostname"}
+    doc = _set(example(), "config_schema/properties/start_date", host)
+    doc["hosts"] = ["start_date"]
+    assert "/config_schema/properties/start_date/format: enum" in cs.spec_errors(doc)
+    assert cs.spec_errors(doc | {"connector_spec_version": "2.0"}) == []

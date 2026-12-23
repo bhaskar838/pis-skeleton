@@ -1,0 +1,52 @@
+{
+  "connector_spec_version": "2.0",
+  "connector": "postgres",
+  "version": "1.0.0",
+  "auth": [
+    {
+      "type": "basic",
+      "fields": [
+        {
+          "name": "user",
+          "title": "User",
+          "secret": false,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,62}$",
+          "max_length": 63
+        },
+        { "name": "password", "title": "Password", "secret": true, "max_length": 1024 }
+      ],
+      "help": "The read-only user the snippet makes. DCS never asks for an owner's or an administrator's password."
+    }
+  ],
+  "config_schema": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "title": "Host",
+        "description": "The database server's name, as DCS reaches it: a public name, or the database's own name behind an SSH bastion.",
+        "format": "hostname",
+        "maxLength": 253
+      },
+      "port": { "type": "integer", "title": "Port", "minimum": 1, "maximum": 65535, "default": 5432 },
+      "database": { "type": "string", "title": "Database", "maxLength": 63 }
+    },
+    "required": ["host", "port", "database"],
+    "additionalProperties": false
+  },
+  "hosts": ["host"],
+  "streams": [],
+  "rate_limit": { "strategy": "fixed", "default_rps": 10 },
+  "database": {
+    "engine": "postgres",
+    "namespace": "schema",
+    "default_namespaces": ["public"],
+    "transport": "tls",
+    "networks": ["direct", "ssh", "bridge"],
+    "snippet": {
+      "language": "sql",
+      "text": "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';\nALTER ROLE {{user}} SET default_transaction_read_only = on;\nGRANT CONNECT ON DATABASE {{database}} TO {{user}};\nGRANT USAGE ON SCHEMA {{namespace}} TO {{user}};\nGRANT SELECT ON ALL TABLES IN SCHEMA {{namespace}} TO {{user}};\nALTER DEFAULT PRIVILEGES IN SCHEMA {{namespace}} GRANT SELECT ON TABLES TO {{user}};",
+      "help": "Run it as the database's owner. Repeat the last three lines for each other schema DCS should read."
+    }
+  }
+}
