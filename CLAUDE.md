@@ -99,8 +99,16 @@ Commit format: conventional commits.
   `/api/<connector>`; control-api and the worker point at it when `vendor_simulator_url` is set (refused in staging
   and prod; its host in `acquire_private_hosts`). `webhooks.py` (ADR-0127): the spec's signature schemes, `verify`
   in constant time and `sign` for tests; a connector with `webhooks` reads an event's records (`webhook_records`) and
-  the vendor's own time for it (`webhook_time`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow,
-  Authlib and PyYAML only
+  the vendor's own time for it (`webhook_time`). `sql/` (ADR-0152): a database connector subclasses
+  `DatabaseConnector` (Connector Spec v2's `database` block; the engine's package brings its driver, `dbapi_connect`
+  to the `Target` the worker's `reach` gives, and `begin`, its read-only transaction); every session is rolled back,
+  every statement a `SELECT` built from reflected identifiers (`statements`, a property test over every dialect);
+  `discovery` finds tables, keys, foreign keys and cursor candidates; `naming.stream_name` is pinned (a table's
+  stream names its dataset); tables are read in keyset snapshots resumable across syncs, then cursor increments with
+  a lookback and a whole re-read every `Limits.reread` (state version 2: `mode`, `position`, `high_water`,
+  `whole_at`); `values.encode` writes every value as text, a whole number, a boolean or null. Its tests run on SQLite
+  (`test_sql_connector.py`'s `Lite`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow, Authlib and
+  PyYAML only, and SQLAlchemy in `sql/` alone
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the

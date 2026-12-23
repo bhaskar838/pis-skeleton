@@ -285,7 +285,9 @@ forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl
 
 # Plan D3 of Phase 4 (ADR-0116): connectors read vendors' APIs and hand records back. The SDK stands on the contracts
 # and dlt, and each connector on the SDK: no keys, no database, no service, so a connector never reaches a secret or
-# a tenant DB by itself. A new connector package goes into source_modules (and root_packages above).
+# a tenant DB by itself. A new connector package goes into source_modules (and root_packages above). The SDK's
+# database layer (``dcs_connector_sdk.sql``, ADR-0152) reads a client's database through SQLAlchemy Core: that
+# package alone may import it, so a REST connector never loads it.
 [[tool.importlinter.contracts]]
 name = "The Connector SDK and the connectors depend on the contracts and dlt only (P4 D3)"
 type = "forbidden"
@@ -294,6 +296,7 @@ forbidden_modules = ["dcs_common", "dcs_authz", "dcs_vault", "dcs_cbm", "dcs_dsl
   "dcs_tool_sdk", "ref_tools", "control_api", "data_api", "realtime_gw", "parse_worker", "parse_sandbox", "parse_docs",
   "restore_runner", "mail_in", "sftp_gateway", "transform_worker", "mapping_worker", "sandbox_launcher", "tool_runner",
   "acquire_worker", "sqlalchemy", "asyncpg", "psycopg", "boto3", "temporalio", "anthropic", "openai"]
+ignore_imports = ["dcs_connector_sdk.sql.* -> sqlalchemy"]
 
 # Plan D4 (ADR-0086): the sandbox launcher holds the container runtime, so it holds nothing else: no tenant keys, no
 # database code, no other service. It reads requests with the contracts and logs with dcs_common.

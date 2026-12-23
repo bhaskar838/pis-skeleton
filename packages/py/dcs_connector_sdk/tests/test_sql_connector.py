@@ -1,0 +1,763 @@
+"""``DatabaseConnector`` on SQLite (ADR-0152): the session changes nothing, discovery finds tables, keys and cursor
+candidates, and tables are read in keyset pages: a snapshot resumable across syncs, increments from the cursor with a
+lookback, the periodic re-read, and tables with no key read whole under the row guard.
+
+``Lite`` is the smallest engine package: SQLite's driver, ``PRAGMA query_only`` as its read-only transaction. The
+engines' own guard tests (a real Postgres refusing a write, the statement timeout) live with their connectors."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import textwrap
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import (
+    Column,
+    Connection,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    UniqueConstraint,
+    create_engine,
+    insert,
+    text,
+    update,
+)
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
+
+from dcs_connector_sdk.rest import ConnectorError
+from dcs_connector_sdk.sql import discovery as discovery_module
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target
+from dcs_connector_sdk.sql.discovery import Hints
+from dcs_connector_sdk.state import StreamState
+from dcs_connector_sdk.types import (
+    Event,
+    LogEvent,
+    RecordBatch,
+    ResolvedConfig,
+    StateCheckpoint,
+    StreamDescriptor,
+    StreamSelection,
+)
+
+SPEC: dict[str, Any] = {
+    "connector_spec_version": "2.0",
+    "connector": "lite",
+    "version": "1.0.0",
+    "auth": [{"type": "api_key", "fields": [{"name": "key", "title": "Key", "secret": True}]}],
+    "config_schema": {
+        "type": "object",
+        "properties": {"path": {"type": "string", "title": "File", "maxLength": 400}},
+        "required": ["path"],
+        "additionalProperties": False,
+    },
+    "streams": [],
+    "rate_limit": {"strategy": "fixed", "default_rps": 10},
+    "database": {
+        "engine": "sqlite",
+        "namespace": "database",
+        "transport": "file",
+        "networks": ["bridge"],
+        "snippet": {"language": "shell", "text": "sqlite3 shop.db .tables"},
+    },
+}
+T0 = datetime(2026, 3, 2, 9, 0)  # noqa: DTZ001 - the rows' first change, naive as SQLite keeps it
+SYNC = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
+
+
+class Clock:
+    def __init__(self, now: datetime = SYNC) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@contextmanager
+def nearby(cfg: ResolvedConfig) -> Iterator[Target]:
+    yield Target("file", "file", 0)
+
+
+class Lite(DatabaseConnector):
+    id = "lite"
+    version = "1.0.0"
+    DIALECT = "sqlite"
+    SPEC_DOC = SPEC
+
+    def dbapi_connect(self, cfg: ResolvedConfig, target: Target) -> Any:
+        return sqlite3.connect(cfg.settings["path"])
+
+    def begin(self, conn: Connection) -> None:
+        conn.exec_driver_sql("PRAGMA query_only = ON")
+
+
+META = MetaData()
+ORDERS = Table(
+    "orders",
+    META,
+    Column("id", Integer, primary_key=True),
+    Column("amount", Integer),
+    Column("note", String),
+    Column("updated_at", DateTime, nullable=False, index=True),
+)
+LINES = Table(
+    "order_lines",
+    META,
+    Column("order_id", Integer, ForeignKey("orders.id"), nullable=False),
+    Column("line", Integer, nullable=False),
+    Column("modified", DateTime),
+    UniqueConstraint("order_id", "line"),
+)
+CUSTOMERS = Table(
+    "customers",
+    META,
+    Column("code", String, nullable=False),
+    Column("name", String),
+    Index("customers_code", "code", unique=True),
+)
+AUDIT = Table("audit_log", META, Column("at", DateTime), Column("what", String))
+COUNTERS = Table("Counters", META, Column("id", Integer, primary_key=True), Column("version", Integer))
+
+
+def build(path: Path, orders: int = 7) -> None:
+    engine = create_engine(f"sqlite:///{path}")
+    META.create_all(engine)
+    with engine.begin() as conn:
+        if orders:
+            conn.execute(
+                insert(ORDERS),
+                [
+                    {"id": i, "amount": i * 100, "note": f"n{i}", "updated_at": T0 + timedelta(hours=i)}
+                    for i in range(1, orders + 1)
+                ],
+            )
+        conn.execute(insert(LINES), [{"order_id": 1, "line": n, "modified": None} for n in (1, 2)])
+        conn.execute(insert(CUSTOMERS), [{"code": "C1", "name": "Asha"}])
+        conn.execute(insert(AUDIT), [{"at": T0, "what": f"w{i}"} for i in range(5)])
+        conn.execute(insert(COUNTERS), [{"id": i, "version": i * 10} for i in range(1, 4)])
+        conn.execute(text("CREATE VIEW big_orders AS SELECT id, amount FROM orders WHERE amount > 300"))
+    engine.dispose()
+
+
+def change(path: Path, statement: Any) -> None:
+    engine = create_engine(f"sqlite:///{path}")
+    with engine.begin() as conn:
+        conn.execute(statement)
+    engine.dispose()
+
+
+@pytest.fixture
+def db(tmp_path: Path) -> Path:
+    path = tmp_path / "shop.db"
+    build(path)
+    return path
+
+
+def config(path: Path, **settings: Any) -> ResolvedConfig:
+    return ResolvedConfig(
+        settings={"path": str(path), **settings}, auth_type="api_key", credentials={"key": "k"}
+    )
+
+
+def lite(clock: Clock | None = None, **limits: Any) -> Lite:
+    return Lite(nearby, clock=clock or Clock(), limits=Limits(**limits))
+
+
+def run(
+    connector: DatabaseConnector,
+    path: Path,
+    *selections: StreamSelection,
+    state: Mapping[str, StreamState] | None = None,
+) -> list[Event]:
+    return list(connector.read(config(path), selections, state or {}))
+
+
+def records(events: Sequence[Event]) -> list[Mapping[str, Any]]:
+    """The records the batches keep (an increment's tracker drops what was read before; its page still holds it)."""
+    return [r for e in events if isinstance(e, RecordBatch) for r in e.records]
+
+
+def paged(events: Sequence[Event]) -> list[Mapping[str, Any]]:
+    """Every row read, as the pages hold them."""
+    return [
+        json.loads(line)
+        for e in events
+        if isinstance(e, RecordBatch) and e.page
+        for line in e.page.body.splitlines()
+    ]
+
+
+def final(events: Sequence[Event]) -> StreamState:
+    states = [e.state for e in events if isinstance(e, StateCheckpoint)]
+    assert len(states) == 1
+    return states[0]
+
+
+def logs(events: Sequence[Event]) -> list[tuple[str, int | None]]:
+    return [(e.code, e.count) for e in events if isinstance(e, LogEvent)]
+
+
+def iso(moment: datetime) -> str:
+    return moment.isoformat()
+
+
+# -- the session -------------------------------------------------------------------------------------------------------
+
+
+def test_a_check_connects_and_asks_nothing_else(db: Path) -> None:
+    assert lite().check(config(db)).ok
+
+
+def test_a_check_with_broken_settings_connects_nowhere(db: Path) -> None:
+    result = lite().check(ResolvedConfig({}, "api_key", {"key": "k"}))
+    assert (result.ok, result.reason) == (False, "invalid_settings")
+
+
+def test_a_check_that_cannot_connect_says_unreachable(tmp_path: Path) -> None:
+    result = lite().check(config(tmp_path / "missing" / "shop.db"))
+    assert (result.ok, result.reason) == (False, "unreachable")
+
+
+def test_a_check_refused_on_the_way_says_why(db: Path) -> None:
+    @contextmanager
+    def refused(cfg: ResolvedConfig) -> Iterator[Target]:
+        if cfg.settings:  # the egress guard's refusal, before anything connects
+            raise ConnectorError("blocked_address")
+        yield Target("x", "x", 0)  # pragma: no cover - never reached
+
+    result = Lite(refused).check(config(db))
+    assert (result.ok, result.reason) == (False, "blocked_address")
+
+
+def test_a_session_cannot_write(db: Path) -> None:
+    with pytest.raises(OperationalError, match="readonly"), lite().session(config(db)) as conn:
+        conn.execute(insert(AUDIT).values(at=T0, what="x"))
+
+
+class Careless(Lite):
+    """An engine whose transactions are not read-only: what it writes is still never kept."""
+
+    def begin(self, conn: Connection) -> None:
+        pass
+
+
+def count(path: Path, table: str) -> int:
+    with sqlite3.connect(path) as raw:
+        found = raw.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
+    return int(found[0])
+
+
+def test_a_session_is_always_rolled_back(db: Path) -> None:
+    connector = Careless(nearby)
+    with connector.session(config(db)) as conn:
+        conn.execute(insert(AUDIT).values(at=T0, what="x"))
+
+    def write_then_fail() -> None:
+        with connector.session(config(db)) as conn:
+            conn.execute(insert(AUDIT).values(at=T0, what="y"))
+            raise RuntimeError
+
+    with pytest.raises(RuntimeError):
+        write_then_fail()
+    assert count(db, "audit_log") == 5
+
+
+def test_reasons_never_carry_the_drivers_words() -> None:
+    connector = lite()
+    assert (
+        connector.reason_for(OperationalError("SELECT", {}, Exception("password=hunter2"))) == "unreachable"
+    )
+    assert connector.reason_for(ProgrammingError("SELECT", {}, Exception("no such table"))) == "vendor_error"
+    lost = DBAPIError("SELECT", {}, Exception("gone"), connection_invalidated=True)
+    assert connector.reason_for(lost) == "unreachable"
+
+
+# -- the spec and settings ---------------------------------------------------------------------------------------------
+
+
+def test_a_database_connector_needs_a_database_block() -> None:
+    class Plain(Lite):
+        SPEC_DOC = {k: v for k, v in SPEC.items() if k != "database"} | {
+            "connector_spec_version": "2.0",
+            "streams": [
+                {
+                    "name": "rows",
+                    "title": "Rows",
+                    "primary_key": ["id"],
+                    "cursor_field": None,
+                    "default": True,
+                }
+            ],
+        }
+
+    with pytest.raises(ValueError, match="database block"):
+        Plain(nearby).spec()
+
+
+def test_the_spec_is_read_from_the_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    package = tmp_path / "dcs_connector_litefile"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    (package / "spec.json").write_text(json.dumps(SPEC | {"connector": "litefile"}))
+    (package / "connector.py").write_text(
+        textwrap.dedent(
+            """
+            from dcs_connector_sdk.sql.connector import DatabaseConnector
+
+            class LiteFile(DatabaseConnector):
+                id = "litefile"
+                version = "1.0.0"
+                DIALECT = "sqlite"
+            """
+        )
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    from dcs_connector_litefile.connector import LiteFile  # type: ignore[import-not-found]
+
+    connector = LiteFile(nearby)
+    assert connector.spec()["connector"] == "litefile"
+    assert connector.spec() is connector.spec()
+
+
+def test_settings_and_credentials_are_checked_against_the_spec(db: Path) -> None:
+    connector = lite()
+    assert connector.settings_errors(config(db)) == []
+    assert connector.settings_errors(ResolvedConfig({"path": 5}, "api_key", {"key": "k"})) == ["/path: type"]
+    assert connector.settings_errors(ResolvedConfig({"path": "x"}, "api_key", {})) == [
+        "/credentials/key: required"
+    ]
+
+
+def test_a_generated_key_pair_needs_its_private_key() -> None:
+    class Keyed(Lite):
+        SPEC_DOC = SPEC | {"auth": [{"type": "generated_key_pair", "algorithm": "rsa_2048"}]}
+
+    connector = Keyed(nearby)
+    assert connector.settings_errors(ResolvedConfig({"path": "x"}, "generated_key_pair", {})) == [
+        "/credentials/private_key: required"
+    ]
+    assert (
+        connector.settings_errors(ResolvedConfig({"path": "x"}, "generated_key_pair", {"private_key": "k"}))
+        == []
+    )
+
+
+# -- discovery ---------------------------------------------------------------------------------------------------------
+
+
+def by_name(found: Sequence[StreamDescriptor]) -> dict[str, StreamDescriptor]:
+    return {t.name: t for t in found}
+
+
+def test_discovery_finds_tables_views_keys_and_cursor_candidates(db: Path) -> None:
+    found = by_name(lite().discover(config(db)))
+    assert sorted(found) == [
+        "audit_log",
+        "big_orders",
+        "counters_e5a4fa99",
+        "customers",
+        "order_lines",
+        "orders",
+    ]
+
+    orders = found["orders"]
+    assert (orders.title, orders.namespace, orders.table, orders.kind) == ("orders", None, "orders", "table")
+    assert orders.primary_key == ("id",)
+    assert orders.cursor_field is None  # the owner chooses among the candidates
+    assert orders.cursor_candidates == ("updated_at",)
+    assert orders.supports_incremental
+    assert [(c.name, c.declared, c.nullable) for c in orders.columns] == [
+        ("id", "INTEGER", False),
+        ("amount", "INTEGER", True),
+        ("note", "VARCHAR", True),
+        ("updated_at", "DATETIME", False),
+    ]
+
+    lines = found["order_lines"]
+    assert lines.primary_key == ("order_id", "line")  # a not-null unique constraint
+    assert lines.cursor_candidates == ("modified",)
+    assert [(f.columns, f.referred_table, f.referred_columns) for f in lines.foreign_keys] == [
+        (("order_id",), "orders", ("id",))
+    ]
+    assert found["customers"].primary_key == ("code",)  # a not-null unique index
+    assert not found["customers"].supports_incremental
+    assert found["audit_log"].primary_key == ()
+    assert found["big_orders"].kind == "view"
+    assert found["counters_e5a4fa99"].title == "Counters"
+
+
+def test_discovery_reads_the_engines_estimates_and_hints(db: Path) -> None:
+    class Hinted(Lite):
+        def estimates(self, conn: Connection, namespace: str | None) -> Mapping[tuple[str | None, str], int]:
+            return {(None, "orders"): 7}
+
+        def hints(self, conn: Connection, namespace: str | None) -> Hints:
+            return Hints(
+                moved_by_engine={"Counters": frozenset({"version"}), "orders": frozenset({"amount"})},
+                indexed={"order_lines": frozenset({"modified"})},
+            )
+
+    found = by_name(Hinted(nearby).discover(config(db)))
+    assert found["orders"].estimated_rows == 7
+    assert found["orders"].cursor_candidates == ("amount", "updated_at")  # the engine's own first
+    assert found["counters_e5a4fa99"].cursor_candidates == ("version",)
+    assert found["counters_e5a4fa99"].supports_incremental
+
+
+def test_tables_whose_names_clash_are_left_out(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(discovery_module, "stream_name", lambda ns, t, d: "orders" if t != "audit_log" else t)
+    with lite().session(config(db)) as conn:
+        found = discovery_module.discover(conn, namespaces=[None])
+    assert [t.name for t in found.tables] == ["audit_log"]
+    assert found.left_out == 5
+
+
+def test_discovery_stops_at_its_limit(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(discovery_module, "MAX_TABLES", 2)
+    with lite().session(config(db)) as conn:
+        found = discovery_module.discover(conn, namespaces=[None])
+    assert (len(found.tables), found.left_out) == (2, 4)
+
+
+def test_a_failed_discovery_says_why(tmp_path: Path) -> None:
+    with pytest.raises(ConnectorError) as raised:
+        lite().discover(config(tmp_path / "missing" / "shop.db"))
+    assert raised.value.reason == "unreachable"
+
+
+class Schemas(Lite):
+    """An engine with schemas: SQLite's attached databases, one of them named like Postgres's own."""
+
+    SPEC_DOC = SPEC | {"database": SPEC["database"] | {"namespace": "schema", "default_namespaces": ["main"]}}
+
+    def dbapi_connect(self, cfg: ResolvedConfig, target: Target) -> Any:
+        conn = sqlite3.connect(cfg.settings["path"])
+        conn.execute("ATTACH DATABASE ? AS sales", (cfg.settings["path"].replace("shop", "sales"),))
+        conn.execute("ATTACH DATABASE ':memory:' AS pg_catalog")
+        return conn
+
+
+def test_an_engine_with_schemas_reads_each_but_its_own(tmp_path: Path) -> None:
+    build(tmp_path / "shop.db")
+    build(tmp_path / "sales.db", orders=2)
+    connector = Schemas(nearby)
+    found = by_name(connector.discover(config(tmp_path / "shop.db")))
+    assert "orders" in found and found["orders"].namespace == "main"
+    sales = [t for t in found.values() if t.namespace == "sales"]
+    assert {t.table for t in sales} == {
+        "orders",
+        "order_lines",
+        "customers",
+        "audit_log",
+        "Counters",
+        "big_orders",
+    }
+    assert all(t.name.startswith("sales_") for t in sales)
+    assert not [t for t in found.values() if t.namespace == "pg_catalog"]
+
+    name = next(t.name for t in sales if t.table == "orders")
+    assert len(records(run(connector, tmp_path / "shop.db", StreamSelection(name)))) == 2
+
+
+# -- a snapshot --------------------------------------------------------------------------------------------------------
+
+
+def test_a_snapshot_reads_the_table_in_keyset_pages(db: Path) -> None:
+    events = run(lite(page_rows=3), db, StreamSelection("orders", cursor="updated_at"))
+    batches = [e for e in events if isinstance(e, RecordBatch)]
+    assert [len(b.records) for b in batches] == [3, 3, 1]
+    assert [b.page.sequence for b in batches if b.page] == [1, 2, 3]
+    assert records(events)[0] == {"id": 1, "amount": 100, "note": "n1", "updated_at": "2026-03-02T10:00:00"}
+    page = batches[0].page
+    assert page is not None and page.content_type == "application/x-ndjson"
+    assert [json.loads(line) for line in page.body.splitlines()] == list(batches[0].records)
+    assert final(events) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))
+
+
+def test_a_snapshot_without_a_cursor_reads_it_all_every_sync(db: Path) -> None:
+    events = run(lite(), db, StreamSelection("orders"))
+    assert len(records(events)) == 7
+    assert final(events) == StreamState(whole_at=iso(SYNC))
+    again = run(lite(), db, StreamSelection("orders"), state={"orders": final(events)})
+    assert len(records(again)) == 7
+
+
+def test_an_empty_table_is_read_again_until_it_has_a_cursor(tmp_path: Path) -> None:
+    build(tmp_path / "shop.db", orders=0)
+    events = run(lite(), tmp_path / "shop.db", StreamSelection("orders", cursor="updated_at"))
+    assert records(events) == []
+    assert final(events) == StreamState(whole_at=iso(SYNC))
+
+
+def test_a_large_table_is_read_over_several_syncs(db: Path) -> None:
+    clock = Clock()
+    connector = lite(clock, page_rows=3, max_rows=3)
+    selection = StreamSelection("orders", cursor="updated_at")
+
+    first = run(connector, db, selection)
+    assert [r["id"] for r in records(first)] == [1, 2, 3]
+    assert logs(first) == [("row_guard_reached", 3)]
+    paused = final(first)
+    assert paused == StreamState(
+        mode="snapshot", position=(3,), high_water="2026-03-02T16:00:00", whole_at=iso(SYNC)
+    )
+
+    # A row changed meanwhile is read by the increments that follow, from the snapshot's high water.
+    change(db, update(ORDERS).where(ORDERS.c.id == 1).values(updated_at=T0 + timedelta(days=1)))
+    clock.now = SYNC + timedelta(hours=1)
+    second = run(connector, db, selection, state={"orders": paused})
+    assert [r["id"] for r in records(second)] == [4, 5, 6]
+    assert final(second) == replace(paused, position=(6,))
+
+    clock.now = SYNC + timedelta(hours=2)
+    third = run(connector, db, selection, state={"orders": final(second)})
+    assert [r["id"] for r in records(third)] == [7]
+    assert final(third) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))  # the snapshot's start
+
+    clock.now = SYNC + timedelta(hours=3)
+    fourth = run(connector, db, selection, state={"orders": final(third)})
+    assert [r["id"] for r in records(fourth)] == [7, 1]  # 7 again: from the cursor, inclusive
+    assert final(fourth).cursor == "2026-03-03T09:00:00"
+
+
+def test_a_full_refresh_starts_a_new_snapshot(db: Path) -> None:
+    paused = StreamState(
+        mode="snapshot", position=(6,), high_water="2026-03-02T16:00:00", whole_at="2026-01-01T00:00:00+00:00"
+    )
+    events = run(
+        lite(),
+        db,
+        StreamSelection("orders", full_refresh=True, cursor="updated_at"),
+        state={"orders": paused},
+    )
+    assert len(records(events)) == 7
+    assert final(events) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))
+
+
+# -- increments --------------------------------------------------------------------------------------------------------
+
+
+def synced(db: Path, clock: Clock, **limits: Any) -> tuple[Lite, StreamState]:
+    connector = lite(clock, **limits)
+    return connector, final(run(connector, db, StreamSelection("orders", cursor="updated_at")))
+
+
+def test_an_increment_reads_what_changed_since_the_cursor(db: Path) -> None:
+    clock = Clock()
+    connector, state = synced(db, clock)
+    change(db, update(ORDERS).where(ORDERS.c.id == 2).values(updated_at=T0 + timedelta(days=1), amount=1))
+    change(db, insert(ORDERS).values(id=8, amount=800, note="n8", updated_at=T0 + timedelta(days=1)))
+    clock.now = SYNC + timedelta(days=1)
+
+    events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+    # From the cursor (7's) less the lookback, inclusive: 7 again, then what changed, in (cursor, key) order.
+    assert [r["id"] for r in records(events)] == [7, 2, 8]
+    now = final(events)
+    assert (now.cursor, len(now.boundary), now.whole_at, now.mode) == (
+        "2026-03-03T09:00:00",
+        2,
+        iso(SYNC),
+        None,
+    )
+
+    clock.now = SYNC + timedelta(days=2)
+    quiet = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": now})
+    assert [r["id"] for r in records(quiet)] == [2, 8]  # within the lookback: read again, loaded in place
+    assert final(quiet) == now
+
+
+def test_a_row_committed_late_is_read_by_the_lookback(db: Path) -> None:
+    clock = Clock()
+    connector, state = synced(db, clock)
+    # A transaction that began before the last sync and committed after it: its time is just before the cursor.
+    change(
+        db,
+        update(ORDERS)
+        .where(ORDERS.c.id == 3)
+        .values(updated_at=T0 + timedelta(hours=7) - timedelta(minutes=2)),
+    )
+    clock.now = SYNC + timedelta(hours=1)
+    events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+    assert [r["id"] for r in records(events)] == [3, 7]
+    assert final(events).cursor == state.cursor  # nothing newer: the state is kept
+
+
+def test_without_a_lookback_an_increment_starts_at_the_cursor(db: Path) -> None:
+    clock = Clock()
+    connector, state = synced(db, clock, lookback=timedelta(0))
+    clock.now = SYNC + timedelta(hours=1)
+    events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+    assert [r["id"] for r in records(events)] == [7]
+
+
+def test_the_table_is_read_whole_again_when_the_reread_is_due(db: Path) -> None:
+    clock = Clock()
+    connector, state = synced(db, clock)
+    clock.now = SYNC + timedelta(days=7)
+    events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+    assert len(records(events)) == 7
+    assert final(events).whole_at == iso(clock.now)
+
+
+def test_a_large_increment_is_read_over_several_syncs(db: Path) -> None:
+    clock = Clock()
+    _, state = synced(db, clock)
+    connector = lite(clock, page_rows=2, max_rows=2, lookback=timedelta(0))
+    later = T0 + timedelta(days=1)
+    change(db, update(ORDERS).where(ORDERS.c.id <= 5).values(updated_at=later))
+    selection = StreamSelection("orders", cursor="updated_at")
+    seen: list[int] = []
+    for hour in range(1, 6):
+        clock.now = SYNC + timedelta(hours=hour)
+        events = run(connector, db, selection, state={"orders": state})
+        seen += [r["id"] for r in records(events)]
+        state = final(events)
+        if state.mode is None:
+            break
+        assert state.mode == "increment"
+        assert ("row_guard_reached", 2) in logs(events)
+    assert seen == [7, 1, 2, 3, 4, 5]
+    assert (state.cursor, len(state.boundary), state.whole_at) == ("2026-03-03T09:00:00", 5, iso(SYNC))
+
+
+def test_an_integer_cursor_has_no_lookback(db: Path) -> None:
+    clock = Clock()
+    connector = lite(clock)
+    selection = StreamSelection("counters_e5a4fa99", cursor="version")
+    state = final(run(connector, db, selection))
+    assert state.cursor == 30
+    change(db, update(COUNTERS).where(COUNTERS.c.id == 1).values(version=40))
+    events = run(connector, db, selection, state={"counters_e5a4fa99": state})
+    assert [r["id"] for r in records(events)] == [
+        3,
+        1,
+    ]  # from the cursor, inclusive: a snapshot keeps no boundary
+    state = final(events)
+    assert (state.cursor, len(state.boundary)) == (40, 1)
+
+    quiet = run(connector, db, selection, state={"counters_e5a4fa99": state})
+    assert [r["id"] for r in paged(quiet)] == [1]
+    assert records(quiet) == []  # read at the cursor before: not kept again
+    assert next(e for e in quiet if isinstance(e, RecordBatch)).positions == ()
+    assert final(quiet) == state
+
+
+def test_a_chosen_key_and_cursor_must_be_the_tables(db: Path) -> None:
+    for selection in (
+        StreamSelection("orders", key=("nope",)),
+        StreamSelection("orders", cursor="nope"),
+        StreamSelection("orders", cursor="note"),  # text: no order a cursor can keep
+    ):
+        with pytest.raises(ConnectorError) as raised:
+            run(lite(), db, selection)
+        assert (raised.value.reason, raised.value.stream) == ("invalid_settings", "orders")
+
+
+def test_an_owner_can_name_a_tables_key(db: Path) -> None:
+    events = run(lite(page_rows=2), db, StreamSelection("audit_log", key=("what",)))
+    assert [r["what"] for r in records(events)] == ["w0", "w1", "w2", "w3", "w4"]
+    assert len([e for e in events if isinstance(e, RecordBatch)]) == 3
+
+
+# -- tables with no key ------------------------------------------------------------------------------------------------
+
+
+def test_a_table_with_no_key_is_read_whole(db: Path) -> None:
+    events = run(lite(page_rows=2), db, StreamSelection("audit_log"), StreamSelection("big_orders"))
+    assert [r["what"] for r in records(events) if "what" in r] == ["w0", "w1", "w2", "w3", "w4"]
+    assert sorted(r["id"] for r in records(events) if "amount" in r) == [4, 5, 6, 7]
+    states = [e for e in events if isinstance(e, StateCheckpoint)]
+    assert [(s.stream, s.state) for s in states] == [
+        ("audit_log", StreamState(whole_at=iso(SYNC))),
+        ("big_orders", StreamState(whole_at=iso(SYNC))),
+    ]
+
+
+def test_a_table_with_no_key_past_the_row_guard_fails_alone(db: Path) -> None:
+    with pytest.raises(ConnectorError) as raised:
+        run(lite(page_rows=2, max_rows=3), db, StreamSelection("audit_log"))
+    assert (raised.value.reason, raised.value.stream) == ("table_too_large", "audit_log")
+
+
+# -- values and failures -----------------------------------------------------------------------------------------------
+
+
+class Odd:
+    def __str__(self) -> str:
+        return "odd"
+
+
+def test_values_too_large_or_of_unknown_types_are_counted(db: Path) -> None:
+    class Adapting(Lite):
+        def adapt(self, value: Any) -> Any:
+            return Odd() if value == "n2" else value
+
+    change(db, update(ORDERS).where(ORDERS.c.id == 3).values(note="x" * 50))
+    events = run(
+        Adapting(nearby, clock=Clock(), limits=Limits(max_value_bytes=20)), db, StreamSelection("orders")
+    )
+    notes = {r["id"]: r["note"] for r in records(events)}
+    assert (notes[2], notes[3]) == ("n2", None)
+    assert logs(events) == [("value_as_text", 1), ("value_too_large", 1)]
+
+
+def test_a_stream_that_is_not_there_says_so(db: Path) -> None:
+    with pytest.raises(ConnectorError) as raised:
+        run(lite(), db, StreamSelection("payments"))
+    assert (raised.value.reason, raised.value.stream) == ("not_found", "payments")
+
+
+def test_a_table_dropped_since_it_was_found_says_so(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Lite, "_locate", lambda self, conn, cfg: {"gone": (None, "gone")})
+    with pytest.raises(ConnectorError) as raised:
+        run(lite(), db, StreamSelection("gone"))
+    assert (raised.value.reason, raised.value.stream) == ("not_found", "gone")
+
+
+def test_a_read_with_broken_settings_reads_nothing(db: Path) -> None:
+    with pytest.raises(ConnectorError) as raised:
+        list(lite().read(ResolvedConfig({}, "api_key", {"key": "k"}), [StreamSelection("orders")], {}))
+    assert raised.value.reason == "invalid_settings"
+
+
+def test_a_driver_error_during_a_read_is_a_reason(db: Path) -> None:
+    class Broken(Lite):
+        def begin(self, conn: Connection) -> None:
+            conn.exec_driver_sql("SELECT * FROM nowhere")
+
+    with pytest.raises(ConnectorError) as raised:
+        run(Broken(nearby), db, StreamSelection("orders"))
+    assert (raised.value.reason, raised.value.stream) == ("unreachable", "orders")
+    assert "nowhere" not in str(raised.value)
+
+
+def test_tables_whose_names_clash_cannot_be_read(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dcs_connector_sdk.sql import connector as connector_module
+
+    monkeypatch.setattr(connector_module, "stream_name", lambda ns, t, d: "orders" if t != "audit_log" else t)
+    with pytest.raises(ConnectorError) as raised:
+        run(lite(), db, StreamSelection("orders"))
+    assert raised.value.reason == "not_found"
+    assert len(records(run(lite(), db, StreamSelection("audit_log")))) == 5
+
+
+def test_a_boundary_too_wide_says_so(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dcs_connector_sdk import state as state_module
+
+    clock = Clock()
+    connector, state = synced(db, clock)
+    change(db, update(ORDERS).where(ORDERS.c.id <= 3).values(updated_at=T0 + timedelta(days=1)))
+    monkeypatch.setattr(state_module, "MAX_BOUNDARY", 1)
+    events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
+    assert ("boundary_full", None) in logs(events)

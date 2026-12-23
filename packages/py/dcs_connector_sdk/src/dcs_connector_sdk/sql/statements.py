@@ -1,0 +1,66 @@
+"""The only statements a database connector sends (ADR-0152 §3, §6): ``SELECT``, built by SQLAlchemy Core from a table
+reflection found, never from text.
+
+* ``page``: one keyset page. ``order`` is the key (a snapshot) or the cursor then the key (an increment); ``after``
+  the values of the last row read, written out as ``k1 > v1 OR (k1 = v1 AND k2 > v2) ...``, which every engine reads
+  alike (row-value comparison is not portable); ``since`` the cursor's start, inclusive; ``below`` an engine's upper
+  bound (SQL Server's ``MIN_ACTIVE_ROWVERSION()``).
+* ``high_water``: the cursor's highest value, when a snapshot starts.
+* ``select_all``: a table with no key, read in one streamed statement;
+* ``probe``: ``SELECT 1``, for a connection check.
+
+Values are bound parameters with the column's type, so a date-time binds as a date-time and a decimal as a decimal.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+from sqlalchemy import ColumnElement, Select, Table, and_, func, literal, or_, select
+from sqlalchemy.sql.elements import ColumnClause
+
+
+def after(order: Sequence[ColumnElement[Any]], values: Sequence[Any]) -> ColumnElement[bool]:
+    """Rows after ``values`` in ``order`` (ascending on every column)."""
+    if not order or len(order) != len(values):
+        raise ValueError("a position needs a value per ordering column")
+    terms = [
+        and_(*(c == v for c, v in zip(order[:i], values[:i], strict=True)), order[i] > values[i])
+        for i in range(len(order))
+    ]
+    return or_(*terms)
+
+
+def page(
+    table: Table,
+    order: Sequence[ColumnClause[Any]],
+    limit: int,
+    *,
+    position: Sequence[Any] | None = None,
+    since: tuple[ColumnClause[Any], Any] | None = None,
+    below: ColumnElement[bool] | None = None,
+) -> Select[Any]:
+    if limit < 1:
+        raise ValueError("a page holds at least one row")
+    query = select(*table.columns).order_by(*(c.asc() for c in order)).limit(limit)
+    if since is not None:
+        column, start = since
+        query = query.where(column >= start)
+    if position is not None:
+        query = query.where(after(order, position))
+    if below is not None:
+        query = query.where(below)
+    return query
+
+
+def select_all(table: Table) -> Select[Any]:
+    return select(*table.columns)
+
+
+def high_water(table: Table, cursor: ColumnClause[Any]) -> Select[Any]:
+    return select(func.max(cursor)).select_from(table)
+
+
+def probe() -> Select[Any]:
+    return select(literal(1))

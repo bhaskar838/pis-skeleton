@@ -26,7 +26,7 @@ def test_a_state_round_trips_through_json() -> None:
     ("doc", "says"),
     [
         (None, "unknown state version"),
-        ({"v": 2, "cursor": None, "boundary": []}, "unknown state version"),
+        ({"v": 3, "cursor": None, "boundary": []}, "unknown state version"),
         ({"v": 1, "cursor": True, "boundary": []}, "cursor"),
         ({"v": 1, "cursor": {"at": 1}, "boundary": []}, "cursor"),
         ({"v": 1, "cursor": 1, "boundary": "x"}, "boundary: a list"),
@@ -44,6 +44,77 @@ def test_a_boundary_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(state_module, "MAX_BOUNDARY", 1)
     with pytest.raises(StateError, match="boundary: a list"):
         StreamState.from_json({"v": 1, "cursor": 1, "boundary": ["a" * 32, "b" * 32]})
+
+
+# -- a database table's state (version 2, ADR-0152 §6) ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        StreamState(
+            mode="snapshot",
+            position=(42, "eu"),
+            high_water="2026-03-02T09:00:00",
+            whole_at="2026-03-02T10:00:00+00:00",
+        ),
+        StreamState(mode="snapshot", whole_at="2026-03-02T10:00:00+00:00"),
+        StreamState(
+            7, frozenset({"a" * 32}), mode="increment", position=(7, 3), whole_at="2026-03-02T10:00:00+00:00"
+        ),
+        StreamState("2026-03-02T09:00:00", whole_at="2026-03-02T10:00:00+00:00"),
+        StreamState(whole_at="2026-03-02T10:00:00+00:00"),
+        StreamState(high_water=12),
+        StreamState(mode="snapshot", position=(None, True, "x")),
+    ],
+)
+def test_a_table_state_round_trips_as_version_2(kept: StreamState) -> None:
+    doc = kept.to_json()
+    assert doc["v"] == 2
+    assert set(doc) == {"v", "cursor", "boundary", "mode", "position", "high_water", "whole_at"}
+    assert StreamState.from_json(doc) == kept
+    assert kept.is_table
+
+
+def test_an_api_state_is_still_written_as_version_1() -> None:
+    assert not StreamState(5).is_table
+    assert StreamState(5).to_json() == {"v": 1, "cursor": 5, "boundary": []}
+
+
+def _table(**changes: Any) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "v": 2,
+        "cursor": None,
+        "boundary": [],
+        "mode": "snapshot",
+        "position": [1],
+        "high_water": None,
+        "whole_at": None,
+    }
+    return doc | changes
+
+
+@pytest.mark.parametrize(
+    ("doc", "says"),
+    [
+        (_table(mode="whole"), "mode"),
+        (_table(position="1"), "position: a list"),
+        (_table(position=[]), "position: a list"),
+        (_table(position=list(range(9))), "position: a list"),
+        (_table(position=[1.5]), "position: a list"),
+        (_table(position=[{"a": 1}]), "position: a list"),
+        (_table(mode=None), "position: only with a mode"),
+        (_table(mode="increment", position=None), "position: only with a mode"),
+        (_table(high_water=True), "high_water"),
+        (_table(high_water=1.5), "high_water"),
+        (_table(whole_at=5), "whole_at"),
+        (_table(whole_at="yesterday"), "whole_at"),
+        (_table(cursor=None, boundary=["a" * 32]), "without a cursor"),
+    ],
+)
+def test_a_table_state_that_cannot_be_read_is_refused(doc: Any, says: str) -> None:
+    with pytest.raises(StateError, match=says):
+        StreamState.from_json(doc)
 
 
 # -- values and keys --------------------------------------------------------------------------------------------------

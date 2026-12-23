@@ -26,6 +26,9 @@ CheckReason = Literal[
     "invalid_settings",  # the settings or credentials do not fit the spec
     "blocked_address",  # an address the owner typed is private, link-local or the metadata address
     "file_too_large",  # a picked drive file above the deployment's upload limit (ADR-0147)
+    "tls_failed",  # a database's certificate is not trusted, or not the one the owner pinned (ADR-0152)
+    "timed_out",  # a database statement ran past the statement timeout
+    "table_too_large",  # a table with no key holds more rows than one sync reads (ADR-0152 §6)
 ]
 LogLevel = Literal["info", "warning", "error"]
 
@@ -52,7 +55,27 @@ class CheckResult:
 
 
 @dataclass(frozen=True)
+class ColumnInfo:
+    """A database column as discovery found it (ADR-0152 §5)."""
+
+    name: str
+    declared: str  # the type as the engine names it, for people (``numeric(12,2)``)
+    nullable: bool
+
+
+@dataclass(frozen=True)
+class ForeignKeyInfo:
+    columns: tuple[str, ...]
+    referred_namespace: str | None
+    referred_table: str
+    referred_columns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class StreamDescriptor:
+    """A stream: an API's, or a database's table or view (then ``namespace``, ``table``, ``kind``, ``columns``,
+    ``foreign_keys`` and ``cursor_candidates``, which the owner confirms one of)."""
+
     name: str
     title: str
     primary_key: tuple[str, ...]
@@ -60,12 +83,23 @@ class StreamDescriptor:
     supports_incremental: bool
     json_schema: Mapping[str, Any] | None = None
     estimated_rows: int | None = None
+    namespace: str | None = None
+    table: str | None = None
+    kind: Literal["table", "view"] | None = None
+    columns: tuple[ColumnInfo, ...] = ()
+    foreign_keys: tuple[ForeignKeyInfo, ...] = ()
+    cursor_candidates: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class StreamSelection:
+    """A stream to read. For a database table, the owner's choices: the ``cursor`` column changes are read by (None:
+    read whole every time) and the ``key`` columns that identify a row, for a table or view with no primary key."""
+
     name: str
     full_refresh: bool = False  # read from the start date again, ignoring the stream's cursor
+    cursor: str | None = None
+    key: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

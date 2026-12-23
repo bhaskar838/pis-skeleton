@@ -8,6 +8,13 @@ highest cursor read, whatever order the vendor answered in, so it is only kept w
 
 Cursor values are kept as received and compared by kind: integers, numbers, date-times (ISO 8601 text or Unix seconds;
 text without an offset is UTC) or plain text.
+
+A database table's state (version 2, ADR-0152 §6) also says where a snapshot stands: ``mode`` ``snapshot`` while one
+is under way across syncs, ``position`` the key values after which it goes on (or, for an increment stopped by the
+row guard, the cursor and key values), ``high_water`` the cursor's highest value when the snapshot began (increments
+read from there once it ends), and ``whole_at`` when the table was last read whole (the periodic re-read). Values are
+as ``dcs_connector_sdk.sql.values`` encodes them: text, whole numbers, booleans, null. An API's state, which has none
+of these, is still written as version 1.
 """
 
 from __future__ import annotations
@@ -23,7 +30,10 @@ from typing import Any, Literal
 
 CursorKind = Literal["integer", "number", "datetime", "string"]
 CursorValue = str | int | float
+Mode = Literal["snapshot", "increment"]
 STATE_VERSION = 1
+TABLE_STATE_VERSION = 2  # a database table's (ADR-0152)
+MAX_POSITION = 8  # a cursor and up to seven key columns
 # Records sharing the highest cursor value whose keys are kept. Past this, a record at the boundary may be read twice
 # (core loads by source key, so it is updated, never doubled) and the tracker says so.
 MAX_BOUNDARY = 10_000
@@ -33,17 +43,38 @@ class StateError(ValueError):
     """A stored state cannot be read; the stream is read again from its start date."""
 
 
+def _scalar(value: Any) -> bool:
+    return value is None or isinstance(value, str | int | bool)
+
+
 @dataclass(frozen=True)
 class StreamState:
     cursor: CursorValue | None = None
     boundary: frozenset[str] = field(default_factory=frozenset)
+    mode: Mode | None = None  # a database table's: a snapshot or an increment stopped by the row guard
+    position: tuple[str | int | bool | None, ...] | None = None
+    high_water: str | int | None = None
+    whole_at: str | None = None
+
+    @property
+    def is_table(self) -> bool:
+        return (self.mode, self.position, self.high_water, self.whole_at) != (None, None, None, None)
 
     def to_json(self) -> dict[str, Any]:
-        return {"v": STATE_VERSION, "cursor": self.cursor, "boundary": sorted(self.boundary)}
+        doc: dict[str, Any] = {"v": STATE_VERSION, "cursor": self.cursor, "boundary": sorted(self.boundary)}
+        if self.is_table:
+            doc |= {
+                "v": TABLE_STATE_VERSION,
+                "mode": self.mode,
+                "position": None if self.position is None else list(self.position),
+                "high_water": self.high_water,
+                "whole_at": self.whole_at,
+            }
+        return doc
 
     @classmethod
     def from_json(cls, doc: Any) -> StreamState:
-        if not isinstance(doc, dict) or doc.get("v") != STATE_VERSION:
+        if not isinstance(doc, dict) or doc.get("v") not in (STATE_VERSION, TABLE_STATE_VERSION):
             raise StateError("unknown state version")
         cursor, boundary = doc.get("cursor"), doc.get("boundary")
         if cursor is not None and (isinstance(cursor, bool) or not isinstance(cursor, str | int | float)):
@@ -54,7 +85,41 @@ class StreamState:
             raise StateError("boundary: hashed keys")
         if boundary and cursor is None:
             raise StateError("boundary without a cursor")
-        return cls(cursor, frozenset(boundary))
+        if doc["v"] == STATE_VERSION:
+            return cls(cursor, frozenset(boundary))
+        mode, position, high_water, whole_at = (
+            doc.get("mode"),
+            doc.get("position"),
+            doc.get("high_water"),
+            doc.get("whole_at"),
+        )
+        if mode not in (None, "snapshot", "increment"):
+            raise StateError("mode: snapshot or increment")
+        if position is not None and (
+            not isinstance(position, list)
+            or not 1 <= len(position) <= MAX_POSITION
+            or not all(_scalar(v) for v in position)
+        ):
+            raise StateError("position: a list of values")
+        if (mode is None) != (position is None) and not (mode == "snapshot" and position is None):
+            raise StateError("position: only with a mode")
+        if high_water is not None and (isinstance(high_water, bool) or not isinstance(high_water, str | int)):
+            raise StateError("high_water: a value")
+        if whole_at is not None:
+            if not isinstance(whole_at, str):
+                raise StateError("whole_at: a date-time")
+            try:
+                datetime.fromisoformat(whole_at)
+            except ValueError as exc:
+                raise StateError("whole_at: a date-time") from exc
+        return cls(
+            cursor,
+            frozenset(boundary),
+            mode,
+            None if position is None else tuple(position),
+            high_water,
+            whole_at,
+        )
 
 
 def value_at(record: Mapping[str, Any], path: str) -> Any:
