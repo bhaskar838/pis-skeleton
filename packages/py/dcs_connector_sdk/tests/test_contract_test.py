@@ -344,3 +344,98 @@ def test_the_stand_in_adapters_answer_as_a_vendor_would() -> None:
     wrapped.close()
     selection = StreamSelection("items")
     assert selection.name == "items"
+
+
+def test_a_hostile_address_that_becomes_the_apis_is_found(tmp_path: Path) -> None:
+    class Typed(Fake):
+        SPEC_DOC: ClassVar[dict[str, Any]] = {
+            **SPEC,
+            "config_schema": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "title": "URL"},
+                    "days": {"type": "integer", "title": "D"},
+                },
+                "required": [],
+                "additionalProperties": False,
+            },
+        }
+
+        @classmethod
+        def base_for(cls, spec: Any, cfg: ResolvedConfig) -> str:
+            if cfg.base_url:
+                return cfg.base_url
+            url = cfg.settings.get("url")
+            return str(url) if url else cls.BASE_URL
+
+    found = run(Typed, CFG, tapes(tmp_path, check=CHECK, items=ITEMS), now=NOW)
+    assert found == [Finding("hostile_hosts", None, "settings.url: a hostile value became the API's address")]
+
+    class Raising(Typed):
+        @classmethod
+        def base_for(cls, spec: Any, cfg: ResolvedConfig) -> str:
+            if cfg.settings.get("url"):
+                raise RuntimeError
+            return cls.BASE_URL
+
+    found = run(Raising, CFG, tapes(tmp_path, check=CHECK, items=ITEMS), now=NOW)
+    assert Finding("hostile_hosts", None, "settings.url: the address raised RuntimeError") in found
+
+
+def test_an_account_address_from_the_sign_in_is_judged_too(tmp_path: Path) -> None:
+    class Kept(Fake):
+        BASE_FROM = "instance_url"
+
+        @classmethod
+        def base_for(cls, spec: Any, cfg: ResolvedConfig) -> str:
+            return str(cfg.credentials.get("instance_url") or cls.BASE_URL)
+
+    found = run(Kept, CFG, tapes(tmp_path, check=CHECK, items=ITEMS), now=NOW)
+    assert found == [
+        Finding("hostile_hosts", None, "credentials.instance_url: a hostile value became the API's address")
+    ]
+
+
+def test_a_credential_in_a_log_line_is_found(tmp_path: Path) -> None:
+    import logging
+
+    class Chatty(Fake):
+        def headers(self, cfg: ResolvedConfig) -> dict[str, str]:
+            logging.getLogger("fake").info("signing with %s", cfg.credentials["api_key"])
+            return super().headers(cfg)
+
+    found = run(Chatty, CFG, tapes(tmp_path, check=CHECK, items=ITEMS), now=NOW)
+    leak = next(f for f in found if f.case == "no_secret_logged")
+    assert leak.detail.endswith("log lines hold a credential's value")
+    logging.getLogger("fake").debug("below the production level: %s", "cassette-key")  # not captured
+
+
+def test_webhooks_that_verify_a_forgery_or_not_the_real_one_are_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Hooked(Fake):
+        SPEC_DOC: ClassVar[dict[str, Any]] = {
+            **SPEC,
+            "webhooks": {
+                "streams": ["items"],
+                "signature": {
+                    "scheme": "hmac_sha256_body",
+                    "header": "X-Sig",
+                    "encoding": "hex",
+                    "secret": "source",
+                },
+            },
+        }
+
+    folder = tapes(tmp_path, check=CHECK, items=ITEMS)
+    assert run(Hooked, CFG, folder, now=NOW) == []
+    monkeypatch.setattr(contract_test, "verify", lambda *args: True)
+    assert [f.detail for f in run(Hooked, CFG, folder, now=NOW)] == [
+        "a webhook with another secret verifies",
+        "a webhook with a changed body verifies",
+        "a webhook with no signature verifies",
+    ]
+    monkeypatch.setattr(contract_test, "verify", lambda *args: False)
+    assert [f.detail for f in run(Hooked, CFG, folder, now=NOW)] == [
+        "a body signed with the secret does not verify"
+    ]

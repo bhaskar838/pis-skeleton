@@ -25,6 +25,7 @@ The cases come from the connector's spec and its cassettes, never from the vendo
 | `retry_429`, `retry_5xx` | the first request answered 429 (`Retry-After: 0`) or 503, the read is tried again and keeps the same records |
 | `unauthorized` | a read the vendor refuses with 401 fails with `unauthorized`, which an OAuth source's sync turns into a refresh |
 | `manifest` | the streams' Bronze (the acquire worker's writer) and a batch manifest of them keep to the Ingestion Manifest contract |
+| `hostile_hosts`, `no_secret_logged`, `webhooks` | the security cases P4-T12 added (ADR-0150) |
 
 A drive's read cases are each pick's `stat` and `download` from `files.json` (with the retry and 401 cases on `stat`);
 it has no manifest of its own. Findings name a case, a stream and what broke, never a value. Each connector's tests

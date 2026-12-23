@@ -36,13 +36,10 @@ def test_the_nightly_live_job_names_every_connector() -> None:
 
 
 def test_the_suite_has_its_cases() -> None:
-    assert contract_test.CASES == (
-        "spec",
-        "check",
-        "discover",
-        "read",
-        "retry_429",
-        "retry_5xx",
-        "unauthorized",
-        "manifest",
-    )
+    general = ("spec", "check", "discover", "read", "retry_429", "retry_5xx", "unauthorized", "manifest")
+    assert (
+        *general,
+        "hostile_hosts",
+        "no_secret_logged",
+        "webhooks",
+    ) == contract_test.CASES  # ADR-0149, ADR-0150

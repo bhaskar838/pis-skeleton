@@ -24,13 +24,13 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from typing import Any, ClassVar
-from urllib.parse import urlsplit
 
 import requests
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 from requests.auth import HTTPBasicAuth
 
-from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
+from dcs_connector_sdk.addresses import typed_address
+from dcs_connector_sdk.rest import RestConnector, RestStream
 from dcs_connector_sdk.types import ResolvedConfig
 
 API = "/wp-json/wc/v3"
@@ -111,11 +111,7 @@ class WooCommerce(RestConnector):
         request, so the simulator serves the cassettes' paths."""
         if cfg.base_url:
             return cfg.base_url
-        url = cfg.settings.get("url")
-        parts = urlsplit(url) if isinstance(url, str) else None
-        if parts is None or parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
-            raise ConnectorError("invalid_settings")
-        return str(url).rstrip("/")
+        return typed_address(cfg.settings.get("url"))  # https, a public host, nothing else (ADR-0150)
 
     def auth(self, cfg: ResolvedConfig) -> requests.auth.AuthBase:
         return HTTPBasicAuth(str(cfg.credentials["consumer_key"]), str(cfg.credentials["consumer_secret"]))

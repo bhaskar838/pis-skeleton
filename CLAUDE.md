@@ -83,7 +83,9 @@ Commit format: conventional commits.
   credentials; a request's `json` body matched as canonical JSON) on the production session via
   `testing.replay_session`. `contract_test.run` (ADR-0149) is the contract suite every connector's tests call once with
   their config (`tests/connector_contract` checks they do); `live.py` is the nightly live job's runner
-  (`connectors-live.yml`, `DCS_LIVE_<CONNECTOR>` secrets, counts only).
+  (`connectors-live.yml`, `DCS_LIVE_<CONNECTOR>` secrets, counts only). Its security cases (ADR-0150): hostile
+  addresses, no credential logged, forged webhooks; an address the owner types goes through `addresses.typed_address`.
+  `tests/security/test_api_responses.py`: no response schema holds a secret but those allowed for a reason.
   Writers (ADR-0116 §7), local files the acquire worker uploads: `landing.py` (pages as received, `.jsonl.zst`),
   `bronze.py` (ADR-0022's flattening into the parse worker's Bronze layout; `tests/connector_bronze` keeps it equal
   to the NDJSON parser's: change both), `manifest.py` (`api_manifest`). A table's dataset is named after it,

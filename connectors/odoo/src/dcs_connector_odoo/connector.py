@@ -26,11 +26,11 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
-from urllib.parse import urlsplit
 
 import requests
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 
+from dcs_connector_sdk.addresses import typed_address
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
 from dcs_connector_sdk.types import CheckResult, ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec
@@ -150,11 +150,7 @@ class Odoo(RestConnector):
         """The database's address: an https address with a host (the simulator's when the deployment sets one)."""
         if cfg.base_url:
             return cfg.base_url
-        url = cfg.settings.get("url")
-        parts = urlsplit(url) if isinstance(url, str) else None
-        if parts is None or parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
-            raise ConnectorError("invalid_settings")
-        return str(url).rstrip("/")
+        return typed_address(cfg.settings.get("url"))  # https, a public host, nothing else (ADR-0150)
 
     def auth(self, cfg: ResolvedConfig) -> requests.auth.AuthBase | None:
         return None  # the key goes in each call's arguments, as Odoo's external API takes it

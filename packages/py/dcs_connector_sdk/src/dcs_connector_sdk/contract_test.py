@@ -15,6 +15,16 @@ The cases, generated from ``spec()``:
   into a token refresh (ADR-0123).
 * ``manifest``: the streams' Bronze and a batch manifest of them keep to the Ingestion Manifest contract.
 
+And three for security (P4-T12, ADR-0150):
+
+* ``hostile_hosts``: each text setting, and the account address a sign-in answers (``BASE_FROM``), set to a hostile
+  address (loopback, the cloud metadata address, private ranges, ``file://``, an IPv4 in hex or decimal, ``user@``
+  tricks): the connector's address either refuses it or stays an https address at a host that is no IP literal of
+  those ranges. A name that resolves to one is the egress guard's to refuse (``acquire_worker.egress``).
+* ``no_secret_logged``: nothing logged at production levels while the suite runs holds a credential's value.
+* ``webhooks``: for a connector that takes them, a body signed with another secret, a body changed after signing and
+  a missing signature never verify.
+
 A drive (``dcs_connector_sdk.drive``) reads no records: its read cases are each pick's ``stat`` and ``download`` from
 ``files.json``, and it has no manifest of its own (the file pipeline writes one per file).
 
@@ -23,18 +33,22 @@ Findings name a case, a stream and what broke, never a record's value.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
+import logging
 import tempfile
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, get_args
+from urllib.parse import urlsplit
 
 import requests
 from requests.adapters import BaseAdapter
 
+from dcs_connector_sdk.addresses import private_literal
 from dcs_connector_sdk.bronze import BronzeWriter
 from dcs_connector_sdk.cassette import Cassette, load
 from dcs_connector_sdk.drive import DriveConnector, is_drive
@@ -43,11 +57,42 @@ from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_sessio
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.testing import replay_session
 from dcs_connector_sdk.types import CheckReason, RecordBatch, ResolvedConfig, StateCheckpoint, StreamSelection
+from dcs_connector_sdk.webhooks import sign, verify
 from dcs_contracts.connector_spec import ConnectorSpecError
 from dcs_contracts.manifest import ManifestError
 
 REASONS = frozenset(get_args(CheckReason))
-CASES = ("spec", "check", "discover", "read", "retry_429", "retry_5xx", "unauthorized", "manifest")
+CASES = (
+    "spec",
+    "check",
+    "discover",
+    "read",
+    "retry_429",
+    "retry_5xx",
+    "unauthorized",
+    "manifest",
+    "hostile_hosts",
+    "no_secret_logged",
+    "webhooks",
+)
+HOSTILE = (
+    "http://127.0.0.1",
+    "https://127.0.0.1",
+    "http://169.254.169.254/latest/meta-data/",
+    "https://169.254.169.254",
+    "http://[::1]:8080",
+    "https://[::ffff:127.0.0.1]",
+    "https://10.0.0.5",
+    "https://192.168.1.1",
+    "https://localhost",
+    "file:///etc/passwd",
+    "https://cassette@127.0.0.1",
+    "https://0x7f000001",
+    "https://2130706433",
+    "127.0.0.1",
+    "169.254.169.254",
+)
+SECRET_MIN = 6  # shorter credential values (a flag, a region) are not judged
 MB = 1 << 20
 
 
@@ -161,6 +206,30 @@ def _backwards(states: list[StreamState]) -> bool:
         type(before) is type(after) and after < before  # type: ignore[operator]
         for before, after in itertools.pairwise(cursors)
     )
+
+
+class _Logged(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        with contextlib.suppress(Exception):
+            self.messages.append(record.getMessage())
+
+
+@contextlib.contextmanager
+def _captured() -> Iterator[_Logged]:
+    """What the process logs at production levels (INFO; dlt's logger kept at WARNING by the SDK) meanwhile."""
+    handler, root = _Logged(), logging.getLogger()
+    level = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    try:
+        yield handler
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(level)
 
 
 class _Suite:
@@ -304,6 +373,58 @@ class _Suite:
                     f"the batch's manifest does not keep to its contract ({type(exc).__name__})",
                 )
 
+    def hostile_hosts(self) -> None:
+        spec = self.cls().spec()
+        settings = [n for n, p in spec["config_schema"]["properties"].items() if p.get("type") == "string"]
+        targets = [("settings", n) for n in settings]
+        if self.cls.BASE_FROM is not None:
+            targets.append(("credentials", self.cls.BASE_FROM))
+        for where, name in targets:
+            for value in HOSTILE:
+                if where == "settings":
+                    cfg = replace(self.cfg, settings={**self.cfg.settings, name: value}, base_url=None)
+                else:
+                    cfg = replace(self.cfg, credentials={**self.cfg.credentials, name: value}, base_url=None)
+                try:
+                    base = self.cls.base_for(spec, cfg)
+                except ConnectorError:
+                    continue  # refused: the connector reaches no such address
+                except Exception as exc:  # noqa: BLE001
+                    self.note(
+                        "hostile_hosts", None, f"{where}.{name}: the address raised {type(exc).__name__}"
+                    )
+                    continue
+                parts = urlsplit(base)
+                if parts.scheme != "https" or not parts.hostname or private_literal(parts.hostname):
+                    self.note(
+                        "hostile_hosts", None, f"{where}.{name}: a hostile value became the API's address"
+                    )
+                    break
+
+    def secrets_logged(self, messages: list[str]) -> None:
+        values = [v for v in self.cfg.credentials.values() if len(v) >= SECRET_MIN]
+        leaked = sum(1 for m in messages if any(v in m for v in values))
+        if leaked:
+            self.note("no_secret_logged", None, f"{leaked} log lines hold a credential's value")
+
+    def webhooks(self) -> None:
+        hooks = self.cls().spec().get("webhooks")
+        if not hooks:
+            return
+        signature, secret, body = hooks["signature"], b"contract-secret", b'{"event":"x"}'
+        header = signature["header"]
+        good = {header: sign(signature, secret, body)}
+        if not verify(signature, secret, body, good):
+            self.note("webhooks", None, "a body signed with the secret does not verify")
+        forged: tuple[tuple[str, bytes, dict[str, str]], ...] = (
+            ("another secret", body, {header: sign(signature, b"another-secret", body)}),
+            ("a changed body", body + b" ", good),
+            ("no signature", body, {}),
+        )
+        for what, sent, headers in forged:
+            if verify(signature, secret, sent, headers):
+                self.note("webhooks", None, f"a webhook with {what} verifies")
+
     def drive(self, connector_cls: type[DriveConnector]) -> None:
         tapes = self.tapes("files")
         if tapes is None:
@@ -341,15 +462,19 @@ def run(cls: type[RestConnector], cfg: ResolvedConfig, cassettes: Path, *, now: 
     names = suite.spec()
     if names is None:
         return suite.findings
-    suite.check()
-    suite.discover(names)
-    if is_drive(cls):
-        assert issubclass(cls, DriveConnector)  # noqa: S101 - is_drive
-        suite.drive(cls)
-        return suite.findings
-    reads = {name: found for name in names if (found := suite.read(name)) is not None}
-    if reads:
-        suite.manifest(reads)
+    with _captured() as logged:
+        suite.check()
+        suite.discover(names)
+        if is_drive(cls):
+            assert issubclass(cls, DriveConnector)  # noqa: S101 - is_drive
+            suite.drive(cls)
+        else:
+            reads = {name: found for name in names if (found := suite.read(name)) is not None}
+            if reads:
+                suite.manifest(reads)
+    suite.secrets_logged(logged.messages)
+    suite.hostile_hosts()
+    suite.webhooks()
     return suite.findings
 
 
