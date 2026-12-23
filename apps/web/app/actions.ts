@@ -9,7 +9,7 @@ import { signOut } from "@/auth";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { problemMessage } from "@/lib/problem";
-import { ONBOARDING_NEXT, profileFromForm } from "@/lib/profile";
+import { CONSENT_NEXT, ONBOARDING_NEXT, profileFromForm } from "@/lib/profile";
 import { getAccessToken, ORG_COOKIE } from "@/lib/session";
 
 export interface ActionState {
@@ -79,7 +79,8 @@ export async function saveConsent(_: ActionState | null, form: FormData): Promis
   revalidatePath("/onboarding/consent");
   revalidatePath("/sources/upload");
   revalidatePath("/");
-  if (form.get("next") === "/sources/upload") redirect("/sources/upload");
+  const next = form.get("next");
+  if (typeof next === "string" && CONSENT_NEXT.has(next)) redirect(next);
   return { ok: true, message: "Saved. Thank you." };
 }
 

@@ -21,6 +21,8 @@ const profileSchema = z.object({
 
 /** Where the onboarding form may continue to (never an address taken from the form as such). */
 export const ONBOARDING_NEXT = new Set(["/onboarding/consent"]);
+/** Where accepting the DPA may continue to: the onboarding's next step (O-02, ADR-0145), or the upload centre. */
+export const CONSENT_NEXT = new Set(["/onboarding/tools", "/sources/upload"]);
 
 function blankToUndefined(form: FormData): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};

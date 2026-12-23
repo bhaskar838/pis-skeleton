@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ONBOARDING_NEXT, profileFromForm } from "./profile";
+import { CONSENT_NEXT, ONBOARDING_NEXT, profileFromForm } from "./profile";
 
 function form(entries: [string, string][]): FormData {
   const f = new FormData();
@@ -55,5 +55,8 @@ describe("profileFromForm", () => {
   it("only continues to known onboarding steps", () => {
     expect(ONBOARDING_NEXT.has("/onboarding/consent")).toBe(true);
     expect(ONBOARDING_NEXT.has("https://evil.example")).toBe(false);
+    // accepting the DPA leads on to O-02 (ADR-0145); the e2e journeys follow it (fa4e0ac's CI)
+    expect(CONSENT_NEXT.has("/onboarding/tools") && CONSENT_NEXT.has("/sources/upload")).toBe(true);
+    expect(CONSENT_NEXT.has("//evil.example") || CONSENT_NEXT.has("https://evil.example")).toBe(false);
   });
 });
