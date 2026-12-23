@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import dataclasses
 import hashlib
 import io
 import json
 import threading
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 import pyarrow.parquet as pq
@@ -25,6 +27,7 @@ import requests
 from pydantic import SecretStr
 from requests.adapters import BaseAdapter
 from sqlalchemy import insert, select, update
+from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import ActivityEnvironment
 
@@ -71,10 +74,14 @@ from dcs_connector_sdk.webhooks import sign
 from dcs_contracts.manifest import manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
     DRIVE_LISTING_PURPOSE,
+    PROFILE_BATCH_ACTIVITY,
+    REGISTER_BATCH_ACTIVITY,
     BrowseDriveInput,
     CheckSourceInput,
     CheckSourceResult,
     DropInboxInput,
+    ProfileBatchInput,
+    ProfileBatchResult,
     RegisterBatchInput,
     RegisterBatchResult,
     SyncSourceInput,
@@ -1101,3 +1108,174 @@ async def test_a_onedrive_folder_is_listed_and_sealed_for_control_api_alone(rig:
         await env(google).run(
             acts.browse_drive, BrowseDriveInput(org["id"], google.tenant, google.id, "req0002")
         )
+
+
+# ---------------------------------------------------------------------------- performance and chaos (P4-T13)
+class FastShop(Shop):
+    """The shop without its vendor's pace: Shop's spec allows 5 requests a second, so 501 pages would take 100 s
+    whatever DCS does. At the contract's ceiling (1,000), the rate measured is DCS's own."""
+
+    SPEC_DOC: ClassVar[dict[str, Any]] = {
+        **SHOP_SPEC,
+        "rate_limit": {**SHOP_SPEC["rate_limit"], "default_rps": 1000, "burst": 1000},
+    }
+
+
+async def test_sync_throughput_reads_stores_and_describes_tens_of_thousands_of_records(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    """A large sync through the real extract: 20,000 customers in one page and 1,000 orders over 500 pages, read,
+    flattened into Bronze, stored and described in the manifest, with the vendor's rate limit out of the way
+    (``FastShop``). The rate is printed for the gate report; the floor is far below it so a busy runner does not fail
+    it, but a read gone quadratic does."""
+    _, org = await control.signup("Throughput Co", "IN")
+    src = await api_source(control, org)
+    run = await queued(control, src)
+    sync = src.sync(run)
+    many = [{"id": f"o{n}", "updated_at": "2026-01-02T00:00:00Z", "total": n} for n in range(1000)]
+    people = [{"id": f"c{n}", "name": f"Customer {n}", "city": "Pune"} for n in range(20_000)]
+    acts = rig.acts(
+        Replaying(shop_cassette(me(), *orders(records=many), customers(*people))), {"shop": FastShop}
+    )
+    await env(src).run(acts.begin, sync)
+    started = time.monotonic()
+    result = await env(src).run(acts.extract, ExtractInput(sync, src.workflow_id))
+    seconds = time.monotonic() - started
+    read = {o.stream: (o.pages, o.records) for o in result.streams}
+    assert read == {"orders": (500, 1000), "customers": (1, 20_000)}
+    rate = 21_000 / seconds
+    print(f"\nP4-T13 sync throughput: 21000 records, 501 pages in {seconds:.1f} s ({rate:.0f} records/s)")
+    assert rate > 300
+    doc = manifest_of(s3_client, result.manifest_key)
+    assert sum(s["row_count"] for s in doc["streams"] if s["stream"] in ("orders", "customers")) == 21_000
+
+
+class _Registry:
+    """The control worker's registry queue for the chaos test: the real registration, no profiling (no mapping)."""
+
+    def __init__(self, control: Any, s3: Any) -> None:
+        self.real = registry(control, s3)
+
+    def activities(self) -> list[Any]:
+        # the inputs' types are module-level imports: Temporal reads the annotations from the module's globals
+        @activity.defn(name=REGISTER_BATCH_ACTIVITY)
+        async def register(inp: RegisterBatchInput) -> RegisterBatchResult:
+            result: RegisterBatchResult = await self.real.register_batch(inp)
+            return result
+
+        @activity.defn(name=PROFILE_BATCH_ACTIVITY)
+        async def profile(inp: ProfileBatchInput) -> ProfileBatchResult:
+            return ProfileBatchResult(inp.batch_id, 0, 0, [])
+
+        return [register, profile]
+
+
+async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row_once(
+    rig: Rig, control: Any, s3_client: Any
+) -> None:
+    """Chaos (SPEC §14.1, P4-T13): the real SyncSourceWorkflow on Temporal's test server; its worker is shut down while
+    the second stream is being read, after the first was stored; a new worker takes the retried extract from the last
+    heartbeat, reads only what was not stored, and the sync lands every row once (row hashes against a sync in one
+    go).
+
+    The worker is shut down only once Temporal holds the heartbeat that names the stored stream: a worker that dies
+    sooner takes its unsent heartbeats with it (the SDK throttles them), and the retry reads that stream again. The
+    doomed worker caches no workflows, so nothing waits on a sticky queue whose worker is gone."""
+    from temporalio.testing import WorkflowEnvironment
+    from temporalio.worker import Worker
+
+    from acquire_worker.checkpoints import resumable
+    from acquire_worker.workflows import WORKFLOWS
+    from dcs_contracts.workflows import ACQUIRE_TASK_QUEUE, REGISTRY_TASK_QUEUE, SYNC_SOURCE_WORKFLOW
+
+    _, org = await control.signup("Chaos Co", "IN")
+    whole = await api_source(control, org)
+    whole_run = await queued(control, whole)
+    acts = rig.acts(Replaying(shop_cassette(me(), *orders(), customers())))
+    await env(whole).run(acts.begin, whole.sync(whole_run))
+    once = await env(whole).run(acts.extract, ExtractInput(whole.sync(whole_run), whole.workflow_id))
+    expected = manifest_of(s3_client, once.manifest_key)
+
+    src = await api_source(control, org)
+    run = await queued(control, src)
+    dies = DiesAt(ReplayAdapter(shop_cassette(me(), *orders())), "/v1/customers")
+
+    def dying(policy: Any) -> requests.Session:
+        session = default_session(max_attempts=1, backoff=0, max_delay_s=0)
+        session.mount("https://", dies)
+        return session
+
+    first = dataclasses.replace(rig.acts(), sessions=dying, heartbeat_s=0.05)
+    resumed = Replaying(shop_cassette(me(), customers()))
+    second = dataclasses.replace(rig.acts(resumed), heartbeat_s=0.05)
+    checkpoint = f"tenants/{src.tenant}/bronze/{src.id}/_checkpoints/batch={batch_id_for(run, 1)}/orders.json"
+    environment = await WorkflowEnvironment.start_time_skipping()
+    try:
+        registry_worker = Worker(
+            environment.client,
+            task_queue=REGISTRY_TASK_QUEUE,
+            activities=_Registry(control, s3_client).activities(),
+        )
+        doomed = Worker(
+            environment.client,
+            task_queue=ACQUIRE_TASK_QUEUE,
+            workflows=WORKFLOWS,
+            activities=first.all(),
+            max_cached_workflows=0,
+            max_heartbeat_throttle_interval=timedelta(milliseconds=100),
+            default_heartbeat_throttle_interval=timedelta(milliseconds=100),
+        )
+
+        async def server_holds_orders() -> bool:
+            described = await handle.describe()
+            for pending in described.raw_description.pending_activities:
+                payloads = pending.heartbeat_details.payloads
+                if payloads:
+                    details = await environment.client.data_converter.decode(payloads)
+                    if "orders" in resumable(details, {batch_id_for(run, 1)}):
+                        return True
+            return False
+
+        async with registry_worker:
+            doomed_task = asyncio.ensure_future(doomed.run())
+            handle = await environment.client.start_workflow(
+                SYNC_SOURCE_WORKFLOW,
+                src.sync(run),
+                id=src.workflow_id,
+                task_queue=ACQUIRE_TASK_QUEUE,
+                result_type=SyncOutcome,
+            )
+            await asyncio.to_thread(dies.entered.wait, 60)
+            # the first stream stored, checkpointed and in Temporal's heartbeat before the worker dies
+            for _ in range(600):
+                if keys_under(s3_client, checkpoint) and await server_holds_orders():
+                    break
+                await asyncio.sleep(0.05)
+            else:
+                pytest.fail("the stored stream never reached Temporal's heartbeat")
+            await doomed.shutdown()  # the worker is gone mid-read: its extract never completes
+            dies.release.set()
+            with contextlib.suppress(Exception):
+                await doomed_task
+            replacement = Worker(
+                environment.client,
+                task_queue=ACQUIRE_TASK_QUEUE,
+                workflows=WORKFLOWS,
+                activities=second.all(),
+            )
+            async with replacement:
+                outcome: SyncOutcome = await asyncio.wait_for(handle.result(), timeout=300)
+    finally:
+        await environment.shutdown()
+    assert outcome.outcome == "succeeded"
+    manifests = keys_under(s3_client, f"tenants/{src.tenant}/bronze/{src.id}/_manifests/")
+    assert len(manifests) == 1
+    doc = manifest_of(s3_client, manifests[0])
+    assert row_hashes(s3_client, doc) == row_hashes(s3_client, expected)  # every row once, none lost
+    assert [c[1] for c in resumed.replay.calls] == [
+        "/v1/me",
+        "/v1/customers",
+    ]  # only what was not stored
+    async with control.state.db.platform_tx() as s:
+        row = (await s.execute(select(SyncRun).where(SyncRun.id == uuid.UUID(run)))).scalar_one()
+    assert row.status == "succeeded"
