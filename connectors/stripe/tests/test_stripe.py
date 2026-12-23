@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import requests
 
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -148,3 +149,9 @@ def test_a_check_lists_one_customer_and_the_key_never_shows() -> None:
     assert Stripe(session).check(config(None)).reason == "invalid_settings" and replay.calls == []
     auth = Stripe().auth(config())
     assert KEY not in repr(auth) and repr(auth) == "_Bearer(...)"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Stripe, config(), CASSETTES, now=NOW) == []

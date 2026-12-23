@@ -109,6 +109,7 @@ test-unit: model ## Python unit tests with per-package coverage thresholds (SPEC
 	$(PYTEST) tests/security -q
 	$(PYTEST) tests/tool_fixtures -q -m "not integration"
 	$(PYTEST) tests/connector_bronze -q
+	$(PYTEST) tests/connector_contract -q
 	$(PYTEST) tests/connector_templates -q -m "not integration"
 
 test-integration: model ## Service integration tests (Docker required: testcontainers)

@@ -13,6 +13,7 @@ import requests
 
 from dcs_connector_meta_ads import MetaAds, MetaPages, account_id, insights_query, kept_row
 from dcs_connector_meta_ads.connector import FIELDS, GRAPH, _wait_s
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -209,3 +210,9 @@ def test_a_check_reads_the_ad_accounts_name() -> None:
     session, _ = replay_session(cassette("meta_ads", refused))
     assert MetaAds(session).check(config()).reason == "unauthorized"
     assert MetaAds().check(config(None)).reason == "invalid_settings"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(MetaAds, config(), CASSETTES, now=NOW) == []

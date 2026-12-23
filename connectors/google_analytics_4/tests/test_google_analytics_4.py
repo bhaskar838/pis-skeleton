@@ -16,6 +16,7 @@ from dcs_connector_google_analytics_4 import (
     property_id,
     report_body,
 )
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -159,3 +160,9 @@ def test_a_check_reads_the_propertys_report_metadata() -> None:
     session, replay = replay_session(load(CASSETTES / "check.json"))
     assert GoogleAnalytics4(session).check(config()).ok and replay.unplayed() == []
     assert GoogleAnalytics4().check(config(None)).reason == "invalid_settings"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(GoogleAnalytics4, config(), CASSETTES, now=NOW) == []

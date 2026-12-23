@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import requests
 
 from dcs_connector_dropbox import Dropbox
 from dcs_connector_dropbox.connector import CONTENT_HOST
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import load, scrub_errors
 from dcs_connector_sdk.drive import DRIVE_CONNECTORS, Pick, is_drive
 from dcs_connector_sdk.oauth import load_providers
@@ -199,3 +201,9 @@ def test_a_long_folder_stops_at_the_limit_and_says_there_is_more(monkeypatch: py
     drive, _ = connector("browse")
     listing = drive.browse(OAUTH, None)
     assert len(listing.entries) == 1 and listing.more
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Dropbox, OAUTH, CASSETTES, now=datetime(2026, 3, 10, tzinfo=UTC)) == []

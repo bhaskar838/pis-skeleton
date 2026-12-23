@@ -13,6 +13,7 @@ import pytest
 
 from dcs_connector_leadsquared import HOSTS, LEAD_FIELDS, LeadSquared, lead_record, lsq_time
 from dcs_connector_leadsquared.connector import activity_body, lead_body
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -208,3 +209,9 @@ def test_a_check_without_both_keys_or_a_host_asks_nothing() -> None:
         session, replay = replay_session(load(CASSETTES / "check.json"))
         assert LeadSquared(session).check(cfg).reason == "invalid_settings"
         assert replay.calls == []
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(LeadSquared, config(), CASSETTES, now=NOW) == []

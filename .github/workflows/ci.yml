@@ -107,6 +107,8 @@ jobs:
         run: uv run pytest tests/tool_fixtures -q -m "not integration"
       - name: API Bronze is a JSON file's Bronze (ADR-0116)
         run: uv run pytest tests/connector_bronze -q
+      - name: Every connector runs the contract suite, and the nightly live job names it (ADR-0149)
+        run: uv run pytest tests/connector_contract -q
       - name: A connector's streams map with their templates and load (ADR-0119)
         run: uv run pytest tests/connector_templates -q -m "not integration"
 

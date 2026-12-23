@@ -1,0 +1,59 @@
+# The nightly live job (P4-T11, ADR-0149; SPEC §14.2): each connector against its vendor's real API, for the accounts
+# that exist. CI never calls a vendor; this job does, once a night and by hand. A connector's account is the repository
+# secret DCS_LIVE_<CONNECTOR> (upper case), a JSON object {"auth_type", "settings", "credentials"}; without it the
+# connector is skipped. The run checks the sign-in and reads each default stream's first page, and prints counts only.
+name: connectors-live
+
+on:
+  schedule:
+    - cron: "30 1 * * *"  # 07:00 in India, before the working day
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        connector:
+          - amazon_seller
+          - dropbox
+          - freshdesk
+          - freshsales
+          - google_ads
+          - google_analytics_4
+          - google_drive
+          - google_search_console
+          - hubspot
+          - klaviyo
+          - leadsquared
+          - linkedin_ads
+          - mailchimp
+          - meta_ads
+          - odoo
+          - onedrive
+          - paypal
+          - pipedrive
+          - quickbooks_online
+          - razorpay
+          - salesforce
+          - shopify
+          - stripe
+          - woocommerce
+          - xero
+          - zendesk
+          - zoho_books
+          - zoho_crm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: {enable-cache: true}
+      - run: uv sync --frozen
+      - name: Against the vendor (skipped without an account)
+        env:
+          DCS_LIVE_CONFIG: ${{ secrets[format('DCS_LIVE_{0}', matrix.connector)] }}
+        run: uv run python -m dcs_connector_sdk.live ${{ matrix.connector }}

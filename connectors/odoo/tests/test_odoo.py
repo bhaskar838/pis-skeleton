@@ -14,6 +14,7 @@ import requests
 
 from dcs_connector_odoo import MODELS, Odoo, OdooPages, odoo_record, odoo_time
 from dcs_connector_odoo.connector import PAGE, rpc
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -205,3 +206,9 @@ def test_a_check_without_a_key_or_an_address_asks_nothing_and_one_out_of_reach_s
     session.mount("https://", Down())
     assert Odoo(session).check(config()) == CheckResult(False, "unreachable")
     assert Odoo().auth(config()) is None  # the key goes in each call's arguments
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Odoo, config(), CASSETTES, now=NOW) == []

@@ -11,6 +11,7 @@ import pytest
 
 from dcs_connector_google_ads import GoogleAds, customer_id, query_for, with_zeros
 from dcs_connector_google_ads.connector import API
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -164,3 +165,9 @@ def test_each_row_is_keyed_by_its_day_ad_group_and_ad() -> None:
         "2026-03-08~3001~4001",
         "2026-03-08~3001~4002",
     ]
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(GoogleAds, config(), CASSETTES, now=NOW) == []

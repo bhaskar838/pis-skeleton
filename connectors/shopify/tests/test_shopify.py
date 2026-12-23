@@ -11,6 +11,7 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -246,3 +247,9 @@ def test_a_check_with_no_shop_or_no_route() -> None:
     session = requests.Session()
     session.mount("https://", Refuse())
     assert Shopify(session).check(config()).reason == "unreachable"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Shopify, config(), CASSETTES, now=NOW) == []

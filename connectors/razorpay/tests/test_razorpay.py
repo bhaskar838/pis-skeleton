@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from dcs_connector_razorpay import INVALID_KEY, Razorpay
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -303,3 +304,9 @@ def test_an_event_without_a_readable_time_is_refused(at: Any) -> None:
     event = {**EVENTS["events"][0], "created_at": at}
     with pytest.raises(ValueError):
         Razorpay().webhook_time(event)
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Razorpay, config(), CASSETTES, now=NOW) == []

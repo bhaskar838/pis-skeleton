@@ -12,6 +12,7 @@ import pytest
 
 from dcs_connector_amazon_seller import AmazonSeller, orders_window
 from dcs_connector_amazon_seller.connector import INCLUDED, ORDERS
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -165,3 +166,9 @@ def test_a_check_with_a_refused_token_says_unauthorized() -> None:
         cassette("amazon_seller", interaction(ORDERS, asked, **refusal(403, "Unauthorized")))
     )
     assert AmazonSeller(session, clock=lambda: NOW).check(config()).reason == "unauthorized"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(AmazonSeller, config(), CASSETTES, now=NOW) == []

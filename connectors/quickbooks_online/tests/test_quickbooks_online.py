@@ -13,6 +13,7 @@ import pytest
 
 from dcs_connector_quickbooks_online import ENTITIES, QueryPages, QuickBooksOnline, statement
 from dcs_connector_quickbooks_online.connector import PAGE
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -221,3 +222,9 @@ def test_a_check_without_a_token_or_a_company_asks_nothing() -> None:
 def test_the_token_never_shows_in_the_auths_repr() -> None:
     auth = QuickBooksOnline().auth(config())
     assert TOKEN not in repr(auth) and repr(auth) == "_Bearer(...)"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(QuickBooksOnline, config(), CASSETTES, now=NOW) == []

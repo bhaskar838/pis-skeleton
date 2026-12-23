@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import pytest
 
 from dcs_connector_onedrive import OneDrive
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import load, scrub_errors
 from dcs_connector_sdk.drive import DRIVE_CONNECTORS, Pick, is_drive
 from dcs_connector_sdk.oauth import load_providers
@@ -204,3 +206,9 @@ def test_an_item_without_its_id_or_name_is_left_out() -> None:
 
     assert module._entry({"name": "x", "file": {}}) is None
     assert module._site({"id": "s"}) is None and module._library({"name": "Documents"}) is None
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(OneDrive, OAUTH, CASSETTES, now=datetime(2026, 3, 10, tzinfo=UTC)) == []

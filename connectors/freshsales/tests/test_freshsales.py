@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from dcs_connector_freshsales import VIEWS, Freshsales
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState
@@ -202,3 +203,9 @@ def test_a_check_without_a_key_or_an_alias_asks_nothing() -> None:
         session, replay = replay_session(load(CASSETTES / "check.json"))
         assert Freshsales(session).check(cfg).reason == "invalid_settings"
         assert replay.calls == []
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(Freshsales, config(), CASSETTES, now=NOW) == []

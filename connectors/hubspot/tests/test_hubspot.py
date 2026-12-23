@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from dcs_connector_hubspot import SEARCH_LIMIT, SEARCH_PAGES, SEARCHED, HubSpot
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, canonical_json, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers, scopes_for
 from dcs_connector_sdk.rest import ConnectorError
@@ -296,3 +297,9 @@ def test_the_token_never_shows_in_the_auths_repr() -> None:
 def test_a_search_body_is_canonical_whatever_its_key_order() -> None:
     first = body("tickets")
     assert canonical_json(dict(reversed(list(first.items())))) == canonical_json(first)
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(HubSpot, config(), CASSETTES, now=NOW) == []

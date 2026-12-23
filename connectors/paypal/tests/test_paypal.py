@@ -14,6 +14,7 @@ import requests
 
 from dcs_connector_paypal import PayPal, TransactionWindows, search_range
 from dcs_connector_paypal.connector import _Token
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -237,3 +238,9 @@ def test_a_check_gets_a_token_and_without_a_secret_asks_nothing() -> None:
     down = requests.Session()
     down.mount("https://", Down())
     assert PayPal(down).check(config()) == CheckResult(False, "unreachable")
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(PayPal, config(), CASSETTES, now=NOW) == []

@@ -14,6 +14,7 @@ import requests
 
 from dcs_connector_linkedin_ads import AnalyticsWindows, LinkedInAds, account_id, analytics_query, element_row
 from dcs_connector_linkedin_ads.connector import VERSION
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, ReplayAdapter, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError
@@ -181,3 +182,9 @@ def test_a_check_reads_the_ad_account() -> None:
     session, replay = replay_session(load(CASSETTES / "check.json"))
     assert LinkedInAds(session).check(config()).ok and replay.unplayed() == []
     assert LinkedInAds().check(config(None)).reason == "invalid_settings"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert contract_test.run(LinkedInAds, config(), CASSETTES, now=NOW) == []

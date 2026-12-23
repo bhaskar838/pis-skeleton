@@ -13,6 +13,7 @@ import pytest
 import requests
 from requests.adapters import BaseAdapter
 
+from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.state import StreamState, record_key
@@ -199,3 +200,11 @@ def test_a_check_with_no_address_asks_nothing_and_one_out_of_reach_says_so() -> 
     session = requests.Session()
     session.mount("https://", Refuse())
     assert WooCommerce(session).check(config()).reason == "unreachable"
+
+
+def test_the_connector_keeps_the_contract_suite() -> None:
+    """SPEC §14.4 (P4-T11, ADR-0149): check, discover, every stream to its last page, retries, refusals and the
+    manifest, the same cases for every connector."""
+    assert (
+        contract_test.run(WooCommerce, config(), CASSETTES, now=RECORDED_AT) == []
+    )  # its recordings' moment
