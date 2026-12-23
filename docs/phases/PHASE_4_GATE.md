@@ -1,5 +1,5 @@
 # Phase 4 Gate — Floor 1b: API Connectors, OAuth, Catalog, Onboarding Discovery
-Date: 2026-12-23 | Commits: b06231d (the plan) to P4-T14 (this report's commit) | Tag: v0.4.0 (at GO) | Reviewer: founder
+Date: 2026-12-23 | Commits: b06231d (the plan) to 30f980c (the open questions' decisions, after P4-T14) | Tag: v0.4.0 | Reviewer: founder
 
 Plan: `docs/phases/PHASE_4_PLAN.md`, approved 2026-12-18 ("Phase 4 go", then "approved" with the proposals for
 questions 1 to 8). Its decisions:
@@ -125,7 +125,7 @@ OpenAPI grows:
 | Open questions | Decided by the founder on 2026-12-23 (`docs/OPEN_QUESTIONS.md`): **P4-Q9** Razorpay's invoices paging settled by its first recording, before it serves customers; **P4-Q10** GymBrain not seeded until its owner documents it; **P4-Q11** cloud warehouses route to files until Phase 5's database channel; **P4-Q12** Search Console's CBM entity with Phase 5's CBM additions; **P4-Q13** monograms, a logo only where the brand's terms allow it |
 | Dev stack: Object-Locked test data | The build server's stack was reset for the journeys and the demo, its volumes removed. Objects written since (the journeys', the demo's and the perf run's Bronze, landing pages and manifests) stay locked for 30 days (compliance lock), so a reset removes the volumes rather than the objects |
 
-## Go / No-Go: ☐ GO ☐ NO-GO   — signed: (the founder, at close)
+## Go / No-Go: ☒ GO ☐ NO-GO   — signed: founder (BHASKAR2411), 2026-12-24 ("close Phase 4", given in the build chat after green CI: run 51401069408 on 30f980c; recorded by the builder)
 
 Builder's assessment: five of the six acceptance criteria are met in full with test evidence. The first holds for the
 contract suite, which every connector passes, and for templates on 24 of 25 connectors: Google Search Console waits
@@ -137,3 +137,8 @@ stand-in shop's rate limit capped the throughput figure, and the chaos test kill
 last heartbeat. What remains is outside the build: no vendor account or OAuth app yet (P4-Q1, P4-Q2), so every sync in
 dev and CI reads cassettes; Airbyte is deferred (P4-T10); webhooks wait for a public address (P9). Recommendation: GO
 once GitHub CI is green on the pushed commits.
+
+At GO: CI run 51401069408 on 30f980c is green in all 8 jobs: security, python-quality, python-unit,
+python-integration, web, keycloak-theme, images and e2e-smoke. P4-Q1 to P4-Q13 are decided (`docs/OPEN_QUESTIONS.md`):
+P4-Q1, P4-Q2 and P4-Q9 wait on the vendor accounts and apps only the founder can open, P4-Q10 on GymBrain's owner,
+and P4-Q11 and P4-Q12 are carried into Phase 5.
