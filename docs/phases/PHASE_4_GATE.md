@@ -122,7 +122,7 @@ OpenAPI grows:
 | Hard deletes | Found by the weekly full read and recorded in Bronze; applying them to core waits for P7 (P4-Q5) |
 | Webhooks on a public address | Built and tested with signed cassette events; a vendor reaches them once staging has a public address (P9) |
 | Child tables | A child table whose rows name their parent by row number (an invoice's line items, a pipeline's stages, an owner's teams) has no template (ADR-0119): after a first HubSpot and Razorpay sync, 17 of 20 datasets load on their own and O-05's Mapping says "Needs you: 3" for the rules' drafts of the other three |
-| Open questions | **P4-Q9** (Razorpay invoices' paging), **P4-Q10** (GymBrain's seed), **P4-Q11** (cloud warehouses route to files until P5), **P4-Q12** (Search Console's CBM entity), **P4-Q13** (logos) |
+| Open questions | Decided by the founder on 2026-12-23 (`docs/OPEN_QUESTIONS.md`): **P4-Q9** Razorpay's invoices paging settled by its first recording, before it serves customers; **P4-Q10** GymBrain not seeded until its owner documents it; **P4-Q11** cloud warehouses route to files until Phase 5's database channel; **P4-Q12** Search Console's CBM entity with Phase 5's CBM additions; **P4-Q13** monograms, a logo only where the brand's terms allow it |
 | Dev stack: Object-Locked test data | The build server's stack was reset for the journeys and the demo, its volumes removed. Objects written since (the journeys', the demo's and the perf run's Bronze, landing pages and manifests) stay locked for 30 days (compliance lock), so a reset removes the volumes rather than the objects |
 
 ## Go / No-Go: ☐ GO ☐ NO-GO   — signed: (the founder, at close)
