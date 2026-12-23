@@ -1,4 +1,5 @@
-"""Every connector keeps the contract suite (P4-T11, ADR-0149): its tests call it, and the nightly live job names it."""
+"""Every connector keeps its contract suite (P4-T11, ADR-0149; databases: P5-T1b, ADR-0153): its tests call it, and the
+nightly live job names every one that has a vendor to call."""
 
 from __future__ import annotations
 
@@ -9,30 +10,44 @@ from pathlib import Path
 import yaml
 
 from dcs_connector_sdk import contract_test
+from dcs_connector_sdk.sql import contract_test as database_contract_test
 
 ROOT = Path(__file__).resolve().parents[2]
 CONNECTORS = sorted(p.name for p in (ROOT / "connectors").iterdir() if (p / "pyproject.toml").is_file())
 CALL = re.compile(r"contract_test\.run\(\s*\w+,")
+SUITES = {  # an entry-point group's connectors, and the import that brings their suite
+    "dcs.connectors": "from dcs_connector_sdk import contract_test",
+    "dcs.database_connectors": "from dcs_connector_sdk.sql import contract_test",
+}
+
+
+def shipped(group: str) -> set[str]:
+    return {ep.name for ep in entry_points(group=group)}
+
+
+def runs_its_suite(connector: str, imported: str) -> bool:
+    tests = (ROOT / "connectors" / connector / "tests").glob("test_*.py")
+    texts = [t.read_text(encoding="utf-8") for t in tests]
+    return any(CALL.search(t) and re.search(rf"^{re.escape(imported)}\b", t, re.M) for t in texts)
 
 
 def test_every_connector_package_is_shipped_and_tested_by_the_suite() -> None:
-    shipped = {ep.name for ep in entry_points(group="dcs.connectors")}
-    assert set(CONNECTORS) <= shipped
+    groups = {group: shipped(group) & set(CONNECTORS) for group in SUITES}
+    assert set.union(*groups.values()) == set(CONNECTORS)
+    assert not set.intersection(*groups.values())  # one group each: its interface says which
     missing = [
-        c
-        for c in CONNECTORS
-        if not any(
-            CALL.search(t.read_text(encoding="utf-8"))
-            for t in (ROOT / "connectors" / c / "tests").glob("test_*.py")
-        )
+        c for group, names in groups.items() for c in sorted(names) if not runs_its_suite(c, SUITES[group])
     ]
-    assert missing == [], f"connectors whose tests do not run the contract suite: {missing}"
+    assert missing == [], f"connectors whose tests do not run their contract suite: {missing}"
     assert len(CONNECTORS) >= 25  # the phase's 25, and the drives
 
 
-def test_the_nightly_live_job_names_every_connector() -> None:
+def test_the_nightly_live_job_names_every_connector_with_a_vendor() -> None:
+    """A database has no vendor: its tests run its real engine at every integration run instead."""
     job = yaml.safe_load((ROOT / ".github" / "workflows" / "connectors-live.yml").read_text(encoding="utf-8"))
-    assert job["jobs"]["live"]["strategy"]["matrix"]["connector"] == CONNECTORS
+    assert job["jobs"]["live"]["strategy"]["matrix"]["connector"] == [
+        c for c in CONNECTORS if c not in shipped("dcs.database_connectors")
+    ]
 
 
 def test_the_suite_has_its_cases() -> None:
@@ -43,3 +58,8 @@ def test_the_suite_has_its_cases() -> None:
         "no_secret_logged",
         "webhooks",
     ) == contract_test.CASES  # ADR-0149, ADR-0150
+
+
+def test_the_database_suite_has_its_cases() -> None:
+    reads = ("values", "pages", "resume", "increment")
+    assert ("spec", "check", "discover", *reads, "guards", "no_secret_logged") == database_contract_test.CASES

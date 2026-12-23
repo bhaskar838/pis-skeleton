@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
@@ -33,9 +34,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
 
 from sqlalchemy import Column, Connection, MetaData, Table, UniqueConstraint, create_engine, inspect
-from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, NoSuchTableError, OperationalError, SAWarning, SQLAlchemyError
 from sqlalchemy.pool import NullPool
 from sqlalchemy.sql.elements import ColumnElement
+from sqlalchemy.types import NullType
 
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import statements
@@ -58,6 +60,8 @@ from dcs_connector_sdk.types import (
 from dcs_contracts.connector_spec import ConnectorSpec, validate_spec
 
 NDJSON = "application/x-ndjson"
+# A type SQLAlchemy does not know is read as the driver gives it (its text). The warning names an owner's column.
+warnings.filterwarnings("ignore", message="Did not recognize type", category=SAWarning)
 
 
 @dataclass(frozen=True)
@@ -99,6 +103,15 @@ Reach = Callable[[ResolvedConfig], AbstractContextManager[Target]]
 
 
 DEFAULT_LIMITS = Limits()
+
+
+def _readable(value: str | int | float, column: Column[Any]) -> bool:
+    """Whether a kept cursor value binds as its column again (an engine's ``infinity`` does not)."""
+    try:
+        decode(value, python_type(column.type))
+    except (ValueError, ArithmeticError):
+        return False
+    return True
 
 
 def _now() -> datetime:
@@ -162,6 +175,10 @@ class DatabaseConnector:
     def adapt(self, value: Any) -> Any:
         """A driver's own type as one ``values.encode`` reads (a range, a geometry): override per engine."""
         return value
+
+    def untouched(self, column: Column[Any]) -> bool:
+        """A column whose values are read as the driver gives them, past the conversion SQLAlchemy has for its type."""
+        return False
 
     # -- the interface -------------------------------------------------------------------------------------------
 
@@ -258,7 +275,7 @@ class DatabaseConnector:
                     if located is None:
                         raise ConnectorError("not_found", stream=selection.name)
                     try:
-                        table = Table(located[1], MetaData(), schema=located[0], autoload_with=conn)
+                        table = self._reflect(conn, *located)
                     except NoSuchTableError:
                         raise ConnectorError("not_found", stream=selection.name) from None
                     yield from self._read_table(conn, table, selection, state.get(selection.name))
@@ -284,6 +301,13 @@ class DatabaseConnector:
         for name in clashing(names):
             found.pop(name, None)
         return found
+
+    def _reflect(self, conn: Connection, namespace: str | None, name: str) -> Table:
+        table = Table(name, MetaData(), schema=namespace, autoload_with=conn)
+        for column in table.columns:
+            if self.untouched(column):
+                column.type = NullType()
+        return table
 
     def _key(self, table: Table, selection: StreamSelection) -> list[Column[Any]]:
         if selection.key:
@@ -359,7 +383,7 @@ class DatabaseConnector:
                 state.whole_at is None
                 or self.clock() - datetime.fromisoformat(state.whole_at) >= self.limits.reread
             )
-            if state.cursor is not None and not due:
+            if state.cursor is not None and not due and _readable(state.cursor, cursor):
                 yield from self._increment(conn, table, key, cursor, selection.name, state)
                 return
         yield from self._snapshot(conn, table, key, cursor, selection, state)
@@ -382,10 +406,13 @@ class DatabaseConnector:
             started, high = state.whole_at or _iso(self.clock()), state.high_water
         else:
             started, high = _iso(self.clock()), None
-            if cursor is not None:
-                found = encode(conn.execute(statements.high_water(table, cursor)).scalar())
-                high = found if isinstance(found, str | int) and not isinstance(found, bool) else None
         counts: dict[str, int] = {}
+        if not resume and cursor is not None:
+            found = encode(self.adapt(conn.execute(statements.high_water(table, cursor)).scalar()))
+            if isinstance(found, str | int) and not isinstance(found, bool) and _readable(found, cursor):
+                high = found
+            elif found is not None:  # ``infinity``, a year past 9999: no increment can start there
+                counts["cursor_unreadable"] = 1
         read = sequence = 0
         while True:
             rows = conn.execute(statements.page(table, key, limits.page_rows, position=position)).all()

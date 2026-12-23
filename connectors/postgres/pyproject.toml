@@ -1,0 +1,25 @@
+[project]
+name = "dcs-connector-postgres"
+version = "1.0.0"
+description = "DCS connector for PostgreSQL: tables and views read in read-only sessions (P5-T1b, ADR-0153)"
+requires-python = ">=3.12,<3.13"
+# A database connector stands on the Connector SDK's database layer and its engine's driver (import-linter, ADR-0152):
+# psycopg 3 (LGPL-3.0, used unmodified as a library; its binary wheel bundles libpq) and SQLAlchemy Core.
+dependencies = [
+  "certifi>=2024.8",
+  "dcs-connector-sdk",
+  "psycopg[binary]>=3.2",
+  "sqlalchemy>=2.0.36",
+]
+
+# Database connectors have their own group until the acquire worker's database path loads them (P5-T2a, ADR-0153):
+# the worker refuses to start on a connector it cannot read as an API's.
+[project.entry-points."dcs.database_connectors"]
+postgres = "dcs_connector_postgres:Postgres"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dcs_connector_postgres"]

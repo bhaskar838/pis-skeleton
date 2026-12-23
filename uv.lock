@@ -32,6 +32,7 @@ members = [
     "dcs-connector-onedrive",
     "dcs-connector-paypal",
     "dcs-connector-pipedrive",
+    "dcs-connector-postgres",
     "dcs-connector-quickbooks-online",
     "dcs-connector-razorpay",
     "dcs-connector-salesforce",
@@ -1009,6 +1010,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dcs-connector-postgres"
+version = "1.0.0"
+source = { editable = "connectors/postgres" }
+dependencies = [
+    { name = "certifi" },
+    { name = "dcs-connector-sdk" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "certifi", specifier = ">=2024.8" },
+    { name = "dcs-connector-sdk", editable = "packages/py/dcs_connector_sdk" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
+    { name = "sqlalchemy", specifier = ">=2.0.36" },
+]
+
+[[package]]
 name = "dcs-connector-quickbooks-online"
 version = "1.0.0"
 source = { editable = "connectors/quickbooks_online" }
@@ -1531,6 +1551,7 @@ dependencies = [
     { name = "dcs-connector-onedrive" },
     { name = "dcs-connector-paypal" },
     { name = "dcs-connector-pipedrive" },
+    { name = "dcs-connector-postgres" },
     { name = "dcs-connector-quickbooks-online" },
     { name = "dcs-connector-razorpay" },
     { name = "dcs-connector-salesforce" },
@@ -1612,6 +1633,7 @@ requires-dist = [
     { name = "dcs-connector-onedrive", editable = "connectors/onedrive" },
     { name = "dcs-connector-paypal", editable = "connectors/paypal" },
     { name = "dcs-connector-pipedrive", editable = "connectors/pipedrive" },
+    { name = "dcs-connector-postgres", editable = "connectors/postgres" },
     { name = "dcs-connector-quickbooks-online", editable = "connectors/quickbooks_online" },
     { name = "dcs-connector-razorpay", editable = "connectors/razorpay" },
     { name = "dcs-connector-salesforce", editable = "connectors/salesforce" },

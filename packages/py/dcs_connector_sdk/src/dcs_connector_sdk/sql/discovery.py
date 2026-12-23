@@ -44,11 +44,13 @@ _LETTERS = re.compile(r"[^a-z0-9]")
 
 @dataclass(frozen=True)
 class Hints:
-    """What an engine says beyond the inspector, per table: columns the engine moves on every change, and indexed
-    columns (an index's first column)."""
+    """What an engine says beyond the inspector, per table: columns the engine moves on every change, indexed columns
+    (an index's first column), and tables discovery leaves out because another reads them (Postgres's partitions,
+    read through their parent)."""
 
     moved_by_engine: Mapping[str, frozenset[str]] = field(default_factory=dict)  # table → columns
     indexed: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    hidden: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -137,6 +139,8 @@ def discover(
         foreign = inspector.get_multi_foreign_keys(schema=namespace)
         hint = (hints or {}).get(namespace, Hints())
         for (_, table), cols in sorted(columns.items(), key=lambda item: item[0][1]):
+            if table in hint.hidden:
+                continue
             by_name = {c["name"]: c for c in cols}
             unique_sets = [u["column_names"] for u in uniques.get((namespace, table), [])]
             table_indexes = indexes.get((namespace, table), [])

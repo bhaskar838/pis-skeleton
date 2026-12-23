@@ -107,8 +107,9 @@ Commit format: conventional commits.
   stream names its dataset); tables are read in keyset snapshots resumable across syncs, then cursor increments with
   a lookback and a whole re-read every `Limits.reread` (state version 2: `mode`, `position`, `high_water`,
   `whole_at`); `values.encode` writes every value as text, a whole number, a boolean or null. Its tests run on SQLite
-  (`test_sql_connector.py`'s `Lite`). import-linter: the contracts, dlt, requests, jsonschema, pyarrow, Authlib and
-  PyYAML only, and SQLAlchemy in `sql/` alone
+  (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
+  integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
+  jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
   (one per stream and the check) and tests; the entry point `dcs.connectors` ships it to the acquire worker, and
   the root `pyproject.toml` (workspace, import-linter's connector contract), the Makefile, CI, `gate.sh` and the
@@ -155,7 +156,10 @@ Commit format: conventional commits.
   token, `lib/google-picker.ts`); OneDrive and Dropbox `browse` through `BrowseDriveWorkflow`, the listing sealed with
   the tenant's key and opened by control-api (`drive_picker.py`); only S-08 gets Google's picker hosts
   (`DRIVE_PICKER_PAGE` in `lib/security-headers.ts`). The Makefile, CI and `gate.sh` (which loops over
-  `connectors/*`) run each connector's tests at a 95% floor
+  `connectors/*`) run each connector's tests at a 95% floor. Databases (entry points `dcs.database_connectors`):
+  `postgres` (ADR-0153): psycopg to the checked address, `verify-full` against the owner's CA or certifi, every
+  session `READ ONLY` with `SET LOCAL` timeouts, reasons from SQLSTATEs, awkward types as the server's text; its
+  database tests are `-m integration`
 - `catalog/` — the connector catalog (§5.3, ADR-0128): `seed/<id>.yaml` per system, checked against `schema.json`
   (catalog entry v1; internal data, not a contract) and against each other (the ID is the file's name; no name for
   two systems), shipped in the image (`DCS_CATALOG_DIR`) and loaded by bootstrap at every deploy. The seeds are the

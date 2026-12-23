@@ -13,25 +13,14 @@ import textwrap
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import (
-    Column,
     Connection,
-    DateTime,
-    ForeignKey,
-    Index,
-    Integer,
-    MetaData,
-    String,
-    Table,
-    UniqueConstraint,
-    create_engine,
     insert,
-    text,
     update,
 )
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
@@ -40,6 +29,19 @@ from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.sql import discovery as discovery_module
 from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target
 from dcs_connector_sdk.sql.discovery import Hints
+from dcs_connector_sdk.sql.testing import (
+    AUDIT,
+    COUNTERS,
+    ORDERS,
+    SPEC,
+    SYNC,
+    T0,
+    Clock,
+    Lite,
+    build,
+    change,
+    nearby,
+)
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.types import (
     Event,
@@ -50,111 +52,6 @@ from dcs_connector_sdk.types import (
     StreamDescriptor,
     StreamSelection,
 )
-
-SPEC: dict[str, Any] = {
-    "connector_spec_version": "2.0",
-    "connector": "lite",
-    "version": "1.0.0",
-    "auth": [{"type": "api_key", "fields": [{"name": "key", "title": "Key", "secret": True}]}],
-    "config_schema": {
-        "type": "object",
-        "properties": {"path": {"type": "string", "title": "File", "maxLength": 400}},
-        "required": ["path"],
-        "additionalProperties": False,
-    },
-    "streams": [],
-    "rate_limit": {"strategy": "fixed", "default_rps": 10},
-    "database": {
-        "engine": "sqlite",
-        "namespace": "database",
-        "transport": "file",
-        "networks": ["bridge"],
-        "snippet": {"language": "shell", "text": "sqlite3 shop.db .tables"},
-    },
-}
-T0 = datetime(2026, 3, 2, 9, 0)  # noqa: DTZ001 - the rows' first change, naive as SQLite keeps it
-SYNC = datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
-
-
-class Clock:
-    def __init__(self, now: datetime = SYNC) -> None:
-        self.now = now
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
-@contextmanager
-def nearby(cfg: ResolvedConfig) -> Iterator[Target]:
-    yield Target("file", "file", 0)
-
-
-class Lite(DatabaseConnector):
-    id = "lite"
-    version = "1.0.0"
-    DIALECT = "sqlite"
-    SPEC_DOC = SPEC
-
-    def dbapi_connect(self, cfg: ResolvedConfig, target: Target) -> Any:
-        return sqlite3.connect(cfg.settings["path"])
-
-    def begin(self, conn: Connection) -> None:
-        conn.exec_driver_sql("PRAGMA query_only = ON")
-
-
-META = MetaData()
-ORDERS = Table(
-    "orders",
-    META,
-    Column("id", Integer, primary_key=True),
-    Column("amount", Integer),
-    Column("note", String),
-    Column("updated_at", DateTime, nullable=False, index=True),
-)
-LINES = Table(
-    "order_lines",
-    META,
-    Column("order_id", Integer, ForeignKey("orders.id"), nullable=False),
-    Column("line", Integer, nullable=False),
-    Column("modified", DateTime),
-    UniqueConstraint("order_id", "line"),
-)
-CUSTOMERS = Table(
-    "customers",
-    META,
-    Column("code", String, nullable=False),
-    Column("name", String),
-    Index("customers_code", "code", unique=True),
-)
-AUDIT = Table("audit_log", META, Column("at", DateTime), Column("what", String))
-COUNTERS = Table("Counters", META, Column("id", Integer, primary_key=True), Column("version", Integer))
-
-
-def build(path: Path, orders: int = 7) -> None:
-    engine = create_engine(f"sqlite:///{path}")
-    META.create_all(engine)
-    with engine.begin() as conn:
-        if orders:
-            conn.execute(
-                insert(ORDERS),
-                [
-                    {"id": i, "amount": i * 100, "note": f"n{i}", "updated_at": T0 + timedelta(hours=i)}
-                    for i in range(1, orders + 1)
-                ],
-            )
-        conn.execute(insert(LINES), [{"order_id": 1, "line": n, "modified": None} for n in (1, 2)])
-        conn.execute(insert(CUSTOMERS), [{"code": "C1", "name": "Asha"}])
-        conn.execute(insert(AUDIT), [{"at": T0, "what": f"w{i}"} for i in range(5)])
-        conn.execute(insert(COUNTERS), [{"id": i, "version": i * 10} for i in range(1, 4)])
-        conn.execute(text("CREATE VIEW big_orders AS SELECT id, amount FROM orders WHERE amount > 300"))
-    engine.dispose()
-
-
-def change(path: Path, statement: Any) -> None:
-    engine = create_engine(f"sqlite:///{path}")
-    with engine.begin() as conn:
-        conn.execute(statement)
-    engine.dispose()
 
 
 @pytest.fixture
@@ -761,3 +658,40 @@ def test_a_boundary_too_wide_says_so(db: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(state_module, "MAX_BOUNDARY", 1)
     events = run(connector, db, StreamSelection("orders", cursor="updated_at"), state={"orders": state})
     assert ("boundary_full", None) in logs(events)
+
+
+def test_tables_another_reads_are_left_out(db: Path) -> None:
+    class Partitioned(Lite):
+        def hints(self, conn: Connection, namespace: str | None) -> Hints:
+            return Hints(hidden=frozenset({"order_lines"}))  # as a partition is, read through its parent
+
+    found = by_name(Partitioned(nearby).discover(config(db)))
+    assert "order_lines" not in found and "orders" in found
+
+
+class Infinite(Lite):
+    """An engine whose highest cursor value has no Python form (Postgres's ``infinity``)."""
+
+    def adapt(self, value: Any) -> Any:
+        return "infinity" if value == T0 + timedelta(hours=7) else value
+
+
+def test_a_cursor_with_no_python_form_reads_whole_each_sync(db: Path) -> None:
+    events = run(Infinite(nearby, clock=Clock()), db, StreamSelection("orders", cursor="updated_at"))
+    assert final(events) == StreamState(whole_at=iso(SYNC))  # no increment can start at infinity
+    assert ("cursor_unreadable", 1) in logs(events)
+
+    kept = StreamState("infinity", whole_at=iso(SYNC))  # kept by an older release
+    again = run(lite(), db, StreamSelection("orders", cursor="updated_at"), state={"orders": kept})
+    assert len(records(again)) == 7
+
+
+class Untouched(Lite):
+    def untouched(self, column: Any) -> bool:
+        return bool(column.name == "updated_at")
+
+
+def test_an_untouched_column_is_read_as_the_driver_gives_it(db: Path) -> None:
+    first = records(run(Untouched(nearby, clock=Clock()), db, StreamSelection("orders")))[0]
+    assert first["updated_at"] == "2026-03-02 10:00:00.000000"  # SQLite's text, not SQLAlchemy's date-time
+    assert records(run(lite(), db, StreamSelection("orders")))[0]["updated_at"] == "2026-03-02T10:00:00"
