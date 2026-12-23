@@ -278,6 +278,20 @@ def test_a_revoked_token_is_refused_by_the_api_and_its_refresh(sim: tuple[Simula
     assert expired.status_code == 401
 
 
+def test_a_revoked_token_is_refused_in_any_sign_in_header(sim: tuple[Simulator, str]) -> None:
+    """Shopify sends its token as ``X-Shopify-Access-Token``, not a bearer: revoked there, it is refused there too."""
+    _, base = sim
+    code, _ = code_from(
+        authorize(base, provider="steady", decision="allow", code_challenge="", code_challenge_method="")
+    )
+    tokens = token(base, "steady", grant_type="authorization_code", code=code, redirect_uri=CALLBACK).json()
+    shopify = {"X-Shopify-Access-Token": tokens["access_token"]}
+    assert requests.get(f"{base}/api/shop/v1/me", headers=shopify, timeout=5).status_code == 200
+    requests.post(f"{base}/_sim/revoke", params={"provider": "steady"}, timeout=5)
+    r = requests.get(f"{base}/api/shop/v1/me", headers=shopify, timeout=5)
+    assert r.status_code == 401 and r.json() == {"error": "invalid_token"}
+
+
 def test_the_cassettes_answer_again_and_again_whatever_the_sign_in(sim: tuple[Simulator, str]) -> None:
     _, base = sim
     for auth in (

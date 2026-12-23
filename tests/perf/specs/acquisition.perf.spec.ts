@@ -4,8 +4,9 @@
  * on O-02, picked in the catalog's search (Shopify, Razorpay, Meta Ads, Zoho Books), a misspelt one ("Zoho Bks"), one
  * the catalog does not know ("Dukaan") and a desktop one (TallyPrime). "Make my plan" is timed from the click to O-03
  * showing every tool: the page's server action, control-api's router (trigram matches, the model's suggestion for the
- * unknown names on the mapping worker, capped at 3 s), the plan stored and read back, and O-03 drawn. Five runs, each
- * from a freshly loaded O-02; the first also warms the services. The median must be under 5 s. Timings are written to
+ * unknown names on the mapping worker, capped at 3 s), the plan stored and read back, and O-03 drawn. Five runs: the
+ * first from the list just made (O-02 keeps no list until a plan is stored), each other from O-02 loaded afresh with the
+ * stored plan's list; the first also warms the services. The median must be under 5 s. Timings are written to
  * tests/perf/results/.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -37,7 +38,7 @@ test("a new customer signs up and accepts the DPA", async ({ page }) => {
 test.describe("with the customer signed in", () => {
   test.use({ storageState: STATE });
 
-  test("O-02 lists a mixed list of tools", async ({ page }) => {
+  test("O-02 lists a mixed list of tools, and O-03 shows the whole plan in under 5 s from the click", async ({ page }) => {
     await page.goto("/onboarding/tools");
     for (const name of PICKED) {
       await page.getByLabel("Find a tool").fill(name);
@@ -50,14 +51,15 @@ test.describe("with the customer signed in", () => {
       await page.getByLabel("Not listed? Type its name").fill(name);
       await page.getByRole("button", { name: "Add it" }).click();
     }
-    await expect(page.getByRole("list", { name: "Your tools" }).getByRole("listitem")).toHaveCount(TOOLS);
-  });
+    const listed = page.getByRole("list", { name: "Your tools" }).getByRole("listitem");
+    await expect(listed).toHaveCount(TOOLS);
 
-  test("O-03 shows the whole plan in under 5 s from the click", async ({ page }) => {
     const runs: number[] = [];
     for (let run = 0; run < RUNS; run++) {
-      await page.goto("/onboarding/tools");
-      if (run === 0) await expect(page.getByRole("list", { name: "Your tools" }).getByRole("listitem")).toHaveCount(TOOLS);
+      if (run > 0) {
+        await page.goto("/onboarding/tools");
+        await expect(listed).toHaveCount(TOOLS);
+      }
       const button = page.getByRole("button", { name: "Make my plan" });
       await expect(button).toBeEnabled();
       const started = Date.now();

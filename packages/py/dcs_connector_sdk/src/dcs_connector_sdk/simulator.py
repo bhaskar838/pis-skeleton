@@ -14,8 +14,9 @@ it.
   of a provider ("revoked at the vendor", P4-T5c's demo).
 * ``/api/<connector>/<path>``: the connector's cassettes (``<dir>/*/cassettes/*.json``, by their ``connector``). A
   request is answered by the first interaction with the same method, path and query whose non-sign-in headers it has;
-  every interaction answers any number of times, so a source syncs again. A bearer token the simulator issued and
-  revoked, or that expired, is 401 ``invalid_token``. Nothing answers: 501.
+  every interaction answers any number of times, so a source syncs again. A token the simulator issued and revoked, or
+  that expired, is 401 ``invalid_token`` in whichever sign-in header it comes (a bearer, Shopify's
+  ``X-Shopify-Access-Token``). Nothing answers: 501.
 * ``GET /_sim/health``.
 
 It logs a request's method and path, never its query or body: those carry codes and tokens. Standard library only, as
@@ -203,14 +204,16 @@ class Simulator:
                     ended += 1
             return ended
 
-    def bearer_ok(self, header: str | None) -> bool:
-        """False for a bearer token the simulator issued that is revoked or expired; any other sign-in passes (a
-        cassette's fake key)."""
-        if not header or not header.lower().startswith("bearer "):
-            return True
+    def signed_in(self, headers: Mapping[str, str]) -> bool:
+        """False when a sign-in header (a bearer, Shopify's ``X-Shopify-Access-Token`` ...) holds a token the simulator
+        issued that is revoked or expired; any other sign-in passes (a cassette's fake key)."""
+        values = [v.strip() for k, v in headers.items() if k.lower() in AUTH_HEADERS]
         with self.lock:
-            token = self.access.get(header[7:].strip())
-            return token is None or (not token.revoked and token.expires >= self.clock())
+            for value in values:
+                token = self.access.get(value[7:].strip() if value.lower().startswith("bearer ") else value)
+                if token is not None and (token.revoked or token.expires < self.clock()):
+                    return False
+        return True
 
     # ------------------------------------------------------------------ the API
     def pickable(self, connector: str) -> list[dict[str, str]]:
@@ -473,7 +476,7 @@ class _Handler(BaseHTTPRequestHandler):
     # ---- the API
     def _api(self, method: str, connector: str, path: str, query: dict[str, str]) -> None:
         sim = self.server.sim
-        if not sim.bearer_ok(self.headers.get("Authorization")):
+        if not sim.signed_in(dict(self.headers.items())):
             self._json(401, {"error": "invalid_token"})
             return
         body = request_body(self._raw()) if method != "GET" else None  # read, so the connection stays usable

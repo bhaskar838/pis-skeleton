@@ -7,6 +7,7 @@ import { markAllRead, markNotificationRead } from "@/app/actions";
 import { ApiState } from "@/components/api-state";
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
+import { notificationTitle } from "@/lib/notifications";
 import { can } from "@/lib/org";
 
 export const metadata: Metadata = { title: "Notifications" };
@@ -45,7 +46,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
             <div key={n.id} className="flex items-start justify-between gap-4 p-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-medium">{TITLES[n.type] ?? n.type}</span>
+                  <span className="font-medium">{notificationTitle(n.type)}</span>
                   {!n.read_at ? <Badge tone="primary">New</Badge> : null}
                 </div>
                 {typeof n.payload.message === "string" ? <p className="mt-1 text-sm text-muted-foreground">{n.payload.message}</p> : null}
@@ -73,10 +74,3 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     </>
   );
 }
-
-const TITLES: Record<string, string> = {
-  "tenant.provisioned": "Your workspace is ready",
-  "member.joined": "A new member joined",
-  "member.role_changed": "Your role changed",
-  "member.removed": "You were removed from an organisation",
-};
