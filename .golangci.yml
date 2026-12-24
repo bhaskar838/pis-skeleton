@@ -36,6 +36,9 @@ linters:
       context: scope
   exclusions:
     generated: strict
+    rules:
+      # made-up keys, the test's own files, and clients that break the rules on purpose
+      - {path: _test\.go$, linters: [gosec], text: "G101|G304|G402|G703"}
 formatters:
   enable: [gofmt, goimports]
   settings:

@@ -14,12 +14,15 @@ import pytest
 from pydantic import SecretStr, ValidationError
 
 from control_api import bridge
+from control_api.config.catalog import SETTINGS_BY_KEY
 from control_api.models import BridgeAgent
 from control_api.settings import ControlSettings
 from control_api.state import AppState
 from dcs_common.problem import ProblemError
 
-CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+ROOT = Path(__file__).resolve().parents[3]
+CONTRACTS = ROOT / "contracts"
+RELAY = ROOT / "services" / "bridge_relay"
 
 
 def test_a_code_is_what_the_contract_reads() -> None:
@@ -38,6 +41,13 @@ def test_the_stored_hmac_is_the_one_the_relay_computes() -> None:
     assert doc["prefix"].encode() == bridge.CODE_INFO
     for case in doc["codes"]:
         assert bridge.code_hmac(doc["key"].encode(), case["code"]).hex() == case["hmac_sha256"]
+
+
+def test_the_relays_defaults_are_the_catalogs() -> None:
+    """Run ``python scripts/bridge_settings.py`` after changing a ``wheels.bridge_`` setting's default."""
+    written = json.loads((RELAY / "internal" / "settings" / "defaults.json").read_text(encoding="utf-8"))
+    declared = {k: d.default for k, d in SETTINGS_BY_KEY.items() if k.startswith("wheels.bridge_")}
+    assert written == json.loads(json.dumps(declared))
 
 
 def test_a_deployment_without_a_key_pairs_nothing() -> None:

@@ -1,7 +1,7 @@
 # DCS-PIS local stack (SPEC §15 "local"). `make dev` boots everything; `make reset` wipes volumes.
 # Secrets come from .env (generate with `make env`). Ports: web 3000 · admin 3001 · control-api 8001 ·
 # data-api 8002 · realtime-gw 8003 · Keycloak 8080 · Temporal UI 8088 · Mailpit 8025 · Grafana 3002 · S3 9000 ·
-# tusd (browser uploads) 1080 · tool registry 5000 (127.0.0.1 only) · vendor simulator 8090.
+# tusd (browser uploads) 1080 · tool registry 5000 (127.0.0.1 only) · vendor simulator 8090 · Bridge Relay 8443.
 
 name: dcs-pis
 
@@ -694,6 +694,35 @@ services:
       s3: {condition: service_healthy}
       vendor-sim: {condition: service_healthy}
 
+  # The Bridge Relay (ADR-0159): paired machines connect to https://localhost:8443. It makes itself a development CA in
+  # its volume at the first start (bridge-ca.pem there is what an agent of this stack trusts).
+  bridge-relay:
+    image: dcs-pis/bridge-relay:local
+    build:
+      context: .
+      dockerfile: infra/docker/bridge-relay.Dockerfile
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DCS_ENV: ${DCS_ENV:-local}
+      DCS_LOG_LEVEL: INFO
+      DCS_CONTROL_DB_URL: postgresql://dcs_control_bridge:${DCS_CONTROL_BRIDGE_PASSWORD}@postgres:5432/dcs_control
+      DCS_BRIDGE_PAIRING_KEY: ${DCS_BRIDGE_PAIRING_KEY:?run make env}
+      DCS_BRIDGE_DEV_DIR: /var/lib/dcs/bridge
+      DCS_BRIDGE_DEV_NAMES: localhost,127.0.0.1,bridge-relay
+    volumes:
+      - bridge-ca:/var/lib/dcs/bridge
+    ports: ["8443:8443"]
+    depends_on:
+      control-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/bridge-relay", "-healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
   data-api:
     <<: *python-service
     command: ["uvicorn", "data_api.main:build", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
@@ -847,4 +876,5 @@ volumes:
   restore-mssql-work:     # restore-mssql-worker's working disk: Bronze parts before upload
   transform-work:  # transform-worker's working disk: a dataset's Bronze copy and DuckDB's spill while it loads
   acquire-work:    # acquire-worker's working disk: a sync's landing pages and Bronze parts before upload
+  bridge-ca:      # the Bridge Relay's development CA and certificate, made on first start (ADR-0159)
   sftp-host-key:  # the SFTP gateway's Ed25519 host key, made on first start (ADR-0037)

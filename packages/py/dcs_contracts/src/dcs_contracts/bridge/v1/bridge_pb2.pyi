@@ -77,6 +77,7 @@ class DisconnectReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     DISCONNECT_REASON_DRAINING: _ClassVar[DisconnectReason]
     DISCONNECT_REASON_AGENT_TOO_OLD: _ClassVar[DisconnectReason]
     DISCONNECT_REASON_PROTOCOL_ERROR: _ClassVar[DisconnectReason]
+    DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE: _ClassVar[DisconnectReason]
 
 class TallyMaster(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -189,6 +190,7 @@ DISCONNECT_REASON_REPLACED: DisconnectReason
 DISCONNECT_REASON_DRAINING: DisconnectReason
 DISCONNECT_REASON_AGENT_TOO_OLD: DisconnectReason
 DISCONNECT_REASON_PROTOCOL_ERROR: DisconnectReason
+DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE: DisconnectReason
 TALLY_MASTER_UNSPECIFIED: TallyMaster
 TALLY_MASTER_GROUPS: TallyMaster
 TALLY_MASTER_LEDGERS: TallyMaster

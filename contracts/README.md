@@ -35,8 +35,9 @@ contract; code validates against these files, not against its own copy of the ru
   text or bytes field that DCS can send a machine needs its reason in `boundary_test.go`.
 
 `examples/` holds a valid document of each Engine Runtime Interface contract (the SPEC's revenue tool, its request and a
-result with every block type), of Connector Spec v1 (Razorpay's) and of v2 (Postgres's); `examples/bridge/` holds the Bridge Protocol's messages, valid
-and hostile. The contract tests check them. `third_party/` holds files of others that ours import, with their licences.
+result with every block type), of Connector Spec v1 (Razorpay's) and of v2 (Postgres's). `examples/bridge/` holds the
+Bridge Protocol's messages, valid and hostile, the pairing codes' HMAC, and what the logs of every language must redact.
+The contract tests check them. `third_party/` holds files of others that ours import, with their licences.
 
 ## Validating a file by hand
 

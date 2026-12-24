@@ -1,0 +1,32 @@
+{
+  "about": "What a log line may not hold (SPEC §12), for every language that writes one: dcs_common.logging and the Bridge's jsonlog are tested against these. Tokens are written in pieces, joined by the tests, so that secret scanners do not take them for real ones.",
+  "fields": [
+    {"key": "password", "value": "hunter2", "logged": "[REDACTED]"},
+    {"key": "db_passwd", "value": "hunter2", "logged": "[REDACTED]"},
+    {"key": "API-Key", "value": "k", "logged": "[REDACTED]"},
+    {"key": "api_key", "value": 7, "logged": "[REDACTED]"},
+    {"key": "authorization", "value": "Basic abc", "logged": "[REDACTED]"},
+    {"key": "session_token", "value": "t", "logged": "[REDACTED]"},
+    {"key": "client_secret", "value": "s", "logged": "[REDACTED]"},
+    {"key": "set-cookie", "value": "c", "logged": "[REDACTED]"},
+    {"key": "private_key", "value": "p", "logged": "[REDACTED]"},
+    {"key": "credential", "value": {"user": "sa"}, "logged": "[REDACTED]"},
+    {"key": "ciphertext", "value": "x", "logged": "[REDACTED]"},
+    {"key": "email", "value": "asha.k@example.com", "logged": "a***@example.com"},
+    {"key": "name", "value": "Asha", "logged": "[REDACTED]"},
+    {"key": "phone", "value": null, "logged": null},
+    {"key": "address", "value": "12 Park Street", "logged": "[REDACTED]"},
+    {"key": "pan", "value": "ABCDE1234F", "logged": "[REDACTED]"},
+    {"key": "filename", "value": "sales.csv", "logged": "sales.csv"},
+    {"key": "rows", "value": 3, "logged": 3},
+    {"key": "paused", "value": true, "logged": true},
+    {"key": "headers", "value": {"Authorization": "x", "Accept": "text/xml"}, "logged": {"Authorization": "[REDACTED]", "Accept": "text/xml"}},
+    {"key": "items", "value": [{"token": "t", "rows": 1}, "bob@corp.io"], "logged": [{"token": "[REDACTED]", "rows": 1}, "b***@corp.io"]}
+  ],
+  "texts": [
+    {"text": ["user asha.k@example.com signed in"], "logged": "user a***@example.com signed in"},
+    {"text": ["sent bearer ", "abc.def-1~2+3/4="], "logged": "sent Bearer [REDACTED]"},
+    {"text": ["with ", "eyJhbGciOiJSUzI1NiJ9", ".", "eyJzdWIiOiJ1c2VyLTEifQ", ".", "c2lnbmF0dXJlLXZhbHVl", " in it"], "logged": "with [REDACTED] in it"},
+    {"text": ["3 rows of 5"], "logged": "3 rows of 5"}
+  ]
+}

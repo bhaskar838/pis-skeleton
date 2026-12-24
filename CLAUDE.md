@@ -538,6 +538,15 @@ Commit format: conventional commits.
   field DCS can send a machine. Examples, valid and hostile, are in `contracts/examples/bridge/messages.json`
   (`DCS_UPDATE_GOLDEN=1 go test`). Released contracts only grow (`scripts/go.sh baseline` at the gate). `packages/go/tools`
   pins buf, govulncheck and go-licenses apart from what ships. Python needs the extra `dcs-contracts[bridge]`
+- `services/bridge_relay` (ADR-0159) — the Bridge Relay, Go: `internal/identity` (an agent is its certificate's URI),
+  `ca` (the agent CA: a KMS key, or `Dev`'s folder outside staging and production), `store` (the Control DB as
+  `dcs_control_bridge`, one organisation per transaction), `settings` (panel values; `defaults.json` is written by
+  `scripts/bridge_settings.py`: run it after changing a `wheels.bridge_` setting) and `relay` (`transport.go`: TLS, then
+  gRPC; `pair.go`; `session.go`: one agent's connection, a single writer). A connection is the agent's while
+  `bridge_agent.connection_id` names it; Postgres's `NOTIFY dcs_bridge` has the session ask again. Its unit tests run real
+  TLS over an in-memory store (`fakes_test.go`: keep it like `store`); `tests/bridge` runs `integration/` on a real
+  Control DB (needs Go). Logs through `bridge_protocol/jsonlog`, whose redaction rules are dcs_common's
+  (`contracts/examples/bridge/redaction.json`: change both). Compose's `bridge-relay`, port 8443
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

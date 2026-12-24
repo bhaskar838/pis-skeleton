@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -106,6 +107,18 @@ def test_redact_values(value: object, key: str | None, expected: object) -> None
         assert sorted(result) == expected  # type: ignore[arg-type]
     else:
         assert result == expected
+
+
+def test_the_examples_shared_with_the_bridge() -> None:
+    """The Bridge's Go programs keep the same rules (``bridge_protocol/jsonlog``) and read the same file."""
+    path = Path(__file__).resolve().parents[4] / "contracts" / "examples" / "bridge" / "redaction.json"
+    examples = json.loads(path.read_text(encoding="utf-8"))
+    assert examples["fields"]
+    assert examples["texts"]
+    for case in examples["fields"]:
+        assert redact({case["key"]: case["value"]}) == {case["key"]: case["logged"]}
+    for case in examples["texts"]:
+        assert scrub_text("".join(case["text"])) == case["logged"]
 
 
 def test_redact_depth_limit() -> None:

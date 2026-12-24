@@ -49,7 +49,10 @@ check() {
 
 lint() {
   local dir
-  for dir in $(modules); do (cd "$dir" && golangci-lint run --config "$OLDPWD/.golangci.yml" ./...); done
+  # with the tests that need a database too (tests/bridge runs them)
+  for dir in $(modules); do
+    (cd "$dir" && golangci-lint run --build-tags integration --config "$OLDPWD/.golangci.yml" ./...)
+  done
 }
 
 each() { local dir; for dir in $(modules); do (cd "$dir" && "$@"); done; }

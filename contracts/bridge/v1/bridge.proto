@@ -345,6 +345,8 @@ enum DisconnectReason {
   DISCONNECT_REASON_AGENT_TOO_OLD = 4;
   // A message broke this contract.
   DISCONNECT_REASON_PROTOCOL_ERROR = 5;
+  // The organisation is not active now. The agent keeps what it holds and tries again after retry_after.
+  DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE = 6;
 }
 
 // ------------------------------------------------------------------------------------------------------------- jobs

@@ -162,6 +162,10 @@ jobs:
         run: uv run pytest tests/connector_templates -q -m integration -W ignore::DeprecationWarning
       - name: Postgres through a DCS session, the database contract suite and its guards (ADR-0153)
         run: uv run pytest connectors/postgres -q -m integration -W ignore::DeprecationWarning
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - name: The Bridge Relay on the Control DB (ADR-0159)
+        run: uv run pytest tests/bridge -q -m integration -W ignore::DeprecationWarning
       - name: Transform loader against real tenant databases (compile, stage, quarantine, versions)
         run: >
           uv run pytest packages/py/dcs_transform -q -W ignore::DeprecationWarning
@@ -283,6 +287,11 @@ jobs:
           smoke customer_count 20 '{"months": 0}'
           smoke top_products 20 '{"top": 0}'
           # ref.slow sleeps until its deadline: its timeout is proven by tool_runner's test_runs_docker.py
+      - name: Build the Bridge Relay image (ADR-0159)
+        run: |
+          docker build -f infra/docker/bridge-relay.Dockerfile -t dcs-pis/bridge-relay:ci .
+          code=0; docker run --rm --read-only --cap-drop ALL dcs-pis/bridge-relay:ci || code=$?
+          test "$code" -eq 1  # without its settings it says what is missing and stops
       - name: Build web image
         run: docker build -f infra/docker/node.Dockerfile --build-arg APP=web -t dcs-pis/web:ci .
       - name: Build admin image

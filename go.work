@@ -1,3 +1,6 @@
 go 1.27.5
 
-use ./packages/go/bridge_protocol
+use (
+	./packages/go/bridge_protocol
+	./services/bridge_relay
+)

@@ -450,6 +450,8 @@ const (
 	DisconnectReason_DISCONNECT_REASON_AGENT_TOO_OLD DisconnectReason = 4
 	// A message broke this contract.
 	DisconnectReason_DISCONNECT_REASON_PROTOCOL_ERROR DisconnectReason = 5
+	// The organisation is not active now. The agent keeps what it holds and tries again after retry_after.
+	DisconnectReason_DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE DisconnectReason = 6
 )
 
 // Enum value maps for DisconnectReason.
@@ -461,14 +463,16 @@ var (
 		3: "DISCONNECT_REASON_DRAINING",
 		4: "DISCONNECT_REASON_AGENT_TOO_OLD",
 		5: "DISCONNECT_REASON_PROTOCOL_ERROR",
+		6: "DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE",
 	}
 	DisconnectReason_value = map[string]int32{
-		"DISCONNECT_REASON_UNSPECIFIED":    0,
-		"DISCONNECT_REASON_REVOKED":        1,
-		"DISCONNECT_REASON_REPLACED":       2,
-		"DISCONNECT_REASON_DRAINING":       3,
-		"DISCONNECT_REASON_AGENT_TOO_OLD":  4,
-		"DISCONNECT_REASON_PROTOCOL_ERROR": 5,
+		"DISCONNECT_REASON_UNSPECIFIED":             0,
+		"DISCONNECT_REASON_REVOKED":                 1,
+		"DISCONNECT_REASON_REPLACED":                2,
+		"DISCONNECT_REASON_DRAINING":                3,
+		"DISCONNECT_REASON_AGENT_TOO_OLD":           4,
+		"DISCONNECT_REASON_PROTOCOL_ERROR":          5,
+		"DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE": 6,
 	}
 )
 
@@ -5135,14 +5139,15 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\x14RESOURCE_STATE_READY\x10\x02\x12\x1e\n" +
 	"\x1aRESOURCE_STATE_UNREACHABLE\x10\x03\x12\x1f\n" +
 	"\x1bRESOURCE_STATE_UNAUTHORIZED\x10\x04\x12!\n" +
-	"\x1dRESOURCE_STATE_DRIVER_MISSING\x10\x05*\xdf\x01\n" +
+	"\x1dRESOURCE_STATE_DRIVER_MISSING\x10\x05*\x8e\x02\n" +
 	"\x10DisconnectReason\x12!\n" +
 	"\x1dDISCONNECT_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DISCONNECT_REASON_REVOKED\x10\x01\x12\x1e\n" +
 	"\x1aDISCONNECT_REASON_REPLACED\x10\x02\x12\x1e\n" +
 	"\x1aDISCONNECT_REASON_DRAINING\x10\x03\x12#\n" +
 	"\x1fDISCONNECT_REASON_AGENT_TOO_OLD\x10\x04\x12$\n" +
-	" DISCONNECT_REASON_PROTOCOL_ERROR\x10\x05*\xa9\x02\n" +
+	" DISCONNECT_REASON_PROTOCOL_ERROR\x10\x05\x12-\n" +
+	")DISCONNECT_REASON_ORGANISATION_NOT_ACTIVE\x10\x06*\xa9\x02\n" +
 	"\vTallyMaster\x12\x1c\n" +
 	"\x18TALLY_MASTER_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TALLY_MASTER_GROUPS\x10\x01\x12\x18\n" +
