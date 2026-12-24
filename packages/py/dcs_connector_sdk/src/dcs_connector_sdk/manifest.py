@@ -1,10 +1,13 @@
-"""The Ingestion Manifest v1 of an API batch (P4-T4a2, ADR-0116 §7, ADR-0017).
+"""The Ingestion Manifest v1 of an API's or a database's batch (P4-T4a2, ADR-0116 §7, ADR-0017; P5-T2a, ADR-0154).
 
 What a sync wrote, in the contract the registry reads for every channel. As for a file, each Bronze table is an
 entry, named by its dataset (``payments``, ``payments-notes``: the same in every batch, ADR-0119), with its table
 locator (``{"stream": "payments", "path": "$[*]"}``, children adding ``parent``). The entries of a stream share its
 landing file. Only the stream's own table carries the stream's ``primary_key``, ``cursor_field`` and
 ``state_after``: the state the next incremental sync starts from, cursor and hashed keys only, never a value.
+
+A database's streams are not in its connector's spec: a table's key and cursor are the ones its state names. A table's
+state also holds the key values a snapshot stopped at, so the manifest does.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from dcs_connector_sdk.bronze import BronzeTable
 from dcs_connector_sdk.state import StreamState
@@ -47,13 +51,54 @@ def api_manifest(
     consent_record_id: str | None,
 ) -> Manifest:
     """The batch's manifest, validated against the contract (``ManifestError`` when it does not fit)."""
-    by_stream = {s["name"]: s for s in spec["streams"]}
+    columns = {s["name"]: (tuple(s["primary_key"]), s["cursor_field"]) for s in spec["streams"]}
+    return _manifest(
+        "API", columns, batch_id, tenant_id, source_id, spec, extracted_at, window, tables, states, producer,
+        consent_record_id,
+    )  # fmt: skip
+
+
+def database_manifest(
+    *,
+    batch_id: str,
+    tenant_id: str,
+    source_id: str,
+    spec: ConnectorSpec,
+    extracted_at: datetime,
+    window: Window,
+    tables: Sequence[StoredTable],
+    states: Mapping[str, StreamState],
+    producer: Producer,
+    consent_record_id: str | None,
+) -> Manifest:
+    """A database batch's manifest: every table read has a state, which names its key and cursor."""
+    columns = {name: (state.key, state.cursor_field) for name, state in states.items()}
+    return _manifest(
+        "DATABASE", columns, batch_id, tenant_id, source_id, spec, extracted_at, window, tables, states, producer,
+        consent_record_id,
+    )  # fmt: skip
+
+
+def _manifest(
+    channel: Literal["API", "DATABASE"],
+    columns: Mapping[str, tuple[tuple[str, ...], str | None]],  # stream → its key and cursor
+    batch_id: str,
+    tenant_id: str,
+    source_id: str,
+    spec: ConnectorSpec,
+    extracted_at: datetime,
+    window: Window,
+    tables: Sequence[StoredTable],
+    states: Mapping[str, StreamState],
+    producer: Producer,
+    consent_record_id: str | None,
+) -> Manifest:
     entries: list[Stream] = []
     seen: set[str] = set()
     for stored in tables:
         table = stored.table
-        stream = by_stream.get(table.stream)
-        if stream is None:
+        named = columns.get(table.stream)
+        if named is None:
             raise ValueError("a table of a stream the connector does not have")
         if table.dataset in seen:  # the registry keeps one dataset per name and batch
             raise ValueError("two of the batch's tables have one dataset name")
@@ -71,8 +116,7 @@ def api_manifest(
         if stored.landing_sha256 is not None:
             entry["checksums"]["landing"] = "sha256:" + stored.landing_sha256
         if table.name == table.stream:  # the stream's own table, not a child
-            entry["primary_key"] = list(stream["primary_key"])
-            entry["cursor_field"] = stream["cursor_field"]
+            entry["primary_key"], entry["cursor_field"] = list(named[0]), named[1]
             if table.stream in states:
                 entry["state_after"] = states[table.stream].to_json()
         entries.append(entry)
@@ -82,7 +126,7 @@ def api_manifest(
             "batch_id": batch_id,
             "tenant_id": tenant_id,
             "source_id": source_id,
-            "channel": "API",
+            "channel": channel,
             "connector": {"id": spec["connector"], "version": spec["version"]},
             "extracted_at": timestamp(extracted_at),
             "window": window,

@@ -29,11 +29,11 @@ from temporalio import activity
 
 from acquire_worker.activities import (
     SessionFactory,
-    api_source,
     check_org,
     credential_row,
     open_fields,
     rate_override,
+    source_row,
     vendor_base_url,
 )
 from acquire_worker.connectors import ConnectorRegistry, Shipped
@@ -47,7 +47,7 @@ from acquire_worker.contracts import (
 )
 from acquire_worker.egress import guarded_session, policy_for
 from acquire_worker.oauth import OAuthActivities, call_refresh, store_tokens, token_session
-from acquire_worker.sources import OAUTH_CREDENTIAL, SourceConfigError, api_config
+from acquire_worker.sources import OAUTH_CREDENTIAL, SourceConfigError, source_config
 from control_api.models import TenantKey
 from dcs_common import context
 from dcs_connector_sdk.oauth import Provider, TokenAnswerError, TokenSet, token_set
@@ -105,7 +105,7 @@ class TokenActivities:
         org_id, source_id = uuid.UUID(token.org_id), uuid.UUID(token.source_id)
         async with self.oauth.db.org_tx(org_id, None) as s:
             await check_org(s, token.org_id, token.tenant_id)
-            source = await api_source(s, token.source_id)
+            source = await source_row(s, token.source_id)
             cred = await credential_row(s, org_id, source_id, OAUTH_CREDENTIAL)
             key = await s.get(TenantKey, org_id)
             per_second = await rate_override(s, source.catalog_id)
@@ -115,7 +115,7 @@ class TokenActivities:
         if shipped is None:
             return None
         try:
-            config = api_config(source.config)
+            config = source_config(source.config)
         except SourceConfigError:
             return None
         auth = oauth_auth(shipped.spec)

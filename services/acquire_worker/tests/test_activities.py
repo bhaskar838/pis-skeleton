@@ -511,8 +511,8 @@ async def test_check_source_refuses_what_it_cannot_open(rig: Rig, control: Any) 
     )
     await refused_with(await check(await api_source(control, org, config={"settings": {}})), "no auth type")
     await refused_with(await check(await api_source(control, org, catalog="nope")), "not shipped")
-    await refused_with(await check(await api_source(control, org, channel="upload")), "not an API source")
-    await refused_with(await check(await api_source(control, org, status="deleted")), "not an API source")
+    await refused_with(await check(await api_source(control, org, channel="upload")), "this worker syncs")
+    await refused_with(await check(await api_source(control, org, status="deleted")), "this worker syncs")
     _, other = await control.signup("Other Checked Co", "IN")
     theirs = await api_source(control, other)
     await refused_with(
@@ -1185,6 +1185,7 @@ async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row
     from temporalio.worker import Worker
 
     from acquire_worker.checkpoints import resumable
+    from acquire_worker.contracts import SYNC_TASK_QUEUE
     from acquire_worker.workflows import WORKFLOWS
     from dcs_contracts.workflows import ACQUIRE_TASK_QUEUE, REGISTRY_TASK_QUEUE, SYNC_SOURCE_WORKFLOW
 
@@ -1222,6 +1223,11 @@ async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row
             workflows=WORKFLOWS,
             activities=first.all(),
             max_cached_workflows=0,
+        )
+        doomed_syncs = Worker(
+            environment.client,
+            task_queue=SYNC_TASK_QUEUE,
+            activities=[first.extract],
             max_heartbeat_throttle_interval=timedelta(milliseconds=100),
             default_heartbeat_throttle_interval=timedelta(milliseconds=100),
         )
@@ -1237,7 +1243,7 @@ async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row
             return False
 
         async with registry_worker:
-            doomed_task = asyncio.ensure_future(doomed.run())
+            doomed_task = asyncio.gather(doomed.run(), doomed_syncs.run())
             handle = await environment.client.start_workflow(
                 SYNC_SOURCE_WORKFLOW,
                 src.sync(run),
@@ -1253,7 +1259,8 @@ async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row
                 await asyncio.sleep(0.05)
             else:
                 pytest.fail("the stored stream never reached Temporal's heartbeat")
-            await doomed.shutdown()  # the worker is gone mid-read: its extract never completes
+            # the worker is gone mid-read: its extract never completes
+            await asyncio.gather(doomed.shutdown(), doomed_syncs.shutdown())
             dies.release.set()
             with contextlib.suppress(Exception):
                 await doomed_task
@@ -1263,7 +1270,8 @@ async def test_a_worker_killed_mid_sync_is_replaced_and_the_sync_lands_every_row
                 workflows=WORKFLOWS,
                 activities=second.all(),
             )
-            async with replacement:
+            syncs = Worker(environment.client, task_queue=SYNC_TASK_QUEUE, activities=[second.extract])
+            async with replacement, syncs:
                 outcome: SyncOutcome = await asyncio.wait_for(handle.result(), timeout=300)
     finally:
         await environment.shutdown()

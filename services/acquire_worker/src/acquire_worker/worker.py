@@ -1,13 +1,14 @@
-"""acquire-worker: syncs API sources on task queue ``acquire`` (P4-T4b, plan D3, ADR-0117).
+"""acquire-worker: syncs API and database sources on task queue ``acquire`` (P4-T4b, ADR-0117; P5-T2a, ADR-0154).
 
-Least privilege: the Control DB as ``dcs_control_acquire`` (API sources, their runs and cursors, their own credentials
+Least privilege: the Control DB as ``dcs_control_acquire`` (its sources, their runs and cursors, their own credentials
 and the tenant keys that open them, consent, panel values and the OAuth apps' secrets, connector versions), the key
 service to open those credentials, the transit key that opens what control-api sends (ADR-0118: only this service
 holds it), the platform bucket for landing and Bronze, Redis for the runs' live status, Temporal. No tenant
 database (the control worker registers batches on queue ``registry``) and no model gateway (import-linter, plan D4).
 
 At start it loads the connectors the image ships (``connectors.load_connectors``) and records each version in
-``connector_version``; a version already released with another spec stops it. ``SYNCS_AT_ONCE`` syncs run at a time.
+``connector_version``; a version already released with another spec stops it. ``SYNCS_AT_ONCE`` syncs run at a time,
+on the queue ``acquire-syncs`` this process serves too; checks, sign-ins and other short work never wait for them.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -26,7 +28,9 @@ from temporalio.worker import Worker
 from acquire_worker.activities import SyncActivities
 from acquire_worker.buckets import RedisBuckets
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
+from acquire_worker.contracts import SYNC_TASK_QUEUE
 from acquire_worker.credentials import CredentialActivities, transit_key
+from acquire_worker.discovery import DiscoveryActivities
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
 from acquire_worker.tokens import TokenActivities
 from acquire_worker.workflows import WORKFLOWS
@@ -46,6 +50,7 @@ from dcs_vault import Vault
 log = logging.getLogger(__name__)
 
 SYNCS_AT_ONCE = 4
+SHORT_AT_ONCE = 20
 
 
 async def record_versions(
@@ -136,19 +141,35 @@ async def main() -> None:
         log.warning("no transit key: API sources cannot store credentials")
     added = await record_versions(acts.db, connectors, os.environ.get("DCS_IMAGE_DIGEST") or None)
     client = await connect(settings)
+    # Each blocking read, check or upload holds a thread (``asyncio.to_thread``) for as long as it runs.
+    threads = ThreadPoolExecutor(2 * SYNCS_AT_ONCE + SHORT_AT_ONCE, "acquire")
+    asyncio.get_running_loop().set_default_executor(threads)
+    syncs = Worker(
+        client,
+        task_queue=SYNC_TASK_QUEUE,
+        activities=[acts.extract],
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=SYNCS_AT_ONCE,
+    )
     worker = Worker(
         client,
         task_queue=ACQUIRE_TASK_QUEUE,
         workflows=WORKFLOWS,
-        activities=[*acts.all(), *credentials.all(), *oauth.all(), *tokens.all()],
+        activities=[
+            *acts.all(),
+            *DiscoveryActivities(acts).all(),
+            *credentials.all(),
+            *oauth.all(),
+            *tokens.all(),
+        ],
         interceptors=[TracingInterceptor()],
-        max_concurrent_activities=SYNCS_AT_ONCE,
+        max_concurrent_activities=SHORT_AT_ONCE,
     )
     log.info(
         "acquire-worker started",
         extra={"task_queue": ACQUIRE_TASK_QUEUE, "connectors": len(connectors), "versions_added": added},
     )
-    await worker.run()
+    await asyncio.gather(worker.run(), syncs.run())
 
 
 def run() -> None:

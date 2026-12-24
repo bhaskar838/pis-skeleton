@@ -17,6 +17,7 @@ from temporalio.worker import Worker
 from acquire_worker.contracts import (
     BROWSE_DRIVE_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
+    DISCOVER_SOURCE_ACTIVITY,
     STORE_CREDENTIAL_ACTIVITY,
     SYNC_REFUSED,
 )
@@ -25,11 +26,14 @@ from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     BROWSE_DRIVE_WORKFLOW,
     CHECK_SOURCE_WORKFLOW,
+    DISCOVER_SOURCE_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
     BrowseDriveInput,
     BrowseDriveResult,
     CheckSourceInput,
     CheckSourceResult,
+    DiscoverSourceInput,
+    DiscoverSourceResult,
     StoreCredentialInput,
     StoreCredentialResult,
 )
@@ -131,4 +135,27 @@ async def test_a_drive_folder_is_listed_once_and_answered_sealed(env: WorkflowEn
 
     with pytest.raises(WorkflowFailureError):
         await run(env, BROWSE_DRIVE_WORKFLOW, BROWSE, BrowseDriveResult, [broken])
+    assert attempts == [1]
+
+
+async def test_a_database_is_looked_into_once(env: WorkflowEnvironment) -> None:
+    """ADR-0154: counts and a reason come back, never a table's name; a look that breaks is not retried."""
+    look = DiscoverSourceInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()))
+    attempts: list[int] = []
+
+    @activity.defn(name=DISCOVER_SOURCE_ACTIVITY)
+    async def found(inp: DiscoverSourceInput) -> DiscoverSourceResult:
+        assert inp == look
+        return DiscoverSourceResult(True, None, 12, 1)
+
+    out = await run(env, DISCOVER_SOURCE_WORKFLOW, look, DiscoverSourceResult, [found])
+    assert out == DiscoverSourceResult(True, None, 12, 1)
+
+    @activity.defn(name=DISCOVER_SOURCE_ACTIVITY)
+    async def broken(inp: DiscoverSourceInput) -> DiscoverSourceResult:
+        attempts.append(activity.info().attempt)
+        raise RuntimeError("the vault was unreachable")
+
+    with pytest.raises(WorkflowFailureError):
+        await run(env, DISCOVER_SOURCE_WORKFLOW, look, DiscoverSourceResult, [broken])
     assert attempts == [1]

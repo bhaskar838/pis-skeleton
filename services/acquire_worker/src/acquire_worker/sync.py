@@ -30,6 +30,7 @@ from acquire_worker.contracts import StreamOutcome
 from dcs_connector_sdk.bronze import ROWS_PER_PART, BronzeError, BronzeTable, BronzeWriter
 from dcs_connector_sdk.landing import SUFFIX, LandingFile, LandingWriter
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
+from dcs_connector_sdk.sql.connector import DatabaseConnector
 from dcs_connector_sdk.state import StreamState
 from dcs_connector_sdk.types import (
     CheckResult,
@@ -84,7 +85,7 @@ class Reading:
 
 
 def read_source(
-    connector: RestConnector,
+    connector: RestConnector | DatabaseConnector,
     cfg: ResolvedConfig,
     chosen: Sequence[StreamSelection],
     states: Mapping[str, StreamState],
@@ -116,7 +117,7 @@ def read_source(
 
 
 def read_stream(
-    connector: RestConnector,
+    connector: RestConnector | DatabaseConnector,
     cfg: ResolvedConfig,
     selection: StreamSelection,
     states: Mapping[str, StreamState],

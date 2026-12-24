@@ -1,4 +1,5 @@
-"""An API batch's Ingestion Manifest v1: one entry per Bronze table, state on the stream's own (ADR-0116 §7)."""
+"""An API's or a database's Ingestion Manifest v1: one entry per Bronze table, state on the stream's own (ADR-0116 §7,
+ADR-0154)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,8 @@ from typing import Any
 import pytest
 
 from dcs_connector_sdk.bronze import BronzeTable, BronzeWriter
-from dcs_connector_sdk.manifest import StoredTable, api_manifest, timestamp
+from dcs_connector_sdk.manifest import StoredTable, api_manifest, database_manifest, timestamp
+from dcs_connector_sdk.sql.testing import SPEC
 from dcs_connector_sdk.state import StreamState
 from dcs_contracts.manifest import ManifestError
 
@@ -96,6 +98,42 @@ def test_a_table_of_another_connectors_stream_is_refused(tmp_path: Path, acme_cl
     writer.add("refunds", [{"id": "r"}], page=1)
     with pytest.raises(ValueError, match="does not have"):
         _manifest(acme_cls, _stored_any(writer.finish(out)))
+
+
+def _database(stored: list[StoredTable], states: dict[str, StreamState]) -> Any:
+    return database_manifest(
+        batch_id=BATCH,
+        tenant_id=TENANT,
+        source_id=SOURCE,
+        spec=SPEC,  # type: ignore[arg-type]
+        extracted_at=STARTED,
+        window={"mode": "full", "to": "2026-12-01T00:00:00Z"},
+        tables=stored,
+        states=states,
+        producer=PRODUCER,  # type: ignore[arg-type]
+        consent_record_id=None,
+    )
+
+
+def test_a_database_batchs_tables_take_their_key_and_cursor_from_their_states(tmp_path: Path) -> None:
+    (work := tmp_path / "w").mkdir()
+    (out := tmp_path / "o").mkdir()
+    writer = BronzeWriter(work, parser="lite/1.0.0")
+    writer.add("orders", [{"id": 1, "updated_at": "2026-03-02T09:00:00"}], page=1)
+    writer.add("audit_log", [{"what": "w"}], page=1)
+    stored = _stored_any(writer.finish(out))
+    states = {
+        "orders": StreamState("2026-03-02T09:00:00", key=("id",), cursor_field="updated_at"),
+        "audit_log": StreamState(whole_at="2026-12-01T00:00:00+00:00"),
+    }
+    doc = _database(stored, states)
+    assert doc["channel"] == "DATABASE" and doc["connector"] == {"id": "lite", "version": "1.0.0"}
+    by_name = {s["stream"]: s for s in doc["streams"]}
+    assert by_name["orders"]["primary_key"] == ["id"] and by_name["orders"]["cursor_field"] == "updated_at"
+    assert by_name["audit_log"]["primary_key"] == [] and by_name["audit_log"]["cursor_field"] is None
+    assert by_name["orders"]["state_after"] == states["orders"].to_json()
+    with pytest.raises(ValueError, match="does not have"):  # a table that was read always has a state
+        _database(stored, {"orders": states["orders"]})
 
 
 def test_two_tables_of_one_dataset_name_are_refused(tmp_path: Path, acme_cls: Any) -> None:

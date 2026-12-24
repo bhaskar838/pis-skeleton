@@ -28,6 +28,7 @@ from acquire_worker.contracts import (
     FINISH_ACTIVITY,
     PROBE_TOKEN_ACTIVITY,
     REFRESH_TOKEN_ACTIVITY,
+    SYNC_TASK_QUEUE,
     BeginResult,
     CommitInput,
     CommitResult,
@@ -198,6 +199,7 @@ async def workers(env: WorkflowEnvironment, vendor: Vendor) -> AsyncIterator[Non
             activities=vendor.acquire(),
             workflow_runner=runner,
         ),
+        Worker(env.client, task_queue=SYNC_TASK_QUEUE, activities=vendor.acquire()),
         Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=vendor.control()),
         Worker(env.client, task_queue=REGISTRY_TASK_QUEUE, activities=vendor.registry()),
     ):

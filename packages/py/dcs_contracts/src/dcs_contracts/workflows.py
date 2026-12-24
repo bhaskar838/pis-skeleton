@@ -745,6 +745,33 @@ class CheckSourceResult:
     reason: str | None = None
 
 
+# A database source looked into (P5-T2a, ADR-0154): control-api waits for this workflow on queue ``acquire``. The worker
+# connects with the source's credential, reads what the database holds (names, types, keys; no row) and keeps it as the
+# source's ``source_discovery`` row, sealed with the tenant's key (AAD purpose ``SOURCE_DISCOVERY_PURPOSE``, record the
+# source), which control-api opens. The result holds counts and a reason code only.
+DISCOVER_SOURCE_WORKFLOW = "DiscoverSourceWorkflow"
+SOURCE_DISCOVERY_PURPOSE = "source_discovery"
+SYNCED_CHANNELS = ("api", "database")  # the sources the acquire worker syncs
+
+
+@dataclass(frozen=True)
+class DiscoverSourceInput:
+    org_id: str
+    tenant_id: str
+    source_id: str
+
+
+@dataclass(frozen=True)
+class DiscoverSourceResult:
+    """``ok``: ``tables`` were found and kept (``left_out``: more than DCS lists, or names that clash); otherwise
+    ``reason``, a connector's reason code, and what was found before stays."""
+
+    ok: bool
+    reason: str | None = None
+    tables: int = 0
+    left_out: int = 0
+
+
 # An OAuth sign-in finished (P4-T5b, ADR-0122): the vendor sent the owner back with a code, and control-api waits for
 # this workflow on queue ``acquire``. The worker opens the code's box (and the PKCE verifier's, sealed when the
 # sign-in began) with its transit key, exchanges the code at the provider's token endpoint with the app's secret,

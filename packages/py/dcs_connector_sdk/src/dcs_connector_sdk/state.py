@@ -12,7 +12,8 @@ text without an offset is UTC) or plain text.
 A database table's state (version 2, ADR-0152 §6) also says where a snapshot stands: ``mode`` ``snapshot`` while one
 is under way across syncs, ``position`` the key values after which it goes on (or, for an increment stopped by the
 row guard, the cursor and key values), ``high_water`` the cursor's highest value when the snapshot began (increments
-read from there once it ends), and ``whole_at`` when the table was last read whole (the periodic re-read). Values are
+read from there once it ends), and ``whole_at`` when the table was last read whole (the periodic re-read). ``key`` and
+``cursor_field`` name the columns those values are of: a table whose owner chose others is read whole again. Values are
 as ``dcs_connector_sdk.sql.values`` encodes them: text, whole numbers, booleans, null. An API's state, which has none
 of these, is still written as version 1.
 """
@@ -33,7 +34,9 @@ CursorValue = str | int | float
 Mode = Literal["snapshot", "increment"]
 STATE_VERSION = 1
 TABLE_STATE_VERSION = 2  # a database table's (ADR-0152)
-MAX_POSITION = 8  # a cursor and up to seven key columns
+MAX_KEY = 32  # key columns: the most any engine allows
+MAX_POSITION = MAX_KEY + 1  # a cursor and the key's
+MAX_NAME = 255  # a column's name
 # Records sharing the highest cursor value whose keys are kept. Past this, a record at the boundary may be read twice
 # (core loads by source key, so it is updated, never doubled) and the tracker says so.
 MAX_BOUNDARY = 10_000
@@ -47,6 +50,10 @@ def _scalar(value: Any) -> bool:
     return value is None or isinstance(value, str | int | bool)
 
 
+def _name(value: Any) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= MAX_NAME
+
+
 @dataclass(frozen=True)
 class StreamState:
     cursor: CursorValue | None = None
@@ -55,10 +62,13 @@ class StreamState:
     position: tuple[str | int | bool | None, ...] | None = None
     high_water: str | int | None = None
     whole_at: str | None = None
+    key: tuple[str, ...] = ()  # the columns the table was read by
+    cursor_field: str | None = None
 
     @property
     def is_table(self) -> bool:
-        return (self.mode, self.position, self.high_water, self.whole_at) != (None, None, None, None)
+        held = (self.mode, self.position, self.high_water, self.whole_at, self.cursor_field)
+        return bool(self.key) or any(v is not None for v in held)
 
     def to_json(self) -> dict[str, Any]:
         doc: dict[str, Any] = {"v": STATE_VERSION, "cursor": self.cursor, "boundary": sorted(self.boundary)}
@@ -69,6 +79,8 @@ class StreamState:
                 "position": None if self.position is None else list(self.position),
                 "high_water": self.high_water,
                 "whole_at": self.whole_at,
+                "key": list(self.key),
+                "cursor_field": self.cursor_field,
             }
         return doc
 
@@ -112,6 +124,11 @@ class StreamState:
                 datetime.fromisoformat(whole_at)
             except ValueError as exc:
                 raise StateError("whole_at: a date-time") from exc
+        key, cursor_field = doc.get("key", []), doc.get("cursor_field")
+        if not isinstance(key, list) or len(key) > MAX_KEY or not all(_name(k) for k in key):
+            raise StateError("key: a list of column names")
+        if cursor_field is not None and not _name(cursor_field):
+            raise StateError("cursor_field: a column name")
         return cls(
             cursor,
             frozenset(boundary),
@@ -119,6 +136,8 @@ class StreamState:
             None if position is None else tuple(position),
             high_water,
             whole_at,
+            tuple(key),
+            cursor_field,
         )
 
 

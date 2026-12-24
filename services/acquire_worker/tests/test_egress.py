@@ -18,6 +18,7 @@ from acquire_worker.activities import SyncActivities
 from acquire_worker.egress import (
     EgressPolicy,
     GuardedAdapter,
+    database_reach,
     guarded_session,
     host_of,
     is_public,
@@ -28,6 +29,7 @@ from control_api.settings import ControlSettings
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.oauth import load_providers
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
+from dcs_connector_sdk.sql.connector import Target, Tls
 from dcs_connector_sdk.types import ResolvedConfig, StreamSelection
 
 PUBLIC = [
@@ -343,3 +345,49 @@ def test_a_sync_reaches_the_address_its_sign_in_answered_when_it_fits(
     credentials = {"access_token": "at"} | ({"instance_url": instance_url} if instance_url else {})
     policy = policy_for(OwnAddress, OwnAddress().spec(), ResolvedConfig({}, "oauth2", credentials))
     assert policy.hosts == {"api.shop.test", "files.shop.test", *([reached] if reached else [])}
+
+
+# ------------------------------------------------------------------------------------------- databases (ADR-0154)
+DATABASE: Any = {"hosts": ["host"]}  # what the guard reads of a spec
+
+
+def database(**settings: Any) -> ResolvedConfig:
+    return ResolvedConfig({"host": "db.client.test", "port": 5432, **settings}, "basic", {})
+
+
+def test_a_database_is_reached_at_a_checked_address_under_its_own_name() -> None:
+    resolver = answers({"db.client.test": ["93.184.216.34", "2606:4700:4700::1111"], "pg": ["172.18.0.9"]})
+    with database_reach(DATABASE, (), resolver)(database(host="DB.client.test")) as target:
+        assert target == Target("DB.client.test", "93.184.216.34", 5432, Tls("verify"))
+    with database_reach(DATABASE, ("pg",), resolver)(database(host="pg")) as target:
+        assert target == Target("pg", "172.18.0.9", 5432, Tls("none"))  # one the deployment names: dev and CI
+
+
+@pytest.mark.parametrize("address", REFUSED)
+def test_a_database_at_a_private_address_is_never_reached(address: str) -> None:
+    resolver = answers({"db.client.test": ["93.184.216.34", address]})
+    with (
+        pytest.raises(ConnectorError) as refused,
+        database_reach(DATABASE, ("pg",), resolver)(database()),
+    ):
+        pass
+    assert refused.value.reason == "blocked_address"
+
+
+@pytest.mark.parametrize(
+    ("spec", "settings", "reason"),
+    [
+        (DATABASE, {"host": "nowhere.test"}, "unreachable"),
+        (DATABASE, {"host": ""}, "invalid_settings"),
+        (DATABASE, {"host": 7}, "invalid_settings"),
+        (DATABASE, {"port": "5432"}, "invalid_settings"),
+        ({}, {}, "invalid_settings"),
+    ],
+)
+def test_a_database_that_cannot_be_reached_says_why(spec: Any, settings: dict[str, Any], reason: str) -> None:
+    with (
+        pytest.raises(ConnectorError) as refused,
+        database_reach(spec, (), answers({}))(database(**settings)),
+    ):
+        pass
+    assert refused.value.reason == reason

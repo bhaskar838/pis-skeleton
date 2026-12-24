@@ -166,7 +166,10 @@ def discover(
                     table=table,
                     kind="view" if table in views else "table",
                     columns=tuple(
-                        ColumnInfo(c["name"], _declared(c["type"]), bool(c["nullable"])) for c in cols
+                        ColumnInfo(
+                            c["name"], _declared(c["type"]), bool(c["nullable"]), cursor_kind(c["type"])
+                        )
+                        for c in cols
                     ),
                     foreign_keys=tuple(
                         ForeignKeyInfo(

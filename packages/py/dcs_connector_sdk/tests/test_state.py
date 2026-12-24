@@ -66,12 +66,19 @@ def test_a_boundary_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -
         StreamState(whole_at="2026-03-02T10:00:00+00:00"),
         StreamState(high_water=12),
         StreamState(mode="snapshot", position=(None, True, "x")),
+        StreamState(
+            5, whole_at="2026-03-02T10:00:00+00:00", key=("Order ID", "line"), cursor_field="updated_at"
+        ),
+        StreamState(key=("id",)),
+        StreamState(cursor_field="updated_at"),
     ],
 )
 def test_a_table_state_round_trips_as_version_2(kept: StreamState) -> None:
     doc = kept.to_json()
     assert doc["v"] == 2
-    assert set(doc) == {"v", "cursor", "boundary", "mode", "position", "high_water", "whole_at"}
+    assert set(doc) == {
+        *("v", "cursor", "boundary", "mode", "position", "high_water", "whole_at", "key", "cursor_field")
+    }
     assert StreamState.from_json(doc) == kept
     assert kept.is_table
 
@@ -90,6 +97,8 @@ def _table(**changes: Any) -> dict[str, Any]:
         "position": [1],
         "high_water": None,
         "whole_at": None,
+        "key": ["id"],
+        "cursor_field": None,
     }
     return doc | changes
 
@@ -100,7 +109,7 @@ def _table(**changes: Any) -> dict[str, Any]:
         (_table(mode="whole"), "mode"),
         (_table(position="1"), "position: a list"),
         (_table(position=[]), "position: a list"),
-        (_table(position=list(range(9))), "position: a list"),
+        (_table(position=list(range(state_module.MAX_POSITION + 1))), "position: a list"),
         (_table(position=[1.5]), "position: a list"),
         (_table(position=[{"a": 1}]), "position: a list"),
         (_table(mode=None), "position: only with a mode"),
@@ -110,6 +119,12 @@ def _table(**changes: Any) -> dict[str, Any]:
         (_table(whole_at=5), "whole_at"),
         (_table(whole_at="yesterday"), "whole_at"),
         (_table(cursor=None, boundary=["a" * 32]), "without a cursor"),
+        (_table(key="id"), "key: a list"),
+        (_table(key=[""]), "key: a list"),
+        (_table(key=[1]), "key: a list"),
+        (_table(key=[f"k{n}" for n in range(state_module.MAX_KEY + 1)]), "key: a list"),
+        (_table(cursor_field=""), "cursor_field"),
+        (_table(cursor_field="x" * 256), "cursor_field"),
     ],
 )
 def test_a_table_state_that_cannot_be_read_is_refused(doc: Any, says: str) -> None:

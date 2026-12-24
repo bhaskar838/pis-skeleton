@@ -26,6 +26,7 @@ from sqlalchemy import (
 from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 from dcs_connector_sdk.rest import ConnectorError
+from dcs_connector_sdk.sql import connector as connector_module
 from dcs_connector_sdk.sql import discovery as discovery_module
 from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Target
 from dcs_connector_sdk.sql.discovery import Hints
@@ -103,6 +104,12 @@ def final(events: Sequence[Event]) -> StreamState:
 
 def logs(events: Sequence[Event]) -> list[tuple[str, int | None]]:
     return [(e.code, e.count) for e in events if isinstance(e, LogEvent)]
+
+
+def orders_state(cursor: str | None = None, **changes: Any) -> StreamState:
+    """A state of ``orders`` read by its ``updated_at``."""
+    named: dict[str, Any] = {"whole_at": iso(SYNC), "key": ("id",), "cursor_field": "updated_at"}
+    return StreamState(cursor, **(named | changes))
 
 
 def iso(moment: datetime) -> str:
@@ -379,13 +386,34 @@ def test_a_snapshot_reads_the_table_in_keyset_pages(db: Path) -> None:
     page = batches[0].page
     assert page is not None and page.content_type == "application/x-ndjson"
     assert [json.loads(line) for line in page.body.splitlines()] == list(batches[0].records)
-    assert final(events) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))
+    assert final(events) == orders_state("2026-03-02T16:00:00")
+
+
+def test_pages_are_sized_by_what_the_rows_weigh(db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(connector_module, "FIRST_ROWS", 1)
+    events = run(lite(), db, StreamSelection("orders", cursor="updated_at"))
+    sizes = [len(e.records) for e in events if isinstance(e, RecordBatch)]
+    assert sizes == [1, 6]  # one row to learn their size, then ten times as many
+
+    monkeypatch.setattr(connector_module, "PAGE_BYTES", 200)  # two such rows
+    events = run(lite(), db, StreamSelection("orders", cursor="updated_at"))
+    assert [len(e.records) for e in events if isinstance(e, RecordBatch)] == [1, 2, 2, 2]
+    assert [r["id"] for r in records(events)] == list(range(1, 8))
+
+    monkeypatch.setattr(connector_module, "PAGE_BYTES", 1)  # never less than a row
+    clock = Clock()
+    first = final(run(lite(clock), db, StreamSelection("orders", cursor="updated_at")))
+    change(db, update(ORDERS).where(ORDERS.c.id < 4).values(updated_at=T0 + timedelta(days=1)))
+    clock.now += timedelta(hours=1)
+    more = run(lite(clock), db, StreamSelection("orders", cursor="updated_at"), state={"orders": first})
+    changed = [e for e in more if isinstance(e, RecordBatch) and e.records]
+    assert [[r["id"] for r in e.records] for e in changed] == [[7], [1], [2], [3]]  # 7: at the cursor
 
 
 def test_a_snapshot_without_a_cursor_reads_it_all_every_sync(db: Path) -> None:
     events = run(lite(), db, StreamSelection("orders"))
     assert len(records(events)) == 7
-    assert final(events) == StreamState(whole_at=iso(SYNC))
+    assert final(events) == orders_state(cursor_field=None)
     again = run(lite(), db, StreamSelection("orders"), state={"orders": final(events)})
     assert len(records(again)) == 7
 
@@ -394,7 +422,7 @@ def test_an_empty_table_is_read_again_until_it_has_a_cursor(tmp_path: Path) -> N
     build(tmp_path / "shop.db", orders=0)
     events = run(lite(), tmp_path / "shop.db", StreamSelection("orders", cursor="updated_at"))
     assert records(events) == []
-    assert final(events) == StreamState(whole_at=iso(SYNC))
+    assert final(events) == orders_state()
 
 
 def test_a_large_table_is_read_over_several_syncs(db: Path) -> None:
@@ -406,9 +434,7 @@ def test_a_large_table_is_read_over_several_syncs(db: Path) -> None:
     assert [r["id"] for r in records(first)] == [1, 2, 3]
     assert logs(first) == [("row_guard_reached", 3)]
     paused = final(first)
-    assert paused == StreamState(
-        mode="snapshot", position=(3,), high_water="2026-03-02T16:00:00", whole_at=iso(SYNC)
-    )
+    assert paused == orders_state(mode="snapshot", position=(3,), high_water="2026-03-02T16:00:00")
 
     # A row changed meanwhile is read by the increments that follow, from the snapshot's high water.
     change(db, update(ORDERS).where(ORDERS.c.id == 1).values(updated_at=T0 + timedelta(days=1)))
@@ -420,7 +446,7 @@ def test_a_large_table_is_read_over_several_syncs(db: Path) -> None:
     clock.now = SYNC + timedelta(hours=2)
     third = run(connector, db, selection, state={"orders": final(second)})
     assert [r["id"] for r in records(third)] == [7]
-    assert final(third) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))  # the snapshot's start
+    assert final(third) == orders_state("2026-03-02T16:00:00")  # the snapshot's start
 
     clock.now = SYNC + timedelta(hours=3)
     fourth = run(connector, db, selection, state={"orders": final(third)})
@@ -429,7 +455,7 @@ def test_a_large_table_is_read_over_several_syncs(db: Path) -> None:
 
 
 def test_a_full_refresh_starts_a_new_snapshot(db: Path) -> None:
-    paused = StreamState(
+    paused = orders_state(
         mode="snapshot", position=(6,), high_water="2026-03-02T16:00:00", whole_at="2026-01-01T00:00:00+00:00"
     )
     events = run(
@@ -439,7 +465,30 @@ def test_a_full_refresh_starts_a_new_snapshot(db: Path) -> None:
         state={"orders": paused},
     )
     assert len(records(events)) == 7
-    assert final(events) == StreamState("2026-03-02T16:00:00", whole_at=iso(SYNC))
+    assert final(events) == orders_state("2026-03-02T16:00:00")
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        StreamSelection("orders"),  # no cursor any more
+        StreamSelection("orders", cursor="id"),
+        StreamSelection("orders", cursor="updated_at", key=("note",)),
+    ],
+)
+def test_other_columns_than_the_states_read_the_table_whole_again(
+    db: Path, selection: StreamSelection
+) -> None:
+    clock = Clock()
+    connector, state = synced(db, clock)
+    paused = orders_state(mode="snapshot", position=(6,), high_water="2026-03-02T16:00:00")
+    clock.now = SYNC + timedelta(hours=6)
+    for kept in (state, paused):  # its cursor and position are values of the columns it names
+        events = run(connector, db, selection, state={"orders": kept})
+        assert len(records(events)) == 7
+        now = final(events)
+        assert (now.key, now.cursor_field) == (selection.key or ("id",), selection.cursor)
+        assert now.whole_at == iso(clock.now)
 
 
 # -- increments --------------------------------------------------------------------------------------------------------
@@ -678,12 +727,19 @@ class Infinite(Lite):
 
 def test_a_cursor_with_no_python_form_reads_whole_each_sync(db: Path) -> None:
     events = run(Infinite(nearby, clock=Clock()), db, StreamSelection("orders", cursor="updated_at"))
-    assert final(events) == StreamState(whole_at=iso(SYNC))  # no increment can start at infinity
+    assert final(events) == orders_state()  # no increment can start at infinity
     assert ("cursor_unreadable", 1) in logs(events)
 
-    kept = StreamState("infinity", whole_at=iso(SYNC))  # kept by an older release
+    kept = orders_state("infinity")  # kept by an older release
     again = run(lite(), db, StreamSelection("orders", cursor="updated_at"), state={"orders": kept})
     assert len(records(again)) == 7
+
+
+def test_a_kept_position_with_no_python_form_is_bound_as_its_text() -> None:
+    bound = connector_module._bound
+    assert bound("2026-03-02T10:00:00", datetime) == datetime(2026, 3, 2, 10)  # noqa: DTZ001
+    assert bound("infinity", datetime) == "infinity" and bound("x", int) == "x"
+    assert bound(None, int) is None and bound("7", None) == "7"
 
 
 class Untouched(Lite):

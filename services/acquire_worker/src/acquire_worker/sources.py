@@ -1,11 +1,18 @@
-"""An API source as the acquire worker reads it (ADR-0117 §2).
+"""An API or a database source as the acquire worker reads it (ADR-0117 §2, ADR-0154).
 
 ``source`` row, channel ``api``: ``catalog_id`` names the connector, and ``config`` (never a secret) holds::
 
     {"auth_type": "api_key_pair", "settings": {"start_date": "2026-01-01"}, "streams": ["payments", "orders"]}
 
 ``settings`` are the connector's ``config_schema`` values; ``streams`` the streams the owner chose (empty: the spec's
-default ones). The secret fields are one ``credential`` row: kind ``source_auth`` for keys and basic auth,
+default ones). Channel ``database`` holds ``tables`` instead, each a stream as discovery named it with the owner's
+choices: the ``cursor`` column changes are read by (null: read whole every sync) and the ``key`` columns of a table
+that has none::
+
+    {"auth_type": "basic", "settings": {"host": ..., "port": 5432, "database": "shop"},
+     "tables": [{"stream": "orders", "cursor": "updated_at", "key": []}]}
+
+The secret fields are one ``credential`` row: kind ``source_auth`` for keys and basic auth,
 ``oauth_token`` for OAuth (P4-T5b), sealed with the tenant's key under ``dcs:v1:<tenant>:<kind>:<source>``, its
 plaintext a JSON object of the auth type's fields. Errors name what is wrong, never a value.
 """
@@ -14,7 +21,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from dcs_connector_sdk.types import StreamSelection
@@ -37,13 +44,25 @@ class SourceConfigError(Exception):
 
 
 @dataclass(frozen=True)
-class ApiSourceConfig:
+class SourceConfig:
     auth_type: str
     settings: dict[str, Any]
     streams: tuple[str, ...]  # () : the spec's default streams
+    tables: tuple[StreamSelection, ...] = ()  # a database source's
 
 
-def api_config(config: Mapping[str, Any]) -> ApiSourceConfig:
+def _table(entry: Any) -> StreamSelection:
+    if not isinstance(entry, dict) or not isinstance(entry.get("stream"), str):
+        raise SourceConfigError("the source's tables are not a list of streams")
+    cursor, key = entry.get("cursor"), entry.get("key", [])
+    if cursor is not None and not isinstance(cursor, str):
+        raise SourceConfigError("a table's cursor is not a column's name")
+    if not isinstance(key, list) or not all(isinstance(k, str) for k in key):
+        raise SourceConfigError("a table's key is not a list of columns")
+    return StreamSelection(entry["stream"], cursor=cursor, key=tuple(key))
+
+
+def source_config(config: Mapping[str, Any]) -> SourceConfig:
     auth_type, settings, streams = (
         config.get("auth_type"),
         config.get("settings", {}),
@@ -55,13 +74,23 @@ def api_config(config: Mapping[str, Any]) -> ApiSourceConfig:
         raise SourceConfigError("the source's settings are not an object")
     if not isinstance(streams, list) or not all(isinstance(s, str) for s in streams):
         raise SourceConfigError("the source's streams are not a list of names")
-    if len(set(streams)) != len(streams):
+    entries = config.get("tables", [])
+    if not isinstance(entries, list):
+        raise SourceConfigError("the source's tables are not a list of streams")
+    tables = tuple(_table(e) for e in entries)
+    if len(set(streams)) != len(streams) or len({t.name for t in tables}) != len(tables):
         raise SourceConfigError("the source names a stream twice")
-    return ApiSourceConfig(auth_type, settings, tuple(streams))
+    return SourceConfig(auth_type, settings, tuple(streams), tables)
+
+
+def table_selections(config: SourceConfig, full_refresh: Iterable[str] = ()) -> list[StreamSelection]:
+    """The tables to read, in the owner's order."""
+    again = set(full_refresh)
+    return [replace(t, full_refresh=t.name in again) for t in config.tables]
 
 
 def selections(
-    spec: ConnectorSpec, config: ApiSourceConfig, full_refresh: Iterable[str] = ()
+    spec: ConnectorSpec, config: SourceConfig, full_refresh: Iterable[str] = ()
 ) -> tuple[list[StreamSelection], list[str]]:
     """The streams to read, in the spec's order, and the chosen names the connector does not have."""
     names = [s["name"] for s in spec["streams"]]

@@ -106,8 +106,9 @@ Commit format: conventional commits.
   `discovery` finds tables, keys, foreign keys and cursor candidates; `naming.stream_name` is pinned (a table's
   stream names its dataset); tables are read in keyset snapshots resumable across syncs, then cursor increments with
   a lookback and a whole re-read every `Limits.reread` (state version 2: `mode`, `position`, `high_water`,
-  `whole_at`); `values.encode` writes every value as text, a whole number, a boolean or null. Its tests run on SQLite
-  (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
+  `whole_at`, and the `key` and `cursor_field` its values are of), pages sized by bytes too; `values.encode` writes
+  every value as text, a whole number, a boolean or null; `catalog` is a discovery as (compressed) bytes. Its tests
+  run on SQLite (`sql/testing.py`'s `Lite`). `sql/contract_test.py` (ADR-0153) is the database contract suite, which each engine's
   integration tests call once with a `Fixture` on the real engine. import-linter: the contracts, dlt, requests,
   jsonschema, pyarrow, Authlib and PyYAML only, and SQLAlchemy in `sql/` alone
 - `connectors/<id>` — a connector per package (ADR-0119): its `RestConnector`, `spec.json`, synthetic `cassettes/`
@@ -411,6 +412,12 @@ Commit format: conventional commits.
   (forged, unreadable, missing counted, never landed), orders them by `webhook_time` and dates the batch by its oldest,
   so the loader never lets a late or replayed event overwrite a newer read; `acquire.drop_inbox` deletes every version
   of the source's own inbox keys
+  Database sources (ADR-0154, channel `database`, connectors from `dcs.database_connectors`;
+  `ConnectorRegistry.of(channel, id)`): `egress.database_reach` gives the driver a checked address; `databases.py` the
+  panel's limits (`wheels.db_*`); `discovery.py`'s `acquire.discover_source` keeps what a database holds sealed in
+  `source_discovery` (migration 0027; a table's name never crosses Temporal); an extract reads the source's chosen
+  `tables`, and keeps a table's changed state itself when it landed nothing. Extracts run on queue `acquire-syncs`
+  (`contracts.SYNC_TASK_QUEUE`, the same process), so short work never waits for them: a test's worker serves both
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

@@ -18,10 +18,15 @@ COMMIT_FILES_ACTIVITY = "acquire.commit_files"  # a drive's fetched versions (AD
 FINISH_ACTIVITY = "acquire.finish"
 STORE_CREDENTIAL_ACTIVITY = "acquire.store_credential"
 CHECK_SOURCE_ACTIVITY = "acquire.check_source"
+DISCOVER_SOURCE_ACTIVITY = "acquire.discover_source"  # what a database holds (ADR-0154)
 BROWSE_DRIVE_ACTIVITY = "acquire.browse_drive"  # DCS's picker lists a drive's folder (ADR-0148)
 EXCHANGE_CODE_ACTIVITY = "acquire.exchange_code"
 REFRESH_TOKEN_ACTIVITY = "acquire.refresh_token"  # noqa: S105 - names, not secrets
 PROBE_TOKEN_ACTIVITY = "acquire.probe_token"  # noqa: S105
+
+# Extracts have a task queue of their own, so syncs that run for hours never hold up a person waiting for a check, a
+# list of tables or a sign-in (ADR-0154). The same process serves both.
+SYNC_TASK_QUEUE = "acquire-syncs"
 
 SYNC_REFUSED = "SyncRefused"  # error type: this sync cannot happen as asked; retrying cannot help
 INTERNAL_ERROR = "INTERNAL_ERROR"

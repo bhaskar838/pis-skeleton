@@ -1,7 +1,7 @@
 """The acquire worker's activities (P4-T4b, ADR-0117).
 
-* ``acquire.begin``    the run is ours: the source is an active API source of a connector this image ships, its run
-  ``queued`` (or already ours), and it becomes ``running``.
+* ``acquire.begin``    the run is ours: the source is an active API or database source of a connector this image ships
+  (a database's with tables chosen), its run ``queued`` (or already ours), and it becomes ``running``.
 * ``acquire.extract``  opens the source's credential, checks the source, reads each chosen stream from its cursor
   into landing and Bronze (``sync``), stores and checkpoints each as it finishes, then writes the batch's Ingestion
   Manifest (``storage``). Its batch ID is derived from the run and the attempt, so a retried attempt writes under a
@@ -10,6 +10,8 @@
   A webhook micro-batch (``inbox``, ADR-0127) asks no vendor: it reads the inbox objects it was given, keeps the
   events whose signature the source's webhook secret verifies (forged, unreadable and missing ones are counted and
   left out) and lands the connector's records of them (``sync.read_events``); no cursor moves.
+  A database source (``databases``, ADR-0154) is read table by table over read-only sessions; a table that had
+  nothing new keeps its state at once, as no batch will.
 * ``acquire.commit``   after the registry committed the batch: each stream's cursor from the stored manifest's
   ``state_after`` into ``sync_state``.
 * ``acquire.finish``   the run's outcome and counts; a source that synced records when it last did.
@@ -33,7 +35,7 @@ import json
 import logging
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,7 +51,7 @@ from temporalio.exceptions import ApplicationError
 from acquire_worker.checkpoints import Checkpoint, CheckpointError, resumable
 from acquire_worker.checkpoints import from_json as checkpoint_from_json
 from acquire_worker.checkpoints import to_json as checkpoint_to_json
-from acquire_worker.connectors import ConnectorRegistry
+from acquire_worker.connectors import ConnectorRegistry, Shipped, ShippedDatabase
 from acquire_worker.contracts import (
     BEGIN_ACTIVITY,
     BROWSE_DRIVE_ACTIVITY,
@@ -69,16 +71,19 @@ from acquire_worker.contracts import (
     StreamOutcome,
     SyncOutcome,
 )
+from acquire_worker.databases import ReachFor, for_check, panel_limits, read_whole
 from acquire_worker.drives import Fetched, fetch_changed, merged_versions, versions_of
-from acquire_worker.egress import EgressPolicy, guarded_session, policy_for
+from acquire_worker.egress import EgressPolicy, database_reach, guarded_session, policy_for
 from acquire_worker.sources import (
     WEBHOOK_CREDENTIAL,
+    SourceConfig,
     SourceConfigError,
-    api_config,
     credential_aad,
     credential_fields,
     credential_kind,
     selections,
+    source_config,
+    table_selections,
 )
 from acquire_worker.storage import (
     checkpoint_key,
@@ -109,9 +114,10 @@ from dcs_common import context
 from dcs_connector_sdk import simulator
 from dcs_connector_sdk.drive import FILES_SETTING, PICKERS, DriveConnector, Pick, is_drive
 from dcs_connector_sdk.drive import STREAM as DRIVE_STREAM
-from dcs_connector_sdk.manifest import api_manifest, timestamp
+from dcs_connector_sdk.manifest import api_manifest, database_manifest, timestamp
 from dcs_connector_sdk.ratelimit import BucketStore, Limiter, MemoryBuckets, limit
 from dcs_connector_sdk.rest import ConnectorError, RestConnector
+from dcs_connector_sdk.sql.connector import DatabaseConnector, Limits, Reach
 from dcs_connector_sdk.state import StateError, StreamState
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import parse_event, verify
@@ -120,6 +126,7 @@ from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manif
 from dcs_contracts.workflows import (
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
+    SYNCED_CHANNELS,
     WEBHOOK_SECRET_FIELD,
     BrowseDriveInput,
     BrowseDriveResult,
@@ -166,6 +173,16 @@ def producer_version() -> str:
     return metadata.version("dcs-acquire-worker")
 
 
+@dataclass(frozen=True)
+class Opened:
+    """A source with its connector and its opened credential, for a check or a look at what it holds."""
+
+    shipped: Shipped | ShippedDatabase
+    cfg: ResolvedConfig = field(repr=False)
+    key: Any = field(repr=False)  # the tenant's key row
+    per_second: float | None = None
+
+
 @dataclass
 class SyncActivities:
     settings: ControlSettings
@@ -177,6 +194,9 @@ class SyncActivities:
     publisher: Publisher | None = None
     workdir: Path | None = None  # where a sync's files wait for upload; None: the temporary directory
     sessions: SessionFactory = guarded_session  # tests replay cassettes instead
+    reach: ReachFor | None = (
+        None  # how databases are reached; None: the egress guard. Tests have one beside them
+    )
     heartbeat_s: float = HEARTBEAT_S
     buckets: BucketStore = field(default_factory=MemoryBuckets)  # the worker's are Redis's (``buckets``)
 
@@ -194,6 +214,70 @@ class SyncActivities:
 
     def _base_url(self, connector_id: str | None, cls: type[RestConnector]) -> str | None:
         return vendor_base_url(self.settings, connector_id, cls)
+
+    def reach_for(self, shipped: ShippedDatabase) -> Reach:
+        if self.reach is not None:
+            return self.reach(shipped)
+        return database_reach(shipped.spec, self.settings.acquire_private_hosts)
+
+    async def open_source(
+        self, org_id: str, tenant_id: str, source_id: str, channels: Collection[str]
+    ) -> Opened:
+        """The source of one of ``channels`` with its connector, settings and opened credential; refused otherwise."""
+        org, source_uuid = uuid.UUID(org_id), uuid.UUID(source_id)
+        async with self.db.org_tx(org, None) as s:
+            await check_org(s, org_id, tenant_id)
+            source = await source_row(s, source_id)
+            if source.channel not in channels or source.status == "deleted":
+                raise refused("the source is not one this worker syncs")
+            shipped = self.connectors.of(source.channel, source.catalog_id)
+            if shipped is None:
+                raise refused("the source's connector is not shipped")
+            config = parsed_config(source.config)
+            kind = credential_kind(config.auth_type)
+            cred = await credential_row(s, org, source_uuid, kind)
+            key = await s.get(TenantKey, org)
+            per_second = await rate_override(s, source.catalog_id)
+        fields = await open_fields(self.vault, tenant_id, source_id, kind, key, cred)
+        base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
+        cfg = ResolvedConfig(config.settings, config.auth_type, fields, base_url)
+        return Opened(shipped, cfg, key, per_second)
+
+    def _limited(
+        self,
+        opened: Opened,
+        shipped: Shipped,
+        tenant_id: str,
+        source_id: str,
+        sleep: Callable[[float], Any] | None = None,
+    ) -> requests.Session:
+        """A session behind the egress guard that spends the source's quota."""
+        policy = policy_for(shipped.cls, shipped.spec, opened.cfg, self.settings.acquire_private_hosts)
+        limiter = Limiter.for_source(
+            self.buckets,
+            shipped.spec,
+            tenant_id=tenant_id,
+            source_id=source_id,
+            per_second=opened.per_second,
+        )
+        return limit(self.sessions(policy), limiter, sleep=sleep)
+
+    @contextlib.contextmanager
+    def _connector(
+        self, opened: Opened, sync: SyncSourceInput, limits: Limits, started: datetime, progress: Progress
+    ) -> Iterator[RestConnector | DatabaseConnector]:
+        """The source's connector for a sync. Its clock is the run's start: every attempt reads up to the same
+        moment, the manifest's window."""
+        shipped = opened.shipped
+        if isinstance(shipped, ShippedDatabase):  # it connects a table at a time, on its own
+            yield shipped.cls(self.reach_for(shipped), clock=lambda: started, limits=limits)
+            return
+        # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
+        session = self._limited(opened, shipped, sync.tenant_id, sync.source_id, progress.stop.wait)
+        try:
+            yield shipped.cls(session, clock=lambda: started)
+        finally:
+            session.close()
 
     # ------------------------------------------------------------------------------------------------- begin
     @activity.defn(name=BEGIN_ACTIVITY)
@@ -217,14 +301,16 @@ class SyncActivities:
             if not resumed and run.status != "queued":
                 return BeginResult(False, None, f"run_{run.status}")
             source = await self._source(s, inp)
-            shipped = self.connectors.get(source.catalog_id)
-            if source.channel != "api":
+            shipped = self.connectors.of(source.channel, source.catalog_id)
+            if source.channel not in SYNCED_CHANNELS:
                 return BeginResult(False, "failed", "not_an_api_source")
             if source.status != "active":  # paused or deleted since it was asked for: nothing went wrong
                 gone = source.status in ("paused", "deleted")
                 return BeginResult(False, "cancelled" if gone else "failed", f"source_{source.status}")
             if shipped is None:
                 return BeginResult(False, "failed", "connector_unknown")
+            if source.channel == "database" and not (source.config or {}).get("tables"):
+                return BeginResult(False, "failed", "no_tables")
             if not resumed:
                 await s.execute(
                     update(SyncRun)
@@ -241,39 +327,16 @@ class SyncActivities:
     async def check_source(self, inp: CheckSourceInput) -> CheckSourceResult:
         """The connector's ``check`` with the source's credential, behind the egress guard (P4-T5a, ADR-0118)."""
         context.tenant_id_var.set(inp.tenant_id)
-        org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
-        async with self.db.org_tx(org_id, None) as s:
-            await check_org(s, inp.org_id, inp.tenant_id)
-            source = await api_source(s, inp.source_id)
-            if source.channel != "api" or source.status == "deleted":
-                raise refused("the source is not an API source")
-            shipped = self.connectors.get(source.catalog_id)
-            if shipped is None:
-                raise refused("the source's connector is not shipped")
-            try:
-                config = api_config(source.config)
-            except SourceConfigError as exc:
-                raise refused(str(exc)) from None
-            kind = credential_kind(config.auth_type)
-            cred = await credential_row(s, org_id, source_id, kind)
-            key = await s.get(TenantKey, org_id)
-            per_second = await rate_override(s, source.catalog_id)
-        fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
-        cfg = ResolvedConfig(
-            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
-        )
-        session = limit(
-            self.sessions(policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)),
-            Limiter.for_source(
-                self.buckets,
-                shipped.spec,
-                tenant_id=inp.tenant_id,
-                source_id=inp.source_id,
-                per_second=per_second,
-            ),
-        )
+        opened = await self.open_source(inp.org_id, inp.tenant_id, inp.source_id, SYNCED_CHANNELS)
+        shipped = opened.shipped
+        if isinstance(shipped, ShippedDatabase):
+            limits = for_check(await panel_limits(self.config))
+            database = shipped.cls(self.reach_for(shipped), limits=limits)
+            result = await asyncio.to_thread(database.check, opened.cfg)
+            return CheckSourceResult(result.ok, result.reason)
+        session = self._limited(opened, shipped, inp.tenant_id, inp.source_id)
         try:
-            result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, cfg)
+            result = await asyncio.to_thread(shipped.cls(session, clock=_now).check, opened.cfg)
         finally:
             session.close()
         return CheckSourceResult(result.ok, result.reason)
@@ -284,47 +347,20 @@ class SyncActivities:
         """A drive folder listed for DCS's picker (P4-T8b, ADR-0148), behind the egress guard, sealed with the
         tenant's key for control-api: no name of the owner's files crosses Temporal readable."""
         context.tenant_id_var.set(inp.tenant_id)
-        org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
-        async with self.db.org_tx(org_id, None) as s:
-            await check_org(s, inp.org_id, inp.tenant_id)
-            source = await api_source(s, inp.source_id)
-            if source.channel != "api" or source.status == "deleted":
-                raise refused("the source is not an API source")
-            shipped = self.connectors.get(source.catalog_id)
-            if (
-                shipped is None
-                or not is_drive(shipped.cls)
-                or PICKERS.get(source.catalog_id or "") != "browse"
-            ):
-                raise refused("the source's drive is not listed by DCS")
-            try:
-                config = api_config(source.config)
-            except SourceConfigError as exc:
-                raise refused(str(exc)) from None
-            kind = credential_kind(config.auth_type)
-            cred = await credential_row(s, org_id, source_id, kind)
-            key = await s.get(TenantKey, org_id)
-            per_second = await rate_override(s, source.catalog_id)
-        fields = await open_fields(self.vault, inp.tenant_id, inp.source_id, kind, key, cred)
-        assert key is not None  # noqa: S101 - open_fields refused a missing key
-        cfg = ResolvedConfig(
-            config.settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
-        )
-        session = limit(
-            self.sessions(policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)),
-            Limiter.for_source(
-                self.buckets,
-                shipped.spec,
-                tenant_id=inp.tenant_id,
-                source_id=inp.source_id,
-                per_second=per_second,
-            ),
-        )
+        opened = await self.open_source(inp.org_id, inp.tenant_id, inp.source_id, ("api",))
+        shipped, key = opened.shipped, opened.key
+        if (
+            isinstance(shipped, ShippedDatabase)
+            or not is_drive(shipped.cls)
+            or PICKERS.get(shipped.id) != "browse"
+        ):
+            raise refused("the source's drive is not listed by DCS")
+        session = self._limited(opened, shipped, inp.tenant_id, inp.source_id)
         folder = Pick(inp.folder_id, "folder", inp.drive_id) if inp.folder_id else None
         connector = shipped.cls(session, clock=_now)
         assert isinstance(connector, DriveConnector)  # noqa: S101 - is_drive above
         try:
-            listing = await asyncio.to_thread(connector.browse, cfg, folder)
+            listing = await asyncio.to_thread(connector.browse, opened.cfg, folder)
         except ConnectorError as exc:
             return BrowseDriveResult(False, exc.reason)
         finally:
@@ -351,19 +387,16 @@ class SyncActivities:
         async with self.db.org_tx(org_id, None) as s:
             await self._org(s, sync)
             source = await self._source(s, sync)
-            shipped = self.connectors.get(source.catalog_id)
+            shipped = self.connectors.of(source.channel, source.catalog_id)
             if shipped is None:
                 raise refused("the source's connector is not shipped")
-            try:
-                config = api_config(source.config)
-            except SourceConfigError as exc:
-                raise refused(str(exc)) from None
+            config = parsed_config(source.config)
             # a webhook batch asks no vendor: it opens the webhook secret instead of the sign-in
             kind = WEBHOOK_CREDENTIAL if sync.inbox else credential_kind(config.auth_type)
             cred = await credential_row(s, org_id, source_id, kind)
             key = await s.get(TenantKey, org_id)
             # a drive keeps each pick's fetched version, not a stream's cursor (ADR-0147)
-            drive = is_drive(shipped.cls) and not sync.inbox
+            drive = isinstance(shipped, Shipped) and is_drive(shipped.cls) and not sync.inbox
             states = {} if drive else await self._states(s, source_id)
             versions = versions_of(await self._cursor(s, source_id, DRIVE_STREAM)) if drive else {}
             picks = source.config.get(FILES_SETTING) if drive else None
@@ -379,14 +412,16 @@ class SyncActivities:
             raise refused("the source's connector takes no webhooks")
         secret = fields.pop(WEBHOOK_SECRET_FIELD, "") if sync.inbox else ""
         settings = {**config.settings, FILES_SETTING: picks} if drive else config.settings
-        cfg = ResolvedConfig(
-            settings, config.auth_type, fields, self._base_url(source.catalog_id, shipped.cls)
-        )
-        chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
+        database = isinstance(shipped, ShippedDatabase)
+        base_url = None if isinstance(shipped, ShippedDatabase) else self._base_url(shipped.id, shipped.cls)
+        cfg = ResolvedConfig(settings, config.auth_type, fields, base_url)
+        if database:
+            chosen, unknown = table_selections(config, sync.full_refresh), list[str]()
+        else:
+            chosen, unknown = selections(shipped.spec, config, sync.full_refresh)
         if sync.inbox:  # the chosen streams webhooks bring records of; the rest wait for the schedule
             assert hooks is not None  # noqa: S101 - refused above
             chosen, unknown = [c for c in chosen if c.name in hooks["streams"]], []
-        policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
         incremental = bool(sync.inbox) or any(c.name in states and not c.full_refresh for c in chosen)
         lock = await self._lock()
         extra = put_args(
@@ -394,7 +429,9 @@ class SyncActivities:
         )
 
         if drive:
-            assert issubclass(shipped.cls, DriveConnector)  # noqa: S101 - is_drive above
+            assert isinstance(shipped, Shipped)  # noqa: S101 - drive above
+            assert issubclass(shipped.cls, DriveConnector)  # noqa: S101
+            policy = policy_for(shipped.cls, shipped.spec, cfg, self.settings.acquire_private_hosts)
             return await self._drive(
                 sync, shipped.cls, cfg, policy, versions, batch_id, per_second, shipped.spec
             )
@@ -404,13 +441,7 @@ class SyncActivities:
         progress = Progress(
             batch_id=batch_id, done={name: kept_batch for name, (kept_batch, _) in kept.items()}
         )
-        limiter = Limiter.for_source(
-            self.buckets,
-            shipped.spec,
-            tenant_id=sync.tenant_id,
-            source_id=sync.source_id,
-            per_second=per_second,
-        )
+        limits = await panel_limits(self.config) if database else Limits()
 
         def keep(read: StreamRead) -> None:
             """In the reading thread, once a stream is read: store it, checkpoint it, say so in the heartbeats."""
@@ -445,15 +476,13 @@ class SyncActivities:
             started  # when what the batch read was true: the run's start, or a webhook batch's oldest event
         )
         with tempfile.TemporaryDirectory(prefix="sync-", dir=self.workdir) as tmp:
-            # A long wait for a token ends when the activity is cancelled (the stop event's ``wait``).
-            session = limit(self.sessions(policy), limiter, sleep=progress.stop.wait)
-            try:
-                # Its clock is the run's start: every attempt reads up to the same moment, the manifest's window.
-                connector = shipped.cls(session, clock=lambda: started)
+            opened = Opened(shipped, cfg, key, per_second)
+            with self._connector(opened, sync, limits, started, progress) as connector:
                 todo = [c for c in chosen if c.name not in kept]
                 work = Path(tmp)
                 if sync.inbox:
                     assert hooks is not None  # noqa: S101 - refused above
+                    assert isinstance(connector, RestConnector)  # noqa: S101 - a database takes no webhooks
                     streams = {c.name for c in todo}
                     events, counts = await asyncio.to_thread(
                         self._inbox, sync, secret.encode(), hooks["signature"], connector, streams
@@ -469,8 +498,6 @@ class SyncActivities:
                     reading = await self._read(
                         lambda: read_source(connector, cfg, todo, states, work, progress, keep=keep), progress
                     )
-            finally:
-                session.close()
             if not reading.check.ok:
                 return ExtractResult(batch_id, None, [], check=reading.check.reason)
             failed = {r.outcome.stream: r.outcome for r in reading.streams if r.outcome.status == "failed"}
@@ -478,11 +505,19 @@ class SyncActivities:
             outcomes += [StreamOutcome(name, "failed", reason="invalid_settings") for name in unknown]
             finished = [kept[c.name][1] for c in chosen if c.name in kept]
             stored = [table for checkpoint in finished for table in checkpoint.tables]
+            if database:
+                unchanged = {c.outcome.stream: c.state for c in finished if c.state and not c.tables}
+                moved = {name: s.to_json() for name, s in unchanged.items() if s != states.get(name)}
+                version = f"{shipped.id}/{shipped.version}"
+                await self._keep_states(sync, moved, version, batch_id)
             if not stored:
                 return ExtractResult(batch_id, None, outcomes, webhooks=counts)
             states_after = {c.outcome.stream: c.state for c in finished if c.state is not None}
+            if database:
+                landed = {c.outcome.stream: c.state for c in finished if c.state and c.tables}
+                incremental = not read_whole(states, landed)
             try:
-                doc = api_manifest(
+                doc = (database_manifest if database else api_manifest)(
                     batch_id=batch_id,
                     tenant_id=sync.tenant_id,
                     source_id=sync.source_id,
@@ -680,10 +715,12 @@ class SyncActivities:
             doc = validate_manifest(json.loads(raw))
         except (ValueError, ManifestError):
             raise refused("the stored manifest does not keep to the contract") from None
-        if (doc["tenant_id"], doc["source_id"], doc["channel"]) != (sync.tenant_id, sync.source_id, "API"):
+        if (doc["tenant_id"], doc["source_id"]) != (sync.tenant_id, sync.source_id) or (
+            doc["channel"] not in ("API", "DATABASE")
+        ):
             raise refused("the manifest is another source's")
         version = f"{doc['connector']['id']}/{doc['connector']['version']}"
-        rows = []
+        rows: dict[str, Any] = {}
         for entry in doc["streams"]:
             state = entry.get("state_after")
             stream = entry.get("source_locator", {}).get("stream")
@@ -693,33 +730,38 @@ class SyncActivities:
                 StreamState.from_json(state)  # only a state the next sync can read
             except StateError:
                 raise refused("a stream's state_after cannot be read") from None
-            rows.append({"stream": stream, "cursor": state})
-        if rows:
-            org_id = uuid.UUID(sync.org_id)
-            async with self.db.org_tx(org_id, None) as s:
-                for row in rows:
-                    values = {
-                        "source_id": uuid.UUID(sync.source_id),
-                        "stream": row["stream"],
-                        "org_id": org_id,
-                        "cursor": row["cursor"],
-                        "connector_version": version,
-                        "batch_id": uuid.UUID(doc["batch_id"]),
-                        "sync_run_id": uuid.UUID(sync.sync_run_id),
-                        "updated_at": _now(),
-                    }
-                    stmt = insert(SyncState).values(**values)
-                    await s.execute(
-                        stmt.on_conflict_do_update(
-                            index_elements=[SyncState.source_id, SyncState.stream],
-                            set_={
-                                k: stmt.excluded[k]
-                                for k in values
-                                if k not in ("source_id", "stream", "org_id")
-                            },
-                        )
-                    )
+            rows[stream] = state
+        await self._keep_states(sync, rows, version, doc["batch_id"])
         return CommitResult(len(rows))
+
+    async def _keep_states(
+        self, sync: SyncSourceInput, states: Mapping[str, Any], version: str, batch_id: str
+    ) -> None:
+        """Each stream's state as the next sync starts from it."""
+        if not states:
+            return
+        org_id = uuid.UUID(sync.org_id)
+        async with self.db.org_tx(org_id, None) as s:
+            for stream, state in states.items():
+                values = {
+                    "source_id": uuid.UUID(sync.source_id),
+                    "stream": stream,
+                    "org_id": org_id,
+                    "cursor": state,
+                    "connector_version": version,
+                    "batch_id": uuid.UUID(batch_id),
+                    "sync_run_id": uuid.UUID(sync.sync_run_id),
+                    "updated_at": _now(),
+                }
+                stmt = insert(SyncState).values(**values)
+                await s.execute(
+                    stmt.on_conflict_do_update(
+                        index_elements=[SyncState.source_id, SyncState.stream],
+                        set_={
+                            k: stmt.excluded[k] for k in values if k not in ("source_id", "stream", "org_id")
+                        },
+                    )
+                )
 
     @activity.defn(name=COMMIT_FILES_ACTIVITY)
     async def commit_files(self, inp: CommitFilesInput) -> CommitResult:
@@ -798,7 +840,7 @@ class SyncActivities:
 
     @staticmethod
     async def _source(s: Any, inp: SyncSourceInput) -> Any:
-        return await api_source(s, inp.source_id)
+        return await source_row(s, inp.source_id)
 
     @staticmethod
     async def _states(s: Any, source_id: uuid.UUID) -> dict[str, StreamState]:
@@ -889,7 +931,14 @@ async def check_org(s: Any, org_id: str, tenant_id: str) -> None:
         raise refused("the organisation is not active")
 
 
-async def api_source(s: Any, source_id: str) -> Any:
+def parsed_config(config: Mapping[str, Any]) -> SourceConfig:
+    try:
+        return source_config(config)
+    except SourceConfigError as exc:
+        raise refused(str(exc)) from None
+
+
+async def source_row(s: Any, source_id: str) -> Any:
     """The source's row as this login reads it (RLS: the organisation's only); refused when there is none."""
     source = (
         await s.execute(

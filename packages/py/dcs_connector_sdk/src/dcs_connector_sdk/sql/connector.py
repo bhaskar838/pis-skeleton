@@ -18,6 +18,9 @@ always rolled back. Nothing a DCS session does is ever committed (ADR-0152 §3).
 * *whole*: a table or view with no key is read in one streamed statement, while it holds no more than
   ``Limits.max_rows`` rows (above it the stream fails ``table_too_large``: the owner names key columns).
 
+A page holds at most ``Limits.page_rows`` rows and aims at ``PAGE_BYTES``: the first is small, and each next one is
+sized by the rows read so far, so a table of documents does not fill the worker's memory.
+
 Errors leave ``read`` and ``check`` as reason codes (``reason_for``); a driver's message never does, since it can echo
 a value.
 """
@@ -29,7 +32,7 @@ import json
 import warnings
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, Literal
 
@@ -60,6 +63,9 @@ from dcs_connector_sdk.types import (
 from dcs_contracts.connector_spec import ConnectorSpec, validate_spec
 
 NDJSON = "application/x-ndjson"
+PAGE_BYTES = 64 * 1024 * 1024  # what a page aims at, as landed
+FIRST_ROWS = 1_000  # a page's rows before the table's row size is known
+STREAM_ROWS = 5_000  # rows held at a time when a table with no key is streamed
 # A type SQLAlchemy does not know is read as the driver gives it (its text). The warning names an owner's column.
 warnings.filterwarnings("ignore", message="Did not recognize type", category=SAWarning)
 
@@ -114,6 +120,27 @@ def _readable(value: str | int | float, column: Column[Any]) -> bool:
     return True
 
 
+def _bound(value: str | int | bool | None, python_type: type[Any] | None) -> Any:
+    """A kept position's value as its column binds it; one Python cannot hold (``infinity``) as its text, which the
+    engine reads."""
+    try:
+        return decode(value, python_type)
+    except (ValueError, ArithmeticError):
+        return value
+
+
+class _PageSize:
+    """How many rows the next page asks for: ``most``, or fewer when the table's rows are large."""
+
+    def __init__(self, most: int) -> None:
+        self.most, self.rows = most, min(FIRST_ROWS, most)
+
+    def read(self, rows: int, size: int) -> None:
+        """A page of ``rows`` came to ``size`` bytes. A page grows at most tenfold at a time."""
+        fits = PAGE_BYTES * rows // max(size, 1)
+        self.rows = max(1, min(self.most, fits, self.rows * 10))
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -136,6 +163,7 @@ class DatabaseConnector:
     ) -> None:
         self.reach, self.clock, self.limits = reach, clock, limits
         self._spec: ConnectorSpec | None = None
+        self._places: tuple[ResolvedConfig, dict[str, tuple[str | None, str]]] | None = None
 
     # -- what an engine's package provides ----------------------------------------------------------------------
 
@@ -265,13 +293,12 @@ class DatabaseConnector:
     ) -> Iterator[Event]:
         if self.settings_errors(cfg):
             raise ConnectorError("invalid_settings")
-        places: dict[str, tuple[str | None, str]] | None = None  # found once, in the first stream's session
         for selection in streams:
             try:
                 with self.session(cfg) as conn:
-                    if places is None:
-                        places = self._locate(conn, cfg)
-                    located = places.get(selection.name)
+                    if self._places is None or self._places[0] != cfg:  # once: a sync reads stream by stream
+                        self._places = (cfg, self._locate(conn, cfg))
+                    located = self._places[1].get(selection.name)
                     if located is None:
                         raise ConnectorError("not_found", stream=selection.name)
                     try:
@@ -373,6 +400,26 @@ class DatabaseConnector:
         if not key:
             yield from self._whole(conn, table, selection.name)
             return
+        columns = StreamState(
+            key=tuple(c.name for c in key), cursor_field=None if cursor is None else cursor.name
+        )
+        if state is not None and (state.key, state.cursor_field) != (columns.key, columns.cursor_field):
+            state = None  # its values are of other columns, chosen before or a key since changed: read whole again
+        for event in self._keyed(conn, table, key, cursor, selection, state):
+            if isinstance(event, StateCheckpoint):  # the state says what its values are of
+                named = replace(event.state, key=columns.key, cursor_field=columns.cursor_field)
+                event = StateCheckpoint(event.stream, named)
+            yield event
+
+    def _keyed(
+        self,
+        conn: Connection,
+        table: Table,
+        key: list[Column[Any]],
+        cursor: Column[Any] | None,
+        selection: StreamSelection,
+        state: StreamState | None,
+    ) -> Iterator[Event]:
         if (
             cursor is not None
             and state is not None
@@ -401,7 +448,7 @@ class DatabaseConnector:
         resume = state is not None and state.mode == "snapshot" and not selection.full_refresh
         position: tuple[Any, ...] | None = None
         if resume and state is not None and state.position is not None:
-            position = tuple(decode(v, python_type(c.type)) for v, c in zip(state.position, key, strict=True))
+            position = tuple(_bound(v, python_type(c.type)) for v, c in zip(state.position, key, strict=True))
         if resume and state is not None:
             started, high = state.whole_at or _iso(self.clock()), state.high_water
         else:
@@ -414,14 +461,18 @@ class DatabaseConnector:
             elif found is not None:  # ``infinity``, a year past 9999: no increment can start there
                 counts["cursor_unreadable"] = 1
         read = sequence = 0
+        size = _PageSize(limits.page_rows)
         while True:
-            rows = conn.execute(statements.page(table, key, limits.page_rows, position=position)).all()
+            asked = size.rows
+            rows = conn.execute(statements.page(table, key, asked, position=position)).all()
             if rows:
                 sequence += 1
-                yield self._page(name, sequence, self._records(rows, counts))
+                batch = self._page(name, sequence, self._records(rows, counts))
+                size.read(len(rows), len(batch.page.body) if batch.page else 0)
+                yield batch
                 position = tuple(rows[-1]._mapping[c] for c in key)
             read += len(rows)
-            if len(rows) < limits.page_rows:
+            if len(rows) < asked:
                 break
             if read >= limits.max_rows:
                 yield from self._logs(name, counts)
@@ -459,7 +510,7 @@ class DatabaseConnector:
         start, keep = state, None
         position: tuple[Any, ...] | None = None
         if state.mode == "increment" and state.position is not None:
-            position = tuple(decode(v, t) for v, t in zip(state.position, types, strict=True))
+            position = tuple(_bound(v, t) for v, t in zip(state.position, types, strict=True))
         elif kind == "datetime" and limits.lookback:
             moved = decode(state.cursor, types[0]) - limits.lookback  # a transaction that committed late
             keep, start = state, StreamState(encode(moved))
@@ -470,19 +521,23 @@ class DatabaseConnector:
         below = self.upper_bound(table, cursor)
         counts: dict[str, int] = {}
         read = sequence = 0
+        size = _PageSize(limits.page_rows)
         while True:
+            asked = size.rows
             query = statements.page(
-                table, order_by, limits.page_rows, position=position, since=(cursor, since), below=below
+                table, order_by, asked, position=position, since=(cursor, since), below=below
             )
             rows = conn.execute(query).all()
             if rows:
                 sequence += 1
                 records = self._records(rows, counts)
                 kept = [i for i, r in enumerate(records) if tracker.admit(r)]
-                yield self._page(name, sequence, records, kept)
+                batch = self._page(name, sequence, records, kept)
+                size.read(len(rows), len(batch.page.body) if batch.page else 0)
+                yield batch
                 position = tuple(rows[-1]._mapping[c] for c in order_by)
             read += len(rows)
-            if len(rows) < limits.page_rows:
+            if len(rows) < asked:
                 break
             if read >= limits.max_rows:
                 yield from self._logs(name, counts, tracker)
@@ -507,7 +562,8 @@ class DatabaseConnector:
     def _whole(self, conn: Connection, table: Table, name: str) -> Iterator[Event]:
         """A table or view with no key: one streamed statement, under the row guard."""
         limits, started = self.limits, _iso(self.clock())
-        result = conn.execution_options(stream_results=True, yield_per=limits.page_rows).execute(
+        rows_held = min(limits.page_rows, STREAM_ROWS)
+        result = conn.execution_options(stream_results=True, yield_per=rows_held).execute(
             statements.select_all(table)
         )
         counts: dict[str, int] = {}

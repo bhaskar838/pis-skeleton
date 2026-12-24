@@ -90,6 +90,8 @@ cursor; the heuristic only proposes. One answer holds at most 5,000 tables; the 
 - **No key:** a table or view with no primary key and no not-null unique index is read whole each sync in one
   streamed statement while it holds no more rows than the row guard; past it the stream fails `table_too_large` and
   the owner names key columns, which any table may be given.
+- **The state names its columns:** its key and cursor columns, so values of columns the owner has since replaced are
+  never read as another's: the table is read whole again (ADR-0154).
 - **Sampling** (`TABLESAMPLE` where the engine has it, else the first rows by key) is for previews and profiles,
   never for loads.
 

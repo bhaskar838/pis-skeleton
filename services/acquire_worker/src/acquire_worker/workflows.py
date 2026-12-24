@@ -1,4 +1,4 @@
-"""``SyncSourceWorkflow`` (P4-T4b, ADR-0117 §3): one sync of one API source.
+"""``SyncSourceWorkflow`` (P4-T4b, ADR-0117 §3): one sync of one API or database source.
 
 ::
 
@@ -37,6 +37,7 @@ with workflow.unsafe.imports_passed_through():
         CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
         COMMIT_FILES_ACTIVITY,
+        DISCOVER_SOURCE_ACTIVITY,
         EXCHANGE_CODE_ACTIVITY,
         EXTRACT_ACTIVITY,
         FINISH_ACTIVITY,
@@ -46,6 +47,7 @@ with workflow.unsafe.imports_passed_through():
         REFUSED,
         STORE_CREDENTIAL_ACTIVITY,
         SYNC_REFUSED,
+        SYNC_TASK_QUEUE,
         BeginResult,
         CommitFilesInput,
         CommitInput,
@@ -65,6 +67,7 @@ with workflow.unsafe.imports_passed_through():
         BROWSE_DRIVE_WORKFLOW,
         CHECK_SOURCE_WORKFLOW,
         CONTROL_TASK_QUEUE,
+        DISCOVER_SOURCE_WORKFLOW,
         DRIVE_FILES_ACTIVITY,
         EXCHANGE_CODE_WORKFLOW,
         INGEST_FILE_WORKFLOW,
@@ -85,6 +88,8 @@ with workflow.unsafe.imports_passed_through():
         BrowseDriveResult,
         CheckSourceInput,
         CheckSourceResult,
+        DiscoverSourceInput,
+        DiscoverSourceResult,
         DriveFilesInput,
         DriveFilesResult,
         ExchangeCodeInput,
@@ -263,6 +268,7 @@ class SyncSourceWorkflow:
         extracted: ExtractResult = await workflow.execute_activity(
             EXTRACT_ACTIVITY,
             ExtractInput(inp, workflow.info().workflow_id),
+            task_queue=SYNC_TASK_QUEUE,
             result_type=ExtractResult,
             start_to_close_timeout=timedelta(hours=12),
             heartbeat_timeout=timedelta(minutes=2),
@@ -343,6 +349,23 @@ class CheckSourceWorkflow:
             inp,
             result_type=CheckSourceResult,
             start_to_close_timeout=timedelta(seconds=25),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result
+
+
+@workflow.defn(name=DISCOVER_SOURCE_WORKFLOW)
+class DiscoverSourceWorkflow:
+    """A look at what a database source holds (P5-T2a, ADR-0154): control-api waits for it a while, and reads what it
+    kept once it ends. A database with hundreds of schemas takes minutes. Not retried: the owner can look again."""
+
+    @workflow.run
+    async def run(self, inp: DiscoverSourceInput) -> DiscoverSourceResult:
+        result: DiscoverSourceResult = await workflow.execute_activity(
+            DISCOVER_SOURCE_ACTIVITY,
+            inp,
+            result_type=DiscoverSourceResult,
+            start_to_close_timeout=timedelta(minutes=10),
             retry_policy=RetryPolicy(maximum_attempts=1),
         )
         return result
@@ -625,6 +648,7 @@ WORKFLOWS = [
     SyncSourceWorkflow,
     StoreCredentialWorkflow,
     CheckSourceWorkflow,
+    DiscoverSourceWorkflow,
     BrowseDriveWorkflow,
     ExchangeCodeWorkflow,
     TokenWorkflow,

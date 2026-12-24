@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from dcs_connector_sdk.state import StreamState
+from dcs_connector_sdk.state import CursorKind, StreamState
 from dcs_contracts.connector_spec import ConnectorSpec
 
 # Why a connection check failed, in the words S-03 shows. Never the vendor's message: it can echo what was sent.
@@ -61,6 +61,7 @@ class ColumnInfo:
     name: str
     declared: str  # the type as the engine names it, for people (``numeric(12,2)``)
     nullable: bool
+    cursor: CursorKind | None = None  # how a cursor in it compares; None: it cannot be one
 
 
 @dataclass(frozen=True)

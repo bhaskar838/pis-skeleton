@@ -22,6 +22,7 @@ from acquire_worker.contracts import (
     INTERNAL_ERROR,
     REFUSED,
     SYNC_REFUSED,
+    SYNC_TASK_QUEUE,
     BeginResult,
     CommitInput,
     CommitResult,
@@ -141,6 +142,7 @@ async def run_sync(env: WorkflowEnvironment, stubs: Stubs, inp: SyncSourceInput 
     workflow_id = sync_workflow_id(inp.tenant_id, inp.source_id)
     async with (
         Worker(env.client, task_queue=ACQUIRE_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()),
+        Worker(env.client, task_queue=SYNC_TASK_QUEUE, activities=stubs.activities()),
         Worker(env.client, task_queue=REGISTRY_TASK_QUEUE, activities=stubs.registry()),
         Worker(
             env.client,

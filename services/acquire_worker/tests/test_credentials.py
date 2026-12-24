@@ -243,13 +243,13 @@ async def test_boxes_not_for_this_worker_or_source_are_refused(
     await set_source(control, src, config={"settings": {}})
     await refused(worker, box_for(org, src, good), "no auth type")
     await set_source(control, src, status="deleted")
-    await refused(worker, box_for(org, src, good), "not an API source")
+    await refused(worker, box_for(org, src, good), "this worker syncs")
     async with control.state.db.platform_tx() as s:  # the upload source a first upload makes
         upload = Source(org_id=uuid.UUID(org["id"]), channel="upload", name="File uploads")
         s.add(upload)
         await s.flush()
         upload_id = str(upload.id)
-    await refused(worker, box_for(org, upload_id, good), "not an API source")
+    await refused(worker, box_for(org, upload_id, good), "this worker syncs")
     monkeypatch.setattr(worker, "transit", None)
     await refused(worker, box_for(org, src, good), "no transit key")
 

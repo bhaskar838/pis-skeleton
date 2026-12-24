@@ -8,6 +8,7 @@ from typing import Any, ClassVar
 import pytest
 
 from acquire_worker.connectors import (
+    DATABASE_ENTRY_POINTS,
     ENTRY_POINTS,
     ConnectorLoadError,
     ConnectorRegistry,
@@ -15,6 +16,8 @@ from acquire_worker.connectors import (
     spec_sha256,
 )
 from acquire_worker.testing import SHOP_SPEC, Shop
+from dcs_connector_sdk.sql.testing import SPEC as LITE_SPEC
+from dcs_connector_sdk.sql.testing import Lite
 
 
 def entry(name: str, target: str) -> EntryPoint:
@@ -31,9 +34,7 @@ def test_connectors_load_from_their_entry_points() -> None:
 
 
 def test_the_image_ships_the_workspaces_connectors() -> None:
-    registry = (
-        load_connectors()
-    )  # every workspace member under the dcs.connectors entry points, as the image has
+    registry = load_connectors()  # every workspace member under the two entry point groups, as the image has
     assert [s.id for s in registry.shipped()] == [
         "amazon_seller",
         "dropbox",
@@ -53,6 +54,7 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
         "onedrive",
         "paypal",
         "pipedrive",
+        "postgres",
         "quickbooks_online",
         "razorpay",
         "salesforce",
@@ -66,6 +68,58 @@ def test_the_image_ships_the_workspaces_connectors() -> None:
     ]
     shipped = registry.get("razorpay")
     assert shipped is not None and shipped.version == "1.1.0" and len(shipped.sha256) == 64
+    postgres = registry.database("postgres")
+    assert postgres is not None and postgres.spec["database"]["engine"] == "postgres"
+    assert registry.get("postgres") is None and registry.database("razorpay") is None
+
+
+def test_a_source_reaches_only_a_connector_of_its_own_channel() -> None:
+    registry = ConnectorRegistry({"shop": Shop}, {"lite": Lite})
+    api, database = registry.of("api", "shop"), registry.of("database", "lite")
+    assert api is not None and api.cls is Shop and database is not None and database.cls is Lite
+    assert (database.id, database.version) == ("lite", "1.0.0") and len(registry) == 2
+    assert registry.of("api", "lite") is None and registry.of("database", "shop") is None
+    assert registry.of("upload", "shop") is None and registry.of("database", None) is None
+
+
+class NotLite(Lite):
+    id = "other"
+
+
+class LiteWithoutItsBlock(Lite):
+    SPEC_DOC: ClassVar[dict[str, Any]] = {**SHOP_SPEC, "connector": "lite"}
+
+
+class DatabaseSpecOnAnApi(Shop):
+    id = "lite"
+    SPEC_DOC: ClassVar[dict[str, Any]] = LITE_SPEC
+    STREAMS: ClassVar[dict[str, Any]] = {}
+
+
+@pytest.mark.parametrize(
+    ("classes", "databases", "message"),
+    [
+        ({}, {"lite": Shop}, "not a DatabaseConnector"),
+        ({}, {"lite": NotLite}, "names another ID"),
+        ({}, {"lite": LiteWithoutItsBlock}, "ValueError"),
+        ({"lite": DatabaseSpecOnAnApi}, {}, "a database's spec on an API's connector"),
+        ({"lite": type("L", (Shop,), {"id": "lite", "SPEC_DOC": {**SHOP_SPEC, "connector": "lite"}})},
+         {"lite": Lite}, "an API's and a database's"),
+    ],
+)  # fmt: skip
+def test_a_database_connector_that_cannot_be_used_stops_the_worker(
+    classes: dict[str, Any], databases: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ConnectorLoadError, match=message):
+        ConnectorRegistry(classes, databases)
+
+
+def test_database_connectors_load_from_their_own_entry_points() -> None:
+    lite = EntryPoint("lite", "dcs_connector_sdk.sql.testing:Lite", DATABASE_ENTRY_POINTS)
+    registry = load_connectors(databases=[lite])
+    assert [s.id for s in registry.shipped()] == ["lite"]
+    with pytest.raises(ConnectorLoadError, match="two entry"):
+        load_connectors(databases=[lite, lite])
 
 
 def test_the_spec_hash_ignores_key_order() -> None:

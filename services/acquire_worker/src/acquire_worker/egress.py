@@ -15,6 +15,10 @@ checked when it is made:
 
 A refusal is ``ConnectorError("blocked_address")`` raised before a byte is sent, which nothing retries. Proxies from
 the environment are ignored and a proxy is refused, so nothing routes around the check.
+
+A database (``database_reach``, P5-T2a, ADR-0154) goes through the same check: the host the owner typed, resolved
+once, every address public, and the driver told to connect to a checked address while it verifies TLS for the name.
+Unverified or no TLS only for a host the deployment names, as for http.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from __future__ import annotations
 import contextlib
 import ipaddress
 import socket
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
@@ -34,6 +38,7 @@ from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
 from urllib3.exceptions import ConnectTimeoutError, NameResolutionError
 
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, default_session
+from dcs_connector_sdk.sql.connector import Reach, Target, Tls
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_contracts.connector_spec import ConnectorSpec
 
@@ -123,6 +128,30 @@ def policy_for(
             hosts.add(host_of(str(typed)))
     private = {h.rstrip(".").lower() for h in private_hosts}
     return EgressPolicy(frozenset(hosts), frozenset(private & hosts), resolver, domains)
+
+
+def database_reach(
+    spec: ConnectorSpec, private_hosts: Iterable[str] = (), resolver: Resolver = resolve
+) -> Reach:
+    """How a database connector reaches its server: directly, at an address the guard checked."""
+    private = frozenset(h.rstrip(".").lower() for h in private_hosts)
+
+    @contextlib.contextmanager
+    def reach(cfg: ResolvedConfig) -> Iterator[Target]:
+        names = spec.get("hosts", [])
+        host, port = cfg.settings.get(names[0]) if names else None, cfg.settings.get("port")
+        if not isinstance(host, str) or not host or not isinstance(port, int):
+            raise ConnectorError("invalid_settings")
+        name = host.rstrip(".").lower()
+        policy = EgressPolicy(frozenset({name}), private & {name}, resolver)
+        try:
+            addresses = policy.addresses(name, port, "https")  # TLS, as https is
+        except OSError:
+            raise ConnectorError("unreachable") from None
+        # The first, as the resolver orders them (RFC 6724: one this machine can reach comes first).
+        yield Target(host, addresses[0], port, Tls("none") if name in private else Tls())
+
+    return reach
 
 
 class _Guarded:

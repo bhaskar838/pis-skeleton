@@ -44,11 +44,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 
-from acquire_worker.activities import api_source, check_org, refused
+from acquire_worker.activities import check_org, refused, source_row
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import EXCHANGE_CODE_ACTIVITY
 from acquire_worker.egress import EgressPolicy, GuardedAdapter, host_of
-from acquire_worker.sources import OAUTH_CREDENTIAL, SourceConfigError, api_config, credential_aad
+from acquire_worker.sources import OAUTH_CREDENTIAL, SourceConfigError, credential_aad, source_config
 from control_api.config import ConfigRegistry
 from control_api.config.catalog import oauth_client_id_key, oauth_client_secret_key
 from control_api.db import Database
@@ -244,7 +244,7 @@ class OAuthActivities:
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
         async with self.db.org_tx(org_id, None) as s:
             await check_org(s, inp.org_id, inp.tenant_id)
-            source = await api_source(s, inp.source_id)
+            source = await source_row(s, inp.source_id)
             key = await s.get(TenantKey, org_id)
         if source.channel != "api" or source.status == "deleted":
             raise refused("the source is not an API source")
@@ -252,7 +252,7 @@ class OAuthActivities:
         if shipped is None:
             raise refused("the source's connector is not shipped")
         try:
-            config = api_config(source.config)
+            config = source_config(source.config)
         except SourceConfigError as exc:
             raise refused(str(exc)) from None
         auth = oauth_auth(shipped.spec)

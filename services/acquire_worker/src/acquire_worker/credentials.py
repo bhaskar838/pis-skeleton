@@ -22,17 +22,17 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from temporalio import activity
 
-from acquire_worker.activities import api_source, check_org, refused
+from acquire_worker.activities import check_org, refused, source_row
 from acquire_worker.connectors import ConnectorRegistry
 from acquire_worker.contracts import STORE_CREDENTIAL_ACTIVITY
 from acquire_worker.sources import (
     AUTH_CREDENTIAL,
     WEBHOOK_CREDENTIAL,
     SourceConfigError,
-    api_config,
     credential_aad,
     credential_fields,
     credential_kind,
+    source_config,
     webhook_secret_errors,
 )
 from control_api.db import Database
@@ -40,7 +40,7 @@ from control_api.models import Credential, TenantKey
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_contracts.connector_spec import credential_errors
-from dcs_contracts.workflows import StoreCredentialInput, StoreCredentialResult
+from dcs_contracts.workflows import SYNCED_CHANNELS, StoreCredentialInput, StoreCredentialResult
 from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault import Vault, VaultIntegrityError
 from dcs_vault.transit import TransitBox, load_private, open_box
@@ -76,15 +76,15 @@ class CredentialActivities:
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
         async with self.db.org_tx(org_id, None) as s:
             await check_org(s, inp.org_id, inp.tenant_id)
-            source = await api_source(s, inp.source_id)
+            source = await source_row(s, inp.source_id)
             key = await s.get(TenantKey, org_id)
-        if source.channel != "api" or source.status == "deleted":
-            raise refused("the source is not an API source")
-        shipped = self.connectors.get(source.catalog_id)
+        if source.channel not in SYNCED_CHANNELS or source.status == "deleted":
+            raise refused("the source is not one this worker syncs")
+        shipped = self.connectors.of(source.channel, source.catalog_id)
         if shipped is None:
             raise refused("the source's connector is not shipped")
         try:
-            config = api_config(source.config)
+            config = source_config(source.config)
         except SourceConfigError as exc:
             raise refused(str(exc)) from None
         webhook = inp.kind == WEBHOOK_CREDENTIAL

@@ -19,6 +19,7 @@ from acquire_worker.contracts import (
     COMMIT_FILES_ACTIVITY,
     EXTRACT_ACTIVITY,
     FINISH_ACTIVITY,
+    SYNC_TASK_QUEUE,
     BeginResult,
     CommitFilesInput,
     CommitResult,
@@ -136,6 +137,7 @@ def sync_input() -> SyncSourceInput:
 async def run_sync(env: WorkflowEnvironment, stubs: Stubs, inp: SyncSourceInput) -> SyncOutcome:
     async with (
         Worker(env.client, task_queue=ACQUIRE_TASK_QUEUE, workflows=WORKFLOWS, activities=stubs.activities()),
+        Worker(env.client, task_queue=SYNC_TASK_QUEUE, activities=stubs.activities()),
         Worker(env.client, task_queue=CONTROL_TASK_QUEUE, activities=stubs.control()),
         Worker(
             env.client,

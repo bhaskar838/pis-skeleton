@@ -438,6 +438,25 @@ class SyncState(Base):
     )
 
 
+class SourceDiscovery(Base):
+    """What a database source held when DCS last looked (P5-T2a, ADR-0154): its tables, columns and keys, sealed with
+    the tenant's key (``dcs_connector_sdk.sql.catalog``); ``reason``: why the last look failed, if it did."""
+
+    __tablename__ = "source_discovery"
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("source.id", ondelete="CASCADE"), primary_key=True
+    )
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    looked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tables: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    left_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
+    nonce: Mapped[bytes | None] = mapped_column(LargeBinary)
+    aad: Mapped[str | None] = mapped_column(Text)
+
+
 class OAuthState(Base):
     """One sign-in at a vendor (P4-T5b, ADR-0122): bound to the organisation, the person, the source and the provider
     for ten minutes and used once. ``verifier_box``: the PKCE verifier sealed to the acquire worker's transit key."""
