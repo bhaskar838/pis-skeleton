@@ -70,7 +70,8 @@ RDW_PROBE = 1000  # records whose descriptor words must chain before a file is r
 CODE_PAGES = {"CP037": "cp037", "CP500": "cp500", "CP1140": "cp1140", "IBM037": "cp037", "IBM500": "cp500"}
 DEFAULT_EBCDIC = "cp037"
 COPYBOOK = "copybook"  # the parser, and the sniff format of a copybook file (.cpy)
-DATA_FORMATS = frozenset({"binary", "ebcdic-text", "text", "log"})  # what a copybook's data file sniffs as
+# what a copybook's data file sniffs as
+DATA_FORMATS = frozenset({"binary", "ebcdic-text", "text", "printed", "log"})
 REST = "_rest"
 UNNAMED = "RECORD"  # the record of a copybook whose entries start below level 01
 HEX_SAMPLE = 64 * 1024  # bytes of a file's tail kept (as hex) in its quarantined row

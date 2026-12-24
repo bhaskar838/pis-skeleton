@@ -1,0 +1,290 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 3,
+      "header_line": 5,
+      "columns": "1-6,11-20,23-48,53-53,60-65,71-78"
+    },
+    "columns": [
+      "Bill No",
+      "Date",
+      "Party Name",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "original_columns": [
+      "Bill No",
+      "Date",
+      "Party Name",
+      "Qty",
+      "Rate",
+      "Amount"
+    ],
+    "warnings": [
+      "9 lines of the page's head or title moved to the quarantine table",
+      "2 repeated header lines moved to the quarantine table",
+      "3 totals moved to the quarantine table",
+      "1 line that is no row moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Bill No": "S-0010",
+        "Date": "01/04/2025",
+        "Party Name": "HOTEL DECCAN",
+        "Qty": "1",
+        "Rate": "125.50",
+        "Amount": "125.50",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "Bill No": "S-0011",
+        "Date": "02/04/2025",
+        "Party Name": "CAFE GOODLUCK",
+        "Qty": "2",
+        "Rate": "251.00",
+        "Amount": "502.00",
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Bill No": "S-0012",
+        "Date": "03/04/2025",
+        "Party Name": "MR. A. K. PATIL AND SONS L",
+        "Qty": "3",
+        "Rate": "376.50",
+        "Amount": "1,129.50",
+        "__dcs_source_locator": "page=1,line=9"
+      },
+      {
+        "Bill No": "S-0013",
+        "Date": "04/04/2025",
+        "Party Name": "ROYAL",
+        "Qty": "4",
+        "Rate": "502.00",
+        "Amount": "2,008.00",
+        "__dcs_source_locator": "page=1,line=10"
+      },
+      {
+        "Bill No": "S-0014",
+        "Date": "05/04/2025",
+        "Party Name": "TOTAL GAS SERVICE",
+        "Qty": "5",
+        "Rate": "627.50",
+        "Amount": "3,137.50",
+        "__dcs_source_locator": "page=1,line=11"
+      },
+      {
+        "Bill No": "S-0015",
+        "Date": "06/04/2025",
+        "Party Name": "SAI KRUPA STORES (BRANCH TWO)",
+        "Qty": "6",
+        "Rate": "753.00",
+        "Amount": "4,518.00",
+        "__dcs_source_locator": "page=1,line=12"
+      },
+      {
+        "Bill No": "S-0020",
+        "Date": "01/04/2025",
+        "Party Name": "HOTEL DECCAN",
+        "Qty": "1",
+        "Rate": "125.50",
+        "Amount": "125.50",
+        "__dcs_source_locator": "page=2,line=23"
+      },
+      {
+        "Bill No": "S-0021",
+        "Date": "02/04/2025",
+        "Party Name": "CAFE GOODLUCK",
+        "Qty": "2",
+        "Rate": "251.00",
+        "Amount": "502.00",
+        "__dcs_source_locator": "page=2,line=24"
+      },
+      {
+        "Bill No": "S-0022",
+        "Date": "03/04/2025",
+        "Party Name": "MR. A. K. PATIL AND SONS L",
+        "Qty": "3",
+        "Rate": "376.50",
+        "Amount": "1,129.50",
+        "__dcs_source_locator": "page=2,line=25"
+      },
+      {
+        "Bill No": "S-0023",
+        "Date": "04/04/2025",
+        "Party Name": "ROYAL",
+        "Qty": "4",
+        "Rate": "502.00",
+        "Amount": "2,008.00",
+        "__dcs_source_locator": "page=2,line=26"
+      },
+      {
+        "Bill No": "S-0024",
+        "Date": "05/04/2025",
+        "Party Name": "TOTAL GAS SERVICE",
+        "Qty": "5",
+        "Rate": "627.50",
+        "Amount": "3,137.50",
+        "__dcs_source_locator": "page=2,line=27"
+      },
+      {
+        "Bill No": "S-0025",
+        "Date": "06/04/2025",
+        "Party Name": "SAI KRUPA STORES (BRANCH TWO)",
+        "Qty": "6",
+        "Rate": "753.00",
+        "Amount": "4,518.00",
+        "__dcs_source_locator": "page=2,line=28"
+      },
+      {
+        "Bill No": "S-0030",
+        "Date": "01/04/2025",
+        "Party Name": "HOTEL DECCAN",
+        "Qty": "1",
+        "Rate": "125.50",
+        "Amount": "125.50",
+        "__dcs_source_locator": "page=3,line=39"
+      },
+      {
+        "Bill No": "S-0031",
+        "Date": "02/04/2025",
+        "Party Name": "CAFE GOODLUCK",
+        "Qty": "2",
+        "Rate": "251.00",
+        "Amount": "502.00",
+        "__dcs_source_locator": "page=3,line=40"
+      },
+      {
+        "Bill No": "S-0032",
+        "Date": "03/04/2025",
+        "Party Name": "MR. A. K. PATIL AND SONS L",
+        "Qty": "3",
+        "Rate": "376.50",
+        "Amount": "1,129.50",
+        "__dcs_source_locator": "page=3,line=41"
+      },
+      {
+        "Bill No": "S-0033",
+        "Date": "04/04/2025",
+        "Party Name": "ROYAL",
+        "Qty": "4",
+        "Rate": "502.00",
+        "Amount": "2,008.00",
+        "__dcs_source_locator": "page=3,line=42"
+      },
+      {
+        "Bill No": "S-0034",
+        "Date": "05/04/2025",
+        "Party Name": "TOTAL GAS SERVICE",
+        "Qty": "5",
+        "Rate": "627.50",
+        "Amount": "3,137.50",
+        "__dcs_source_locator": "page=3,line=43"
+      },
+      {
+        "Bill No": "S-0035",
+        "Date": "06/04/2025",
+        "Party Name": "SAI KRUPA STORES (BRANCH TWO)",
+        "Qty": "6",
+        "Rate": "753.00",
+        "Amount": "4,518.00",
+        "__dcs_source_locator": "page=3,line=44"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "text": "SHREE GANESH TRADERS                       Page :   1",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "reason": "preamble",
+        "text": "SALES REGISTER",
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "reason": "preamble",
+        "text": "From 01/04/2025 To 30/04/2025",
+        "__dcs_source_locator": "page=1,line=3"
+      },
+      {
+        "reason": "total",
+        "text": "Page Total :                 21                  9,999.50",
+        "__dcs_source_locator": "page=1,line=15"
+      },
+      {
+        "reason": "preamble",
+        "text": "SHREE GANESH TRADERS                       Page :   2",
+        "__dcs_source_locator": "page=2,line=17"
+      },
+      {
+        "reason": "preamble",
+        "text": "SALES REGISTER",
+        "__dcs_source_locator": "page=2,line=18"
+      },
+      {
+        "reason": "preamble",
+        "text": "From 01/04/2025 To 30/04/2025",
+        "__dcs_source_locator": "page=2,line=19"
+      },
+      {
+        "reason": "repeated_header",
+        "text": "Bill No   Date        Party Name                  Qty        Rate       Amount",
+        "__dcs_source_locator": "page=2,line=21"
+      },
+      {
+        "reason": "total",
+        "text": "Page Total :                 21                  9,999.50",
+        "__dcs_source_locator": "page=2,line=31"
+      },
+      {
+        "reason": "preamble",
+        "text": "SHREE GANESH TRADERS                       Page :   3",
+        "__dcs_source_locator": "page=3,line=33"
+      },
+      {
+        "reason": "preamble",
+        "text": "SALES REGISTER",
+        "__dcs_source_locator": "page=3,line=34"
+      },
+      {
+        "reason": "preamble",
+        "text": "From 01/04/2025 To 30/04/2025",
+        "__dcs_source_locator": "page=3,line=35"
+      },
+      {
+        "reason": "repeated_header",
+        "text": "Bill No   Date        Party Name                  Qty        Rate       Amount",
+        "__dcs_source_locator": "page=3,line=37"
+      },
+      {
+        "reason": "total",
+        "text": "Page Total :                 21                  9,999.50",
+        "__dcs_source_locator": "page=3,line=47"
+      },
+      {
+        "reason": "note",
+        "text": "*** End of Report ***",
+        "__dcs_source_locator": "page=3,line=49"
+      }
+    ]
+  }
+]

@@ -107,6 +107,7 @@ describe("formatting", () => {
     expect(grainLabel(null)).toBeUndefined();
     expect(typeLabel("geo")).toBe("geo");
     expect(parserLabel("delimited/1")).toBe("CSV / text");
+    expect(parserLabel("printed/1")).toBe("Printed report");
     expect(parserLabel("spreadsheet/2")).toBe("Spreadsheet");
     expect(parserLabel("structured/1")).toBe("JSON / XML / YAML");
     expect(parserLabel("columnar/1")).toBe("Parquet / Avro / ORC / Arrow");

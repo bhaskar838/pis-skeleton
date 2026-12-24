@@ -1,0 +1,24 @@
+MEGA MART                              Page:1
+DAY BOOK
+==================================================================
+Date         Particulars              Vch Type       Amount
+==================================================================
+ 1-Apr-2025  Customer 1               Sales         1,111.50
+ 2-Apr-2025  Customer 2               Sales         2,223.00
+ 3-Apr-2025  Customer 3               Sales         3,334.50
+ 4-Apr-2025  Customer 4               Sales         4,446.00
+ 5-Apr-2025  Customer 5               Sales         5,557.50
+                                                --------------
+                            Carried Over             16,672.50
+MEGA MART                              Page:2
+DAY BOOK
+==================================================================
+Date         Particulars              Vch Type       Amount
+==================================================================
+ 1-Apr-2025  Customer 2               Sales         1,111.50
+ 2-Apr-2025  Customer 4               Sales         2,223.00
+ 3-Apr-2025  Customer 6               Sales         3,334.50
+ 4-Apr-2025  Customer 8               Sales         4,446.00
+ 5-Apr-2025  Customer 10              Sales         5,557.50
+==================================================================
+Printed by ADMIN on 02-May-2025 10:22:11

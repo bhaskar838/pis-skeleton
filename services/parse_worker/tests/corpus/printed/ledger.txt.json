@@ -1,0 +1,139 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 6,
+      "columns": "1-10,13-16,25-32,50-55,62-67,72-79"
+    },
+    "columns": [
+      "Date",
+      "Voucher",
+      "Particulars",
+      "Debit",
+      "Credit",
+      "Balance",
+      "section"
+    ],
+    "original_columns": [
+      "Date",
+      "Voucher",
+      "Particulars",
+      "Debit",
+      "Credit",
+      "Balance",
+      null
+    ],
+    "warnings": [
+      "2 lines of the page's head or title moved to the quarantine table",
+      "1 repeated header line moved to the quarantine table",
+      "2 totals moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Date": null,
+        "Voucher": null,
+        "Particulars": "Opening Balance",
+        "Debit": null,
+        "Credit": null,
+        "Balance": "1,000.00",
+        "section": "Account : HOTEL DECCAN",
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Date": "01/04/2025",
+        "Voucher": "JV-1",
+        "Particulars": "To Sales",
+        "Debit": "500.00",
+        "Credit": null,
+        "Balance": "1,500.00",
+        "section": "Account : HOTEL DECCAN",
+        "__dcs_source_locator": "page=1,line=9"
+      },
+      {
+        "Date": "02/04/2025",
+        "Voucher": "RC-9",
+        "Particulars": "By Cash cheque no 1234 of bank",
+        "Debit": null,
+        "Credit": "200.00",
+        "Balance": "1,300.00",
+        "section": "Account : HOTEL DECCAN",
+        "__dcs_source_locator": "page=1,line=10"
+      },
+      {
+        "Date": null,
+        "Voucher": null,
+        "Particulars": "Opening Balance",
+        "Debit": null,
+        "Credit": null,
+        "Balance": "1,000.00",
+        "section": "Account : CAFE GOODLUCK, PUNE",
+        "__dcs_source_locator": "page=1,line=19"
+      },
+      {
+        "Date": "01/04/2025",
+        "Voucher": "JV-1",
+        "Particulars": "To Sales",
+        "Debit": "500.00",
+        "Credit": null,
+        "Balance": "1,500.00",
+        "section": "Account : CAFE GOODLUCK, PUNE",
+        "__dcs_source_locator": "page=1,line=20"
+      },
+      {
+        "Date": "02/04/2025",
+        "Voucher": "RC-9",
+        "Particulars": "By Cash cheque no 1234 of bank",
+        "Debit": null,
+        "Credit": "200.00",
+        "Balance": "1,300.00",
+        "section": "Account : CAFE GOODLUCK, PUNE",
+        "__dcs_source_locator": "page=1,line=21"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "text": "ACME ENGINEERS",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "reason": "preamble",
+        "text": "LEDGER 2025-26",
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "reason": "total",
+        "text": "Closing Total :                                        500.00      200.00    1,300.00",
+        "__dcs_source_locator": "page=1,line=13"
+      },
+      {
+        "reason": "repeated_header",
+        "text": "Date        Voucher     Particulars               Debit      Credit     Balance",
+        "__dcs_source_locator": "page=1,line=17"
+      },
+      {
+        "reason": "total",
+        "text": "Closing Total :                                        500.00      200.00    1,300.00",
+        "__dcs_source_locator": "page=1,line=24"
+      }
+    ]
+  }
+]

@@ -6,9 +6,10 @@ byte pattern. Only reads what it needs through ``ByteSource.read_at``: the first
 containers their directories, all under a byte budget, so a 20 GB file costs a few range requests.
 
 Order of checks: containers (ZIP: OOXML / ODF / iWork / bacpac / EPUB / plain; OLE2: xls / doc / ppt / msg /
-encrypted Office) → binary signatures → text (BOM, UTF-16, EBCDIC, then content markers). The extension is used
-only to choose between text formats that share the same bytes (``.yaml``, ``.iif``, ``.sql``, ``.log``, ``.cpy``);
-it never turns binary into text or one binary format into another.
+encrypted Office) → binary signatures → text (BOM, UTF-16, EBCDIC, then content markers, then whether it is laid out
+for a printer: ``parse_worker.printout``). The extension is used only to choose between text formats that share the
+same bytes (``.yaml``, ``.iif``, ``.sql``, ``.log``, ``.cpy``); it never turns binary into text or one binary format
+into another.
 
 Pure Python on purpose (no libmagic): the same answer on Windows dev machines, CI and the Linux image, and
 libmagic's generic answers (``application/zip``, ``text/plain``) would need this disambiguation anyway.
@@ -30,6 +31,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from dcs_contracts.workflows import TALLY_BUNDLE
 from parse_worker.contracts import SniffResult
+from parse_worker.printout import looks_printed, without_codes
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -103,6 +105,7 @@ MIME: dict[str, str] = {
     "empty": "application/x-empty",
     # text
     "text": "text/plain",
+    "printed": "text/plain",
     "json": "application/json",
     "ndjson": "application/x-ndjson",
     "xml": "application/xml",
@@ -684,6 +687,7 @@ _YAML_KEY = re.compile(r"^[A-Za-z_][\w .-]*:(\s|$)", re.M)
 
 def _sniff_text(head: bytes, extension: str | None) -> SniffResult:
     encoding: str | None = None
+    codes = 0
     for bom, name in _BOMS:
         if head.startswith(bom):
             encoding = name
@@ -693,6 +697,10 @@ def _sniff_text(head: bytes, extension: str | None) -> SniffResult:
     if encoding is None:
         if _looks_ebcdic(head):
             return _result("ebcdic-text", extension)
+        if 0x1B in head:  # a printer's codes may be any bytes; what is left of a report is text
+            plain, taken = without_codes(head)
+            if taken.found and taken.stray <= len(plain) * 0.01:
+                head, codes = plain, taken.found
         if b"\x00" in head or sum(1 for b in head if b in _CONTROL) > len(head) * 0.05:
             return _result("binary", extension)
     codec = "utf-8" if encoding is None else encoding
@@ -700,6 +708,8 @@ def _sniff_text(head: bytes, extension: str | None) -> SniffResult:
     fmt = _text_format(text)
     if fmt == "text" and extension in TEXT_BY_EXTENSION:
         fmt = TEXT_BY_EXTENSION[extension]
+    if fmt == "text" and looks_printed(head.decode(codec, "replace"), extension, codes):
+        fmt = "printed"
     return _result(fmt, extension, encoding=encoding)
 
 

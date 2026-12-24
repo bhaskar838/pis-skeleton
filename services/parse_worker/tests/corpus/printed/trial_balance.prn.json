@@ -1,0 +1,91 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 3,
+      "columns": "1-20,22-35,37-45,48-57,59-67"
+    },
+    "columns": [
+      "Account",
+      "Opening Debit",
+      "Opening Credit",
+      "Closing Debit",
+      "Closing Credit"
+    ],
+    "original_columns": [
+      "Account",
+      "Opening Debit",
+      "Opening Credit",
+      "Closing Debit",
+      "Closing Credit"
+    ],
+    "warnings": [
+      "1 line of the page's head or title moved to the quarantine table",
+      "1 total moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Account": "Cash in hand",
+        "Opening Debit": "1,200.00",
+        "Opening Credit": null,
+        "Closing Debit": "2,300.00",
+        "Closing Credit": null,
+        "__dcs_source_locator": "page=1,line=6"
+      },
+      {
+        "Account": "Capital account",
+        "Opening Debit": null,
+        "Opening Credit": "50,000.00",
+        "Closing Debit": null,
+        "Closing Credit": "50,000.00",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "Account": "Hotel Deccan (Sundry debts)",
+        "Opening Debit": "500.00",
+        "Opening Credit": null,
+        "Closing Debit": "700.00",
+        "Closing Credit": null,
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Account": "HDFC Bank",
+        "Opening Debit": "48,300.00",
+        "Opening Credit": null,
+        "Closing Debit": "47,000.00",
+        "Closing Credit": null,
+        "__dcs_source_locator": "page=1,line=9"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "text": "TRIAL BALANCE",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "reason": "total",
+        "text": "Total                    50,000.00 50,000.00   50,000.00 50,000.00",
+        "__dcs_source_locator": "page=1,line=11"
+      }
+    ]
+  }
+]

@@ -1,0 +1,154 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 2,
+      "header_line": 4,
+      "columns": "2-11,14-24,39-43,53-60"
+    },
+    "columns": [
+      "Date",
+      "Particulars",
+      "Vch Type",
+      "Amount"
+    ],
+    "original_columns": [
+      "Date",
+      "Particulars",
+      "Vch Type",
+      "Amount"
+    ],
+    "warnings": [
+      "4 lines of the page's head or title moved to the quarantine table",
+      "1 repeated header line moved to the quarantine table",
+      "1 total moved to the quarantine table",
+      "1 line that is no row moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Date": "1-Apr-2025",
+        "Particulars": "Customer 1",
+        "Vch Type": "Sales",
+        "Amount": "1,111.50",
+        "__dcs_source_locator": "page=1,line=6"
+      },
+      {
+        "Date": "2-Apr-2025",
+        "Particulars": "Customer 2",
+        "Vch Type": "Sales",
+        "Amount": "2,223.00",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "Date": "3-Apr-2025",
+        "Particulars": "Customer 3",
+        "Vch Type": "Sales",
+        "Amount": "3,334.50",
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Date": "4-Apr-2025",
+        "Particulars": "Customer 4",
+        "Vch Type": "Sales",
+        "Amount": "4,446.00",
+        "__dcs_source_locator": "page=1,line=9"
+      },
+      {
+        "Date": "5-Apr-2025",
+        "Particulars": "Customer 5",
+        "Vch Type": "Sales",
+        "Amount": "5,557.50",
+        "__dcs_source_locator": "page=1,line=10"
+      },
+      {
+        "Date": "1-Apr-2025",
+        "Particulars": "Customer 2",
+        "Vch Type": "Sales",
+        "Amount": "1,111.50",
+        "__dcs_source_locator": "page=2,line=18"
+      },
+      {
+        "Date": "2-Apr-2025",
+        "Particulars": "Customer 4",
+        "Vch Type": "Sales",
+        "Amount": "2,223.00",
+        "__dcs_source_locator": "page=2,line=19"
+      },
+      {
+        "Date": "3-Apr-2025",
+        "Particulars": "Customer 6",
+        "Vch Type": "Sales",
+        "Amount": "3,334.50",
+        "__dcs_source_locator": "page=2,line=20"
+      },
+      {
+        "Date": "4-Apr-2025",
+        "Particulars": "Customer 8",
+        "Vch Type": "Sales",
+        "Amount": "4,446.00",
+        "__dcs_source_locator": "page=2,line=21"
+      },
+      {
+        "Date": "5-Apr-2025",
+        "Particulars": "Customer 10",
+        "Vch Type": "Sales",
+        "Amount": "5,557.50",
+        "__dcs_source_locator": "page=2,line=22"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "text": "MEGA MART                              Page:1",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "reason": "preamble",
+        "text": "DAY BOOK",
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "reason": "total",
+        "text": "Carried Over             16,672.50",
+        "__dcs_source_locator": "page=1,line=12"
+      },
+      {
+        "reason": "preamble",
+        "text": "MEGA MART                              Page:2",
+        "__dcs_source_locator": "page=2,line=13"
+      },
+      {
+        "reason": "preamble",
+        "text": "DAY BOOK",
+        "__dcs_source_locator": "page=2,line=14"
+      },
+      {
+        "reason": "repeated_header",
+        "text": "Date         Particulars              Vch Type       Amount",
+        "__dcs_source_locator": "page=2,line=16"
+      },
+      {
+        "reason": "note",
+        "text": "Printed by ADMIN on 02-May-2025 10:22:11",
+        "__dcs_source_locator": "page=2,line=24"
+      }
+    ]
+  }
+]

@@ -1,0 +1,82 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 2,
+      "columns": "1-7,9-18,20-28,30-39,41-49,51-60"
+    },
+    "columns": [
+      "EMPNO",
+      "ENAME",
+      "JOB",
+      "MGR",
+      "HIREDATE",
+      "SAL"
+    ],
+    "original_columns": [
+      "EMPNO",
+      "ENAME",
+      "JOB",
+      "MGR",
+      "HIREDATE",
+      "SAL"
+    ],
+    "warnings": [
+      "1 line that is no row moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "EMPNO": "7369",
+        "ENAME": "SMITH",
+        "JOB": "CLERK",
+        "MGR": "7902",
+        "HIREDATE": "17-DEC-80",
+        "SAL": "800",
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "EMPNO": "7499",
+        "ENAME": "ALLEN",
+        "JOB": "SALESMAN",
+        "MGR": "7698",
+        "HIREDATE": "20-FEB-81",
+        "SAL": "1600",
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "EMPNO": "7839",
+        "ENAME": "KING",
+        "JOB": "PRESIDENT",
+        "MGR": null,
+        "HIREDATE": "17-NOV-81",
+        "SAL": "5000",
+        "__dcs_source_locator": "page=1,line=6"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "note",
+        "text": "3 rows selected.",
+        "__dcs_source_locator": "page=1,line=8"
+      }
+    ]
+  }
+]

@@ -43,8 +43,9 @@ CURRENCIES: Final[frozenset[str]] = frozenset({"INR", "GBP", "EUR", "USD"})
 # The parse worker's parser families (its registry's parser names) and the archive step; a parse-worker test keeps
 # this list equal to the registry (ADR-0040).
 PARSER_FAMILIES: Final[tuple[str, ...]] = (
-    "delimited", "spreadsheet", "structured", "columnar", "statistical", "sqlite", "access", "dbf", "tally",
-    "quickbooks", "bank", "contacts", "email", "copybook", "documents", "images", "restore", "mssql", "archive",
+    "delimited", "printed", "spreadsheet", "structured", "columnar", "statistical", "sqlite", "access", "dbf",
+    "tally", "quickbooks", "bank", "contacts", "email", "copybook", "documents", "images", "restore", "mssql",
+    "archive",
 )  # fmt: skip
 # Tesseract languages installed in the parse-docs image (infra/docker/parse-docs.Dockerfile).
 OCR_LANGUAGES: Final[tuple[str, ...]] = ("eng", "hin")

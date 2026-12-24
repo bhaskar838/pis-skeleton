@@ -10,7 +10,8 @@
    ``fuel_lines.auto_accept`` is on. One that lacks some, or whose rows the source now tells apart by other columns,
    is mapped afresh below and waits for a person whatever its confidence, with a note saying which. A stream a
    read of a Tally company only brings along (``dcs_cbm.templates.kept``, ADR-0163) is ``KEPT`` in Bronze: no
-   version, no model, no review item.
+   version, no model, no review item. So is what a printed report leaves beside its rows (``PRINTED_ASIDE``,
+   ADR-0168 §7): page heads and totals, which every report has.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
    the classifier's confidence has meant on the corpus. Mapping Memory (P2-T8c, ADR-0063 §5) says which fields people
@@ -157,6 +158,8 @@ MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
 KEPT = "kept in Bronze as it came: no template needs it"
+PRINTED_ASIDE = ("printed", "quarantined rows")  # a parser and its dataset for lines that are no rows
+ASIDE = "kept in Bronze as it came: page heads, totals and other lines of a printed report that are no rows"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
 CARRIED = "carried from the stream's mapping {spec_id} (version {version} of dataset {dataset_id})"
 CANNOT_CARRY = "the stream's mapping needs columns this dataset lacks ({columns}): it waits for a person"
@@ -334,6 +337,9 @@ class MappingActivities:
         if decision is None and review is None and kept(data.parser, data.name, keyed=data.key_held):
             log.info("dataset kept as it came", extra={"dataset_id": data.dataset_id})
             return MappingResult(data.dataset_id, "KEPT", notes=[KEPT])
+        if decision is None and (data.parser, data.name) == PRINTED_ASIDE:
+            log.info("dataset kept as it came", extra={"dataset_id": data.dataset_id})
+            return MappingResult(data.dataset_id, "KEPT", notes=[ASIDE])
         if decision is None:
             data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
             decision, notes = await self._proposed(ctx, data, locale, review=review is not None)

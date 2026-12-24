@@ -1,0 +1,24 @@
+        ACME ENGINEERS
+        LEDGER 2025-26
+
+Account : HOTEL DECCAN
+==============================================================================
+Date        Voucher     Particulars               Debit      Credit     Balance
+==============================================================================
+                        Opening Balance                               1,000.00
+01/04/2025  JV-1        To Sales                 500.00                1,500.00
+02/04/2025  RC-9        By Cash                              200.00    1,300.00
+                        cheque no 1234 of bank
+
+Closing Total :                                        500.00      200.00    1,300.00
+
+Account : CAFE GOODLUCK, PUNE
+==============================================================================
+Date        Voucher     Particulars               Debit      Credit     Balance
+==============================================================================
+                        Opening Balance                               1,000.00
+01/04/2025  JV-1        To Sales                 500.00                1,500.00
+02/04/2025  RC-9        By Cash                              200.00    1,300.00
+                        cheque no 1234 of bank
+
+Closing Total :                                        500.00      200.00    1,300.00

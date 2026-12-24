@@ -66,6 +66,7 @@ def default_registry() -> Registry:
     from parse_worker.formats.delimited import DelimitedParser
     from parse_worker.formats.documents import DocumentsRoute, ImagesRoute
     from parse_worker.formats.email import EmailParser
+    from parse_worker.formats.printed import PrintedParser
     from parse_worker.formats.quickbooks import IifParser
     from parse_worker.formats.restore import MssqlRoute, RestoreRoute
     from parse_worker.formats.spreadsheet import SpreadsheetParser
@@ -77,6 +78,7 @@ def default_registry() -> Registry:
     return Registry(
         [
             DelimitedParser(),
+            PrintedParser(),
             SpreadsheetParser(),
             StructuredParser(),
             ColumnarParser(),

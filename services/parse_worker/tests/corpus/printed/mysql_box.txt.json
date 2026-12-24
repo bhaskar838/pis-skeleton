@@ -1,0 +1,42 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 2,
+      "columns": "2-5,7-21,23-32"
+    },
+    "columns": [
+      "id",
+      "name",
+      "amount"
+    ],
+    "original_columns": [
+      "id",
+      "name",
+      "amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "id": "1",
+        "name": "Hotel Deccan",
+        "amount": "1250.50",
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "id": "2",
+        "name": "Cafe Goodluck",
+        "amount": "480.00",
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "id": "3",
+        "name": "Sai",
+        "amount": "NULL",
+        "__dcs_source_locator": "page=1,line=6"
+      }
+    ]
+  }
+]

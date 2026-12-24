@@ -1,0 +1,48 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "cp437",
+      "pages": 1,
+      "header_line": 2,
+      "columns": "2-11,13-32,34-43"
+    },
+    "columns": [
+      "Code",
+      "Name",
+      "Amount"
+    ],
+    "original_columns": [
+      "Code",
+      "Name",
+      "Amount"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "Code": "1",
+        "Name": "Müller 1",
+        "Amount": "10.50",
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "Code": "2",
+        "Name": "Müller 2",
+        "Amount": "21.00",
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "Code": "3",
+        "Name": "Müller 3",
+        "Amount": "31.50",
+        "__dcs_source_locator": "page=1,line=6"
+      },
+      {
+        "Code": "4",
+        "Name": "Müller 4",
+        "Amount": "42.00",
+        "__dcs_source_locator": "page=1,line=7"
+      }
+    ]
+  }
+]

@@ -1,0 +1,308 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 4,
+      "columns": "1-24,27-30,38-44,50-52,58-62,67-72"
+    },
+    "columns": [
+      "Item",
+      "Batch",
+      "Expiry",
+      "Qty",
+      "MRP",
+      "Value",
+      "section"
+    ],
+    "original_columns": [
+      "Item",
+      "Batch",
+      "Expiry",
+      "Qty",
+      "MRP",
+      "Value",
+      null
+    ],
+    "warnings": [
+      "6 lines of the page's head or title moved to the quarantine table",
+      "5 totals moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Item": "CROCIN 500",
+        "Batch": "B37",
+        "Expiry": "01/2027",
+        "Qty": "10",
+        "MRP": "1.50",
+        "Value": "15.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "Item": "DOLO 650 MG STRIP OF FIF",
+        "Batch": "B74",
+        "Expiry": "02/2027",
+        "Qty": "20",
+        "MRP": "3.00",
+        "Value": "30.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Item": "COMBIFLAM",
+        "Batch": "B111",
+        "Expiry": "03/2027",
+        "Qty": "30",
+        "MRP": "4.50",
+        "Value": "45.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=9"
+      },
+      {
+        "Item": "AZEE",
+        "Batch": "B148",
+        "Expiry": "04/2027",
+        "Qty": "40",
+        "MRP": "6.00",
+        "Value": "60.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=10"
+      },
+      {
+        "Item": "CROCIN 500",
+        "Batch": "B185",
+        "Expiry": "01/2027",
+        "Qty": "50",
+        "MRP": "7.50",
+        "Value": "75.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=13"
+      },
+      {
+        "Item": "DOLO 650 MG STRIP OF FIF",
+        "Batch": "B222",
+        "Expiry": "02/2027",
+        "Qty": "60",
+        "MRP": "9.00",
+        "Value": "90.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=14"
+      },
+      {
+        "Item": "COMBIFLAM",
+        "Batch": "B259",
+        "Expiry": "03/2027",
+        "Qty": "70",
+        "MRP": "10.50",
+        "Value": "105.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=15"
+      },
+      {
+        "Item": "AZEE",
+        "Batch": "B296",
+        "Expiry": "04/2027",
+        "Qty": "80",
+        "MRP": "12.00",
+        "Value": "120.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=16"
+      },
+      {
+        "Item": "CROCIN 500",
+        "Batch": "B333",
+        "Expiry": "01/2027",
+        "Qty": "90",
+        "MRP": "13.50",
+        "Value": "135.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=26"
+      },
+      {
+        "Item": "DOLO 650 MG STRIP OF FIF",
+        "Batch": "B370",
+        "Expiry": "02/2027",
+        "Qty": "100",
+        "MRP": "15.00",
+        "Value": "150.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=27"
+      },
+      {
+        "Item": "COMBIFLAM",
+        "Batch": "B407",
+        "Expiry": "03/2027",
+        "Qty": "110",
+        "MRP": "16.50",
+        "Value": "165.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=28"
+      },
+      {
+        "Item": "AZEE",
+        "Batch": "B444",
+        "Expiry": "04/2027",
+        "Qty": "120",
+        "MRP": "18.00",
+        "Value": "180.00",
+        "section": "TABLETS",
+        "__dcs_source_locator": "page=1,line=29"
+      },
+      {
+        "Item": "CROCIN 500",
+        "Batch": "B481",
+        "Expiry": "01/2027",
+        "Qty": "130",
+        "MRP": "19.50",
+        "Value": "195.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=32"
+      },
+      {
+        "Item": "DOLO 650 MG STRIP OF FIF",
+        "Batch": "B518",
+        "Expiry": "02/2027",
+        "Qty": "140",
+        "MRP": "21.00",
+        "Value": "210.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=33"
+      },
+      {
+        "Item": "COMBIFLAM",
+        "Batch": "B555",
+        "Expiry": "03/2027",
+        "Qty": "150",
+        "MRP": "22.50",
+        "Value": "225.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=34"
+      },
+      {
+        "Item": "AZEE",
+        "Batch": "B592",
+        "Expiry": "04/2027",
+        "Qty": "160",
+        "MRP": "24.00",
+        "Value": "240.00",
+        "section": "SYRUPS",
+        "__dcs_source_locator": "page=1,line=35"
+      },
+      {
+        "Item": "CROCIN 500",
+        "Batch": "B629",
+        "Expiry": "01/2027",
+        "Qty": "170",
+        "MRP": "25.50",
+        "Value": "255.00",
+        "section": "CREAMS",
+        "__dcs_source_locator": "page=1,line=45"
+      },
+      {
+        "Item": "DOLO 650 MG STRIP OF FIF",
+        "Batch": "B666",
+        "Expiry": "02/2027",
+        "Qty": "180",
+        "MRP": "27.00",
+        "Value": "270.00",
+        "section": "CREAMS",
+        "__dcs_source_locator": "page=1,line=46"
+      },
+      {
+        "Item": "COMBIFLAM",
+        "Batch": "B703",
+        "Expiry": "03/2027",
+        "Qty": "190",
+        "MRP": "28.50",
+        "Value": "285.00",
+        "section": "CREAMS",
+        "__dcs_source_locator": "page=1,line=47"
+      },
+      {
+        "Item": "AZEE",
+        "Batch": "B740",
+        "Expiry": "04/2027",
+        "Qty": "200",
+        "MRP": "30.00",
+        "Value": "300.00",
+        "section": "CREAMS",
+        "__dcs_source_locator": "page=1,line=48"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "preamble",
+        "text": "RAJ MEDICALS                                        Page No. 1",
+        "__dcs_source_locator": "page=1,line=1"
+      },
+      {
+        "reason": "preamble",
+        "text": "STOCK STATEMENT AS ON 31-MAR-2025",
+        "__dcs_source_locator": "page=1,line=2"
+      },
+      {
+        "reason": "total",
+        "text": "100              150.00",
+        "__dcs_source_locator": "page=1,line=11"
+      },
+      {
+        "reason": "total",
+        "text": "260              390.00",
+        "__dcs_source_locator": "page=1,line=17"
+      },
+      {
+        "reason": "preamble",
+        "text": "RAJ MEDICALS                                        Page No. 2",
+        "__dcs_source_locator": "page=1,line=22"
+      },
+      {
+        "reason": "preamble",
+        "text": "STOCK STATEMENT AS ON 31-MAR-2025",
+        "__dcs_source_locator": "page=1,line=23"
+      },
+      {
+        "reason": "total",
+        "text": "420              630.00",
+        "__dcs_source_locator": "page=1,line=30"
+      },
+      {
+        "reason": "total",
+        "text": "580              870.00",
+        "__dcs_source_locator": "page=1,line=36"
+      },
+      {
+        "reason": "preamble",
+        "text": "RAJ MEDICALS                                        Page No. 3",
+        "__dcs_source_locator": "page=1,line=41"
+      },
+      {
+        "reason": "preamble",
+        "text": "STOCK STATEMENT AS ON 31-MAR-2025",
+        "__dcs_source_locator": "page=1,line=42"
+      },
+      {
+        "reason": "total",
+        "text": "740             1110.00",
+        "__dcs_source_locator": "page=1,line=49"
+      }
+    ]
+  }
+]

@@ -1,5 +1,5 @@
 # ADR-0168: A folder on the owner's computer
-- Status: Accepted (P5-T5d: the agent, the acquire worker, S-07; reading printed reports follows as its second part).
+- Status: Accepted (P5-T5d: the agent, the acquire worker, S-07; then the parse worker's reader of printed reports, §7).
   Carries out the plan's D10 for `files` and `report_spool`. Changes `CollectFiles` of ADR-0157 (in the making, so no new
   minor version) and the options of ADR-0167 §1. Builds on ADR-0147 (files as uploads), ADR-0160 §7 (a job per sync),
   ADR-0161 (the agent) and ADR-0164 (machines as sources)
@@ -74,12 +74,48 @@ computer". Files stay the first: an owner with one export a year should not inst
 `CollectFiles` gains `last_kept_job_id` and `max_bytes`; the protocol is in the making until this phase's gate, so its
 version stays. No field names a folder, a pattern or a path: DCS cannot ask for a file, only for the owner's folder.
 
+### 7. Printed reports
+What a program sent to a printer is text laid out for the eye, and says nothing of its columns. The parse worker reads it
+(`parse_worker.printout`, `formats/printed.py`, family `printed`), wherever it comes from: a folder, an upload, a drive.
+
+**Told by its lines, not by its name.** Printer's codes (Epson's ESC/P, HP's PCL and PJL, a terminal's) are taken out
+first, a picture or a parameter among them whatever its bytes; a file with many control bytes besides is binary still.
+Text that is nothing better is a report when its lines hold words set apart by spaces, and it has rules, form feeds or
+codes, or is named as one (`.prn`, `.lst`). Commas, tabs and bars that count alike on every line keep it a delimited file.
+
+**Rules alone read it, no model:** a report's figures must not be guessed at, and the same report must read the same each
+month.
+- The header is the line of names between two rules or right above one, or right above the first row where nothing is
+  drawn. On later pages it is a repetition; another header starts another table.
+- A column is where the rows leave the same places empty, helped by the header and by a rule in pieces. One space parts
+  two columns only when their header and what they hold say so.
+- What ran over its column belongs where it begins (a name) or where it ends (a figure). When that cannot be told, the
+  line is set aside as `misaligned`, never cut at a guess.
+- A second line of a name joins its row. A heading above rows becomes their `section`, the last column.
+- A total says that it is one, or is the sum of the rows above it, to the paisa. "TOTAL GAS SERVICE" among customers is a
+  customer.
+
+**Nothing is dropped.** Page heads, repeated headers, totals, remarks and misaligned lines go to the dataset
+`quarantined rows` with their reason, page and line. A test holds every word of the sample reports to that. A report with
+no rows of a table fails with `NO_TABLES_FOUND`. The mapping step leaves that dataset in Bronze (`KEPT`): every report has
+page heads and totals, and a review item for each of them would teach people to pass over the ones that matter. What the
+parser set aside, and how many lines of it, stands among the table's warnings.
+
+A report is read in four passes over a copy on disk: 108,000 rows take 14 seconds and 17 MB on a laptop. The panel's
+`wheels.parsers_off` can switch the family off, as every other.
+
 ## Consequences
 - Two uploads that differ in a byte are two files: software that prints the time into a report sends it anew each time it
   prints. The loader updates rows by their keys, so it costs reading and no duplicates.
 - A file that is deleted from the folder stays in DCS. A folder says nothing about why something left it.
-- A printed report (`.prn`, `.txt`) arrives, and what cannot be read as a table waits in the person's review as any
-  upload does, until the parser of printed reports (this task's second part).
+- A page set for the eye can be ambiguous: a full first column followed by a heading looks like a name that goes on, and
+  in a table of names alone a row without its first value like the second line of the one above. Of reports printed at
+  random and read back, about 1 in 1,000 has such a row wrong or is not known for a report. Real reports will show other
+  cases: each becomes a file of the golden corpus (`services/parse_worker/tests/corpus/printed`).
+- Totals are kept beside the rows and not compared with them yet; that check belongs to data quality (Phase 7).
+- A report that prints a bill and its items under it, each with columns of its own, comes out as one table whose columns
+  hold both, with a warning that says so. Its bill number is missing on the items, so the dry run sends its mapping to a
+  person. Two tables, the items with their bill, is the right answer; it waits for a real report to be built against.
 - Checked on Linux with a real agent and relay (`tests/bridge/test_folder_core.py`); the share sign-in and files another
   program holds open are Windows' own, checked by CI's Windows job where they can be without a server.
 
@@ -92,3 +128,7 @@ version stays. No field names a folder, a pattern or a path: DCS cannot ask for 
 - **Volume shadow copies for files in use:** they need administrator's rights and Windows' own service. The next hour's
   look finds most files closed.
 - **Trusting a file's time alone:** copying a folder keeps the times, and some programs set them back.
+- **A model that reads printed reports:** it reads more layouts, and changes a figure without saying so. It may one day
+  propose where the columns are, as a layout a person accepts; it never gives the values.
+- **A layout drawn by the owner for each report:** exact, and nobody would. The copybook parser does it for those who
+  have a record layout.

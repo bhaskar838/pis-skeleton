@@ -53,6 +53,7 @@ from mapping_worker import activities as acts_module
 from mapping_worker import store
 from mapping_worker.activities import (
     ACCEPTED_EVENT,
+    ASIDE,
     AUTO_ACCEPT,
     AUTO_ACCEPT_PERCENT,
     CANNOT_CARRY,
@@ -550,6 +551,25 @@ async def test_what_a_read_of_a_tally_company_only_brings_along_is_kept(
     # the same table in a file someone sent is asked about, as any is
     h = harness(groups, entities, dictionary)
     assert (await h.run(h.inp(groups.dataset_id))).status != "KEPT"
+
+
+async def test_what_a_printed_report_leaves_beside_its_rows_is_kept(
+    make: Any, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    """ADR-0168 §7: every report has page heads and totals, and nobody is asked what records they are."""
+    aside = dataclasses.replace(
+        make(Column("reason", "text", 0, 4), Column("text", "text", 0, 15), name="quarantined rows", rows=15),
+        parser="printed",
+    )
+    h = harness(aside, entities, dictionary)
+    result = await h.run(h.inp(aside.dataset_id))
+    assert (result.status, result.spec_id, result.notes) == ("KEPT", None, [ASIDE])
+    assert h.conn.specs == [] and h.conn.reviews == {}
+    assert h.provider.requests == [] and h.meter.calls == []
+    # rows of a CSV that did not fit its header may be records that were lost: a person is told
+    ragged = dataclasses.replace(aside, parser="delimited")
+    h = harness(ragged, entities, dictionary)
+    assert (await h.run(h.inp(ragged.dataset_id))).status != "KEPT"
 
 
 async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -> None:

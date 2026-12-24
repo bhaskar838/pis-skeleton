@@ -1,0 +1,93 @@
+[
+  {
+    "name": "data",
+    "locator": {
+      "encoding": "utf-8",
+      "pages": 1,
+      "header_line": 2,
+      "columns": "1-5,10-23,25-37,39-53"
+    },
+    "columns": [
+      "Voucher",
+      "Party",
+      "City",
+      "Amount"
+    ],
+    "original_columns": [
+      "Voucher",
+      "Party",
+      "City",
+      "Amount"
+    ],
+    "warnings": [
+      "1 row whose columns run into each other moved to the quarantine table"
+    ],
+    "rows": [
+      {
+        "Voucher": "V-000",
+        "Party": "HOTEL DECCAN",
+        "City": "PUNE",
+        "Amount": "120.50",
+        "__dcs_source_locator": "page=1,line=4"
+      },
+      {
+        "Voucher": "V-001",
+        "Party": "SHRI SAI KRUPA PROVISION AND GENERAL STORES",
+        "City": null,
+        "Amount": "99.00",
+        "__dcs_source_locator": "page=1,line=5"
+      },
+      {
+        "Voucher": "V-002",
+        "Party": "CAFE GOODLUCK",
+        "City": "PUNE",
+        "Amount": "50.00",
+        "__dcs_source_locator": "page=1,line=6"
+      },
+      {
+        "Voucher": "V-003",
+        "Party": "MAHALAXMI",
+        "City": "MUMBAI",
+        "Amount": "75.00",
+        "__dcs_source_locator": "page=1,line=7"
+      },
+      {
+        "Voucher": "V-004",
+        "Party": "BLUE DIAMOND HOTEL AND RESTAURANT",
+        "City": null,
+        "Amount": "1.00",
+        "__dcs_source_locator": "page=1,line=8"
+      },
+      {
+        "Voucher": "V-005",
+        "Party": "ROYAL",
+        "City": "NASHIK",
+        "Amount": "9.00",
+        "__dcs_source_locator": "page=1,line=9"
+      }
+    ]
+  },
+  {
+    "name": "quarantined rows",
+    "locator": {
+      "encoding": "utf-8",
+      "quarantine_of": "data"
+    },
+    "columns": [
+      "reason",
+      "text"
+    ],
+    "original_columns": [
+      "reason",
+      "text"
+    ],
+    "warnings": [],
+    "rows": [
+      {
+        "reason": "misaligned",
+        "text": "V-010    THE VERY LONG NAME OF A CUSTOMER THAT GOES ON120.00",
+        "__dcs_source_locator": "page=1,line=10"
+      }
+    ]
+  }
+]

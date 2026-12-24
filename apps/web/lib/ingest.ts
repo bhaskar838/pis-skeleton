@@ -406,6 +406,7 @@ export function datasetStatus(status: string): { label: string; tone: Tone } {
 
 const PARSERS: Record<string, string> = {
   delimited: "CSV / text",
+  printed: "Printed report",
   spreadsheet: "Spreadsheet",
   structured: "JSON / XML / YAML",
   columnar: "Parquet / Avro / ORC / Arrow",

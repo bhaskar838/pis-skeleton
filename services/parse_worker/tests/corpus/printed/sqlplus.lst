@@ -1,0 +1,8 @@
+
+  EMPNO ENAME      JOB              MGR HIREDATE         SAL
+------- ---------- --------- ---------- --------- ----------
+   7369 SMITH      CLERK           7902 17-DEC-80        800
+   7499 ALLEN      SALESMAN        7698 20-FEB-81       1600
+   7839 KING       PRESIDENT            17-NOV-81       5000
+
+3 rows selected.

@@ -469,7 +469,10 @@ Commit format: conventional commits.
   `formats/tally.read_bundle` reads as one export: every row has a `_key` that is the same in every read, a ledger the
   `_group` of Tally's own it sits under. `folders.py` (ADR-0168): `FolderReader`, for `files` and `report_spool`: a job
   names the last one whose files DCS kept (`kept_job`), each file is an upload under its own name (a FoxPro table with its
-  memo file one ZIP), and `BridgeAnswer.left` says what the machine left and why
+  memo file one ZIP), and `BridgeAnswer.left` says what the machine left and why. A printed report is any text the parse
+  worker knows for one (ADR-0168 §7): `printout.py` takes printer's codes out and tells it from other text,
+  `formats/printed.py` reads its tables by rules alone, never a model; what is no row goes to `quarantined rows` with its
+  reason. A real report it reads wrongly becomes a file of `services/parse_worker/tests/corpus/printed`
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -616,7 +619,7 @@ Commit format: conventional commits.
   oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
   a log; `share_windows.go` signs in to a share.
   `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core,
-  `test_folder_core.py` a folder; `bridge_business.py` is every worker's work, for both
+  `test_folder_core.py` a folder and printed reports; `bridge_business.py` is every worker's work, for both
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

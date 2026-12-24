@@ -197,6 +197,7 @@ def test_default_registry_lists_the_parsers_of_this_build() -> None:
     # Each format task (P1-T4a onwards) registers its parser here.
     assert default_registry().names == [
         "delimited",
+        "printed",
         "spreadsheet",
         "structured",
         "columnar",

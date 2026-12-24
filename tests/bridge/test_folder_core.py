@@ -4,7 +4,8 @@ relay are the real programs, and every worker does its own work (``bridge_busine
 What it shows: each file its owner's choice covers arrives once, under its own name, and is read as any file is; one
 that is still being written waits for the next sync; a changed file comes again, alone; a folder nobody touched sends
 nothing; and when the computer is replaced and its files are copied to another folder, nothing is read twice. DCS is
-never told where the folder is, and the machine's own log names no file.
+never told where the folder is, and the machine's own log names no file. A report that old software printed into the
+other kind of folder comes out as its rows, with what is no row beside them.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from bridge_programs import Machine, Office, relay, until
 pytestmark = pytest.mark.integration
 
 HOUR = 3600
+PRINTED = Path(__file__).parents[2] / "services" / "parse_worker" / "tests" / "corpus" / "printed"
 
 
 @pytest.fixture
@@ -141,3 +143,32 @@ async def test_a_folder_reaches_dcs_file_by_file(
         )
         known = (await control.client.get("/v1/bridge/agents", headers=office.headers)).text
         assert "Busy exports" in known and str(tmp_path) not in known and "Busy Exports" not in known
+
+
+async def test_a_printed_report_reaches_dcs_as_its_rows(
+    control: Any, cluster: Any, workers: Workers, s3_container: dict[str, str], tmp_path: Path
+) -> None:
+    printed = tmp_path / "Printed"
+    printed.mkdir()
+    then = time.time() - HOUR
+    for name in ("sales_register.prn", "stock_statement.txt"):
+        shutil.copyfile(PRINTED / name, printed / name)
+        os.utime(printed / name, (then, then))
+    exported(printed, "bills.csv", bills("B-1,2026-11-03,Hotel Deccan,1250.50"))  # no kind its owner chose
+
+    office = await Office.opened(control, cluster, "Kothrud")
+    b = Business(office, workers)
+    with relay(cluster, s3_container, tmp_path) as port:
+        pc = Machine(tmp_path, port, tmp_path / "bridge-ca.pem")
+        pc.leave_code(await office.pairing_code())
+        with pc.on():
+            await until("the machine is online", office.machine)
+            pc.allows("ADAPTER_REPORT_SPOOL", "Reports", folder=str(printed), inside="no", kinds="prn, txt")
+            agent = await until("the folder is there", lambda: office.machine("ready"))
+            answer, came = await b.synced(await b.source(agent, "Reports"))
+    assert answer.outcome == "succeeded"
+    assert {(f.name, f.format, f.parser) for f in came} == {
+        ("sales_register.prn", "printed", "printed"),
+        ("stock_statement.txt", "printed", "printed"),
+    }
+    assert rows_of(came) == {"sales_register.prn": [18, 15], "stock_statement.txt": [20, 11]}

@@ -1,0 +1,13 @@
+%-12345X@PJL SET COPIES=1
+@PJL ENTER LANGUAGE=PCL
+E&l1o2A(s0p16.67h8.5v0s0b0T-----------------------------
+No   Item             Amount
+-----------------------------
+1    ITEM G             9.50
+2    ITEM H            19.00
+3    ITEM I            28.50
+4    ITEM J            38.00
+5    ITEM K            47.50
+6    ITEM L            57.00
+7    ITEM M            66.50
+W1TOTALW0              266.00

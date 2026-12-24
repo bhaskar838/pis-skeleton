@@ -195,8 +195,8 @@ export function UploadCentre({ orgId, uploads, canWrite, canViewDatasets, realti
         >
           <p className="font-medium">Drop files here</p>
           <p className="max-w-lg text-sm text-muted-foreground">
-            Spreadsheets (.xlsx, .xls, .ods), CSV and other delimited text. Every file is checked for viruses first, and
-            the original is kept exactly as you sent it.
+            Spreadsheets (.xlsx, .xls, .ods), CSV and other delimited text, reports printed to a file. Every file is
+            checked for viruses first, and the original is kept exactly as you sent it.
           </p>
           <Button type="button" onClick={() => input.current?.click()}>
             Choose files
