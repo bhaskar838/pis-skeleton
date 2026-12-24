@@ -5,6 +5,9 @@ description = "Versioned cross-service contracts (SPEC §17): workflow inputs, t
 requires-python = ">=3.12,<3.13"
 dependencies = ["jsonschema>=4.23"]
 
+[project.optional-dependencies]
+bridge = ["protobuf>=7.35.1,<8"]  # dcs_contracts.bridge, for the acquire worker: no tool image needs it (ADR-0157)
+
 [build-system]
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"

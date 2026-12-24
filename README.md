@@ -48,6 +48,7 @@ services/control_api   Control plane API + Control DB migrations + provisioning 
 services/data_api      Tenant-scoped API; every request goes through TenantContext
 services/realtime_gw   WebSocket fan-out of org-scoped live events
 packages/py/*          dcs_common · dcs_authz (RBAC) · dcs_vault (envelope encryption) · dcs_cbm (tenant migrations)
+packages/go/*          bridge_protocol (the Bridge's contract in Go, generated) · tools (pinned generators and checkers)
 packages/ts/*          ui (design system) · api-client (generated from OpenAPI) · auth (session policy) · config
 infra/                 docker images, Keycloak realms-as-code
 tests/isolation        Cross-tenant access tests generated from the OpenAPI specs (blocking)
@@ -63,6 +64,18 @@ make test-integration # needs Docker (testcontainers: Postgres + S3)
 make test-e2e         # Playwright against `make dev`
 make codegen          # OpenAPI → TypeScript client
 make reset            # stop and DELETE local data
+```
+
+## Go
+
+The Bridge (`contracts/bridge`, `packages/go`) is written in Go. `make lint`, `make test` and `make codegen` need the
+version `go.work` names, from [go.dev/dl](https://go.dev/dl/), and `scripts/ci/install_golangci_lint.sh` for the linter;
+nothing else does. `scripts/go.sh` runs one part alone:
+
+```bash
+make test-go                  # tests with the race detector
+make lint-go                  # generated code, contract, golangci-lint, vulnerabilities, licences
+bash scripts/go.sh codegen    # Go and Python code from contracts/bridge/v1/bridge.proto
 ```
 
 ## Ground rules

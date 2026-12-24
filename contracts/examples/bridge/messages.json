@@ -1,0 +1,907 @@
+[
+  {
+    "name": "pair",
+    "message": "PairRequest",
+    "json": {
+      "pairingCode": "K7WM3QXT",
+      "csrDer": "MIIBAA==",
+      "host": {
+        "hostname": "ACCOUNTS-PC",
+        "os": "OPERATING_SYSTEM_WINDOWS",
+        "architecture": "ARCHITECTURE_AMD64",
+        "osVersion": "Windows 11 Pro (10.0.26100)"
+      },
+      "agentVersion": "1.0.0"
+    },
+    "wire": "CghLN1dNM1FYVBIEMIIBABouCgtBQ0NPVU5UUy1QQxABGAEiG1dpbmRvd3MgMTEgUHJvICgxMC4wLjI2MTAwKSIFMS4wLjA="
+  },
+  {
+    "name": "paired",
+    "message": "PairResponse",
+    "json": {
+      "agentId": "0197d1c2-0000-7000-8000-00000000a001",
+      "organisationName": "Arjun Traders",
+      "certificate": {
+        "chainDer": [
+          "MIIBAQ==",
+          "MIIBAg=="
+        ],
+        "notAfter": "2027-01-23T00:00:00Z"
+      }
+    },
+    "wire": "CiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGEwMDESDUFyanVuIFRyYWRlcnMaFAoEMIIBAQoEMIIBAhIGCIDbz9oG"
+  },
+  {
+    "name": "pairing refused",
+    "message": "PairRefusal",
+    "json": {
+      "reason": "PAIR_REFUSAL_REASON_TOO_MANY_TRIES",
+      "retryAfter": "3600s"
+    },
+    "wire": "CAISAwiQHA=="
+  },
+  {
+    "name": "hello",
+    "message": "ConnectRequest",
+    "json": {
+      "hello": {
+        "protocolMinor": 0,
+        "agentVersion": "1.0.0",
+        "host": {
+          "hostname": "ACCOUNTS-PC",
+          "os": "OPERATING_SYSTEM_WINDOWS",
+          "architecture": "ARCHITECTURE_AMD64",
+          "osVersion": "Windows 11 Pro (10.0.26100)"
+        },
+        "inventory": {
+          "resources": [
+            {
+              "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+              "adapter": "ADAPTER_TALLY",
+              "label": "Tally on this PC",
+              "state": "RESOURCE_STATE_READY"
+            },
+            {
+              "resourceId": "0197d1c2-0000-7000-8000-00000000b002",
+              "adapter": "ADAPTER_SQL",
+              "label": "Billing",
+              "state": "RESOURCE_STATE_UNAUTHORIZED",
+              "engine": "DATABASE_ENGINE_MSSQL"
+            },
+            {
+              "resourceId": "0197d1c2-0000-7000-8000-00000000b003",
+              "adapter": "ADAPTER_REPORT_SPOOL",
+              "label": "बिक्री रिपोर्ट",
+              "state": "RESOURCE_STATE_UNKNOWN"
+            }
+          ]
+        },
+        "heldJobs": [
+          {
+            "jobId": "0197d1c2-0000-7000-8000-000000000009",
+            "attempt": 2
+          }
+        ]
+      }
+    },
+    "wire": "Cq8CEgUxLjAuMBouCgtBQ0NPVU5UUy1QQxABGAEiG1dpbmRvd3MgMTEgUHJvICgxMC4wLjI2MTAwKSLLAQo8CiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDEQARoQVGFsbHkgb24gdGhpcyBQQyACCjUKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwYjAwMhACGgdCaWxsaW5nIAQoBApUCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDMQBRoo4KSs4KS/4KSV4KWN4KSw4KWAIOCksOCkv+CkquCli+CksOCljeCknyABKigKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwORAC"
+  },
+  {
+    "name": "welcome",
+    "message": "ConnectResponse",
+    "json": {
+      "welcome": {
+        "agentId": "0197d1c2-0000-7000-8000-00000000a001",
+        "organisationName": "Arjun Traders",
+        "relayTime": "2026-12-24T19:30:00Z",
+        "policy": {
+          "heartbeatEvery": "30s",
+          "cpuPercent": 20,
+          "spoolMaxBytes": "2147483648",
+          "unacknowledgedChunks": 8,
+          "timeZone": "Asia/Kolkata",
+          "businessHours": [
+            {
+              "days": [
+                "WEEKDAY_MONDAY",
+                "WEEKDAY_TUESDAY",
+                "WEEKDAY_WEDNESDAY",
+                "WEEKDAY_THURSDAY",
+                "WEEKDAY_FRIDAY",
+                "WEEKDAY_SATURDAY"
+              ],
+              "startMinute": 540,
+              "endMinute": 1140
+            }
+          ],
+          "maintenanceWindow": {
+            "days": [
+              "WEEKDAY_SUNDAY"
+            ],
+            "startMinute": 1380,
+            "endMinute": 240
+          }
+        }
+      }
+    },
+    "wire": "CnYKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwYTAwMRINQXJqdW4gVHJhZGVycxo3CgIIHhAUGICAgIAIIAgqDEFzaWEvS29sa2F0YTIOCgYBAgMEBQYQnAQY9Ag6CQoBBxDkChjwASIGCLjltdkG"
+  },
+  {
+    "name": "heartbeat",
+    "message": "ConnectRequest",
+    "json": {
+      "heartbeat": {
+        "paused": true,
+        "runningJobs": 1,
+        "spoolBytes": "1048576"
+      }
+    },
+    "wire": "EggIARABGICAQA=="
+  },
+  {
+    "name": "job: Tally's companies",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+        "deadline": "2026-12-25T07:30:00Z",
+        "runNow": true,
+        "listTallyCompanies": {}
+      }
+    },
+    "wire": "GloKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMRABGiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDEiBgj4trjZBigBUgA="
+  },
+  {
+    "name": "Tally's companies",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_SUCCEEDED",
+        "tallyCompanies": {
+          "companies": [
+            {
+              "company": {
+                "guid": "f3b1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                "name": "Arjun Traders (2024-25)"
+              },
+              "booksFrom": "2022-04-01",
+              "alterationIds": {
+                "masters": "812",
+                "vouchers": "20417"
+              }
+            },
+            {
+              "company": {
+                "guid": "a0b1c2d3-e4f5-4061-8273-8495a6b7c8d9",
+                "name": "अर्जुन ट्रेडर्स"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "wire": "MtwBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDEQARgBUq8BClYKPwokZjNiMWMyZDQtNWU2Zi00YTdiLThjOWQtMGUxZjJhM2I0YzVkEhdBcmp1biBUcmFkZXJzICgyMDI0LTI1KRIKMjAyMi0wNC0wMRoHCKwGEMGfAQpVClMKJGEwYjFjMmQzLWU0ZjUtNDA2MS04MjczLTg0OTVhNmI3YzhkORIr4KSF4KSw4KWN4KSc4KWB4KSoIOCkn+CljeCksOClh+CkoeCksOCljeCkuA=="
+  },
+  {
+    "name": "job: export Tally",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+        "deadline": "2026-12-25T07:30:00Z",
+        "exportTally": {
+          "company": {
+            "guid": "f3b1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "name": "Arjun Traders (2024-25)"
+          },
+          "masters": [
+            "TALLY_MASTER_GROUPS",
+            "TALLY_MASTER_LEDGERS",
+            "TALLY_MASTER_STOCK_ITEMS"
+          ],
+          "dayBook": [
+            {
+              "firstDay": "2022-04-01",
+              "lastDay": "2025-03-31"
+            }
+          ],
+          "monthsPerExport": 1,
+          "unlessUnchanged": {
+            "masters": "800",
+            "vouchers": "20000"
+          }
+        }
+      }
+    },
+    "wire": "GsMBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDIQARokMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDBiMDAxIgYI+La42QZaawo/CiRmM2IxYzJkNC01ZTZmLTRhN2ItOGM5ZC0wZTFmMmEzYjRjNWQSF0FyanVuIFRyYWRlcnMgKDIwMjQtMjUpEgMBAgQaGAoKMjAyMi0wNC0wMRIKMjAyNS0wMy0zMSABKgcIoAYQoJwB"
+  },
+  {
+    "name": "job accepted",
+    "message": "ConnectRequest",
+    "json": {
+      "jobAccepted": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1
+      }
+    },
+    "wire": "IigKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMhAB"
+  },
+  {
+    "name": "chunk",
+    "message": "ConnectRequest",
+    "json": {
+      "chunk": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1,
+        "index": "0",
+        "compression": "COMPRESSION_NONE",
+        "data": "PEVOVkVMT1BFLz4=",
+        "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y="
+      }
+    },
+    "wire": "KlkKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMhABIAEqCzxFTlZFTE9QRS8+MiBHuj0uHW2obTHegnzEUnxDTGSqSrRDWfyY/ajSgaYfRg=="
+  },
+  {
+    "name": "chunk acknowledged",
+    "message": "ConnectResponse",
+    "json": {
+      "chunkAck": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1,
+        "nextIndex": "1"
+      }
+    },
+    "wire": "KioKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMhABGAE="
+  },
+  {
+    "name": "Tally exported",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_PARTIAL",
+        "reason": "JOB_REASON_DEADLINE_PASSED",
+        "chunkCount": "3",
+        "parts": [
+          {
+            "firstChunk": "0",
+            "chunkCount": "1",
+            "sizeBytes": "11",
+            "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+            "tallyExport": {
+              "masters": "TALLY_MASTER_LEDGERS"
+            }
+          },
+          {
+            "firstChunk": "1",
+            "chunkCount": "2",
+            "sizeBytes": "2400000",
+            "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+            "tallyExport": {
+              "dayBook": {
+                "firstDay": "2022-04-01",
+                "lastDay": "2022-04-30"
+              }
+            }
+          }
+        ],
+        "tallyExported": {
+          "alterationIds": {
+            "masters": "812",
+            "vouchers": "20417"
+          }
+        }
+      }
+    },
+    "wire": "Mq4BCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDIQARgCIAUoAzIqEAEYCyIgR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0ZSAggCMkcIARACGIC+kgEiIEe6PS4dbahtMd6CfMRSfENMZKpKtENZ/Jj9qNKBph9GUhoSGAoKMjAyMi0wNC0wMRIKMjAyMi0wNC0zMFoJCgcIrAYQwZ8B"
+  },
+  {
+    "name": "job closed",
+    "message": "ConnectResponse",
+    "json": {
+      "jobClosed": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000002",
+        "attempt": 1
+      }
+    },
+    "wire": "MigKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMhAB"
+  },
+  {
+    "name": "job cancelled",
+    "message": "ConnectResponse",
+    "json": {
+      "cancelJob": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000003",
+        "attempt": 1
+      }
+    },
+    "wire": "IigKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMxAB"
+  },
+  {
+    "name": "job: discover tables",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000004",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b002",
+        "deadline": "2026-12-25T07:30:00Z",
+        "discoverTables": {
+          "maxTables": 5000,
+          "statementTimeout": "300s"
+        }
+      }
+    },
+    "wire": "GmAKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwNBABGiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDIiBgj4trjZBmIICIgnEgMIrAI="
+  },
+  {
+    "name": "tables discovered",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000004",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_SUCCEEDED",
+        "chunkCount": "1",
+        "parts": [
+          {
+            "firstChunk": "0",
+            "chunkCount": "1",
+            "sizeBytes": "90",
+            "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+            "catalog": {}
+          }
+        ]
+      }
+    },
+    "wire": "MlYKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwNBABGAEoATIoEAEYWiIgR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0ZaAA=="
+  },
+  {
+    "name": "catalog",
+    "message": "TableCatalog",
+    "json": {
+      "tables": [
+        {
+          "table": {
+            "namespace": "dbo",
+            "name": "Bill Items"
+          },
+          "columns": [
+            {
+              "name": "ItemID",
+              "declaredType": "bigint",
+              "cursor": "CURSOR_KIND_INTEGER"
+            },
+            {
+              "name": "BillNo",
+              "declaredType": "nvarchar(20)",
+              "cursor": "CURSOR_KIND_STRING"
+            },
+            {
+              "name": "Photo",
+              "declaredType": "varbinary(max)",
+              "nullable": true
+            }
+          ],
+          "primaryKey": [
+            "ItemID"
+          ],
+          "foreignKeys": [
+            {
+              "columns": [
+                "BillNo"
+              ],
+              "referredTable": {
+                "namespace": "dbo",
+                "name": "Bills"
+              },
+              "referredColumns": [
+                "BillNo"
+              ]
+            }
+          ],
+          "estimatedRows": "120000"
+        }
+      ],
+      "leftOut": 3
+    },
+    "wire": "CogBChEKA2RibxIKQmlsbCBJdGVtcxoSCgZJdGVtSUQSBmJpZ2ludCABGhgKBkJpbGxObxIMbnZhcmNoYXIoMjApIAQaGQoFUGhvdG8SDnZhcmJpbmFyeShtYXgpGAEiBkl0ZW1JRCoeCgZCaWxsTm8SDAoDZGJvEgVCaWxscxoGQmlsbE5vMMCpBxAD"
+  },
+  {
+    "name": "job: read a table's changes",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000005",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b002",
+        "deadline": "2026-12-25T07:30:00Z",
+        "readTable": {
+          "table": {
+            "namespace": "dbo",
+            "name": "Bills"
+          },
+          "key": [
+            "BillNo"
+          ],
+          "cursor": "ModifiedOn",
+          "since": {
+            "text": "2026-12-23T18:30:00"
+          },
+          "position": [
+            {
+              "text": "2026-12-24T09:00:00"
+            },
+            {
+              "text": "B-2041"
+            }
+          ],
+          "limits": {
+            "pageRows": 50000,
+            "maxRows": "10000000",
+            "maxValueBytes": "1048576",
+            "statementTimeout": "300s",
+            "lockTimeout": "10s"
+          }
+        }
+      }
+    },
+    "wire": "GsoBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDUQARokMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDBiMDAyIgYI+La42QZqcgoMCgNkYm8SBUJpbGxzEgZCaWxsTm8aCk1vZGlmaWVkT24iFQoTMjAyNi0xMi0yM1QxODozMDowMCoVChMyMDI2LTEyLTI0VDA5OjAwOjAwKggKBkItMjA0MTIWCNCGAxCAreIEGICAQCIDCKwCKgIICg=="
+  },
+  {
+    "name": "a table's rows",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000005",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_SUCCEEDED",
+        "chunkCount": "1",
+        "parts": [
+          {
+            "firstChunk": "0",
+            "chunkCount": "1",
+            "sizeBytes": "4096",
+            "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+            "rows": {
+              "rows": "31"
+            }
+          }
+        ],
+        "tableRead": {
+          "rows": "31",
+          "position": [
+            {
+              "text": "2026-12-24T11:00:00"
+            },
+            {
+              "whole": "2072"
+            },
+            {
+              "truth": true
+            },
+            {
+              "null": true
+            }
+          ],
+          "highWater": {
+            "text": "2026-12-24T11:00:00"
+          },
+          "valuesTooLarge": "1"
+        }
+      }
+    },
+    "wire": "MpoBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDUQARgBKAEyKxABGIAgIiBHuj0uHW2obTHegnzEUnxDTGSqSrRDWfyY/ajSgaYfRmICCB9iPwgfGhUKEzIwMjYtMTItMjRUMTE6MDA6MDAaAxCwIBoCGAEaAiABIhUKEzIwMjYtMTItMjRUMTE6MDA6MDAoAQ=="
+  },
+  {
+    "name": "job: collect files",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000006",
+        "attempt": 3,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b003",
+        "deadline": "2026-12-25T07:30:00Z",
+        "collectFiles": {
+          "maxFiles": 500,
+          "maxFileBytes": "5368709120"
+        }
+      }
+    },
+    "wire": "GmEKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwNhADGiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDMiBgj4trjZBnIJCPQDEICAgIAU"
+  },
+  {
+    "name": "files collected",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000006",
+        "attempt": 3,
+        "outcome": "JOB_OUTCOME_SUCCEEDED",
+        "chunkCount": "1",
+        "parts": [
+          {
+            "firstChunk": "0",
+            "chunkCount": "1",
+            "sizeBytes": "512",
+            "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+            "file": {
+              "name": "Sales Register दिसंबर.prn",
+              "modifiedAt": "2026-12-24T12:00:00Z"
+            }
+          }
+        ],
+        "filesCollected": {
+          "sent": 1,
+          "seenBefore": 12,
+          "stillChanging": 1,
+          "tooLarge": 0
+        }
+      }
+    },
+    "wire": "Mo4BCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDYQAxgBKAEyWBABGIAEIiBHuj0uHW2obTHegnzEUnxDTGSqSrRDWfyY/ajSgaYfRmovCiVTYWxlcyBSZWdpc3RlciDgpKbgpL/gpLjgpILgpKzgpLAucHJuEgYIwJK02QZqBggBEAwYAQ=="
+  },
+  {
+    "name": "nothing changed",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000007",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_UNCHANGED"
+      }
+    },
+    "wire": "MioKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwNxABGAU="
+  },
+  {
+    "name": "renew the certificate",
+    "message": "ConnectRequest",
+    "json": {
+      "renewCertificate": {
+        "csrDer": "MIIBAA=="
+      }
+    },
+    "wire": "OgYKBDCCAQA="
+  },
+  {
+    "name": "an update",
+    "message": "ConnectResponse",
+    "json": {
+      "updateOffer": {
+        "manifest": "CgUxLjEuMA==",
+        "signature": "MEUCIQ==",
+        "keyId": "release-2026"
+      }
+    },
+    "wire": "Qh0KBwoFMS4xLjASBDBFAiEaDHJlbGVhc2UtMjAyNg=="
+  },
+  {
+    "name": "a release",
+    "message": "ReleaseManifest",
+    "json": {
+      "version": "1.1.0",
+      "replacesFrom": "1.0.0",
+      "releasedAt": "2026-12-24T00:00:00Z",
+      "files": [
+        {
+          "os": "OPERATING_SYSTEM_WINDOWS",
+          "architecture": "ARCHITECTURE_AMD64",
+          "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+          "sizeBytes": "18874368"
+        }
+      ]
+    },
+    "wire": "CgUxLjEuMBIFMS4wLjAaBgiAwbHZBiIrCAEQARogR7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0YggICACQ=="
+  },
+  {
+    "name": "an update refused",
+    "message": "ConnectRequest",
+    "json": {
+      "updateStatus": {
+        "version": "1.1.0",
+        "phase": "UPDATE_PHASE_REFUSED_SIGNATURE"
+      }
+    },
+    "wire": "QgkKBTEuMS4wEAQ="
+  },
+  {
+    "name": "revoked",
+    "message": "ConnectResponse",
+    "json": {
+      "disconnect": {
+        "reason": "DISCONNECT_REASON_REVOKED"
+      }
+    },
+    "wire": "SgIIAQ=="
+  },
+  {
+    "name": "an empty message",
+    "message": "ConnectResponse",
+    "json": {},
+    "breaks": [
+      "message: required"
+    ]
+  },
+  {
+    "name": "a pairing code with letters people misread",
+    "message": "PairRequest",
+    "json": {
+      "pairingCode": "K7WM3QXO",
+      "csrDer": "MIIBAA==",
+      "host": {
+        "hostname": "PC",
+        "os": "OPERATING_SYSTEM_LINUX",
+        "architecture": "ARCHITECTURE_ARM64"
+      },
+      "agentVersion": "1.0.0"
+    },
+    "breaks": [
+      "pairing_code: string.pattern"
+    ]
+  },
+  {
+    "name": "a job of no type",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+        "deadline": "2026-12-25T07:30:00Z"
+      }
+    },
+    "breaks": [
+      "job.spec: required"
+    ]
+  },
+  {
+    "name": "a job for a path",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "resourceId": "C:\\Users\\Owner\\Documents",
+        "deadline": "2026-12-25T07:30:00Z",
+        "collectFiles": {
+          "maxFiles": 1,
+          "maxFileBytes": "1"
+        }
+      }
+    },
+    "breaks": [
+      "job.resource_id: string.uuid"
+    ]
+  },
+  {
+    "name": "an export of nothing",
+    "message": "ExportTally",
+    "json": {
+      "company": {
+        "guid": "g",
+        "name": "n"
+      },
+      "monthsPerExport": 1
+    },
+    "breaks": [
+      "/: export_tally.something"
+    ]
+  },
+  {
+    "name": "days in the wrong order, and in the wrong form",
+    "message": "ExportTally",
+    "json": {
+      "company": {
+        "guid": "g",
+        "name": "n"
+      },
+      "dayBook": [
+        {
+          "firstDay": "2024-04-30",
+          "lastDay": "2024-04-01"
+        },
+        {
+          "firstDay": "2024-04-01",
+          "lastDay": "2024-4-30' OR 1=1"
+        }
+      ],
+      "monthsPerExport": 1
+    },
+    "breaks": [
+      "day_book[0]: date_range.order",
+      "day_book[1].last_day: string.pattern"
+    ]
+  },
+  {
+    "name": "a start value without its cursor",
+    "message": "ReadTable",
+    "json": {
+      "table": {
+        "name": "Bills"
+      },
+      "key": [
+        "BillNo"
+      ],
+      "since": {
+        "whole": "7"
+      },
+      "limits": {
+        "pageRows": 1,
+        "maxRows": "1",
+        "maxValueBytes": "1",
+        "statementTimeout": "1s",
+        "lockTimeout": "1s"
+      }
+    },
+    "breaks": [
+      "/: read_table.increment"
+    ]
+  },
+  {
+    "name": "a position that does not fit its key",
+    "message": "ReadTable",
+    "json": {
+      "table": {
+        "name": "Bills"
+      },
+      "key": [
+        "Year",
+        "BillNo"
+      ],
+      "position": [
+        {
+          "whole": "2026"
+        }
+      ],
+      "limits": {
+        "pageRows": 1,
+        "maxRows": "1",
+        "maxValueBytes": "1",
+        "statementTimeout": "1s",
+        "lockTimeout": "1s"
+      }
+    },
+    "breaks": [
+      "/: read_table.position"
+    ]
+  },
+  {
+    "name": "a value of no kind",
+    "message": "Value",
+    "json": {},
+    "breaks": [
+      "kind: required"
+    ]
+  },
+  {
+    "name": "a file that names its folder",
+    "message": "FilePart",
+    "json": {
+      "name": "..\\..\\Windows\\win.ini",
+      "modifiedAt": "2026-12-24T12:00:00Z"
+    },
+    "breaks": [
+      "name: string.pattern"
+    ]
+  },
+  {
+    "name": "a file named after the folder above",
+    "message": "FilePart",
+    "json": {
+      "name": "..",
+      "modifiedAt": "2026-12-24T12:00:00Z"
+    },
+    "breaks": [
+      "name: string.not_in"
+    ]
+  },
+  {
+    "name": "a failure without a reason",
+    "message": "ConnectRequest",
+    "json": {
+      "jobFinished": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "outcome": "JOB_OUTCOME_FAILED"
+      }
+    },
+    "breaks": [
+      "job_finished: job_finished.reason"
+    ]
+  },
+  {
+    "name": "a part beyond the job's chunks",
+    "message": "JobFinished",
+    "json": {
+      "jobId": "0197d1c2-0000-7000-8000-000000000001",
+      "attempt": 1,
+      "outcome": "JOB_OUTCOME_SUCCEEDED",
+      "chunkCount": "1",
+      "parts": [
+        {
+          "firstChunk": "1",
+          "chunkCount": "1",
+          "sizeBytes": "1",
+          "sha256": "R7o9Lh1tqG0x3oJ8xFJ8Q0xkqkq0Q1n8mP2o0oGmH0Y=",
+          "rows": {
+            "rows": "1"
+          }
+        }
+      ]
+    },
+    "breaks": [
+      "/: job_finished.parts"
+    ]
+  },
+  {
+    "name": "a chunk without its whole hash",
+    "message": "Chunk",
+    "json": {
+      "jobId": "0197d1c2-0000-7000-8000-000000000001",
+      "attempt": 1,
+      "compression": "COMPRESSION_ZSTD",
+      "data": "AA==",
+      "sha256": "R7o9"
+    },
+    "breaks": [
+      "sha256: bytes.len"
+    ]
+  },
+  {
+    "name": "a resource listed twice",
+    "message": "Inventory",
+    "json": {
+      "resources": [
+        {
+          "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+          "adapter": "ADAPTER_TALLY",
+          "label": "One",
+          "state": "RESOURCE_STATE_READY"
+        },
+        {
+          "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
+          "adapter": "ADAPTER_FILES",
+          "label": "Two",
+          "state": "RESOURCE_STATE_READY"
+        }
+      ]
+    },
+    "breaks": [
+      "/: inventory.unique_resources"
+    ]
+  },
+  {
+    "name": "a database without an engine",
+    "message": "Resource",
+    "json": {
+      "resourceId": "0197d1c2-0000-7000-8000-00000000b002",
+      "adapter": "ADAPTER_SQL",
+      "label": "Billing",
+      "state": "RESOURCE_STATE_READY"
+    },
+    "breaks": [
+      "/: resource.engine"
+    ]
+  },
+  {
+    "name": "hours that never pass",
+    "message": "Hours",
+    "json": {
+      "days": [
+        "WEEKDAY_MONDAY"
+      ],
+      "startMinute": 540,
+      "endMinute": 540
+    },
+    "breaks": [
+      "/: hours.not_empty"
+    ]
+  }
+]

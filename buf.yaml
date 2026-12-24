@@ -1,0 +1,12 @@
+# The Bridge Protocol's module, lint and compatibility rules (ADR-0157). Run through `make codegen` and `make lint-go`.
+version: v2
+modules:
+  - path: contracts
+    excludes: [contracts/third_party]
+  - path: contracts/third_party  # protovalidate v1.3.0's rules file (Apache-2.0), as released
+lint:
+  use: [STANDARD]
+  ignore: [contracts/third_party]
+breaking:
+  use: [FILE]
+  ignore: [contracts/third_party]

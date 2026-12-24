@@ -1,0 +1,849 @@
+// Bridge Protocol v1 (SPEC §5.9, ADR-0157): what the Bridge Agent on a client's machine and DCS's Bridge Relay say to
+// each other. The agent always connects, outbound, to the relay; nothing ever connects to the agent.
+//
+// What the messages can say is the security boundary (Phase 5 plan D6):
+//
+// * Every job is one of the typed messages in Job.spec. None has a field for SQL text, a command, a path or a URL.
+// * A job names a resource: something the owner set up on the agent's local page (a Tally server, a database, an ODBC
+//   source, a folder), by the ID the agent gave it. The agent refuses a job for anything else.
+// * Addresses, paths, user names and passwords of resources stay on the machine. The agent sends the label the owner
+//   typed and a state, never a secret and never an error's text: reasons are the enums below.
+//
+// Both ends check every message against the rules written here (protovalidate) before reading it. An addition both
+// ends can ignore (a field, an enum value, a job type) is a minor change; anything `buf breaking` refuses is a v2.
+
+syntax = "proto3";
+
+package bridge.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "dcs-pis.app/bridge/protocol/bridge/v1;bridgev1";
+
+// Turns a pairing code into an agent's identity. The one call without a client certificate.
+service PairingService {
+  // Refused with a PairRefusal in the status's details; every reason a code can be wrong for is the same one.
+  rpc Pair(PairRequest) returns (PairResponse);
+}
+
+// An agent's one connection, on its client certificate (mTLS): the certificate says whose it is, never a message.
+service AgentService {
+  // The agent sends Hello first and the relay Welcome; then each sends what it has. A relay that ends the stream on
+  // purpose sends Disconnect first.
+  rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
+}
+
+// ---------------------------------------------------------------------------------------------------------- pairing
+
+message PairRequest {
+  // As S-07 showed it. No 0, 1, I, L or O: people type it.
+  string pairing_code = 1 [(buf.validate.field).string.pattern = "^[A-HJKMNP-Z2-9]{8}$"];
+  // A PKCS#10 request for the P-256 key made on the machine, signed by it. Its subject is ignored: the relay writes it.
+  bytes csr_der = 2 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 4096
+  }];
+  Host host = 3 [(buf.validate.field).required = true];
+  string agent_version = 4 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
+}
+
+message PairResponse {
+  string agent_id = 1 [(buf.validate.field).string.uuid = true];
+  // The organisation the code belongs to, for the local page: the owner sees whom the machine is paired with.
+  string organisation_name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  Certificate certificate = 3 [(buf.validate.field).required = true];
+}
+
+message PairRefusal {
+  PairRefusalReason reason = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // When another try may be made; unset: no wait.
+  google.protobuf.Duration retry_after = 2;
+}
+
+enum PairRefusalReason {
+  PAIR_REFUSAL_REASON_UNSPECIFIED = 0;
+  // Unknown, used or expired: one answer, so a guess learns nothing.
+  PAIR_REFUSAL_REASON_CODE_NOT_VALID = 1;
+  PAIR_REFUSAL_REASON_TOO_MANY_TRIES = 2;
+  PAIR_REFUSAL_REASON_REQUEST_NOT_VALID = 3;
+  PAIR_REFUSAL_REASON_AGENT_TOO_OLD = 4;
+}
+
+// A client certificate: public. Its key never leaves the machine that made it.
+message Certificate {
+  // The agent's certificate first, then the CA certificates up to the root.
+  repeated bytes chain_der = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 4
+    items: {
+      bytes: {
+        min_len: 1
+        max_len: 8192
+      }
+    }
+  }];
+  google.protobuf.Timestamp not_after = 2 [(buf.validate.field).required = true];
+}
+
+message Host {
+  string hostname = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 253
+  }];
+  OperatingSystem os = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  Architecture architecture = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // As the system names itself: "Windows Server 2016 (10.0.14393)".
+  string os_version = 4 [(buf.validate.field).string.max_len = 100];
+}
+
+enum OperatingSystem {
+  OPERATING_SYSTEM_UNSPECIFIED = 0;
+  OPERATING_SYSTEM_WINDOWS = 1;
+  OPERATING_SYSTEM_LINUX = 2;
+}
+
+enum Architecture {
+  ARCHITECTURE_UNSPECIFIED = 0;
+  ARCHITECTURE_AMD64 = 1;
+  ARCHITECTURE_ARM64 = 2;
+}
+
+// ------------------------------------------------------------------------------------------------------- the stream
+
+// The agent to the relay.
+message ConnectRequest {
+  oneof message {
+    option (buf.validate.oneof).required = true;
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    Inventory inventory = 3;
+    JobAccepted job_accepted = 4;
+    Chunk chunk = 5;
+    JobFinished job_finished = 6;
+    RenewCertificate renew_certificate = 7;
+    UpdateStatus update_status = 8;
+  }
+}
+
+// The relay to the agent.
+message ConnectResponse {
+  oneof message {
+    option (buf.validate.oneof).required = true;
+    Welcome welcome = 1;
+    Policy policy = 2;
+    Job job = 3;
+    CancelJob cancel_job = 4;
+    ChunkAck chunk_ack = 5;
+    JobClosed job_closed = 6;
+    Certificate certificate = 7;
+    UpdateOffer update_offer = 8;
+    Disconnect disconnect = 9;
+  }
+}
+
+message Hello {
+  // This file's minor version as the agent was built with it (v1.<minor>): the relay sends nothing newer.
+  uint32 protocol_minor = 1;
+  string agent_version = 2 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
+  Host host = 3 [(buf.validate.field).required = true];
+  Inventory inventory = 4 [(buf.validate.field).required = true];
+  // Jobs whose chunks wait in the agent's spool. For each the relay answers ChunkAck (go on from there), JobClosed or
+  // CancelJob (drop it).
+  repeated HeldJob held_jobs = 5 [(buf.validate.field).repeated.max_items = 100];
+}
+
+message HeldJob {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+}
+
+message Welcome {
+  string agent_id = 1 [(buf.validate.field).string.uuid = true];
+  string organisation_name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  Policy policy = 3 [(buf.validate.field).required = true];
+  // The relay's clock: a client's machine may be wrong, and windows and deadlines are read by this one.
+  google.protobuf.Timestamp relay_time = 4 [(buf.validate.field).required = true];
+}
+
+// The panel's Bridge settings for this organisation. The owner may set stricter ones on the local page, never looser.
+message Policy {
+  google.protobuf.Duration heartbeat_every = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 5}
+      lte: {seconds: 300}
+    }
+  ];
+  uint32 cpu_percent = 2 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 100
+  }];
+  uint64 spool_max_bytes = 3 [(buf.validate.field).uint64.gte = 67108864];
+  // Chunks sent and not acknowledged yet, at most.
+  uint32 unacknowledged_chunks = 4 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 64
+  }];
+  // The organisation's IANA time zone, which the hours below are in.
+  string time_zone = 5 [(buf.validate.field).string.pattern = "^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$"];
+  // Heavy work waits until these are over, unless the job says run_now. None: no business hours.
+  repeated Hours business_hours = 6 [(buf.validate.field).repeated.max_items = 14];
+  // When the agent may replace itself.
+  Hours maintenance_window = 7;
+}
+
+// The same hours on each of `days`; an end before the start is the next day's.
+message Hours {
+  repeated Weekday days = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 7
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  uint32 start_minute = 2 [(buf.validate.field).uint32.lt = 1440];
+  uint32 end_minute = 3 [(buf.validate.field).uint32.lte = 1440];
+  option (buf.validate.message).cel = {
+    id: "hours.not_empty"
+    message: "hours start and end at different times"
+    expression: "this.start_minute != this.end_minute"
+  };
+}
+
+enum Weekday {
+  WEEKDAY_UNSPECIFIED = 0;
+  WEEKDAY_MONDAY = 1;
+  WEEKDAY_TUESDAY = 2;
+  WEEKDAY_WEDNESDAY = 3;
+  WEEKDAY_THURSDAY = 4;
+  WEEKDAY_FRIDAY = 5;
+  WEEKDAY_SATURDAY = 6;
+  WEEKDAY_SUNDAY = 7;
+}
+
+message Heartbeat {
+  // The owner paused the agent on its local page: it takes no job until resumed there.
+  bool paused = 1;
+  uint32 running_jobs = 2;
+  uint64 spool_bytes = 3;
+}
+
+// Everything the owner lets DCS read from this machine, whole each time it changes.
+message Inventory {
+  repeated Resource resources = 1 [(buf.validate.field).repeated.max_items = 200];
+  option (buf.validate.message).cel = {
+    id: "inventory.unique_resources"
+    message: "a resource is listed once"
+    expression: "this.resources.map(r, r.resource_id).unique()"
+  };
+}
+
+message Resource {
+  // Made by the agent when the owner adds the resource; never used again for another.
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  Adapter adapter = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // What the owner called it. The local page says DCS will see this name, and no address, path or user name.
+  string label = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  ResourceState state = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // A database's engine; unset for the other adapters.
+  DatabaseEngine engine = 5 [(buf.validate.field).enum.defined_only = true];
+  option (buf.validate.message).cel = {
+    id: "resource.engine"
+    message: "a database names its engine, and nothing else does"
+    expression: "(this.adapter == 2) == (this.engine != 0)"
+  };
+}
+
+enum Adapter {
+  ADAPTER_UNSPECIFIED = 0;
+  // TallyPrime's or Tally.ERP 9's XML server.
+  ADAPTER_TALLY = 1;
+  // A database reached with the agent's own drivers.
+  ADAPTER_SQL = 2;
+  // An ODBC data source.
+  ADAPTER_ODBC = 3;
+  // A watched folder or network share.
+  ADAPTER_FILES = 4;
+  // A folder where legacy software prints its reports.
+  ADAPTER_REPORT_SPOOL = 5;
+}
+
+enum DatabaseEngine {
+  DATABASE_ENGINE_UNSPECIFIED = 0;
+  DATABASE_ENGINE_POSTGRES = 1;
+  DATABASE_ENGINE_MYSQL = 2;
+  DATABASE_ENGINE_MARIADB = 3;
+  DATABASE_ENGINE_MSSQL = 4;
+  DATABASE_ENGINE_ORACLE = 5;
+}
+
+enum ResourceState {
+  RESOURCE_STATE_UNSPECIFIED = 0;
+  // Not tried yet.
+  RESOURCE_STATE_UNKNOWN = 1;
+  RESOURCE_STATE_READY = 2;
+  // Tally is closed, the database does not answer, the folder is gone.
+  RESOURCE_STATE_UNREACHABLE = 3;
+  RESOURCE_STATE_UNAUTHORIZED = 4;
+  RESOURCE_STATE_DRIVER_MISSING = 5;
+}
+
+message RenewCertificate {
+  bytes csr_der = 1 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 4096
+  }];
+}
+
+// Sent before the relay ends the stream itself.
+message Disconnect {
+  DisconnectReason reason = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  google.protobuf.Duration retry_after = 2;
+}
+
+enum DisconnectReason {
+  DISCONNECT_REASON_UNSPECIFIED = 0;
+  // From S-07 or M-06. The agent stops, forgets its certificate, wipes its spool and waits to be paired again.
+  DISCONNECT_REASON_REVOKED = 1;
+  // The same certificate connected again: the newer connection stays.
+  DISCONNECT_REASON_REPLACED = 2;
+  // This replica is stopping; another answers at once.
+  DISCONNECT_REASON_DRAINING = 3;
+  DISCONNECT_REASON_AGENT_TOO_OLD = 4;
+  // A message broke this contract.
+  DISCONNECT_REASON_PROTOCOL_ERROR = 5;
+}
+
+// ------------------------------------------------------------------------------------------------------------- jobs
+
+message Job {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  // A job started over is the next attempt. Chunks of an earlier one are refused: they may be cut differently.
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+  string resource_id = 3 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp deadline = 4 [(buf.validate.field).required = true];
+  // The owner asked for it now: business hours do not hold it back. The CPU cap still does.
+  bool run_now = 5;
+  oneof spec {
+    option (buf.validate.oneof).required = true;
+    ListTallyCompanies list_tally_companies = 10;
+    ExportTally export_tally = 11;
+    DiscoverTables discover_tables = 12;
+    ReadTable read_table = 13;
+    CollectFiles collect_files = 14;
+  }
+}
+
+// The companies loaded in Tally now (only a loaded company can be exported).
+message ListTallyCompanies {}
+
+message ExportTally {
+  TallyCompanyRef company = 1 [(buf.validate.field).required = true];
+  repeated TallyMaster masters = 2 [(buf.validate.field).repeated = {
+    max_items: 20
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        not_in: [0]
+      }
+    }
+  }];
+  // The Day Book's days, each range cut into exports of `months_per_export` months.
+  repeated DateRange day_book = 3 [(buf.validate.field).repeated.max_items = 10];
+  uint32 months_per_export = 4 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 12
+  }];
+  // The company's alteration IDs when it was last read: if Tally still has them nothing is exported and the job ends
+  // UNCHANGED. Unset: export whatever they are.
+  TallyAlterationIds unless_unchanged = 5;
+  option (buf.validate.message).cel = {
+    id: "export_tally.something"
+    message: "an export names masters or days"
+    expression: "size(this.masters) > 0 || size(this.day_book) > 0"
+  };
+}
+
+message TallyCompanyRef {
+  // Tally's own GUID of the company. The agent checks that the loaded company of this name has it.
+  string guid = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+}
+
+message TallyAlterationIds {
+  uint64 masters = 1;
+  uint64 vouchers = 2;
+}
+
+enum TallyMaster {
+  TALLY_MASTER_UNSPECIFIED = 0;
+  TALLY_MASTER_GROUPS = 1;
+  TALLY_MASTER_LEDGERS = 2;
+  TALLY_MASTER_STOCK_GROUPS = 3;
+  TALLY_MASTER_STOCK_ITEMS = 4;
+  TALLY_MASTER_UNITS = 5;
+  TALLY_MASTER_GODOWNS = 6;
+  TALLY_MASTER_COST_CENTRES = 7;
+  TALLY_MASTER_VOUCHER_TYPES = 8;
+  TALLY_MASTER_CURRENCIES = 9;
+}
+
+// Whole days, both ends included, as YYYY-MM-DD.
+message DateRange {
+  string first_day = 1 [(buf.validate.field).string.pattern = "^[12][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"];
+  string last_day = 2 [(buf.validate.field).string.pattern = "^[12][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"];
+  option (buf.validate.message).cel = {
+    id: "date_range.order"
+    message: "a range ends on or after its first day"
+    expression: "this.first_day <= this.last_day"
+  };
+}
+
+// What a database or an ODBC source holds: names and types, never a row.
+message DiscoverTables {
+  uint32 max_tables = 1 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 5000
+  }];
+  google.protobuf.Duration statement_timeout = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 3600}
+    }
+  ];
+}
+
+// One table, read as ADR-0152 §6 reads it. The agent finds the table and its columns itself and writes every
+// statement from the names it found: a name here that it did not find ends the job, and never reaches a statement.
+message ReadTable {
+  TableRef table = 1 [(buf.validate.field).required = true];
+  // The columns that tell rows apart; none: the table is read in one pass.
+  repeated string key = 2 [(buf.validate.field).repeated = {
+    max_items: 32
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 255
+      }
+    }
+  }];
+  // The column changes are read by; empty: the whole table.
+  string cursor = 3 [(buf.validate.field).string.max_len = 255];
+  // An increment: from this value of the cursor, included.
+  Value since = 4;
+  // The row after which an earlier job stopped: the key's values, or for an increment the cursor's and the key's.
+  repeated Value position = 5 [(buf.validate.field).repeated.max_items = 33];
+  ReadLimits limits = 6 [(buf.validate.field).required = true];
+  option (buf.validate.message).cel = {
+    id: "read_table.increment"
+    message: "a start value needs a cursor, and a cursor a key"
+    expression: "(!has(this.since) || this.cursor != '') && (this.cursor == '' || size(this.key) > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "read_table.position"
+    message: "a position has a value per ordering column"
+    expression: "size(this.position) == 0 || size(this.position) == size(this.key) + (has(this.since) ? 1 : 0)"
+  };
+}
+
+message TableRef {
+  // The schema or database that holds it; empty where the source has none.
+  string namespace = 1 [(buf.validate.field).string.max_len = 255];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+}
+
+message ReadLimits {
+  uint32 page_rows = 1 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 1000000
+  }];
+  uint64 max_rows = 2 [(buf.validate.field).uint64.gte = 1];
+  uint64 max_value_bytes = 3 [(buf.validate.field).uint64.gte = 1];
+  google.protobuf.Duration statement_timeout = 4 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 3600}
+    }
+  ];
+  google.protobuf.Duration lock_timeout = 5 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).duration = {
+      gte: {seconds: 1}
+      lte: {seconds: 600}
+    }
+  ];
+}
+
+// A database value as DCS keeps it (dcs_connector_sdk.sql.values): text, a whole number, a boolean or null.
+message Value {
+  oneof kind {
+    option (buf.validate.oneof).required = true;
+    string text = 1 [(buf.validate.field).string.max_bytes = 65536];
+    sint64 whole = 2;
+    bool truth = 3;
+    bool null = 4 [(buf.validate.field).bool.const = true];
+  }
+}
+
+// New and changed files of a watched folder or a report folder: each sent once its size and time hold still, and
+// skipped when the agent has sent the same bytes before.
+message CollectFiles {
+  uint32 max_files = 1 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 1000
+  }];
+  uint64 max_file_bytes = 2 [(buf.validate.field).uint64.gte = 1];
+  // Send every file again, those sent before too.
+  bool resend = 3;
+}
+
+message JobAccepted {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+}
+
+message CancelJob {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+}
+
+// ----------------------------------------------------------------------------------------------- what a job brings
+
+// A piece of a job's output, in order from 0. The relay stores it without reading it, under a key made from the
+// certificate's organisation, the job, the attempt and the index. The same index twice is the same chunk.
+message Chunk {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+  uint64 index = 3;
+  Compression compression = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // As sent: compressed when compression says so.
+  bytes data = 5 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 2097152
+  }];
+  bytes sha256 = 6 [(buf.validate.field).bytes.len = 32]; // of `data`
+}
+
+enum Compression {
+  COMPRESSION_UNSPECIFIED = 0;
+  COMPRESSION_NONE = 1;
+  COMPRESSION_ZSTD = 2;
+}
+
+// Every chunk before next_index is stored: the agent deletes them from its spool, and goes on from next_index.
+message ChunkAck {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+  uint64 next_index = 3;
+}
+
+// The job's end, sent after its last chunk and again until JobClosed answers it.
+message JobFinished {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+  JobOutcome outcome = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Why it failed, or what a partial one lacks.
+  JobReason reason = 4 [(buf.validate.field).enum.defined_only = true];
+  uint64 chunk_count = 5;
+  repeated Part parts = 6 [(buf.validate.field).repeated.max_items = 2000];
+  // What a job's answer is besides its parts.
+  oneof result {
+    TallyCompanies tally_companies = 10;
+    TallyExported tally_exported = 11;
+    TableRead table_read = 12;
+    FilesCollected files_collected = 13;
+  }
+  option (buf.validate.message).cel = {
+    id: "job_finished.reason"
+    message: "a failed or partial job says why, and no other does"
+    expression: "(this.outcome in [2, 3]) == (this.reason != 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "job_finished.parts"
+    message: "parts lie within the job's chunks"
+    expression: "this.parts.all(p, p.first_chunk + p.chunk_count <= this.chunk_count)"
+  };
+}
+
+enum JobOutcome {
+  JOB_OUTCOME_UNSPECIFIED = 0;
+  JOB_OUTCOME_SUCCEEDED = 1;
+  // Some of it was read, and its parts are whole.
+  JOB_OUTCOME_PARTIAL = 2;
+  JOB_OUTCOME_FAILED = 3;
+  JOB_OUTCOME_CANCELLED = 4;
+  // Nothing has changed since the last read.
+  JOB_OUTCOME_UNCHANGED = 5;
+}
+
+enum JobReason {
+  JOB_REASON_UNSPECIFIED = 0;
+  // A job type or an option this agent does not know: it needs an update.
+  JOB_REASON_UNSUPPORTED = 1;
+  // The job breaks this contract, or does not fit its resource.
+  JOB_REASON_NOT_VALID = 2;
+  // The owner has removed the resource, or never offered it.
+  JOB_REASON_RESOURCE_NOT_OFFERED = 3;
+  JOB_REASON_PAUSED = 4;
+  JOB_REASON_DEADLINE_PASSED = 5;
+  JOB_REASON_SPOOL_FULL = 6;
+  JOB_REASON_UNREACHABLE = 7;
+  JOB_REASON_UNAUTHORIZED = 8;
+  JOB_REASON_DRIVER_MISSING = 9;
+  JOB_REASON_TIMED_OUT = 10;
+  // The software answered with an error, or with something that is not what it documents.
+  JOB_REASON_SOURCE_ERROR = 11;
+  JOB_REASON_COMPANY_NOT_LOADED = 12;
+  JOB_REASON_TABLE_NOT_FOUND = 13;
+  JOB_REASON_TABLE_TOO_LARGE = 14;
+  JOB_REASON_KEY_NOT_UNIQUE = 15;
+  JOB_REASON_FILE_TOO_LARGE = 16;
+  JOB_REASON_TOO_MANY_FILES = 17;
+  JOB_REASON_AGENT_ERROR = 18;
+}
+
+// The relay has the job's end and every chunk (or no longer wants them): the agent forgets the job.
+message JobClosed {
+  string job_id = 1 [(buf.validate.field).string.uuid = true];
+  uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
+}
+
+// One document of a job's output: its chunks' data, uncompressed and joined.
+message Part {
+  uint64 first_chunk = 1;
+  uint64 chunk_count = 2 [(buf.validate.field).uint64.gte = 1];
+  uint64 size_bytes = 3; // uncompressed
+  bytes sha256 = 4 [(buf.validate.field).bytes.len = 32]; // of the uncompressed document
+  oneof content {
+    option (buf.validate.oneof).required = true;
+    // Tally's XML answer, as Tally sent it.
+    TallyExportPart tally_export = 10;
+    // A serialized TableCatalog.
+    CatalogPart catalog = 11;
+    // A JSON object per line, a row each, values as Value describes them.
+    RowsPart rows = 12;
+    // A file, byte for byte.
+    FilePart file = 13;
+  }
+}
+
+message TallyExportPart {
+  oneof report {
+    option (buf.validate.oneof).required = true;
+    TallyMaster masters = 1 [(buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }];
+    DateRange day_book = 2;
+  }
+}
+
+message CatalogPart {}
+
+message RowsPart {
+  uint64 rows = 1;
+}
+
+message FilePart {
+  // The file's own name, without its folder.
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+    pattern: "^[^/\\\\\\x00-\\x1f]+$"
+    not_in: [
+      ".",
+      ".."
+    ]
+  }];
+  google.protobuf.Timestamp modified_at = 2 [(buf.validate.field).required = true];
+}
+
+message TallyCompanies {
+  repeated TallyCompany companies = 1 [(buf.validate.field).repeated.max_items = 500];
+}
+
+message TallyCompany {
+  TallyCompanyRef company = 1 [(buf.validate.field).required = true];
+  // The first day of its books, as YYYY-MM-DD; empty when Tally does not say.
+  string books_from = 2 [(buf.validate.field).string.pattern = "^([12][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?$"];
+  TallyAlterationIds alteration_ids = 3;
+}
+
+message TallyExported {
+  // The company's alteration IDs before the first export: what the next job's unless_unchanged is.
+  TallyAlterationIds alteration_ids = 1;
+}
+
+message TableRead {
+  uint64 rows = 1;
+  // The table's last row was read; if not, `position` says where the next job goes on.
+  bool complete = 2;
+  repeated Value position = 3 [(buf.validate.field).repeated.max_items = 33];
+  // The cursor's highest value when a whole read began.
+  Value high_water = 4;
+  // Values above ReadLimits.max_value_bytes, sent as null.
+  uint64 values_too_large = 5;
+}
+
+message FilesCollected {
+  uint32 sent = 1;
+  // Not sent: the same bytes were sent before, the file was still being written, or it is above max_file_bytes.
+  uint32 seen_before = 2;
+  uint32 still_changing = 3;
+  uint32 too_large = 4;
+}
+
+// What DiscoverTables found, whole, as the content of a CatalogPart.
+message TableCatalog {
+  repeated FoundTable tables = 1 [(buf.validate.field).repeated.max_items = 5000];
+  uint32 left_out = 2; // above max_tables
+}
+
+message FoundTable {
+  TableRef table = 1 [(buf.validate.field).required = true];
+  bool is_view = 2;
+  repeated FoundColumn columns = 3;
+  repeated string primary_key = 4 [(buf.validate.field).repeated.max_items = 32];
+  repeated FoundForeignKey foreign_keys = 5;
+  optional uint64 estimated_rows = 6;
+}
+
+message FoundColumn {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+  string declared_type = 2 [(buf.validate.field).string.max_len = 255]; // as the engine names it, for people
+  bool nullable = 3;
+  // How values in it are put in order, when changes can be read by it.
+  CursorKind cursor = 4 [(buf.validate.field).enum.defined_only = true];
+}
+
+enum CursorKind {
+  CURSOR_KIND_UNSPECIFIED = 0; // it cannot be a cursor
+  CURSOR_KIND_INTEGER = 1;
+  CURSOR_KIND_NUMBER = 2;
+  CURSOR_KIND_DATETIME = 3;
+  CURSOR_KIND_STRING = 4;
+}
+
+message FoundForeignKey {
+  repeated string columns = 1 [(buf.validate.field).repeated.min_items = 1];
+  TableRef referred_table = 2 [(buf.validate.field).required = true];
+  repeated string referred_columns = 3 [(buf.validate.field).repeated.min_items = 1];
+}
+
+// ---------------------------------------------------------------------------------------------------------- updates
+
+// A release for this agent. It trusts only what `signature` covers, checked with a key built into it.
+message UpdateOffer {
+  bytes manifest = 1 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 65536
+  }]; // a serialized ReleaseManifest: the exact bytes that were signed
+  bytes signature = 2 [(buf.validate.field).bytes = {
+    min_len: 1
+    max_len: 256
+  }]; // ECDSA P-256 over SHA-256 of `manifest`, DER
+  // Which of its keys the agent checks with.
+  string key_id = 3 [(buf.validate.field).string.pattern = "^[a-z0-9-]{1,32}$"];
+}
+
+message ReleaseManifest {
+  string version = 1 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
+  // The oldest version this release may replace.
+  string replaces_from = 2 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
+  google.protobuf.Timestamp released_at = 3 [(buf.validate.field).required = true];
+  repeated ReleaseFile files = 4 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 20
+  }];
+}
+
+// A platform's binary. No address: the agent asks its own download host for the file with this hash.
+message ReleaseFile {
+  OperatingSystem os = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  Architecture architecture = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  bytes sha256 = 3 [(buf.validate.field).bytes.len = 32];
+  uint64 size_bytes = 4 [(buf.validate.field).uint64 = {
+    gte: 1
+    lte: 536870912
+  }];
+}
+
+message UpdateStatus {
+  string version = 1 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
+  UpdatePhase phase = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+enum UpdatePhase {
+  UPDATE_PHASE_UNSPECIFIED = 0;
+  UPDATE_PHASE_WAITING = 1; // for the maintenance window, or for a running job
+  UPDATE_PHASE_INSTALLED = 2;
+  UPDATE_PHASE_ROLLED_BACK = 3;
+  UPDATE_PHASE_REFUSED_SIGNATURE = 4;
+  UPDATE_PHASE_REFUSED_HASH = 5;
+  UPDATE_PHASE_REFUSED_DOWNGRADE = 6;
+  UPDATE_PHASE_DOWNLOAD_FAILED = 7;
+}

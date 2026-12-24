@@ -1,0 +1,22 @@
+# Generated code for the Bridge Protocol (ADR-0157): Go for the relay and the agent, Python for the acquire worker.
+# Everything runs locally: nothing is sent to a schema registry. The Python code leaves out the rules, which the relay
+# and the agent check, so it needs no validation library.
+version: v2
+plugins:
+  - local: .tools/go/protoc-gen-go
+    out: packages/go/bridge_protocol
+    opt: module=dcs-pis.app/bridge/protocol
+  - local: .tools/go/protoc-gen-go-grpc
+    out: packages/go/bridge_protocol
+    opt: module=dcs-pis.app/bridge/protocol
+  - protoc_builtin: python
+    protoc_path: [uv, run, --no-project, --python, "3.12", --with, grpcio-tools==1.86.1, python, -m, grpc_tools.protoc]
+    out: packages/py/dcs_contracts/src/dcs_contracts
+    exclude_types: [buf.validate]
+  - protoc_builtin: pyi
+    protoc_path: [uv, run, --no-project, --python, "3.12", --with, grpcio-tools==1.86.1, python, -m, grpc_tools.protoc]
+    out: packages/py/dcs_contracts/src/dcs_contracts
+    exclude_types: [buf.validate]
+inputs:
+  - directory: .
+    paths: [contracts/bridge]

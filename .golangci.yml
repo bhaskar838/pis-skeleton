@@ -1,0 +1,46 @@
+# Lint for every Go module (`make lint-go`, ADR-0157): the Bridge Protocol, the relay and the agent.
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - sloglint
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - usestdlibvars
+  settings:
+    depguard:
+      rules:
+        # The agent runs typed jobs only (SPEC §5.9) and the relay reads nothing it carries: neither starts a program
+        # or loads code. A reasoned exception names its one file here.
+        no-programs:
+          files: ["$all", "!$test"]
+          deny:
+            - {pkg: os/exec, desc: "neither the relay nor the agent starts a program"}
+            - {pkg: plugin, desc: "neither the relay nor the agent loads code"}
+        one-of-each:
+          files: ["$all"]
+          deny:
+            - {pkg: github.com/golang/protobuf, desc: "use google.golang.org/protobuf"}
+            - {pkg: log$, desc: "use log/slog"}
+    sloglint:
+      attr-only: true
+      context: scope
+  exclusions:
+    generated: strict
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [dcs-pis.app]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

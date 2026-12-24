@@ -10,7 +10,7 @@ COMPOSE ?= docker compose
 PYTEST := $(UV) run pytest -p no:cacheprovider
 
 .PHONY: help env install dev up down reset seed tools logs ps test test-unit test-integration test-isolation test-e2e test-perf \
-        test-web lint fmt typecheck codegen gate sbom scan model
+        test-web test-go lint lint-go fmt typecheck codegen gate sbom scan model
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -54,7 +54,7 @@ ps: ## Service status
 	$(COMPOSE) ps
 
 # ------------------------------------------------------------------------------------------- tests
-test: lint typecheck test-unit test-integration test-isolation test-web ## Everything CI runs (except e2e)
+test: lint typecheck test-unit test-integration test-isolation test-web test-go ## Everything CI runs (except e2e)
 
 model: ## Fetch the pinned embedding model into ~/.cache/dcs/models (mapping worker tests and benchmark, ADR-0060)
 	$(UV) run python -m mapping_worker.embeddings
@@ -131,6 +131,9 @@ test-isolation: ## Generated cross-tenant access tests (blocking)
 test-web: ## Frontend unit tests
 	$(PNPM) -r --if-present test
 
+test-go: ## Go tests with the race detector (the Bridge Protocol, relay and agent; ADR-0157)
+	bash scripts/go.sh test
+
 test-e2e: ## Playwright against a fresh compose stack (`make reset dev-heavy` first: the staff journey is a first login, PDFs need parse-docs)
 	set -a; . ./.env; set +a; E2E_STAFF_PASSWORD="$$DCS_KC_STAFF_PASSWORD" $(PNPM) --filter @dcs/e2e e2e
 
@@ -138,11 +141,17 @@ test-perf: ## P1-T15 timings and resumable 2 GiB upload, P2-T16 the live dry run
 	$(PNPM) --filter @dcs/perf perf
 
 # ------------------------------------------------------------------------------------------- quality
-lint: ## ruff + import-linter + eslint
+lint: lint-go ## ruff + import-linter + eslint, and Go's
 	$(UV) run ruff check packages services engine connectors tests conftest.py
 	$(UV) run ruff format --check packages services engine connectors tests conftest.py
 	$(UV) run lint-imports
 	$(PNPM) -r --if-present lint
+
+lint-go: ## The Bridge Protocol's checks, golangci-lint, known vulnerabilities and licences (ADR-0157)
+	bash scripts/go.sh check
+	bash scripts/go.sh lint
+	bash scripts/go.sh vuln
+	bash scripts/go.sh licences
 
 fmt: ## Auto-format
 	$(UV) run ruff format packages services engine connectors tests conftest.py
@@ -153,7 +162,8 @@ typecheck: ## mypy --strict + tsc --noEmit
 	$(UV) run mypy -p dcs_common -p dcs_authz -p dcs_vault -p dcs_cbm -p dcs_dsl -p dcs_transform -p dcs_model_gateway -p dcs_contracts -p dcs_tool_sdk -p dcs_connector_sdk -p ref_tools -p sandbox_launcher -p tool_runner -p control_api -p data_api -p realtime_gw -p parse_worker -p parse_sandbox -p parse_docs -p restore_runner -p mail_in -p sftp_gateway -p transform_worker -p mapping_worker -p acquire_worker -p dcs_connector_razorpay -p dcs_connector_hubspot -p dcs_connector_zoho_crm -p dcs_connector_pipedrive -p dcs_connector_salesforce -p dcs_connector_freshsales -p dcs_connector_leadsquared -p dcs_connector_quickbooks_online -p dcs_connector_xero -p dcs_connector_zoho_books -p dcs_connector_odoo -p dcs_connector_stripe -p dcs_connector_paypal -p dcs_connector_shopify -p dcs_connector_woocommerce -p dcs_connector_amazon_seller -p dcs_connector_google_ads -p dcs_connector_meta_ads -p dcs_connector_linkedin_ads -p dcs_connector_google_analytics_4 -p dcs_connector_google_search_console -p dcs_connector_mailchimp -p dcs_connector_klaviyo -p dcs_connector_freshdesk -p dcs_connector_zendesk -p dcs_connector_google_drive -p dcs_connector_onedrive -p dcs_connector_dropbox -p dcs_connector_postgres
 	$(PNPM) -r --if-present typecheck
 
-codegen: ## Copy contracts into dcs_contracts, regenerate the CBM outputs, the catalog's coverage doc, OpenAPI specs and the TS client
+codegen: ## Copy contracts into dcs_contracts, regenerate the Bridge Protocol's code, the CBM outputs, the catalog's coverage doc, OpenAPI specs and the TS client
+	bash scripts/go.sh codegen
 	$(UV) run python scripts/sync_contracts.py
 	$(UV) run python -m dcs_cbm.codegen
 	$(UV) run python scripts/catalog_coverage.py

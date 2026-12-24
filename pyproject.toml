@@ -192,12 +192,14 @@ dev = [
   "types-jsonschema>=4.23",
   "types-openpyxl>=3.1",
   "types-defusedxml>=0.7",
+  "types-protobuf>=6.30",
   "boto3-stubs[bedrock-runtime,kms,s3,sqs]>=1.35",
   "pre-commit>=4.0",
   "fakeredis>=2.26",
   "faker>=37",
   "duckdb>=1.4",  # dcs_dsl runs its compiled SQL in DuckDB in unit tests
   "import-linter>=2.1",
+  "dcs-contracts[bridge]",  # the Bridge Protocol's generated code (ADR-0157)
   "dcs-reference-tools",  # the reference tools (§7.7): an image each, never in the services' image (ADR-0084)
 ]
 
@@ -205,7 +207,7 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-extend-exclude = ["**/node_modules", "apps", "packages/ts"]
+extend-exclude = ["**/node_modules", "apps", "packages/ts", "*_pb2.py", "*_pb2.pyi"]  # generated (ADR-0157)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "C4", "SIM", "RUF", "PT", "TID", "BLE", "DTZ",
@@ -241,6 +243,10 @@ module = ["testcontainers.*", "moto.*", "alembic.*", "sentry_sdk.*", "openteleme
   "authlib.*",  # the OAuth broker's client (ADR-0122); Authlib ships no types
   "pyodbc"]  # ships pyodbc.pyi without py.typed (a single module cannot carry one), so mypy will not read it
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["dcs_contracts.bridge.v1.bridge_pb2"]  # generated: its types are used, its own style is protoc's (ADR-0157)
+ignore_errors = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -367,7 +373,7 @@ filterwarnings = ["ignore::DeprecationWarning:testcontainers.*"]
 [tool.coverage.run]
 branch = true
 concurrency = ["thread", "greenlet"]  # SQLAlchemy async runs DB calls in greenlets
-omit = ["**/tests/**", "**/migrations/**", "**/control_api/testing.py", "**/control_api/oci_testing.py"]
+omit = ["**/tests/**", "**/*_pb2.py", "**/migrations/**", "**/control_api/testing.py", "**/control_api/oci_testing.py"]
 
 [tool.coverage.report]
 show_missing = true

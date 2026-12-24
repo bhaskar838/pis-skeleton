@@ -1229,8 +1229,17 @@ dependencies = [
     { name = "jsonschema" },
 ]
 
+[package.optional-dependencies]
+bridge = [
+    { name = "protobuf" },
+]
+
 [package.metadata]
-requires-dist = [{ name = "jsonschema", specifier = ">=4.23" }]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.23" },
+    { name = "protobuf", marker = "extra == 'bridge'", specifier = ">=7.35.1,<8" },
+]
+provides-extras = ["bridge"]
 
 [[package]]
 name = "dcs-control-api"
@@ -1588,6 +1597,7 @@ dependencies = [
 dev = [
     { name = "asgi-lifespan" },
     { name = "boto3-stubs", extra = ["bedrock-runtime", "kms", "s3", "sqs"] },
+    { name = "dcs-contracts", extra = ["bridge"] },
     { name = "dcs-reference-tools" },
     { name = "duckdb" },
     { name = "faker" },
@@ -1606,6 +1616,7 @@ dev = [
     { name = "types-defusedxml" },
     { name = "types-jsonschema" },
     { name = "types-openpyxl" },
+    { name = "types-protobuf" },
     { name = "types-pyyaml" },
 ]
 
@@ -1670,6 +1681,7 @@ requires-dist = [
 dev = [
     { name = "asgi-lifespan", specifier = ">=2.1" },
     { name = "boto3-stubs", extras = ["bedrock-runtime", "kms", "s3", "sqs"], specifier = ">=1.35" },
+    { name = "dcs-contracts", extras = ["bridge"], editable = "packages/py/dcs_contracts" },
     { name = "dcs-reference-tools", editable = "engine/reference_tools" },
     { name = "duckdb", specifier = ">=1.4" },
     { name = "faker", specifier = ">=37" },
@@ -1688,6 +1700,7 @@ dev = [
     { name = "types-defusedxml", specifier = ">=0.7" },
     { name = "types-jsonschema", specifier = ">=4.23" },
     { name = "types-openpyxl", specifier = ">=3.1" },
+    { name = "types-protobuf", specifier = ">=6.30" },
     { name = "types-pyyaml", specifier = ">=6.0" },
 ]
 

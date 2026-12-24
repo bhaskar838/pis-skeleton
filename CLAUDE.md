@@ -11,10 +11,11 @@ Source of truth: docs/SPEC.md (this build specification). Current phase: see doc
 - Tests are mandatory (unit + integration minimum). Run `make test` before every commit.
 
 ## Commands
-make dev | make reset | make seed | make test | make test-e2e | make lint | make codegen | make gate PHASE=N
+make dev | make reset | make seed | make test | make test-go | make test-e2e | make lint | make codegen | make gate PHASE=N
 
 ## Style
 Python: ruff + mypy strict, async SQLAlchemy, Pydantic v2. TS: strict, server components by default, shadcn/ui.
+Go: golangci-lint (`.golangci.yml`), standard library first; no module may start a program (`os/exec` is denied).
 Commit format: conventional commits.
 
 ## Repo map (Phase 0 + 0.5)
@@ -522,6 +523,15 @@ Commit format: conventional commits.
   travels for it), words a database's reasons (`databaseReason`) and keeps the tables chosen (`Picks`);
   `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API
   or a database; a database's runs and tabs say tables and datasets, not streams
+- `contracts/bridge/v1/bridge.proto` (ADR-0157) — Bridge Protocol v1 between the Bridge Agent (Go, on a client's machine),
+  the relay (Go) and the acquire worker: rules beside the fields (protovalidate), no field for SQL, a command, a path or
+  an address, reasons as enums, never an organisation (the certificate says it). `scripts/go.sh` runs all of Go's work
+  (`make`, CI's `go` job and the build server's gate call it): `codegen` writes `packages/go/bridge_protocol/bridge/v1` and
+  `dcs_contracts/bridge/v1/bridge_pb2.py(i)`. `packages/go/bridge_protocol` adds `Check` (both ends call it on every
+  message), `HasUnknown`, `Minor` and `MaxMessageBytes`; `boundary_test.go` pins, with a reason each, every text or bytes
+  field DCS can send a machine. Examples, valid and hostile, are in `contracts/examples/bridge/messages.json`
+  (`DCS_UPDATE_GOLDEN=1 go test`). Released contracts only grow (`scripts/go.sh baseline` at the gate). `packages/go/tools`
+  pins buf, govulncheck and go-licenses apart from what ships. Python needs the extra `dcs-contracts[bridge]`
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

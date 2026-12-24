@@ -172,6 +172,21 @@ jobs:
         if: always()
         run: df -h / && docker system df
 
+  # The Bridge (ADR-0157): the protocol, the relay and the agent, and the protocol's generated Python.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.work, cache-dependency-path: "**/go.sum"}
+      - uses: astral-sh/setup-uv@v5  # protoc for the Python code
+      - run: bash scripts/ci/install_golangci_lint.sh
+      - run: bash scripts/go.sh check
+      - run: bash scripts/go.sh lint
+      - run: bash scripts/go.sh test
+      - run: bash scripts/go.sh vuln
+      - run: bash scripts/go.sh licences
+
   web:
     runs-on: ubuntu-24.04
     steps:
@@ -233,7 +248,7 @@ jobs:
 
   images:
     runs-on: ubuntu-24.04
-    needs: [python-quality, python-unit, web]
+    needs: [python-quality, python-unit, web, go]
     steps:
       - uses: actions/checkout@v4
       # Default builder: BuildKit cache mounts work and images land in the local daemon for SBOM/scan steps.

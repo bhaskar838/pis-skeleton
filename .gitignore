@@ -21,6 +21,9 @@ htmlcov/
 dist/
 build/
 
+# go: the pinned generators and checkers (`scripts/go.sh tools`)
+.tools/
+
 # node
 node_modules/
 .next/
