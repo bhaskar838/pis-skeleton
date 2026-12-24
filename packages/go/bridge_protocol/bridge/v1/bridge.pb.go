@@ -1590,8 +1590,9 @@ type Hello struct {
 	AgentVersion  string     `protobuf:"bytes,2,opt,name=agent_version,json=agentVersion,proto3" json:"agent_version,omitempty"`
 	Host          *Host      `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
 	Inventory     *Inventory `protobuf:"bytes,4,opt,name=inventory,proto3" json:"inventory,omitempty"`
-	// Jobs whose chunks wait in the agent's spool. For each the relay answers ChunkAck (go on from there), JobClosed or
-	// CancelJob (drop it).
+	// Every job the agent has: running, waiting for the owner's hours, or with chunks in the spool. For each the relay
+	// answers ChunkAck (go on from there), JobClosed or CancelJob (stop it and drop what it holds). A job the relay has
+	// sent and the agent does not name here is lost, and is sent again as its next attempt.
 	HeldJobs      []*HeldJob `protobuf:"bytes,5,rep,name=held_jobs,json=heldJobs,proto3" json:"held_jobs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1941,6 +1942,8 @@ func (x *Hours) GetEndMinute() uint32 {
 	return 0
 }
 
+// Sent at once after Welcome, then as often as the policy says: the relay sends no job before the first one, which says
+// whether the agent takes any.
 type Heartbeat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The owner paused the agent on its local page: it takes no job until resumed there.
@@ -3224,7 +3227,8 @@ func (x *CancelJob) GetAttempt() uint32 {
 }
 
 // A piece of a job's output, in order from 0. The relay stores it without reading it, under a key made from the
-// certificate's organisation, the job, the attempt and the index. The same index twice is the same chunk.
+// certificate's organisation, the job, the attempt and the index. The same index twice is the same chunk, and only the
+// first is kept; one that leaves a gap breaks this contract.
 type Chunk struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	JobId       string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
@@ -3537,7 +3541,8 @@ func (*JobFinished_TableRead) isJobFinished_Result() {}
 
 func (*JobFinished_FilesCollected) isJobFinished_Result() {}
 
-// The relay has the job's end and every chunk (or no longer wants them): the agent forgets the job.
+// The relay has the job's end and every chunk, or no longer wants them: the agent stops the job if it still runs, drops
+// what it holds of it and forgets it.
 type JobClosed struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	JobId         string                 `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`

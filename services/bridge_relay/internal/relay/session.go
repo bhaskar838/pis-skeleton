@@ -2,6 +2,7 @@ package relay
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"log/slog"
@@ -28,7 +29,7 @@ import (
 )
 
 const (
-	unacknowledgedChunks = 8
+	unacknowledgedChunks = 8 // 16 MiB on their way at most
 	// What an agent says about itself (heartbeats, inventories, renewals) costs the Control DB a write and KMS a
 	// signature: a few at once, then one every second and a half on average. A renewal costs ten.
 	sayingsAtOnce  = 30
@@ -40,7 +41,6 @@ const (
 
 // Stream is an agent's connection: gRPC's, or a WebSocket that carries the same messages.
 type Stream interface {
-	Context() context.Context
 	Recv() (*bridgev1.ConnectRequest, error)
 	Send(*bridgev1.ConnectResponse) error
 }
@@ -51,6 +51,11 @@ func (r *Relay) Connect(stream grpc.BidiStreamingServer[bridgev1.ConnectRequest,
 	if err != nil {
 		return err
 	}
+	return r.agent(stream.Context(), stream, address, shown)
+}
+
+// agent serves one connection until ctx ends, on the certificate it showed (nil: none).
+func (r *Relay) agent(ctx context.Context, stream Stream, address netip.Addr, shown *x509.Certificate) error {
 	if shown == nil {
 		return status.Error(codes.Unauthenticated, "connect with the agent's certificate")
 	}
@@ -65,9 +70,10 @@ func (r *Relay) Connect(stream grpc.BidiStreamingServer[bridgev1.ConnectRequest,
 	s := &session{
 		relay: r, stream: stream, who: who, id: id, address: address, fingerprint: ca.Fingerprint(shown.Raw),
 		until: shown.NotAfter, doubted: make(chan struct{}, 1), sayings: sayingsAtOnce, saidAt: time.Now(),
-		log: r.log.With(slog.String(jsonlog.OrgID, who.Org.String()), slog.String("agent_id", who.ID.String())),
+		jobs: map[uuid.UUID]*running{},
+		log:  r.log.With(slog.String(jsonlog.OrgID, who.Org.String()), slog.String("agent_id", who.ID.String())),
 	}
-	return s.serve(stream.Context())
+	return s.serve(ctx)
 }
 
 type session struct {
@@ -80,10 +86,14 @@ type session struct {
 	until       time.Time // the certificate's end is the connection's
 	log         *slog.Logger
 
-	doubted chan struct{} // the agent's row changed: ask how this connection stands
+	doubted chan struct{} // the agent's row or a job of it changed: ask how this connection stands and what waits
 
 	organisation store.Organisation
 	policy       *bridgev1.Policy
+
+	jobs   map[uuid.UUID]*running // that the agent has
+	taking bool                   // its last heartbeat said it takes jobs
+	owed   bool                   // what waits could not be asked: ask with the next heartbeat
 
 	sayings float64
 	saidAt  time.Time
@@ -127,7 +137,7 @@ func (s *session) serve(ctx context.Context) error {
 		if end.retryAfter > 0 {
 			goodbye.RetryAfter = durationpb.New(end.retryAfter)
 		}
-		return s.stream.Send(&bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_Disconnect{Disconnect: goodbye}})
+		return s.write(&bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_Disconnect{Disconnect: goodbye}})
 	}
 	return err
 }
@@ -185,9 +195,14 @@ func (s *session) run(ctx context.Context) error {
 		case <-r.draining:
 			return drained()
 		case <-s.doubted:
-			if err := s.stand(s.use(ctx, func(ctx context.Context) (store.Standing, error) {
+			standing, err := s.use(ctx, func(ctx context.Context) (store.Standing, error) {
 				return r.store.Standing(ctx, s.who, s.id)
-			})); err != nil {
+			})
+			if err != nil { // the Control DB is away: the stream goes on
+				s.owed = true
+			} else if err := s.stand(standing, nil); err != nil {
+				return err
+			} else if err := s.dispatch(ctx); err != nil {
 				return err
 			}
 		case <-look.C:
@@ -273,12 +288,7 @@ func (s *session) welcome(ctx context.Context, hello *bridgev1.Hello) error {
 	}}}); err != nil {
 		return err
 	}
-	for _, held := range hello.GetHeldJobs() {
-		if err := s.closeJob(ctx, held.GetJobId(), held.GetAttempt()); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.resume(ctx, hello.GetHeldJobs())
 }
 
 // use runs one use of the store in its own time.
@@ -315,7 +325,22 @@ func (s *session) send(ctx context.Context, msg *bridgev1.ConnectResponse) error
 		s.log.ErrorContext(ctx, "the relay's own message breaks the protocol", slog.Any("error", err))
 		return status.Error(codes.Internal, "internal error")
 	}
-	return s.stream.Send(msg)
+	return s.write(msg)
+}
+
+// write gives up on an agent that does not read: a session that waits for it would hear nothing else, a revocation
+// neither. The stream ends when the call returns, and with it the write.
+func (s *session) write(msg *bridgev1.ConnectResponse) error {
+	written := make(chan error, 1)
+	go func() { written <- s.stream.Send(msg) }()
+	late := time.NewTimer(s.relay.timings.Store)
+	defer late.Stop()
+	select {
+	case err := <-written:
+		return err
+	case <-late.C:
+		return status.Error(codes.DeadlineExceeded, "the agent does not read")
+	}
 }
 
 // say spends the agent's allowance for messages about itself.
@@ -343,12 +368,9 @@ func (s *session) handle(ctx context.Context, msg *bridgev1.ConnectRequest) erro
 		if !s.say(1) {
 			return errProtocol
 		}
-		beat := store.Beat{
+		return s.beat(ctx, store.Beat{
 			Paused: m.Heartbeat.GetPaused(), RunningJobs: m.Heartbeat.GetRunningJobs(), SpoolBytes: m.Heartbeat.GetSpoolBytes(),
-		}
-		return s.stand(s.use(ctx, func(ctx context.Context) (store.Standing, error) {
-			return s.relay.store.Heard(ctx, s.who, s.id, beat)
-		}))
+		})
 	case *bridgev1.ConnectRequest_Inventory:
 		if !s.say(1) {
 			return errProtocol
@@ -361,17 +383,33 @@ func (s *session) handle(ctx context.Context, msg *bridgev1.ConnectRequest) erro
 			return errProtocol
 		}
 		return s.renew(ctx, m.RenewCertificate.GetCsrDer())
-	case *bridgev1.ConnectRequest_JobAccepted: // no job is given out yet (P5-T3d): whatever it holds, it may drop
-		return s.closeJob(ctx, m.JobAccepted.GetJobId(), m.JobAccepted.GetAttempt())
+	case *bridgev1.ConnectRequest_JobAccepted:
+		return s.accepted(ctx, m.JobAccepted)
 	case *bridgev1.ConnectRequest_Chunk:
-		return s.closeJob(ctx, m.Chunk.GetJobId(), m.Chunk.GetAttempt())
+		return s.chunk(ctx, m.Chunk)
 	case *bridgev1.ConnectRequest_JobFinished:
-		return s.closeJob(ctx, m.JobFinished.GetJobId(), m.JobFinished.GetAttempt())
+		return s.finished(ctx, m.JobFinished)
 	case *bridgev1.ConnectRequest_UpdateStatus: // no update is offered yet (P5-T4c)
 		return nil
 	default: // a second Hello
 		return errProtocol
 	}
+}
+
+// beat keeps a heartbeat. An agent that begins to take jobs gets those that wait.
+func (s *session) beat(ctx context.Context, beat store.Beat) error {
+	s.owed = s.owed || (!beat.Paused && !s.taking)
+	s.taking = !beat.Paused
+	standing, err := s.use(ctx, func(ctx context.Context) (store.Standing, error) {
+		return s.relay.store.Heard(ctx, s.who, s.id, beat)
+	})
+	if err != nil {
+		return nil //nolint:nilerr // logged by use; the next heartbeat asks again
+	}
+	if err := s.stand(standing, nil); err != nil || !s.owed {
+		return err
+	}
+	return s.dispatch(ctx)
 }
 
 // renew signs the agent's next certificate. It is kept before it is sent: an agent never holds one DCS does not know.
@@ -394,12 +432,6 @@ func (s *session) renew(ctx context.Context, request []byte) error {
 	}
 	s.log.InfoContext(ctx, "certificate renewed", slog.Time("not_after", issued.NotAfter))
 	return s.send(ctx, &bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_Certificate{Certificate: certificate(issued)}})
-}
-
-func (s *session) closeJob(ctx context.Context, job string, attempt uint32) error {
-	return s.send(ctx, &bridgev1.ConnectResponse{Message: &bridgev1.ConnectResponse_JobClosed{
-		JobClosed: &bridgev1.JobClosed{JobId: job, Attempt: attempt},
-	}})
 }
 
 // sendPolicy sends the policy again when an operator has changed it.

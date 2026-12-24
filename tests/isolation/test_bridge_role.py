@@ -1,6 +1,8 @@
 """The Bridge Relay's Control DB role (Control migration 0028, ADR-0158): one organisation at a time, it reads and keeps
 its agents and pairing codes current and leaves events for the audit log; it can neither revoke an agent nor undo a
-revocation, make a code, or read anything else of an organisation but its tenant, name, status and time zone."""
+revocation, make a code, or read anything else of an organisation but its tenant, name, status and time zone. It moves
+the organisation's jobs along and adds the pieces it stored (0029, ADR-0160), but neither makes a job, nor changes what
+one asks for, nor reads a piece or a result again."""
 
 from __future__ import annotations
 
@@ -11,7 +13,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from control_api.testing import seed_agent
+from control_api.testing import seed_agent, seed_bridge_job
 
 pytestmark = [pytest.mark.integration, pytest.mark.isolation]
 
@@ -99,6 +101,47 @@ async def test_the_relay_writes_for_its_organisation_only(
     )
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         await as_org(conn, a["org"]["id"], agent, uuid.uuid4(), b_id, b"f" * 32, now + timedelta(days=1))
+
+
+async def test_the_relay_moves_its_organisations_jobs_along_and_no_more(
+    orgs: dict[str, Any], conn: asyncpg.Connection, cluster: Any
+) -> None:
+    a, b = orgs["a"], orgs["b"]
+    a_id, b_id = a["org"]["id"], b["org"]["id"]
+    job = await seed_bridge_job(cluster, a_id, a["agent"])
+    other = await seed_bridge_job(cluster, b_id, b["agent"])
+    assert await conn.fetchval("SELECT count(id) FROM bridge_job") == 0  # no scope: no rows
+    async with conn.transaction():
+        await scoped(conn, a_id)
+        assert [r[0] for r in await conn.fetch("SELECT id FROM bridge_job")] == [job]
+    sent = "UPDATE bridge_job SET status = 'sent', attempt = 1, sent_at = now() WHERE id = $1"
+    assert await as_org(conn, a_id, sent, other) == "UPDATE 0"
+    assert await as_org(conn, a_id, sent, job) == "UPDATE 1"
+    piece = (
+        "INSERT INTO bridge_chunk (job_id, attempt, index, org_id, size, sha256, compression) "
+        "VALUES ($1, 1, 0, $2, 5, sha256('piece'), 'none')"
+    )
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):  # another organisation's row
+        await as_org(conn, a_id, piece, other, uuid.UUID(b_id))
+    assert await as_org(conn, a_id, piece, job, uuid.UUID(a_id)) == "INSERT 0 1"
+    for sql in (
+        "INSERT INTO bridge_job (id, org_id, agent_id, resource_id, kind, spec, max_bytes, send_by, deadline) "
+        "SELECT gen_random_uuid(), org_id, agent_id, resource_id, 'export_tally', spec, 1, send_by, deadline "
+        "FROM bridge_job",
+        "UPDATE bridge_job SET spec = 'x'",
+        "UPDATE bridge_job SET resource_id = gen_random_uuid()",
+        "UPDATE bridge_job SET agent_id = agent_id",
+        "UPDATE bridge_job SET max_bytes = 9000000000",
+        "UPDATE bridge_job SET deadline = now() + interval '1 year'",
+        "DELETE FROM bridge_job",
+        "SELECT result FROM bridge_job",
+        "SELECT source_id FROM bridge_job",
+        "SELECT count(index) FROM bridge_chunk",  # what it stored, it does not read again
+        "UPDATE bridge_chunk SET size = 1",
+        "DELETE FROM bridge_chunk",
+    ):
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await as_org(conn, a_id, sql)
 
 
 async def test_the_relay_cannot_revoke_or_undo_it_or_read_anything_else(

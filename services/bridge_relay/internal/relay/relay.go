@@ -1,5 +1,6 @@
-// Package relay is the Bridge Relay (SPEC §5.9, ADR-0159): it pairs machines, keeps each agent's one connection, and
-// closes it when the agent is revoked. It opens nothing it carries.
+// Package relay is the Bridge Relay (SPEC §5.9, ADR-0159, ADR-0160): it pairs machines, keeps each agent's one
+// connection, closes it when the agent is revoked, hands the agent its jobs and stores what they bring. It opens nothing
+// it carries.
 package relay
 
 import (
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
 	"net/netip"
 	"sync"
 	"time"
@@ -35,7 +37,21 @@ type Store interface {
 	Renewed(ctx context.Context, who identity.Agent, connection uuid.UUID, issued ca.Issued, address netip.Addr) (
 		store.Standing, error)
 	Detach(ctx context.Context, who identity.Agent, connection uuid.UUID) error
+	Resume(ctx context.Context, who identity.Agent, connection uuid.UUID, held []store.Held) (
+		map[uuid.UUID]store.Progress, store.Standing, error)
+	Give(ctx context.Context, who identity.Agent, connection uuid.UUID, out []uuid.UUID, room int) (
+		jobs []store.Job, cancelled []uuid.UUID, standing store.Standing, err error)
+	Accepted(ctx context.Context, who identity.Agent, connection uuid.UUID, job store.Held) (store.Standing, error)
+	Keep(ctx context.Context, who identity.Agent, connection uuid.UUID, job store.Held, piece store.Piece) (
+		store.Progress, store.Standing, error)
+	End(ctx context.Context, who identity.Agent, connection uuid.UUID, job store.Held, end store.End) (
+		store.Progress, store.Standing, error)
 	Listen(ctx context.Context, listening func(bool), changed func(uuid.UUID)) error
+}
+
+// Staging is where the pieces of a job's output go (package staging).
+type Staging interface {
+	Put(ctx context.Context, tenant string, job uuid.UUID, attempt uint32, index uint64, data, sha256 []byte) error
 }
 
 // Panel gives the panel's values (package settings).
@@ -49,7 +65,7 @@ type Timings struct {
 	Hello     time.Duration // for a stream's first message
 	Heartbeat time.Duration // what agents are asked to send
 	Policy    time.Duration // between looks at the panel's values
-	Store     time.Duration // for one use of the Control DB, KMS included
+	Store     time.Duration // for one use of the Control DB (KMS included), one piece stored, one message written
 }
 
 // DefaultTimings are what every deployment runs with. An agent is heard six times within the shortest time the panel
@@ -71,14 +87,17 @@ type Relay struct {
 	bridgev1.UnimplementedAgentServiceServer
 
 	store   Store
+	staging Staging
 	ca      *ca.Authority
 	panel   Panel
 	log     *slog.Logger
 	timings Timings
 	tls     *tls.Config
 	grpc    *grpc.Server
+	http    *http.Server // the fallback's
 
 	sessions sessions
+	sockets  *sockets
 	draining chan struct{}
 	drain    sync.Once
 
@@ -88,19 +107,22 @@ type Relay struct {
 
 // New makes a replica that shows certificate to agents.
 func New(
-	store Store, authority *ca.Authority, panel Panel, log *slog.Logger, timings Timings,
+	store Store, staging Staging, authority *ca.Authority, panel Panel, log *slog.Logger, timings Timings,
 	certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error),
 ) *Relay {
 	r := &Relay{
-		store: store, ca: authority, panel: panel, log: log, timings: timings, draining: make(chan struct{}),
+		store: store, staging: staging, ca: authority, panel: panel, log: log, timings: timings,
+		draining: make(chan struct{}), sockets: newSockets(),
 		sessions: sessions{byAgent: map[uuid.UUID]map[*session]struct{}{}},
 	}
 	r.tls = serverTLS(authority.Pool(), certificate)
 	r.grpc = r.newGRPC()
+	r.http = r.newHTTP()
 	return r
 }
 
-// Listen follows the agents' changes in the Control DB until ctx ends: a revoked agent's stream closes at once.
+// Listen follows the agents' changes in the Control DB until ctx ends: a revoked agent's stream closes at once, and a new
+// job goes out at once.
 func (r *Relay) Listen(ctx context.Context) error {
 	return r.store.Listen(ctx, func(on bool) {
 		r.mu.Lock()
@@ -136,15 +158,58 @@ func (r *Relay) Drain(ctx context.Context) {
 	r.drain.Do(func() { close(r.draining) })
 	done := make(chan struct{})
 	go func() {
-		r.grpc.GracefulStop()
-		close(done)
+		defer close(done)
+		var both sync.WaitGroup
+		both.Go(r.grpc.GracefulStop)
+		both.Go(func() {
+			r.sockets.empty() // a server does not wait for the WebSockets it gave away
+			_ = r.http.Shutdown(ctx)
+		})
+		both.Wait()
 	}()
 	select {
 	case <-done:
 	case <-ctx.Done():
 		r.grpc.Stop()
+		r.sockets.end()
+		_ = r.http.Close()
 		<-done
 	}
+}
+
+// sockets counts the WebSockets, for Drain.
+type sockets struct {
+	mu      sync.Mutex
+	closing bool
+	open    sync.WaitGroup
+	cut     context.Context //nolint:containedctx // ends every one of them
+	end     context.CancelFunc
+}
+
+func newSockets() *sockets {
+	s := &sockets{}
+	s.cut, s.end = context.WithCancel(context.Background())
+	return s
+}
+
+func (s *sockets) enter() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return false
+	}
+	s.open.Add(1)
+	return true
+}
+
+func (s *sockets) leave() { s.open.Done() }
+
+// empty takes no more and waits for those there are.
+func (s *sockets) empty() {
+	s.mu.Lock()
+	s.closing = true
+	s.mu.Unlock()
+	s.open.Wait()
 }
 
 // soon spreads agents that all lost their relay at once over the seconds after.

@@ -1,0 +1,21 @@
+{
+  "about": "Where the relay puts a piece of a job's output (ADR-0160). The relay writes there and the acquire worker reads there, so both are tested against these.",
+  "keys": [
+    {
+      "staging_prefix": "staging/",
+      "tenant_id": "t_9k2mf0qzab",
+      "job_id": "0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17",
+      "attempt": 1,
+      "index": 0,
+      "key": "staging/bridge-chunks/t_9k2mf0qzab/0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17/1/00000000"
+    },
+    {
+      "staging_prefix": "staging/",
+      "tenant_id": "t_9k2mf0qzab",
+      "job_id": "0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17",
+      "attempt": 12,
+      "index": 123456789,
+      "key": "staging/bridge-chunks/t_9k2mf0qzab/0b8f5a52-6c55-4a7e-9a8e-5b3c3d6f1e17/12/123456789"
+    }
+  ]
+}

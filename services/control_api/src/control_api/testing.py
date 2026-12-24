@@ -349,6 +349,40 @@ async def seed_agent(cluster: ClusterUrls, org_id: str, **values: Any) -> uuid.U
     return found
 
 
+async def seed_bridge_job(cluster: ClusterUrls, org_id: str, agent_id: uuid.UUID, **values: Any) -> uuid.UUID:
+    """A job for a paired machine as the acquire worker writes one, with that worker's own login (ADR-0160)."""
+    from datetime import UTC, datetime
+
+    import asyncpg
+
+    now = datetime.now(UTC)
+    row: dict[str, Any] = {
+        "id": uuid.uuid4(),
+        "org_id": uuid.UUID(org_id),
+        "agent_id": agent_id,
+        "resource_id": uuid.uuid4(),
+        "kind": "list_tally_companies",
+        "spec": b"\x52\x00",  # Job.list_tally_companies, empty
+        "max_bytes": 1 << 20,
+        "send_by": now + timedelta(hours=12),
+        "deadline": now + timedelta(hours=36),
+        **values,
+    }
+    names = ", ".join(row)
+    marks = ", ".join(f"${i}" for i in range(1, len(row) + 1))
+    conn = await asyncpg.connect(
+        cluster.control("dcs_control_acquire").replace("postgresql+asyncpg", "postgresql")
+    )
+    try:
+        async with conn.transaction():
+            await conn.execute("SELECT set_config('app.org_id', $1, true)", org_id)
+            await conn.execute(f"INSERT INTO bridge_job ({names}) VALUES ({marks})", *row.values())
+    finally:
+        await conn.close()
+    made: uuid.UUID = row["id"]
+    return made
+
+
 def unique_email(prefix: str = "user") -> str:
     return f"{prefix}.{uuid.uuid4().hex[:10]}@example.test"
 

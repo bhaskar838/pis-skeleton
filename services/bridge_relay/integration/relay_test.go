@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc"
@@ -35,6 +36,7 @@ import (
 	"dcs-pis.app/bridge/relay/internal/identity"
 	"dcs-pis.app/bridge/relay/internal/relay"
 	"dcs-pis.app/bridge/relay/internal/settings"
+	"dcs-pis.app/bridge/relay/internal/staging"
 	"dcs-pis.app/bridge/relay/internal/store"
 )
 
@@ -46,8 +48,12 @@ type organisation struct {
 }
 
 type seeded struct {
-	Relay      string       `json:"relay"` // dcs_control_bridge's address
-	App        string       `json:"app"`   // control-api's
+	Relay  string `json:"relay"`  // dcs_control_bridge's address
+	App    string `json:"app"`    // control-api's
+	Worker string `json:"worker"` // the acquire worker's
+	S3     struct {
+		Endpoint, Bucket, AccessKey, SecretKey string
+	} `json:"s3"`
 	PairingKey string       `json:"pairing_key"`
 	A          organisation `json:"a"`
 	B          organisation `json:"b"`
@@ -307,9 +313,14 @@ func TestThePanelsValuesAreRead(t *testing.T) {
 	}
 }
 
-// TestRevokingCutsAnAgentOff is the whole relay: a machine pairs and connects over TLS, control-api revokes it, and the
-// stream ends because Postgres said so, not because the agent spoke.
-func TestRevokingCutsAnAgentOff(t *testing.T) {
+// served is a whole relay on this machine.
+type served struct {
+	with    *ca.Authority
+	address string
+}
+
+func serve(t *testing.T) *served {
+	t.Helper()
 	db, dir := open(t), t.TempDir()
 	with := authority(t, dir)
 	log := jsonlog.New(os.Stderr, "bridge-relay", slog.LevelWarn)
@@ -321,7 +332,11 @@ func TestRevokingCutsAnAgentOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := relay.New(db, with, panel, log, relay.DefaultTimings, own.Get)
+	pieces := staging.New(aws.Config{Region: "us-east-1"}, staging.Options{
+		Bucket: given.S3.Bucket, Prefix: "staging/",
+		Endpoint: given.S3.Endpoint, AccessKey: given.S3.AccessKey, SecretKey: given.S3.SecretKey,
+	})
+	r := relay.New(db, pieces, with, panel, log, relay.DefaultTimings, own.Get)
 	var listen net.ListenConfig
 	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -335,31 +350,41 @@ func TestRevokingCutsAnAgentOff(t *testing.T) {
 		r.Drain(ctx)
 	})
 	eventually(t, "ready", func() bool { return r.Ready() == nil })
+	return &served{with: with, address: listener.Addr().String()}
+}
 
-	dial := func(who *machine) *grpc.ClientConn {
-		config := &tls.Config{RootCAs: with.Pool(), ServerName: "localhost", MinVersion: tls.VersionTLS13}
-		if who != nil {
-			config.Certificates = []tls.Certificate{{Certificate: who.der, PrivateKey: who.key}}
-		}
-		conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(credentials.NewTLS(config)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		return conn
+func (s *served) dial(t *testing.T, who *machine) *grpc.ClientConn {
+	t.Helper()
+	config := &tls.Config{RootCAs: s.with.Pool(), ServerName: "localhost", MinVersion: tls.VersionTLS13}
+	if who != nil {
+		config.Certificates = []tls.Certificate{{Certificate: who.der, PrivateKey: who.key}}
 	}
+	conn, err := grpc.NewClient(s.address, grpc.WithTransportCredentials(credentials.NewTLS(config)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// agent is a machine that has paired and connected.
+func (s *served) agent(t *testing.T) (
+	identity.Agent, grpc.BidiStreamingClient[bridgev1.ConnectRequest, bridgev1.ConnectResponse],
+) {
+	t.Helper()
 	host := &bridgev1.Host{
 		Hostname: "FRONT-DESK", Os: bridgev1.OperatingSystem_OPERATING_SYSTEM_LINUX,
 		Architecture: bridgev1.Architecture_ARCHITECTURE_ARM64, OsVersion: "Debian 13",
 	}
 	key, request := csr(t)
-	answer, err := bridgev1.NewPairingServiceClient(dial(nil)).Pair(t.Context(), &bridgev1.PairRequest{
+	answer, err := bridgev1.NewPairingServiceClient(s.dial(t, nil)).Pair(t.Context(), &bridgev1.PairRequest{
 		PairingCode: code(), CsrDer: request, Host: host, AgentVersion: "1.0.0",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, err := bridgev1.NewAgentServiceClient(dial(&machine{key, answer.GetCertificate().GetChainDer()})).Connect(t.Context())
+	stream, err := bridgev1.NewAgentServiceClient(
+		s.dial(t, &machine{key, answer.GetCertificate().GetChainDer()})).Connect(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +398,14 @@ func TestRevokingCutsAnAgentOff(t *testing.T) {
 		first.GetWelcome().GetPolicy().GetTimeZone() == "" {
 		t.Fatal(first, err)
 	}
-	asControlAPI(t, `UPDATE bridge_agent SET status = 'revoked', revoked_at = now() WHERE id = $1`, answer.GetAgentId())
+	return identity.Agent{Org: given.A.ID, ID: uuid.MustParse(answer.GetAgentId())}, stream
+}
+
+// TestRevokingCutsAnAgentOff is the whole relay: a machine pairs and connects over TLS, control-api revokes it, and the
+// stream ends because Postgres said so, not because the agent spoke.
+func TestRevokingCutsAnAgentOff(t *testing.T) {
+	who, stream := serve(t).agent(t)
+	asControlAPI(t, `UPDATE bridge_agent SET status = 'revoked', revoked_at = now() WHERE id = $1`, who.ID)
 	began := time.Now()
 	last, err := stream.Recv()
 	if err != nil || last.GetDisconnect().GetReason() != bridgev1.DisconnectReason_DISCONNECT_REASON_REVOKED {

@@ -548,6 +548,57 @@ class BridgeEvent(Base):
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+class BridgeJob(Base):
+    """What DCS asks a paired machine for (P5-T3d, ADR-0160): written by the acquire worker, moved along by the relay.
+    ``spec``: a serialized ``Job`` (``dcs_contracts.bridge``) whose IDs, attempt and deadline are this row's;
+    ``result``: the agent's serialized ``JobFinished``; ``next_index``: every piece before it is stored."""
+
+    __tablename__ = "bridge_job"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    agent_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("bridge_agent.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"))
+    sync_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sync_run.id", ondelete="CASCADE"))
+    resource_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)  # the Job's spec field: export_tally ...
+    spec: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    max_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = _created()
+    send_by: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(
+        Text, nullable=False, default="waiting"
+    )  # | sent | finished | cancelled
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_index: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    received: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)  # bytes
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None] = mapped_column(Text)  # succeeded | partial | failed | cancelled | unchanged
+    reason: Mapped[str | None] = mapped_column(Text)
+    result: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class BridgeChunk(Base):
+    """A stored piece of a job's output (P5-T3d, ADR-0160): its bytes are at
+    ``dcs_contracts.workflows.bridge_chunk_key`` until the acquire worker has read them."""
+
+    __tablename__ = "bridge_chunk"
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("bridge_job.id", ondelete="CASCADE"), primary_key=True
+    )
+    attempt: Mapped[int] = mapped_column(Integer, primary_key=True)
+    index: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    compression: Mapped[str] = mapped_column(Text, nullable=False)  # none | zstd
+    stored_at: Mapped[datetime] = _created()
+
+
 class Upload(Base):
     """Every file that reaches DCS (browser upload, e-mail attachment, SFTP drop, staff on the tenant's behalf)."""
 
@@ -555,7 +606,8 @@ class Upload(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     org_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("org.id", ondelete="CASCADE"), nullable=False)
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("source.id", ondelete="CASCADE"), nullable=False)
-    # upload | email | sftp | concierge | drive (a drive's fetched file, ADR-0147)
+    # upload | email | sftp | concierge | drive (a drive's fetched file, ADR-0147) | bridge (a paired machine's,
+    # ADR-0160)
     channel: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     filename: Mapped[str] = mapped_column(Text, nullable=False)

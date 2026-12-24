@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"time"
 	"unicode/utf8"
 
@@ -36,13 +37,18 @@ func refusal(code codes.Code, reason bridgev1.PairRefusalReason, wait time.Durat
 	return refused.Err()
 }
 
-// Pair turns a code into an agent. The request is read first, so that a broken one is told so without costing a try and
-// without anything being said about its code.
+// Pair turns a code into an agent.
 func (r *Relay) Pair(ctx context.Context, req *bridgev1.PairRequest) (*bridgev1.PairResponse, error) {
 	address, _, err := caller(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return r.pair(ctx, address, req)
+}
+
+// pair reads the request first, so that a broken one is told so without costing a try and without anything being said
+// about its code.
+func (r *Relay) pair(ctx context.Context, address netip.Addr, req *bridgev1.PairRequest) (*bridgev1.PairResponse, error) {
 	if protocol.Check(req) != nil {
 		return nil, refusal(codes.InvalidArgument, bridgev1.PairRefusalReason_PAIR_REFUSAL_REASON_REQUEST_NOT_VALID, 0)
 	}

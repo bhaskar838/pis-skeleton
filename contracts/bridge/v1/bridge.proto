@@ -161,8 +161,9 @@ message Hello {
   string agent_version = 2 [(buf.validate.field).string.pattern = "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}(-[0-9A-Za-z.]{1,32})?$"];
   Host host = 3 [(buf.validate.field).required = true];
   Inventory inventory = 4 [(buf.validate.field).required = true];
-  // Jobs whose chunks wait in the agent's spool. For each the relay answers ChunkAck (go on from there), JobClosed or
-  // CancelJob (drop it).
+  // Every job the agent has: running, waiting for the owner's hours, or with chunks in the spool. For each the relay
+  // answers ChunkAck (go on from there), JobClosed or CancelJob (stop it and drop what it holds). A job the relay has
+  // sent and the agent does not name here is lost, and is sent again as its next attempt.
   repeated HeldJob held_jobs = 5 [(buf.validate.field).repeated.max_items = 100];
 }
 
@@ -242,6 +243,8 @@ enum Weekday {
   WEEKDAY_SUNDAY = 7;
 }
 
+// Sent at once after Welcome, then as often as the policy says: the relay sends no job before the first one, which says
+// whether the agent takes any.
 message Heartbeat {
   // The owner paused the agent on its local page: it takes no job until resumed there.
   bool paused = 1;
@@ -558,7 +561,8 @@ message CancelJob {
 // ----------------------------------------------------------------------------------------------- what a job brings
 
 // A piece of a job's output, in order from 0. The relay stores it without reading it, under a key made from the
-// certificate's organisation, the job, the attempt and the index. The same index twice is the same chunk.
+// certificate's organisation, the job, the attempt and the index. The same index twice is the same chunk, and only the
+// first is kept; one that leaves a gap breaks this contract.
 message Chunk {
   string job_id = 1 [(buf.validate.field).string.uuid = true];
   uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
@@ -656,7 +660,8 @@ enum JobReason {
   JOB_REASON_AGENT_ERROR = 18;
 }
 
-// The relay has the job's end and every chunk (or no longer wants them): the agent forgets the job.
+// The relay has the job's end and every chunk, or no longer wants them: the agent stops the job if it still runs, drops
+// what it holds of it and forgets it.
 message JobClosed {
   string job_id = 1 [(buf.validate.field).string.uuid = true];
   uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];

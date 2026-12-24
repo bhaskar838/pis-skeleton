@@ -24,9 +24,14 @@ type Config struct {
 	CAChainFile, CAKMSKey   string
 	AWSRegion               string
 
-	// Development and CI: a folder where the relay makes itself a CA and a certificate for DevNames.
-	DevDir   string
-	DevNames []string
+	// Where the pieces agents send go (ADR-0160).
+	Bucket, StagingPrefix string
+
+	// Development and CI: a folder where the relay makes itself a CA and a certificate for DevNames, and an S3 server
+	// with a key. In staging and production the relay's role signs its requests.
+	DevDir                               string
+	DevNames                             []string
+	S3Endpoint, S3AccessKey, S3SecretKey string
 }
 
 // ProductionLike environments never run on a key kept in a file.
@@ -54,6 +59,12 @@ func Load(getenv func(string) string) (Config, error) {
 		CAKMSKey:    getenv("DCS_BRIDGE_CA_KMS_KEY"),
 		AWSRegion:   getenv("DCS_AWS_REGION"),
 		DevDir:      getenv("DCS_BRIDGE_DEV_DIR"),
+
+		Bucket:        getenv("DCS_S3_BUCKET"),
+		StagingPrefix: or("DCS_S3_STAGING_PREFIX", "staging/"), // as control-api and the workers have it
+		S3Endpoint:    getenv("DCS_S3_ENDPOINT"),
+		S3AccessKey:   getenv("DCS_S3_ACCESS_KEY"),
+		S3SecretKey:   getenv("DCS_S3_SECRET_KEY"),
 	}
 	for _, name := range strings.Split(or("DCS_BRIDGE_DEV_NAMES", "localhost,127.0.0.1"), ",") {
 		if name = strings.TrimSpace(name); name != "" {
@@ -79,10 +90,18 @@ func Load(getenv func(string) string) (Config, error) {
 	if len(c.PairingKey) < minPairingKey {
 		problems = append(problems, fmt.Errorf("DCS_BRIDGE_PAIRING_KEY must be at least %d characters", minPairingKey))
 	}
+	if c.Bucket == "" {
+		problems = append(problems, errors.New("DCS_S3_BUCKET is not set"))
+	}
 	if c.ProductionLike() {
 		problems = append(problems, c.productionProblems()...)
-	} else if c.DevDir == "" {
-		problems = append(problems, errors.New("DCS_BRIDGE_DEV_DIR is not set"))
+	} else {
+		if c.DevDir == "" {
+			problems = append(problems, errors.New("DCS_BRIDGE_DEV_DIR is not set"))
+		}
+		if c.S3Endpoint == "" {
+			problems = append(problems, errors.New("DCS_S3_ENDPOINT is not set"))
+		}
 	}
 	return c, errors.Join(problems...)
 }
@@ -91,6 +110,9 @@ func (c Config) productionProblems() []error {
 	var problems []error
 	if c.DevDir != "" {
 		problems = append(problems, errors.New("DCS_BRIDGE_DEV_DIR is for development only: the agent CA's key is in KMS"))
+	}
+	if c.S3Endpoint != "" || c.S3AccessKey != "" || c.S3SecretKey != "" {
+		problems = append(problems, errors.New("DCS_S3_ENDPOINT and its keys are for development only: the relay's role signs"))
 	}
 	for name, value := range map[string]string{
 		"DCS_BRIDGE_TLS_CERT_FILE": c.TLSCertFile, "DCS_BRIDGE_TLS_KEY_FILE": c.TLSKeyFile,

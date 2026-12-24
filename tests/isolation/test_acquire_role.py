@@ -1,8 +1,9 @@
 """The acquire worker's Control DB role (Control migration 0019, ADR-0117): one organisation at a time, it reads its
 API sources, their runs, cursors and consent, the tenant key and its sources' own credentials (never another kind);
 it writes runs' progress, cursors and its sources' credentials for that organisation alone, and connector versions;
-of the panel's sealed secrets it reads the OAuth apps' only (Control migration 0020, ADR-0122); it deletes nothing
-and reads nothing else."""
+of the panel's sealed secrets it reads the OAuth apps' only (Control migration 0020, ADR-0122). It sees which machines
+the organisation has paired, makes and gives up jobs for them, and reads and drops the pieces they sent (0029,
+ADR-0160). It deletes nothing else and reads nothing else."""
 
 from __future__ import annotations
 
@@ -140,6 +141,71 @@ async def test_the_acquire_role_reads_one_org_and_only_its_sources_credentials(
         ):
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await conn.execute(sql)
+    finally:
+        await conn.close()
+
+
+async def test_the_acquire_role_makes_jobs_for_its_organisations_machines(control: Any, cluster: Any) -> None:
+    from control_api.testing import seed_agent, seed_bridge_job
+
+    _, a = await control.signup("Acquire Bridge A", "IN")
+    _, b = await control.signup("Acquire Bridge B", "IN")
+    agent_a, agent_b = await seed_agent(cluster, a["id"]), await seed_agent(cluster, b["id"])
+    mine, theirs = (
+        await seed_bridge_job(cluster, a["id"], agent_a),
+        await seed_bridge_job(cluster, b["id"], agent_b),
+    )
+    relay = await asyncpg.connect(
+        cluster.control("dcs_control_bridge").replace("postgresql+asyncpg", "postgresql")
+    )
+    try:
+        for org, job in ((a, mine), (b, theirs)):
+            piece = (
+                "INSERT INTO bridge_chunk (job_id, attempt, index, org_id, size, sha256, compression) "
+                "VALUES ($1, 1, 0, $2, 5, sha256('piece'), 'none')"
+            )
+            await as_org(relay, org["id"], piece, job, uuid.UUID(org["id"]))
+    finally:
+        await relay.close()
+    conn = await asyncpg.connect(cluster.control(ROLE).replace("postgresql+asyncpg", "postgresql"))
+    try:
+        for table in ("bridge_agent", "bridge_job", "bridge_chunk"):
+            assert await conn.fetchval(f"SELECT count(org_id) FROM {table}") == 0, table  # no scope: no rows
+        async with conn.transaction():
+            await scoped(conn, a["id"])
+            seen = "SELECT id, status, version, last_seen_at, paused, resources FROM bridge_agent"
+            assert [r["id"] for r in await conn.fetch(seen)] == [agent_a]
+            assert [r[0] for r in await conn.fetch("SELECT id FROM bridge_job")] == [mine]
+            assert [r[0] for r in await conn.fetch("SELECT job_id FROM bridge_chunk")] == [mine]
+        given_up = (
+            "UPDATE bridge_job SET status = 'cancelled', finished_at = now(), reason = 'agent_offline' "
+            "WHERE id = $1"
+        )
+        assert await as_org(conn, a["id"], given_up, theirs) == "UPDATE 0"
+        assert await as_org(conn, a["id"], given_up, mine) == "UPDATE 1"
+        assert await as_org(conn, a["id"], "DELETE FROM bridge_chunk") == "DELETE 1"
+        job = (
+            "INSERT INTO bridge_job (id, org_id, agent_id, resource_id, kind, spec, max_bytes, send_by, deadline) "
+            "VALUES (gen_random_uuid(), $1, $2, gen_random_uuid(), 'list_tally_companies', 'x', 1, now(), now())"
+        )
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):  # for another organisation
+            await as_org(conn, a["id"], job, uuid.UUID(b["id"]), agent_b)
+        for sql in (
+            "SELECT hostname FROM bridge_agent",
+            "SELECT cert_fingerprint FROM bridge_agent",
+            "UPDATE bridge_agent SET paused = false",
+            "SELECT count(*) FROM bridge_pairing",
+            "SELECT count(*) FROM bridge_event",
+            "UPDATE bridge_job SET outcome = 'succeeded'",  # an answer comes from the relay only
+            "UPDATE bridge_job SET result = 'x'",
+            "UPDATE bridge_job SET attempt = 9",
+            "UPDATE bridge_job SET spec = 'x'",
+            "DELETE FROM bridge_job",
+            "UPDATE bridge_chunk SET sha256 = sha256('other')",
+            "INSERT INTO bridge_chunk SELECT * FROM bridge_chunk",
+        ):
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await as_org(conn, a["id"], sql)
     finally:
         await conn.close()
 

@@ -39,6 +39,7 @@ type memory struct {
 	suspended  map[uuid.UUID]bool
 	tries      map[netip.Addr]int
 	agents     map[uuid.UUID]*kept
+	jobs       []*keptJob
 	changed    func(uuid.UUID)
 	panicsOn   string // a code whose Pair panics
 	detachment int
@@ -79,14 +80,17 @@ func (m *memory) in(do func() (uuid.UUID, error)) error {
 }
 
 func (m *memory) CountTry(_ context.Context, address netip.Addr, most int) (wait time.Duration, err error) {
-	return wait, m.in(func() (uuid.UUID, error) {
-		if m.tries[address] >= most {
+	err = m.in(func() (uuid.UUID, error) {
+		if m.tries == nil {
+			return uuid.Nil, nil // not counted
+		} else if m.tries[address] >= most {
 			wait = 20 * time.Minute
 			return uuid.Nil, nil
 		}
 		m.tries[address]++
 		return uuid.Nil, nil
 	})
+	return wait, err
 }
 
 func (m *memory) Pair(_ context.Context, code string, address netip.Addr, machine store.Machine,
@@ -95,7 +99,7 @@ func (m *memory) Pair(_ context.Context, code string, address netip.Addr, machin
 	if code == m.panicsOn {
 		panic("a fault in one call")
 	}
-	return paired, m.in(func() (uuid.UUID, error) {
+	err = m.in(func() (uuid.UUID, error) {
 		org, ok := m.codes[code]
 		if !ok {
 			return uuid.Nil, store.ErrCodeNotValid
@@ -111,6 +115,7 @@ func (m *memory) Pair(_ context.Context, code string, address netip.Addr, machin
 		paired = store.Paired{Agent: who, Organisation: organisation, Certificate: issued}
 		return uuid.Nil, nil
 	})
+	return paired, err
 }
 
 var organisation = store.Organisation{TenantID: "t_test", Name: "Asha Fitness", TimeZone: "Asia/Kolkata"}
@@ -118,7 +123,7 @@ var organisation = store.Organisation{TenantID: "t_test", Name: "Asha Fitness", 
 func (m *memory) Attach(_ context.Context, who identity.Agent, connection uuid.UUID, fingerprint []byte,
 	machine store.Machine, resources []store.Resource,
 ) (org store.Organisation, standing store.Standing, err error) {
-	return organisation, standing, m.in(func() (uuid.UUID, error) {
+	err = m.in(func() (uuid.UUID, error) {
 		agent := m.agents[who.ID]
 		switch {
 		case agent == nil || agent.who != who || agent.revoked:
@@ -137,6 +142,7 @@ func (m *memory) Attach(_ context.Context, who identity.Agent, connection uuid.U
 		agent.connection, agent.machine, agent.resources = connection, machine, resources
 		return who.ID, nil
 	})
+	return organisation, standing, err
 }
 
 func (m *memory) standing(who identity.Agent, connection uuid.UUID) store.Standing {
@@ -153,13 +159,14 @@ func (m *memory) standing(who identity.Agent, connection uuid.UUID) store.Standi
 }
 
 func (m *memory) change(who identity.Agent, connection uuid.UUID, do func(*kept)) (standing store.Standing, err error) {
-	return standing, m.in(func() (uuid.UUID, error) {
+	err = m.in(func() (uuid.UUID, error) {
 		standing = m.standing(who, connection)
 		if standing == store.Current {
 			do(m.agents[who.ID])
 		}
 		return uuid.Nil, nil
 	})
+	return standing, err
 }
 
 func (m *memory) Standing(_ context.Context, who identity.Agent, connection uuid.UUID) (store.Standing, error) {
@@ -244,6 +251,7 @@ type bench struct {
 	t       *testing.T
 	relay   *relay.Relay
 	memory  *memory
+	staged  *staged
 	panel   *fixedPanel
 	address string
 	roots   *x509.CertPool
@@ -283,7 +291,7 @@ func start(t *testing.T, timings relay.Timings) *bench {
 	}
 	b := &bench{
 		t: t, memory: newMemory(), roots: authority.Pool(), org: uuid.New(), served: make(chan error, 1),
-		logs: &lockedBuffer{}, panel: &fixedPanel{values: settings.Values{
+		staged: &staged{pieces: map[string][]byte{}}, logs: &lockedBuffer{}, panel: &fixedPanel{values: settings.Values{
 			PairingTries: 3, CertificateLife: 30 * 24 * time.Hour, CPUPercent: 20, SpoolMaxBytes: 1 << 30,
 			BusinessDays: []bridgev1.Weekday{bridgev1.Weekday_WEEKDAY_MONDAY}, BusinessStart: 540, BusinessEnd: 1140,
 		}},
@@ -294,7 +302,7 @@ func start(t *testing.T, timings relay.Timings) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.relay = relay.New(b.memory, authority, b.panel, log, timings, own.Get)
+	b.relay = relay.New(b.memory, b.staged, authority, b.panel, log, timings, own.Get)
 	var listen net.ListenConfig
 	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -399,7 +407,12 @@ func hello(held ...*bridgev1.HeldJob) *bridgev1.ConnectRequest {
 	}}}
 }
 
-type agentStream = grpc.BidiStreamingClient[bridgev1.ConnectRequest, bridgev1.ConnectResponse]
+// agentStream is an agent's end of its connection, whatever carries it.
+type agentStream interface {
+	Send(*bridgev1.ConnectRequest) error
+	Recv() (*bridgev1.ConnectResponse, error)
+	CloseSend() error
+}
 
 func (b *bench) open(who *machineKey) agentStream {
 	b.t.Helper()

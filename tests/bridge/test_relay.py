@@ -19,9 +19,11 @@ from sqlalchemy import insert, select
 from control_api import bridge
 from control_api.audit import Actor
 from control_api.mailer import MemoryMailer
-from control_api.models import AuditEvent, BridgePairing, Membership
+from control_api.models import AuditEvent, BridgeJob, BridgePairing, Membership
 from control_api.realtime import MemoryPublisher
 from control_api.testing import BRIDGE_PAIRING_KEY
+from dcs_contracts.bridge.v1 import bridge_pb2
+from dcs_contracts.workflows import bridge_chunk_key
 
 pytestmark = pytest.mark.integration
 
@@ -63,16 +65,25 @@ async def expired_code(control: Any, org: dict[str, Any]) -> str:
     return code
 
 
-async def test_the_relay_on_the_control_db(control: Any, cluster: Any) -> None:
+async def test_the_relay_on_the_control_db(
+    control: Any, cluster: Any, s3_client: Any, s3_container: dict[str, str]
+) -> None:
     go = shutil.which("go")
     if go is None:
         assert "CI" not in os.environ, "CI's job installs Go"
         pytest.skip("Go is not installed")
-    a = await organisation(control, f"Bridge A {uuid.uuid4().hex[:6]}", codes=6)
+    a = await organisation(control, f"Bridge A {uuid.uuid4().hex[:6]}", codes=9)
     b = await organisation(control, f"Bridge B {uuid.uuid4().hex[:6]}", codes=0)
     given = {
         "relay": plain(cluster.control("dcs_control_bridge")),
         "app": plain(cluster.control("dcs_control_app")),
+        "worker": plain(cluster.control("dcs_control_acquire")),
+        "s3": {
+            "Endpoint": s3_container["endpoint"],
+            "Bucket": "dcs-test",
+            "AccessKey": s3_container["access_key"],
+            "SecretKey": s3_container["secret_key"],
+        },
         "pairing_key": BRIDGE_PAIRING_KEY,
         "a": {k: v for k, v in a.items() if k != "headers"},
         "b": {k: v for k, v in b.items() if k != "headers"},
@@ -97,9 +108,9 @@ async def test_the_relay_on_the_control_db(control: Any, cluster: Any) -> None:
     listed = await control.client.get("/v1/bridge/agents", headers=a["headers"])
     agents = listed.json()
     assert listed.status_code == 200
-    # four machines, and the fifth, which was revoked
-    assert [agent["hostname"] for agent in agents] == ["ACCOUNTS-PC"] * 4
-    assert all(agent["online"] and agent["os_version"] == "Windows Server 2016" for agent in agents)
+    # seven machines, and the eighth, which was revoked
+    assert sorted(agent["hostname"] for agent in agents) == ["ACCOUNTS-PC"] * 6 + ["FRONT-DESK"]
+    assert all(agent["online"] for agent in agents)
     assert (await control.client.get("/v1/bridge/agents", headers=b["headers"])).json() == []
 
     sweep = bridge.BridgeActivities(control.state.db, control.state.config, MemoryPublisher(), MemoryMailer())
@@ -113,8 +124,28 @@ async def test_the_relay_on_the_control_db(control: Any, cluster: Any) -> None:
             )
         ).all()
     paired = [e for e in events if e.action == "bridge.agent_paired"]
-    assert len(paired) == 5
+    assert len(paired) == 8
     assert {e.details["hostname"] for e in paired} == {"ACCOUNTS-PC", "FRONT-DESK"}
     assert {str(e.ip) for e in paired} == {"203.0.113.7", "127.0.0.1"}
     (renewed,) = [e for e in events if e.action == "bridge.certificate_renewed"]
     assert renewed.target_id in {str(e.target_id) for e in paired}
+
+    # the pieces of the job that went through the relay, where the acquire worker looks for them
+    async with control.state.db.platform_tx() as s:
+        (job,) = (
+            await s.scalars(
+                select(BridgeJob).where(
+                    BridgeJob.org_id == uuid.UUID(a["id"]),
+                    BridgeJob.outcome == "succeeded",
+                    BridgeJob.next_index == 2,
+                )
+            )
+        ).all()
+    finished = bridge_pb2.JobFinished.FromString(job.result)
+    assert (finished.job_id, finished.attempt, finished.chunk_count) == (str(job.id), 1, 2)
+    assert (job.kind, job.received) == ("list_tally_companies", (2 << 20) + 7)
+    keys = [bridge_chunk_key("staging/", a["tenant"], str(job.id), 1, index) for index in range(2)]
+    assert [s3_client.get_object(Bucket="dcs-test", Key=k)["Body"].read() for k in keys] == [
+        b"a" * (2 << 20),
+        b"the end",
+    ]

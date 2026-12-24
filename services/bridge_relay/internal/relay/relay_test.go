@@ -131,6 +131,8 @@ func TestTheControlDBAway(t *testing.T) {
 	b := start(t, quick)
 	who := b.paired()
 	stream, _ := b.connected(who)
+	b.send(stream, heartbeat(0)) // kept: the relay has looked at the agent's jobs, which it cannot do without
+	b.eventually("the first heartbeat", func() bool { return len(b.memory.agent(who.id).beats) == 1 })
 	b.memory.mu.Lock()
 	b.memory.away = errors.New("connection refused")
 	b.memory.mu.Unlock()
@@ -156,7 +158,7 @@ func TestTheControlDBAway(t *testing.T) {
 	b.memory.away = nil
 	b.memory.mu.Unlock()
 	b.send(stream, heartbeat(2))
-	b.eventually("the next heartbeat", func() bool { return len(b.memory.agent(who.id).beats) == 1 })
+	b.eventually("the next heartbeat", func() bool { return len(b.memory.agent(who.id).beats) == 2 })
 }
 
 func TestOnlyThisCAsAgentsConnect(t *testing.T) {
@@ -190,9 +192,8 @@ func TestOnlyThisCAsAgentsConnect(t *testing.T) {
 func TestTransportRules(t *testing.T) {
 	b := start(t, quick)
 	for name, config := range map[string]*tls.Config{
-		"TLS 1.2":     {RootCAs: b.roots, ServerName: "localhost", MaxVersion: tls.VersionTLS12, NextProtos: []string{"h2"}},
-		"not HTTP/2":  {RootCAs: b.roots, ServerName: "localhost", NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS13},
-		"no protocol": {RootCAs: b.roots, ServerName: "localhost", MinVersion: tls.VersionTLS13},
+		"TLS 1.2":          {RootCAs: b.roots, ServerName: "localhost", MaxVersion: tls.VersionTLS12, NextProtos: []string{"h2"}},
+		"another protocol": {RootCAs: b.roots, ServerName: "localhost", NextProtos: []string{"ftp"}, MinVersion: tls.VersionTLS13},
 	} {
 		conn, err := (&tls.Dialer{Config: config}).DialContext(t.Context(), "tcp", b.address)
 		if err == nil {

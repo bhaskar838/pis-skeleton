@@ -1122,6 +1122,18 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.bridge_job_days",
+        "wheels",
+        "Keep Bridge jobs for (days)",
+        "How long DCS keeps the record of what it asked a paired computer for and how that ended. The data itself is "
+        "kept with its dataset.",
+        "int",
+        30,
+        min=7,
+        max=365,
+        used_from="P5",
+    ),
+    SettingDef(
         "wheels.catalog_match_percent",
         "wheels",
         "Catalog match score (%)",

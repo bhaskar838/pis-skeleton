@@ -24,11 +24,12 @@ const secret = "a-pairing-key-that-is-long-enough-0123"
 var (
 	local = map[string]string{
 		"DCS_CONTROL_DB_URL": "postgresql://u:p@db/x", "DCS_BRIDGE_PAIRING_KEY": secret, "DCS_BRIDGE_DEV_DIR": "/var/ca",
+		"DCS_S3_BUCKET": "b", "DCS_S3_ENDPOINT": "http://s3:9000",
 	}
 	prod = map[string]string{
 		"DCS_ENV": "prod", "DCS_CONTROL_DB_URL": "postgresql://u:p@db/x", "DCS_BRIDGE_PAIRING_KEY": secret,
 		"DCS_BRIDGE_TLS_CERT_FILE": "c", "DCS_BRIDGE_TLS_KEY_FILE": "k", "DCS_BRIDGE_CA_CHAIN_FILE": "a",
-		"DCS_BRIDGE_CA_KMS_KEY": "alias/dcs-bridge-ca", "DCS_AWS_REGION": "ap-south-1",
+		"DCS_BRIDGE_CA_KMS_KEY": "alias/dcs-bridge-ca", "DCS_AWS_REGION": "ap-south-1", "DCS_S3_BUCKET": "b",
 	}
 )
 
@@ -56,6 +57,9 @@ func TestWhatIsRefused(t *testing.T) {
 		"no database":              {with(local, "DCS_CONTROL_DB_URL", ""), "DCS_CONTROL_DB_URL"},
 		"a short key":              {with(local, "DCS_BRIDGE_PAIRING_KEY", "short"), "DCS_BRIDGE_PAIRING_KEY"},
 		"no folder":                {with(local, "DCS_BRIDGE_DEV_DIR", ""), "DCS_BRIDGE_DEV_DIR"},
+		"no bucket":                {with(prod, "DCS_S3_BUCKET", ""), "DCS_S3_BUCKET"},
+		"no S3 server":             {with(local, "DCS_S3_ENDPOINT", ""), "DCS_S3_ENDPOINT"},
+		"a key for S3":             {with(prod, "DCS_S3_ACCESS_KEY", "AKIAEXAMPLE"), "role signs"},
 		"an unknown environment":   {with(local, "DCS_ENV", "production"), "DCS_ENV"},
 		"an unknown level":         {with(local, "DCS_LOG_LEVEL", "LOUD"), "DCS_LOG_LEVEL"},
 		"a CA in a file":           {with(prod, "DCS_BRIDGE_DEV_DIR", "/var/ca"), "KMS"},

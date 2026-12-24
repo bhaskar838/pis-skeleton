@@ -328,7 +328,8 @@ Commit format: conventional commits.
     The relay's login `dcs_control_bridge` keeps `bridge_agent` current, column by column, and cannot revoke or undo it; a
     trigger tells every replica (`NOTIFY dcs_bridge`). The relay leaves `bridge_event` rows; `BridgeSweepWorkflow` (every
     minute, queue `control`) writes them into the audit chain and tells people about an agent offline for a day.
-    Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one)
+    Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one) and jobs with
+    `testing.seed_bridge_job` (the acquire worker's)
   - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
     is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
     premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
@@ -543,7 +544,11 @@ Commit format: conventional commits.
   `dcs_control_bridge`, one organisation per transaction), `settings` (panel values; `defaults.json` is written by
   `scripts/bridge_settings.py`: run it after changing a `wheels.bridge_` setting) and `relay` (`transport.go`: TLS, then
   gRPC; `pair.go`; `session.go`: one agent's connection, a single writer). A connection is the agent's while
-  `bridge_agent.connection_id` names it; Postgres's `NOTIFY dcs_bridge` has the session ask again. Its unit tests run real
+  `bridge_agent.connection_id` names it; Postgres's `NOTIFY dcs_bridge` has the session ask again. Jobs (ADR-0160,
+  migration 0029): the acquire worker writes a `bridge_job`, the relay moves it along and can neither make nor change one
+  (`jobs.go`, `store/jobs.go`); a piece goes to staging (`internal/staging`, `dcs_contracts.workflows.bridge_chunk_key`,
+  `contracts/examples/bridge/staging.json`), is counted, then acknowledged. `fallback.go`: the same calls over HTTP/1.1 and
+  a WebSocket. Its unit tests run real
   TLS over an in-memory store (`fakes_test.go`: keep it like `store`); `tests/bridge` runs `integration/` on a real
   Control DB (needs Go). Logs through `bridge_protocol/jsonlog`, whose redaction rules are dcs_common's
   (`contracts/examples/bridge/redaction.json`: change both). Compose's `bridge-relay`, port 8443

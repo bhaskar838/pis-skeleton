@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 
@@ -24,6 +25,7 @@ import (
 	"dcs-pis.app/bridge/relay/internal/config"
 	"dcs-pis.app/bridge/relay/internal/relay"
 	"dcs-pis.app/bridge/relay/internal/settings"
+	"dcs-pis.app/bridge/relay/internal/staging"
 	"dcs-pis.app/bridge/relay/internal/store"
 )
 
@@ -58,7 +60,13 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
-	authority, certFile, keyFile, err := certificates(ctx, cfg)
+	cloud := aws.Config{Region: "us-east-1"} // what development's S3 server is asked with
+	if cfg.ProductionLike() {
+		if cloud, err = awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion)); err != nil {
+			return err
+		}
+	}
+	authority, certFile, keyFile, err := certificates(ctx, cfg, cloud)
 	if err != nil {
 		return err
 	}
@@ -70,7 +78,11 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	r := relay.New(db, authority, panel, log, relay.DefaultTimings, own.Get)
+	pieces := staging.New(cloud, staging.Options{
+		Bucket: cfg.Bucket, Prefix: cfg.StagingPrefix,
+		Endpoint: cfg.S3Endpoint, AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey,
+	})
+	r := relay.New(db, pieces, authority, panel, log, relay.DefaultTimings, own.Get)
 
 	var listen net.ListenConfig
 	public, err := listen.Listen(ctx, "tcp", cfg.Listen)
@@ -106,7 +118,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 // certificates opens the agent CA and finds the relay's own certificate: in KMS and files a deployment gives, or made on
 // the first start of a development stack.
-func certificates(ctx context.Context, cfg config.Config) (*ca.Authority, string, string, error) {
+func certificates(ctx context.Context, cfg config.Config, cloud aws.Config) (*ca.Authority, string, string, error) {
 	if !cfg.ProductionLike() {
 		authority, err := ca.Dev(cfg.DevDir, cfg.DevNames)
 		return authority, filepath.Join(cfg.DevDir, ca.DevServerFile), filepath.Join(cfg.DevDir, ca.DevServerKey), err
@@ -115,11 +127,7 @@ func certificates(ctx context.Context, cfg config.Config) (*ca.Authority, string
 	if err != nil {
 		return nil, "", "", err
 	}
-	aws, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion))
-	if err != nil {
-		return nil, "", "", err
-	}
-	signer, err := ca.NewKMSSigner(ctx, kms.NewFromConfig(aws), cfg.CAKMSKey)
+	signer, err := ca.NewKMSSigner(ctx, kms.NewFromConfig(cloud), cfg.CAKMSKey)
 	if err != nil {
 		return nil, "", "", err
 	}

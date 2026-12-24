@@ -28,6 +28,8 @@ const (
 	maxConnections = 10_000
 	// maxHeaderBytes: neither end sends a header of its own.
 	maxHeaderBytes = 16 << 10
+	// maxPairBytes is more than any PairRequest is.
+	maxPairBytes = 64 << 10
 )
 
 // serverTLS: TLS 1.3 only. A client certificate is optional here, since pairing has none yet; one that is shown must be
@@ -38,7 +40,7 @@ func serverTLS(agents *x509.CertPool, certificate func(*tls.ClientHelloInfo) (*t
 		ClientAuth:             tls.VerifyClientCertIfGiven,
 		ClientCAs:              agents,
 		GetCertificate:         certificate,
-		NextProtos:             []string{"h2"},
+		NextProtos:             []string{"h2", "http/1.1"},
 		SessionTicketsDisabled: true,
 	}
 }
@@ -115,9 +117,10 @@ func (shaken) OverrideServerName(string) error { return nil }
 // load balancer that preserves them): pairing tries are counted by address. ctx is the handshakes', not the relay's end:
 // that is Drain.
 func (r *Relay) Serve(ctx context.Context, listener net.Listener) error {
-	ready := newQueue(listener.Addr())
-	served := make(chan error, 1)
-	go func() { served <- r.grpc.Serve(ready) }()
+	calls, fallback := newQueue(listener.Addr()), newQueue(listener.Addr())
+	served := make(chan error, 2)
+	go func() { served <- r.grpc.Serve(calls) }()
+	go func() { served <- ignoreClosed(r.http.Serve(fallback)) }()
 	go func() {
 		<-r.draining
 		_ = listener.Close()
@@ -129,7 +132,7 @@ func (r *Relay) Serve(ctx context.Context, listener net.Listener) error {
 		if err != nil {
 			select {
 			case <-r.draining:
-				return <-served // gRPC ends when Drain has emptied it
+				return errors.Join(<-served, <-served) // both end when Drain has emptied them
 			default:
 			}
 			var passing net.Error
@@ -138,14 +141,15 @@ func (r *Relay) Serve(ctx context.Context, listener net.Listener) error {
 				continue
 			}
 			r.grpc.Stop()
+			_ = r.http.Close()
 			return err
 		}
 		held := &slotted{Conn: conn, release: sync.OnceFunc(func() { <-slots })}
-		go r.greet(ctx, held, ready)
+		go r.greet(ctx, held, calls, fallback)
 	}
 }
 
-func (r *Relay) greet(ctx context.Context, conn net.Conn, ready *queue) {
+func (r *Relay) greet(ctx context.Context, conn net.Conn, calls, fallback *queue) {
 	ctx, cancel := context.WithTimeout(ctx, r.timings.Handshake)
 	defer cancel()
 	secure := tls.Server(conn, r.tls)
@@ -154,7 +158,11 @@ func (r *Relay) greet(ctx context.Context, conn net.Conn, ready *queue) {
 		_ = conn.Close()
 		return
 	}
-	if secure.ConnectionState().NegotiatedProtocol != "h2" || !ready.push(secure) {
+	to := calls
+	if secure.ConnectionState().NegotiatedProtocol != "h2" {
+		to = fallback
+	}
+	if !to.push(secure) {
 		_ = secure.Close()
 	}
 }

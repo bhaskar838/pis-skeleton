@@ -16,7 +16,7 @@ The relay (``services/bridge_relay``, Go) pairs machines and keeps ``bridge_agen
 ``BridgeSweepWorkflow``, every minute, on queue ``control``: moves what the relay did into the organisation's audit log
 (``bridge_event``: the relay cannot write the hash chain) and tells its channel; tells the people who manage sources
 once when an agent has been offline for ``wheels.bridge_offline_notify_hours``; and deletes pairing codes a week after
-they ended and the counts of tries two hours after their hour began.
+they ended, the counts of tries two hours after their hour began, and jobs (ADR-0160) after ``wheels.bridge_job_days``.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from control_api.mailer import Mailer
 from control_api.models import (
     BridgeAgent,
     BridgeEvent,
+    BridgeJob,
     BridgePairing,
     BridgePairingTry,
     Membership,
@@ -68,6 +69,7 @@ MAX_OPEN: Final = 20
 CODE_MINUTES: Final = "wheels.bridge_pairing_minutes"
 OFFLINE_MINUTES: Final = "wheels.bridge_offline_minutes"
 NOTIFY_HOURS: Final = "wheels.bridge_offline_notify_hours"
+JOB_DAYS: Final = "wheels.bridge_job_days"
 
 AGENT_EVENT: Final = "bridge.agent"  # on the organisation's channel: an agent changed, read it again
 OFFLINE_NOTIFICATION: Final = "bridge.offline"
@@ -346,6 +348,11 @@ class BridgeActivities:
 
     async def _tidy(self) -> None:
         now = _now()
+        old_jobs = now - timedelta(days=int(await self.config.get_int(JOB_DAYS)))
         async with self.db.platform_tx() as s:
             await s.execute(delete(BridgePairing).where(BridgePairing.expires_at < now - KEEP_CODES))
             await s.execute(delete(BridgePairingTry).where(BridgePairingTry.hour < now - KEEP_TRIES))
+            # one past its deadline too, whatever its status says: nobody waits for it any more
+            await s.execute(
+                delete(BridgeJob).where(BridgeJob.created_at < old_jobs, BridgeJob.deadline < now)
+            )

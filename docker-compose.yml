@@ -712,6 +712,11 @@ services:
       DCS_BRIDGE_PAIRING_KEY: ${DCS_BRIDGE_PAIRING_KEY:?run make env}
       DCS_BRIDGE_DEV_DIR: /var/lib/dcs/bridge
       DCS_BRIDGE_DEV_NAMES: localhost,127.0.0.1,bridge-relay
+      # The pieces agents send (ADR-0160). Dev shares the local S3 key; prod's role may only put under staging.
+      DCS_S3_ENDPOINT: http://s3:9000
+      DCS_S3_BUCKET: dcs-data-local
+      DCS_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-dcs-local}
+      DCS_S3_SECRET_KEY: ${S3_SECRET_KEY:?run make env}
     volumes:
       - bridge-ca:/var/lib/dcs/bridge
     ports: ["8443:8443"]

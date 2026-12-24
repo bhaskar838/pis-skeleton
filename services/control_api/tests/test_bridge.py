@@ -22,9 +22,17 @@ from temporalio.worker import Worker
 from control_api import bridge
 from control_api.audit import Actor
 from control_api.mailer import MemoryMailer
-from control_api.models import AuditEvent, BridgeAgent, BridgeEvent, BridgePairing, Membership, Notification
+from control_api.models import (
+    AuditEvent,
+    BridgeAgent,
+    BridgeEvent,
+    BridgeJob,
+    BridgePairing,
+    Membership,
+    Notification,
+)
 from control_api.realtime import MemoryPublisher, org_channel
-from control_api.testing import BRIDGE_PAIRING_KEY, seed_agent
+from control_api.testing import BRIDGE_PAIRING_KEY, seed_agent, seed_bridge_job
 from control_api.workflows.definitions import WORKFLOWS
 from control_api.workflows.inputs import BRIDGE_SWEEP_ACTIVITY, BRIDGE_SWEEP_WORKFLOW, BridgeSwept
 
@@ -332,6 +340,27 @@ async def test_the_sweep_deletes_old_codes_and_counts(
     async with control.state.db.platform_tx() as s:
         left = (await s.scalars(select(BridgePairing.id).where(BridgePairing.org_id == me))).all()
     assert list(left) == [ids[1]]
+
+
+async def test_the_sweep_deletes_old_jobs(
+    control: Any, cluster: Any, org: dict[str, Any], acts: bridge.BridgeActivities
+) -> None:
+    now, agent = datetime.now(UTC), await seed_agent(cluster, org["id"])
+
+    async def job(age: timedelta, **values: Any) -> uuid.UUID:
+        made = now - age
+        ends = {"send_by": made + timedelta(hours=12), "deadline": made + timedelta(hours=36), **values}
+        return await seed_bridge_job(cluster, org["id"], agent, created_at=made, **ends)
+
+    old = await job(timedelta(days=31))  # never sent: its machine was away
+    kept = [
+        await job(timedelta(days=29)),
+        await job(timedelta(days=31), send_by=now, deadline=now + timedelta(hours=1)),
+    ]
+    await ActivityEnvironment().run(acts.sweep)
+    async with control.state.db.platform_tx() as s:
+        left = set(await s.scalars(select(BridgeJob.id).where(BridgeJob.agent_id == agent)))
+    assert old not in left and left == set(kept)
 
 
 async def test_the_sweeps_workflow_runs_its_activity() -> None:
