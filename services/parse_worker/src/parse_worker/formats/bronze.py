@@ -7,6 +7,9 @@ parts afterwards (``parse_worker.bronze_store``). Layout under ``out_dir``::
     t001_<name>/part-00001.parquet      (a new part every ``rows_per_part`` rows)
     t002_<name>/part-00000.parquet
 
+A table that brings its dataset's name (``TableMeta.dataset``: a source read again and again, ADR-0163) keeps it, as an
+API's streams do (``vouchers``, ``vouchers-ledger_entries``); every other is numbered, being a place in one file.
+
 Every part has the table's value columns as text (as received), then ``__dcs_row_number`` (1..N over the whole
 table, dense, the preview cursor of plan D9) and ``__dcs_source_locator``. A table without rows still gets one part,
 so the dataset and its columns exist. Parquet metadata carries the parser, the table name, its locator, the
@@ -41,7 +44,9 @@ from parse_worker.formats.base import (
 BRONZE_VERSION = "1"
 ROWS_PER_PART = 1_000_000
 COMPRESSION = "zstd"
-DATASET_RE = re.compile(r"^t\d{3,}(_[a-z0-9]+)*$")
+DATASET_RE = re.compile(r"^(t\d{3,}(_[a-z0-9]+)*|[a-z][a-z0-9]*([_-][a-z0-9]+)*)$")
+NUMBERED_RE = re.compile(r"^t\d{3,}(_|$)")
+MAX_DATASET = 200  # characters: a dataset's name is part of its objects' keys
 PART_RE = re.compile(r"^part-\d{5}\.parquet$")
 _SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -57,7 +62,8 @@ class BronzePart:
 @dataclass(frozen=True)
 class BronzeDataset:
     """One table written as Parquet. ``checksum`` is ``sha256`` over ``"<file> <sha256>"`` lines of its parts in
-    order; ``schema_hash`` is ``sha256`` over the Bronze version and the column names and types."""
+    order; ``schema_hash`` is ``sha256`` over the Bronze version and the column names and types; ``key`` is the
+    table's (``TableMeta.key``), empty for most."""
 
     dataset: str
     name: str
@@ -70,6 +76,11 @@ class BronzeDataset:
     checksum: str
     parser: str
     warnings: list[str] = field(default_factory=list)
+    key: list[str] = field(default_factory=list)
+
+
+def dataset_name(value: object) -> bool:
+    return isinstance(value, str) and len(value) <= MAX_DATASET and DATASET_RE.fullmatch(value) is not None
 
 
 def dataset_dir(index: int, name: str) -> str:
@@ -185,7 +196,11 @@ def write_bronze(
             raise ValueError(f"table {meta.name!r}: columns must be unique and match the header cells")
         if meta.source_types and len(meta.source_types) != len(meta.columns):
             raise ValueError(f"table {meta.name!r}: source types must match the columns")
-        name = dataset_dir(index, meta.name)
+        if meta.dataset is not None and (not dataset_name(meta.dataset) or NUMBERED_RE.match(meta.dataset)):
+            raise ValueError(f"table {meta.name!r}: not a name for a dataset")
+        if not set(meta.key) <= set(meta.original_columns):
+            raise ValueError(f"table {meta.name!r}: its key names columns it does not have")
+        name = meta.dataset or dataset_dir(index, meta.name)
         directory = out_dir / name
         directory.mkdir()
         schema = bronze_schema(meta, parser)
@@ -213,6 +228,7 @@ def write_bronze(
                 checksum="sha256:" + hashlib.sha256(lines.encode()).hexdigest(),
                 parser=parser,
                 warnings=list(meta.warnings),
+                key=list(meta.key),
             )
         )
     return datasets
@@ -234,16 +250,23 @@ def dataset_from_dict(value: Any) -> BronzeDataset:
         ds = TypeAdapter(BronzeDataset).validate_python(value, strict=False)
     except ValidationError as exc:
         raise InvalidDescriptionError(f"malformed dataset description ({exc.error_count()} errors)") from None
-    if not DATASET_RE.match(ds.dataset) or not ds.parts:
+    if not dataset_name(ds.dataset) or not ds.parts:
         raise InvalidDescriptionError("invalid dataset name or no parts")
     for part in ds.parts:
-        if not PART_RE.match(part.file) or not _HEX64.match(part.sha256) or part.rows < 0 or part.bytes < 0:
+        if (
+            not PART_RE.fullmatch(part.file)
+            or not _HEX64.match(part.sha256)
+            or part.rows < 0
+            or part.bytes < 0
+        ):
             raise InvalidDescriptionError("invalid part")
     if len({p.file for p in ds.parts}) != len(ds.parts) or sum(p.rows for p in ds.parts) != ds.row_count:
         raise InvalidDescriptionError("parts do not add up")
     folded = {c.casefold() for c in ds.columns}
     if len(folded) != len(ds.columns) or len(ds.columns) != len(ds.original_columns):
         raise InvalidDescriptionError("columns must be unique and match the header cells")
+    if not set(ds.key) <= set(ds.original_columns) or len(set(ds.key)) != len(ds.key):
+        raise InvalidDescriptionError("the key names columns the dataset does not have")
     lines = "\n".join(f"{p.file} {p.sha256}" for p in ds.parts)
     if (
         not _DIGEST.match(ds.schema_hash)

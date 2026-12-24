@@ -4,11 +4,13 @@
    version back: nothing is proposed again (re-mapping is the Workbench's, P2-T13b). Otherwise its facts: the
    committed dataset, its profile and its columns' profiles. A dataset without them is refused.
 2. **The organisation's locale**: its country and the books' currency (business profile), from the Control DB.
-   A later dataset of an API stream or a database table whose earlier dataset has a live mapping
+   A later dataset of an API stream, a database table or a paired machine's whose earlier one has a live mapping
    (``dcs_transform.carry.root``) gets a copy of it, carried from it, when it has the columns the mapping needs
    (``carry.needs``; P4-T7a2, ADR-0120; ADR-0155): no template, rules or model, and it is auto-acceptable while
    ``fuel_lines.auto_accept`` is on. One that lacks some, or whose rows the source now tells apart by other columns,
-   is mapped afresh below and waits for a person whatever its confidence, with a note saying which.
+   is mapped afresh below and waits for a person whatever its confidence, with a note saying which. A stream a
+   read of a Tally company only brings along (``dcs_cbm.templates.kept``, ADR-0163) is ``KEPT`` in Bronze: no
+   version, no model, no review item.
 3. **Rules first** (ADR-0049): ``classify`` and the rule draft. The worker's ``EntityIndex`` (ADR-0060) tells the
    classifier how close the dataset's name and headers are to each entity, and its ``Calibration`` (ADR-0061) what
    the classifier's confidence has meant on the corpus. Mapping Memory (P2-T8c, ADR-0063 §5) says which fields people
@@ -85,6 +87,7 @@ from control_api.tenant_rw import CredentialError, TenantRw
 from dcs_cbm import CBM_VERSION
 from dcs_cbm.entities import CBM
 from dcs_cbm.model import EntityDef
+from dcs_cbm.templates import kept
 from dcs_common import context
 from dcs_common.tenant import TenantContext
 from dcs_contracts.llm import LlmMode
@@ -153,6 +156,7 @@ DECIDED_EVENT = "mapping.spec_decided"
 MODEL_UNAVAILABLE = "ModelUnavailable"
 FIRST_VERSION = 1
 NO_TARGET = "no column names a field of any CBM entity"
+KEPT = "kept in Bronze as it came: no template needs it"
 NO_VALID_SPEC = "neither the model's answer nor the rule draft is a valid Mapping Spec"
 CARRIED = "carried from the stream's mapping {spec_id} (version {version} of dataset {dataset_id})"
 CANNOT_CARRY = "the stream's mapping needs columns this dataset lacks ({columns}): it waits for a person"
@@ -327,6 +331,9 @@ class MappingActivities:
         decision = await self._templated(
             ctx, data, locale, review=review is not None
         )  # a known export: no classifier, no model (P2-T10)
+        if decision is None and review is None and kept(data.parser, data.name, keyed=data.key_held):
+            log.info("dataset kept as it came", extra={"dataset_id": data.dataset_id})
+            return MappingResult(data.dataset_id, "KEPT", notes=[KEPT])
         if decision is None:
             data = wide.unpivoted(data) or data  # a column per month: read as a row per month (P2-T6b2)
             decision, notes = await self._proposed(ctx, data, locale, review=review is not None)

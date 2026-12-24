@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import hashlib
 import json
@@ -14,6 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from parse_worker.archives import renumber
 from parse_worker.contracts import SniffResult
 from parse_worker.formats import (
     ROW_NUMBER,
@@ -32,7 +34,14 @@ from parse_worker.formats import (
     row_locator,
     write_bronze,
 )
-from parse_worker.formats.bronze import DATASET_RE, PART_RE, dataset_dir, schema_hash
+from parse_worker.formats.bronze import (
+    DATASET_RE,
+    PART_RE,
+    InvalidDescriptionError,
+    dataset_dir,
+    dataset_from_dict,
+    schema_hash,
+)
 from parse_worker.testing import FakeParser, TableSpec
 
 
@@ -326,6 +335,37 @@ def test_writer_refuses_batches_that_do_not_match_the_table(tmp_path: Path) -> N
         write_bronze([ExtractedTable(dup, iter([]))], fresh(tmp_path, "3"), parser="x/1")
     with pytest.raises(ValueError, match="positive"):
         write_bronze([], tmp_path, parser="x/1", rows_per_part=0)
+
+
+def test_a_table_may_bring_its_datasets_name_and_key(tmp_path: Path) -> None:
+    named = TableMeta(
+        "Vouchers", {"table": 1}, ["_key", "date"], ["_key", "date"], dataset="vouchers", key=["_key"]
+    )
+    (ds,) = write_bronze([ExtractedTable(named, iter([]))], fresh(tmp_path, "1"), parser="x/1")
+    assert (ds.dataset, ds.name, ds.key) == ("vouchers", "Vouchers", ["_key"])
+    described = dataclasses.asdict(ds)
+    assert dataset_from_dict(described) == ds
+    assert dataset_from_dict({k: v for k, v in described.items() if k != "key"}).key == []  # an older report
+    for wrong in ({"key": ["id"]}, {"key": ["_key", "_key"]}, {"dataset": "a/b"}, {"dataset": "_reports"}):
+        with pytest.raises(InvalidDescriptionError):
+            dataset_from_dict(described | wrong)
+    for n, wrong in enumerate(({"dataset": "t001_x"}, {"dataset": "../x"}, {"key": ["id"]})):
+        broken = ExtractedTable(dataclasses.replace(named, **wrong), iter([]))
+        out = fresh(tmp_path, f"w{n}")
+        with pytest.raises(ValueError, match=r"dataset|key"):
+            write_bronze([broken], out, parser="x/1")
+
+
+def test_inside_an_archive_every_table_is_numbered(tmp_path: Path) -> None:
+    metas = [
+        TableMeta("a", {"table": 1}, ["x"], ["x"], dataset="vouchers-ledger_entries"),
+        TableMeta("b", {"table": 2}, ["x"], ["x"]),
+    ]
+    tables = [ExtractedTable(meta, iter([])) for meta in metas]
+    made, moved = fresh(tmp_path, "made"), fresh(tmp_path, "moved")
+    datasets = renumber(made, moved, write_bronze(tables, made, parser="x/1"), 7)
+    assert [d.dataset for d in datasets] == ["t007_vouchers_ledger_entries", "t008_b"]
+    assert all((moved / d.dataset / "part-00000.parquet").is_file() for d in datasets)
 
 
 @pytest.mark.parametrize(

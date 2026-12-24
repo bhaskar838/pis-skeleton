@@ -33,7 +33,22 @@ def test_prefix_layout_and_name_check() -> None:
     assert bronze_prefix(TENANT, "src-1", "t001_members", "b-1") == (
         f"tenants/{TENANT}/bronze/src-1/t001_members/batch=b-1/"
     )
-    for bad in ("../t001", "t001/../../x", "members", "t1_x", "T001"):
+    assert "/src-1/vouchers-ledger_entries/" in bronze_prefix(
+        TENANT, "src-1", "vouchers-ledger_entries", "b-1"
+    )
+    for bad in (
+        "../t001",
+        "t001/../../x",
+        "T001",
+        "_reports",
+        "vouchers-",
+        "a--b",
+        "a.b",
+        "1a",
+        "",
+        "a" * 201,
+        "a\n",
+    ):
         with pytest.raises(BronzeOutputError, match="dataset name"):
             bronze_prefix(TENANT, "src-1", bad, "b-1")
 

@@ -1169,6 +1169,42 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.tally_window_days",
+        "wheels",
+        "Read Tally back for (days)",
+        "Every sync of a Tally company reads the vouchers of this many days again, and every master. Tally says only "
+        "that something changed, not what.",
+        "int",
+        60,
+        min=1,
+        max=366,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.tally_whole_days",
+        "wheels",
+        "Read whole years of Tally every (days)",
+        "How often a Tally company's current and previous financial years are read again, for vouchers dated back or "
+        "changed long after their day. Nothing is read when the company has not changed since the last time.",
+        "int",
+        7,
+        min=1,
+        max=90,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.tally_months_per_export",
+        "wheels",
+        "Months in one Tally export",
+        "Tally's window stands still while it makes an export. More months in one make a first read shorter, and "
+        "each pause longer for the person who works in Tally.",
+        "int",
+        1,
+        min=1,
+        max=12,
+        used_from="P5",
+    ),
+    SettingDef(
         "wheels.catalog_match_percent",
         "wheels",
         "Catalog match score (%)",

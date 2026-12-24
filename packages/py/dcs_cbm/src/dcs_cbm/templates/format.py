@@ -20,6 +20,10 @@ the Mapping Spec from the template instead of guessing (no classifier, no model)
   number has one row per item, and the rules map those better. Without key roles, the rules choose the key.
 - **Which template**: one bound to a parser (``tally``) and a stream before a generic one, then the one that found
   the most roles.
+- **Children**: the worker makes a child when the dataset has a column that only the child reads. ``when`` names the
+  children a record makes by what it is (P5-T7b, ADR-0163): a Tally ledger under Sundry Debtors is a customer,
+  whatever else the export says about it. Such a child is made for the rows its condition holds for (every row
+  without one), and refers to those made before it.
 
 Released templates never change: a new mapping is a new version, so a spec's provenance always says what wrote it.
 """
@@ -78,6 +82,9 @@ class Template:
     min_roles: int = 1  # roles a dataset must have, the required ones included
     refuses: tuple[str, ...] = ()  # normalised headers that rule the template out
     row_filters: tuple[Dsl, ...] = field(default=())  # rows to leave out, when the roles they read are there
+    when: Mapping[str, Dsl | None] = field(
+        default_factory=dict
+    )  # child -> the rows that make it (None: every row)
 
     @property
     def id(self) -> str:

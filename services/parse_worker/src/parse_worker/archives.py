@@ -79,7 +79,7 @@ from parse_worker.contracts import (
 )
 from parse_worker.events import publish_status
 from parse_worker.formats.archive import ARCHIVE_VERSION, ENTRIES, LISTING, Limits
-from parse_worker.formats.bronze import BronzeDataset
+from parse_worker.formats.bronze import NUMBERED_RE, BronzeDataset
 from parse_worker.formats.copybook import COPYBOOK, DATA_FORMATS
 from parse_worker.formats.email import MAIL_PARSER, MESSAGE_FORMATS
 from parse_worker.formats.registry import Registry, default_registry
@@ -330,10 +330,14 @@ def _sha256(path: Path) -> str:
 
 
 def renumber(src: Path, dst: Path, datasets: list[BronzeDataset], start: int) -> list[BronzeDataset]:
-    """Move a member's datasets into ``dst`` under batch-wide numbers (``t001_…`` continues across members)."""
+    """Move a member's datasets into ``dst`` under batch-wide numbers (``t001_…`` continues across members); one that
+    brought a name of its own is a place in this archive like any other."""
     moved: list[BronzeDataset] = []
-    for index, ds in enumerate(datasets, start=start):
-        name = _INDEX.sub(f"t{index:03d}", ds.dataset, count=1)  # names were validated (DATASET_RE)
+    for index, ds in enumerate(datasets, start=start):  # names were validated (bronze.dataset_name)
+        if NUMBERED_RE.match(ds.dataset):
+            name = _INDEX.sub(f"t{index:03d}", ds.dataset, count=1)
+        else:
+            name = f"t{index:03d}_{ds.dataset.replace('-', '_')}"
         (src / ds.dataset).rename(dst / name)
         moved.append(replace(ds, dataset=name))
     return moved

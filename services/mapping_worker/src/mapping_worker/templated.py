@@ -11,7 +11,9 @@ writes the proposal, with the provenance ``template:<name>@<version>``:
   (a date that reads day-first and month-first alike is 0.7). A template's spec is therefore accepted without review
   when its columns hold what it expects, its key is unique and the dry run finds nothing (ADR-0062).
 - A child is created only when the dataset has a role that the child reads and the target does not, and its
-  required fields are filled; otherwise its columns stay in ``attributes``, as the rule draft leaves them.
+  required fields are filled; otherwise its columns stay in ``attributes``, as the rule draft leaves them. A child
+  the template makes by what the record is (``when``, ADR-0163) needs no column of its own: each field that reads the
+  source is read only in the rows its condition holds for, so the other rows make none.
 - The row filters are the template's, for the roles the dataset has, and the rules' subtotal filters.
 
 The worker asks the model nothing about a dataset a template knows. When the template cannot fill its target's
@@ -20,14 +22,14 @@ required fields from this dataset's columns, ``propose`` returns None and the ru
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 from dcs_cbm.model import EntityDef, FieldType
 from dcs_cbm.templates import CURRENCY, TEMPLATES, Dsl, Found, Template, match
 from dcs_dsl import Call, Expr, Literal, Map, parse, unparse
 from mapping_worker.classify import Match, fit
-from mapping_worker.facts import Dataset, Locale
+from mapping_worker.facts import Column, Dataset, Locale
 from mapping_worker.proposal import FieldProposal, Proposal, call, col, columns_read, ref
 from mapping_worker.rules import MAX_FILTERS, UNIQUE_KEY, entity_fields, row_filters, source_key
 
@@ -36,13 +38,27 @@ CURRENCY_FIELD = "currency"
 
 
 def find(dataset: Dataset, templates: tuple[Template, ...] = TEMPLATES) -> Found | None:
-    """The template that knows the dataset, with its roles' columns, or None."""
-    return match(
-        templates,
-        [c.names for c in dataset.columns],
-        parser=dataset.parser,
-        stream=dataset.name,
-        unique=lambda name: dataset.is_unique(dataset.column(name)),
+    """The template that knows the dataset, with its roles' columns, or None.
+
+    The profile counts distinct values by estimate, and 30 GUIDs may count as 28. Where the source itself says what
+    tells its rows apart, a template of that source needs its key's column filled, not counted as unique; one any
+    export may match still does, as a repeated key there means its rows are not what the template takes them for."""
+
+    def matched(some: tuple[Template, ...], unique: Callable[[Column], bool]) -> Found | None:
+        return match(
+            some,
+            [c.names for c in dataset.columns],
+            parser=dataset.parser,
+            stream=dataset.name,
+            unique=lambda name: unique(dataset.column(name)),
+        )
+
+    def filled(column: Column) -> bool:
+        return dataset.is_unique(column) or (dataset.key_held and column.null_count == 0)
+
+    bound = tuple(t for t in templates if t.parser is not None)
+    return matched(bound, filled) or matched(
+        tuple(t for t in templates if t.parser is None), dataset.is_unique
     )
 
 
@@ -63,11 +79,20 @@ def propose(
     fields: dict[str, dict[str, FieldProposal]] = {}
     for entity, values in template.fields.items():
         child = entity != template.target
-        if child and not (_roles(template, entity) - target_roles) & found.columns.keys():
+        said = entity in template.when  # the record is one of these by what it is
+        if child and not said and not (_roles(template, entity) - target_roles) & found.columns.keys():
             continue
         out = _entity(entities[entity], values, found, dataset, locale, notes)
+        if said and not any(columns_read(f.expr) for f in out.values()):
+            continue  # nothing of the source would tell the rows that make one from the others
+        if said and (condition := template.when[entity]) is not None:
+            held = _written(condition, found.columns, None)
+            if held is None:  # pragma: no cover - a condition reads required roles (test_templates)
+                continue
+            out = {name: _only(held, f) for name, f in out.items()}
         if child:
-            out = {**_refs(entities[entity], template.target), **out}
+            made = [e for e in fields if e in template.when] if said else []
+            out = {**_refs(entities[entity], (template.target, *made)), **out}
         missing = [f.name for f in entities[entity].fields if f.spec.required and f.name not in out]
         if missing and not child:
             return None
@@ -146,13 +171,21 @@ def _entity(
     return out
 
 
-def _refs(definition: EntityDef, target: str) -> dict[str, FieldProposal]:
-    """A child's references to the target: the row the same source row made (``ref``)."""
+def _refs(definition: EntityDef, made: tuple[str, ...]) -> dict[str, FieldProposal]:
+    """A child's references to the target, and to the children the template says it belongs to: the rows the same
+    source row made (``ref``)."""
     return {
-        f.name: FieldProposal(unparse(ref(target)), 1.0)
+        f.name: FieldProposal(unparse(ref(f.spec.ref)), 1.0)
         for f in definition.fields
-        if f.type is FieldType.REF and f.spec.ref == target
+        if f.type is FieldType.REF and f.spec.ref is not None and f.spec.ref in made
     }
+
+
+def _only(held: str, value: FieldProposal) -> FieldProposal:
+    """The field in the rows the condition holds for; one that reads nothing makes no row, and stays as it is."""
+    if not columns_read(value.expr):
+        return value
+    return replace(value, expr=unparse(call("if_", parse(held), parse(value.expr), Literal(None))))
 
 
 def _roles(template: Template, entity: str) -> frozenset[str]:

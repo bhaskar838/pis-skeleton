@@ -70,9 +70,9 @@ class Floors:
     auto_wrong: int  # shapes accepted without review with a wrong target, or none fitting
 
 
-STEP = Floors(top1=63, auto_right=6, auto_wrong=0)
-FIELD_F1 = 0.775  # the final specs' fields against the labels (P2-T14; a member's party, P3-T4c)
-TEMPLATED = 6  # shapes a mapping template maps: Tally's vouchers and lines, two registers, two customer lists
+STEP = Floors(top1=63, auto_right=7, auto_wrong=0)
+FIELD_F1 = 0.778  # the final specs' fields against the labels (P2-T14; Tally's ledgers by a template, P5-T7b)
+TEMPLATED = 7  # shapes a mapping template maps: three of Tally's, two registers, two customer lists
 LABELLED_COLUMNS = 462  # columns of the labelled shapes that some CBM field holds
 
 

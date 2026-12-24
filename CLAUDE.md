@@ -27,7 +27,8 @@ Commit format: conventional commits.
   generated: change an entity, then `uv run python -m dcs_cbm.codegen --migration <slug>` and add the revision to
   `SCHEMA_VERSIONS` in `migrate.py`. `templates/`: mapping templates (ADR-0067), known exports as roles named by
   their headers and the fields they fill; a released template never changes (a new mapping is a new version), and
-  `test_templates.py` checks each fits the CBM
+  `test_templates.py` checks each fits the CBM. `Template.when` (ADR-0163): a child a record makes by what it is; `kept`:
+  Tally's streams that stay in Bronze unasked (the mapping step answers `KEPT`)
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043, ADR-0064): Lark grammar, type checker, compiler to DuckDB and Postgres
   SQL with `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run, and a
   place in `test_properties.py`'s generator. Patterns go through `regex.py`'s subset, which both engines read alike.
@@ -51,7 +52,8 @@ Commit format: conventional commits.
   when it changes. `carry` (ADR-0120): an API stream's later dataset copies its stream's live version
   (`mapping_spec.carried_from`, never `carried:` in the provenance) when it has the columns `needs` names; a copy
   compiles `sparse` (a missing optional column is null), `tps.live` leaves copies out, and `follow` moves them when
-  their root is replaced (a person's acceptance, a restore). No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
+  their root is replaced (a person's acceptance, a restore); so do a database's tables and the Bridge's named ones
+  (`STREAMED`). No Temporal, S3 or settings code here: the transform worker brings those (and each lookup's
   Bronze, and the tenant's `Keys`)
 - LLM boundary (ADR-0044, plan D4): `lint-imports` (in `make lint`) forbids the Model Gateway and LLM SDKs on the
   transform and data path; a package added to that path goes into the contract in `pyproject.toml`.
@@ -437,7 +439,10 @@ Commit format: conventional commits.
   `acquire-bridge`) until it is answered or given up (`given_up`'s reasons), `bridge_collect` joins its pieces into files
   (`BrokenAnswerError` for anything that is not what it says), `sources.drive_files` with channel `bridge` makes them
   uploads, `bridge_commit` keeps the reader's state, `bridge_drop` always runs. An adapter is a `BridgeReader` in
-  `worker.READERS`; tests use `testing.Books` and `testing.answered`
+  `worker.READERS`; tests use `testing.Books` and `testing.answered`. `tally.py` (ADR-0163): `TallyReader` says which days
+  are asked for (`wheels.tally_*`) and makes an answer one ZIP, a `BridgeBundle` (`tally-bundle`), which the parse worker's
+  `formats/tally.read_bundle` reads as one export: every row has a `_key` that is the same in every read, a ledger the
+  `_group` of Tally's own it sits under
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -572,7 +577,8 @@ Commit format: conventional commits.
   month, passed on byte for byte and read on the way (`walk`): an answer about another company, other days or cut short is a
   `trouble`, an empty export has no part; one question at a time per address, private addresses only. `internal/tallysim`
   and `cmd/tally-sim` stand in for TallyPrime from a folder of exports per company (never installed; a changed file moves the
-  alteration numbers); a real TallyPrime is not checked yet (P5-Q3)
+  alteration numbers); a real TallyPrime is not checked yet (P5-Q3).
+  `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

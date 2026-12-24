@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from dcs_contracts.workflows import TALLY_BUNDLE
 from parse_worker.contracts import SniffResult
 
 if TYPE_CHECKING:
@@ -55,6 +56,7 @@ MIME: dict[str, str] = {
     "iwork": "application/vnd.apple.iwork",
     "bacpac": "application/vnd.microsoft.bacpac",
     "epub": "application/epub+zip",
+    "tally-bundle": TALLY_BUNDLE,
     "zip": "application/zip",
     "xls": "application/vnd.ms-excel",
     "doc": "application/msword",
@@ -287,6 +289,7 @@ _ODF = {
     "application/vnd.oasis.opendocument.text": "odt",
     "application/vnd.oasis.opendocument.presentation": "odp",
     "application/epub+zip": "epub",
+    TALLY_BUNDLE: "tally-bundle",  # one read of a Tally company, made by DCS itself (ADR-0163)
 }
 
 

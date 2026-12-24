@@ -33,6 +33,7 @@ from acquire_worker.contracts import BRIDGE_TASK_QUEUE, SYNC_TASK_QUEUE
 from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.discovery import DiscoveryActivities
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
+from acquire_worker.tally import TallyReader
 from acquire_worker.tokens import TokenActivities
 from acquire_worker.workflows import WORKFLOWS
 from control_api.config import ConfigRegistry
@@ -54,7 +55,7 @@ SYNCS_AT_ONCE = 4
 SHORT_AT_ONCE = 20
 WAITS_AT_ONCE = 500  # runs waiting for a paired machine: each sleeps, and looks at one row every 15 seconds
 
-READERS: dict[str, BridgeReader] = {}  # by adapter; Tally's comes with P5-T7b
+READERS: dict[str, BridgeReader] = {TallyReader.adapter: TallyReader()}  # by adapter
 
 
 async def record_versions(

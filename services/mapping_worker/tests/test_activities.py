@@ -530,6 +530,28 @@ async def test_a_known_export_is_mapped_by_its_template_without_the_model(
     assert h.provider.requests == [] and h.meter.calls == []  # neither asked nor metered
 
 
+async def test_what_a_read_of_a_tally_company_only_brings_along_is_kept(
+    make: Any, entities: dict[str, EntityDef], dictionary: dict[str, Any]
+) -> None:
+    """ADR-0163: neither the model nor a person is asked about a company's groups."""
+    groups = dataclasses.replace(
+        make(Column("@name", "text", 0, 30), Column("parent", "text", 0, 9), name="groups", rows=30),
+        parser="tally",
+    )
+    keyed = dataclasses.replace(
+        groups, columns=(*groups.columns, Column("_key", "text", 0, 30)), key=("_key",)
+    )
+    h = harness(keyed, entities, dictionary)
+    result = await h.run(h.inp(keyed.dataset_id))
+    assert (result.status, result.spec_id, result.created) == ("KEPT", None, False)
+    assert result.notes == ["kept in Bronze as it came: no template needs it"]
+    assert h.conn.specs == [] and h.conn.reviews == {}
+    assert h.provider.requests == [] and h.meter.calls == []
+    # the same table in a file someone sent is asked about, as any is
+    h = harness(groups, entities, dictionary)
+    assert (await h.run(h.inp(groups.dataset_id))).status != "KEPT"
+
+
 async def test_the_model_sees_masked_values_only(h: Harness, members: Dataset) -> None:
     await h.run(h.inp(members.dataset_id))
     request = h.provider.requests[0]

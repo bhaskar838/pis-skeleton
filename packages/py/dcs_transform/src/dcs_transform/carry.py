@@ -1,9 +1,10 @@
-"""Carried versions (P4-T7a2, plan D9, ADR-0120; a database's tables, ADR-0155): a stream's later batches keep its
-mapping.
+"""Carried versions (P4-T7a2, plan D9, ADR-0120; a database's tables, ADR-0155; a paired machine's, ADR-0163): a
+stream's later batches keep its mapping.
 
-An API source's streams, and a database source's tables, get a new dataset with every sync. A stream's first dataset
-is mapped as any dataset is (a template, the rules, the model, a person); each later one gets a copy of the stream's
-mapping, ``carried_from`` it, when the copy can load it: the dataset has every column the mapping needs (``needs``).
+An API source's streams, a database source's tables and what the Bridge reads get a new dataset with every sync. A
+stream's first dataset is mapped as any dataset is (a template, the rules, the model, a person); each later one gets a
+copy of the stream's mapping, ``carried_from`` it, when the copy can load it: the dataset has every column the mapping
+needs (``needs``).
 A column that only optional fields read may be missing (an API batch's Bronze has only the fields its records hold): a
 carried version compiles ``sparse`` and reads it as null.
 
@@ -41,7 +42,7 @@ from dcs_dsl import DslError, parse
 from dcs_transform.compiler import columns_in, made_columns
 
 AUTO_ACCEPTED = "AUTO_ACCEPTED"
-STREAMED = ("API", "DATABASE")  # channels whose streams come again with every sync (raw_registry's spelling)
+STREAMED = ("API", "BRIDGE", "DATABASE")  # channels whose streams come again with every sync
 CARRIED_ACTION = "mapping.spec_carried"  # details: the dataset, the version and the version it copies
 
 
@@ -94,6 +95,10 @@ def document(root: Mapping[str, Any], dataset_id: uuid.UUID, version: int, statu
     }
 
 
+# A paired machine may also send files as they are. A table of one has its place in the file for a name (``t001_data``),
+# and the next file's may be another table altogether.
+_NAMED = "(me.channel <> 'BRIDGE' OR me.stream !~ '^t[0-9]{3,}(_|$)')"
+
 # The key the batch's manifest gives the dataset's stream; null when it gives none (a child table's, a file's).
 _KEY = (
     "(SELECT e.entry -> 'primary_key' FROM jsonb_array_elements(b.manifest -> 'streams') AS e(entry) "
@@ -113,7 +118,8 @@ async def root(conn: asyncpg.Connection, dataset_id: uuid.UUID) -> Root | None:
         "FROM me, mapping.mapping_spec s "
         "JOIN raw_registry.raw_dataset d ON d.id = s.dataset_id "
         "JOIN raw_registry.ingestion_batch b ON b.id = d.batch_id "
-        "WHERE me.channel = ANY($3::text[]) AND d.source_id = me.source_id AND d.stream = me.stream AND d.id <> $1 "
+        f"WHERE me.channel = ANY($3::text[]) AND {_NAMED} "
+        "AND d.source_id = me.source_id AND d.stream = me.stream AND d.id <> $1 "
         "AND b.channel = me.channel "
         "AND b.status = 'committed' AND b.extracted_at <= me.extracted_at "
         "AND s.status = ANY($2::text[]) AND s.carried_from IS NULL "

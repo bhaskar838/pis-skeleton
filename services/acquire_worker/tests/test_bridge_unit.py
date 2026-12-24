@@ -3,11 +3,13 @@ files only when every one is what the answer says, and when DCS stops waiting.""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
+import io
 import threading
 import uuid
+import zipfile
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -16,16 +18,19 @@ import pytest
 from temporalio.exceptions import ApplicationError
 
 from acquire_worker.bridge import (
+    BridgeBundle,
     BridgeFile,
     BrokenAnswerError,
     Piece,
     bridge_config,
     bridge_job_id,
+    bundled,
     checked,
     given_up,
     join,
     offers,
     unpacked,
+    version_of,
 )
 from acquire_worker.storage import delete_prefix
 from acquire_worker.testing import Pieces, answered
@@ -39,17 +44,40 @@ def kept(pieces: Pieces) -> dict[int, Piece]:
     return {i: Piece(len(d), hashlib.sha256(d).digest(), c) for i, (d, c) in enumerate(pieces)}
 
 
-def joined(part: pb.Part, pieces: Pieces, into: Path, **changed: Any) -> bytes:
-    join(part, changed.get("known", kept(pieces)), lambda i: pieces[i][0], into, GO)
-    return into.read_bytes()
+def joined(part: pb.Part, pieces: Pieces, **changed: Any) -> bytes:
+    out = io.BytesIO()
+    join(part, changed.get("known", kept(pieces)), lambda i: pieces[i][0], out, GO)
+    return out.getvalue()
 
 
-def test_a_part_is_its_pieces_unpacked_and_joined(tmp_path: Path) -> None:
+def test_a_part_is_its_pieces_unpacked_and_joined() -> None:
     finished, pieces = answered((1, b"<GROUPS/>"), (2, LEDGERS))
     assert {c for _, c in pieces} == {"zstd", "none"} and len(pieces) == 7
-    assert [joined(p, pieces, tmp_path / "x") for p in finished.parts] == [b"<GROUPS/>", LEDGERS]
+    assert [joined(p, pieces) for p in finished.parts] == [b"<GROUPS/>", LEDGERS]
     empty, pieces = answered((1, b""))
-    assert pieces == [(pieces[0][0], "zstd")] and joined(empty.parts[0], pieces, tmp_path / "x") == b""
+    assert pieces == [(pieces[0][0], "zstd")] and joined(empty.parts[0], pieces) == b""
+
+
+def test_a_bundle_is_a_zip_that_names_itself_and_is_the_same_every_time() -> None:
+    finished, pieces = answered((1, b"<GROUPS/>"), (2, LEDGERS))
+    one, two = (BridgeFile(p, n) for p, n in zip(finished.parts, ("a.xml", "b.xml"), strict=True))
+    bundle = BridgeBundle("x.zip", "application/x-test", (one, two))
+    made = []
+    for _ in range(2):
+        out = io.BytesIO()
+        bundled(bundle, kept(pieces), lambda i: pieces[i][0], out, GO)
+        made.append(out.getvalue())
+    assert made[0] == made[1] and made[0][30:56] == b"mimetypeapplication/x-test"
+    with zipfile.ZipFile(io.BytesIO(made[0])) as read:
+        assert read.namelist() == ["mimetype", "a.xml", "b.xml"] and read.testzip() is None
+        assert (read.read("a.xml"), read.read("b.xml")) == (b"<GROUPS/>", LEDGERS)
+    # an upload is known by what its parts are, not by how they were packed
+    renamed = dataclasses.replace(bundle, members=(one, dataclasses.replace(two, name="c.xml")))
+    assert len({version_of(bundle), version_of(renamed), version_of(one), version_of(two)}) == 4
+    assert version_of(one) == hashlib.sha256(b"<GROUPS/>").hexdigest()
+    finished.parts[1].sha256 = b"x" * 32
+    with pytest.raises(BrokenAnswerError, match="not what it says"):
+        bundled(bundle, kept(pieces), lambda i: pieces[i][0], io.BytesIO(), GO)
 
 
 @pytest.mark.parametrize(
@@ -64,7 +92,7 @@ def test_a_part_is_its_pieces_unpacked_and_joined(tmp_path: Path) -> None:
         ("cut short", "cannot be unpacked|not what it says"),
     ],
 )
-def test_an_answer_that_is_not_what_it_says_makes_no_file(what: str, says: str, tmp_path: Path) -> None:
+def test_an_answer_that_is_not_what_it_says_makes_no_file(what: str, says: str) -> None:
     finished, pieces = answered((2, LEDGERS))
     part, known = finished.parts[0], kept(pieces)
     match what:
@@ -85,7 +113,7 @@ def test_an_answer_that_is_not_what_it_says_makes_no_file(what: str, says: str, 
             pieces[4] = (pieces[4][0][:-9], "zstd")
             known = kept(pieces)
     with pytest.raises(BrokenAnswerError, match=says):
-        joined(part, pieces, tmp_path / "x", known=known)
+        joined(part, pieces, known=known)
 
 
 def test_a_small_piece_never_unpacks_into_more_than_it_may() -> None:
@@ -97,12 +125,12 @@ def test_a_small_piece_never_unpacks_into_more_than_it_may() -> None:
     assert 0 < sum(blocks) <= 5_000_000
 
 
-def test_joining_stops_when_the_activity_does(tmp_path: Path) -> None:
+def test_joining_stops_when_the_activity_does() -> None:
     finished, pieces = answered((2, LEDGERS))
     stop = threading.Event()
     stop.set()
     with pytest.raises(InterruptedError):
-        join(finished.parts[0], kept(pieces), lambda i: pieces[i][0], tmp_path / "x", stop)
+        join(finished.parts[0], kept(pieces), lambda i: pieces[i][0], io.BytesIO(), stop)
 
 
 def test_parts_are_in_order_apart_and_no_larger_than_dcs_takes() -> None:
@@ -119,6 +147,15 @@ def test_parts_are_in_order_apart_and_no_larger_than_dcs_takes() -> None:
         checked(files[::-1], 9999, 9999)
     with pytest.raises(BrokenAnswerError, match="the same file"):
         checked([files[0], BridgeFile(files[1].part, "0.xml")], 9999, 9999)
+    whole = BridgeBundle("all.zip", "x/y", tuple(files))
+    checked([whole], 6000, 3000)
+    with pytest.raises(BrokenAnswerError, match="larger than DCS takes"):
+        checked([whole], 5999, 3000)
+    with pytest.raises(BrokenAnswerError, match="share a piece"):
+        checked([whole, files[1]], 9999, 9999)
+    twice = BridgeBundle("all.zip", "x/y", (files[0], BridgeFile(files[1].part, "0.xml")))
+    with pytest.raises(BrokenAnswerError, match="the same file"):
+        checked([twice], 9999, 9999)
 
 
 NOW = datetime(2026, 4, 1, 12, tzinfo=UTC)

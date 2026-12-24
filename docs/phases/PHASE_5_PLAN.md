@@ -92,7 +92,7 @@ each milestone end. Tasks may split while building, never merge silently.
 | P5-T4a | bridge-agent core: configuration, pairing, key storage (DPAPI, 0600), mTLS client, the stream with backoff, proxies, the typed dispatcher, redacted logs | `bridge_agent/` | |
 | P5-T4b | Agent spool and resume, throttling and business hours, the Windows service and systemd unit, the local page (pairing, status, logs, allowlist, pause) | `bridge_agent/` | |
 | P5-T5a | `tally` adapter (companies, masters, Day Book by month, alteration-ID gate, re-export windows) and the Tally simulator | `bridge_agent/adapters/tally/`, `bridge_agent/tallysim/` | |
-| P5-T7b | Tally into core: masters templates, several companies, three financial years; an integration test from the simulator through agent, relay and file pipeline to core | `dcs_cbm/templates/tally.py`, `tests/bridge/` | |
+| P5-T7b | Tally into core: masters templates, several companies, three financial years; an integration test from the simulator through agent, relay and file pipeline to core. While building: what the reader asks for and when (`acquire_worker/tally.py`) is here, not in P5-T5a | `dcs_cbm/templates/tally.py`, `acquire_worker/tally.py`, `tests/bridge/` | |
 | P5-T8b | S-07: installers with their SHA-256, pairing code, agents (online, version, host, adapters), revoke; the Tally companies an agent sees become sources | `apps/web/app/(app)/sources/bridge/` | |
 | **C — breadth: engines, tunnels, adapters, installers, updates, pages** |||||
 | P5-T1c | `mysql` and `mariadb` (zero dates, unsigned, `ON UPDATE` cursors) | `connectors/` | |

@@ -11,15 +11,20 @@ import socket
 import subprocess
 import time
 import urllib.request
+import uuid
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
-from control_api.testing import BRIDGE_PAIRING_KEY
+from control_api.models import BridgeJob
+from control_api.testing import BRIDGE_PAIRING_KEY, seed_bridge_job
+from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 
 REPO = Path(__file__).parents[2]
 
@@ -178,6 +183,65 @@ class Machine:
 
     def heard(self, message: str) -> bool:
         return any(line["msg"] == message for line in self.said())
+
+
+@dataclass(frozen=True)
+class Office:
+    """An organisation and its paired machines, as control-api shows them and as the acquire worker asks them."""
+
+    control: Any
+    cluster: Any
+    org: dict[str, Any]
+    headers: dict[str, str]
+
+    @classmethod
+    async def opened(cls, control: Any, cluster: Any, name: str) -> Office:
+        token, org = await control.signup(f"{name} {uuid.uuid4().hex[:6]}", "IN")
+        return cls(control, cluster, org, control.auth(token, org["id"]))
+
+    async def says(self, **profile: str) -> None:
+        """What the owner fills in about the business (O-01): the currency of its books above all."""
+        path = f"/v1/orgs/{self.org['id']}/profile"
+        answer = await self.control.client.patch(
+            path, json={"business_profile": profile}, headers=self.headers
+        )
+        assert answer.status_code == 200, answer.text
+
+    async def pairing_code(self) -> str:
+        made = await self.control.client.post("/v1/bridge/pairing-codes", headers=self.headers)
+        code: str = made.json()["code"]
+        return code
+
+    async def machine(self, resource_is: str | None = None) -> dict[str, Any] | None:
+        """A machine that is online, once the one thing it offers is in that state."""
+        listed = await self.control.client.get("/v1/bridge/agents", headers=self.headers)
+        for agent in listed.json():
+            states = [resource["state"] for resource in agent["resources"]]
+            if agent["online"] and (resource_is is None or states == [resource_is]):
+                found: dict[str, Any] = agent
+                return found
+        return None
+
+    async def ask(self, agent: dict[str, Any], **spec: Any) -> pb.JobFinished:
+        """One job as the acquire worker writes it, and its end. Asked for by a person: office hours do not hold it."""
+        job_id = await seed_bridge_job(
+            self.cluster,
+            self.org["id"],
+            uuid.UUID(agent["id"]),
+            resource_id=uuid.UUID(agent["resources"][0]["id"]),
+            kind=next(iter(spec)),
+            spec=pb.Job(run_now=True, **spec).SerializeToString(),
+            max_bytes=64 << 20,
+        )
+
+        async def ended() -> BridgeJob | None:
+            async with self.control.state.db.org_tx(uuid.UUID(self.org["id"]), None) as s:
+                job: BridgeJob | None = await s.scalar(
+                    select(BridgeJob).where(BridgeJob.id == job_id, BridgeJob.status == "finished")
+                )
+                return job
+
+        return pb.JobFinished.FromString((await until("the job has ended", ended, 60)).result)
 
 
 async def until(what: str, check: Callable[[], Awaitable[Any]], within: float = 30) -> Any:

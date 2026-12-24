@@ -189,6 +189,7 @@ class Books:
 
     adapter: str = "tally"
     version: str = "0.1.0"
+    panel: tuple[str, ...] = ()
 
     def job(self, asking: Asking) -> pb.Job:
         company = pb.TallyCompanyRef(guid="guid-1", name=str(asking.settings["company"]))
@@ -201,7 +202,7 @@ class Books:
         names = {pb.TALLY_MASTER_LEDGERS: "ledgers.xml", pb.TALLY_MASTER_GROUPS: "groups.xml"}
         return [BridgeFile(p, names[p.tally_export.masters], "application/xml") for p in finished.parts]
 
-    def remember(self, asking: Asking, finished: pb.JobFinished) -> Mapping[str, Any] | None:
+    def remember(self, asking: Asking, asked: pb.Job, finished: pb.JobFinished) -> Mapping[str, Any] | None:
         if not finished.tally_exported.HasField("alteration_ids"):
             return None
         return {"masters": finished.tally_exported.alteration_ids.masters, "at": asking.now.isoformat()}

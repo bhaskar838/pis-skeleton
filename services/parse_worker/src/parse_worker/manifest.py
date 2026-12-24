@@ -5,9 +5,11 @@ checksum) and the run (when ingestion began). It is validated against ``contract
 stored next to the Bronze datasets, ``bronze/<source>/_manifests/batch=<id>.json``, with the same SSE-KMS key and
 Object Lock retention. Its bytes are canonical, so a retry finds it already stored and writes nothing.
 
-For files: ``channel`` is ``FILE``; ``connector`` is the parser and its version; each ``stream`` is one extracted
-table, named by its dataset ID, with ``source_locator`` = the parser's locator plus the file name. An archive's
-connector is ``archive/1`` and each locator adds ``archive_member``, the member's path (ADR-0024).
+For files: ``channel`` is ``FILE``, or ``BRIDGE`` for what a paired machine sent (ADR-0163); ``connector`` is the
+parser and its version; each ``stream`` is one extracted table, named by its dataset ID, with ``source_locator`` = the
+parser's locator plus the file name. An archive's connector is ``archive/1`` and each locator adds ``archive_member``,
+the member's path (ADR-0024). A dataset that says which columns tell its rows apart has them as its stream's
+``primary_key``.
 ``consent_record_id`` is the organisation's ``data_processing`` consent in force when the run started (O-04,
 ADR-0038): a fixed instant, so a retry rebuilds the same bytes. Null only for runs older than any consent.
 """
@@ -33,7 +35,7 @@ from control_api.realtime import Publisher
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_contracts.manifest import MANIFEST_VERSION, Manifest, ManifestError, Stream, manifest_bytes
-from dcs_contracts.workflows import IngestFileInput
+from dcs_contracts.workflows import BRIDGE_CHANNEL, IngestFileInput
 from parse_worker.bronze_store import (
     BronzeOutputError,
     ParseReport,
@@ -68,6 +70,7 @@ class ReceivedFile:
     landing_uri: str
     started_at: datetime
     consent_record_id: str | None = None
+    bridge: bool = False  # a paired machine sent it
 
 
 def connector_of(report: ParseReport) -> dict[str, str]:
@@ -109,25 +112,26 @@ def file_manifest(
         locator: dict[str, str | int] = {**ds.locator, "file": received.filename}
         if item.archive_member is not None:
             locator["archive_member"] = locator_text(item.archive_member)
-        streams.append(
-            {
-                "stream": ds.dataset,
-                "source_locator": locator,
-                "landing_uris": [received.landing_uri],
-                "bronze_uri": item.bronze_uri,
-                "row_count": ds.row_count,
-                "schema_snapshot_hash": ds.schema_hash,
-                "checksums": {"bronze": ds.checksum, "landing": "sha256:" + received.sha256},
-                "warnings": list(ds.warnings),
-            }
-        )
+        stream: Stream = {
+            "stream": ds.dataset,
+            "source_locator": locator,
+            "landing_uris": [received.landing_uri],
+            "bronze_uri": item.bronze_uri,
+            "row_count": ds.row_count,
+            "schema_snapshot_hash": ds.schema_hash,
+            "checksums": {"bronze": ds.checksum, "landing": "sha256:" + received.sha256},
+            "warnings": list(ds.warnings),
+        }
+        if ds.key:
+            stream["primary_key"] = list(ds.key)
+        streams.append(stream)
     connector = connector_of(report)
     return {
         "manifest_version": MANIFEST_VERSION,
         "batch_id": report.batch_id,
         "tenant_id": up.tenant_id,
         "source_id": up.source_id,
-        "channel": "FILE",
+        "channel": "BRIDGE" if received.bridge else "FILE",
         "connector": {"id": connector["id"], "version": connector["version"]},
         "extracted_at": received.started_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
         "streams": streams,
@@ -156,7 +160,9 @@ class ManifestActivities:
         async with self.db.platform_tx() as s:
             row = (
                 await s.execute(
-                    select(Upload.filename, Upload.sha256, SyncRun.started_at, SyncRun.created_at)
+                    select(
+                        Upload.filename, Upload.sha256, Upload.channel, SyncRun.started_at, SyncRun.created_at
+                    )
                     .join(SyncRun, SyncRun.id == Upload.sync_run_id)
                     .where(
                         Upload.id == uuid.UUID(up.upload_id),
@@ -176,6 +182,7 @@ class ManifestActivities:
             f"s3://{bucket}/{inp.landed.landing_key}",
             started_at,
             None if consent is None else str(consent),
+            bridge=row.channel == BRIDGE_CHANNEL,
         )
         try:
             report = await asyncio.to_thread(read_report, self.s3, bucket, inp.report_key)

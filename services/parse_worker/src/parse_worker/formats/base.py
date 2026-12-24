@@ -76,7 +76,9 @@ class TableMeta:
     ``warnings`` until its last batch is consumed (counts known only at the end); the writer reads them then.
     ``source_types`` are the column types a typed file declared (``decimal128(10, 2)``, ``INTEGER``, ``F8.2``), one
     per column (``None`` where there was none), or empty for formats without types; Bronze keeps them as metadata
-    so Floor 2 can type the text values without reading the file again."""
+    so Floor 2 can type the text values without reading the file again. ``dataset`` and ``key`` are for a file DCS
+    made itself of a source it reads again and again (ADR-0163): the dataset's name, the same every time, where a
+    received file's tables are numbered; and the header cells of the columns that tell its rows apart."""
 
     name: str
     locator: Mapping[str, LocatorValue]
@@ -84,6 +86,8 @@ class TableMeta:
     original_columns: list[str | None]
     warnings: list[str] = field(default_factory=list)
     source_types: list[str | None] = field(default_factory=list)
+    dataset: str | None = None
+    key: list[str] = field(default_factory=list)
 
     @classmethod
     def from_headers(

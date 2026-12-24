@@ -563,6 +563,12 @@ async def test_a_database_tables_later_datasets_carry_its_mapping_until_its_key_
         other = await pipe.dataset(members, LATER, T2 + timedelta(days=n), "DATABASE", key)
         assert (found := await carry.root(t.rw, other)) is not None and found.rekeyed, key
         assert await carry.again(t.rw, other, actor="mapping-worker", now=NOW) is None
+    # What a paired machine reads carries too, but not the tables of the files it sends as they are.
+    for stream, carried in (("ledgers", True), ("t001_ledgers", False)):
+        read = replace(members, stream=stream)
+        root = await pipe.spec(members_spec, await pipe.dataset(read, members.rows, T1, "BRIDGE"))
+        found = await carry.root(t.rw, await pipe.dataset(read, LATER, T2, "BRIDGE"))
+        assert (found is not None and found.spec_id == root) is carried, stream
     # One source's channel never carries another's.
     api = await pipe.dataset(members, LATER, T2 + timedelta(days=9), "API", ["Member ID"])
     assert await carry.root(t.rw, api) is None

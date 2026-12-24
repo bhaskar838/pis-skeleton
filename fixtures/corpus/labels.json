@@ -1383,10 +1383,6 @@
      "ledger_account.name",
      "party.name"
     ],
-    "isdeemedpositive": [
-     "journal_line.debit_minor",
-     "journal_line.credit_minor"
-    ],
     "amount": [
      "journal_line.debit_minor",
      "journal_line.credit_minor"
@@ -1419,13 +1415,19 @@
    ],
    "fields": {
     "@name": [
-     "ledger_account.name"
+     "ledger_account.name",
+     "party.name"
     ],
     "parent": [
-     "ledger_account.group_name"
+     "ledger_account.group_name",
+     "ledger_account.kind",
+     "party.type"
     ],
     "openingbalance": [
      "ledger_account.opening_balance_minor"
+    ],
+    "ledstatename": [
+     "address.state"
     ]
    }
   },

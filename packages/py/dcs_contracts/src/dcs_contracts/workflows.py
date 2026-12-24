@@ -255,13 +255,14 @@ class DecideInput:
 @dataclass(frozen=True)
 class MappingResult:
     """``status``: the version's (``DRAFT`` until it is decided, then ``AUTO_ACCEPTED`` or still ``DRAFT``), an
-    earlier version's whatever it became, or ``UNMAPPED`` when nothing could be proposed. ``created`` is False when
-    the dataset already had a version, which is returned instead. ``problems``: why the version did not compile or
+    earlier version's whatever it became, ``UNMAPPED`` when nothing could be proposed, or ``KEPT`` for a dataset
+    known to stay in Bronze as it came (ADR-0163). ``created`` is False when the dataset already had a version, which
+    is returned instead. ``problems``: why the version did not compile or
     its dry run failed (paths, fields, rules and counts, never values); ``notes``: what a reviewer should check."""
 
     dataset_id: str
     status: str
-    spec_id: str | None = None  # None when UNMAPPED
+    spec_id: str | None = None  # None when UNMAPPED or KEPT
     version: int = 0
     confidence: float = 0.0
     proposer: str = ""
@@ -945,6 +946,9 @@ DRIVE_FILES_ACTIVITY = "sources.drive_files"  # on queue control
 DRIVE_CHANNEL = "drive"
 BRIDGE_CHANNEL = "bridge"  # also the channel of a source read over the Bridge
 HANDED_OVER = (DRIVE_CHANNEL, BRIDGE_CHANNEL)
+# One read of a Tally company as one file (ADR-0163): a ZIP whose ``mimetype`` member says this, with Tally's own
+# exports as its other members. The acquire worker writes it, the parse worker reads it.
+TALLY_BUNDLE = "application/vnd.dcs.tally+zip"
 DRIVE_UPLOAD_NAMESPACE = uuid.UUID("2b8f6f1e-5c2a-4e57-9d43-8a1f0c7e9b21")
 
 

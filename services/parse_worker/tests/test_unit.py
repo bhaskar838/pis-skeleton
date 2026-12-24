@@ -281,6 +281,25 @@ def test_the_file_manifest_satisfies_the_contract() -> None:
     assert doc["streams"][0]["warnings"] == ["merged header"]
 
 
+def test_what_a_paired_machine_sent_says_so_and_names_its_keys() -> None:
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from dcs_contracts.manifest import validate_manifest
+    from dcs_contracts.workflows import IngestFileInput
+    from parse_worker.manifest import ReceivedFile, file_manifest
+
+    up = IngestFileInput("u-1", "o-1", "t_k3x9a0b2c4", "src-1", "0193f0e2-7a1c-7c3e-9a51-2b6f1d9e4a11")
+    landing = "s3://dcs-data/x/landing/src-1/u-1"
+    received = ReceivedFile("tally.zip", "f" * 64, landing, datetime(2026, 12, 4, tzinfo=UTC), bridge=True)
+    report = _report("tally/1", "tally/1", report_parser="tally")
+    keyed, unkeyed = report.datasets
+    keyed = replace(keyed, dataset=replace(keyed.dataset, dataset="vouchers", key=["A"]))
+    doc = validate_manifest(file_manifest(up, replace(report, datasets=[keyed, unkeyed]), received, "wf:x"))
+    assert (doc["channel"], doc.get("connector")) == ("BRIDGE", {"id": "tally", "version": "1"})
+    assert [s.get("primary_key") for s in doc["streams"]] == [["A"], None]
+
+
 @pytest.mark.parametrize(
     ("parsers", "report_parser"),
     [

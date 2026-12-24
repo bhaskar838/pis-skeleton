@@ -29,11 +29,11 @@ from botocore.exceptions import ClientError
 
 from control_api.infra.objectstore import tenant_prefix
 from parse_worker.formats.bronze import (
-    DATASET_RE,
     PART_RE,
     BronzeDataset,
     InvalidDescriptionError,
     dataset_from_dict,
+    dataset_name,
 )
 
 if TYPE_CHECKING:
@@ -56,13 +56,13 @@ class StoredDataset:
 
 
 def bronze_prefix(tenant_id: str, source_id: str, dataset: str, batch_id: str) -> str:
-    if not DATASET_RE.match(dataset):
+    if not dataset_name(dataset):
         raise BronzeOutputError("invalid dataset name")
     return f"{tenant_prefix(tenant_id)}bronze/{source_id}/{dataset}/batch={batch_id}/"
 
 
 def report_key(tenant_id: str, source_id: str, batch_id: str) -> str:
-    """``_reports`` cannot collide with a dataset directory (those match ``DATASET_RE``)."""
+    """``_reports`` cannot collide with a dataset directory (no dataset's name begins with ``_``)."""
     return f"{tenant_prefix(tenant_id)}bronze/{source_id}/_reports/batch={batch_id}.json"
 
 
@@ -116,7 +116,7 @@ def upload_bronze(
         prefix = bronze_prefix(tenant_id, source_id, ds.dataset, batch_id)
         uploaded = 0
         for part in ds.parts:
-            if not PART_RE.match(part.file):
+            if not PART_RE.fullmatch(part.file):
                 raise BronzeOutputError("invalid part name")
             path = (root / ds.dataset / part.file).resolve()
             if path.parent.parent != root or not path.is_file():

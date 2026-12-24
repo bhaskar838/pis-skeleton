@@ -61,4 +61,17 @@ TEMPLATES: tuple[Template, ...] = (
     *zendesk.TEMPLATES,
 )
 
-__all__ = ["CURRENCY", "TEMPLATES", "Dsl", "Found", "Role", "Template", "Value", "match", "normalise"]
+kept = tally.kept  # the streams that stay in Bronze as they came (ADR-0163)
+
+__all__ = [
+    "CURRENCY",
+    "TEMPLATES",
+    "Dsl",
+    "Found",
+    "Role",
+    "Template",
+    "Value",
+    "kept",
+    "match",
+    "normalise",
+]

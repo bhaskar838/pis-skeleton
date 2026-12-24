@@ -1,5 +1,5 @@
 # ADR-0067: Mapping templates
-- Status: Accepted (P2-T10). Extends ADR-0049 (mapping proposals)
+- Status: Accepted (P2-T10). Extends ADR-0049 (mapping proposals); extended by ADR-0163 (Tally's masters, `tally_ledger_entries@3`, `Template.when`)
 - Date: 2026-12-10
 - Spec references: §6.4 (templates before the model), §17.2 (Mapping Spec provenance `template:<name>@<version>`);
   Phase 2 plan P2-T10; ADR-0026 (Tally exports), ADR-0062 (dry runs), ADR-0066 (rule proposals)

@@ -11,13 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from bridge_programs import REPO, Machine, relay, tally, until
+from bridge_programs import REPO, Machine, Office, relay, tally, until
 from sqlalchemy import select
 
 from acquire_worker.bridge import Piece, join
 from control_api.db import Database
-from control_api.models import BridgeChunk, BridgeJob
-from control_api.testing import seed_bridge_job
+from control_api.models import BridgeChunk
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 from dcs_contracts.workflows import bridge_chunk_key
 from parse_worker.formats import ParseSource
@@ -34,38 +33,8 @@ BRANCH = "अर्जुन ट्रेडर्स (पुणे)"
 async def test_a_financial_year(
     control: Any, cluster: Any, s3_client: Any, s3_container: dict[str, str], tmp_path: Path
 ) -> None:
-    token, org = await control.signup(f"Tally {uuid.uuid4().hex[:6]}", "IN")
-    headers = control.auth(token, org["id"])
-    made = await control.client.post("/v1/bridge/pairing-codes", headers=headers)
-
-    async def machine(tally_is: str | None = None) -> dict[str, Any] | None:
-        for agent in (await control.client.get("/v1/bridge/agents", headers=headers)).json():
-            states = [resource["state"] for resource in agent["resources"]]
-            if agent["online"] and (tally_is is None or states == [tally_is]):
-                found: dict[str, Any] = agent
-                return found
-        return None
-
-    async def ask(agent: dict[str, Any], **spec: Any) -> pb.JobFinished:
-        """One job as the acquire worker writes it, and its end. Asked for by a person: office hours do not hold it."""
-        job_id = await seed_bridge_job(
-            cluster,
-            org["id"],
-            uuid.UUID(agent["id"]),
-            resource_id=uuid.UUID(agent["resources"][0]["id"]),
-            kind=next(iter(spec)),
-            spec=pb.Job(run_now=True, **spec).SerializeToString(),
-            max_bytes=64 << 20,
-        )
-
-        async def ended() -> BridgeJob | None:
-            async with control.state.db.org_tx(uuid.UUID(org["id"]), None) as s:
-                job: BridgeJob | None = await s.scalar(
-                    select(BridgeJob).where(BridgeJob.id == job_id, BridgeJob.status == "finished")
-                )
-                return job
-
-        return pb.JobFinished.FromString((await until("the job has ended", ended, 60)).result)
+    office = await Office.opened(control, cluster, "Tally")
+    org, ask, code = office.org, office.ask, await office.pairing_code()
 
     async def file_of(finished: pb.JobFinished, part: pb.Part) -> Path:
         acquire = Database(
@@ -88,7 +57,8 @@ async def test_a_financial_year(
 
         pieces = {c.index: Piece(c.size, bytes(c.sha256), c.compression) for c in chunks}
         into = tmp_path / "part.xml"
-        join(part, pieces, fetch, into, threading.Event())
+        with into.open("wb") as out:
+            join(part, pieces, fetch, out, threading.Event())
         return into
 
     def tables(path: Path) -> dict[str, list[dict[str, Any]]]:
@@ -104,13 +74,13 @@ async def test_a_financial_year(
         tally({"Arjun Traders": EXPORTS, BRANCH: EXPORTS}, tmp_path) as tallys_port,
     ):
         pc = Machine(tmp_path, port, tmp_path / "bridge-ca.pem")
-        pc.leave_code(made.json()["code"])
+        pc.leave_code(code)
         with pc.on():
-            await until("the machine is online", machine)
+            await until("the machine is online", office.machine)
             pc.allows(
                 "ADAPTER_TALLY", "Tally in the accounts room", computer="localhost", port=str(tallys_port)
             )
-            agent = await until("Tally is there", lambda: machine("ready"))
+            agent = await until("Tally is there", lambda: office.machine("ready"))
             (resource,) = agent["resources"]
             assert (resource["adapter"], resource["label"]) == ("tally", "Tally in the accounts room")
 

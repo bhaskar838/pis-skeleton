@@ -14,8 +14,9 @@ between is here:
 * ``acquire.bridge_wait``     looks at the job until the machine has answered or DCS gives it up, on a queue of its own:
   a run may wait for half a day for a computer to be switched on, and holds nothing but a sleep meanwhile.
 * ``acquire.bridge_collect``  each part's pieces from staging, checked against their hashes, unpacked no further than
-  the part says and joined into one file in staging. The control worker makes it an upload (``sources.drive_files``)
-  and the file pipeline takes it from there, as it takes a drive's.
+  the part says and joined into one file in staging, or several into one ZIP where they only make sense together
+  (``BridgeBundle``: a company's masters and months, ADR-0163). The control worker makes it an upload
+  (``sources.drive_files``) and the file pipeline takes it from there, as it takes a drive's.
 * ``acquire.bridge_commit``   what the reader remembers, once the files have been handed over.
 * ``acquire.bridge_drop``     the job ended if it still runs, its pieces deleted: whatever happened before.
 
@@ -31,11 +32,12 @@ import logging
 import tempfile
 import threading
 import uuid
+import zipfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Final, Protocol
+from typing import IO, Any, Final, Protocol
 
 import pyarrow as pa
 from botocore.exceptions import ClientError
@@ -87,6 +89,7 @@ READ: Final = 1 << 20
 OPEN: Final = ("waiting", "sent")
 FIRST_LOOK_S: Final = 2.0
 LOOK_EVERY_S: Final = 15.0
+ZIP_EPOCH: Final = (1980, 1, 1, 0, 0, 0)  # every member's time: the first a ZIP can say
 
 WAIT_HOURS: Final = "wheels.bridge_job_wait_hours"
 RUN_HOURS: Final = "wheels.bridge_job_run_hours"
@@ -98,11 +101,12 @@ OFFLINE_MINUTES: Final = "wheels.bridge_offline_minutes"
 @dataclass(frozen=True)
 class Asking:
     """What a reader plans a job from: the source's settings, what it remembered last time (``None``: nothing, or read
-    everything again) and the moment."""
+    everything again), the moment, and the operator's values it reads (``BridgeReader.panel``)."""
 
     settings: Mapping[str, Any]
     state: Mapping[str, Any] | None
     now: datetime
+    panel: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -115,22 +119,35 @@ class BridgeFile:
     media_type: str | None = None
 
 
+@dataclass(frozen=True)
+class BridgeBundle:
+    """Several parts as one file: a ZIP that begins with its media type, as an OpenDocument file does, so the parser
+    knows it by its first bytes. ``members`` are named as the parser expects them."""
+
+    name: str
+    media_type: str
+    members: tuple[BridgeFile, ...]
+
+
 class BridgeReader(Protocol):
     """One adapter's way of asking (Tally, a folder ...). Pure: no I/O."""
 
     adapter: str  # as the machine names it: tally, files ...
     version: str
+    panel: tuple[str, ...]  # the panel's whole numbers it plans by
 
     def job(self, asking: Asking) -> pb.Job:
-        """The job's ``spec``; the rest of the message is the row's."""
+        """The job's ``spec``; the rest of the message is the row's. ``ValueError``: the settings do not say what to
+        read."""
         ...
 
-    def files(self, finished: pb.JobFinished) -> Sequence[BridgeFile]:
+    def files(self, finished: pb.JobFinished) -> Sequence[BridgeFile | BridgeBundle]:
         """The parts to keep, in the answer's order. ``ValueError``: not an answer to such a job."""
         ...
 
-    def remember(self, asking: Asking, finished: pb.JobFinished) -> Mapping[str, Any] | None:
-        """What the next job is planned from; ``None``: what was remembered stays."""
+    def remember(self, asking: Asking, asked: pb.Job, finished: pb.JobFinished) -> Mapping[str, Any] | None:
+        """What the next job is planned from; ``None``: what was remembered stays. ``asked`` is the job as it was
+        sent, which the panel's values of today may not say."""
         ...
 
 
@@ -212,39 +229,73 @@ def unpacked(data: bytes, compression: str, most: int) -> Iterable[bytes]:
         raise BrokenAnswerError("a piece cannot be unpacked") from None
 
 
-def join(part: pb.Part, pieces: Mapping[int, Piece], fetch: Fetch, into: Path, stop: threading.Event) -> None:
-    """The part's document written to ``into``, every piece and the whole checked."""
+def join(
+    part: pb.Part, pieces: Mapping[int, Piece], fetch: Fetch, out: IO[bytes], stop: threading.Event
+) -> None:
+    """The part's document written to ``out``, every piece and the whole checked."""
     whole, left = hashlib.sha256(), int(part.size_bytes)
-    with into.open("wb") as out:
-        for index in range(part.first_chunk, part.first_chunk + part.chunk_count):
-            if stop.is_set():
-                raise InterruptedError
-            piece = pieces.get(index)
-            if piece is None:
-                raise BrokenAnswerError("a part names a piece that was never stored")
-            data = fetch(index)
-            if len(data) != piece.size or hashlib.sha256(data).digest() != piece.sha256:
-                raise BrokenAnswerError("a piece is not the one that was stored")
-            for block in unpacked(data, piece.compression, left):
-                left -= len(block)
-                whole.update(block)
-                out.write(block)
+    for index in range(part.first_chunk, part.first_chunk + part.chunk_count):
+        if stop.is_set():
+            raise InterruptedError
+        piece = pieces.get(index)
+        if piece is None:
+            raise BrokenAnswerError("a part names a piece that was never stored")
+        data = fetch(index)
+        if len(data) != piece.size or hashlib.sha256(data).digest() != piece.sha256:
+            raise BrokenAnswerError("a piece is not the one that was stored")
+        for block in unpacked(data, piece.compression, left):
+            left -= len(block)
+            whole.update(block)
+            out.write(block)
     if left or whole.digest() != part.sha256:
         raise BrokenAnswerError("a part is not what it says")
 
 
-def checked(files: Sequence[BridgeFile], most: int, most_each: int) -> None:
+def bundled(
+    bundle: BridgeBundle, pieces: Mapping[int, Piece], fetch: Fetch, out: IO[bytes], stop: threading.Event
+) -> None:
+    """The bundle's ZIP: the same members make the same bytes, whenever it is made."""
+
+    def entry(name: str, how: int) -> zipfile.ZipInfo:
+        info = zipfile.ZipInfo(name, ZIP_EPOCH)
+        info.compress_type, info.create_system, info.external_attr = how, 3, 0o600 << 16
+        return info
+
+    with zipfile.ZipFile(out, "w") as made:
+        made.writestr(entry("mimetype", zipfile.ZIP_STORED), bundle.media_type)
+        for member in bundle.members:
+            with made.open(entry(member.name, zipfile.ZIP_DEFLATED), "w", force_zip64=True) as into:
+                join(member.part, pieces, fetch, into, stop)
+
+
+def parts_of(files: Iterable[BridgeFile | BridgeBundle]) -> list[BridgeFile]:
+    return [part for f in files for part in (f.members if isinstance(f, BridgeBundle) else (f,))]
+
+
+def checked(files: Sequence[BridgeFile | BridgeBundle], most: int, most_each: int) -> None:
     """The parts in order and apart, each and together no larger than DCS takes: so a piece is unpacked once."""
     end = total = 0
-    for file in files:
+    for file in parts_of(files):
         if file.part.first_chunk < end:
             raise BrokenAnswerError("two parts share a piece")
         end = file.part.first_chunk + file.part.chunk_count
         total += file.part.size_bytes
         if file.part.size_bytes > most_each or total > most:
             raise BrokenAnswerError("the answer is larger than DCS takes")
-    if len({f.name for f in files}) != len(files):
+    together = [files, *(f.members for f in files if isinstance(f, BridgeBundle))]
+    if any(len({f.name for f in some}) != len(some) for some in together):
         raise BrokenAnswerError("two parts are the same file")
+
+
+def version_of(file: BridgeFile | BridgeBundle) -> str:
+    """What the file is, by what the machine said its parts are: an upload's ID is made from it, so a retry makes none
+    twice, whichever library packs the ZIP by then."""
+    if isinstance(file, BridgeFile):
+        return file.part.sha256.hex()
+    whole = hashlib.sha256()
+    for member in file.members:
+        whole.update(f"{member.name}\n{member.part.sha256.hex()}\n".encode())
+    return whole.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------- the activities
@@ -267,15 +318,19 @@ class BridgeActivities:
         send_by = now + timedelta(hours=await settings.get_int(WAIT_HOURS))
         deadline = send_by + timedelta(hours=await settings.get_int(RUN_HOURS))
         max_bytes = await settings.get_int(MAX_GIB) * GIB
+        panel = await self._panel()
         async with self.sync.db.org_tx(org_id, None) as s:
-            config, reader, asking = await self._asking(s, inp, now, again=bool(inp.full_refresh))
+            config, reader, asking = await self._asking(s, inp, now, panel, again=bool(inp.full_refresh))
             agent = await _agent(s, config.agent_id)
             if agent is None or agent.status != "active":
                 return BridgeAsked(None, "agent_revoked")
             if not offers(agent.resources, config):
                 return BridgeAsked(None, "resource_not_offered")
             trigger = await s.scalar(select(SyncRun.trigger).where(SyncRun.id == run_id))
-            job = reader.job(asking)
+            try:
+                job = reader.job(asking)
+            except ValueError as exc:  # its text names what is wrong, never a value
+                raise refused(str(exc)) from None
             kind = job.WhichOneof("spec")
             if kind is None:
                 raise refused("the reader asks for nothing")
@@ -335,7 +390,7 @@ class BridgeActivities:
         most = await self.sync.config.get_int(MAX_GIB) * GIB
         most_each = await self.sync.config.get_int(MAX_UPLOAD_MB) * MB
         async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
-            _, reader, _ = await self._asking(s, sync, _now())
+            _, reader, _ = await self._asking(s, sync, _now(), {})
             job = await _job(s, inp)
             rows = await s.execute(
                 select(
@@ -349,7 +404,9 @@ class BridgeActivities:
         try:
             files = list(reader.files(_finished(job)))
             checked(files, most, most_each)
-            kept = await self._beating(lambda stop: self._join_all(inp, job.attempt, files, pieces, stop))
+            kept = await self._beating(
+                lambda stop: self._join_all(inp, job.attempt, files, pieces, most_each, stop)
+            )
         except (BrokenAnswerError, ValueError) as exc:
             log.error(
                 "a machine's answer is broken",
@@ -362,8 +419,9 @@ class BridgeActivities:
         self,
         inp: BridgeJobInput,
         attempt: int,
-        files: list[BridgeFile],
+        files: Sequence[BridgeFile | BridgeBundle],
         pieces: Mapping[int, Piece],
+        most_each: int,
         stop: threading.Event,
     ) -> list[DriveFile]:
         """In a thread: one file at a time on this disk, then in staging under its upload's ID."""
@@ -383,14 +441,20 @@ class BridgeActivities:
         kept: list[DriveFile] = []
         with tempfile.TemporaryDirectory(prefix="bridge-", dir=self.sync.workdir) as tmp:
             for file in files:
-                local = Path(tmp) / "part"
-                join(file.part, pieces, fetch, local, stop)
-                sha = file.part.sha256.hex()
-                upload = drive_upload_id(sync.sync_run_id, file.name, sha)
+                local, version = Path(tmp) / "file", version_of(file)
+                with local.open("wb") as out:
+                    if isinstance(file, BridgeBundle):
+                        bundled(file, pieces, fetch, out, stop)
+                    else:
+                        join(file.part, pieces, fetch, out, stop)
+                if (size := local.stat().st_size) > most_each:
+                    raise BrokenAnswerError("the answer is larger than DCS takes")
+                upload = drive_upload_id(sync.sync_run_id, file.name, version)
                 key = handed_over_key(staging, BRIDGE_CHANNEL, sync.tenant_id, upload)
+                with local.open("rb") as made:
+                    sha = hashlib.file_digest(made, "sha256").hexdigest()
                 put_file(s3, bucket, key, local, sha, {})
-                size = int(file.part.size_bytes)
-                kept.append(DriveFile(upload, file.name, file.name, sha, size, key, file.media_type))
+                kept.append(DriveFile(upload, file.name, file.name, version, size, key, file.media_type))
         return kept
 
     async def _beating[T](self, run: Callable[[threading.Event], T]) -> T:
@@ -412,11 +476,15 @@ class BridgeActivities:
     async def commit(self, inp: BridgeJobInput) -> CommitResult:
         sync = inp.sync
         context.tenant_id_var.set(sync.tenant_id)
+        panel = await self._panel()
         async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
             job = await _job(s, inp)
             # as the job was planned: what a machine answers is about what it was asked
-            _, reader, asking = await self._asking(s, sync, job.created_at, again=bool(sync.full_refresh))
-        state = reader.remember(asking, _finished(job))
+            _, reader, asking = await self._asking(
+                s, sync, job.created_at, panel, again=bool(sync.full_refresh)
+            )
+            asked = pb.Job.FromString(bytes(job.spec))
+        state = reader.remember(asking, asked, _finished(job))
         if state is None:
             return CommitResult(0)
         version = f"{reader.adapter}/{reader.version}"
@@ -437,8 +505,13 @@ class BridgeActivities:
         prefix = bridge_job_prefix(settings.s3_staging_prefix, sync.tenant_id, inp.job_id)
         return await asyncio.to_thread(delete_prefix, self.sync.s3, settings.s3_bucket, prefix)
 
+    async def _panel(self) -> dict[str, int]:
+        """Every reader's values, read before a transaction is open: which reader it is, the source says inside one."""
+        keys = sorted({key for reader in self.readers.values() for key in reader.panel})
+        return {key: await self.sync.config.get_int(key) for key in keys}
+
     async def _asking(
-        self, s: Any, inp: SyncSourceInput, now: datetime, *, again: bool = False
+        self, s: Any, inp: SyncSourceInput, now: datetime, panel: Mapping[str, int], *, again: bool = False
     ) -> tuple[BridgeConfig, BridgeReader, Asking]:
         await check_org(s, inp.org_id, inp.tenant_id)
         source = await source_row(s, inp.source_id)
@@ -449,7 +522,11 @@ class BridgeActivities:
         if reader is None:
             raise refused("no reader for the source's adapter")
         state = None if again else await self.sync._cursor(s, uuid.UUID(inp.source_id), reader.adapter)
-        return config, reader, Asking(config.settings, state if isinstance(state, Mapping) else None, now)
+        return (
+            config,
+            reader,
+            Asking(config.settings, state if isinstance(state, Mapping) else None, now, panel),
+        )
 
 
 def _finished(job: Any) -> pb.JobFinished:

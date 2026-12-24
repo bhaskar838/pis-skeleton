@@ -43,7 +43,15 @@ from dcs_cbm.templates import (
     zoho_crm,
 )
 from dcs_cbm.templates.generic import CUSTOMER_LIST, INVOICE_REGISTER
-from dcs_cbm.templates.tally import LEDGER_ENTRIES, VOUCHERS
+from dcs_cbm.templates.tally import (
+    GODOWNS,
+    LEDGER_ENTRIES,
+    LEDGER_LIST,
+    LEDGERS,
+    STOCK_ITEMS,
+    VOUCHERS,
+    kept,
+)
 
 ENTITIES = {e.table: e for e in CBM.entities}
 COL = re.compile(r'col\("([^"]+)"\)')
@@ -87,11 +95,16 @@ def test_a_template_fits_the_cbm(template: Template) -> None:
                 f"{entity}.{name}: the worker writes refs"
             )
             assert reads(value) <= roles, f"{entity}.{name} reads a role the template does not name"
-        if entity != template.target:
+        if (
+            entity != template.target and entity not in template.when
+        ):  # one of those is told by what its row is
             assert any(
                 f.type is FieldType.REF and f.spec.ref == template.target for f in definition.fields
             ), f"{entity} cannot hang from {template.target}"
+    assert set(template.when) <= set(template.children)
     required = {r.name for r in template.roles if r.required}
+    for condition in template.when.values():  # one that reads nothing, or a missing role, would say nothing
+        assert condition is None or (reads(condition) and reads(condition) <= required)
     for f in ENTITIES[template.target].fields:
         if f.spec.required:
             filled = template.fields[template.target].get(f.name)
@@ -182,6 +195,40 @@ def test_a_tally_template_needs_the_tally_parser_and_its_stream() -> None:
     assert found(TALLY, parser=None, stream="vouchers")[0] is None
     assert found(TALLY, parser="structured", stream="vouchers")[0] is None
     assert found(TALLY, parser="tally", stream="ledgers")[0] is None
+
+
+def test_tally_ledgers_by_what_the_read_says_of_their_group() -> None:
+    listed = ["@name", "@action", "parent", "openingbalance", "ledstatename"]
+    assert found(listed, parser="tally", stream="ledgers") == (
+        LEDGER_LIST.id,
+        {"name": "@name", "parent": "parent", "opening": "openingbalance", "state": "ledstatename"},
+    )
+    template, columns = found([*listed, "guid", "_key", "_group"], parser="tally", stream="ledgers")
+    assert template == LEDGERS.id
+    assert (columns["key"], columns["group"], columns["parent"]) == ("_key", "_group", "parent")
+
+
+def test_every_group_of_tallys_own_has_a_kind_and_only_those() -> None:
+    kind = LEDGERS.fields["ledger_account"]["kind"]
+    assert isinstance(kind, Dsl)
+    named = dict(re.findall(r'"([^"]+)": "([a-z]+)"', kind.text))
+    assert len(named) == 28 and set(named.values()) == {*ENTITIES["ledger_account"].field("kind").values}
+
+
+def test_tally_stock_items_and_godowns() -> None:
+    items = ["@name", "parent", "baseunits", "_key"]
+    assert found(items, parser="tally", stream="stock items")[0] == STOCK_ITEMS.id
+    assert found(["@name", "_key"], parser="tally", stream="godowns")[0] == GODOWNS.id
+
+
+def test_what_a_read_of_a_company_only_brings_along_is_kept() -> None:
+    for stream in ("groups", "voucher types", "vouchers / ledger entries / bill allocations"):
+        assert kept("tally", stream, keyed=True), stream
+        assert not kept("tally", stream, keyed=False)  # a file's: a person sent it, and is asked
+        assert not kept("postgres", stream, keyed=True)
+    for template in (VOUCHERS, LEDGER_ENTRIES, LEDGERS, STOCK_ITEMS, GODOWNS):
+        assert template.stream is not None and not kept("tally", template.stream, keyed=True)
+    assert not kept("tally", "vouchers / ledger entries", keyed=True)
 
 
 # Bronze's columns for each Razorpay stream, as the connector's cassettes flatten them (the bookkeeping columns
