@@ -25,6 +25,7 @@ from control_api.models import Org, Tool, ToolkitRecommendation, ToolVersion
 from control_api.realtime import MemoryPublisher, org_channel
 from control_api.registry import RegistryActivities
 from control_api.testing import InlineWorkflows, publish, seed_drp
+from control_api.workflows.inputs import SOURCE_SCHEDULES_WORKFLOW
 from dcs_contracts.workflows import (
     ASSESS_ALL_WORKFLOW,
     ASSESSMENT_WORKFLOW,
@@ -417,10 +418,11 @@ async def test_a_profile_edit_asks_for_the_organisations_assessment(control: Any
     n = len(control.state.workflows.signalled)
     r = await control.client.patch(f"/v1/orgs/{org['id']}/profile", json=edit, headers=h)
     assert r.status_code == 200, r.text
-    # the time zone is new too: the organisation's schedules keep it (ADR-0103)
+    # the time zone is new too: the organisation's schedules keep it (ADR-0103), and its sources' nights (ADR-0164)
     assert since(control, n) == [
         (ASSESSMENT_WORKFLOW, "profile"),
         (TOOL_SCHEDULES_WORKFLOW, SCHEDULE_TRIGGER),
+        (SOURCE_SCHEDULES_WORKFLOW, SCHEDULE_TRIGGER),
     ]
     assert control.state.workflows.signalled[n][1] == AssessmentInput(org["id"], org["tenant_id"])
     # the same profile again, or a new name only, changes nothing an assessment reads

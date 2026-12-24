@@ -128,6 +128,7 @@ from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
+    READ_CHANNELS,
     SYNCED_CHANNELS,
     WEBHOOK_SECRET_FIELD,
     BrowseDriveInput,
@@ -305,7 +306,7 @@ class SyncActivities:
                 return BeginResult(False, None, f"run_{run.status}")
             source = await self._source(s, inp)
             bridge = source.channel == BRIDGE_CHANNEL
-            if not bridge and source.channel not in SYNCED_CHANNELS:
+            if source.channel not in SYNCED_CHANNELS:
                 return BeginResult(False, "failed", "not_an_api_source")
             if source.status != "active":  # paused or deleted since it was asked for: nothing went wrong
                 gone = source.status in ("paused", "deleted")
@@ -343,7 +344,7 @@ class SyncActivities:
     async def check_source(self, inp: CheckSourceInput) -> CheckSourceResult:
         """The connector's ``check`` with the source's credential, behind the egress guard (P4-T5a, ADR-0118)."""
         context.tenant_id_var.set(inp.tenant_id)
-        opened = await self.open_source(inp.org_id, inp.tenant_id, inp.source_id, SYNCED_CHANNELS)
+        opened = await self.open_source(inp.org_id, inp.tenant_id, inp.source_id, READ_CHANNELS)
         shipped = opened.shipped
         if isinstance(shipped, ShippedDatabase):
             limits = for_check(await panel_limits(self.config))

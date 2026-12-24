@@ -40,7 +40,7 @@ from control_api.models import Credential, TenantKey
 from control_api.settings import ControlSettings
 from dcs_common import context
 from dcs_contracts.connector_spec import credential_errors
-from dcs_contracts.workflows import SYNCED_CHANNELS, StoreCredentialInput, StoreCredentialResult
+from dcs_contracts.workflows import READ_CHANNELS, StoreCredentialInput, StoreCredentialResult
 from dcs_vault import TenantKey as VaultTenantKey
 from dcs_vault import Vault, VaultIntegrityError
 from dcs_vault.transit import TransitBox, load_private, open_box
@@ -78,7 +78,7 @@ class CredentialActivities:
             await check_org(s, inp.org_id, inp.tenant_id)
             source = await source_row(s, inp.source_id)
             key = await s.get(TenantKey, org_id)
-        if source.channel not in SYNCED_CHANNELS or source.status == "deleted":
+        if source.channel not in READ_CHANNELS or source.status == "deleted":
             raise refused("the source is not one this worker syncs")
         shipped = self.connectors.of(source.channel, source.catalog_id)
         if shipped is None:

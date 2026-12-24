@@ -2233,8 +2233,13 @@ type Job struct {
 	Attempt    uint32                 `protobuf:"varint,2,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	ResourceId string                 `protobuf:"bytes,3,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
 	Deadline   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=deadline,proto3" json:"deadline,omitempty"`
-	// The owner asked for it now: business hours do not hold it back. The CPU cap still does.
+	// Somebody asked for it and waits: business hours do not hold it back (the CPU cap still does), and software that
+	// is not there ends it at once. A job without this waits for its software (Tally closed, or the company not open in
+	// it) until shortly before its deadline.
 	RunNow bool `protobuf:"varint,5,opt,name=run_now,json=runNow,proto3" json:"run_now,omitempty"`
+	// Business hours hold the job back no longer than this: what could not be read at night, because the computer was
+	// off, is read in the day. Unset: they hold it back until they are over.
+	HoldUntil *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=hold_until,json=holdUntil,proto3" json:"hold_until,omitempty"`
 	// Types that are valid to be assigned to Spec:
 	//
 	//	*Job_ListTallyCompanies
@@ -2310,6 +2315,13 @@ func (x *Job) GetRunNow() bool {
 		return x.RunNow
 	}
 	return false
+}
+
+func (x *Job) GetHoldUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.HoldUntil
+	}
+	return nil
 }
 
 func (x *Job) GetSpec() isJob_Spec {
@@ -4894,14 +4906,16 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1b.bridge.v1.DisconnectReasonB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06reason\x12:\n" +
 	"\vretry_after\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\n" +
-	"retryAfter\"\xa9\x04\n" +
+	"retryAfter\"\xe4\x04\n" +
 	"\x03Job\x12\x1f\n" +
 	"\x06job_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05jobId\x12!\n" +
 	"\aattempt\x18\x02 \x01(\rB\a\xbaH\x04*\x02(\x01R\aattempt\x12)\n" +
 	"\vresource_id\x18\x03 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12>\n" +
 	"\bdeadline\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\bdeadline\x12\x17\n" +
-	"\arun_now\x18\x05 \x01(\bR\x06runNow\x12Q\n" +
+	"\arun_now\x18\x05 \x01(\bR\x06runNow\x129\n" +
+	"\n" +
+	"hold_until\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tholdUntil\x12Q\n" +
 	"\x14list_tally_companies\x18\n" +
 	" \x01(\v2\x1d.bridge.v1.ListTallyCompaniesH\x00R\x12listTallyCompanies\x12;\n" +
 	"\fexport_tally\x18\v \x01(\v2\x16.bridge.v1.ExportTallyH\x00R\vexportTally\x12D\n" +
@@ -5345,63 +5359,64 @@ var file_bridge_v1_bridge_proto_depIdxs = []int32{
 	7,  // 37: bridge.v1.Disconnect.reason:type_name -> bridge.v1.DisconnectReason
 	67, // 38: bridge.v1.Disconnect.retry_after:type_name -> google.protobuf.Duration
 	68, // 39: bridge.v1.Job.deadline:type_name -> google.protobuf.Timestamp
-	32, // 40: bridge.v1.Job.list_tally_companies:type_name -> bridge.v1.ListTallyCompanies
-	33, // 41: bridge.v1.Job.export_tally:type_name -> bridge.v1.ExportTally
-	37, // 42: bridge.v1.Job.discover_tables:type_name -> bridge.v1.DiscoverTables
-	38, // 43: bridge.v1.Job.read_table:type_name -> bridge.v1.ReadTable
-	42, // 44: bridge.v1.Job.collect_files:type_name -> bridge.v1.CollectFiles
-	34, // 45: bridge.v1.ExportTally.company:type_name -> bridge.v1.TallyCompanyRef
-	8,  // 46: bridge.v1.ExportTally.masters:type_name -> bridge.v1.TallyMaster
-	36, // 47: bridge.v1.ExportTally.day_book:type_name -> bridge.v1.DateRange
-	35, // 48: bridge.v1.ExportTally.unless_unchanged:type_name -> bridge.v1.TallyAlterationIds
-	67, // 49: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
-	39, // 50: bridge.v1.ReadTable.table:type_name -> bridge.v1.TableRef
-	41, // 51: bridge.v1.ReadTable.since:type_name -> bridge.v1.Value
-	41, // 52: bridge.v1.ReadTable.position:type_name -> bridge.v1.Value
-	40, // 53: bridge.v1.ReadTable.limits:type_name -> bridge.v1.ReadLimits
-	67, // 54: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
-	67, // 55: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
-	9,  // 56: bridge.v1.Chunk.compression:type_name -> bridge.v1.Compression
-	10, // 57: bridge.v1.JobFinished.outcome:type_name -> bridge.v1.JobOutcome
-	11, // 58: bridge.v1.JobFinished.reason:type_name -> bridge.v1.JobReason
-	49, // 59: bridge.v1.JobFinished.parts:type_name -> bridge.v1.Part
-	54, // 60: bridge.v1.JobFinished.tally_companies:type_name -> bridge.v1.TallyCompanies
-	56, // 61: bridge.v1.JobFinished.tally_exported:type_name -> bridge.v1.TallyExported
-	57, // 62: bridge.v1.JobFinished.table_read:type_name -> bridge.v1.TableRead
-	58, // 63: bridge.v1.JobFinished.files_collected:type_name -> bridge.v1.FilesCollected
-	50, // 64: bridge.v1.Part.tally_export:type_name -> bridge.v1.TallyExportPart
-	51, // 65: bridge.v1.Part.catalog:type_name -> bridge.v1.CatalogPart
-	52, // 66: bridge.v1.Part.rows:type_name -> bridge.v1.RowsPart
-	53, // 67: bridge.v1.Part.file:type_name -> bridge.v1.FilePart
-	8,  // 68: bridge.v1.TallyExportPart.masters:type_name -> bridge.v1.TallyMaster
-	36, // 69: bridge.v1.TallyExportPart.day_book:type_name -> bridge.v1.DateRange
-	68, // 70: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
-	55, // 71: bridge.v1.TallyCompanies.companies:type_name -> bridge.v1.TallyCompany
-	34, // 72: bridge.v1.TallyCompany.company:type_name -> bridge.v1.TallyCompanyRef
-	35, // 73: bridge.v1.TallyCompany.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
-	35, // 74: bridge.v1.TallyExported.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
-	41, // 75: bridge.v1.TableRead.position:type_name -> bridge.v1.Value
-	41, // 76: bridge.v1.TableRead.high_water:type_name -> bridge.v1.Value
-	60, // 77: bridge.v1.TableCatalog.tables:type_name -> bridge.v1.FoundTable
-	39, // 78: bridge.v1.FoundTable.table:type_name -> bridge.v1.TableRef
-	61, // 79: bridge.v1.FoundTable.columns:type_name -> bridge.v1.FoundColumn
-	62, // 80: bridge.v1.FoundTable.foreign_keys:type_name -> bridge.v1.FoundForeignKey
-	12, // 81: bridge.v1.FoundColumn.cursor:type_name -> bridge.v1.CursorKind
-	39, // 82: bridge.v1.FoundForeignKey.referred_table:type_name -> bridge.v1.TableRef
-	68, // 83: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
-	65, // 84: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
-	1,  // 85: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
-	2,  // 86: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
-	13, // 87: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
-	14, // 88: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
-	19, // 89: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
-	15, // 90: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
-	20, // 91: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
-	90, // [90:92] is the sub-list for method output_type
-	88, // [88:90] is the sub-list for method input_type
-	88, // [88:88] is the sub-list for extension type_name
-	88, // [88:88] is the sub-list for extension extendee
-	0,  // [0:88] is the sub-list for field type_name
+	68, // 40: bridge.v1.Job.hold_until:type_name -> google.protobuf.Timestamp
+	32, // 41: bridge.v1.Job.list_tally_companies:type_name -> bridge.v1.ListTallyCompanies
+	33, // 42: bridge.v1.Job.export_tally:type_name -> bridge.v1.ExportTally
+	37, // 43: bridge.v1.Job.discover_tables:type_name -> bridge.v1.DiscoverTables
+	38, // 44: bridge.v1.Job.read_table:type_name -> bridge.v1.ReadTable
+	42, // 45: bridge.v1.Job.collect_files:type_name -> bridge.v1.CollectFiles
+	34, // 46: bridge.v1.ExportTally.company:type_name -> bridge.v1.TallyCompanyRef
+	8,  // 47: bridge.v1.ExportTally.masters:type_name -> bridge.v1.TallyMaster
+	36, // 48: bridge.v1.ExportTally.day_book:type_name -> bridge.v1.DateRange
+	35, // 49: bridge.v1.ExportTally.unless_unchanged:type_name -> bridge.v1.TallyAlterationIds
+	67, // 50: bridge.v1.DiscoverTables.statement_timeout:type_name -> google.protobuf.Duration
+	39, // 51: bridge.v1.ReadTable.table:type_name -> bridge.v1.TableRef
+	41, // 52: bridge.v1.ReadTable.since:type_name -> bridge.v1.Value
+	41, // 53: bridge.v1.ReadTable.position:type_name -> bridge.v1.Value
+	40, // 54: bridge.v1.ReadTable.limits:type_name -> bridge.v1.ReadLimits
+	67, // 55: bridge.v1.ReadLimits.statement_timeout:type_name -> google.protobuf.Duration
+	67, // 56: bridge.v1.ReadLimits.lock_timeout:type_name -> google.protobuf.Duration
+	9,  // 57: bridge.v1.Chunk.compression:type_name -> bridge.v1.Compression
+	10, // 58: bridge.v1.JobFinished.outcome:type_name -> bridge.v1.JobOutcome
+	11, // 59: bridge.v1.JobFinished.reason:type_name -> bridge.v1.JobReason
+	49, // 60: bridge.v1.JobFinished.parts:type_name -> bridge.v1.Part
+	54, // 61: bridge.v1.JobFinished.tally_companies:type_name -> bridge.v1.TallyCompanies
+	56, // 62: bridge.v1.JobFinished.tally_exported:type_name -> bridge.v1.TallyExported
+	57, // 63: bridge.v1.JobFinished.table_read:type_name -> bridge.v1.TableRead
+	58, // 64: bridge.v1.JobFinished.files_collected:type_name -> bridge.v1.FilesCollected
+	50, // 65: bridge.v1.Part.tally_export:type_name -> bridge.v1.TallyExportPart
+	51, // 66: bridge.v1.Part.catalog:type_name -> bridge.v1.CatalogPart
+	52, // 67: bridge.v1.Part.rows:type_name -> bridge.v1.RowsPart
+	53, // 68: bridge.v1.Part.file:type_name -> bridge.v1.FilePart
+	8,  // 69: bridge.v1.TallyExportPart.masters:type_name -> bridge.v1.TallyMaster
+	36, // 70: bridge.v1.TallyExportPart.day_book:type_name -> bridge.v1.DateRange
+	68, // 71: bridge.v1.FilePart.modified_at:type_name -> google.protobuf.Timestamp
+	55, // 72: bridge.v1.TallyCompanies.companies:type_name -> bridge.v1.TallyCompany
+	34, // 73: bridge.v1.TallyCompany.company:type_name -> bridge.v1.TallyCompanyRef
+	35, // 74: bridge.v1.TallyCompany.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
+	35, // 75: bridge.v1.TallyExported.alteration_ids:type_name -> bridge.v1.TallyAlterationIds
+	41, // 76: bridge.v1.TableRead.position:type_name -> bridge.v1.Value
+	41, // 77: bridge.v1.TableRead.high_water:type_name -> bridge.v1.Value
+	60, // 78: bridge.v1.TableCatalog.tables:type_name -> bridge.v1.FoundTable
+	39, // 79: bridge.v1.FoundTable.table:type_name -> bridge.v1.TableRef
+	61, // 80: bridge.v1.FoundTable.columns:type_name -> bridge.v1.FoundColumn
+	62, // 81: bridge.v1.FoundTable.foreign_keys:type_name -> bridge.v1.FoundForeignKey
+	12, // 82: bridge.v1.FoundColumn.cursor:type_name -> bridge.v1.CursorKind
+	39, // 83: bridge.v1.FoundForeignKey.referred_table:type_name -> bridge.v1.TableRef
+	68, // 84: bridge.v1.ReleaseManifest.released_at:type_name -> google.protobuf.Timestamp
+	65, // 85: bridge.v1.ReleaseManifest.files:type_name -> bridge.v1.ReleaseFile
+	1,  // 86: bridge.v1.ReleaseFile.os:type_name -> bridge.v1.OperatingSystem
+	2,  // 87: bridge.v1.ReleaseFile.architecture:type_name -> bridge.v1.Architecture
+	13, // 88: bridge.v1.UpdateStatus.phase:type_name -> bridge.v1.UpdatePhase
+	14, // 89: bridge.v1.PairingService.Pair:input_type -> bridge.v1.PairRequest
+	19, // 90: bridge.v1.AgentService.Connect:input_type -> bridge.v1.ConnectRequest
+	15, // 91: bridge.v1.PairingService.Pair:output_type -> bridge.v1.PairResponse
+	20, // 92: bridge.v1.AgentService.Connect:output_type -> bridge.v1.ConnectResponse
+	91, // [91:93] is the sub-list for method output_type
+	89, // [89:91] is the sub-list for method input_type
+	89, // [89:89] is the sub-list for extension type_name
+	89, // [89:89] is the sub-list for extension extendee
+	0,  // [0:89] is the sub-list for field type_name
 }
 
 func init() { file_bridge_v1_bridge_proto_init() }

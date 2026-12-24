@@ -9,8 +9,8 @@ A ``BridgeReader`` per adapter says what to ask for, what the parts of an answer
 between is here:
 
 * ``acquire.bridge_ask``      one ``bridge_job`` per run, its ID made from the run's (a retry asks nothing twice). It is
-  sent by ``send_by`` and done by ``deadline``, both from the panel; one a person asked for does not wait for the
-  machine's quiet hours.
+  sent by ``send_by`` and done by ``deadline``, both from the panel; one a person asked for waits neither for the
+  office to close nor for Tally to be opened, one of a schedule for both (``HOLD``, ADR-0164 §4).
 * ``acquire.bridge_wait``     looks at the job until the machine has answered or DCS gives it up, on a queue of its own:
   a run may wait for half a day for a computer to be switched on, and holds nothing but a sleep meanwhile.
 * ``acquire.bridge_collect``  each part's pieces from staging, checked against their hashes, unpacked no further than
@@ -19,6 +19,7 @@ between is here:
   (``sources.drive_files``) and the file pipeline takes it from there, as it takes a drive's.
 * ``acquire.bridge_commit``   what the reader remembers, once the files have been handed over.
 * ``acquire.bridge_drop``     the job ended if it still runs, its pieces deleted: whatever happened before.
+* ``acquire.bridge_companies`` what S-07 asks: the companies open in Tally there (``ListTallyCompaniesWorkflow``).
 
 What a machine sends is never trusted: an answer that is not what it says it is ends the run as ``broken_answer``.
 """
@@ -59,6 +60,7 @@ from acquire_worker.contracts import (
     BRIDGE_ASK_ACTIVITY,
     BRIDGE_COLLECT_ACTIVITY,
     BRIDGE_COMMIT_ACTIVITY,
+    BRIDGE_COMPANIES_ACTIVITY,
     BRIDGE_DROP_ACTIVITY,
     BRIDGE_WAIT_ACTIVITY,
     BridgeAnswer,
@@ -73,7 +75,10 @@ from dcs_common import context
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
+    HOLD_MINUTES,
     DriveFile,
+    ListCompaniesInput,
+    ListCompaniesResult,
     SyncSourceInput,
     bridge_chunk_key,
     bridge_job_prefix,
@@ -89,6 +94,10 @@ READ: Final = 1 << 20
 OPEN: Final = ("waiting", "sent")
 FIRST_LOOK_S: Final = 2.0
 LOOK_EVERY_S: Final = 15.0
+ASK_EVERY_S: Final = 1.0  # a person waits for the companies
+ASK_WITHIN: Final = timedelta(minutes=1)  # a machine that is online takes a job at once
+ANSWER_WITHIN: Final = timedelta(minutes=5)
+ANSWER_BYTES: Final = 1 << 20  # of pieces: a list of companies has none
 ZIP_EPOCH: Final = (1980, 1, 1, 0, 0, 0)  # every member's time: the first a ZIP can say
 
 WAIT_HOURS: Final = "wheels.bridge_job_wait_hours"
@@ -326,7 +335,11 @@ class BridgeActivities:
                 return BridgeAsked(None, "agent_revoked")
             if not offers(agent.resources, config):
                 return BridgeAsked(None, "resource_not_offered")
-            trigger = await s.scalar(select(SyncRun.trigger).where(SyncRun.id == run_id))
+            run = (
+                await s.execute(select(SyncRun.trigger, SyncRun.stats).where(SyncRun.id == run_id))
+            ).one_or_none()
+            if run is None:
+                raise refused("the sync run is not this organisation's")
             try:
                 job = reader.job(asking)
             except ValueError as exc:  # its text names what is wrong, never a value
@@ -334,7 +347,10 @@ class BridgeActivities:
             kind = job.WhichOneof("spec")
             if kind is None:
                 raise refused("the reader asks for nothing")
-            job.run_now = trigger == "manual"
+            if run.trigger == "manual":
+                job.run_now = True
+            elif (held := (run.stats or {}).get(HOLD_MINUTES)) is not None:
+                job.hold_until.FromDatetime(now + timedelta(minutes=int(held)))
             job_id = bridge_job_id(inp.sync_run_id)
             await s.execute(
                 insert(BridgeJob)
@@ -373,15 +389,7 @@ class BridgeActivities:
         """The machine's answer, or DCS's own when it gives the job up. The relay may finish a job in the same moment:
         whichever wrote the row first stands."""
         async with self.sync.db.org_tx(uuid.UUID(inp.sync.org_id), None) as s:
-            job = await _job(s, inp)
-            if job.status not in OPEN:
-                return _answer(job)
-            agent = await _agent(s, job.agent_id)
-            why = "agent_revoked" if agent is None else given_up(job, agent, _now(), offline_after)
-            if why is None or not await _cancel(s, job.id, why):
-                return None
-        log.info("a bridge job was given up", extra={"job_id": inp.job_id, "reason": why})
-        return BridgeAnswer("failed", why)
+            return await _stands(s, await _job(s, inp), offline_after)
 
     @activity.defn(name=BRIDGE_COLLECT_ACTIVITY)
     async def collect(self, inp: BridgeJobInput) -> BridgeCollected:
@@ -505,6 +513,53 @@ class BridgeActivities:
         prefix = bridge_job_prefix(settings.s3_staging_prefix, sync.tenant_id, inp.job_id)
         return await asyncio.to_thread(delete_prefix, self.sync.s3, settings.s3_bucket, prefix)
 
+    @activity.defn(name=BRIDGE_COMPANIES_ACTIVITY)
+    async def companies(self, inp: ListCompaniesInput) -> ListCompaniesResult:
+        """The companies open in Tally on a machine, asked now: they stay in the job's row (ADR-0164 §2)."""
+        context.tenant_id_var.set(inp.tenant_id)
+        org_id, agent_id, resource_id, now = (
+            uuid.UUID(inp.org_id),
+            uuid.UUID(inp.agent_id),
+            uuid.UUID(inp.resource_id),
+            _now(),
+        )
+        offline_after = timedelta(minutes=await self.sync.config.get_int(OFFLINE_MINUTES))
+        # a retry asks nothing twice
+        job_id = bridge_job_id(activity.info().workflow_run_id or uuid.uuid4().hex)
+        async with self.sync.db.org_tx(org_id, None) as s:
+            await check_org(s, inp.org_id, inp.tenant_id)
+            agent = await _agent(s, agent_id)
+            if agent is None or agent.status != "active":
+                return ListCompaniesResult(None, "agent_revoked")
+            if not offers(agent.resources, BridgeConfig("tally", agent_id, resource_id, {})):
+                return ListCompaniesResult(None, "resource_not_offered")
+            asked = pb.Job(run_now=True, list_tally_companies=pb.ListTallyCompanies())
+            await s.execute(
+                insert(BridgeJob)
+                .values(
+                    id=job_id,
+                    org_id=org_id,
+                    agent_id=agent_id,
+                    resource_id=resource_id,
+                    kind="list_tally_companies",
+                    spec=asked.SerializeToString(),
+                    max_bytes=ANSWER_BYTES,
+                    created_at=now,
+                    send_by=now + ASK_WITHIN,
+                    deadline=now + ANSWER_WITHIN,
+                )
+                .on_conflict_do_nothing(index_elements=[BridgeJob.id])
+            )
+        while True:
+            activity.heartbeat()
+            async with self.sync.db.org_tx(org_id, None) as s:
+                job = await s.get(BridgeJob, job_id)
+                answer = await _stands(s, job, offline_after)
+            if answer is not None:
+                listed = answer.outcome == "succeeded"
+                return ListCompaniesResult(str(job_id) if listed else None, answer.reason)
+            await asyncio.sleep(min(ASK_EVERY_S, self.look_every_s))
+
     async def _panel(self) -> dict[str, int]:
         """Every reader's values, read before a transaction is open: which reader it is, the source says inside one."""
         keys = sorted({key for reader in self.readers.values() for key in reader.panel})
@@ -534,6 +589,18 @@ def _finished(job: Any) -> pb.JobFinished:
         return pb.JobFinished.FromString(bytes(job.result or b""))
     except DecodeError:
         raise BrokenAnswerError("the job's end cannot be read") from None
+
+
+async def _stands(s: Any, job: Any, offline_after: timedelta) -> BridgeAnswer | None:
+    """The machine's answer to the job, or DCS's own when it gives the job up here; ``None``: it still waits."""
+    if job.status not in OPEN:
+        return _answer(job)
+    agent = await _agent(s, job.agent_id)
+    why = "agent_revoked" if agent is None else given_up(job, agent, _now(), offline_after)
+    if why is None or not await _cancel(s, job.id, why):
+        return None
+    log.info("a bridge job was given up", extra={"job_id": str(job.id), "reason": why})
+    return BridgeAnswer("failed", why)
 
 
 def _answer(job: Any) -> BridgeAnswer:

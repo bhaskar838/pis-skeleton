@@ -44,6 +44,7 @@ with workflow.unsafe.imports_passed_through():
         BRIDGE_ASK_ACTIVITY,
         BRIDGE_COLLECT_ACTIVITY,
         BRIDGE_COMMIT_ACTIVITY,
+        BRIDGE_COMPANIES_ACTIVITY,
         BRIDGE_DROP_ACTIVITY,
         BRIDGE_TASK_QUEUE,
         BRIDGE_WAIT_ACTIVITY,
@@ -92,6 +93,7 @@ with workflow.unsafe.imports_passed_through():
         EXCHANGE_CODE_WORKFLOW,
         INGEST_FILE_WORKFLOW,
         INGEST_TASK_QUEUE,
+        LIST_COMPANIES_WORKFLOW,
         MAPPING_TASK_QUEUE,
         MAPPING_WORKFLOW,
         NEEDS_REAUTH_ACTIVITY,
@@ -115,6 +117,8 @@ with workflow.unsafe.imports_passed_through():
         DriveFilesResult,
         ExchangeCodeInput,
         ExchangeCodeResult,
+        ListCompaniesInput,
+        ListCompaniesResult,
         MappingInput,
         NeedsReauthInput,
         ProfileBatchInput,
@@ -477,6 +481,25 @@ class DiscoverSourceWorkflow:
         return result
 
 
+@workflow.defn(name=LIST_COMPANIES_WORKFLOW)
+class ListTallyCompaniesWorkflow:
+    """The companies open in Tally on a paired machine, asked once for S-07 (P5-T8b, ADR-0164); control-api waits for it
+    a while. Not retried: the owner can ask again. Its result names the job that holds the answer, never a company."""
+
+    @workflow.run
+    async def run(self, inp: ListCompaniesInput) -> ListCompaniesResult:
+        result: ListCompaniesResult = await workflow.execute_activity(
+            BRIDGE_COMPANIES_ACTIVITY,
+            inp,
+            task_queue=BRIDGE_TASK_QUEUE,
+            result_type=ListCompaniesResult,
+            start_to_close_timeout=timedelta(minutes=6),
+            heartbeat_timeout=timedelta(minutes=1),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result
+
+
 @workflow.defn(name=BROWSE_DRIVE_WORKFLOW)
 class BrowseDriveWorkflow:
     """A drive folder listed once for DCS's picker (P4-T8b, ADR-0148); control-api waits for it. Not retried: the
@@ -755,6 +778,7 @@ WORKFLOWS = [
     StoreCredentialWorkflow,
     CheckSourceWorkflow,
     DiscoverSourceWorkflow,
+    ListTallyCompaniesWorkflow,
     BrowseDriveWorkflow,
     ExchangeCodeWorkflow,
     TokenWorkflow,

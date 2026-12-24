@@ -726,6 +726,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bridge/agents/{agent_id}/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The companies open in Tally on a paired machine, asked now (S-07, ADR-0164) */
+        post: operations["list_companies_v1_bridge_agents__agent_id__companies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bridge/pairing-codes": {
         parameters: {
             query?: never;
@@ -1498,7 +1515,7 @@ export interface paths {
         /** Sources of the active organisation (S-01) */
         get: operations["list_sources_v1_sources_get"];
         put?: never;
-        /** Connect an API source (S-03) or a database (S-04) */
+        /** Connect an API source (S-03), a database (S-04) or a Tally company on a paired machine (S-07) */
         post: operations["create_source_v1_sources_post"];
         delete?: never;
         options?: never;
@@ -2220,6 +2237,23 @@ export interface components {
             version: string;
         };
         /**
+         * BridgeMachineOut
+         * @description The paired machine a source is read on, as DCS last heard of it.
+         */
+        BridgeMachineOut: {
+            /** Hostname */
+            hostname: string;
+            /** Online */
+            online: boolean;
+            /** Paused */
+            paused: boolean;
+            /**
+             * State
+             * @description How the software stands on it; null: its owner no longer lets DCS read it
+             */
+            state: ("unknown" | "ready" | "unreachable" | "unauthorized" | "driver_missing") | null;
+        };
+        /**
          * BridgePairingCodeOut
          * @description A code that pairs one machine's Bridge Agent (P5-T3b, ADR-0158), shown this once.
          */
@@ -2267,6 +2301,84 @@ export interface components {
              * @enum {string}
              */
             state: "unknown" | "ready" | "unreachable" | "unauthorized" | "driver_missing";
+        };
+        /**
+         * BridgeSettingsIn
+         * @description Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one
+         *     is another source.
+         */
+        BridgeSettingsIn: {
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /** From Day */
+            from_day?: string | null;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+        };
+        /**
+         * BridgeSourceIn
+         * @description A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there.
+         */
+        BridgeSourceIn: {
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            channel: "bridge";
+            company: components["schemas"]["TallyCompanyIn"];
+            /**
+             * From Day
+             * @description Vouchers from this day on; null: this financial year and the two before it
+             */
+            from_day?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
+        };
+        /**
+         * BridgeSourceOut
+         * @description What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine
+         *     knows.
+         */
+        BridgeSourceOut: {
+            /**
+             * Adapter
+             * @description tally
+             */
+            adapter: string;
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            company: components["schemas"]["TallyCompanyRef"] | null;
+            /**
+             * From Day
+             * @description Vouchers from this day on; null: this financial year and the two before it
+             */
+            from_day: string | null;
+            /** @description null: the machine was revoked, choose another */
+            machine: components["schemas"]["BridgeMachineOut"] | null;
+            /**
+             * Resource Id
+             * Format: uuid
+             */
+            resource_id: string;
         };
         /**
          * BusinessProfile
@@ -4726,6 +4838,11 @@ export interface components {
             duplicate_of: string | null;
             /** Filename */
             filename: string | null;
+            /**
+             * Files
+             * @description A drive's or a paired machine's sync: how many files it handed over, each read in a run of its own
+             */
+            files: number | null;
             /** Finished At */
             finished_at: string | null;
             /**
@@ -4799,7 +4916,7 @@ export interface components {
             streams?: components["schemas"]["RunStreamOut"][];
             /**
              * Trigger
-             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)
+             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file) | bridge (a paired computer's answer)
              */
             trigger: string;
             /** Upload Id */
@@ -4859,7 +4976,7 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "partial" | "failed" | "quarantined" | "cancelled";
             /**
              * Trigger
-             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)
+             * @description upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file) | bridge (a paired computer's answer)
              */
             trigger: string;
             /** Upload Id */
@@ -5198,6 +5315,8 @@ export interface components {
         SourceOut: {
             /** @description An API source's configuration (channel api) */
             api?: components["schemas"]["ApiSourceOut"] | null;
+            /** @description What is read on a paired machine (channel bridge, ADR-0164) */
+            bridge?: components["schemas"]["BridgeSourceOut"] | null;
             /** Channel */
             channel: string;
             /**
@@ -5212,7 +5331,7 @@ export interface components {
              * @description Files received (not counting unused tickets or abandoned transfers)
              */
             files: number;
-            /** @description Whether an API or a database source's data is as fresh as its schedule promises (ADR-0125) */
+            /** @description Whether a synced source's data is as fresh as its schedule promises (ADR-0125) */
             freshness?: components["schemas"]["SourceFreshnessOut"] | null;
             /**
              * Id
@@ -5236,7 +5355,7 @@ export interface components {
             rows: number;
             /** Runs */
             runs: number;
-            /** @description An API or a database source's sync schedule (ADR-0125); null for other channels */
+            /** @description A synced source's schedule (an API's, a database's or a paired machine's; ADR-0125); null for other channels */
             schedule?: components["schemas"]["SourceScheduleOut"] | null;
             /**
              * Status
@@ -5246,13 +5365,15 @@ export interface components {
         };
         /** SourcePatch */
         SourcePatch: {
+            /** @description Sources on a paired machine only (ADR-0164) */
+            bridge?: components["schemas"]["BridgeSettingsIn"] | null;
             /** Credentials */
             credentials?: {
                 [key: string]: unknown;
             } | null;
             /** Name */
             name?: string | null;
-            /** @description API and database sources (ADR-0125) */
+            /** @description Synced sources (ADR-0125) */
             schedule?: components["schemas"]["SourceScheduleIn"] | null;
             /**
              * Settings
@@ -5293,8 +5414,8 @@ export interface components {
         };
         /**
          * SourceScheduleOut
-         * @description An API or a database source's sync schedule (P4-T6a, ADR-0125, ADR-0154): what its owner chose and the interval
-         *     that runs.
+         * @description A synced source's schedule (P4-T6a, ADR-0125, ADR-0154, ADR-0164): what its owner chose and the interval that
+         *     runs.
          */
         SourceScheduleOut: {
             /**
@@ -5588,6 +5709,73 @@ export interface components {
              * @description The table, by the name discovery gave it
              */
             stream: string;
+        };
+        /** TallyCompaniesIn */
+        TallyCompaniesIn: {
+            /**
+             * Resource Id
+             * Format: uuid
+             * @description The Tally its owner lets DCS read, one of the agent's resources
+             */
+            resource_id: string;
+        };
+        /** TallyCompaniesOut */
+        TallyCompaniesOut: {
+            /**
+             * Companies
+             * @description Those open now: Tally names no others
+             */
+            companies: components["schemas"]["TallyCompanyOut"][];
+            /**
+             * Looking
+             * @description The machine has not answered yet: ask again in a moment
+             */
+            looking: boolean;
+            /**
+             * Reason
+             * @description Why there is no answer: agent_offline, agent_paused, unreachable ...
+             */
+            reason: string | null;
+        };
+        /** TallyCompanyIn */
+        TallyCompanyIn: {
+            /** Guid */
+            guid: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TallyCompanyOut
+         * @description A company open in Tally on a paired machine (P5-T8b, ADR-0164).
+         */
+        TallyCompanyOut: {
+            /**
+             * Books From
+             * @description The first day of its books, when Tally says it
+             */
+            books_from: string | null;
+            /**
+             * Guid
+             * @description Tally's own ID of the company, which a renamed company keeps
+             */
+            guid: string;
+            /** Name */
+            name: string;
+            /**
+             * Source Id
+             * @description The source that reads this company already
+             */
+            source_id: string | null;
+        };
+        /** TallyCompanyRef */
+        TallyCompanyRef: {
+            /** Guid */
+            guid: string;
+            /**
+             * Name
+             * @description Its name when it was chosen
+             */
+            name: string;
         };
         /** TaskUsage */
         TaskUsage: {
@@ -10306,6 +10494,94 @@ export interface operations {
             };
         };
     };
+    list_companies_v1_bridge_agents__agent_id__companies_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TallyCompaniesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TallyCompaniesOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
     create_pairing_code_v1_bridge_pairing_codes_post: {
         parameters: {
             query?: never;
@@ -14085,7 +14361,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApiSourceIn"] | components["schemas"]["DatabaseSourceIn"];
+                "application/json": components["schemas"]["ApiSourceIn"] | components["schemas"]["DatabaseSourceIn"] | components["schemas"]["BridgeSourceIn"];
             };
         };
         responses: {

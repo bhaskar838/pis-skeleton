@@ -442,12 +442,13 @@ class Disconnect(_message.Message):
     def __init__(self, reason: _Optional[_Union[DisconnectReason, str]] = ..., retry_after: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class Job(_message.Message):
-    __slots__ = ("job_id", "attempt", "resource_id", "deadline", "run_now", "list_tally_companies", "export_tally", "discover_tables", "read_table", "collect_files")
+    __slots__ = ("job_id", "attempt", "resource_id", "deadline", "run_now", "hold_until", "list_tally_companies", "export_tally", "discover_tables", "read_table", "collect_files")
     JOB_ID_FIELD_NUMBER: _ClassVar[int]
     ATTEMPT_FIELD_NUMBER: _ClassVar[int]
     RESOURCE_ID_FIELD_NUMBER: _ClassVar[int]
     DEADLINE_FIELD_NUMBER: _ClassVar[int]
     RUN_NOW_FIELD_NUMBER: _ClassVar[int]
+    HOLD_UNTIL_FIELD_NUMBER: _ClassVar[int]
     LIST_TALLY_COMPANIES_FIELD_NUMBER: _ClassVar[int]
     EXPORT_TALLY_FIELD_NUMBER: _ClassVar[int]
     DISCOVER_TABLES_FIELD_NUMBER: _ClassVar[int]
@@ -458,12 +459,13 @@ class Job(_message.Message):
     resource_id: str
     deadline: _timestamp_pb2.Timestamp
     run_now: bool
+    hold_until: _timestamp_pb2.Timestamp
     list_tally_companies: ListTallyCompanies
     export_tally: ExportTally
     discover_tables: DiscoverTables
     read_table: ReadTable
     collect_files: CollectFiles
-    def __init__(self, job_id: _Optional[str] = ..., attempt: _Optional[int] = ..., resource_id: _Optional[str] = ..., deadline: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., run_now: _Optional[bool] = ..., list_tally_companies: _Optional[_Union[ListTallyCompanies, _Mapping]] = ..., export_tally: _Optional[_Union[ExportTally, _Mapping]] = ..., discover_tables: _Optional[_Union[DiscoverTables, _Mapping]] = ..., read_table: _Optional[_Union[ReadTable, _Mapping]] = ..., collect_files: _Optional[_Union[CollectFiles, _Mapping]] = ...) -> None: ...
+    def __init__(self, job_id: _Optional[str] = ..., attempt: _Optional[int] = ..., resource_id: _Optional[str] = ..., deadline: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., run_now: _Optional[bool] = ..., hold_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., list_tally_companies: _Optional[_Union[ListTallyCompanies, _Mapping]] = ..., export_tally: _Optional[_Union[ExportTally, _Mapping]] = ..., discover_tables: _Optional[_Union[DiscoverTables, _Mapping]] = ..., read_table: _Optional[_Union[ReadTable, _Mapping]] = ..., collect_files: _Optional[_Union[CollectFiles, _Mapping]] = ...) -> None: ...
 
 class ListTallyCompanies(_message.Message):
     __slots__ = ()

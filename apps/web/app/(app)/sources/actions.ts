@@ -11,10 +11,14 @@
  * for the person who asked to paste into their app's webhook settings, once. It is never kept by the web app.
  * A drive source (P4-T8b, ADR-0148): how its files are picked, a folder listed by DCS, and the picks saved; no
  * token passes through these. A database source (P5-T8a, ADR-0156): connect one, look into it, one table's columns, and
- * the tables it reads (through `updateConnection`).
+ * the tables it reads (through `updateConnection`). Paired computers (S-07, P5-T8b, ADR-0164): a pairing code, shown
+ * once and kept nowhere; the companies open in Tally on one, asked now; one of them made a source and synced; revoking.
  */
 import type {
   ApiSourceIn,
+  BridgePairingCode,
+  BridgeSettingsIn,
+  BridgeSourceIn,
   DatabaseSourceIn,
   DriveListing,
   DrivePicker,
@@ -28,6 +32,7 @@ import type {
   SourceTableDetail,
   SourceTables,
   TableChoice,
+  TallyCompanies,
   WebhookSecret,
 } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
@@ -339,4 +344,98 @@ export async function tableColumns(sourceId: string, stream: string): Promise<Ta
   const result = await call<SourceTableDetail>(`/v1/sources/${sid.data}/tables/${stream}`, { org: membership.org_id });
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   return { ok: true, table: result.data };
+}
+
+// ---------------------------------------------------------------- paired computers (S-07, S-08; P5-T8b, ADR-0164)
+
+export type PairingResult = { ok: true; code: BridgePairingCode } | { ok: false; error: string };
+export type CompaniesResult = { ok: true; answer: TallyCompanies } | { ok: false; error: string };
+export type RevokeResult = { ok: true } | { ok: false; error: string };
+/** `runId`: its first sync, when it could be started. */
+export type ConnectedResult = { ok: true; source: Source; runId?: string } | { ok: false; error: string; sourceId?: string };
+
+const booksDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day, or leave it empty.")
+  .nullable();
+const companySchema = z
+  .object({
+    channel: z.literal("bridge"),
+    name: z.string().trim().min(1, "Give the source a name.").max(120, "Use at most 120 characters."),
+    agent_id: id,
+    resource_id: id,
+    company: z.object({ guid: z.string().min(1).max(100), name: z.string().min(1).max(200) }).strict(),
+    from_day: booksDay,
+  })
+  .strict();
+const bridgeSettingsSchema = z.object({ agent_id: id, resource_id: id, from_day: booksDay }).strict();
+
+/** A code that pairs one computer: this answer, to the person who asked, is the only time it is shown. */
+export async function createPairingCode(): Promise<PairingResult> {
+  const { membership } = await requireContext();
+  const result = await call<BridgePairingCode>("/v1/bridge/pairing-codes", { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, code: result.data };
+}
+
+/** The computer is disconnected at once, for good; its sources stop until another is chosen for them. */
+export async function revokeAgent(agentId: string): Promise<RevokeResult> {
+  const { membership } = await requireContext();
+  const aid = id.safeParse(agentId);
+  if (!aid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<unknown>(`/v1/bridge/agents/${aid.data}`, { method: "DELETE", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath("/sources/bridge");
+  revalidatePath("/sources");
+  return { ok: true };
+}
+
+/** The companies open in Tally on a paired computer, asked now: it may take most of a minute to answer. */
+export async function listCompanies(agentId: string, resourceId: string): Promise<CompaniesResult> {
+  const { membership } = await requireContext();
+  const aid = id.safeParse(agentId);
+  const rid = id.safeParse(resourceId);
+  if (!aid.success || !rid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<TallyCompanies>(`/v1/bridge/agents/${aid.data}/companies`, {
+    method: "POST",
+    org: membership.org_id,
+    body: { resource_id: rid.data },
+  });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, answer: result.data };
+}
+
+/** One Tally company made a source, and its first sync asked for. The company is connected whether or not the sync
+ * could start: the source's page offers it again, and says why. */
+export async function connectCompany(body: BridgeSourceIn): Promise<ConnectedResult> {
+  const { membership } = await requireContext();
+  const parsed = companySchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Source>("/v1/sources", { method: "POST", org: membership.org_id, body: parsed.data });
+  if (!result.ok) {
+    const held = id.safeParse((result.problem as { source_id?: unknown }).source_id);
+    return { ok: false, error: problemMessage(result.problem), sourceId: held.success ? held.data : undefined };
+  }
+  revalidatePath("/sources");
+  revalidatePath("/sources/bridge");
+  const synced = await syncSource(result.data.id);
+  return { ok: true, source: result.data, runId: synced.ok ? synced.runId : undefined };
+}
+
+/** Where a company is read, and from which day: all of it, replaced. The company itself never changes. */
+export async function updateBridgeSettings(sourceId: string, settings: BridgeSettingsIn): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  const body = bridgeSettingsSchema.safeParse(settings);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  if (!body.success) return { ok: false, error: body.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Source>(`/v1/sources/${sid.data}`, {
+    method: "PATCH",
+    org: membership.org_id,
+    body: { bridge: body.data },
+  });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath("/sources");
+  revalidatePath(`/sources/${sid.data}`);
+  return { ok: true, source: result.data };
 }

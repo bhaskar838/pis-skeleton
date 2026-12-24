@@ -332,6 +332,13 @@ Commit format: conventional commits.
     minute, queue `control`) writes them into the audit chain and tells people about an agent offline for a day.
     Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one) and jobs with
     `testing.seed_bridge_job` (the acquire worker's)
+  - `bridge_sources.py` (ADR-0164): a Tally company as a source (channel `bridge`, one per company and organisation, by
+    Tally's GUID). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through `WorkflowStarter.join`); the
+    names stay in `bridge_job.result`, never in a workflow's answer, a log or the audit. `bridge.machine` finds a resource,
+    `bridge.unreadable` says why a source cannot be read. `source_schedules`: an interval of whole days on a machine fires
+    at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`.
+    `SYNCED_CHANNELS` are what S-08 syncs, `READ_CHANNELS` what DCS reads itself (a credential, the cap on syncs). A run
+    whose `stats` has `files` handed files over: it counts no rows
   - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
     is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
     premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
@@ -539,8 +546,12 @@ Commit format: conventional commits.
   may not read one; `LiveRefresh` on the events that move a stage. S-04 `sources/new/database/[connector]` (ADR-0156):
   `lib/databases.ts` fills the spec's snippet in the browser (each engine's quoting in `SNIPPETS`; the password never
   travels for it), words a database's reasons (`databaseReason`) and keeps the tables chosen (`Picks`);
-  `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API
-  or a database; a database's runs and tabs say tables and datasets, not streams
+  `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API,
+  a database or a paired computer; a database's runs and tabs say tables and datasets, not streams. S-07 `sources/bridge`
+  (P5-T8b, ADR-0164): `lib/bridge.ts` words a computer's state (`machineState`), its reasons (`bridgeReason`: a new reason
+  of the agent, the relay or the worker needs words, a test checks) and a company's form; `components/sources/`
+  `bridge-computers.tsx` pairs, lists, asks for the companies and removes, `bridge-settings.tsx` is S-08's. A synced source
+  whose syncs hand files over (a drive, a computer) has two kinds of runs: `readsFile` tells them apart on S-08 and S-09
 - `contracts/bridge/v1/bridge.proto` (ADR-0157) — Bridge Protocol v1 between the Bridge Agent (Go, on a client's machine),
   the relay (Go) and the acquire worker: rules beside the fields (protovalidate), no field for SQL, a command, a path or
   an address, reasons as enums, never an organisation (the certificate says it). `scripts/go.sh` runs all of Go's work

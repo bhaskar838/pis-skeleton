@@ -27,8 +27,9 @@ export const NAV: NavItem[] = [
     icon: "sources",
     permission: "sources:read",
     children: [
-      { id: "sources-all", href: "/sources", label: "nav.sources.all", permission: "sources:read", exclude: ["/sources/upload"] },
+      { id: "sources-all", href: "/sources", label: "nav.sources.all", permission: "sources:read", exclude: ["/sources/upload", "/sources/bridge"] },
       { id: "sources-upload", href: "/sources/upload", label: "nav.sources.upload", permission: "sources:read" },
+      { id: "sources-bridge", href: "/sources/bridge", label: "nav.sources.bridge", permission: "sources:read" },
     ],
   },
   {
@@ -124,6 +125,7 @@ export const PAGE_PERMISSIONS: Record<string, string> = {
   "/notifications": "notifications:read",
   "/sources": "sources:read",
   "/sources/upload": "sources:read",
+  "/sources/bridge": "sources:read",
   "/studio/datasets": "studio:read",
   "/studio/documents": "studio:read",
   "/studio/model": "studio:read",

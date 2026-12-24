@@ -226,7 +226,7 @@ func TestWhatIsNotDone(t *testing.T) {
 			return nil, nil //nolint:nilnil // an adapter's mistake
 		}
 	})
-	attempt := func(n uint32) *bridgev1.Job { job := companies(books); job.Attempt = n; return job }
+	attempt := func(n uint32) *bridgev1.Job { job := companies(books); job.Attempt, job.RunNow = n, true; return job }
 	unknown := companies(books)
 	unknown.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 99, protowire.VarintType), 1))
 	untyped := companies(books)
@@ -437,6 +437,62 @@ func TestAJobRestsWhenTheOfficeOpens(t *testing.T) {
 		end := finished(t, e, give(t, e, job))
 		if len(rested) != 1 || end.GetReason() != bridgev1.JobReason_JOB_REASON_DEADLINE_PASSED {
 			t.Errorf("%d questions, %v", len(rested), end)
+		}
+	})
+}
+
+func TestAJobNobodyWaitsForWaitsForItsSoftware(t *testing.T) {
+	closed := work.Fail(bridgev1.JobReason_JOB_REASON_UNREACHABLE, errors.New("nothing answers"))
+	for name, c := range map[string]struct {
+		opens  time.Duration // when the software is there
+		fails  error         // what it says before
+		now    bool
+		reason bridgev1.JobReason
+		took   time.Duration
+	}{
+		"Tally is opened at last":    {opens: 42 * time.Minute, fails: closed, took: 45 * time.Minute},
+		"the company is opened":      {opens: 5 * time.Minute, fails: work.Fail(bridgev1.JobReason_JOB_REASON_COMPANY_NOT_LOADED, nil), took: 5 * time.Minute},
+		"never":                      {opens: 24 * time.Hour, fails: closed, reason: bridgev1.JobReason_JOB_REASON_UNREACHABLE, took: 105 * time.Minute},
+		"somebody waits for the job": {opens: 5 * time.Minute, fails: closed, now: true, reason: bridgev1.JobReason_JOB_REASON_UNREACHABLE},
+		"it is there, and refuses": {
+			opens: 5 * time.Minute, fails: work.Fail(bridgev1.JobReason_JOB_REASON_UNAUTHORIZED, nil),
+			reason: bridgev1.JobReason_JOB_REASON_UNAUTHORIZED,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				began := time.Now()
+				e := engine(t, spool.NewMemory(1<<30), nil, func(context.Context, *bridgev1.Job, work.Output) (*bridgev1.JobFinished, error) {
+					if time.Since(began) < c.opens {
+						return nil, c.fails
+					}
+					return done(), nil
+				})
+				job := companies(books)
+				job.RunNow, job.Deadline = c.now, timestamppb.New(began.Add(2*time.Hour))
+				of := give(t, e, job)
+				synctest.Wait()
+				if running, _ := e.Doing(); running != 0 || e.Busy(books) {
+					t.Error("a job that waits runs")
+				}
+				time.Sleep(c.took)
+				synctest.Wait()
+				if now, _ := standing(t, e, of); now.Finished == nil || now.Finished.GetReason() != c.reason {
+					t.Errorf("after %s: %v", c.took, now.Finished)
+				}
+			})
+		})
+	}
+	synctest.Test(t, func(t *testing.T) { // the owner stops it meanwhile
+		e := engine(t, spool.NewMemory(1<<30), nil, func(context.Context, *bridgev1.Job, work.Output) (*bridgev1.JobFinished, error) {
+			return nil, closed
+		})
+		of := give(t, e, companies(books))
+		synctest.Wait()
+		e.Pause(true)
+		synctest.Wait()
+		if now, _ := standing(t, e, of); now.Finished.GetReason() != bridgev1.JobReason_JOB_REASON_PAUSED {
+			t.Errorf("%v", now.Finished)
 		}
 	})
 }

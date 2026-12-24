@@ -1,0 +1,62 @@
+import type { BridgeAgent } from "@dcs/api-client";
+import { ForbiddenState, PageHeader } from "@dcs/ui";
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { ApiState } from "@/components/api-state";
+import { LiveRefresh } from "@/components/shell/live";
+import { PairComputer, PairedComputers } from "@/components/sources/bridge-computers";
+import { call } from "@/lib/api";
+import { requireContext } from "@/lib/context";
+import { can } from "@/lib/org";
+
+import { connectCompany, createPairingCode, listCompanies, revokeAgent } from "../actions";
+
+export const metadata: Metadata = { title: "DCS Bridge" };
+
+// S-07 (P5-T8b, ADR-0164): the computers paired with DCS, pairing another, and the Tally companies open on one made
+// sources. It says first who needs it: a business whose apps all run in a browser never does. The installers come with
+// P5-T6; until then the page says how to get one.
+export default async function BridgePage() {
+  const { membership } = await requireContext();
+  if (!can(membership, "sources:read")) return <ForbiddenState />;
+  const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: membership.org_id });
+  if (!agents.ok) return <ApiState result={agents} returnTo="/sources/bridge" />;
+  const canWrite = can(membership, "sources:write");
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-2 text-sm">
+        <Link href="/sources" className="text-muted-foreground hover:underline">
+          Data sources
+        </Link>
+      </nav>
+      <PageHeader
+        title="DCS Bridge"
+        description="For software that keeps its data on a computer in your office, such as Tally."
+      />
+      <LiveRefresh orgId={membership.org_id} events={["bridge.agent", "source.status"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <div className="flex max-w-3xl flex-col gap-6">
+        <p className="text-sm text-muted-foreground">
+          You need this only if some of your data lives on your own computer. Apps you open in a browser connect without
+          installing anything:{" "}
+          <Link href="/sources/catalog" className="text-primary underline-offset-4 hover:underline">
+            find your system
+          </Link>
+          . And{" "}
+          <Link href="/sources/upload" className="text-primary underline-offset-4 hover:underline">
+            uploading exports
+          </Link>{" "}
+          always works.
+        </p>
+        <PairedComputers
+          agents={agents.data}
+          canWrite={canWrite}
+          companies={listCompanies}
+          connect={connectCompany}
+          revoke={revokeAgent}
+        />
+        {canWrite ? <PairComputer create={createPairingCode} /> : null}
+      </div>
+    </>
+  );
+}

@@ -75,9 +75,10 @@ history), with a branch of its own: ask, wait, collect, hand over, remember, dro
   `run_now`: it does not wait for the machine's quiet hours. A revoked machine, or a resource its owner no longer offers,
   ends the run at once.
 - **Waiting costs a sleep.** It has a task queue of its own (`acquire-bridge`, 500 at once in a process) and goes on
-  through restarts of the worker. DCS gives up when the machine has not begun after `wheels.bridge_job_wait_hours` (12),
-  or not finished `wheels.bridge_job_run_hours` (24) after that, and says what it sees: `agent_offline`, `agent_paused`,
-  `agent_busy`, `agent_revoked` or `timed_out`. Whichever writes the row first, the relay or the worker, stands.
+  through restarts of the worker. DCS gives up when the machine has not begun after `wheels.bridge_job_wait_hours` (12, and
+  22 since ADR-0164), or not finished `wheels.bridge_job_run_hours` (24) after that, and says what it sees: `agent_offline`,
+  `agent_paused`, `agent_busy`, `agent_revoked` or `timed_out`. Whichever writes the row first, the relay or the worker,
+  stands.
 - **Files, then the file pipeline.** Each part of an answer is one document: its pieces are checked against their hashes,
   unpacked no further than the part says, joined and checked again, then put in staging and made an upload by the control
   worker, as a drive's file is (ADR-0147, channel `bridge`). So Tally's exports are parsed, kept in landing, mapped and

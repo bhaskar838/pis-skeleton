@@ -84,7 +84,8 @@ export function SyncControls({
   /** Active, with a credential (and a database's tables): anything else and the API refuses a sync. */
   ready: boolean;
   sync: (sourceId: string) => Promise<SyncResult>;
-  check: (sourceId: string) => Promise<CheckResult>;
+  /** None for a paired computer: DCS holds no sign-in for it to test. */
+  check?: (sourceId: string) => Promise<CheckResult>;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<{ tone: "success" | "danger"; title: string; help?: string }>();
@@ -99,7 +100,7 @@ export function SyncControls({
     });
   }
 
-  function test() {
+  function test(check: (sourceId: string) => Promise<CheckResult>) {
     setMessage(undefined);
     startTransition(async () => {
       const result = await check(sourceId);
@@ -118,9 +119,11 @@ export function SyncControls({
         <Button size="sm" disabled={pending || !ready} onClick={syncNow}>
           Sync now
         </Button>
-        <Button size="sm" variant="outline" disabled={pending} onClick={test}>
-          Test sign-in
-        </Button>
+        {check ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => test(check)}>
+            Test sign-in
+          </Button>
+        ) : null}
       </div>
       {message ? (
         <Notice tone={message.tone}>

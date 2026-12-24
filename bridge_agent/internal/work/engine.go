@@ -20,6 +20,13 @@ import (
 // maxJobs is what Hello can name. The relay sends four at once.
 const maxJobs = 100
 
+const (
+	// lookAgain is how often a job that waits for its software tries.
+	lookAgain = 5 * time.Minute
+	// lastWord is how long before its deadline such a job stops waiting: DCS hears what was missing before it gives up.
+	lastWord = 15 * time.Minute
+)
+
 // ErrTooMany is more jobs than an agent can hold: the relay does not do that.
 var ErrTooMany = errors.New("more jobs than an agent holds")
 
@@ -253,7 +260,43 @@ func (e *Engine) run(ctx context.Context, key spool.Key, spec *bridgev1.Job, pla
 		slog.Duration("took", time.Since(began)))
 }
 
+// do does the job, or waits for its software when nobody waits for the job: a computer is on before Tally is.
 func (e *Engine) do(
+	ctx context.Context, spec *bridgev1.Job, place chan struct{}, out *output,
+) (*bridgev1.JobFinished, error) {
+	for told := false; ; told = true {
+		end, err := e.once(ctx, spec, place, out)
+		if err == nil || spec.GetRunNow() || !notThere(ctx, err) || len(out.parts) > 0 {
+			return end, err
+		}
+		if spec.GetDeadline().AsTime().Sub(e.now()) < lastWord+lookAgain {
+			return nil, err
+		}
+		if !told {
+			e.log.InfoContext(ctx, "a job waits for its software", slog.String("job_id", out.key.Job), slog.Any("error", err))
+		}
+		e.idle(out.key)
+		late := time.NewTimer(lookAgain)
+		select {
+		case <-late.C:
+		case <-ctx.Done():
+			late.Stop()
+			return nil, context.Cause(ctx)
+		}
+	}
+}
+
+// notThere says whether the software may only have to be opened.
+func notThere(ctx context.Context, err error) bool {
+	switch reasonOf(ctx, err) {
+	case bridgev1.JobReason_JOB_REASON_UNREACHABLE, bridgev1.JobReason_JOB_REASON_COMPANY_NOT_LOADED:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Engine) once(
 	ctx context.Context, spec *bridgev1.Job, place chan struct{}, out *output,
 ) (end *bridgev1.JobFinished, err error) {
 	defer func() {
@@ -302,6 +345,15 @@ func (e *Engine) begin(ctx context.Context, key spool.Key) error {
 	}
 	job.running = true
 	return e.spool.Begin(key)
+}
+
+// idle is a job that has begun, and waits.
+func (e *Engine) idle(key spool.Key) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if job := e.jobs[key]; job != nil {
+		job.running = false
+	}
 }
 
 // finish is called with e.mu held.

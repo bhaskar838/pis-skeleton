@@ -1,0 +1,218 @@
+/**
+ * Paired computers and what DCS reads on them (S-07, S-01, S-08, S-09; P5-T8b, ADR-0164): an agent's state, the
+ * software its owner lets DCS read, the Tally companies open there, and why a sync over the Bridge stopped. A
+ * computer's addresses and passwords are never here: only that computer knows them.
+ */
+import type { BridgeAgent, BridgeResource, BridgeSource, BridgeSourceIn, TallyCompany } from "@dcs/api-client";
+
+import { SOURCE_NAME_MAX } from "./connectors";
+import { type ReasonText, reasonText, type Tone } from "./ingest";
+
+export const FIRST_DAY = "1990-01-01"; // the API takes no day before it
+
+// ---------------------------------------------------------------- the computers
+
+export const ADAPTERS: Record<BridgeResource["adapter"], string> = {
+  tally: "Tally",
+  sql: "Database",
+  odbc: "ODBC data source",
+  files: "Folder",
+  report_spool: "Printed reports",
+};
+
+export function adapterLabel(adapter: string): string {
+  return ADAPTERS[adapter as BridgeResource["adapter"]] ?? adapter;
+}
+
+/** A pairing code as people read one aloud. The computer's page takes it with or without the dash. */
+export function codeText(code: string): string {
+  return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+}
+
+export function agentState(agent: Pick<BridgeAgent, "online" | "paused">): { label: string; tone: Tone } {
+  if (!agent.online) return { label: "Offline", tone: "warning" };
+  if (agent.paused) return { label: "Paused on the computer", tone: "warning" };
+  return { label: "Online", tone: "success" };
+}
+
+/** What the computer runs, in words: the system's own name for itself when it gave one. */
+export function systemText(agent: Pick<BridgeAgent, "os" | "os_version">): string {
+  return agent.os_version || (agent.os === "windows" ? "Windows" : "Linux");
+}
+
+const RESOURCE_STATES: Record<BridgeResource["state"], { label: string; tone: Tone }> = {
+  unknown: { label: "Not tried yet", tone: "neutral" },
+  ready: { label: "Ready", tone: "success" },
+  unreachable: { label: "Does not answer", tone: "warning" },
+  unauthorized: { label: "Refuses the sign-in", tone: "danger" },
+  driver_missing: { label: "Needs a driver", tone: "danger" },
+};
+
+export function resourceState(state: string): { label: string; tone: Tone } {
+  return RESOURCE_STATES[state as BridgeResource["state"]] ?? { label: state, tone: "neutral" };
+}
+
+/** Where a company can be read: each Tally a paired computer's owner lets DCS read. */
+export interface Place {
+  agent_id: string;
+  resource_id: string;
+  label: string;
+}
+
+export function tallyPlaces(agents: BridgeAgent[]): Place[] {
+  return agents.flatMap((a) =>
+    a.resources
+      .filter((r) => r.adapter === "tally")
+      .map((r) => ({ agent_id: a.id, resource_id: r.id, label: `${r.label} on ${a.hostname}` })),
+  );
+}
+
+export function placeKey(place: Pick<Place, "agent_id" | "resource_id">): string {
+  return `${place.agent_id}/${place.resource_id}`;
+}
+
+// ---------------------------------------------------------------- a source on one
+
+/** How a source's computer stands, as DCS last heard of it. `help` says what to do when a sync cannot run now. */
+export function machineState(machine: BridgeSource["machine"]): { label: string; tone: Tone; help?: string } {
+  if (!machine) return { label: "No longer paired", tone: "danger", help: "Choose another computer in Settings." };
+  if (machine.state === null) {
+    return {
+      label: "Not allowed there",
+      tone: "danger",
+      help: "The computer's owner no longer lets DCS read this Tally. Allow it on the DCS Bridge page there, or choose another in Settings.",
+    };
+  }
+  const agent = agentState(machine);
+  if (!machine.online) return { ...agent, help: "Turn the computer on and connect it to the internet." };
+  if (machine.paused) return { ...agent, help: "Resume it on the DCS Bridge page there." };
+  const tally = resourceState(machine.state);
+  if (machine.state === "unreachable") return { label: "Tally does not answer", tone: "warning", help: "Open Tally on the computer." };
+  return machine.state === "unknown" ? { label: "Online", tone: "success" } : tally;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Whether the API would take this as a source's first day: a real day, from 1990 to today. */
+export function dayProblem(day: string, today: string): string | undefined {
+  if (day === "") return undefined; // the default: this financial year and the two before it
+  if (!DAY.test(day) || new Date(`${day}T00:00:00Z`).toJSON()?.slice(0, 10) !== day) return "Choose a day, or leave it empty.";
+  if (day < FIRST_DAY) return "Choose a day from 1990 on.";
+  if (day > today) return "Choose a day that is not in the future.";
+  return undefined;
+}
+
+/** Today where the person is, as a date field writes it. */
+export function localDay(now: Date = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
+/** The body of `POST /v1/sources` for a Tally company, or what is wrong with the form. */
+export function companyBody(input: {
+  place: Pick<Place, "agent_id" | "resource_id">;
+  company: Pick<TallyCompany, "guid" | "name">;
+  name: string;
+  fromDay: string;
+  today: string;
+}): { body: BridgeSourceIn } | { errors: { name?: string; from_day?: string } } {
+  const name = input.name.trim();
+  const errors: { name?: string; from_day?: string } = {};
+  if (name === "") errors.name = "Give the source a name.";
+  else if (name.length > SOURCE_NAME_MAX) errors.name = `Use at most ${SOURCE_NAME_MAX} characters.`;
+  const day = dayProblem(input.fromDay, input.today);
+  if (day) errors.from_day = day;
+  if (Object.keys(errors).length > 0) return { errors };
+  return {
+    body: {
+      channel: "bridge",
+      name,
+      agent_id: input.place.agent_id,
+      resource_id: input.place.resource_id,
+      company: { guid: input.company.guid, name: input.company.name },
+      from_day: input.fromDay || null,
+    },
+  };
+}
+
+/** A day as people write it, wherever the reader is: a day has no time zone. */
+export function dayText(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? day : new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(d);
+}
+
+/** The first day of a source's vouchers in words. */
+export function fromDayText(day: string | null | undefined): string {
+  return day ? `From ${dayText(day)}` : "This financial year and the two before it";
+}
+
+// ---------------------------------------------------------------- why a sync stopped
+
+const PAUSED = { title: "Paused on the computer", help: "Someone paused DCS Bridge there. Resume it on its page on that computer." };
+
+/** What a sync over the Bridge stopped with, by code (never the software's own words). */
+export const BRIDGE_REASONS: Record<string, ReasonText> = {
+  agent_offline: {
+    title: "The computer is offline",
+    help: "DCS has not heard from it. Check that it is on and has internet, and that the DCS Bridge service runs.",
+  },
+  agent_paused: PAUSED, // DCS's word for it, and the computer's own
+  paused: PAUSED,
+  agent_busy: { title: "The computer was busy", help: "It was still reading something else and never began this sync. Try again later." },
+  agent_revoked: { title: "The computer is no longer paired", help: "Choose another paired computer in the source's settings." },
+  resource_not_offered: {
+    title: "Not allowed on the computer",
+    help: "Its owner no longer lets DCS read this Tally. Allow it on the DCS Bridge page there, or choose another in the source's settings.",
+  },
+  company_not_loaded: {
+    title: "The company is not open in Tally",
+    help: "Open the company in Tally on that computer and leave it open, then sync again. DCS never opens a company itself.",
+  },
+  unreachable: {
+    title: "Tally did not answer",
+    help: "Open Tally on that computer, and check that its connectivity setting lets it act as a server on the port DCS Bridge asks.",
+  },
+  unauthorized: { title: "The sign-in was refused", help: "The software refused the sign-in saved on that computer. Correct it on the DCS Bridge page there." },
+  driver_missing: { title: "A driver is missing", help: "Install the driver the software needs on that computer." },
+  timed_out: { title: "It took too long", help: "The computer began but did not finish in time. The next sync asks again." },
+  deadline_passed: { title: "It took too long", help: "The computer had no time left to finish. The next sync asks again." },
+  stopped_on_computer: { title: "Stopped on the computer", help: "Someone stopped this sync on the DCS Bridge page there." },
+  source_error: { title: "Tally had a problem", help: "It answered with an error of its own. Check the company opens normally in Tally, then sync again." },
+  spool_full: { title: "The computer's disk is full", help: "DCS Bridge had no room left to keep what it read. Free some space there." },
+  file_too_large: { title: "Too much at once", help: "One part of the answer is larger than DCS takes. Choose a later first day in the source's settings." },
+  too_much_data: { title: "Too much at once", help: "The answer is larger than one sync may bring. Choose a later first day in the source's settings." },
+  too_many_files: { title: "Too many files", help: "The folder holds more files than one sync reads." },
+  unsupported: { title: "DCS Bridge is too old", help: "The version on that computer cannot do this yet. Install the newest one there." },
+  not_valid: { title: "The settings do not fit", help: "The computer could not use what DCS asked for. Check the source's settings." },
+  broken_answer: { title: "The answer arrived damaged", help: "DCS kept nothing of it. The next sync reads it again." },
+  agent_error: { title: "DCS Bridge had a problem", help: "The log on its page on that computer says more. The next sync asks again." },
+  run_ended: { title: "The sync ended", help: "The sync ended before the computer answered." },
+  connector_unknown: { title: "Not available", help: "This release does not read this software." },
+  source_paused: { title: "Source paused", help: "The source was paused before the sync began." },
+  source_deleted: { title: "Source removed", help: "The source was removed before the sync began." },
+};
+
+export function bridgeReason(code: string | null | undefined): ReasonText | undefined {
+  if (!code) return undefined;
+  if (Object.prototype.hasOwnProperty.call(BRIDGE_REASONS, code)) return BRIDGE_REASONS[code];
+  return /^[A-Z]/.test(code) ? reasonText(code) : { title: "Stopped", help: `The sync stopped (${code}).` };
+}
+
+// ---------------------------------------------------------------- the companies
+
+/** What S-07 says about the companies it asked for, when there is no list to choose from. */
+export function companiesMessage(answer: {
+  companies: unknown[];
+  reason: string | null;
+  looking: boolean;
+}): { tone: "info" | "warning"; title: string; help: string } | undefined {
+  if (answer.looking) return { tone: "info", title: "Still asking", help: "The computer has not answered yet. Ask again in a minute." };
+  const reason = bridgeReason(answer.reason);
+  if (reason) return { tone: "warning", title: reason.title, help: reason.help };
+  if (answer.companies.length > 0) return undefined;
+  return {
+    tone: "warning",
+    title: "No company is open in Tally",
+    help: "Open the companies DCS should read in Tally on that computer, then ask again. Tally names only the ones that are open.",
+  };
+}

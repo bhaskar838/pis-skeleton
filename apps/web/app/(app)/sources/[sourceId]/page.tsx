@@ -1,4 +1,4 @@
-import type { Connector, DatasetList, Source, SourceDiscover, SourceRunPage, SourceTables } from "@dcs/api-client";
+import type { BridgeAgent, BridgeSource, Connector, DatasetList, Source, SourceDiscover, SourceRunPage, SourceTables } from "@dcs/api-client";
 import {
   Badge,
   Button,
@@ -35,16 +35,18 @@ import {
   StreamSettings,
   SyncControls,
 } from "@/components/sources/api-source-controls";
+import { BridgeSettings } from "@/components/sources/bridge-settings";
 import { DatabaseTables } from "@/components/sources/database-tables";
 import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
+import { adapterLabel, fromDayText, machineState, tallyPlaces } from "@/lib/bridge";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { freshnessView, isSynced, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
+import { freshnessView, isSynced, readsFile, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
 import {
   browseDrive,
@@ -57,6 +59,7 @@ import {
   startSignIn,
   syncSource,
   tableColumns,
+  updateBridgeSettings,
   updateConnection,
   updateSchedule,
   updateSource,
@@ -77,11 +80,13 @@ type Tab = (typeof TABS)[number]["id"];
 
 /** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. A drive source's
  * one stream is the files picked, so its Streams tab is called Files (ADR-0148). A database's streams are its tables,
- * so that tab is called Tables, and what they became in DCS, Datasets (ADR-0156). */
+ * so that tab is called Tables, and what they became in DCS, Datasets (ADR-0156). A paired computer's source reads one
+ * thing, a Tally company, so it has none (ADR-0164). */
 function tabsFor(channel: string, drive: boolean) {
   const renamed: Record<string, string> =
     channel === "database" ? { streams: "Tables", tables: "Datasets" } : drive ? { streams: "Files" } : {};
-  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || isSynced(channel)).map((t) => ({
+  const has = (id: Tab) => (id === "streams" ? isSynced(channel) && channel !== "bridge" : id !== "schedule" || isSynced(channel));
+  return TABS.filter((t) => has(t.id)).map((t) => ({
     ...t,
     label: renamed[t.id] ?? t.label,
   }));
@@ -97,7 +102,8 @@ interface Props {
 // connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; a Schedule tab and
 // its freshness (P4-T6a, ADR-0125). An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
 // here with `signin` (and `reason`), which only ever pick fixed words. A database source (P5-T8a, ADR-0156) is the same
-// with tables for streams.
+// with tables for streams. One on a paired computer (P5-T8b, ADR-0164) says how that computer stands, and its settings are
+// where the company is read and from which day.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -134,7 +140,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Notice>
         </div>
       ) : null}
-      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "bridge.agent", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <nav aria-label="Source sections" className="mb-6 flex gap-1 border-b border-border text-sm">
         {tabs.map((t) => (
           <Link
@@ -177,7 +183,8 @@ export default async function SourcePage({ params, searchParams }: Props) {
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
       {tab === "settings" ? (
         <div className="flex flex-col gap-4">
-          {isSynced(source.channel) ? <SyncedSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
+          {source.bridge ? <PlaceSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
+          {isSynced(source.channel) && !source.bridge ? <SyncedSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
           <SourceSettings source={source} canWrite={canWrite} update={updateSource} />
         </div>
       ) : null}
@@ -208,6 +215,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
   const synced = isSynced(source.channel);
   const database = source.database ?? undefined;
   const api = source.api ?? database; // how it signs in: an app's or a database's
+  const bridge = source.bridge ?? undefined;
   const lastReason = last ? runReason(last.reason, source.channel) : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -218,14 +226,14 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
         <CardContent>
           <dl className="grid grid-cols-2 gap-4 text-sm">
             {synced ? (
-              <Fact label={database ? "Rows read" : "Records read"}>{formatNumber(source.rows)}</Fact>
+              <Fact label={database || bridge ? "Rows read" : "Records read"}>{formatNumber(source.rows)}</Fact>
             ) : (
               <>
                 <Fact label="Files received">{formatNumber(source.files)}</Fact>
                 <Fact label="Rows read">{formatNumber(source.rows)}</Fact>
               </>
             )}
-            <Fact label={synced ? "Syncs" : "Runs"}>{formatNumber(source.runs)}</Fact>
+            <Fact label={synced && !bridge ? "Syncs" : "Runs"}>{formatNumber(source.runs)}</Fact>
             <Fact label="Problems in the last 7 days">{formatNumber(source.problems)}</Fact>
             <Fact label={synced ? "Last successful sync" : "Last successful run"}>
               {source.last_success_at ? relativeTime(source.last_success_at) : "Never"}
@@ -243,6 +251,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
           <p>{sourceChannel(source.channel).how}</p>
+          {bridge ? <OnComputer source={source} bridge={bridge} canWrite={canWrite} /> : null}
           {api ? (
             <>
               <dl className="grid grid-cols-2 gap-4">
@@ -302,11 +311,11 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
           {last && lastStatus ? (
             <div className="flex flex-wrap items-center gap-3">
               <Badge tone={lastStatus.tone}>{lastStatus.label}</Badge>
-              <span>{synced ? triggerLabel(last, source.channel) : (last.filename ?? "—")}</span>
+              <span>{readsFile(last, source.channel) ? (last.filename ?? "—") : triggerLabel(last, source.channel)}</span>
               <span className="text-muted-foreground">{relativeTime(last.created_at)}</span>
               {synced && last.rows !== null ? (
                 <span className="text-muted-foreground">
-                  {formatNumber(last.rows)} {database ? "rows" : "records"}
+                  {formatNumber(last.rows)} {database || bridge ? "rows" : "records"}
                 </span>
               ) : null}
               {lastReason ? <span className="text-muted-foreground">{lastReason.title}</span> : null}
@@ -320,6 +329,31 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/** What is read on which paired computer, and how that computer stands (P5-T8b, ADR-0164). */
+function OnComputer({ source, bridge, canWrite }: { source: Source; bridge: BridgeSource; canWrite: boolean }) {
+  const machine = machineState(bridge.machine);
+  const readable = bridge.machine !== null && bridge.machine.state !== null; // still paired, and still allowed there
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-4">
+        <Fact label={adapterLabel(bridge.adapter) === "Tally" ? "Tally company" : "Reads"}>
+          {bridge.company?.name ?? adapterLabel(bridge.adapter)}
+        </Fact>
+        <Fact label="Vouchers">{fromDayText(bridge.from_day)}</Fact>
+        <Fact label="Computer">{bridge.machine?.hostname ?? "None"}</Fact>
+        <Fact label="Now">
+          <Badge tone={machine.tone}>{machine.label}</Badge>
+        </Fact>
+      </dl>
+      {machine.help ? <Notice tone={machine.tone === "danger" ? "danger" : "warning"}>{machine.help}</Notice> : null}
+      {canWrite ? <SyncControls sourceId={source.id} channel={source.channel} ready={source.status === "active" && readable} sync={syncSource} /> : null}
+      <Link href="/sources/bridge" className="w-fit text-primary hover:underline">
+        See the paired computers
+      </Link>
+    </>
   );
 }
 
@@ -384,6 +418,9 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
   const runs = page.data.items;
   const api = isSynced(source.channel);
   const database = source.channel === "database";
+  // a drive's and a paired computer's syncs hand files over, and each file is a run too
+  const files = !api || runs.some((r) => readsFile(r, source.channel));
+  const rows = !api || database || source.channel === "bridge";
   if (runs.length === 0) {
     return <EmptyState title="No runs yet" description={api ? "Each sync is one run." : "Each file this source receives is one run."} />;
   }
@@ -393,11 +430,11 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
         <THead>
           <TR>
             <TH>When</TH>
-            {api ? null : <TH>File</TH>}
+            {files ? <TH>File</TH> : null}
             <TH>How</TH>
             <TH>Status</TH>
             <TH className="text-right">Tables</TH>
-            <TH className="text-right">{api && !database ? "Records" : "Rows"}</TH>
+            <TH className="text-right">{rows ? "Rows" : "Records"}</TH>
             <TH>
               <span className="sr-only">Details</span>
             </TH>
@@ -410,7 +447,7 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
             return (
               <TR key={r.id}>
                 <TD title={formatDateTime(r.created_at)}>{relativeTime(r.created_at)}</TD>
-                {api ? null : <TD className="max-w-xs truncate">{r.filename ?? "—"}</TD>}
+                {files ? <TD className="max-w-xs truncate">{r.filename ?? "—"}</TD> : null}
                 <TD className="text-muted-foreground">{triggerLabel(r, source.channel)}</TD>
                 <TD>
                   <Badge tone={st.tone}>{st.label}</Badge>
@@ -505,7 +542,7 @@ function FreshnessFact({ source }: { source: Source }) {
 // How often an API or database source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may. Below it, its webhooks
 // when its connector takes them (P4-T6c, ADR-0127).
 async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
-  if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections and databases sync on a schedule." />;
+  if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections, databases and paired computers sync on a schedule." />;
   const api = source.api;
   const connector = api && /^[a-z][a-z0-9_]{1,47}$/.test(api.connector) ? await call<Connector>(`/v1/connectors/${api.connector}`, { org: orgId }) : undefined;
   const hooks = connector?.ok ? connector.data.webhooks : undefined;
@@ -516,6 +553,13 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
           A scheduled sync reads what changed since the last one, as Sync now does. A paused source keeps its schedule and
           syncs again when resumed.
         </p>
+        {source.bridge ? (
+          <p className="text-sm text-muted-foreground">
+            A sync every day, or less often, runs at night, when nobody works in Tally. Leave the computer on and the
+            company open in Tally overnight. If that was not so, DCS waits, and reads it slowly during the next day, once
+            the computer is on and the company open.
+          </p>
+        ) : null}
         <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
       </div>
       {api && hooks ? (
@@ -529,6 +573,22 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
         />
       ) : null}
     </div>
+  );
+}
+
+// A paired computer's source: where its company is read, and from which day (P5-T8b).
+async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  if (!source.bridge) return null;
+  const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: orgId });
+  if (!agents.ok) return <ApiState result={agents} returnTo={`/sources/${source.id}?tab=settings`} />;
+  return (
+    <BridgeSettings
+      sourceId={source.id}
+      bridge={source.bridge}
+      places={tallyPlaces(agents.data)}
+      canWrite={canWrite}
+      save={updateBridgeSettings}
+    />
   );
 }
 

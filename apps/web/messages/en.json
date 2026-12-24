@@ -4,6 +4,7 @@
   "nav.sources": "Data Sources",
   "nav.sources.all": "All sources",
   "nav.sources.upload": "Upload files",
+  "nav.sources.bridge": "Bridge",
   "nav.studio": "Data Studio",
   "nav.studio.datasets": "Datasets",
   "nav.studio.documents": "Documents",

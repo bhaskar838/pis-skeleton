@@ -2,6 +2,8 @@
 
 - ``POST /v1/bridge/pairing-codes``: a code that pairs one machine (``sources:write``), shown this once.
 - ``GET /v1/bridge/agents``: the organisation's paired machines (``sources:read``).
+- ``POST /v1/bridge/agents/{agent_id}/companies``: the companies open in Tally there now (``sources:write``,
+  ADR-0164). ``POST /v1/sources`` (channel ``bridge``) makes one a source.
 - ``DELETE /v1/bridge/agents/{agent_id}``: revoke one (``sources:write``); its connection closes at once.
 """
 
@@ -12,9 +14,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
 
-from control_api import bridge
+from control_api import bridge, bridge_sources
 from control_api.deps import OrgContext, StateDep, require
-from control_api.schemas import BridgeAgentOut, BridgePairingCodeOut
+from control_api.schemas import BridgeAgentOut, BridgePairingCodeOut, TallyCompaniesIn, TallyCompaniesOut
 from dcs_common.problem import PROBLEM_RESPONSES
 
 router = APIRouter(prefix="/v1/bridge", tags=["bridge"], responses=PROBLEM_RESPONSES)
@@ -37,6 +39,17 @@ async def create_pairing_code(state: StateDep, ctx: Writer, response: Response) 
 @router.get("/agents", response_model=list[BridgeAgentOut], summary="The organisation's Bridge Agents (S-07)")
 async def list_agents(state: StateDep, ctx: Reader) -> list[BridgeAgentOut]:
     return await bridge.list_agents(state, ctx)
+
+
+@router.post(
+    "/agents/{agent_id}/companies",
+    response_model=TallyCompaniesOut,
+    summary="The companies open in Tally on a paired machine, asked now (S-07, ADR-0164)",
+)
+async def list_companies(
+    agent_id: uuid.UUID, body: TallyCompaniesIn, state: StateDep, ctx: Writer
+) -> TallyCompaniesOut:
+    return await bridge_sources.companies(state, ctx, agent_id, body.resource_id)
 
 
 @router.delete(

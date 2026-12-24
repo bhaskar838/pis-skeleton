@@ -752,7 +752,9 @@ class CheckSourceResult:
 # source), which control-api opens. The result holds counts and a reason code only.
 DISCOVER_SOURCE_WORKFLOW = "DiscoverSourceWorkflow"
 SOURCE_DISCOVERY_PURPOSE = "source_discovery"
-SYNCED_CHANNELS = ("api", "database")  # the sources the acquire worker syncs
+BRIDGE_CHANNEL = "bridge"  # a source read by the Bridge Agent on its owner's computer (P5-T3d, ADR-0160)
+READ_CHANNELS = ("api", "database")  # the sources the acquire worker reads itself, with a credential it holds
+SYNCED_CHANNELS = (*READ_CHANNELS, BRIDGE_CHANNEL)  # every source with syncs and a schedule
 
 
 @dataclass(frozen=True)
@@ -944,7 +946,6 @@ class NeedsReauthInput:
 # ``version`` their SHA-256.
 DRIVE_FILES_ACTIVITY = "sources.drive_files"  # on queue control
 DRIVE_CHANNEL = "drive"
-BRIDGE_CHANNEL = "bridge"  # also the channel of a source read over the Bridge
 HANDED_OVER = (DRIVE_CHANNEL, BRIDGE_CHANNEL)
 # One read of a Tally company as one file (ADR-0163): a ZIP whose ``mimetype`` member says this, with Tally's own
 # exports as its other members. The acquire worker writes it, the parse worker reads it.
@@ -999,6 +1000,30 @@ def bridge_job_prefix(staging_prefix: str, tenant_id: str, job_id: str) -> str:
 
 def bridge_chunk_key(staging_prefix: str, tenant_id: str, job_id: str, attempt: int, index: int) -> str:
     return f"{bridge_job_prefix(staging_prefix, tenant_id, job_id)}{attempt}/{index:08d}"
+
+
+# The companies open in Tally on a paired machine (P5-T8b, ADR-0164): S-07 lets the owner choose which DCS reads.
+# control-api waits for this workflow on queue ``acquire``; the worker asks the machine (a job no sync run has) and
+# waits for its answer. A company's name is its owner's business: it stays in the job's row, which control-api reads by
+# the ID in the result, and never crosses Temporal.
+LIST_COMPANIES_WORKFLOW = "ListTallyCompaniesWorkflow"
+# A scheduled sync over the Bridge says in its run's stats how many minutes the office's hours may hold it back
+# (ADR-0164 §4): control-api, which knows the source's schedule, writes it, and the acquire worker reads it.
+HOLD_MINUTES = "hold_minutes"
+
+
+@dataclass(frozen=True)
+class ListCompaniesInput:
+    org_id: str
+    tenant_id: str
+    agent_id: str
+    resource_id: str
+
+
+@dataclass(frozen=True)
+class ListCompaniesResult:
+    job_id: str | None  # the answered job's; none: the reason says why
+    reason: str | None = None
 
 
 # DCS's own picker for a drive whose sign-in already reads the owner's files (P4-T8b, ADR-0148): control-api waits for

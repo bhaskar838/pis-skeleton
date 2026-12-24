@@ -9,6 +9,7 @@ import {
   isSynced,
   LISTED_CHANNELS,
   logText,
+  readsFile,
   runReason,
   runStatus,
   runSteps,
@@ -58,6 +59,7 @@ function detail(extra: Partial<SourceRunDetail> = {}): SourceRunDetail {
     detail: null,
     archive: null,
     batch_id: "b1",
+    files: null,
     ...extra,
   };
 }
@@ -240,6 +242,81 @@ describe("database sources (P5-T8a)", () => {
     expect(done[3]?.note).toBe("1 dataset · ready in Data Studio");
     const refused = sync({ channel: "database", status: "failed", reason: "tls_failed", batch_id: null, datasets: null, streams: [] });
     expect(syncSteps(refused)[1]).toMatchObject({ state: "failed", note: "The connection could not be secured" });
+  });
+});
+
+describe("paired computers (P5-T8b)", () => {
+  const place = { adapter: "tally", agent_id: "a1", resource_id: "r1", company: { guid: "g", name: "Acme" }, from_day: null };
+  const machine = { hostname: "ACCOUNTS-PC", online: true, paused: false, state: "ready" as const };
+  const sync = (extra: Partial<SourceRunDetail>) =>
+    detail({
+      channel: "bridge",
+      trigger: "schedule",
+      upload_id: null,
+      filename: null,
+      batch_id: null,
+      rows: null,
+      datasets: null,
+      size: null,
+      ...extra,
+    });
+  const read: SourceRunStream = { name: "tally", status: "read", pages: 14, records: 1, tables: 0, reason: null, logs: {} };
+
+  it("are listed and synced, and named by their software and computer", () => {
+    expect(LISTED_CHANNELS).toContain("bridge");
+    expect(isSynced("bridge")).toBe(true);
+    const source = { channel: "bridge", files: 3, api: null, database: null };
+    expect(sourceSummary({ ...source, bridge: { ...place, machine } })).toBe("DCS Bridge · Tally on ACCOUNTS-PC");
+    expect(sourceSummary({ ...source, bridge: { ...place, machine: null } })).toBe("DCS Bridge · Tally, computer no longer paired");
+  });
+
+  it("tell a sync from the files it handed over", () => {
+    expect(triggerLabel({ trigger: "manual", retry_of: null, upload_id: null }, "bridge")).toBe("Synced now");
+    expect(triggerLabel({ trigger: "bridge", retry_of: null, upload_id: "u1" }, "bridge")).toBe("Read on your computer");
+    expect(triggerLabel({ trigger: "drive", retry_of: null, upload_id: "u1" }, "api")).toBe("Fetched from the drive");
+    expect(triggerLabel({ trigger: "manual", retry_of: "r0", upload_id: "u1" }, "bridge")).toBe("Run again");
+    expect(readsFile({ upload_id: "u1" }, "bridge")).toBe(true);
+    expect(readsFile({ upload_id: null }, "bridge")).toBe(false);
+    expect(readsFile({ upload_id: null }, "upload")).toBe(true);
+  });
+
+  it("word a reason as a computer's or a file's", () => {
+    expect(runReason("company_not_loaded", "bridge")?.title).toBe("The company is not open in Tally");
+    expect(runReason("CORRUPT_FILE", "bridge")?.title).toBe(runReason("CORRUPT_FILE", "upload")?.title);
+    expect(runReason("CORRUPT_FILE", "api")?.title).toBe(runReason("CORRUPT_FILE", "upload")?.title); // a drive's file
+  });
+
+  it("walk from asking the computer to handing its answer over", () => {
+    const steps = syncSteps(sync({ status: "succeeded", size: 52_000, files: 1, streams: [read] }));
+    expect(steps.map((s) => [s.key, s.state])).toEqual([
+      ["queued", "done"],
+      ["answered", "done"],
+      ["read", "done"],
+      ["handed_over", "done"],
+    ]);
+    expect(steps[2]?.note).toContain("received");
+    expect(steps[3]?.note).toBe("1 file, each read in a run of its own");
+  });
+
+  it("wait at the computer, and say why it was given up", () => {
+    const waiting = syncSteps(sync({ status: "running" }));
+    expect(waiting.map((s) => s.state)).toEqual(["done", "current", "pending", "pending"]);
+    expect(waiting[1]?.note).toContain("waits for a computer that is off");
+    const over = syncSteps(sync({ status: "failed", reason: "agent_offline" }));
+    expect(over.map((s) => s.state)).toEqual(["done", "failed", "skipped", "skipped"]);
+    expect(over[1]?.note).toBe("The computer is offline");
+  });
+
+  it("finish well with nothing changed", () => {
+    const steps = syncSteps(sync({ status: "succeeded", size: 0, files: 0, streams: [{ ...read, status: "empty", pages: 0, records: 0 }] }));
+    expect(steps[3]).toMatchObject({ state: "skipped", note: "Nothing changed since the last sync" });
+  });
+
+  it("a drive's sync ends by handing its files over too", () => {
+    const steps = syncSteps(sync({ channel: "api", status: "succeeded", files: 2, streams: [{ ...read, name: "files", records: 2 }] }));
+    expect(steps.map((s) => s.key)).toEqual(["queued", "signed_in", "read", "handed_over"]);
+    expect(steps[2]?.note).toBe("2 changed files fetched");
+    expect(steps[3]).toMatchObject({ state: "done", note: "2 files, each read in a run of its own" });
   });
 });
 

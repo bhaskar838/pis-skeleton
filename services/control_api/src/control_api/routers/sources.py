@@ -1,8 +1,8 @@
 """Sources (P1-T12b2, ADR-0039): S-01 overview, S-08 source detail, S-09 run detail.
 
 - ``GET /v1/sources``: the organisation's sources with their numbers and latest run (``sources:read``).
-- ``POST /v1/sources``: connect an API source with a connector's key or basic auth, or a database with its read-only
-  user (``sources:write``, ADR-0118, ADR-0154).
+- ``POST /v1/sources``: connect an API source with a connector's key or basic auth, a database with its read-only
+  user, or a Tally company on a paired machine (``sources:write``, ADR-0118, ADR-0154, ADR-0164).
 - ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``); a
   synced source's settings, streams or tables, schedule and credential too. Credentials are write-only: no route
   returns them.
@@ -59,7 +59,10 @@ async def list_sources(
 
 
 @router.post(
-    "", status_code=201, response_model=SourceOut, summary="Connect an API source (S-03) or a database (S-04)"
+    "",
+    status_code=201,
+    response_model=SourceOut,
+    summary="Connect an API source (S-03), a database (S-04) or a Tally company on a paired machine (S-07)",
 )
 async def create_source(body: NewSource, state: StateDep, ctx: Writer) -> SourceOut:
     return await connectors.create(state, ctx, body)

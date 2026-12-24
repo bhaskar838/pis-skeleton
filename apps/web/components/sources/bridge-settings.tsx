@@ -1,0 +1,99 @@
+"use client";
+
+/**
+ * S-08's settings for a source on a paired computer (P5-T8b, ADR-0164): which computer's Tally the company is read in,
+ * and from which day. The company itself never changes: another company is another source. The API decides, and its
+ * words are shown: nothing moves while a sync runs.
+ */
+import type { BridgeSettingsIn, BridgeSource } from "@dcs/api-client";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Notice, Select } from "@dcs/ui";
+import { type FormEvent, useState, useTransition } from "react";
+
+import type { SourceResult } from "@/app/(app)/sources/actions";
+import { dayProblem, FIRST_DAY, localDay, type Place, placeKey } from "@/lib/bridge";
+
+export function BridgeSettings({
+  sourceId,
+  bridge,
+  places,
+  canWrite,
+  save,
+}: {
+  sourceId: string;
+  bridge: BridgeSource;
+  places: Place[];
+  canWrite: boolean;
+  save: (sourceId: string, settings: BridgeSettingsIn) => Promise<SourceResult>;
+}) {
+  const [saved, setSaved] = useState({ place: placeKey(bridge), from: bridge.from_day ?? "" });
+  const [place, setPlace] = useState(saved.place);
+  const [from, setFrom] = useState(saved.from);
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const chosen = places.find((p) => placeKey(p) === place);
+  const changed = place !== saved.place || from !== saved.from;
+  const disabled = !canWrite || pending;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setDone(false);
+    const day = dayProblem(from, localDay());
+    setError(day);
+    if (day || !chosen) return;
+    startTransition(async () => {
+      const result = await save(sourceId, { agent_id: chosen.agent_id, resource_id: chosen.resource_id, from_day: from || null });
+      if (!result.ok) return setError(result.error);
+      setSaved({ place, from });
+      setDone(true);
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Where it is read</CardTitle>
+        <CardDescription>
+          {bridge.company ? `${bridge.company.name}, in Tally. ` : ""}Another company is another source: add it on the DCS Bridge
+          page.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={submit} className="flex flex-col gap-4" aria-label="Where it is read" noValidate>
+          <Field label="Computer" htmlFor="bridge-place" hint="A Tally its owner allows DCS to read. The company has to be open in it.">
+            <Select id="bridge-place" value={chosen ? place : ""} disabled={disabled} onChange={(e) => setPlace(e.target.value)}>
+              {chosen ? null : <option value="">Choose a computer</option>}
+              {places.map((p) => (
+                <option key={placeKey(p)} value={placeKey(p)}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label="Vouchers from"
+            htmlFor="bridge-from"
+            hint="Empty: this financial year and the two before it. An earlier day brings the older vouchers with the next sync; a later one deletes nothing."
+          >
+            <Input
+              id="bridge-from"
+              type="date"
+              className="w-48"
+              min={FIRST_DAY}
+              value={from}
+              disabled={disabled}
+              onChange={(e) => setFrom(e.target.value)}
+            />
+          </Field>
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          {done ? <Notice tone="success">Saved. The next sync follows it.</Notice> : null}
+          {canWrite ? (
+            <Button type="submit" className="w-fit" disabled={pending || !changed || !chosen}>
+              {pending ? "Saving…" : "Save"}
+            </Button>
+          ) : null}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

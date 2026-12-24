@@ -32,9 +32,9 @@ import { formatBytes, reasonText } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import {
   isRunFinished,
-  isSynced,
   logText,
   partWords,
+  readsFile,
   runReason,
   type RunStep,
   runStatus,
@@ -76,7 +76,8 @@ interface Props {
 // S-09: what happened to one received file, step by step, the tables it gave, and "run again" after a passing
 // failure (ADR-0039). Counts and verdicts only: never the file's content. An API sync (P4-T9a) has its own steps and
 // a line per stream: its pages, records and tables, why it failed, and how many warnings and errors it logged. A
-// database's sync (P5-T8a) is the same, a line per table.
+// database's sync (P5-T8a) is the same, a line per table. A paired computer's sync (P5-T8b), like a drive's, ends by
+// handing files over: each has a run of its own here, with a file's steps.
 export default async function RunPage({ params }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -95,7 +96,8 @@ export default async function RunPage({ params }: Props) {
         })
       : undefined;
   const st = runStatus(d);
-  const api = isSynced(d.channel);
+  const api = !readsFile(d, d.channel); // a sync, not one of the files it handed over
+  const bridge = d.channel === "bridge";
   const database = d.channel === "database";
   const part = partWords(d.channel);
   const Parts = database ? "Tables" : "Streams";
@@ -143,8 +145,17 @@ export default async function RunPage({ params }: Props) {
       {api && d.status === "partial" ? (
         <div className="mb-6">
           <Notice tone="warning">
-            {totals.failed === 1 ? `One ${part.one}` : `${totals.failed} ${part.many}`} failed: the rest were read and recorded. The
-            next sync tries the failed ones again from where they stopped.
+            {d.files !== null ? (
+              <>
+                Part of it could not be read{reason ? `: ${reason.title.charAt(0).toLowerCase()}${reason.title.slice(1)}` : ""}. The
+                rest was kept, and the next sync asks for what is missing.
+              </>
+            ) : (
+              <>
+                {totals.failed === 1 ? `One ${part.one}` : `${totals.failed} ${part.many}`} failed: the rest were read and recorded. The
+                next sync tries the failed ones again from where they stopped.
+              </>
+            )}
           </Notice>
         </div>
       ) : null}
@@ -191,6 +202,18 @@ export default async function RunPage({ params }: Props) {
               <CardTitle>The sync</CardTitle>
             </CardHeader>
             <CardContent>
+              {bridge ? (
+                <dl className="flex flex-col gap-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Received from the computer</dt>
+                    <dd className="tabular-nums">{formatBytes(d.size)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Files handed over</dt>
+                    <dd className="tabular-nums">{d.files !== null ? formatNumber(d.files) : "—"}</dd>
+                  </div>
+                </dl>
+              ) : (
               <dl className="flex flex-col gap-3 text-sm">
                 <div>
                   <dt className="text-xs text-muted-foreground">{Parts} read</dt>
@@ -205,6 +228,7 @@ export default async function RunPage({ params }: Props) {
                   <dd className="tabular-nums">{d.datasets !== null ? formatNumber(d.datasets) : "—"}</dd>
                 </div>
               </dl>
+              )}
             </CardContent>
           </Card>
         ) : (
@@ -246,7 +270,7 @@ export default async function RunPage({ params }: Props) {
         )}
       </div>
 
-      {api && streams.length > 0 ? (
+      {api && !bridge && streams.length > 0 ? (
         <section className="mt-6" aria-labelledby="streams-heading">
           <h2 id="streams-heading" className="mb-3 text-lg font-semibold">
             {database ? "Tables read" : "Streams"}
@@ -326,7 +350,15 @@ export default async function RunPage({ params }: Props) {
         <h2 id="tables-heading" className="mb-3 text-lg font-semibold">
           {database ? "Datasets from this run" : "Tables from this run"}
         </h2>
-        {!d.batch_id ? (
+        {d.files ? (
+          <p className="text-sm text-muted-foreground">
+            What this sync brought is read in {d.files === 1 ? "a run" : "runs"} of its own:{" "}
+            <Link href={`/sources/${sourceId}?tab=history`} className="text-primary hover:underline">
+              see the sync history
+            </Link>
+            .
+          </p>
+        ) : !d.batch_id ? (
           <p className="text-sm text-muted-foreground">{finished ? "This run gave no tables." : "Tables appear when the run finishes."}</p>
         ) : !canStudio ? (
           <Notice>Your role cannot open datasets.</Notice>

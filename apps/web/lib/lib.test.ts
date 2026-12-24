@@ -31,7 +31,7 @@ function ids(items: ReturnType<typeof visibleNav>): string[] {
 describe("visibleNav", () => {
   it("owner sees every section", () => {
     expect(ids(visibleNav(perms("owner")))).toEqual([
-      "home", "sources", "sources-all", "sources-upload", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping",
+      "home", "sources", "sources-all", "sources-upload", "sources-bridge", "studio", "studio-datasets", "studio-documents", "studio-model", "studio-mapping",
       "studio-reviews", "studio-readiness", "toolkit", "toolkit-recommendation", "toolkit-marketplace", "toolkit-mine", "insights", "billing", "settings",
       "settings-org", "settings-team", "settings-security", "settings-audit", "settings-notifications",
     ]);
@@ -71,7 +71,7 @@ describe("visibleNav", () => {
   it("sources and studio open their Phase 1 pages", () => {
     const byId = Object.fromEntries(NAV.map((i) => [i.id, i]));
     expect([byId.sources?.href, byId.sources?.soon]).toEqual(["/sources", undefined]);
-    expect(byId.sources?.children?.map((c) => c.href)).toEqual(["/sources", "/sources/upload"]);
+    expect(byId.sources?.children?.map((c) => c.href)).toEqual(["/sources", "/sources/upload", "/sources/bridge"]);
     expect(PAGE_PERMISSIONS["/sources"]).toBe("sources:read");
     expect([byId.studio?.href, byId.studio?.soon]).toEqual(["/studio/datasets", undefined]);
     expect(PAGE_PERMISSIONS["/sources/upload"]).toBe("sources:read");

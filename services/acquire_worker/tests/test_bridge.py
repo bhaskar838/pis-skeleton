@@ -41,7 +41,10 @@ from control_api.models import BridgeAgent, BridgeChunk, BridgeJob, Source, Sync
 from control_api.testing import seed_agent
 from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 from dcs_contracts.workflows import (
+    HOLD_MINUTES,
     DriveFile,
+    ListCompaniesInput,
+    ListCompaniesResult,
     SyncSourceInput,
     bridge_chunk_key,
     bridge_job_prefix,
@@ -67,7 +70,9 @@ class Rig:
     resource: str
     source: uuid.UUID
 
-    async def run(self, trigger: str = "schedule", again: bool = False) -> SyncSourceInput:
+    async def run(
+        self, trigger: str = "schedule", again: bool = False, stats: dict[str, Any] | None = None
+    ) -> SyncSourceInput:
         run_id = uuid.uuid4()
         async with self.control.state.db.platform_tx() as s:
             await s.execute(
@@ -77,7 +82,7 @@ class Rig:
                     source_id=self.source,
                     trigger=trigger,
                     status="queued",
-                    stats={},
+                    stats=stats or {},
                 )
             )
         full = ["tally"] if again else []
@@ -221,7 +226,7 @@ async def test_a_machine_is_asked_and_its_answer_becomes_files(rig: Rig) -> None
         inp.sync_run_id,
         rig.resource,
     )
-    assert before + timedelta(hours=11) < row.send_by < before + timedelta(hours=13)  # the panel's 12 hours
+    assert before + timedelta(hours=21) < row.send_by < before + timedelta(hours=23)  # the panel's 22 hours
     assert row.deadline == row.send_by + timedelta(hours=24) and row.max_bytes == 20 << 30
     spec = pb.Job.FromString(row.spec)
     assert spec.export_tally.company.name == "Asha Traders" and not spec.run_now
@@ -270,6 +275,85 @@ async def test_a_machine_is_asked_and_its_answer_becomes_files(rig: Rig) -> None
     assert not whole.export_tally.HasField("unless_unchanged")
 
 
+async def test_a_schedules_job_says_how_long_office_hours_may_hold_it(rig: Rig) -> None:
+    """ADR-0164 §4: what the firing decided goes with the job; a person's job is held back by nothing."""
+
+    async def asked(trigger: str, stats: dict[str, Any]) -> tuple[pb.Job, datetime]:
+        row = await rig.job((await rig.asked(await rig.run(trigger, stats=stats))).job_id)
+        return pb.Job.FromString(row.spec), row.created_at
+
+    night, at = await asked("schedule", {HOLD_MINUTES: 240})
+    assert not night.run_now and night.hold_until.ToDatetime(UTC) == at + timedelta(hours=4)
+    often, at = await asked("schedule", {HOLD_MINUTES: 0})
+    assert not often.run_now and often.hold_until.ToDatetime(UTC) == at
+    person, _ = await asked("manual", {HOLD_MINUTES: 240})
+    assert person.run_now and not person.HasField("hold_until")
+
+
+def companies_env() -> ActivityEnvironment:
+    env = ActivityEnvironment()
+    env.info = replace(env.info, workflow_run_id=str(uuid.uuid4()))
+    return env
+
+
+async def test_the_companies_open_on_a_machine_are_asked_for(rig: Rig) -> None:
+    env = companies_env()
+    inp = ListCompaniesInput(rig.org["id"], rig.org["tenant_id"], str(rig.agent), rig.resource)
+    job_id, before = str(bridge_job_id(env.info.workflow_run_id)), datetime.now(UTC)
+    asking = asyncio.create_task(env.run(rig.acts.companies, inp))
+    await asyncio.sleep(0.3)
+    row = await rig.job(job_id)
+    assert (row.kind, row.source_id, row.sync_run_id, str(row.resource_id)) == (
+        "list_tally_companies",
+        None,
+        None,
+        rig.resource,
+    )
+    spec = pb.Job.FromString(row.spec)
+    assert spec.run_now and spec.HasField("list_tally_companies")  # somebody waits
+    assert row.send_by < before + timedelta(minutes=2) and row.deadline < before + timedelta(minutes=6)
+    assert not asking.done()
+    finished = pb.JobFinished(outcome=pb.JOB_OUTCOME_SUCCEEDED)
+    finished.tally_companies.companies.add(company=pb.TallyCompanyRef(guid="g-1", name="Asha Traders"))
+    await rig.answer(job_id, finished, [])
+    assert await asking == ListCompaniesResult(job_id, None)  # where the answer is, never a company
+    assert await env.run(rig.acts.companies, inp) == ListCompaniesResult(job_id, None)  # a retry asks nothing
+
+    env = companies_env()
+    asking = asyncio.create_task(env.run(rig.acts.companies, inp))
+    await asyncio.sleep(0.3)
+    unreachable = pb.JobFinished(outcome=pb.JOB_OUTCOME_FAILED, reason=pb.JOB_REASON_UNREACHABLE)
+    await rig.answer(str(bridge_job_id(env.info.workflow_run_id)), unreachable, [])
+    assert await asking == ListCompaniesResult(None, "unreachable")
+
+
+async def test_companies_are_asked_only_of_a_machine_that_may_answer(rig: Rig) -> None:
+    org, tenant = rig.org["id"], rig.org["tenant_id"]
+    for agent, resource, reason in (
+        (str(uuid.uuid4()), rig.resource, "agent_revoked"),
+        (str(rig.agent), str(uuid.uuid4()), "resource_not_offered"),
+    ):
+        asked = ListCompaniesInput(org, tenant, agent, resource)
+        assert await companies_env().run(rig.acts.companies, asked) == ListCompaniesResult(None, reason)
+    with pytest.raises(ApplicationError) as err:
+        await companies_env().run(
+            rig.acts.companies, ListCompaniesInput(org, "t_zzzzzzzzzz", str(rig.agent), rig.resource)
+        )
+    assert err.value.type == SYNC_REFUSED
+
+    env = companies_env()  # one that never takes the job: DCS gives it up
+    asking = asyncio.create_task(
+        env.run(rig.acts.companies, ListCompaniesInput(org, tenant, str(rig.agent), rig.resource))
+    )
+    await asyncio.sleep(0.3)
+    job_id = bridge_job_id(env.info.workflow_run_id)
+    await rig.admin.execute(
+        "UPDATE bridge_job SET send_by = now() - interval '1 second' WHERE id = $1", job_id
+    )
+    assert await asking == ListCompaniesResult(None, "agent_busy")
+    assert (await rig.job(str(job_id))).status == "cancelled"
+
+
 async def test_nothing_is_asked_of_a_machine_that_may_not_answer(rig: Rig) -> None:
     env = ActivityEnvironment()
 
@@ -305,7 +389,7 @@ async def test_dcs_gives_a_job_up_and_says_why(rig: Rig) -> None:
         "UPDATE bridge_job SET send_by = now() - interval '1 minute' WHERE id = $1", uuid.UUID(job.job_id)
     )
     await rig.as_relay(
-        "UPDATE bridge_agent SET last_seen_at = now() - interval '13 hours' WHERE id = $1", rig.agent
+        "UPDATE bridge_agent SET last_seen_at = now() - interval '23 hours' WHERE id = $1", rig.agent
     )
     assert await env.run(rig.acts.wait, job) == BridgeAnswer("failed", "agent_offline")
     row = await rig.job(job.job_id)

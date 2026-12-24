@@ -360,8 +360,13 @@ message Job {
   uint32 attempt = 2 [(buf.validate.field).uint32.gte = 1];
   string resource_id = 3 [(buf.validate.field).string.uuid = true];
   google.protobuf.Timestamp deadline = 4 [(buf.validate.field).required = true];
-  // The owner asked for it now: business hours do not hold it back. The CPU cap still does.
+  // Somebody asked for it and waits: business hours do not hold it back (the CPU cap still does), and software that
+  // is not there ends it at once. A job without this waits for its software (Tally closed, or the company not open in
+  // it) until shortly before its deadline.
   bool run_now = 5;
+  // Business hours hold the job back no longer than this: what could not be read at night, because the computer was
+  // off, is read in the day. Unset: they hold it back until they are over.
+  google.protobuf.Timestamp hold_until = 6;
   oneof spec {
     option (buf.validate.oneof).required = true;
     ListTallyCompanies list_tally_companies = 10;

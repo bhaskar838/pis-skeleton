@@ -54,7 +54,7 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
   );
 }
 
-/** A source's freshness (P4-T6a, ADR-0125): an app's or a database's as a badge, a file source's in words. */
+/** A source's freshness (P4-T6a, ADR-0125): a synced source's as a badge, a file source's in words. */
 function Freshness({ view }: { view: FreshnessView }) {
   if (view.tone === "neutral") return <span className="text-muted-foreground">{view.label}</span>;
   return (
@@ -102,6 +102,9 @@ export default async function SourcesPage({
               <Button asChild size="sm" variant="outline">
                 <Link href="/sources/new/database">Connect a database</Link>
               </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/sources/bridge">Connect a computer</Link>
+              </Button>
               <Button asChild size="sm">
                 <Link href="/sources/upload">Add files</Link>
               </Button>
@@ -117,7 +120,7 @@ export default async function SourcesPage({
           </Notice>
         </div>
       ) : null}
-      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
+      <LiveRefresh orgId={membership.org_id} events={["sync.status", "source.status", "bridge.agent", "ingestion.batch.committed"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Filters">
         <Chip href={filterHref(undefined, status)} active={!channel}>
           All channels
@@ -143,7 +146,7 @@ export default async function SourcesPage({
           description={
             filtered
               ? "Try another channel or status."
-              : "A source appears when your first file arrives (upload one, send it by e-mail or drop it on the SFTP server) or when you connect an app or a database."
+              : "A source appears when your first file arrives (upload one, send it by e-mail or drop it on the SFTP server) or when you connect an app, a database or an office computer."
           }
           action={
             !filtered && can(membership, "sources:write") ? (

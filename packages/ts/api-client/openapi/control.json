@@ -640,6 +640,50 @@
         "title": "BridgeAgentOut",
         "type": "object"
       },
+      "BridgeMachineOut": {
+        "description": "The paired machine a source is read on, as DCS last heard of it.",
+        "properties": {
+          "hostname": {
+            "title": "Hostname",
+            "type": "string"
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unknown",
+                  "ready",
+                  "unreachable",
+                  "unauthorized",
+                  "driver_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the software stands on it; null: its owner no longer lets DCS read it",
+            "title": "State"
+          }
+        },
+        "required": [
+          "hostname",
+          "online",
+          "paused",
+          "state"
+        ],
+        "title": "BridgeMachineOut",
+        "type": "object"
+      },
       "BridgePairingCodeOut": {
         "description": "A code that pairs one machine's Bridge Agent (P5-T3b, ADR-0158), shown this once.",
         "properties": {
@@ -728,6 +772,156 @@
           "state"
         ],
         "title": "BridgeResourceOut",
+        "type": "object"
+      },
+      "BridgeSettingsIn": {
+        "additionalProperties": false,
+        "description": "Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one\nis another source.",
+        "properties": {
+          "agent_id": {
+            "format": "uuid",
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "from_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Day"
+          },
+          "resource_id": {
+            "format": "uuid",
+            "title": "Resource Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent_id",
+          "resource_id"
+        ],
+        "title": "BridgeSettingsIn",
+        "type": "object"
+      },
+      "BridgeSourceIn": {
+        "additionalProperties": false,
+        "description": "A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there.",
+        "properties": {
+          "agent_id": {
+            "format": "uuid",
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "channel": {
+            "const": "bridge",
+            "title": "Channel",
+            "type": "string"
+          },
+          "company": {
+            "$ref": "#/components/schemas/TallyCompanyIn"
+          },
+          "from_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vouchers from this day on; null: this financial year and the two before it",
+            "title": "From Day"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "resource_id": {
+            "format": "uuid",
+            "title": "Resource Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "name",
+          "agent_id",
+          "resource_id",
+          "company"
+        ],
+        "title": "BridgeSourceIn",
+        "type": "object"
+      },
+      "BridgeSourceOut": {
+        "description": "What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine\nknows.",
+        "properties": {
+          "adapter": {
+            "description": "tally",
+            "title": "Adapter",
+            "type": "string"
+          },
+          "agent_id": {
+            "format": "uuid",
+            "title": "Agent Id",
+            "type": "string"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TallyCompanyRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vouchers from this day on; null: this financial year and the two before it",
+            "title": "From Day"
+          },
+          "machine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BridgeMachineOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the machine was revoked, choose another"
+          },
+          "resource_id": {
+            "format": "uuid",
+            "title": "Resource Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapter",
+          "agent_id",
+          "resource_id",
+          "company",
+          "from_day",
+          "machine"
+        ],
+        "title": "BridgeSourceOut",
         "type": "object"
       },
       "BusinessProfile": {
@@ -6934,6 +7128,18 @@
             ],
             "title": "Filename"
           },
+          "files": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A drive's or a paired machine's sync: how many files it handed over, each read in a run of its own",
+            "title": "Files"
+          },
           "finished_at": {
             "anyOf": [
               {
@@ -7158,7 +7364,7 @@
             "type": "array"
           },
           "trigger": {
-            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)",
+            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file) | bridge (a paired computer's answer)",
             "title": "Trigger",
             "type": "string"
           },
@@ -7207,7 +7413,8 @@
           "parts",
           "detail",
           "archive",
-          "batch_id"
+          "batch_id",
+          "files"
         ],
         "title": "RunDetailOut",
         "type": "object"
@@ -7342,7 +7549,7 @@
             "type": "string"
           },
           "trigger": {
-            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file)",
+            "description": "upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | drive (a drive's fetched file) | bridge (a paired computer's answer)",
             "title": "Trigger",
             "type": "string"
           },
@@ -8109,6 +8316,17 @@
             ],
             "description": "An API source's configuration (channel api)"
           },
+          "bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BridgeSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is read on a paired machine (channel bridge, ADR-0164)"
+          },
           "channel": {
             "title": "Channel",
             "type": "string"
@@ -8143,7 +8361,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether an API or a database source's data is as fresh as its schedule promises (ADR-0125)"
+            "description": "Whether a synced source's data is as fresh as its schedule promises (ADR-0125)"
           },
           "id": {
             "format": "uuid",
@@ -8199,7 +8417,7 @@
                 "type": "null"
               }
             ],
-            "description": "An API or a database source's sync schedule (ADR-0125); null for other channels"
+            "description": "A synced source's schedule (an API's, a database's or a paired machine's; ADR-0125); null for other channels"
           },
           "status": {
             "enum": [
@@ -8231,6 +8449,17 @@
       "SourcePatch": {
         "additionalProperties": false,
         "properties": {
+          "bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BridgeSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sources on a paired machine only (ADR-0164)"
+          },
           "credentials": {
             "anyOf": [
               {
@@ -8268,7 +8497,7 @@
                 "type": "null"
               }
             ],
-            "description": "API and database sources (ADR-0125)"
+            "description": "Synced sources (ADR-0125)"
           },
           "settings": {
             "anyOf": [
@@ -8371,7 +8600,7 @@
         "type": "object"
       },
       "SourceScheduleOut": {
-        "description": "An API or a database source's sync schedule (P4-T6a, ADR-0125, ADR-0154): what its owner chose and the interval\nthat runs.",
+        "description": "A synced source's schedule (P4-T6a, ADR-0125, ADR-0154, ADR-0164): what its owner chose and the interval that\nruns.",
         "properties": {
           "default_minutes": {
             "description": "The panel's default interval for the source's channel",
@@ -9062,6 +9291,148 @@
           "key"
         ],
         "title": "TableChoiceOut",
+        "type": "object"
+      },
+      "TallyCompaniesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "resource_id": {
+            "description": "The Tally its owner lets DCS read, one of the agent's resources",
+            "format": "uuid",
+            "title": "Resource Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "title": "TallyCompaniesIn",
+        "type": "object"
+      },
+      "TallyCompaniesOut": {
+        "properties": {
+          "companies": {
+            "description": "Those open now: Tally names no others",
+            "items": {
+              "$ref": "#/components/schemas/TallyCompanyOut"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "looking": {
+            "description": "The machine has not answered yet: ask again in a moment",
+            "title": "Looking",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no answer: agent_offline, agent_paused, unreachable ...",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "companies",
+          "reason",
+          "looking"
+        ],
+        "title": "TallyCompaniesOut",
+        "type": "object"
+      },
+      "TallyCompanyIn": {
+        "additionalProperties": false,
+        "properties": {
+          "guid": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Guid",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guid",
+          "name"
+        ],
+        "title": "TallyCompanyIn",
+        "type": "object"
+      },
+      "TallyCompanyOut": {
+        "description": "A company open in Tally on a paired machine (P5-T8b, ADR-0164).",
+        "properties": {
+          "books_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first day of its books, when Tally says it",
+            "title": "Books From"
+          },
+          "guid": {
+            "description": "Tally's own ID of the company, which a renamed company keeps",
+            "title": "Guid",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The source that reads this company already",
+            "title": "Source Id"
+          }
+        },
+        "required": [
+          "guid",
+          "name",
+          "books_from",
+          "source_id"
+        ],
+        "title": "TallyCompanyOut",
+        "type": "object"
+      },
+      "TallyCompanyRef": {
+        "properties": {
+          "guid": {
+            "title": "Guid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name when it was chosen",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guid",
+          "name"
+        ],
+        "title": "TallyCompanyRef",
         "type": "object"
       },
       "TaskUsage": {
@@ -15921,6 +16292,131 @@
         ]
       }
     },
+    "/v1/bridge/agents/{agent_id}/companies": {
+      "post": {
+        "operationId": "list_companies_v1_bridge_agents__agent_id__companies_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-DCS-Org",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dcs-Org"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TallyCompaniesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TallyCompaniesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "The companies open in Tally on a paired machine, asked now (S-07, ADR-0164)",
+        "tags": [
+          "bridge"
+        ]
+      }
+    },
     "/v1/bridge/pairing-codes": {
       "post": {
         "operationId": "create_pairing_code_v1_bridge_pairing_codes_post",
@@ -21295,6 +21791,7 @@
                 "discriminator": {
                   "mapping": {
                     "api": "#/components/schemas/ApiSourceIn",
+                    "bridge": "#/components/schemas/BridgeSourceIn",
                     "database": "#/components/schemas/DatabaseSourceIn"
                   },
                   "propertyName": "channel"
@@ -21305,6 +21802,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/DatabaseSourceIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BridgeSourceIn"
                   }
                 ],
                 "title": "Body"
@@ -21391,7 +21891,7 @@
             "description": "Validation error"
           }
         },
-        "summary": "Connect an API source (S-03) or a database (S-04)",
+        "summary": "Connect an API source (S-03), a database (S-04) or a Tally company on a paired machine (S-07)",
         "tags": [
           "sources"
         ]

@@ -15,6 +15,8 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from acquire_worker.contracts import (
+    BRIDGE_COMPANIES_ACTIVITY,
+    BRIDGE_TASK_QUEUE,
     BROWSE_DRIVE_ACTIVITY,
     CHECK_SOURCE_ACTIVITY,
     DISCOVER_SOURCE_ACTIVITY,
@@ -27,6 +29,7 @@ from dcs_contracts.workflows import (
     BROWSE_DRIVE_WORKFLOW,
     CHECK_SOURCE_WORKFLOW,
     DISCOVER_SOURCE_WORKFLOW,
+    LIST_COMPANIES_WORKFLOW,
     STORE_CREDENTIAL_WORKFLOW,
     BrowseDriveInput,
     BrowseDriveResult,
@@ -34,6 +37,8 @@ from dcs_contracts.workflows import (
     CheckSourceResult,
     DiscoverSourceInput,
     DiscoverSourceResult,
+    ListCompaniesInput,
+    ListCompaniesResult,
     StoreCredentialInput,
     StoreCredentialResult,
 )
@@ -111,6 +116,29 @@ async def test_a_check_is_tried_once(env: WorkflowEnvironment) -> None:
     with pytest.raises(WorkflowFailureError):
         await run(env, CHECK_SOURCE_WORKFLOW, CHECK, CheckSourceResult, [check])
     assert attempts == [1]  # the person who asked can ask again
+
+
+COMPANIES = ListCompaniesInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), str(uuid.uuid4()))
+
+
+async def test_a_machines_companies_are_asked_for_once(env: WorkflowEnvironment) -> None:
+    """ADR-0164: on the queue that waits for machines, and never again by itself: the owner can ask again."""
+    attempts: list[int] = []
+
+    @activity.defn(name=BRIDGE_COMPANIES_ACTIVITY)
+    async def companies(inp: ListCompaniesInput) -> ListCompaniesResult:
+        assert inp == COMPANIES
+        attempts.append(activity.info().attempt)
+        if len(attempts) == 2:
+            raise RuntimeError("the database blinked")
+        return ListCompaniesResult("a-job", None)
+
+    async with Worker(env.client, task_queue=BRIDGE_TASK_QUEUE, activities=[companies]):
+        out = await run(env, LIST_COMPANIES_WORKFLOW, COMPANIES, ListCompaniesResult, [])
+        assert out == ListCompaniesResult("a-job", None)
+        with pytest.raises(WorkflowFailureError):
+            await run(env, LIST_COMPANIES_WORKFLOW, COMPANIES, ListCompaniesResult, [])
+    assert attempts == [1, 1]
 
 
 BROWSE = BrowseDriveInput(str(uuid.uuid4()), "t_abcdefghij", str(uuid.uuid4()), "req1", "01R", "b!d")

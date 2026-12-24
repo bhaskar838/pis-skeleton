@@ -94,18 +94,20 @@ func (p *Policy) Now() (*bridgev1.Policy, <-chan struct{}) {
 	return p.current, p.changed
 }
 
-// Gate waits until a job may go on: heavy ones not during the office's hours, unless someone at DCS asked for it now.
+// Gate waits until a job may go on: heavy ones not during the office's hours, unless somebody asked for it now, or DCS
+// says that it has waited long enough.
 func (p *Policy) Gate(ctx context.Context, job *bridgev1.Job) error {
 	if job.GetRunNow() || light(job) {
 		return nil
 	}
 	told := false
 	for {
+		now := p.clock()
 		p.mu.Lock()
-		closed := within(p.current.GetBusinessHours(), p.clock().In(p.zone))
+		open := within(p.current.GetBusinessHours(), now.In(p.zone))
 		changed := p.changed
 		p.mu.Unlock()
-		if !closed {
+		if !open || job.GetHoldUntil() != nil && !now.Before(job.GetHoldUntil().AsTime()) {
 			return nil
 		}
 		if !told {

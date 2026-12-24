@@ -31,6 +31,12 @@ export type SftpKey = Schemas["SftpKeyOut"];
 export type BridgeAgent = Schemas["BridgeAgentOut"];
 export type BridgeResource = Schemas["BridgeResourceOut"];
 export type BridgePairingCode = Schemas["BridgePairingCodeOut"];
+export type TallyCompany = Schemas["TallyCompanyOut"];
+export type TallyCompanies = Schemas["TallyCompaniesOut"];
+/** What DCS reads on a paired computer (S-07, S-08; P5-T8b, ADR-0164). */
+export type BridgeSource = Schemas["BridgeSourceOut"];
+export type BridgeSourceIn = Schemas["BridgeSourceIn"];
+export type BridgeSettingsIn = Schemas["BridgeSettingsIn"];
 export type BusinessProfile = Schemas["BusinessProfile"];
 export type BusinessProfileOptions = Schemas["BusinessProfileOptionsOut"];
 export type ProfileOption = Schemas["ProfileOption"];

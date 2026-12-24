@@ -8,6 +8,7 @@ import uuid
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -58,6 +59,70 @@ def test_each_source_syncs_at_its_own_minute_within_the_interval() -> None:
     assert len(offsets) > 40  # spread, not one minute for everyone
     assert ss.offset_of(SOURCE, 60) == ss.offset_of(SOURCE, 60)  # the same every time
     assert 0 <= ss.offset_of(SOURCE, 15) < 900
+
+
+def _local(offset: int, every_minutes: int, zone: str, day: datetime = NOW) -> datetime:
+    """The first firing after ``day``, on the clocks of ``zone``."""
+    step = every_minutes * 60
+    n = (int(day.timestamp()) - offset) // step + 1
+    return datetime.fromtimestamp(n * step + offset, ZoneInfo(zone))
+
+
+@pytest.mark.parametrize(
+    "zone", ["UTC", "Asia/Kolkata", "America/Los_Angeles", "Pacific/Auckland", "Asia/Kathmandu"]
+)
+@pytest.mark.parametrize(
+    ("night", "hours"), [((1, 5), {1, 2, 3, 4}), ((22, 2), {22, 23, 0, 1}), ((3, 4), {3})]
+)
+def test_a_paired_computer_is_read_at_night_where_the_business_is(
+    zone: str, night: tuple[int, int], hours: set[int]
+) -> None:
+    policy = ss.Policy(night=night)
+    at = set()
+    for days in (1, 3):
+        for _ in range(60):
+            choice = None if days == 1 else {"every_minutes": days * 1440}
+            wanted = ss.plan(str(uuid.uuid4()), "bridge", "active", choice, policy, zone=zone, now=NOW)
+            assert wanted.every_minutes == days * 1440 and 0 <= wanted.offset_seconds < days * 86400
+            fires = _local(wanted.offset_seconds, days * 1440, zone)
+            assert fires.hour in hours, (zone, night, fires)
+            at.add((days, wanted.offset_seconds // 60))
+    assert len(at) > 40  # spread over the night, and for three days over them
+    assert {m // 1440 for d, m in at if d == 3} == {0, 1, 2}
+
+
+def test_only_whole_days_are_read_at_night() -> None:
+    policy = ss.Policy()
+    for channel, every, night in (
+        ("bridge", 1440, True),
+        ("bridge", 4320, True),
+        ("bridge", 720, False),
+        ("bridge", 2000, False),
+        ("api", 1440, False),
+        ("database", 1440, False),
+    ):
+        assert ss.at_night(channel, every) is night
+        if not night:
+            wanted = ss.plan(
+                SOURCE, channel, "active", {"every_minutes": every}, policy, zone="Asia/Kolkata", now=NOW
+            )
+            assert wanted.offset_seconds == ss.offset_of(SOURCE, every)
+    # a night from an hour to the same hour is the whole day: the operator wants no night
+    offsets = {ss.night_offset(str(uuid.uuid4()), 1440, (0, 0), "UTC", NOW) // 3600 for _ in range(300)}
+    assert len(offsets) == 24
+    # summer time moves the firing with the clocks, once the schedules are synced again
+    winter, summer = datetime(2026, 1, 15, tzinfo=UTC), datetime(2026, 7, 15, tzinfo=UTC)
+    ahead = ss.night_offset(SOURCE, 1440, (1, 5), "Europe/London", winter) - ss.night_offset(
+        SOURCE, 1440, (1, 5), "Europe/London", summer
+    )
+    assert ahead % 86400 == 3600
+
+
+def test_a_paired_computers_default_is_the_panels() -> None:
+    policy = ss.Policy(computer_minutes=2880)
+    assert ss.interval_of(None, policy, "bridge") == 2880
+    assert ss.interval_of(None, policy, "database") == 360
+    assert ss.interval_of(None, policy) == 60
 
 
 def test_what_temporal_holds_for_a_source() -> None:
@@ -201,10 +266,27 @@ async def test_a_sync_is_asked_for_one_organisation_or_everyone() -> None:
 async def test_the_panels_values_are_read_from_the_registry() -> None:
     class Config:
         async def get_int(self, key: str) -> int:
-            return {ss.DEFAULT_KEY: 90, ss.MIN_KEY: 30, ss.FACTOR_KEY: 3, ss.DB_DEFAULT_KEY: 720}[key]
+            return {
+                ss.DEFAULT_KEY: 90,
+                ss.MIN_KEY: 30,
+                ss.FACTOR_KEY: 3,
+                ss.DB_DEFAULT_KEY: 720,
+                ss.COMPUTER_DEFAULT_KEY: 2880,
+                ss.NIGHT_START_KEY: 22,
+                ss.NIGHT_END_KEY: 6,
+                ss.HOLD_KEY: 2,
+                ss.OFFLINE_MINUTES: 7,
+            }[key]
 
-    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720)
-    assert {ss.DEFAULT_KEY, ss.DB_DEFAULT_KEY, ss.MIN_KEY} == ss.SETTINGS  # the factor changes no schedule
+    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720, 2880, (22, 6), 2, 7)
+    assert {  # neither the factor nor how long a job is held back changes a schedule
+        ss.DEFAULT_KEY,
+        ss.DB_DEFAULT_KEY,
+        ss.COMPUTER_DEFAULT_KEY,
+        ss.MIN_KEY,
+        ss.NIGHT_START_KEY,
+        ss.NIGHT_END_KEY,
+    } == ss.SETTINGS
 
 
 class Client:

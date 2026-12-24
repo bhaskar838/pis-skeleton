@@ -9,7 +9,7 @@ dependencies = [
   "dcs-vault[aws]",
   "dcs-cbm",
   "dcs-dsl",  # the profiler reads amounts with the Transform DSL's macros (ADR-0052)
-  "dcs-contracts",
+  "dcs-contracts[bridge]",  # reads a paired machine's answer (ADR-0164)
   "dcs-connector-sdk",  # the OAuth providers its broker signs in with (ADR-0122)
   "fastapi>=0.115",
   "uvicorn[standard]>=0.32",

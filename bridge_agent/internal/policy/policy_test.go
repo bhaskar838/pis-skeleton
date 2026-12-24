@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	protocol "dcs-pis.app/bridge/protocol"
 	bridgev1 "dcs-pis.app/bridge/protocol/bridge/v1"
@@ -118,6 +119,13 @@ func TestWhatDoesNotWait(t *testing.T) {
 		defer cancel()
 		if err := p.Gate(ctx, heavy); !errors.Is(err, late) {
 			t.Errorf("%v", err)
+		}
+		night := &bridgev1.Job{HoldUntil: timestamppb.New(time.Now().Add(2 * time.Hour)), Spec: heavy.GetSpec()}
+		began = time.Now()
+		for range 2 { // and it is held back no more, once it goes on
+			if err := p.Gate(t.Context(), night); err != nil || time.Since(began) != 2*time.Hour {
+				t.Errorf("%v after %s", err, time.Since(began))
+			}
 		}
 		time.AfterFunc(10*time.Second, func() { p.Set(office("UTC")) }) // the owner changed the hours
 		began = time.Now()

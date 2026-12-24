@@ -240,7 +240,7 @@ async def test_a_change_to_the_panels_intervals_asks_for_every_source(control: A
 async def test_a_file_source_has_no_schedule(control: Any, org: dict[str, Any]) -> None:
     files = await api_source(control, org, channel="upload")
     r = await patch(control, org, files, {"schedule": {"kind": "off"}})
-    assert r.status_code == 422 and "/schedule: only an API or a database source has schedule" in r.text
+    assert r.status_code == 422 and "/schedule: only a source that syncs has a schedule" in r.text
     listed = await control.client.get("/v1/sources", headers=org["headers"])
     mine = next(s for s in listed.json() if s["id"] == files)
     assert (mine["schedule"], mine["freshness"]) == (None, None)

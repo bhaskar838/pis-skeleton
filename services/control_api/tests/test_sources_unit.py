@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from control_api.connectors import config_problems, connector_out, credential_problems, transit_recipient
 from control_api.models import ConnectorVersion, Source, SyncRun, Upload
 from control_api.schemas import ApiSourceIn, SourcePatch, SourceSyncIn
-from control_api.sources import RETRYABLE, _reason, _retryable, _run_out, _streams, api_view
+from control_api.sources import RETRYABLE, _detail, _reason, _retryable, _run_out, _streams, api_view
 from dcs_contracts.connector_spec import ConnectorSpec
 
 
@@ -118,6 +118,25 @@ def test_an_api_syncs_run_counts_its_records_and_lists_its_streams() -> None:
         ("payments", "read", 2, 12, 1, None, {}),
     ]
     assert _streams({}) == [] and _streams({"streams": []}) == []
+
+
+def test_a_sync_that_hands_files_over_counts_no_rows_of_its_own() -> None:
+    """A drive's and a paired machine's (ADR-0147, ADR-0164): ``records`` are files there, and each file's rows are
+    those of the run that reads it."""
+    stats = {
+        "connector": "tally/1.0.0",
+        "records": 1,
+        "files": 1,
+        "bridge": {"job_id": str(uuid.uuid4()), "pieces": 14, "bytes": 52_000},
+        "streams": {"tally": {"status": "read", "pages": 14, "records": 1, "tables": 0, "logs": {}}},
+    }
+    synced = run("succeeded", stats)
+    out = _run_out(synced, None)
+    assert (out.rows, out.datasets) == (None, None)
+    detail = _detail(synced, None, Source(name="Acme", channel="bridge"))
+    assert (detail.files, detail.size) == (1, 52_000)
+    app = _detail(run("succeeded", {"records": 3}), None, Source(name="Shop", channel="api"))
+    assert (app.files, app.size, app.rows) == (None, None, 3)
 
 
 def test_source_patch() -> None:

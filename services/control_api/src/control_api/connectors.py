@@ -1,7 +1,9 @@
 """API and database sources (P4-T5a, ADR-0118; P5-T2a, ADR-0154): connected with a connector's key or basic auth, their
 secrets passed on sealed, or with its OAuth sign-in (P4-T5b, ADR-0122), signed in afterwards through the broker
 (``control_api.oauth``). A database source is connected and synced as an API's is; its tables are found and chosen
-instead of listed in a spec (``control_api.databases``).
+instead of listed in a spec (``control_api.databases``). A source on a paired machine (``control_api.bridge_sources``,
+P5-T8b, ADR-0164) is changed and synced by the same routes; it has no connector here and no credential: its machine has
+both.
 
 - **The connector** is the newest active version in ``connector_version`` (the acquire worker records each version it
   ships when it starts, ADR-0117); a source keeps only the connector's ID, so a new release's version reads it next.
@@ -30,7 +32,7 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, cast
 
@@ -39,13 +41,15 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from control_api import audit, databases, source_schedules
+from control_api import audit, bridge_sources, databases, source_schedules
+from control_api.bridge import unreadable
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import ConnectorVersion, Credential, Source, SourceDiscovery, SyncRun
 from control_api.schemas import (
     CONFIGURATION,
     ApiSourceIn,
+    BridgeSourceIn,
     ConnectorAuthFieldOut,
     ConnectorAuthOut,
     ConnectorDatabaseOut,
@@ -53,9 +57,9 @@ from control_api.schemas import (
     ConnectorSnippetOut,
     ConnectorStreamOut,
     ConnectorWebhooksOut,
-    DatabaseSourceIn,
     DiscoveredStreamOut,
     DriveFilesIn,
+    NewSource,
     RunOut,
     SourceCheckOut,
     SourceDiscoverOut,
@@ -89,7 +93,9 @@ from dcs_contracts.connector_spec import (
 )
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
+    BRIDGE_CHANNEL,
     CHECK_SOURCE_WORKFLOW,
+    READ_CHANNELS,
     SOURCE_AUTH_KIND,
     STORE_CREDENTIAL_WORKFLOW,
     SYNC_SOURCE_WORKFLOW,
@@ -250,9 +256,11 @@ def _wrong_channel(spec: ConnectorSpec, channel: str) -> list[str]:
     return ["/connector: not a database's connector"]
 
 
-async def create(state: AppState, ctx: OrgContext, body: ApiSourceIn | DatabaseSourceIn) -> SourceOut:
+async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut:
     """An API source reads the streams chosen (none: the connector's default ones); a database source reads nothing
-    until its owner has let DCS look into it and chosen its tables."""
+    until its owner has let DCS look into it and chosen its tables; a Tally company is its machine's to read."""
+    if isinstance(body, BridgeSourceIn):
+        return await bridge_sources.create(state, ctx, body)
     _active(ctx)
     transit_recipient(state.settings)  # refuse before anything is written
     try:
@@ -369,20 +377,28 @@ def _not_editable() -> ProblemError:
     return ProblemError(409, slug="source-not-editable", detail="This source cannot be changed now.")
 
 
+# Which sources have what a patch configures, and in words.
+HAVE: Final[Mapping[str, tuple[tuple[str, ...], str]]] = {
+    "settings": (READ_CHANNELS, "only an API or a database source has settings"),
+    "streams": (("api",), "only an API source has streams"),
+    "tables": (("database",), "only a database source has tables"),
+    "bridge": ((BRIDGE_CHANNEL,), "only a source on a paired computer has one"),
+    "credentials": (READ_CHANNELS, "only an API or a database source has credentials"),
+    "schedule": (SYNCED_CHANNELS, "only a source that syncs has a schedule"),
+}
+
+
 def _misplaced(channel: str, body: SourcePatch) -> list[str]:
     """What the patch changes that a source of this channel does not have."""
     given = [f for f in CONFIGURATION if getattr(body, f) is not None]
-    if channel not in SYNCED_CHANNELS:
-        return [f"/{f}: only an API or a database source has {f}" for f in given]
-    if channel == "api":
-        return ["/tables: only a database source has tables"] if "tables" in given else []
-    return ["/streams: only an API source has streams"] if "streams" in given else []
+    return [f"/{f}: {HAVE[f][1]}" for f in given if channel not in HAVE[f][0]]
 
 
 async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourcePatch) -> SourceOut:
     """A patch that changes a synced source's settings, streams or tables, schedule or credential (and perhaps its
     name and status). Settings of a database that change may name another database: what DCS found in it is forgotten,
-    and the next sync reads every table whole (``databases.SETTINGS_AT``). So they do not change under a sync."""
+    and the next sync reads every table whole (``databases.SETTINGS_AT``). So they do not change under a sync; nor
+    does the machine that reads a Tally company."""
     if body.credentials is not None:
         _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
@@ -391,20 +407,10 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
             raise invalid(misplaced)
         if source.status not in EDITABLE and not (source.status in MENDABLE and body.credentials is not None):
             raise _not_editable()
-        version = await released(session, source.catalog_id or "")
-        if version is None:
-            raise ProblemError(
-                409,
-                slug="connector-not-shipped",
-                detail="This release no longer ships the source's connector.",
-            )
-        spec = cast(ConnectorSpec, version.spec)
-        auth_type = str(source.config.get("auth_type") or "")
-        settings = body.settings if body.settings is not None else dict(source.config.get("settings") or {})
-        streams = body.streams if body.streams is not None else list(source.config.get("streams") or [])
-        problems = config_problems(spec, auth_type, settings, streams)
-        if body.credentials is not None:
-            problems += credential_problems(spec, auth_type, body.credentials)
+        if source.channel == BRIDGE_CHANNEL:
+            problems = await bridge_sources.change_problems(session, ctx, body.bridge)
+        else:
+            problems = await _connector_problems(session, source, body)
         policy = await source_schedules.policy_of(state.config)
         if (
             body.schedule is not None
@@ -417,6 +423,8 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
         if body.name is not None and not await _name_free(session, ctx, source_id, body.name):
             raise name_taken(None)
         moved = source.channel == "database" and body.settings not in (None, source.config.get("settings"))
+        if body.bridge is not None:
+            moved = bridge_sources.moved(source.config, body.bridge) != source.config
         if moved and (busy := await _under_way(session, ctx, source_id)) is not None:
             raise _running(busy)
         tables = [t.model_dump() for t in body.tables] if body.tables is not None else None
@@ -468,6 +476,11 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
             if body.streams is not None and body.streams != config.get("streams"):
                 changes["streams"] = len(body.streams)
                 config["streams"] = body.streams
+            if body.bridge is not None and (there := bridge_sources.moved(config, body.bridge)) != config:
+                if (busy := await _under_way(session, ctx, source_id)) is not None:
+                    raise _running(busy)
+                changes["bridge"] = {"agent_id": there["agent_id"]}
+                config = there
             if tables is not None and tables != config.get("tables"):
                 changes["tables"] = len(tables)
                 config["tables"] = tables
@@ -510,6 +523,21 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
     if schedule is not None or "status" in changes:  # Temporal follows (ADR-0125)
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
+
+
+async def _connector_problems(session: AsyncSession, source: Source, body: SourcePatch) -> list[str]:
+    """What does not fit the source's connector, once the patch is applied."""
+    version = await released(session, source.catalog_id or "")
+    if version is None:
+        raise _not_shipped()
+    spec = cast(ConnectorSpec, version.spec)
+    auth_type = str(source.config.get("auth_type") or "")
+    settings = body.settings if body.settings is not None else dict(source.config.get("settings") or {})
+    streams = body.streams if body.streams is not None else list(source.config.get("streams") or [])
+    problems = config_problems(spec, auth_type, settings, streams)
+    if body.credentials is not None:
+        problems += credential_problems(spec, auth_type, body.credentials)
+    return problems
 
 
 async def set_files(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: DriveFilesIn) -> SourceOut:
@@ -555,15 +583,23 @@ async def _api_source(
     return source
 
 
-async def _synced_source(
-    session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID, *, lock: bool = False
-) -> Source:
-    source = await _source(session, ctx, source_id, lock=lock)
+async def _synced_source(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID) -> Source:
+    source = await _source(session, ctx, source_id, lock=True)
     if source.channel not in SYNCED_CHANNELS:
         raise ProblemError(
             409,
             slug="not-a-synced-source",
-            detail="Only an API or a database source does this; files run when they arrive.",
+            detail="Only an API, a database or a paired computer syncs; files run when they arrive.",
+        )
+    return source
+
+
+async def _read_source(session: AsyncSession, ctx: OrgContext, source_id: uuid.UUID) -> Source:
+    """A source the acquire worker reads itself, with a connector and a credential."""
+    source = await _source(session, ctx, source_id)
+    if source.channel not in READ_CHANNELS:
+        raise ProblemError(
+            409, slug="not-a-synced-source", detail="Only an API or a database source does this."
         )
     return source
 
@@ -602,7 +638,7 @@ def _no_credential() -> ProblemError:
 async def check(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> SourceCheckOut:
     """The source's sign-in tried now by the acquire worker (``CheckSourceWorkflow``), audited by outcome."""
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        await _synced_source(session, ctx, source_id)
+        await _read_source(session, ctx, source_id)
         if not await _holds_credential(session, ctx, source_id):
             raise _no_credential()
     try:
@@ -649,7 +685,7 @@ async def discover(state: AppState, ctx: OrgContext, source_id: uuid.UUID) -> So
     (``RestConnector.discover``), so the newest version answers without asking the vendor. A database is looked into
     now (ADR-0154 §4), by whoever may change its source."""
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        source = await _synced_source(session, ctx, source_id)
+        source = await _read_source(session, ctx, source_id)
         version = await released(session, source.catalog_id or "")
         held = await _holds_credential(session, ctx, source_id)
     if version is None:
@@ -706,28 +742,40 @@ def _not_shipped() -> ProblemError:
     )
 
 
+async def _readable(session: AsyncSession, ctx: OrgContext, source: Source) -> tuple[set[str], str]:
+    """What ``full_refresh`` may name of the source and what those names are; a 409 where nothing can be read now."""
+    if source.channel == BRIDGE_CHANNEL:
+        if (why := await unreadable(session, ctx.org_id, source.config)) is not None:
+            raise ProblemError(
+                409,
+                slug=why.replace("_", "-"),
+                detail=bridge_sources.UNREADABLE[why],
+                source_id=str(source.id),
+            )
+        return {str(source.config["adapter"])}, "source's software"
+    version = await released(session, source.catalog_id or "")
+    if version is None:
+        raise _not_shipped()
+    if source.channel != "database":
+        return {s["name"] for s in version.spec["streams"]}, "connector's streams"
+    tables = {c.stream for c in choices_of(source.config)}
+    if not tables:
+        raise ProblemError(409, slug="no-tables", detail="Choose the tables to read first.")
+    return tables, "source's tables"
+
+
 async def sync(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: SourceSyncIn) -> RunOut:
     """A sync now: a ``queued`` run, then ``SyncSourceWorkflow`` under the source's one workflow ID (ADR-0117)."""
     _active(ctx)
     wf_id = sync_workflow_id(ctx.tenant_id, str(source_id))
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
-        source = await _synced_source(
-            session, ctx, source_id, lock=True
-        )  # two requests for one source queue here
+        source = await _synced_source(session, ctx, source_id)  # two requests for one source queue here
         if source.status == "paused":
             raise ProblemError(409, slug="source-paused", detail="Resume the source first.")
         if source.status == "needs_reauth":
             raise ProblemError(409, slug="source-needs-reauth", detail="Sign in to the source again first.")
         await require_consent(session, ctx.org_id)
-        version = await released(session, source.catalog_id or "")
-        if version is None:
-            raise _not_shipped()
-        if source.channel == "database":
-            names, of = {c.stream for c in choices_of(source.config)}, "source's tables"
-            if not names:
-                raise ProblemError(409, slug="no-tables", detail="Choose the tables to read first.")
-        else:
-            names, of = {s["name"] for s in version.spec["streams"]}, "connector's streams"
+        names, of = await _readable(session, ctx, source)
         unknown = [
             f"/full_refresh/{i}: not one of the {of}"
             for i, n in enumerate(body.full_refresh)
@@ -735,12 +783,13 @@ async def sync(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body: Sou
         ]
         if unknown:
             raise invalid(unknown)
-        if not await _holds_credential(session, ctx, source_id):
+        read_here = source.channel in READ_CHANNELS
+        if read_here and not await _holds_credential(session, ctx, source_id):
             raise _no_credential()
         if (busy := await _under_way(session, ctx, source_id)) is not None:
             raise _running(busy)
         cap = await state.config.get_int(source_schedules.CAP_KEY)
-        if await source_schedules.syncs_under_way(session, ctx.org_id) >= cap:
+        if read_here and await source_schedules.syncs_under_way(session, ctx.org_id) >= cap:
             raise ProblemError(
                 409,
                 slug="syncs-busy",

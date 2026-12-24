@@ -28,6 +28,7 @@ BRIDGE_WAIT_ACTIVITY = "acquire.bridge_wait"
 BRIDGE_COLLECT_ACTIVITY = "acquire.bridge_collect"
 BRIDGE_COMMIT_ACTIVITY = "acquire.bridge_commit"
 BRIDGE_DROP_ACTIVITY = "acquire.bridge_drop"
+BRIDGE_COMPANIES_ACTIVITY = "acquire.bridge_companies"  # the companies open in Tally on a machine (ADR-0164)
 
 # Extracts have a task queue of their own, so syncs that run for hours never hold up a person waiting for a check, a
 # list of tables or a sign-in (ADR-0154). The same process serves both.

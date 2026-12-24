@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Final, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from dcs_contracts.business_profile import profile_errors
 from dcs_contracts.llm import LlmMode
@@ -727,6 +727,29 @@ class BridgeAgentOut(BaseModel):
     resources: list[BridgeResourceOut]
 
 
+class TallyCompanyOut(BaseModel):
+    """A company open in Tally on a paired machine (P5-T8b, ADR-0164)."""
+
+    guid: str = Field(description="Tally's own ID of the company, which a renamed company keeps")
+    name: str
+    books_from: date | None = Field(description="The first day of its books, when Tally says it")
+    source_id: uuid.UUID | None = Field(description="The source that reads this company already")
+
+
+class TallyCompaniesOut(BaseModel):
+    companies: list[TallyCompanyOut] = Field(description="Those open now: Tally names no others")
+    reason: str | None = Field(
+        description="Why there is no answer: agent_offline, agent_paused, unreachable ..."
+    )
+    looking: bool = Field(description="The machine has not answered yet: ask again in a moment")
+
+
+class TallyCompaniesIn(Strict):
+    resource_id: uuid.UUID = Field(
+        description="The Tally its owner lets DCS read, one of the agent's resources"
+    )
+
+
 class SftpKeyOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -854,7 +877,7 @@ class RunOut(BaseModel):
     status: RunStatus
     trigger: str = Field(
         description="upload | email | sftp | manual (a retry or a forced duplicate) | concierge | schedule | webhook | "
-        "drive (a drive's fetched file)"
+        "drive (a drive's fetched file) | bridge (a paired computer's answer)"
     )
     outcome: str | None = Field(description="Once finished: ingested | duplicate | quarantined | failed")
     reason: str | None = Field(description="Why it stopped: a reason code, explained in the upload centre")
@@ -909,6 +932,9 @@ class RunDetailOut(RunOut):
     )
     streams: list[RunStreamOut] = Field(
         default_factory=list, description="An API source's sync: each stream it read, by name (P4-T9a)"
+    )
+    files: int | None = Field(
+        description="A drive's or a paired machine's sync: how many files it handed over, each read in a run of its own"
     )
 
 
@@ -1010,6 +1036,36 @@ class DatabaseSourceOut(BaseModel):
     )
 
 
+class TallyCompanyRef(BaseModel):
+    guid: str
+    name: str = Field(description="Its name when it was chosen")
+
+
+class BridgeMachineOut(BaseModel):
+    """The paired machine a source is read on, as DCS last heard of it."""
+
+    hostname: str
+    online: bool
+    paused: bool
+    state: Literal["unknown", "ready", "unreachable", "unauthorized", "driver_missing"] | None = Field(
+        description="How the software stands on it; null: its owner no longer lets DCS read it"
+    )
+
+
+class BridgeSourceOut(BaseModel):
+    """What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine
+    knows."""
+
+    adapter: str = Field(description="tally")
+    agent_id: uuid.UUID
+    resource_id: uuid.UUID
+    company: TallyCompanyRef | None
+    from_day: date | None = Field(
+        description="Vouchers from this day on; null: this financial year and the two before it"
+    )
+    machine: BridgeMachineOut | None = Field(description="null: the machine was revoked, choose another")
+
+
 class WebhookSecretOut(BaseModel):
     """A source's new webhook signing secret (ADR-0127), shown this once: DCS keeps it sealed for the acquire worker,
     and a new one replaces it."""
@@ -1020,8 +1076,8 @@ class WebhookSecretOut(BaseModel):
 
 
 class SourceScheduleOut(BaseModel):
-    """An API or a database source's sync schedule (P4-T6a, ADR-0125, ADR-0154): what its owner chose and the interval
-    that runs."""
+    """A synced source's schedule (P4-T6a, ADR-0125, ADR-0154, ADR-0164): what its owner chose and the interval that
+    runs."""
 
     kind: Literal["default", "custom", "off"] = Field(
         description="default: the panel's interval; custom: the owner's own; off: no scheduled syncs"
@@ -1064,13 +1120,17 @@ class SourceOut(BaseModel):
     database: DatabaseSourceOut | None = Field(
         default=None, description="A database source's configuration (channel database, ADR-0154)"
     )
+    bridge: BridgeSourceOut | None = Field(
+        default=None, description="What is read on a paired machine (channel bridge, ADR-0164)"
+    )
     schedule: SourceScheduleOut | None = Field(
         default=None,
-        description="An API or a database source's sync schedule (ADR-0125); null for other channels",
+        description="A synced source's schedule (an API's, a database's or a paired machine's; ADR-0125); null for "
+        "other channels",
     )
     freshness: SourceFreshnessOut | None = Field(
         default=None,
-        description="Whether an API or a database source's data is as fresh as its schedule promises (ADR-0125)",
+        description="Whether a synced source's data is as fresh as its schedule promises (ADR-0125)",
     )
 
 
@@ -1145,7 +1205,52 @@ class DatabaseSourceIn(Strict):
         return _source_name(v) or ""
 
 
-NewSource = Annotated[ApiSourceIn | DatabaseSourceIn, Field(discriminator="channel")]
+EARLIEST_BOOKS: Final = date(1990, 1, 1)
+
+
+def _books_day(v: date | None) -> date | None:
+    # tomorrow, as this clock has it, is today already in the east
+    if v is not None and not EARLIEST_BOOKS <= v <= datetime.now(UTC).date() + timedelta(days=1):
+        raise ValueError("a day from 1990 to today")
+    return v
+
+
+BooksDay = Annotated[date | None, AfterValidator(_books_day)]
+
+
+class TallyCompanyIn(Strict):
+    guid: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=200)
+
+
+class BridgeSourceIn(Strict):
+    """A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there."""
+
+    channel: Literal["bridge"]
+    name: str = Field(min_length=1, max_length=120)
+    agent_id: uuid.UUID
+    resource_id: uuid.UUID
+    company: TallyCompanyIn
+    from_day: BooksDay = Field(
+        default=None, description="Vouchers from this day on; null: this financial year and the two before it"
+    )
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return _source_name(v) or ""
+
+
+class BridgeSettingsIn(Strict):
+    """Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one
+    is another source."""
+
+    agent_id: uuid.UUID
+    resource_id: uuid.UUID
+    from_day: BooksDay = None
+
+
+NewSource = Annotated[ApiSourceIn | DatabaseSourceIn | BridgeSourceIn, Field(discriminator="channel")]
 ColumnName = Annotated[str, Field(min_length=1, max_length=300)]
 
 
@@ -1560,8 +1665,9 @@ class ConnectorOut(BaseModel):
     )
 
 
-# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` a database's.
-CONFIGURATION: Final = ("settings", "streams", "tables", "credentials", "schedule")
+# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` a database's,
+# ``bridge`` a paired machine's.
+CONFIGURATION: Final = ("settings", "streams", "tables", "bridge", "credentials", "schedule")
 
 
 class SourcePatch(Strict):
@@ -1574,8 +1680,11 @@ class SourcePatch(Strict):
     tables: list[TableChoiceIn] | None = Field(
         default=None, max_length=200, description="Database sources only: every table to read, replaced"
     )
+    bridge: BridgeSettingsIn | None = Field(
+        default=None, description="Sources on a paired machine only (ADR-0164)"
+    )
     credentials: Credentials | None = None
-    schedule: SourceScheduleIn | None = Field(default=None, description="API and database sources (ADR-0125)")
+    schedule: SourceScheduleIn | None = Field(default=None, description="Synced sources (ADR-0125)")
 
     @field_validator("name")
     @classmethod
@@ -1585,10 +1694,12 @@ class SourcePatch(Strict):
     @model_validator(mode="after")
     def _something(self) -> SourcePatch:
         if self.name is None and self.status is None and not self.configures:
-            raise ValueError("send a name, a status, settings, streams, tables, credentials or a schedule")
+            raise ValueError(
+                "send a name, a status, settings, streams, tables, bridge, credentials or a schedule"
+            )
         return self
 
     @property
     def configures(self) -> bool:
-        """Whether the patch changes what only a source DCS syncs has (an API's or a database's)."""
+        """Whether the patch changes what only a source with syncs has."""
         return any(getattr(self, f) is not None for f in CONFIGURATION)

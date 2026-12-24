@@ -27,17 +27,20 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import BigInteger, func, select, update
+from sqlalchemy import BigInteger, case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, source_schedules
+from control_api.bridge import is_online
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
-from control_api.models import Credential, InboundAddress, Source, SyncRun, Upload
+from control_api.models import BridgeAgent, Credential, InboundAddress, Source, SyncRun, Upload
 from control_api.schemas import (
     ApiSourceOut,
     ApiWebhookOut,
+    BridgeMachineOut,
+    BridgeSourceOut,
     DatabaseSourceOut,
     DrivePick,
     RunDetailOut,
@@ -48,14 +51,17 @@ from control_api.schemas import (
     StaffRunOut,
     StaffSourceOut,
     TableChoiceOut,
+    TallyCompanyRef,
 )
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
 from dcs_common.problem import ProblemError, not_found
 from dcs_connector_sdk.drive import DRIVE_CONNECTORS
 from dcs_contracts.workflows import (
+    BRIDGE_CHANNEL,
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
+    READ_CHANNELS,
     SOURCE_AUTH_KIND,
     SYNCED_CHANNELS,
     WEBHOOK_SECRET_KIND,
@@ -117,6 +123,8 @@ def _counts(stats: dict[str, Any]) -> tuple[int | None, int | None]:
     parse: dict[str, Any] = stats.get("parse") or {}
     if parse:
         return parse.get("rows"), parse.get("datasets")
+    if "files" in stats:  # a drive's or a paired machine's sync: its files are read in runs of their own
+        return None, None
     return stats.get("records"), stats.get("datasets")
 
 
@@ -193,7 +201,8 @@ async def _summaries(
     since = _now() - PROBLEM_WINDOW
     rows_expr = func.coalesce(  # a file's parsed rows, or the records an API sync landed (P4-T9a)
         SyncRun.stats["parse"]["rows"].astext.cast(BigInteger),
-        SyncRun.stats["records"].astext.cast(BigInteger),
+        # one that handed files over counts files there; their rows are those of the files' own runs
+        case((~SyncRun.stats.has_key("files"), SyncRun.stats["records"].astext.cast(BigInteger))),
     )
     landed = SyncRun.status.in_(("succeeded", "partial"))  # partial: some streams failed, the rest landed
     totals = {
@@ -239,7 +248,7 @@ async def _summaries(
         )
     ).all()
     last = {run.source_id: _run_out(run, upload) for run, upload in latest}
-    synced = [s.id for s in sources if s.channel in SYNCED_CHANNELS]
+    synced = [s.id for s in sources if s.channel in READ_CHANNELS]
     held: dict[uuid.UUID, datetime] = {}
     signing: dict[uuid.UUID, datetime] = {}
     if synced:  # whether DCS holds each source's credential and webhook secret; never their columns
@@ -257,6 +266,12 @@ async def _summaries(
         for source_id, kind, at in rows.tuples():
             if source_id is not None:
                 (signing if kind == WEBHOOK_SECRET_KIND else held)[source_id] = at
+    machines: dict[str, BridgeAgent] = {}
+    if any(s.channel == BRIDGE_CHANNEL for s in sources):
+        agents = await session.scalars(
+            select(BridgeAgent).where(BridgeAgent.org_id == org_id, BridgeAgent.status == "active")
+        )
+        machines = {str(a.id): a for a in agents}
     out: list[SourceOut] = []
     now = _now()
     for s in sources:
@@ -281,6 +296,9 @@ async def _summaries(
                 last_run=last.get(s.id),
                 api=api_view(s, held, signing, hook_base) if s.channel == "api" else None,
                 database=database_view(s, held) if s.channel == "database" else None,
+                bridge=bridge_view(s, machines, policy or source_schedules.Policy(), now)
+                if s.channel == BRIDGE_CHANNEL
+                else None,
                 schedule=schedule,
                 freshness=fresh,
             )
@@ -336,6 +354,32 @@ def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSo
         tables=choices_of(config),
         credential=source.id in held,
         credential_updated_at=held.get(source.id),
+    )
+
+
+def bridge_view(
+    source: Source, machines: Mapping[str, BridgeAgent], policy: source_schedules.Policy, now: datetime
+) -> BridgeSourceOut:
+    config = source.config or {}
+    settings = config.get("settings") or {}
+    agent = machines.get(str(config["agent_id"]))
+    machine = None
+    if agent is not None:
+        offered = next((r for r in agent.resources if r["id"] == str(config["resource_id"])), None)
+        machine = BridgeMachineOut(
+            hostname=agent.hostname,
+            online=is_online(agent, timedelta(minutes=policy.offline_minutes), now),
+            paused=agent.paused,
+            state=offered["state"] if offered is not None else None,
+        )
+    company = settings.get("company")
+    return BridgeSourceOut(
+        adapter=str(config["adapter"]),
+        agent_id=uuid.UUID(config["agent_id"]),
+        resource_id=uuid.UUID(config["resource_id"]),
+        company=TallyCompanyRef.model_validate(company) if company else None,
+        from_day=settings.get("from_day"),
+        machine=machine,
     )
 
 
@@ -527,7 +571,7 @@ def _detail(run: SyncRun, upload: Upload | None, source: Source) -> RunDetailOut
         **_run_out(run, upload).model_dump(),
         source_name=source.name,
         channel=source.channel,
-        size=upload.size if upload is not None else None,
+        size=upload.size if upload is not None else (stats.get("bridge") or {}).get("bytes"),
         sha256=upload.sha256 if upload is not None else None,
         duplicate_of=stats.get("duplicate_of"),
         attempt=int(stats.get("attempt") or 1),
@@ -543,6 +587,7 @@ def _detail(run: SyncRun, upload: Upload | None, source: Source) -> RunDetailOut
         archive={k: v for k, v in archive.items() if k in ARCHIVE_COUNTS} or None,
         batch_id=register.get("batch_id") or stats.get("batch_id"),
         streams=_streams(stats),
+        files=stats.get("files"),
     )
 
 

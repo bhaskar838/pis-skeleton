@@ -161,7 +161,7 @@ async def main() -> None:
     waits = Worker(
         client,
         task_queue=BRIDGE_TASK_QUEUE,
-        activities=[bridge.wait],
+        activities=[bridge.wait, bridge.companies],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=WAITS_AT_ONCE,
     )

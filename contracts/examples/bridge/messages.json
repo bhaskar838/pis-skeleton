@@ -195,6 +195,7 @@
         "attempt": 1,
         "resourceId": "0197d1c2-0000-7000-8000-00000000b001",
         "deadline": "2026-12-25T07:30:00Z",
+        "holdUntil": "2026-12-24T03:30:00Z",
         "exportTally": {
           "company": {
             "guid": "f3b1c2d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
@@ -219,7 +220,7 @@
         }
       }
     },
-    "wire": "GsMBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDIQARokMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDBiMDAxIgYI+La42QZaawo/CiRmM2IxYzJkNC01ZTZmLTRhN2ItOGM5ZC0wZTFmMmEzYjRjNWQSF0FyanVuIFRyYWRlcnMgKDIwMjQtMjUpEgMBAgQaGAoKMjAyMi0wNC0wMRIKMjAyNS0wMy0zMSABKgcIoAYQoJwB"
+    "wire": "GssBCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDIQARokMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDBiMDAxIgYI+La42QYyBgi4o7LZBlprCj8KJGYzYjFjMmQ0LTVlNmYtNGE3Yi04YzlkLTBlMWYyYTNiNGM1ZBIXQXJqdW4gVHJhZGVycyAoMjAyNC0yNSkSAwECBBoYCgoyMDIyLTA0LTAxEgoyMDI1LTAzLTMxIAEqBwigBhCgnAE="
   },
   {
     "name": "job accepted",

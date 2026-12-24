@@ -201,7 +201,7 @@ def test_what_a_patch_may_change_follows_the_channel() -> None:
     ]
     assert _misplaced("upload", SourcePatch(schedule={"kind": "off"}, settings={})) == [  # type: ignore[arg-type]
         "/settings: only an API or a database source has settings",
-        "/schedule: only an API or a database source has schedule",
+        "/schedule: only a source that syncs has a schedule",
     ]
     for bad in (
         [{"stream": "orders", "cursor": ""}],

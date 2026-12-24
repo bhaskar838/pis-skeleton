@@ -7,6 +7,8 @@ paired, and revoking one.
   An organisation has at most ``MAX_OPEN`` codes at a time (an IT department pairs several machines at once).
 * ``GET /v1/bridge/agents`` (``sources:read``): the agents not revoked, each online while the relay has heard it within
   ``wheels.bridge_offline_minutes``, and what its owner lets DCS read on that machine.
+* ``POST /v1/bridge/agents/{id}/companies`` (``sources:write``): the companies open in Tally there now
+  (``control_api.bridge_sources``, which makes them sources; ADR-0164).
 * ``DELETE /v1/bridge/agents/{id}`` (``sources:write``): the agent is revoked, for good. Postgres tells every relay
   replica in the same moment (migration 0028's trigger); the one holding its stream closes it, and its certificate
   opens nothing from then on. A machine is used again by pairing it again.
@@ -26,6 +28,7 @@ import hmac
 import logging
 import secrets
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -103,11 +106,15 @@ def pairing_key(state: AppState) -> bytes:
     return key.encode()
 
 
-async def create_pairing_code(state: AppState, ctx: OrgContext) -> BridgePairingCodeOut:
+def org_active(ctx: OrgContext) -> None:
     if ctx.org_status != "active":
         raise ProblemError(
             409, slug="org-not-active", detail="The organisation is not ready to connect sources."
         )
+
+
+async def create_pairing_code(state: AppState, ctx: OrgContext) -> BridgePairingCodeOut:
+    org_active(ctx)
     key = pairing_key(state)
     now = _now()
     expires = now + timedelta(minutes=await state.config.get_int(CODE_MINUTES))
@@ -174,6 +181,31 @@ def agent_out(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> Br
         paired_at=agent.paired_at,
         resources=[BridgeResourceOut.model_validate(r) for r in agent.resources],
     )
+
+
+async def machine(
+    session: AsyncSession, org_id: uuid.UUID, agent_id: uuid.UUID, resource_id: uuid.UUID
+) -> tuple[BridgeAgent | None, dict[str, Any] | None]:
+    """The paired machine, and what its owner lets DCS read there as ``resource_id``; None for what is not there (any
+    more)."""
+    agent = await session.scalar(
+        select(BridgeAgent).where(
+            BridgeAgent.id == agent_id, BridgeAgent.org_id == org_id, BridgeAgent.status == "active"
+        )
+    )
+    offered = agent.resources if agent is not None else []
+    return agent, next((r for r in offered if r["id"] == str(resource_id)), None)
+
+
+async def unreadable(session: AsyncSession, org_id: uuid.UUID, config: Mapping[str, Any]) -> str | None:
+    """Why no machine can read the source of this ``config`` now, as a run's reason; None: one can be asked. A machine
+    that is off is asked: it answers once it is on."""
+    agent, resource = await machine(
+        session, org_id, uuid.UUID(config["agent_id"]), uuid.UUID(config["resource_id"])
+    )
+    if agent is None:
+        return "agent_revoked"
+    return None if resource is not None else "resource_not_offered"
 
 
 async def list_agents(state: AppState, ctx: OrgContext) -> list[BridgeAgentOut]:
