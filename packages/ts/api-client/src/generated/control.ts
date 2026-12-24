@@ -1447,7 +1447,7 @@ export interface paths {
         /** Sources of the active organisation (S-01) */
         get: operations["list_sources_v1_sources_get"];
         put?: never;
-        /** Connect an API source (S-03) */
+        /** Connect an API source (S-03) or a database (S-04) */
         post: operations["create_source_v1_sources_post"];
         delete?: never;
         options?: never;
@@ -1469,7 +1469,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename, pause or resume a source; an API source's settings */
+        /** Rename, pause or resume a source; a synced source's settings, streams or tables */
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
@@ -1482,7 +1482,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Try an API source's sign-in now */
+        /** Try a synced source's sign-in now */
         post: operations["check_source_v1_sources__source_id__check_post"];
         delete?: never;
         options?: never;
@@ -1499,7 +1499,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The streams an API source can read */
+        /** The streams an API source can read; what a database holds, looked at now */
         post: operations["discover_source_v1_sources__source_id__discover_post"];
         delete?: never;
         options?: never;
@@ -1618,8 +1618,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sync an API source now */
+        /** Sync a source now */
         post: operations["sync_source_v1_sources__source_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tables of a database source, as DCS last found them (ADR-0154) */
+        get: operations["list_tables_v1_sources__source_id__tables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sources/{source_id}/tables/{stream}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One table of a database source, with its columns */
+        get: operations["get_table_v1_sources__source_id__tables__stream__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1961,8 +1995,8 @@ export interface components {
             /** Auth Type */
             auth_type: string;
             /**
-             * Channel
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             channel: "api";
             /** Connector */
@@ -2314,7 +2348,7 @@ export interface components {
             categories: string[];
             /**
              * Connector
-             * @description The connector the seed names, shipped or not
+             * @description The connector the seed names, or a database engine's own, shipped or not
              */
             connector: string | null;
             /**
@@ -2619,8 +2653,33 @@ export interface components {
             type: string;
         };
         /**
+         * ConnectorDatabaseOut
+         * @description What a database connector says beyond its form (Connector Spec v2, ADR-0152).
+         */
+        ConnectorDatabaseOut: {
+            /** Engine */
+            engine: string;
+            /**
+             * Namespace
+             * @description What the engine's tables sit in: S-04's word for it
+             * @enum {string}
+             */
+            namespace: "schema" | "database" | "dataset";
+            /**
+             * Networks
+             * @description The ways the engine can be reached
+             */
+            networks: ("direct" | "ssh" | "bridge")[];
+            snippet: components["schemas"]["ConnectorSnippetOut"];
+            /**
+             * Transport
+             * @enum {string}
+             */
+            transport: "tls" | "https" | "file";
+        };
+        /**
          * ConnectorHealthOut
-         * @description The last seven days of the connector's API syncs, across every organisation: counts and reason codes only.
+         * @description The last seven days of the connector's syncs, across every organisation: counts and reason codes only.
          */
         ConnectorHealthOut: {
             /**
@@ -2648,7 +2707,7 @@ export interface components {
         };
         /**
          * ConnectorOut
-         * @description A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from.
+         * @description A connector this release ships (its newest version): what S-03 and S-04 draw their forms from.
          */
         ConnectorOut: {
             /** Auth */
@@ -2662,6 +2721,8 @@ export interface components {
             };
             /** Connector */
             connector: string;
+            /** @description A database connector's own block (ADR-0152); null: an API's connector */
+            database?: components["schemas"]["ConnectorDatabaseOut"] | null;
             /** Streams */
             streams: components["schemas"]["ConnectorStreamOut"][];
             /** Version */
@@ -2679,6 +2740,22 @@ export interface components {
              * @description The system's name, as the person knows it
              */
             name: string;
+        };
+        /**
+         * ConnectorSnippetOut
+         * @description What the database's owner runs to make DCS's read-only user. ``{{user}}``, ``{{password}}`` and the settings'
+         *     names stand for what the owner typed, filled in by the page: a password never travels to be put in a snippet.
+         */
+        ConnectorSnippetOut: {
+            /** Help */
+            help?: string | null;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "sql" | "javascript" | "shell";
+            /** Text */
+            text: string;
         };
         /** ConnectorStreamOut */
         ConnectorStreamOut: {
@@ -2872,6 +2949,73 @@ export interface components {
             };
             /** Users */
             users: number;
+        };
+        /**
+         * DatabaseSourceIn
+         * @description A new database source (P5-T2a, ADR-0154): a database connector this release ships, signed in as the read-only
+         *     user its snippet makes. Its tables are chosen afterwards, from what DCS finds in it.
+         */
+        DatabaseSourceIn: {
+            /** Auth Type */
+            auth_type: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            channel: "database";
+            /** Connector */
+            connector: string;
+            /**
+             * Credentials
+             * @description The auth type's fields (write-only: never returned)
+             */
+            credentials?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Settings */
+            settings?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * DatabaseSourceOut
+         * @description What a database source reads and how it signs in (ADR-0154); never a secret, only whether DCS holds one.
+         */
+        DatabaseSourceOut: {
+            /**
+             * Auth Type
+             * @description One of the connector's auth types
+             */
+            auth_type: string;
+            /**
+             * Connector
+             * @description The connector's ID (Connector Spec v2)
+             */
+            connector: string;
+            /**
+             * Credential
+             * @description Whether DCS holds the source's credential
+             */
+            credential: boolean;
+            /**
+             * Credential Updated At
+             * @description When the credential was stored or last replaced
+             */
+            credential_updated_at: string | null;
+            /**
+             * Settings
+             * @description Values of the connector's config_schema (never secrets)
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * Tables
+             * @description The tables chosen; none: the source does not sync
+             */
+            tables: components["schemas"]["TableChoiceOut"][];
         };
         /** DecisionIn */
         DecisionIn: {
@@ -4827,21 +4971,49 @@ export interface components {
              */
             reason: string | null;
         };
+        /** SourceColumnOut */
+        SourceColumnOut: {
+            /**
+             * Cursor
+             * @description Whether changes can be read by it (a date, a time or a number)
+             */
+            cursor: boolean;
+            /** Name */
+            name: string;
+            /** Nullable */
+            nullable: boolean;
+            /**
+             * Type
+             * @description As the database declares it
+             */
+            type: string;
+        };
         /**
          * SourceDiscoverOut
-         * @description The streams a source's connector offers and which of them the source reads.
+         * @description The streams a source's connector offers and which of them the source reads; a database source's tables.
          */
         SourceDiscoverOut: {
             /** Connector */
             connector: string;
-            /** Streams */
+            /**
+             * Looking
+             * @description A large database still being read: ask for its tables again until looked_at changes
+             * @default false
+             */
+            looking: boolean;
+            /**
+             * Streams
+             * @description Empty for a database source
+             */
             streams: components["schemas"]["DiscoveredStreamOut"][];
+            /** @description A database source: what it holds (ADR-0154); null for an API source */
+            tables?: components["schemas"]["SourceTablesOut"] | null;
             /** Version */
             version: string;
         };
         /**
          * SourceFreshnessOut
-         * @description Whether an API source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
+         * @description Whether a synced source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
          *     landed data is older than ``slo_minutes``.
          */
         SourceFreshnessOut: {
@@ -4881,12 +5053,14 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** @description A database source's configuration (channel database, ADR-0154) */
+            database?: components["schemas"]["DatabaseSourceOut"] | null;
             /**
              * Files
              * @description Files received (not counting unused tickets or abandoned transfers)
              */
             files: number;
-            /** @description Whether an API source's data is as fresh as its schedule promises (ADR-0125) */
+            /** @description Whether an API or a database source's data is as fresh as its schedule promises (ADR-0125) */
             freshness?: components["schemas"]["SourceFreshnessOut"] | null;
             /**
              * Id
@@ -4910,7 +5084,7 @@ export interface components {
             rows: number;
             /** Runs */
             runs: number;
-            /** @description An API source's sync schedule (ADR-0125); null for other channels */
+            /** @description An API or a database source's sync schedule (ADR-0125); null for other channels */
             schedule?: components["schemas"]["SourceScheduleOut"] | null;
             /**
              * Status
@@ -4926,11 +5100,11 @@ export interface components {
             } | null;
             /** Name */
             name?: string | null;
-            /** @description API sources only (ADR-0125) */
+            /** @description API and database sources (ADR-0125) */
             schedule?: components["schemas"]["SourceScheduleIn"] | null;
             /**
              * Settings
-             * @description API sources: all the settings, replaced
+             * @description API and database sources: all the settings, replaced
              */
             settings?: {
                 [key: string]: unknown;
@@ -4942,6 +5116,11 @@ export interface components {
              * @description API sources only
              */
             streams?: string[] | null;
+            /**
+             * Tables
+             * @description Database sources only: every table to read, replaced
+             */
+            tables?: components["schemas"]["TableChoiceIn"][] | null;
         };
         /**
          * SourceScheduleIn
@@ -4962,12 +5141,13 @@ export interface components {
         };
         /**
          * SourceScheduleOut
-         * @description An API source's sync schedule (P4-T6a, ADR-0125): what its owner chose and the interval that runs.
+         * @description An API or a database source's sync schedule (P4-T6a, ADR-0125, ADR-0154): what its owner chose and the interval
+         *     that runs.
          */
         SourceScheduleOut: {
             /**
              * Default Minutes
-             * @description The panel's default interval
+             * @description The panel's default interval for the source's channel
              */
             default_minutes: number;
             /**
@@ -4996,9 +5176,127 @@ export interface components {
         SourceSyncIn: {
             /**
              * Full Refresh
-             * @description Streams to read again from their start date
+             * @description Streams to read again from their start date, or tables to read whole again
              */
             full_refresh?: string[];
+        };
+        /** SourceTableDetailOut */
+        SourceTableDetailOut: {
+            /** @description How the source reads it; null: it does not */
+            choice: components["schemas"]["TableChoiceOut"] | null;
+            /** Column Count */
+            column_count: number;
+            /** Columns */
+            columns: components["schemas"]["SourceColumnOut"][];
+            /**
+             * Cursors
+             * @description Columns DCS would read changes by, the best first; the owner confirms one
+             */
+            cursors: string[];
+            /**
+             * Estimated Rows
+             * @description The engine's own estimate; null: it has none
+             */
+            estimated_rows: number | null;
+            /**
+             * Key
+             * @description The columns that name one row; empty: the table has no key
+             */
+            key: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "table" | "view";
+            /**
+             * Namespace
+             * @description Its schema, database or dataset, as the engine has them
+             */
+            namespace: string | null;
+            /**
+             * Stream
+             * @description The name DCS gives the table: what a choice, a run and a dataset call it
+             */
+            stream: string;
+            /**
+             * Title
+             * @description The table as the database names it, its schema first
+             */
+            title: string;
+        };
+        /**
+         * SourceTableOut
+         * @description A table or view DCS found in a database source (ADR-0154). Names, types and the engine's own estimate: DCS
+         *     reads no row to find them.
+         */
+        SourceTableOut: {
+            /** @description How the source reads it; null: it does not */
+            choice: components["schemas"]["TableChoiceOut"] | null;
+            /** Column Count */
+            column_count: number;
+            /**
+             * Cursors
+             * @description Columns DCS would read changes by, the best first; the owner confirms one
+             */
+            cursors: string[];
+            /**
+             * Estimated Rows
+             * @description The engine's own estimate; null: it has none
+             */
+            estimated_rows: number | null;
+            /**
+             * Key
+             * @description The columns that name one row; empty: the table has no key
+             */
+            key: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "table" | "view";
+            /**
+             * Namespace
+             * @description Its schema, database or dataset, as the engine has them
+             */
+            namespace: string | null;
+            /**
+             * Stream
+             * @description The name DCS gives the table: what a choice, a run and a dataset call it
+             */
+            stream: string;
+            /**
+             * Title
+             * @description The table as the database names it, its schema first
+             */
+            title: string;
+        };
+        /**
+         * SourceTablesOut
+         * @description What a database source held when DCS last looked.
+         */
+        SourceTablesOut: {
+            /**
+             * Found At
+             * @description When this list was read; null: DCS has not looked yet
+             */
+            found_at: string | null;
+            /**
+             * Left Out
+             * @description Tables found and not listed: more than DCS lists, or names that clash
+             */
+            left_out: number;
+            /**
+             * Looked At
+             * @description When DCS last tried, whether it could or not
+             */
+            looked_at: string | null;
+            /**
+             * Reason
+             * @description Why the last look failed (a check's reason codes); the list is then the one before
+             */
+            reason: string | null;
+            /** Tables */
+            tables: components["schemas"]["SourceTableOut"][];
         };
         /** StaffMeOut */
         StaffMeOut: {
@@ -5096,6 +5394,48 @@ export interface components {
             runs: number;
             /** Status */
             status: string;
+        };
+        /**
+         * TableChoiceIn
+         * @description One table a database source reads. It is checked against what DCS last found in the database.
+         */
+        TableChoiceIn: {
+            /**
+             * Cursor
+             * @description The column changes are read by; none: the table is read whole every sync
+             */
+            cursor?: string | null;
+            /**
+             * Key
+             * @description Columns that together name one row, for a table that has no key of its own
+             */
+            key?: string[];
+            /**
+             * Stream
+             * @description The table, by the name discovery gave it
+             */
+            stream: string;
+        };
+        /**
+         * TableChoiceOut
+         * @description A table a database source reads (ADR-0154), as its owner chose it.
+         */
+        TableChoiceOut: {
+            /**
+             * Cursor
+             * @description The column changes are read by; null: the table is read whole every sync
+             */
+            cursor: string | null;
+            /**
+             * Key
+             * @description Key columns the owner named, for a table that has no key of its own
+             */
+            key: string[];
+            /**
+             * Stream
+             * @description The table, by the name discovery gave it
+             */
+            stream: string;
         };
         /** TaskUsage */
         TaskUsage: {
@@ -13347,7 +13687,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApiSourceIn"];
+                "application/json": components["schemas"]["ApiSourceIn"] | components["schemas"]["DatabaseSourceIn"];
             };
         };
         responses: {
@@ -14302,6 +14642,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_tables_v1_sources__source_id__tables_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTablesOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_table_v1_sources__source_id__tables__stream__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-DCS-Org"?: string | null;
+            };
+            path: {
+                source_id: string;
+                stream: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceTableDetailOut"];
                 };
             };
             /** @description Bad request */

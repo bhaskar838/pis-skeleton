@@ -44,7 +44,12 @@ control-api opens the row for the person who may read the source, as it opens a 
 - A look that fails writes its reason and time and leaves what was found before.
 - One document holds 5,000 tables and 32 MiB before compression; the rest are left out and counted.
 - A database with hundreds of schemas takes minutes: the workflow may take ten, control-api waits 45 seconds, and
-  the page reads the row again until its time moves on.
+  the page reads the row again until its time moves on. One look runs at a time per source; a second request joins it.
+- `POST /v1/sources/{id}/discover` looks, so for a database it needs `sources:write` (an API's streams come from its
+  spec and need `sources:read`); it is audited with counts. `GET .../tables` lists what was found and
+  `GET .../tables/{stream}` one table's columns, for whoever may read the source.
+- control-api opens a discovery in one thread of its own, one at a time: a large one is tens of megabytes, held once
+  and never on the event loop.
 
 ### 5. Syncing
 The same workflow, landing, Bronze, checkpoints and manifest as an API's sync, with these differences:
@@ -68,6 +73,9 @@ The same workflow, landing, Bronze, checkpoints and manifest as an API's sync, w
 A snapshot or an increment stopped by the row guard keeps the key values it stopped at in `sync_state` and the
 manifest, in the organisation's own row and prefix, until the table is finished.
 
+A sync's own counts name the tables chosen, in the run and in Temporal, as an API's name its streams. What was found
+but not chosen is in neither.
+
 ### 6. Syncs have a queue of their own
 The worker ran four activities at a time on one queue, so four long syncs held up every check, sign-in and list of
 tables. Extracts now go to `acquire-syncs`, served by the same process four at a time; everything else shares
@@ -77,11 +85,27 @@ tables. Extracts now go to `acquire-syncs`, served by the same process four at a
 Every 6 hours unless the owner chooses otherwise (`wheels.db_sync_minutes`, SPEC 5.11), with the same Temporal
 Schedules, freshness, floor and cap on concurrent syncs as API sources (ADR-0125, ADR-0151).
 
+### 8. Choosing tables, and changing the settings
+- **A choice is checked against what the last look found** (409 `tables-not-found-yet` before the first): the table
+  is there, a cursor is a column changes can be read by, a cursor needs a key, and key columns are named only for a
+  table without a key. Problems are pointers and rules, never names. A choice the source already has is left alone, so
+  a table out of reach today does not stop another from being added.
+- **Key columns the owner names are tried before they are used.** Rows with an empty or repeated key would be skipped
+  by a keyset read without a word, so each whole read asks first and fails that table with `key_not_unique`.
+- **Changed settings may name another database.** Its cursors would then skip rows for up to a week. So `config`
+  keeps when they changed (`settings_at`): the worker ignores states kept before it and reads every table whole, and
+  the discovery is deleted until the owner looks again. The tables chosen stay chosen; one the new database lacks
+  fails alone. Settings do not change while a sync is under way (409 `sync-running`), nor in the same request as the
+  tables.
+- The staff registry (M-04) shows an engine's connector versions and sync health as an API's; the staff rate per
+  second is not offered, since no vendor's quota is spent.
+
 ## Consequences
 - P5-T7a maps the tables into core; until then their datasets go to the mapping step like any other.
 - S-04 (P5-T8a) is drawn from the connector's spec and these routes; S-08 gets a Tables tab.
 - The other engines (P5-T1c on) need no worker code: a package with an entry point is enough.
-- Deleting a source deletes its discovery row at once.
+- A discovery goes with its source, with the organisation, and whenever the source's settings change.
+- An owner who corrects a host name keeps the tables chosen, and waits for one whole read of each.
 
 ## Alternatives considered
 - **Table names in Temporal's result**, as counts are: history is kept for weeks and readable by operators.

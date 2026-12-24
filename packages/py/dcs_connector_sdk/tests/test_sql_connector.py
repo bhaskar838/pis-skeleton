@@ -616,6 +616,25 @@ def test_an_owner_can_name_a_tables_key(db: Path) -> None:
     assert len([e for e in events if isinstance(e, RecordBatch)]) == 3
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE audit_log SET what = 'w1' WHERE what = 'w3'",
+        "UPDATE audit_log SET what = NULL WHERE what = 'w3'",
+    ],
+)
+def test_columns_that_do_not_name_one_row_are_no_key(db: Path, change: str) -> None:
+    """A page would start after the repeated value and skip a row, and no page starts after an empty one."""
+    with sqlite3.connect(db) as raw:
+        raw.execute(change)
+    with pytest.raises(ConnectorError) as raised:
+        run(lite(page_rows=2), db, StreamSelection("audit_log", key=("what",)))
+    assert (raised.value.reason, raised.value.stream) == ("key_not_unique", "audit_log")
+    assert (
+        len(records(run(lite(page_rows=2), db, StreamSelection("audit_log")))) == 5
+    )  # read whole, it still loads
+
+
 # -- tables with no key ------------------------------------------------------------------------------------------------
 
 

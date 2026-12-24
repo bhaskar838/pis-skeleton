@@ -303,6 +303,27 @@ async def test_a_databases_chosen_tables_sync_whole_and_then_by_their_changes(
 
 
 @pytest.mark.integration
+async def test_changed_settings_read_every_table_whole_again(rig: Rig, control: Any, shop: Path) -> None:
+    """The settings may name another database now: a cursor kept before they changed is not one of its values."""
+    _, org = await control.signup("Moved Co", "IN")
+    config = lite_config(shop, {"stream": "orders", "cursor": "updated_at"})
+    src = await database_source(control, org, config)
+    acts = rig.acts()
+    await synced(rig, control, src, acts)
+    assert outcomes(await synced(rig, control, src, acts))["orders"][1] < 7  # from its cursor
+
+    async with control.state.db.platform_tx() as s:  # as control-api leaves the source
+        moved = config | {"settings_at": datetime.now(UTC).isoformat()}
+        await s.execute(update(Source).where(Source.id == uuid.UUID(src.id)).values(config=moved))
+    again = await synced(rig, control, src, acts)
+    assert outcomes(again)["orders"] == ("read", 7)
+    assert manifest_of(rig.s3, again.manifest_key)["window"]["mode"] == "full"
+    assert (
+        outcomes(await synced(rig, control, src, acts))["orders"][1] < 7
+    )  # and from its new cursor after that
+
+
+@pytest.mark.integration
 async def test_a_table_with_nothing_left_to_read_keeps_its_state_without_a_batch(
     rig: Rig, control: Any, shop: Path
 ) -> None:

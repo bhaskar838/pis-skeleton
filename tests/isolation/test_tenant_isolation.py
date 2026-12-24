@@ -132,6 +132,10 @@ CONTROL_ROUTES: dict[str, str] = {
     "POST /v1/sources/{source_id}/check": "tenant",
     "POST /v1/sources/{source_id}/discover": "tenant",
     "POST /v1/sources/{source_id}/sync": "tenant",
+    # what a database source holds (P5-T2a2, ADR-0154); with a real discovery: services/control_api/tests/
+    # test_database_sources.py::test_another_organisation_sees_nothing_of_a_database
+    "GET /v1/sources/{source_id}/tables": "tenant",
+    "GET /v1/sources/{source_id}/tables/{stream}": "tenant",
     # webhooks (P4-T6c, ADR-0127): a source's signing secret, and the vendors' intake, which reads only the
     # organisation its path names and keeps nothing for a source that is not that organisation's
     "POST /v1/sources/{source_id}/webhook-secret": "tenant",
@@ -752,6 +756,7 @@ def b_ids(t: dict[str, Any]) -> dict[str, str]:
         "upload_id": b["upload"]["id"],
         "source_id": b["upload"]["source_id"],
         "run_id": b["run"],
+        "stream": "orders",
         "tus_id": b["tus_id"],
         "inbound_address": b["inbound"]["address"],
         "key_id": b["sftp_key"]["id"],

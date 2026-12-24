@@ -28,7 +28,7 @@ from control_api.infra import tenant_db
 from control_api.infra.keycloak import IdpAdmin
 from control_api.infra.objectstore import TenantObjectStore
 from control_api.mailer import Mailer
-from control_api.models import Credential, Invite, Membership, Org, TenantDb, TenantKey
+from control_api.models import Credential, Invite, Membership, Org, SourceDiscovery, TenantDb, TenantKey
 from control_api.notifications import notify
 from control_api.realtime import Publisher, org_channel
 from control_api.settings import ControlSettings
@@ -353,6 +353,7 @@ class ProvisioningActivities:
         org_uuid = uuid.UUID(inp.org_id)
         async with self.db.platform_tx() as s:
             await s.execute(delete(Credential).where(Credential.org_id == org_uuid))
+            await s.execute(delete(SourceDiscovery).where(SourceDiscovery.org_id == org_uuid))
             await s.execute(
                 update(Invite)
                 .where(Invite.org_id == org_uuid, Invite.status == "pending")

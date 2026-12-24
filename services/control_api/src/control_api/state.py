@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, TypeVar
@@ -160,6 +161,45 @@ class WorkflowStarter:
         except (WorkflowFailureError, RPCError) as exc:
             raise WorkflowUnavailableError(workflow) from exc
         return result
+
+    async def join(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        task_queue: str,
+        result_type: type[T],
+        wait: timedelta,
+        execution_timeout: timedelta,
+    ) -> T | None:
+        """Start a workflow whose ID serves run after run, or join the one running, and wait for its result for
+        ``wait``: None when it still runs, and it goes on (a look into a large database, ADR-0154), so what it
+        leaves is read later. A workflow that fails or cannot be started raises ``WorkflowUnavailableError``."""
+        from temporalio.client import WorkflowFailureError
+        from temporalio.common import WorkflowIDConflictPolicy, WorkflowIDReusePolicy
+        from temporalio.service import RPCError
+
+        try:
+            client = await self.client()
+            handle = await client.start_workflow(
+                workflow,
+                arg,
+                id=workflow_id,
+                task_queue=task_queue,
+                result_type=result_type,
+                execution_timeout=execution_timeout,
+                id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE,
+                id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+            )
+            answer = asyncio.ensure_future(handle.result())
+            try:
+                done, _ = await asyncio.wait({answer}, timeout=wait.total_seconds())
+                return await answer if done else None
+            finally:
+                answer.cancel()  # the waiting, never the workflow; nothing once it is done
+        except (WorkflowFailureError, RPCError, OSError, RuntimeError) as exc:
+            raise WorkflowUnavailableError(workflow) from exc
 
 
 def build_vault(settings: ControlSettings) -> Vault | None:

@@ -510,8 +510,8 @@ async def test_only_api_sources_have_settings(control: Any, org: dict[str, Any],
         path, json={"settings": {}, "credentials": {"api_key": SECRET}}, headers=org["headers"]
     )
     assert r.status_code == 422 and r.json()["errors"] == [
-        "/settings: only an API source has settings",
-        "/credentials: only an API source has credentials",
+        "/settings: only an API or a database source has settings",
+        "/credentials: only an API or a database source has credentials",
     ]
     assert (await control.client.get(path, headers=org["headers"])).json()["api"] is None
     assert worker.opened == []

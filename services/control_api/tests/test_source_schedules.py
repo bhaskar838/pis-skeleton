@@ -117,7 +117,7 @@ def test_s01_and_s08_read_the_schedule_and_freshness() -> None:
 
 
 def test_the_patch_takes_a_schedule() -> None:
-    assert SourcePatch.model_validate({"schedule": {"kind": "default"}}).api_changes
+    assert SourcePatch.model_validate({"schedule": {"kind": "default"}}).configures
     assert (
         SourcePatch.model_validate({"schedule": {"kind": "custom", "every_minutes": 120}}).schedule
         is not None
@@ -201,10 +201,10 @@ async def test_a_sync_is_asked_for_one_organisation_or_everyone() -> None:
 async def test_the_panels_values_are_read_from_the_registry() -> None:
     class Config:
         async def get_int(self, key: str) -> int:
-            return {ss.DEFAULT_KEY: 90, ss.MIN_KEY: 30, ss.FACTOR_KEY: 3}[key]
+            return {ss.DEFAULT_KEY: 90, ss.MIN_KEY: 30, ss.FACTOR_KEY: 3, ss.DB_DEFAULT_KEY: 720}[key]
 
-    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3)
-    assert {ss.DEFAULT_KEY, ss.MIN_KEY} == ss.SETTINGS  # the factor changes no schedule
+    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720)
+    assert {ss.DEFAULT_KEY, ss.DB_DEFAULT_KEY, ss.MIN_KEY} == ss.SETTINGS  # the factor changes no schedule
 
 
 class Client:

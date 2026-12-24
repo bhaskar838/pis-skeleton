@@ -1,0 +1,750 @@
+"""Database sources (P5-T2a, ADR-0154) on a real Control DB: connecting one, letting DCS look into it, choosing its
+tables, changing it, syncing it by hand and by schedule, and who may do and see what. The acquire worker is a stand-in
+that keeps a discovery sealed as the worker does (``acquire_worker/tests/test_databases.py`` runs the real one). No
+response, log line or audit detail holds the password, and no audit detail a table's name."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import insert, select, update
+from sqlalchemy.dialects.postgresql import insert as upsert
+from temporalio.testing import ActivityEnvironment
+
+from control_api import source_schedules as ss
+from control_api.db import Database
+from control_api.deps import OrgContext
+from control_api.mailer import MemoryMailer
+from control_api.models import (
+    AuditEvent,
+    Credential,
+    Notification,
+    Source,
+    SourceDiscovery,
+    SyncRun,
+    TenantKey,
+)
+from control_api.realtime import MemoryPublisher
+from control_api.testing import TRANSIT_PRIVATE, FakeSchedules, seed_connector
+from control_api.workflows.inputs import (
+    ScheduledSync,
+    ScheduledSyncInput,
+    SourceSchedulesInput,
+    sync_schedule_id,
+)
+from dcs_connector_sdk.sql.catalog import to_bytes
+from dcs_connector_sdk.sql.discovery import Discovery
+from dcs_connector_sdk.types import ColumnInfo, StreamDescriptor
+from dcs_contracts.workflows import (
+    ACQUIRE_TASK_QUEUE,
+    CHECK_SOURCE_WORKFLOW,
+    DISCOVER_SOURCE_WORKFLOW,
+    SOURCE_DISCOVERY_PURPOSE,
+    STORE_CREDENTIAL_WORKFLOW,
+    SYNC_SOURCE_WORKFLOW,
+    CheckSourceInput,
+    CheckSourceResult,
+    DiscoverSourceInput,
+    DiscoverSourceResult,
+    StoreCredentialInput,
+    StoreCredentialResult,
+    SyncSourceInput,
+    sync_workflow_id,
+)
+from dcs_vault import TenantKey as VaultTenantKey
+from dcs_vault import build_aad
+from dcs_vault.transit import TransitBox, load_private, open_box
+
+pytestmark = pytest.mark.integration
+
+PASSWORD = "pw-ReadOnly-90210"
+SPEC: dict[str, Any] = {
+    "connector_spec_version": "2.0",
+    "connector": "stonebase",
+    "version": "1.0.0",
+    "auth": [
+        {
+            "type": "basic",
+            "fields": [
+                {"name": "user", "title": "User", "secret": False, "max_length": 63},
+                {"name": "password", "title": "Password", "secret": True, "max_length": 200},
+            ],
+        }
+    ],
+    "config_schema": {
+        "type": "object",
+        "properties": {
+            "host": {"type": "string", "title": "Host", "format": "hostname", "maxLength": 253},
+            "database": {"type": "string", "title": "Database", "maxLength": 63},
+        },
+        "required": ["host", "database"],
+        "additionalProperties": False,
+    },
+    "hosts": ["host"],
+    "streams": [],
+    "rate_limit": {"strategy": "fixed", "default_rps": 10},
+    "database": {
+        "engine": "postgres",
+        "namespace": "schema",
+        "default_namespaces": ["public"],
+        "transport": "tls",
+        "networks": ["direct"],
+        "snippet": {"language": "sql", "text": "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';"},
+    },
+}
+API: dict[str, Any] = {
+    "connector_spec_version": "1.0",
+    "connector": "pebbly",
+    "version": "1.0.0",
+    "auth": [{"type": "api_key", "fields": [{"name": "api_key", "title": "API key", "secret": True}]}],
+    "config_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    "streams": [
+        {"name": "sales", "title": "Sales", "primary_key": ["id"], "cursor_field": None, "default": True}
+    ],
+    "rate_limit": {"strategy": "fixed", "default_rps": 2, "scope": "credential"},
+}
+
+
+def found_table(name: str, key: tuple[str, ...], *columns: ColumnInfo, **over: Any) -> StreamDescriptor:
+    cursors = tuple(c.name for c in columns if c.cursor == "datetime")
+    values: dict[str, Any] = {
+        "name": name,
+        "title": f"public.{name}",
+        "primary_key": key,
+        "cursor_field": None,
+        "supports_incremental": bool(key and cursors),
+        "estimated_rows": 1200,
+        "namespace": "public",
+        "table": name,
+        "kind": "table",
+        "columns": columns,
+        "cursor_candidates": cursors,
+    }
+    return StreamDescriptor(**(values | over))
+
+
+ID = ColumnInfo("id", "BIGINT", False, "integer")
+MOVED = ColumnInfo("updated_at", "TIMESTAMP WITH TIME ZONE", True, "datetime")
+HOLDS = Discovery(
+    (
+        found_table("salary_slips", ("id",), ID, MOVED, ColumnInfo("employee", "TEXT", False)),
+        found_table("day_book", (), ColumnInfo("day", "DATE", True, "datetime"), ID, estimated_rows=None),
+        found_table("dues_view", (), ID, kind="view", estimated_rows=None),
+    ),
+    left_out=2,
+)
+
+
+@dataclass
+class Worker:
+    """Stands in for the acquire worker: keeps the credential as a row, and what the database ``holds`` sealed as
+    ``acquire.discover_source`` keeps it."""
+
+    control: Any
+    db: Database  # the acquire worker's own login: only it writes what was found
+    holds: Discovery | str = field(default_factory=lambda: HOLDS)  # or the reason it cannot be read
+    slow: bool = False  # the look outlasts the request
+    fields: list[dict[str, Any]] = field(default_factory=list)
+    looks: list[DiscoverSourceInput] = field(default_factory=list)
+
+    async def store(self, inp: StoreCredentialInput) -> StoreCredentialResult:
+        aad = build_aad(inp.tenant_id, inp.kind, inp.source_id)
+        self.fields.append(
+            json.loads(open_box(load_private(TRANSIT_PRIVATE), TransitBox.from_text(inp.box), aad))
+        )
+        async with self.control.state.db.platform_tx() as s:
+            held = await s.scalar(
+                select(Credential.id).where(Credential.source_id == uuid.UUID(inp.source_id))
+            )
+            if held is None:
+                s.add(
+                    Credential(
+                        org_id=uuid.UUID(inp.org_id),
+                        source_id=uuid.UUID(inp.source_id),
+                        kind=inp.kind,
+                        ciphertext=b"sealed",
+                        nonce=b"n" * 12,
+                        aad=aad,
+                    )
+                )
+        return StoreCredentialResult(True, rotated=held is not None, fields=len(self.fields[-1]))
+
+    async def look(self, inp: DiscoverSourceInput) -> DiscoverSourceResult | None:
+        self.looks.append(inp)
+        if self.slow:
+            return None
+        return await self.keep(inp)
+
+    async def keep(self, inp: DiscoverSourceInput, looked: datetime | None = None) -> DiscoverSourceResult:
+        org_id, at = uuid.UUID(inp.org_id), looked or datetime.now(UTC)
+        values: dict[str, Any] = {"looked_at": at}
+        if isinstance(self.holds, str):
+            values |= {"reason": self.holds}
+            result = DiscoverSourceResult(False, self.holds)
+        else:
+            data, held = to_bytes(self.holds)
+            async with self.control.state.db.platform_tx() as s:
+                key = (await s.execute(select(TenantKey).where(TenantKey.org_id == org_id))).scalar_one()
+            aad = build_aad(inp.tenant_id, SOURCE_DISCOVERY_PURPOSE, inp.source_id)
+            tkey = VaultTenantKey(inp.tenant_id, key.kms_key_arn, bytes(key.wrapped_dek))
+            sealed = await self.control.state.vault.seal(tkey, data, aad)
+            values |= {
+                "reason": None,
+                "found_at": at,
+                "tables": len(held.tables),
+                "left_out": held.left_out,
+                "ciphertext": sealed.ciphertext,
+                "nonce": sealed.nonce,
+                "aad": sealed.aad,
+            }
+            result = DiscoverSourceResult(True, None, len(held.tables), held.left_out)
+        stmt = upsert(SourceDiscovery).values(source_id=uuid.UUID(inp.source_id), org_id=org_id, **values)
+        async with self.db.org_tx(org_id, None) as s:
+            await s.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[SourceDiscovery.source_id], set_={k: stmt.excluded[k] for k in values}
+                )
+            )
+        return result
+
+
+@pytest.fixture
+async def worker(control: Any, cluster: Any) -> AsyncIterator[Worker]:
+    await seed_connector(cluster, SPEC)
+    await seed_connector(cluster, API)
+    db = Database(cluster.control("dcs_control_acquire"), pool_size=1)
+    w = Worker(control, db)
+    control.state.workflows.handlers |= {STORE_CREDENTIAL_WORKFLOW: w.store, DISCOVER_SOURCE_WORKFLOW: w.look}
+    yield w
+    for name in (STORE_CREDENTIAL_WORKFLOW, DISCOVER_SOURCE_WORKFLOW):
+        control.state.workflows.handlers.pop(name, None)
+    await db.dispose()
+
+
+@pytest.fixture
+async def org(control: Any) -> dict[str, Any]:
+    token, o = await control.signup(f"Stone Traders {uuid.uuid4().hex[:6]}", "IN")
+    return {"token": token, "id": o["id"], "tenant": o["tenant_id"], "headers": control.auth(token, o["id"])}
+
+
+def body(**over: Any) -> dict[str, Any]:
+    return {
+        "channel": "database",
+        "connector": "stonebase",
+        "name": "Shop floor",
+        "auth_type": "basic",
+        "settings": {"host": "db.shop.example", "database": "shop"},
+        "credentials": {"user": "dcs_reader", "password": PASSWORD},
+    } | over
+
+
+async def connected(control: Any, org: dict[str, Any], **over: Any) -> dict[str, Any]:
+    r = await control.client.post("/v1/sources", json=body(**over), headers=org["headers"])
+    assert r.status_code == 201, r.text
+    return r.json()  # type: ignore[no-any-return]
+
+
+async def looked(control: Any, org: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
+    r = await control.client.post(f"/v1/sources/{src['id']}/discover", headers=org["headers"])
+    assert r.status_code == 200, r.text
+    return r.json()  # type: ignore[no-any-return]
+
+
+async def patch(control: Any, org: dict[str, Any], src: dict[str, Any], change: dict[str, Any]) -> Any:
+    return await control.client.patch(f"/v1/sources/{src['id']}", json=change, headers=org["headers"])
+
+
+async def member(control: Any, o: dict[str, Any], role: str) -> dict[str, str]:
+    token, email = await control.user(mfa=True)
+    r = await control.client.post(
+        f"/v1/orgs/{o['id']}/invites", json={"email": email, "role": role}, headers=o["headers"]
+    )
+    assert r.status_code == 201, r.text
+    invite = re.search(r"/auth/invite/([\w-]+)", control.state.mailer.sent[-1].text).group(1)  # type: ignore[union-attr]
+    assert (
+        await control.client.post(f"/v1/invites/{invite}/accept", headers=control.auth(token))
+    ).status_code == 200
+    return control.auth(token, o["id"])  # type: ignore[no-any-return]
+
+
+async def audit_of(control: Any, org_id: str) -> list[tuple[str, dict[str, Any]]]:
+    async with control.state.db.platform_tx() as s:
+        rows = await s.execute(
+            select(AuditEvent.action, AuditEvent.details)
+            .where(AuditEvent.org_id == uuid.UUID(org_id), AuditEvent.action.like("source.%"))
+            .order_by(AuditEvent.id)
+        )
+    return [(a, d or {}) for a, d in rows.tuples()]
+
+
+async def stored(control: Any, src: dict[str, Any]) -> Source:
+    async with control.state.db.platform_tx() as s:
+        source: Source | None = await s.get(Source, uuid.UUID(src["id"]))
+        assert source is not None
+        return source
+
+
+async def row_of(control: Any, src: dict[str, Any]) -> SourceDiscovery | None:
+    async with control.state.db.platform_tx() as s:
+        row: SourceDiscovery | None = await s.get(SourceDiscovery, uuid.UUID(src["id"]))
+        return row
+
+
+# ------------------------------------------------------------------------------------- connecting to syncing
+async def test_a_database_is_connected_looked_into_and_its_tables_synced(
+    control: Any, org: dict[str, Any], worker: Worker, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    src = await connected(control, org)
+    assert (src["channel"], src["status"], src["api"]) == ("database", "active", None)
+    assert src["database"] == {
+        "connector": "stonebase",
+        "auth_type": "basic",
+        "settings": {"host": "db.shop.example", "database": "shop"},
+        "tables": [],
+        "credential": True,
+        "credential_updated_at": src["database"]["credential_updated_at"],
+    }
+    assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 360
+    assert worker.fields == [{"user": "dcs_reader", "password": PASSWORD}]
+    url = f"/v1/sources/{src['id']}"
+
+    # nothing is read before the owner chose: no list yet, no sync
+    before = (await control.client.get(f"{url}/tables", headers=org["headers"])).json()
+    assert before == {"tables": [], "left_out": 0, "found_at": None, "looked_at": None, "reason": None}
+    r = await control.client.post(f"{url}/sync", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-tables")
+    r = await patch(control, org, src, {"tables": [{"stream": "salary_slips"}]})
+    assert r.status_code == 409 and r.json()["type"].endswith("/tables-not-found-yet")
+
+    out = await looked(control, org, src)
+    assert (out["connector"], out["version"], out["streams"], out["looking"]) == (
+        "stonebase",
+        "1.0.0",
+        [],
+        False,
+    )
+    assert worker.looks == [DiscoverSourceInput(org["id"], org["tenant"], src["id"])]
+    [(_, _, wf_id, queue)] = [x for x in control.state.workflows.started if x[0] == DISCOVER_SOURCE_WORKFLOW
+                              and src["id"] in x[2]]  # fmt: skip
+    assert (wf_id, queue) == (f"wf:discover:{org['tenant']}:{src['id']}", ACQUIRE_TASK_QUEUE)
+    held = out["tables"]
+    assert held["left_out"] == 2 and held["found_at"] == held["looked_at"] and held["reason"] is None
+    assert [(t["stream"], t["kind"], t["key"], t["cursors"], t["estimated_rows"], t["column_count"])
+            for t in held["tables"]] == [
+        ("salary_slips", "table", ["id"], ["updated_at"], 1200, 3),
+        ("day_book", "table", [], ["day"], None, 2),
+        ("dues_view", "view", [], [], None, 1),
+    ]  # fmt: skip
+    assert all(t["choice"] is None for t in held["tables"])
+
+    chosen = [
+        {"stream": "salary_slips", "cursor": "updated_at", "key": []},
+        {"stream": "day_book", "cursor": "day", "key": ["day", "id"]},
+    ]
+    r = await patch(control, org, src, {"tables": chosen})
+    assert r.status_code == 200 and r.json()["database"]["tables"] == chosen, r.text
+    held = (await control.client.get(f"{url}/tables", headers=org["headers"])).json()
+    assert [t["choice"] for t in held["tables"]] == [*chosen, None]
+    one = (await control.client.get(f"{url}/tables/salary_slips", headers=org["headers"])).json()
+    assert one["choice"] == chosen[0] and one["columns"] == [
+        {"name": "id", "type": "BIGINT", "nullable": False, "cursor": True},
+        {"name": "updated_at", "type": "TIMESTAMP WITH TIME ZONE", "nullable": True, "cursor": True},
+        {"name": "employee", "type": "TEXT", "nullable": False, "cursor": False},
+    ]
+
+    r = await control.client.post(f"{url}/sync", json={"full_refresh": ["other"]}, headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == ["/full_refresh/0: not one of the source's tables"]
+    r = await control.client.post(f"{url}/sync", json={"full_refresh": ["day_book"]}, headers=org["headers"])
+    assert r.status_code == 202, r.text
+    wf = sync_workflow_id(org["tenant"], src["id"])
+    [(_, arg, _, queue)] = [
+        x for x in control.state.workflows.started if x[0] == SYNC_SOURCE_WORKFLOW and x[2] == wf
+    ]
+    assert queue == ACQUIRE_TASK_QUEUE
+    assert arg == SyncSourceInput(org["id"], org["tenant"], src["id"], r.json()["id"], ["day_book"])
+
+    events = await audit_of(control, org["id"])
+    assert events == [
+        (
+            "source.created",
+            {
+                "channel": "database",
+                "connector": "stonebase",
+                "version": "1.0.0",
+                "auth_type": "basic",
+                "tables": 0,
+            },
+        ),
+        ("source.credential_stored", {"kind": "source_auth", "fields": 2, "rotated": False}),
+        ("source.discovered", {"ok": True, "reason": None, "tables": 3, "left_out": 2}),
+        ("source.updated", {"tables": 2}),
+        ("source.sync_requested", {"sync_run_id": r.json()["id"], "full_refresh": 1}),
+    ]
+    written = caplog.text + " ".join(str(rec.__dict__) for rec in caplog.records)
+    assert PASSWORD not in written and "salary_slips" not in json.dumps(events)
+    # the one place a log may hold a table's name is the path of the request the owner's browser made
+    assert "employee" not in written
+    row = await row_of(control, src)
+    assert row is not None and row.ciphertext is not None and b"salary_slips" not in row.ciphertext
+
+
+@pytest.mark.parametrize(
+    ("over", "errors"),
+    [
+        ({"connector": "pebbly"}, ["/connector: not a database's connector"]),
+        ({"connector": "nobody"}, ["/connector: not a connector this release ships"]),
+        ({"settings": {"host": "db.shop.example"}}, ["/settings: required"]),
+        ({"auth_type": "api_key"}, ["/auth_type: not one of the connector's auths"]),
+        ({"credentials": {"user": "dcs_reader"}}, ["/credentials/password: required"]),
+        (
+            {"channel": "api", "settings": {}},
+            ["/connector: a database's connector, which only a database source uses"],
+        ),
+    ],
+)
+async def test_databases_that_do_not_fit_the_spec_are_refused(
+    control: Any, org: dict[str, Any], worker: Worker, over: dict[str, Any], errors: list[str]
+) -> None:
+    r = await control.client.post("/v1/sources", json=body(**over), headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == errors, r.text
+    assert PASSWORD not in r.text and worker.fields == []
+    r = await control.client.post("/v1/sources", json=body(tables=[]), headers=org["headers"])
+    assert r.status_code == 422  # tables are chosen once DCS has looked, never at connecting
+
+
+async def test_a_databases_sign_in_is_tried_as_an_apis_is(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    asked: list[CheckSourceInput] = []
+
+    async def refuses(inp: CheckSourceInput) -> CheckSourceResult:
+        asked.append(inp)
+        return CheckSourceResult(False, "tls_failed")
+
+    control.state.workflows.handlers[CHECK_SOURCE_WORKFLOW] = refuses
+    try:
+        r = await control.client.post(f"/v1/sources/{src['id']}/check", headers=org["headers"])
+    finally:
+        control.state.workflows.handlers.pop(CHECK_SOURCE_WORKFLOW)
+    assert r.json() == {"ok": False, "reason": "tls_failed"}
+    assert asked == [CheckSourceInput(org["id"], org["tenant"], src["id"])]
+
+
+# ------------------------------------------------------------------------------------- looking
+async def test_a_look_that_fails_keeps_the_list_before_and_says_why(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    first = (await looked(control, org, src))["tables"]
+    worker.holds = "unreachable"
+    out = (await looked(control, org, src))["tables"]
+    assert out["reason"] == "unreachable" and out["tables"] == first["tables"]
+    assert out["found_at"] == first["found_at"] and out["looked_at"] > first["looked_at"]
+    assert (await audit_of(control, org["id"]))[-1] == (
+        "source.discovered",
+        {"ok": False, "reason": "unreachable", "tables": 0, "left_out": 0},
+    )
+    other = await connected(control, org, name="Second")  # one that was never read at all
+    out = (await looked(control, org, other))["tables"]
+    assert (out["reason"], out["found_at"], out["tables"]) == ("unreachable", None, [])
+
+
+async def test_a_look_that_outlasts_the_request_goes_on(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    worker.slow = True
+    out = await looked(control, org, src)
+    assert out["looking"] is True and out["tables"]["looked_at"] is None
+    assert (await audit_of(control, org["id"]))[-1] == ("source.discovered", {"looking": True})
+    await worker.keep(worker.looks[0])  # the worker finishes; the page asks again
+    held = (await control.client.get(f"/v1/sources/{src['id']}/tables", headers=org["headers"])).json()
+    assert held["looked_at"] is not None and len(held["tables"]) == 3
+
+    control.state.workflows.handlers.pop(DISCOVER_SOURCE_WORKFLOW)  # no worker answers
+    r = await control.client.post(f"/v1/sources/{src['id']}/discover", headers=org["headers"])
+    assert r.status_code == 503 and r.json()["type"].endswith("/discover-unavailable")
+
+
+# ------------------------------------------------------------------------------------- changing
+async def test_a_choice_that_does_not_fit_changes_nothing(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    await looked(control, org, src)
+    r = await patch(
+        control,
+        org,
+        src,
+        {
+            "tables": [
+                {"stream": "salary_slips", "cursor": "employee"},
+                {"stream": "payroll"},
+                {"stream": "day_book", "cursor": "day"},
+            ],
+            "credentials": {"user": "dcs_reader", "password": "another"},
+        },
+    )
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/tables/0/cursor: not a column changes can be read by",
+        "/tables/1/stream: not a table DCS found in the database",
+        "/tables/2/cursor: changes are read only from a table with a key",
+    ]
+    r = await patch(control, org, src, {"tables": [{"stream": "day_book"}, {"stream": "day_book"}]})
+    assert r.status_code == 422 and r.json()["errors"] == ["/tables: a table named twice"]
+    r = await patch(control, org, src, {"streams": ["salary_slips"]})
+    assert r.status_code == 422 and r.json()["errors"] == ["/streams: only an API source has streams"]
+    assert (await stored(control, src)).config["tables"] == [] and len(worker.fields) == 1
+
+
+async def test_a_table_out_of_reach_does_not_stop_another_from_being_added(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    await looked(control, org, src)
+    slips = {"stream": "salary_slips", "cursor": "updated_at", "key": []}
+    assert (await patch(control, org, src, {"tables": [slips]})).status_code == 200
+    worker.holds = Discovery(HOLDS.tables[1:])  # the user may no longer read salary_slips
+    await looked(control, org, src)
+    added = [slips, {"stream": "day_book", "cursor": None, "key": []}]
+    r = await patch(control, org, src, {"tables": added})
+    assert r.status_code == 200 and r.json()["database"]["tables"] == added, r.text
+    assert (await patch(control, org, src, {"tables": [{"stream": "salary_slips"}]})).status_code == 422
+    r = await patch(control, org, src, {"tables": []})  # and every one can go
+    assert r.status_code == 200 and r.json()["database"]["tables"] == []
+
+
+async def test_changed_settings_forget_what_was_found_and_wait_for_a_sync(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    """Another host or database name may be another database: its tables are found again, and the next sync reads each
+    one whole (the worker leaves states older than ``settings_at``)."""
+    src = await connected(control, org)
+    await looked(control, org, src)
+    chosen = [{"stream": "salary_slips", "cursor": "updated_at", "key": []}]
+    await patch(control, org, src, {"tables": chosen})
+    moved = {"settings": {"host": "db.shop.example", "database": "shop_2027"}}
+
+    same = await patch(control, org, src, {"settings": src["database"]["settings"]})
+    assert same.status_code == 200 and "settings_at" not in (await stored(control, src)).config
+    r = await patch(control, org, src, moved | {"tables": chosen})
+    assert r.status_code == 422 and r.json()["errors"] == [
+        "/tables: choose them after the settings have changed"
+    ]
+
+    run = await control.client.post(f"/v1/sources/{src['id']}/sync", headers=org["headers"])
+    r = await patch(control, org, src, moved)
+    assert r.status_code == 409 and r.json()["type"].endswith("/sync-running")
+    assert r.json()["run_id"] == run.json()["id"]
+    assert (await patch(control, org, src, {"name": "Shop"})).status_code == 200  # nothing a sync reads
+    async with control.state.db.platform_tx() as s:
+        await s.execute(
+            update(SyncRun).where(SyncRun.source_id == uuid.UUID(src["id"])).values(status="succeeded")
+        )
+
+    began = datetime.now(UTC)
+    r = await patch(control, org, src, moved)
+    assert r.status_code == 200 and r.json()["database"]["tables"] == chosen, r.text
+    assert "settings_at" not in r.text
+    config = (await stored(control, src)).config
+    assert config["settings"] == moved["settings"]
+    assert began <= datetime.fromisoformat(config["settings_at"]) <= datetime.now(UTC)
+    assert await row_of(control, src) is None
+    # a look that began before the change and ends after it is of the database before
+    await worker.keep(worker.looks[0], looked=began - timedelta(seconds=5))
+    held = (await control.client.get(f"/v1/sources/{src['id']}/tables", headers=org["headers"])).json()
+    assert held["tables"] == [] and held["looked_at"] is None
+    holds, worker.holds = worker.holds, "unreachable"  # nor does a look that fails now bring it back
+    out = (await looked(control, org, src))["tables"]
+    assert (out["reason"], out["found_at"], out["tables"]) == ("unreachable", None, [])
+    r = await patch(control, org, src, {"tables": [{"stream": "day_book"}]})
+    assert r.status_code == 409 and r.json()["type"].endswith("/tables-not-found-yet")
+    worker.holds = holds
+    assert len((await looked(control, org, src))["tables"]["tables"]) == 3
+
+
+async def test_a_stored_credential_is_on_record_whatever_the_rest_of_the_change_meets(
+    control: Any, org: dict[str, Any], worker: Worker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = await connected(control, org)
+    run_id = uuid.uuid4()
+
+    async def store(inp: StoreCredentialInput) -> StoreCredentialResult:
+        result = await worker.store(inp)
+        async with control.state.db.platform_tx() as s:  # a scheduled sync begins meanwhile
+            await s.execute(
+                insert(SyncRun).values(
+                    id=run_id,
+                    org_id=uuid.UUID(org["id"]),
+                    source_id=uuid.UUID(src["id"]),
+                    trigger="schedule",
+                    status="running",
+                )
+            )
+        return result
+
+    monkeypatch.setitem(control.state.workflows.handlers, STORE_CREDENTIAL_WORKFLOW, store)
+    r = await patch(
+        control,
+        org,
+        src,
+        {
+            "settings": {"host": "db2.shop.example", "database": "shop"},
+            "credentials": {"user": "dcs_reader", "password": "another"},
+        },
+    )
+    assert r.status_code == 409 and r.json()["run_id"] == str(run_id)
+    assert (await stored(control, src)).config["settings"]["host"] == "db.shop.example"
+    assert (await audit_of(control, org["id"]))[-1] == (
+        "source.credential_stored",
+        {"kind": "source_auth", "fields": 2, "rotated": True},
+    )
+
+
+# ------------------------------------------------------------------------------------- schedules
+async def test_a_database_syncs_on_its_own_schedule(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    fake, publisher = FakeSchedules(), MemoryPublisher()
+    acts = ss.SourceScheduleActivities(
+        control.state.db, control.state.config, publisher, MemoryMailer(), client=lambda: fake
+    )
+    env = ActivityEnvironment()
+    assert await env.run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"])) == 1
+    held = fake.schedules[sync_schedule_id(org["tenant"], src["id"])]
+    assert held.spec.intervals[0].every == timedelta(hours=6)  # type: ignore[attr-defined]
+
+    firing = ScheduledSyncInput(org["id"], org["tenant"], src["id"])
+    assert await env.run(acts.scheduled_sync, firing) == ScheduledSync(reason="no_tables")
+    await looked(control, org, src)
+    await patch(control, org, src, {"tables": [{"stream": "salary_slips"}]})
+    made = await env.run(acts.scheduled_sync, firing)
+    assert made.sync_run_id is not None
+    async with control.state.db.platform_tx() as s:
+        assert await ss.syncs_under_way(s, uuid.UUID(org["id"])) == 1  # under the same cap as an API's
+        await s.execute(
+            update(Source)
+            .where(Source.id == uuid.UUID(src["id"]))
+            .values(last_sync_at=datetime.now(UTC) - timedelta(hours=13))
+        )
+    await env.run(acts.freshness)
+    async with control.state.db.platform_tx() as s:
+        told = (
+            await s.scalars(
+                select(Notification.payload).where(
+                    Notification.org_id == uuid.UUID(org["id"]), Notification.type == ss.STALE_EVENT
+                )
+            )
+        ).all()
+    assert [p["source_id"] for p in told] == [src["id"]] and "12 hours" in told[0]["message"]
+
+    r = await patch(control, org, src, {"status": "paused"})
+    assert r.status_code == 200
+    await env.run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"]))
+    assert fake.schedules[sync_schedule_id(org["tenant"], src["id"])].state.paused is True  # type: ignore[attr-defined]
+
+
+# ------------------------------------------------------------------------------------- who
+async def test_who_may_look_into_a_database_and_who_may_read_its_tables(
+    control: Any, org: dict[str, Any], worker: Worker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = await connected(control, org)
+    await looked(control, org, src)
+    url = f"/v1/sources/{src['id']}"
+    manager = await member(control, org, "data_manager")
+    assert (await control.client.get(f"{url}/tables", headers=manager)).status_code == 200
+    assert (await control.client.post(f"{url}/discover", headers=manager)).status_code == 200
+    assert len(worker.looks) == 2
+    viewer = await member(control, org, "viewer")
+    for method, path, needs in (
+        ("GET", "/tables", "sources:read"),
+        ("GET", "/tables/day_book", "sources:read"),
+        ("POST", "/discover", "sources:read"),
+        ("PATCH", "", "sources:write"),
+    ):
+        sent = {"tables": []} if method == "PATCH" else None
+        r = await control.client.request(method, f"{url}{path}", json=sent, headers=viewer)
+        assert r.status_code == 403 and r.json()["permission"] == needs, (method, path, r.text)
+    # A look puts load on the owner's database, so reading sources is not enough (no role today only reads them).
+    monkeypatch.setattr(OrgContext, "has", lambda ctx, p: p != "sources:write" and p in ctx.permissions)
+    assert (await control.client.get(f"{url}/tables", headers=org["headers"])).status_code == 200
+    r = await control.client.post(f"{url}/discover", headers=org["headers"])
+    assert r.status_code == 403 and r.json()["permission"] == "sources:write"
+    assert len(worker.looks) == 2
+
+
+async def test_another_organisation_sees_nothing_of_a_database(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    src = await connected(control, org)
+    await looked(control, org, src)
+    token, other = await control.signup(f"Other Stones {uuid.uuid4().hex[:6]}", "IN")
+    stranger, url = control.auth(token, other["id"]), f"/v1/sources/{src['id']}"
+    for method, path, sent in (
+        ("GET", "", None),
+        ("GET", "/tables", None),
+        ("GET", "/tables/salary_slips", None),
+        ("PATCH", "", {"tables": [{"stream": "salary_slips"}]}),
+        ("POST", "/discover", None),
+        ("POST", "/check", None),
+        ("POST", "/sync", None),
+    ):
+        r = await control.client.request(method, f"{url}{path}", json=sent, headers=stranger)
+        assert r.status_code == 404, (method, path, r.text)
+    assert len(worker.looks) == 1
+    async with control.state.db.org_tx(
+        uuid.UUID(other["id"]), None
+    ) as s:  # and the database would not show it
+        assert (await s.scalars(select(SourceDiscovery.source_id))).all() == []
+
+
+async def test_only_a_database_has_tables(control: Any, org: dict[str, Any], worker: Worker) -> None:
+    api = body(connector="pebbly", channel="api", auth_type="api_key", settings={}, name="Pebbles")
+    r = await control.client.post(
+        "/v1/sources", json=api | {"credentials": {"api_key": "k"}}, headers=org["headers"]
+    )
+    assert r.status_code == 201 and r.json()["database"] is None, r.text
+    url = f"/v1/sources/{r.json()['id']}"
+    for path in ("/tables", "/tables/sales"):
+        r = await control.client.get(f"{url}{path}", headers=org["headers"])
+        assert r.status_code == 409 and r.json()["type"].endswith("/not-a-database")
+    r = await control.client.patch(url, json={"tables": []}, headers=org["headers"])
+    assert r.status_code == 422 and r.json()["errors"] == ["/tables: only a database source has tables"]
+    src = await connected(control, org)
+    await looked(control, org, src)
+    url = f"/v1/sources/{src['id']}"
+    assert (await control.client.get(f"{url}/tables/payroll", headers=org["headers"])).status_code == 404
+    assert (await control.client.get(f"{url}/tables/Bad-Name", headers=org["headers"])).status_code == 422
+    r = await control.client.post(f"{url}/webhook-secret", headers=org["headers"])
+    assert r.status_code == 409 and r.json()["type"].endswith("/not-an-api-source")
+
+
+async def test_the_form_of_a_database_comes_with_its_snippet(
+    control: Any, org: dict[str, Any], worker: Worker
+) -> None:
+    out = (await control.client.get("/v1/connectors/stonebase", headers=org["headers"])).json()
+    assert out["streams"] == [] and out["database"] == {
+        "engine": "postgres",
+        "namespace": "schema",
+        "transport": "tls",
+        "networks": ["direct"],
+        "snippet": {
+            "language": "sql",
+            "text": "CREATE ROLE {{user}} LOGIN PASSWORD '{{password}}';",
+            "help": None,
+        },
+    }
+    assert (await control.client.get("/v1/connectors/pebbly", headers=org["headers"])).json()[
+        "database"
+    ] is None

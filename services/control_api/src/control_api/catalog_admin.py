@@ -51,7 +51,7 @@ HEALTH: Final = text(
     SELECT s.catalog_id AS connector, r.status, coalesce(r.error->>'code', '') AS code, count(*) AS n,
            max(r.finished_at) AS last
     FROM sync_run r JOIN source s ON s.id = r.source_id
-    WHERE s.channel = 'api' AND r.status = ANY(:finished) AND r.created_at >= :since
+    WHERE s.channel IN ('api', 'database') AND r.status = ANY(:finished) AND r.created_at >= :since
       AND (CAST(:connector AS text) IS NULL OR s.catalog_id = :connector)
     GROUP BY 1, 2, 3
     """
@@ -94,11 +94,21 @@ def _empty() -> ConnectorHealthOut:
     )
 
 
+def connector_of(entry: CatalogEntry) -> str | None:
+    """The connector that reads the system: the API connector its seed names, or a database engine's own (ADR-0154),
+    which has the engine's ID. A system that only keeps its data in an engine is not that engine."""
+    engine = (entry.spec["channels"].get("database") or {}).get("engine")
+    return entry.connector_id or (entry.id if engine == entry.id else None)
+
+
 def _spec_rate(versions: Sequence[ConnectorVersion]) -> float | None:
+    """None for a database: it is read a table at a time, never by a rate."""
     active = [v for v in versions if v.status == "active"]
     if not active:
         return None
     newest = max(active, key=lambda v: v.released_at)
+    if "database" in newest.spec:
+        return None
     rate = (newest.spec.get("rate_limit") or {}).get("default_rps")
     return float(rate) if isinstance(rate, int | float) else None
 
@@ -106,13 +116,14 @@ def _spec_rate(versions: Sequence[ConnectorVersion]) -> float | None:
 def _out(
     entry: CatalogEntry, versions: Sequence[ConnectorVersion], health: dict[str, ConnectorHealthOut]
 ) -> CatalogAdminEntryOut:
+    connector = connector_of(entry)
     return CatalogAdminEntryOut(
         id=entry.id,
         display_name=entry.display_name,
         categories=list(entry.categories),
         deployment=entry.deployment,
         coverage=entry.coverage,  # type: ignore[arg-type]
-        connector=entry.connector_id,
+        connector=connector,
         versions=[
             ConnectorVersionOut(version=v.version, status=v.status, released_at=v.released_at)  # type: ignore[arg-type]
             for v in sorted(versions, key=lambda v: v.released_at, reverse=True)
@@ -126,7 +137,7 @@ def _out(
         operator_notes=entry.operator_notes,
         rate_per_second=float(entry.rate_per_second) if entry.rate_per_second is not None else None,
         operator_updated_at=entry.operator_updated_at,
-        health=(health.get(entry.connector_id) or _empty()) if entry.connector_id else None,
+        health=(health.get(connector) or _empty()) if connector else None,
     )
 
 
@@ -135,7 +146,7 @@ async def _read(s: AsyncSession, catalog_id: str | None) -> list[CatalogAdminEnt
     if catalog_id is not None:
         stmt = stmt.where(CatalogEntry.id == catalog_id)
     entries = list((await s.execute(stmt)).scalars())
-    connectors = sorted({e.connector_id for e in entries if e.connector_id})
+    connectors = sorted({c for c in map(connector_of, entries) if c})
     versions: dict[str, list[ConnectorVersion]] = {}
     health: dict[str, ConnectorHealthOut] = {}
     if connectors:
@@ -149,7 +160,7 @@ async def _read(s: AsyncSession, catalog_id: str | None) -> list[CatalogAdminEnt
             await s.execute(HEALTH, {"finished": list(FINISHED), "since": since, "connector": only})
         ).all()
         health = _health(rows)
-    return [_out(e, versions.get(e.connector_id or "", []), health) for e in entries]
+    return [_out(e, versions.get(connector_of(e) or "", []), health) for e in entries]
 
 
 async def list_entries(state: AppState) -> list[CatalogAdminEntryOut]:

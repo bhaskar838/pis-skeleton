@@ -454,6 +454,10 @@ class DatabaseConnector:
         else:
             started, high = _iso(self.clock()), None
         counts: dict[str, int] = {}
+        if not resume and selection.key and conn.execute(statements.not_a_key(table, key)).first():
+            raise ConnectorError(
+                "key_not_unique", stream=name
+            )  # the owner's word for a key, not the database's
         if not resume and cursor is not None:
             found = encode(self.adapt(conn.execute(statements.high_water(table, cursor)).scalar()))
             if isinstance(found, str | int) and not isinstance(found, bool) and _readable(found, cursor):

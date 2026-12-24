@@ -195,6 +195,27 @@ class InlineWorkflows:
             raise WorkflowUnavailableError(workflow)
         return await handler(arg)
 
+    async def join(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        workflow_id: str,
+        task_queue: str,
+        result_type: type[Any],
+        wait: timedelta,
+        execution_timeout: timedelta,
+    ) -> Any:
+        """As ``execute``; a handler that answers None stands for a workflow that still runs."""
+        return await self.execute(
+            workflow,
+            arg,
+            workflow_id=workflow_id,
+            task_queue=task_queue,
+            result_type=result_type,
+            execution_timeout=execution_timeout,
+        )
+
     async def start_exclusive(self, workflow: str, arg: object, *, workflow_id: str, task_queue: str) -> str:
         if workflow in self.unavailable:
             raise WorkflowUnavailableError(workflow)

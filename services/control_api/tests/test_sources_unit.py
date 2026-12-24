@@ -136,10 +136,10 @@ def test_source_patch() -> None:
 
 
 def test_source_patch_for_api_sources() -> None:
-    assert SourcePatch(status="paused").api_changes is False
-    assert SourcePatch(settings={}).api_changes is True
-    assert SourcePatch(streams=[]).api_changes is True
-    assert SourcePatch(credentials={"api_key": "k"}).api_changes is True
+    assert SourcePatch(status="paused").configures is False
+    assert SourcePatch(settings={}).configures is True
+    assert SourcePatch(streams=[]).configures is True
+    assert SourcePatch(credentials={"api_key": "k"}).configures is True
     for bad in (
         {"settings": None, "streams": None, "credentials": None},
         {"streams": ["x" * 65]},
@@ -291,7 +291,7 @@ def test_a_sources_webhook_url_is_shown_once_dcs_holds_its_secret() -> None:
 def test_sync_body() -> None:
     assert SourceSyncIn().full_refresh == []
     assert SourceSyncIn(full_refresh=["orders"]).full_refresh == ["orders"]
-    for bad in ({"full_refresh": "orders"}, {"full_refresh": [""]}, {"full_refresh": ["a"] * 101}, {"x": 1}):
+    for bad in ({"full_refresh": "orders"}, {"full_refresh": [""]}, {"full_refresh": ["a"] * 201}, {"x": 1}):
         with pytest.raises(ValidationError):
             SourceSyncIn.model_validate(bad)
 

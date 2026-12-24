@@ -276,7 +276,11 @@ Commit format: conventional commits.
     (`CheckSourceWorkflow`, waited for), `.../discover` (from the spec) and `.../sync` (a queued run, then
     `WorkflowStarter.start_exclusive` under the source's one sync ID; tests set `InlineWorkflows.running`);
     `GET /v1/connectors[/{id}]` for S-03's form. Tests seed a connector with `testing.seed_connector`; the
-    transit pair `testing.TRANSIT_*` is in the test settings
+    transit pair `testing.TRANSIT_*` is in the test settings. A database source (channel `database`, ADR-0154) goes the
+    same way with chosen `tables` for streams; routes for both check `SYNCED_CHANNELS`. `databases.py`: `look`
+    (`DiscoverSourceWorkflow` through `WorkflowStarter.join`: 45 seconds at most, `looking` when it still runs), the
+    sealed discovery opened in one thread, `choice_problems` (pointers, never a table's name). Changed settings set
+    `config.settings_at` and delete the discovery: the worker ignores states kept before it
   - `oauth.py` + `routers/oauth.py` — the OAuth broker (ADR-0122): an `oauth2` source is created without fields,
     `needs_reauth`; `GET /v1/oauth/{provider}/start` keeps an `oauth_state` (migration 0020: ten minutes, single use,
     bound to org, person, source and provider), signs it (HMAC under `oauth_state_secret`) and seals the PKCE verifier
@@ -288,8 +292,9 @@ Commit format: conventional commits.
     `stored`), the control worker `ensure`s one per OAuth source holding tokens at start; `sources.needs_reauth` (the
     control worker) turns an active source `needs_reauth`, audits it and notifies the roles holding `sources:write`
     once, then publishes `source.status`
-  - `source_schedules.py` (ADR-0125): an API source's schedule (`source.schedule`: null the panel's
-    `wheels.api_sync_minutes`, `{"every_minutes": n}`, or off; never below `wheels.min_sync_minutes`) as a Temporal
+  - `source_schedules.py` (ADR-0125): an API or database source's schedule (`source.schedule`: null the panel's
+    `wheels.api_sync_minutes` or `wheels.db_sync_minutes`, `{"every_minutes": n}`, or off; never below
+    `wheels.min_sync_minutes`) as a Temporal
     Schedule `sync:<tenant>:<source>` (an interval offset per source, overlap `SKIP`, paused with the source), kept in
     step by `SourceSchedulesWorkflow` (`ask` after a commit; the control worker asks for all at start; `schedules.keep`
     is shared with tools). A firing runs `ScheduledSyncWorkflow` on queue `control`: `sources.scheduled_sync` makes a

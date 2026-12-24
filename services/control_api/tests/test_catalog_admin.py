@@ -5,6 +5,8 @@ organisations typed: a merged name becomes the entry's alias for the next owner 
 from __future__ import annotations
 
 import hashlib
+import importlib.resources
+import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -107,16 +109,22 @@ async def audit_of(control: Any, action: str) -> list[dict[str, Any]]:
     return [d or {} for d in rows.scalars()]
 
 
-async def runs(control: Any, o: dict[str, Any], *outcomes: tuple[str, str | None]) -> None:
-    """An API source of ``wombat`` in ``o``, and finished sync runs with those statuses and reason codes."""
+async def runs(
+    control: Any,
+    o: dict[str, Any],
+    *outcomes: tuple[str, str | None],
+    connector: str = "wombat",
+    channel: str = "api",
+) -> None:
+    """A source of ``connector`` in ``o``, and finished sync runs with those statuses and reason codes."""
     async with control.state.db.platform_tx() as s:
         source_id = uuid.uuid4()
         await s.execute(
             text(
                 "INSERT INTO source (id, org_id, name, channel, catalog_id, status, config) "
-                "VALUES (:id, :org, 'Wombat', 'api', 'wombat', 'active', '{}')"
+                "VALUES (:id, :org, 'Wombat', :channel, :connector, 'active', '{}')"
             ),
-            {"id": source_id, "org": uuid.UUID(o["id"])},
+            {"id": source_id, "org": uuid.UUID(o["id"]), "channel": channel, "connector": connector},
         )
         for status, code in outcomes:
             s.add(
@@ -158,6 +166,23 @@ async def test_staff_read_every_entry_with_its_evidence_versions_and_health(
     )
     assert one_entry.status_code == 200 and one_entry.json()["health"]["runs"] == health["runs"]
     assert (await control.client.get("/v1/admin/connectors/nope", headers=staff(control))).status_code == 404
+
+
+async def test_a_database_engine_shows_its_own_connector_and_has_no_rate(cluster: Any, control: Any) -> None:
+    """The release's ``postgres`` entry names an engine, not an API's connector (ADR-0154 §8)."""
+    spec = importlib.resources.files("dcs_connector_postgres").joinpath("spec.json").read_text("utf-8")
+    await seed_connector(cluster, json.loads(spec))
+    o = await org(control, "Wombat Tables")
+    await runs(
+        control, o, ("failed", "tls_failed"), ("succeeded", None), connector="postgres", channel="database"
+    )
+    path = "/v1/admin/connectors/postgres"
+    found = (await control.client.get(path, headers=staff(control, "staff_support"))).json()
+    assert found["connector"] == "postgres" and found["spec_rate_per_second"] is None
+    assert [v["status"] for v in found["versions"]] == ["active"]
+    assert found["health"]["runs"] >= 2 and found["health"]["reasons"]["tls_failed"] >= 1
+    r = await control.client.patch(path, json={"rate_per_second": 1}, headers=staff(control))
+    assert r.status_code == 409 and r.json()["type"].endswith("/no-connector")
 
 
 async def test_staff_change_the_operators_values_only_audited_and_kept_by_a_reload(

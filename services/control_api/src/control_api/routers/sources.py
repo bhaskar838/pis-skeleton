@@ -1,13 +1,18 @@
 """Sources (P1-T12b2, ADR-0039): S-01 overview, S-08 source detail, S-09 run detail.
 
 - ``GET /v1/sources``: the organisation's sources with their numbers and latest run (``sources:read``).
-- ``POST /v1/sources``: connect an API source with a connector's key or basic auth (``sources:write``, ADR-0118).
-- ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``); an API
-  source's settings, streams and credential too. Credentials are write-only: no route returns them.
+- ``POST /v1/sources``: connect an API source with a connector's key or basic auth, or a database with its read-only
+  user (``sources:write``, ADR-0118, ADR-0154).
+- ``GET /v1/sources/{id}``, ``PATCH /v1/sources/{id}``: one source; rename, pause or resume (``sources:write``); a
+  synced source's settings, streams or tables, schedule and credential too. Credentials are write-only: no route
+  returns them.
 - ``GET /v1/sources/{id}/runs``: its runs, newest first; ``GET .../runs/{run_id}``: what each step found.
 - ``POST .../runs/{run_id}/retry``: run a stored file again after a passing failure (``sources:write``).
-- ``POST .../check``: an API source's sign-in tried now; ``POST .../sync``: a sync now (``sources:write``);
-  ``POST .../discover``: the streams its connector offers and which it reads (``sources:read``). ADR-0118.
+- ``POST .../check``: a synced source's sign-in tried now; ``POST .../sync``: a sync now (``sources:write``);
+  ``POST .../discover``: the streams its connector offers and which it reads (``sources:read``), or a database looked
+  into (``sources:write``). ADR-0118, ADR-0154.
+- ``GET .../tables``, ``GET .../tables/{stream}``: what a database held when DCS last looked, and one table's columns
+  (``sources:read``).
 """
 
 from __future__ import annotations
@@ -15,14 +20,14 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 
-from control_api import connectors, drive_picker, sources
+from control_api import connectors, databases, drive_picker, sources
 from control_api.deps import OrgContext, StateDep, require
 from control_api.schemas import (
-    ApiSourceIn,
     DriveFilesIn,
     DriveListingOut,
+    NewSource,
     Page,
     PickerOut,
     RunDetailOut,
@@ -33,6 +38,8 @@ from control_api.schemas import (
     SourcePatch,
     SourceStatus,
     SourceSyncIn,
+    SourceTableDetailOut,
+    SourceTablesOut,
     WebhookSecretOut,
 )
 from dcs_common.problem import PROBLEM_RESPONSES
@@ -51,8 +58,10 @@ async def list_sources(
     return await sources.list_sources(state, ctx, channel=channel, status=status)
 
 
-@router.post("", status_code=201, response_model=SourceOut, summary="Connect an API source (S-03)")
-async def create_source(body: ApiSourceIn, state: StateDep, ctx: Writer) -> SourceOut:
+@router.post(
+    "", status_code=201, response_model=SourceOut, summary="Connect an API source (S-03) or a database (S-04)"
+)
+async def create_source(body: NewSource, state: StateDep, ctx: Writer) -> SourceOut:
     return await connectors.create(state, ctx, body)
 
 
@@ -64,11 +73,11 @@ async def get_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> Sour
 @router.patch(
     "/{source_id}",
     response_model=SourceOut,
-    summary="Rename, pause or resume a source; an API source's settings",
+    summary="Rename, pause or resume a source; a synced source's settings, streams or tables",
 )
 async def update_source(source_id: uuid.UUID, body: SourcePatch, state: StateDep, ctx: Writer) -> SourceOut:
-    if body.api_changes:
-        return await connectors.update_api(state, ctx, source_id, body)
+    if body.configures:
+        return await connectors.configure(state, ctx, source_id, body)
     return await sources.update_source(state, ctx, source_id, body)
 
 
@@ -99,19 +108,44 @@ async def retry_run(source_id: uuid.UUID, run_id: uuid.UUID, state: StateDep, ct
     return await sources.retry_run(state, ctx, source_id, run_id)
 
 
-@router.post("/{source_id}/check", response_model=SourceCheckOut, summary="Try an API source's sign-in now")
+@router.post("/{source_id}/check", response_model=SourceCheckOut, summary="Try a synced source's sign-in now")
 async def check_source(source_id: uuid.UUID, state: StateDep, ctx: Writer) -> SourceCheckOut:
     return await connectors.check(state, ctx, source_id)
 
 
 @router.post(
-    "/{source_id}/discover", response_model=SourceDiscoverOut, summary="The streams an API source can read"
+    "/{source_id}/discover",
+    response_model=SourceDiscoverOut,
+    summary="The streams an API source can read; what a database holds, looked at now",
 )
 async def discover_source(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceDiscoverOut:
     return await connectors.discover(state, ctx, source_id)
 
 
-@router.post("/{source_id}/sync", status_code=202, response_model=RunOut, summary="Sync an API source now")
+@router.get(
+    "/{source_id}/tables",
+    response_model=SourceTablesOut,
+    summary="The tables of a database source, as DCS last found them (ADR-0154)",
+)
+async def list_tables(source_id: uuid.UUID, state: StateDep, ctx: Reader) -> SourceTablesOut:
+    return await databases.tables(state, ctx, source_id)
+
+
+@router.get(
+    "/{source_id}/tables/{stream}",
+    response_model=SourceTableDetailOut,
+    summary="One table of a database source, with its columns",
+)
+async def get_table(
+    source_id: uuid.UUID,
+    stream: Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[a-z0-9_]+$")],
+    state: StateDep,
+    ctx: Reader,
+) -> SourceTableDetailOut:
+    return await databases.table(state, ctx, source_id, stream)
+
+
+@router.post("/{source_id}/sync", status_code=202, response_model=RunOut, summary="Sync a source now")
 async def sync_source(
     source_id: uuid.UUID, state: StateDep, ctx: Writer, body: SourceSyncIn | None = None
 ) -> RunOut:

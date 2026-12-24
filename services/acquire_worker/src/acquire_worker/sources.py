@@ -10,7 +10,10 @@ choices: the ``cursor`` column changes are read by (null: read whole every sync)
 that has none::
 
     {"auth_type": "basic", "settings": {"host": ..., "port": 5432, "database": "shop"},
-     "tables": [{"stream": "orders", "cursor": "updated_at", "key": []}]}
+     "tables": [{"stream": "orders", "cursor": "updated_at", "key": []}], "settings_at": "2026-12-24T09:00:00+00:00"}
+
+``settings_at`` (none until then) is when the owner last changed a database's settings: they may name another database,
+so what was read before that is no place to go on from.
 
 The secret fields are one ``credential`` row: kind ``source_auth`` for keys and basic auth,
 ``oauth_token`` for OAuth (P4-T5b), sealed with the tenant's key under ``dcs:v1:<tenant>:<kind>:<source>``, its
@@ -22,6 +25,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any
 
 from dcs_connector_sdk.types import StreamSelection
@@ -49,6 +53,7 @@ class SourceConfig:
     settings: dict[str, Any]
     streams: tuple[str, ...]  # () : the spec's default streams
     tables: tuple[StreamSelection, ...] = ()  # a database source's
+    settings_at: datetime | None = None  # a database's: states kept before it are another database's
 
 
 def _table(entry: Any) -> StreamSelection:
@@ -80,7 +85,19 @@ def source_config(config: Mapping[str, Any]) -> SourceConfig:
     tables = tuple(_table(e) for e in entries)
     if len(set(streams)) != len(streams) or len({t.name for t in tables}) != len(tables):
         raise SourceConfigError("the source names a stream twice")
-    return SourceConfig(auth_type, settings, tuple(streams), tables)
+    return SourceConfig(auth_type, settings, tuple(streams), tables, _moment(config.get("settings_at")))
+
+
+def _moment(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        found = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        found = None
+    if found is None or found.tzinfo is None:
+        raise SourceConfigError("the source's settings_at is not a moment")
+    return found
 
 
 def table_selections(config: SourceConfig, full_refresh: Iterable[str] = ()) -> list[StreamSelection]:

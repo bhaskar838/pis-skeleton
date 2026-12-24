@@ -92,6 +92,14 @@ def test_high_water_select_all_and_probe() -> None:
     assert sql(statements.probe()) == "SELECT :param_1 AS anon_1"
 
 
+def test_not_a_key_finds_a_repeated_or_an_empty_one() -> None:
+    assert sql(statements.not_a_key(TABLE, [REGION, ID])) == (
+        "SELECT :param_1 AS anon_1 \nFROM sales.orders GROUP BY sales.orders.region, sales.orders.id \n"
+        "HAVING count(*) > :count_1 OR count(sales.orders.region) = :count_2 OR count(sales.orders.id) = :count_3\n"
+        " LIMIT :param_2"
+    )
+
+
 @pytest.mark.parametrize("dialect", DIALECTS, ids=lambda d: d.name)
 @given(
     rows=st.integers(min_value=1, max_value=10**6),
@@ -110,6 +118,7 @@ def test_every_statement_is_one_select_with_its_values_bound(
             since=(UPDATED, datetime(2026, 1, 1)) if since else None,  # noqa: DTZ001
         ),
         statements.high_water(TABLE, UPDATED),
+        statements.not_a_key(TABLE, [REGION, ID]),
         statements.select_all(TABLE),
         statements.probe(),
     ]

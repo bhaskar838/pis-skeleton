@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -39,6 +40,9 @@ def test_a_source_names_its_auth_type_settings_and_streams() -> None:
         ({"auth_type": "api_key", "streams": ["orders", 3]}, "not a list of names"),
         ({"auth_type": "api_key", "streams": ["orders", "orders"]}, "a stream twice"),
         ({"auth_type": "basic", "tables": {"stream": "orders"}}, "tables are not a list"),
+        ({"auth_type": "basic", "settings_at": 1766570400}, "settings_at is not a moment"),
+        ({"auth_type": "basic", "settings_at": "yesterday"}, "settings_at is not a moment"),
+        ({"auth_type": "basic", "settings_at": "2026-12-24T09:00:00"}, "settings_at is not a moment"),
         ({"auth_type": "basic", "tables": ["orders"]}, "tables are not a list"),
         ({"auth_type": "basic", "tables": [{"stream": "orders"}, {"stream": "orders"}]}, "a stream twice"),
         ({"auth_type": "basic", "tables": [{"stream": "orders", "cursor": 3}]}, "cursor is not"),
@@ -69,8 +73,10 @@ def test_a_databases_tables_are_read_in_the_owners_order_as_they_chose() -> None
                 {"stream": "audit_log", "key": ["at", "what"]},
                 {"stream": "plans"},
             ],
+            "settings_at": "2026-12-24T09:00:00+00:00",
         }
     )
+    assert config.settings_at == datetime(2026, 12, 24, 9, tzinfo=UTC)
     assert table_selections(config, ["plans"]) == [
         StreamSelection("orders", cursor="updated_at"),
         StreamSelection("audit_log", key=("at", "what")),

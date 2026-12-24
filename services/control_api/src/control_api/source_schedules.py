@@ -1,8 +1,9 @@
-"""Sync schedules and freshness of API sources (P4-T6a, plan D6, ADR-0125).
+"""Sync schedules and freshness of API and database sources (P4-T6a, plan D6, ADR-0125; P5-T2a, ADR-0154).
 
 **A source's schedule.** ``source.schedule`` holds what its owner chose:
 
-* null: the panel's default interval (``wheels.api_sync_minutes``, hourly as SPEC §5.11 says);
+* null: the panel's default interval for its channel (SPEC §5.11: ``wheels.api_sync_minutes``, hourly;
+  ``wheels.db_sync_minutes``, every six hours);
 * ``{"every_minutes": n}``: its own interval;
 * ``{"every_minutes": null}``: no scheduled syncs (a person still syncs it from S-08).
 
@@ -10,9 +11,9 @@ No interval that runs is shorter than the panel's ``wheels.min_sync_minutes`` (t
 per tier), whether chosen or default. What Temporal holds (``plan``) is an interval schedule
 ``sync:<tenant>:<source>``, offset within the interval by a hash of the source's ID so an organisation's sources do
 not all call their vendors in the same minute, overlap ``SKIP``, paused while the source is. A source that is deleted
-or not an API source, an organisation that is not active and a schedule turned off have none. Each firing starts
-``ScheduledSyncWorkflow`` on queue ``control``: ``sources.scheduled_sync`` makes a queued run (trigger ``schedule``)
-where the source may sync now, and the workflow starts the sync as a child under the source's one sync ID.
+or that DCS does not sync (files), an organisation that is not active and a schedule turned off have none. Each firing
+starts ``ScheduledSyncWorkflow`` on queue ``control``: ``sources.scheduled_sync`` makes a queued run (trigger
+``schedule``) where the source may sync now, and the workflow starts the sync as a child under the source's one sync ID.
 
 ``SourceSchedulesWorkflow`` makes Temporal match the sources, for one organisation or for all, so a change committed
 here reaches Temporal even when Temporal was briefly out of reach: whatever changes a schedule asks it after committing
@@ -74,6 +75,7 @@ from dcs_contracts.workflows import (
     OAUTH_TOKEN_KIND,
     SCHEDULE_TRIGGER,
     SOURCE_AUTH_KIND,
+    SYNCED_CHANNELS,
     WEBHOOK_TRIGGER,
     sync_workflow_id,
 )
@@ -86,11 +88,15 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 DEFAULT_KEY: Final = "wheels.api_sync_minutes"
+DB_DEFAULT_KEY: Final = "wheels.db_sync_minutes"
 MIN_KEY: Final = "wheels.min_sync_minutes"
 FACTOR_KEY: Final = "wheels.freshness_factor"
 CAP_KEY: Final = "wheels.max_concurrent_syncs"
-ORG_BUSY: Final = "org_busy"  # the organisation's API syncs are at the panel's cap
-SETTINGS: Final = frozenset({DEFAULT_KEY, MIN_KEY})  # a change to either asks every source's schedule again
+ORG_BUSY: Final = "org_busy"  # the organisation's syncs are at the panel's cap
+NO_TABLES: Final = "no_tables"  # a database source whose owner has chosen no table yet
+SETTINGS: Final = frozenset(
+    {DEFAULT_KEY, DB_DEFAULT_KEY, MIN_KEY}
+)  # a change asks every source's schedule again
 CHANGED_ACTION: Final = "source.schedule_changed"
 STALE_EVENT: Final = "source.stale"
 REFUSED: Final = "SourceSchedulesRefused"
@@ -103,7 +109,7 @@ State = Literal["fresh", "stale", "unknown", "off"]
 
 
 async def syncs_under_way(s: AsyncSession, org_id: uuid.UUID) -> int:
-    """The organisation's API syncs running, or queued and still to start: what ``wheels.max_concurrent_syncs``
+    """The organisation's syncs running, or queued and still to start: what ``wheels.max_concurrent_syncs``
     caps. Counted under a lock on the organisation for the rest of the transaction, so two requests for different
     sources count one after the other and never both take the last place."""
     await s.execute(select(func.pg_advisory_xact_lock(int.from_bytes(org_id.bytes[:8], "big", signed=True))))
@@ -113,7 +119,7 @@ async def syncs_under_way(s: AsyncSession, org_id: uuid.UUID) -> int:
         .join(Source, Source.id == SyncRun.source_id)
         .where(
             SyncRun.org_id == org_id,
-            Source.channel == "api",
+            Source.channel.in_(SYNCED_CHANNELS),
             (SyncRun.status == "running")
             | ((SyncRun.status == "queued") & (SyncRun.created_at > _now() - QUEUED_FOR)),
         )
@@ -123,17 +129,24 @@ async def syncs_under_way(s: AsyncSession, org_id: uuid.UUID) -> int:
 
 @dataclass(frozen=True)
 class Policy:
-    """The panel's values: the default interval, the shortest an owner may choose, and the SLO's factor."""
+    """The panel's values: the default intervals, the shortest an owner may choose, and the SLO's factor."""
 
     default_minutes: int = 60
     min_minutes: int = 60
     factor: int = 2
+    db_minutes: int = 360
+
+    def default_for(self, channel: str) -> int:
+        return self.db_minutes if channel == "database" else self.default_minutes
 
 
 async def policy_of(config: Any) -> Policy:
     """The panel's values now (``ConfigRegistry``: panel > env > default)."""
     return Policy(
-        await config.get_int(DEFAULT_KEY), await config.get_int(MIN_KEY), await config.get_int(FACTOR_KEY)
+        await config.get_int(DEFAULT_KEY),
+        await config.get_int(MIN_KEY),
+        await config.get_int(FACTOR_KEY),
+        await config.get_int(DB_DEFAULT_KEY),
     )
 
 
@@ -153,12 +166,12 @@ def stored(kind: Kind, every_minutes: int | None) -> dict[str, Any] | None:
     return {"every_minutes": every_minutes if kind == "custom" else None}
 
 
-def interval_of(choice: Mapping[str, Any] | None, policy: Policy) -> int | None:
+def interval_of(choice: Mapping[str, Any] | None, policy: Policy, channel: str = "api") -> int | None:
     """The interval that runs, in minutes (None: no scheduled syncs): never below the panel's shortest."""
     kind = kind_of(choice)
     if kind == "off":
         return None
-    wanted = policy.default_minutes if kind == "default" else int((choice or {})["every_minutes"])
+    wanted = policy.default_for(channel) if kind == "default" else int((choice or {})["every_minutes"])
     return max(wanted, policy.min_minutes)
 
 
@@ -189,8 +202,8 @@ def plan(
     org_active: bool = True,
 ) -> Plan:
     kind = kind_of(choice)
-    every = interval_of(choice, policy)
-    if channel != "api" or status == "deleted" or not org_active or every is None:
+    every = interval_of(choice, policy, channel)
+    if channel not in SYNCED_CHANNELS or status == "deleted" or not org_active or every is None:
         return Plan(kind, None)
     return Plan(kind, every, offset_of(source_id, every), status == "paused")
 
@@ -220,14 +233,14 @@ def freshness(
 
 
 def view(source: Source, policy: Policy, now: datetime) -> tuple[SourceScheduleOut, SourceFreshnessOut]:
-    """S-01's and S-08's schedule and freshness of an API source."""
-    every = interval_of(source.schedule, policy)
+    """S-01's and S-08's schedule and freshness of an API or a database source."""
+    every = interval_of(source.schedule, policy, source.channel)
     fresh = freshness(source.status, every, source.last_sync_at, policy.factor, now)
     return (
         SourceScheduleOut(
             kind=kind_of(source.schedule),
             every_minutes=every,
-            default_minutes=policy.default_minutes,
+            default_minutes=policy.default_for(source.channel),
             min_minutes=policy.min_minutes,
             paused=source.status == "paused",
         ),
@@ -293,11 +306,11 @@ async def apply(client: Any, org_id: str, tenant_id: str, source_id: str, wanted
 
 
 async def plans_of(session: AsyncSession, org: Org, policy: Policy) -> list[tuple[str, Plan]]:
-    """Every API source of ``org`` with what its schedule should be; deleted ones too, so their schedules go."""
+    """Every synced source of ``org`` with what its schedule should be; deleted ones too, so their schedules go."""
     rows = (
         await session.execute(
             select(Source.id, Source.channel, Source.status, Source.schedule)
-            .where(Source.org_id == org.id, Source.channel == "api")
+            .where(Source.org_id == org.id, Source.channel.in_(SYNCED_CHANNELS))
             .order_by(Source.id)
         )
     ).all()
@@ -336,14 +349,16 @@ class SourceScheduleActivities:
         async with self.db.platform_tx() as s:
             rows = await s.execute(
                 select(Org.id, Org.tenant_id)
-                .where(Org.id.in_(select(Source.org_id).where(Source.channel == "api").distinct()))
+                .where(
+                    Org.id.in_(select(Source.org_id).where(Source.channel.in_(SYNCED_CHANNELS)).distinct())
+                )
                 .order_by(Org.id)
             )
             return [(org_id, tenant_id) for org_id, tenant_id in rows.tuples() if tenant_id]
 
     @activity.defn(name=SYNC_SOURCE_SCHEDULES_ACTIVITY)
     async def sync(self, inp: SourceSchedulesInput) -> int:
-        """Makes one organisation's schedules match its API sources, or every organisation's; how many it checked."""
+        """Makes one organisation's schedules match its sources, or every organisation's; how many it checked."""
         client, policy, checked = self._client(), await policy_of(self.config), 0
         for n, (org_id, tenant_id) in enumerate(await self._orgs(inp)):
             context.tenant_id_var.set(tenant_id)
@@ -385,10 +400,12 @@ class SourceScheduleActivities:
                     select(Source).where(Source.id == source_id, Source.org_id == org_id).with_for_update()
                 )
             ).scalar_one_or_none()
-            if source is None or source.channel != "api":
+            if source is None or source.channel not in SYNCED_CHANNELS:
                 return ScheduledSync(reason="source_deleted")
             if source.status != "active":  # paused, waiting for a sign-in, in error or deleted
                 return ScheduledSync(reason=f"source_{source.status}")
+            if source.channel == "database" and not (source.config or {}).get("tables"):
+                return ScheduledSync(reason=NO_TABLES)
             if not await has_consent(s, org_id):
                 return ScheduledSync(reason="no_consent")
             shipped = await s.scalar(
@@ -454,7 +471,7 @@ class SourceScheduleActivities:
 
     @activity.defn(name=FRESHNESS_ACTIVITY)
     async def freshness(self) -> FreshnessResult:
-        """Every scheduled API source checked: newly stale ones' managers told once, fresh ones' marks cleared."""
+        """Every scheduled source checked: newly stale ones' managers told once, fresh ones' marks cleared."""
         policy, now = await policy_of(self.config), _now()
         async with self.db.platform_tx() as s:
             orgs = (
@@ -464,7 +481,7 @@ class SourceScheduleActivities:
                         Org.status == "active",
                         Org.id.in_(
                             select(Source.org_id)
-                            .where(Source.channel == "api", Source.status != "deleted")
+                            .where(Source.channel.in_(SYNCED_CHANNELS), Source.status != "deleted")
                             .distinct()
                         ),
                     )
@@ -482,7 +499,11 @@ class SourceScheduleActivities:
                 sources = (
                     await s.scalars(
                         select(Source)
-                        .where(Source.org_id == org_id, Source.channel == "api", Source.status != "deleted")
+                        .where(
+                            Source.org_id == org_id,
+                            Source.channel.in_(SYNCED_CHANNELS),
+                            Source.status != "deleted",
+                        )
                         .order_by(Source.id)
                         .with_for_update()
                     )
@@ -490,7 +511,7 @@ class SourceScheduleActivities:
                 people: list[uuid.UUID] | None = None
                 for source in sources:
                     checked += 1
-                    every = interval_of(source.schedule, policy)
+                    every = interval_of(source.schedule, policy, source.channel)
                     found = freshness(source.status, every, source.last_sync_at, policy.factor, now)
                     if found.state == "stale" and source.stale_notified_at is None:
                         source.stale_notified_at = now

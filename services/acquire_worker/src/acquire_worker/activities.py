@@ -397,7 +397,7 @@ class SyncActivities:
             key = await s.get(TenantKey, org_id)
             # a drive keeps each pick's fetched version, not a stream's cursor (ADR-0147)
             drive = isinstance(shipped, Shipped) and is_drive(shipped.cls) and not sync.inbox
-            states = {} if drive else await self._states(s, source_id)
+            states = {} if drive else await self._states(s, source_id, config.settings_at)
             versions = versions_of(await self._cursor(s, source_id, DRIVE_STREAM)) if drive else {}
             picks = source.config.get(FILES_SETTING) if drive else None
             started = (
@@ -843,12 +843,12 @@ class SyncActivities:
         return await source_row(s, inp.source_id)
 
     @staticmethod
-    async def _states(s: Any, source_id: uuid.UUID) -> dict[str, StreamState]:
-        rows = (
-            await s.execute(
-                select(SyncState.stream, SyncState.cursor).where(SyncState.source_id == source_id)
-            )
-        ).all()
+    async def _states(s: Any, source_id: uuid.UUID, since: datetime | None = None) -> dict[str, StreamState]:
+        """The source's states; ``since``: only those kept after its settings last changed."""
+        query = select(SyncState.stream, SyncState.cursor).where(SyncState.source_id == source_id)
+        if since is not None:
+            query = query.where(SyncState.updated_at >= since)
+        rows = (await s.execute(query)).all()
         states: dict[str, StreamState] = {}
         for row in rows:
             try:

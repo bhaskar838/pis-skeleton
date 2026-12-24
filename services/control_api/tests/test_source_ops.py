@@ -183,7 +183,7 @@ async def test_what_cannot_be_checked(control: Any, org: dict[str, Any]) -> None
             )
         )
     r = await control.client.post(f"/v1/sources/{upload}/check", headers=org["headers"])
-    assert r.status_code == 409 and r.json()["type"].endswith("/not-an-api-source")
+    assert r.status_code == 409 and r.json()["type"].endswith("/not-a-synced-source")
     src = await api_source(control, org)
     r = await control.client.post(f"/v1/sources/{src}/check", headers=org["headers"])  # no worker answers
     assert r.status_code == 503 and r.json()["type"].endswith("/check-unavailable")

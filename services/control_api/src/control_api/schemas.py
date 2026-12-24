@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, Final, Generic, Literal, TypeVar
 from zoneinfo import available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -953,6 +953,29 @@ class ApiSourceOut(BaseModel):
     )
 
 
+class TableChoiceOut(BaseModel):
+    """A table a database source reads (ADR-0154), as its owner chose it."""
+
+    stream: str = Field(description="The table, by the name discovery gave it")
+    cursor: str | None = Field(
+        description="The column changes are read by; null: the table is read whole every sync"
+    )
+    key: list[str] = Field(description="Key columns the owner named, for a table that has no key of its own")
+
+
+class DatabaseSourceOut(BaseModel):
+    """What a database source reads and how it signs in (ADR-0154); never a secret, only whether DCS holds one."""
+
+    connector: str = Field(description="The connector's ID (Connector Spec v2)")
+    auth_type: str = Field(description="One of the connector's auth types")
+    settings: dict[str, Any] = Field(description="Values of the connector's config_schema (never secrets)")
+    tables: list[TableChoiceOut] = Field(description="The tables chosen; none: the source does not sync")
+    credential: bool = Field(description="Whether DCS holds the source's credential")
+    credential_updated_at: datetime | None = Field(
+        description="When the credential was stored or last replaced"
+    )
+
+
 class WebhookSecretOut(BaseModel):
     """A source's new webhook signing secret (ADR-0127), shown this once: DCS keeps it sealed for the acquire worker,
     and a new one replaces it."""
@@ -963,7 +986,8 @@ class WebhookSecretOut(BaseModel):
 
 
 class SourceScheduleOut(BaseModel):
-    """An API source's sync schedule (P4-T6a, ADR-0125): what its owner chose and the interval that runs."""
+    """An API or a database source's sync schedule (P4-T6a, ADR-0125, ADR-0154): what its owner chose and the interval
+    that runs."""
 
     kind: Literal["default", "custom", "off"] = Field(
         description="default: the panel's interval; custom: the owner's own; off: no scheduled syncs"
@@ -971,13 +995,13 @@ class SourceScheduleOut(BaseModel):
     every_minutes: int | None = Field(
         description="The interval that runs (never below min_minutes); null when off"
     )
-    default_minutes: int = Field(description="The panel's default interval")
+    default_minutes: int = Field(description="The panel's default interval for the source's channel")
     min_minutes: int = Field(description="The shortest interval an owner may choose")
     paused: bool = Field(description="Paused with the source")
 
 
 class SourceFreshnessOut(BaseModel):
-    """Whether an API source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
+    """Whether a synced source's data is as fresh as its schedule promises (ADR-0125): stale once its last sync that
     landed data is older than ``slo_minutes``."""
 
     state: Literal["fresh", "stale", "unknown", "off"] = Field(
@@ -1003,12 +1027,16 @@ class SourceOut(BaseModel):
     last_success_at: datetime | None
     last_run: RunOut | None
     api: ApiSourceOut | None = Field(default=None, description="An API source's configuration (channel api)")
+    database: DatabaseSourceOut | None = Field(
+        default=None, description="A database source's configuration (channel database, ADR-0154)"
+    )
     schedule: SourceScheduleOut | None = Field(
-        default=None, description="An API source's sync schedule (ADR-0125); null for other channels"
+        default=None,
+        description="An API or a database source's sync schedule (ADR-0125); null for other channels",
     )
     freshness: SourceFreshnessOut | None = Field(
         default=None,
-        description="Whether an API source's data is as fresh as its schedule promises (ADR-0125)",
+        description="Whether an API or a database source's data is as fresh as its schedule promises (ADR-0125)",
     )
 
 
@@ -1066,6 +1094,41 @@ class ApiSourceIn(Strict):
         return _source_name(v) or ""
 
 
+class DatabaseSourceIn(Strict):
+    """A new database source (P5-T2a, ADR-0154): a database connector this release ships, signed in as the read-only
+    user its snippet makes. Its tables are chosen afterwards, from what DCS finds in it."""
+
+    channel: Literal["database"]
+    connector: str = Field(pattern=r"^[a-z][a-z0-9_]{1,47}$")
+    name: str = Field(min_length=1, max_length=120)
+    auth_type: str = Field(min_length=1, max_length=64)
+    settings: dict[str, Any] = Field(default_factory=dict)
+    credentials: Credentials = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return _source_name(v) or ""
+
+
+NewSource = Annotated[ApiSourceIn | DatabaseSourceIn, Field(discriminator="channel")]
+ColumnName = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class TableChoiceIn(Strict):
+    """One table a database source reads. It is checked against what DCS last found in the database."""
+
+    stream: StreamName = Field(description="The table, by the name discovery gave it")
+    cursor: ColumnName | None = Field(
+        default=None, description="The column changes are read by; none: the table is read whole every sync"
+    )
+    key: list[ColumnName] = Field(
+        default_factory=list,
+        max_length=32,
+        description="Columns that together name one row, for a table that has no key of its own",
+    )
+
+
 class OAuthStartOut(BaseModel):
     """A sign-in at the vendor, started (ADR-0122): where to send the browser, and until when the sign-in holds."""
 
@@ -1087,7 +1150,9 @@ class SourceCheckOut(BaseModel):
 
 class SourceSyncIn(Strict):
     full_refresh: list[StreamName] = Field(
-        default_factory=list, max_length=100, description="Streams to read again from their start date"
+        default_factory=list,
+        max_length=200,
+        description="Streams to read again from their start date, or tables to read whole again",
     )
 
 
@@ -1106,12 +1171,61 @@ class DiscoveredStreamOut(ConnectorStreamOut):
     chosen: bool = Field(description="Whether the source reads it")
 
 
+class SourceTableOut(BaseModel):
+    """A table or view DCS found in a database source (ADR-0154). Names, types and the engine's own estimate: DCS
+    reads no row to find them."""
+
+    stream: str = Field(
+        description="The name DCS gives the table: what a choice, a run and a dataset call it"
+    )
+    title: str = Field(description="The table as the database names it, its schema first")
+    namespace: str | None = Field(description="Its schema, database or dataset, as the engine has them")
+    kind: Literal["table", "view"]
+    key: list[str] = Field(description="The columns that name one row; empty: the table has no key")
+    cursors: list[str] = Field(
+        description="Columns DCS would read changes by, the best first; the owner confirms one"
+    )
+    estimated_rows: int | None = Field(description="The engine's own estimate; null: it has none")
+    column_count: int
+    choice: TableChoiceOut | None = Field(description="How the source reads it; null: it does not")
+
+
+class SourceColumnOut(BaseModel):
+    name: str
+    type: str = Field(description="As the database declares it")
+    nullable: bool
+    cursor: bool = Field(description="Whether changes can be read by it (a date, a time or a number)")
+
+
+class SourceTableDetailOut(SourceTableOut):
+    columns: list[SourceColumnOut]
+
+
+class SourceTablesOut(BaseModel):
+    """What a database source held when DCS last looked."""
+
+    tables: list[SourceTableOut]
+    left_out: int = Field(description="Tables found and not listed: more than DCS lists, or names that clash")
+    found_at: datetime | None = Field(description="When this list was read; null: DCS has not looked yet")
+    looked_at: datetime | None = Field(description="When DCS last tried, whether it could or not")
+    reason: str | None = Field(
+        description="Why the last look failed (a check's reason codes); the list is then the one before"
+    )
+
+
 class SourceDiscoverOut(BaseModel):
-    """The streams a source's connector offers and which of them the source reads."""
+    """The streams a source's connector offers and which of them the source reads; a database source's tables."""
 
     connector: str
     version: str
-    streams: list[DiscoveredStreamOut]
+    streams: list[DiscoveredStreamOut] = Field(description="Empty for a database source")
+    tables: SourceTablesOut | None = Field(
+        default=None, description="A database source: what it holds (ADR-0154); null for an API source"
+    )
+    looking: bool = Field(
+        default=False,
+        description="A large database still being read: ask for its tables again until looked_at changes",
+    )
 
 
 class ConnectorAuthFieldOut(BaseModel):
@@ -1193,7 +1307,7 @@ class ConnectorVersionOut(BaseModel):
 
 
 class ConnectorHealthOut(BaseModel):
-    """The last seven days of the connector's API syncs, across every organisation: counts and reason codes only."""
+    """The last seven days of the connector's syncs, across every organisation: counts and reason codes only."""
 
     runs: int
     succeeded: int
@@ -1213,7 +1327,9 @@ class CatalogAdminEntryOut(BaseModel):
     categories: list[str]
     deployment: str
     coverage: Coverage
-    connector: str | None = Field(description="The connector the seed names, shipped or not")
+    connector: str | None = Field(
+        description="The connector the seed names, or a database engine's own, shipped or not"
+    )
     versions: list[ConnectorVersionOut]
     spec_rate_per_second: float | None = Field(description="The active version's rate (its spec's default)")
     verified_source: str | None
@@ -1371,8 +1487,31 @@ class ConnectorWebhooksOut(BaseModel):
     header: str = Field(description="The header the vendor signs each webhook in")
 
 
+class ConnectorSnippetOut(BaseModel):
+    """What the database's owner runs to make DCS's read-only user. ``{{user}}``, ``{{password}}`` and the settings'
+    names stand for what the owner typed, filled in by the page: a password never travels to be put in a snippet."""
+
+    language: Literal["sql", "javascript", "shell"]
+    text: str
+    help: str | None = None
+
+
+class ConnectorDatabaseOut(BaseModel):
+    """What a database connector says beyond its form (Connector Spec v2, ADR-0152)."""
+
+    engine: str
+    namespace: Literal["schema", "database", "dataset"] = Field(
+        description="What the engine's tables sit in: S-04's word for it"
+    )
+    transport: Literal["tls", "https", "file"]
+    networks: list[Literal["direct", "ssh", "bridge"]] = Field(
+        description="The ways the engine can be reached"
+    )
+    snippet: ConnectorSnippetOut
+
+
 class ConnectorOut(BaseModel):
-    """A connector this release ships (Connector Spec v1, newest version): what S-03 draws its form from."""
+    """A connector this release ships (its newest version): what S-03 and S-04 draw their forms from."""
 
     connector: str
     version: str
@@ -1382,17 +1521,27 @@ class ConnectorOut(BaseModel):
     webhooks: ConnectorWebhooksOut | None = Field(
         default=None, description="The connector's webhooks (ADR-0127); null: it takes none"
     )
+    database: ConnectorDatabaseOut | None = Field(
+        default=None, description="A database connector's own block (ADR-0152); null: an API's connector"
+    )
+
+
+# What a patch changes of a synced source's configuration: ``streams`` an API's only, ``tables`` a database's.
+CONFIGURATION: Final = ("settings", "streams", "tables", "credentials", "schedule")
 
 
 class SourcePatch(Strict):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     status: Literal["active", "paused"] | None = None
     settings: dict[str, Any] | None = Field(
-        default=None, description="API sources: all the settings, replaced"
+        default=None, description="API and database sources: all the settings, replaced"
     )
     streams: list[StreamName] | None = Field(default=None, max_length=100, description="API sources only")
+    tables: list[TableChoiceIn] | None = Field(
+        default=None, max_length=200, description="Database sources only: every table to read, replaced"
+    )
     credentials: Credentials | None = None
-    schedule: SourceScheduleIn | None = Field(default=None, description="API sources only (ADR-0125)")
+    schedule: SourceScheduleIn | None = Field(default=None, description="API and database sources (ADR-0125)")
 
     @field_validator("name")
     @classmethod
@@ -1401,14 +1550,11 @@ class SourcePatch(Strict):
 
     @model_validator(mode="after")
     def _something(self) -> SourcePatch:
-        if all(
-            v is None
-            for v in (self.name, self.status, self.settings, self.streams, self.credentials, self.schedule)
-        ):
-            raise ValueError("send a name, a status, settings, streams, credentials or a schedule")
+        if self.name is None and self.status is None and not self.configures:
+            raise ValueError("send a name, a status, settings, streams, tables, credentials or a schedule")
         return self
 
     @property
-    def api_changes(self) -> bool:
-        """Whether the patch changes what only an API source has."""
-        return any(v is not None for v in (self.settings, self.streams, self.credentials, self.schedule))
+    def configures(self) -> bool:
+        """Whether the patch changes what only a source DCS syncs has (an API's or a database's)."""
+        return any(getattr(self, f) is not None for f in CONFIGURATION)

@@ -6,6 +6,7 @@ reflection found, never from text.
   alike (row-value comparison is not portable); ``since`` the cursor's start, inclusive; ``below`` an engine's upper
   bound (SQL Server's ``MIN_ACTIVE_ROWVERSION()``).
 * ``high_water``: the cursor's highest value, when a snapshot starts.
+* ``not_a_key``: a row when the columns an owner named as a table's key are empty or repeated in some rows;
 * ``select_all``: a table with no key, read in one streamed statement;
 * ``probe``: ``SELECT 1``, for a connection check.
 
@@ -60,6 +61,14 @@ def select_all(table: Table) -> Select[Any]:
 
 def high_water(table: Table, cursor: ColumnClause[Any]) -> Select[Any]:
     return select(func.max(cursor)).select_from(table)
+
+
+def not_a_key(table: Table, key: Sequence[ColumnClause[Any]]) -> Select[Any]:
+    """A row when some rows of ``table`` share their ``key`` or lack a value of it (a group of nulls counts none):
+    keyset pages would skip such rows, and Bronze could not tell them apart."""
+    missing = [func.count(column) == 0 for column in key]
+    query = select(literal(1)).select_from(table).group_by(*key)
+    return query.having(or_(func.count() > 1, *missing)).limit(1)
 
 
 def probe() -> Select[Any]:

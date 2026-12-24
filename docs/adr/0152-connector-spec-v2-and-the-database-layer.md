@@ -89,7 +89,8 @@ cursor; the heuristic only proposes. One answer holds at most 5,000 tables; the 
   deletions are found against (P4-Q5: recorded in Bronze, applied to core in P7).
 - **No key:** a table or view with no primary key and no not-null unique index is read whole each sync in one
   streamed statement while it holds no more rows than the row guard; past it the stream fails `table_too_large` and
-  the owner names key columns, which any table may be given.
+  the owner names key columns. The database does not vouch for them, so each whole read first asks whether they are
+  empty or repeated in any row (one grouped statement) and fails `key_not_unique` rather than skip rows.
 - **The state names its columns:** its key and cursor columns, so values of columns the owner has since replaced are
   never read as another's: the table is read whole again (ADR-0154).
 - **Sampling** (`TABLESAMPLE` where the engine has it, else the first rows by key) is for previews and profiles,

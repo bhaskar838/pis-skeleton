@@ -7,8 +7,8 @@ per organisation in Phase 1; staff attach concierge files to a source of their o
 - **Overview numbers** come from the runs: ``rows`` adds up ``stats.parse.rows`` of the succeeded runs (an API sync's
   ``stats.records``, its partial ones too), ``problems`` counts the failed, quarantined and partial runs of the last
   :data:`PROBLEM_WINDOW`, ``last_success_at`` is the newest succeeded run. An API sync's run detail lists its
-  streams' counts (``stats.streams``, P4-T9a). File sources have no schedule, so no freshness target either (P4
-  brings both).
+  streams' counts (``stats.streams``, P4-T9a), a database's its tables' (P5-T2a). File sources have no schedule, so no
+  freshness target either.
 - **Pause / resume** (``sources:write``): a paused source accepts no new files on its channel: browser upload
   tickets are refused (409 ``source-paused``), the e-mail address is switched off (its switch in S-05 and this one
   are the same) and SFTP ``open`` is refused (``source-not-active``). Files already received finish. Renaming keeps
@@ -23,6 +23,7 @@ per organisation in Phase 1; staff attach concierge files to a source of their o
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
@@ -37,6 +38,7 @@ from control_api.models import Credential, InboundAddress, Source, SyncRun, Uplo
 from control_api.schemas import (
     ApiSourceOut,
     ApiWebhookOut,
+    DatabaseSourceOut,
     DrivePick,
     RunDetailOut,
     RunOut,
@@ -45,6 +47,7 @@ from control_api.schemas import (
     SourcePatch,
     StaffRunOut,
     StaffSourceOut,
+    TableChoiceOut,
 )
 from control_api.state import AppState
 from dcs_common.ids import workflow_id
@@ -54,6 +57,7 @@ from dcs_contracts.workflows import (
     INGEST_FILE_WORKFLOW,
     INGEST_TASK_QUEUE,
     SOURCE_AUTH_KIND,
+    SYNCED_CHANNELS,
     WEBHOOK_SECRET_KIND,
     IngestFileInput,
 )
@@ -75,7 +79,7 @@ ARCHIVE_COUNTS: Final = (
     "unsupported",
     "handed",
 )
-# Credentials an API source signs in with (ADR-0118): key and basic auth, and OAuth tokens (P4-T5b).
+# Credentials a synced source signs in with (ADR-0118): key and basic auth, and OAuth tokens (P4-T5b).
 CREDENTIAL_KINDS: Final = (SOURCE_AUTH_KIND, "oauth_token")
 # Upload states of a file that reached DCS (not a ticket nobody used, an abandoned transfer or a cancelled one).
 RECEIVED: Final = ("uploaded", "ingesting", "ingested", "duplicate", "quarantined", "failed")
@@ -181,7 +185,7 @@ async def _summaries(
     *,
     hook_base: str = "",
 ) -> list[SourceOut]:
-    """``policy``: the panel's intervals, for an API source's schedule and freshness (none given: left out).
+    """``policy``: the panel's intervals, for a synced source's schedule and freshness (none given: left out).
     ``hook_base``: control-api's public address, for an API source's webhook URL (none given: left out)."""
     if not sources:
         return []
@@ -235,10 +239,10 @@ async def _summaries(
         )
     ).all()
     last = {run.source_id: _run_out(run, upload) for run, upload in latest}
-    api_ids = [s.id for s in sources if s.channel == "api"]
+    synced = [s.id for s in sources if s.channel in SYNCED_CHANNELS]
     held: dict[uuid.UUID, datetime] = {}
     signing: dict[uuid.UUID, datetime] = {}
-    if api_ids:  # whether DCS holds each API source's credential and webhook secret; never their columns
+    if synced:  # whether DCS holds each source's credential and webhook secret; never their columns
         rows = await session.execute(
             select(
                 Credential.source_id,
@@ -246,7 +250,7 @@ async def _summaries(
                 func.coalesce(Credential.rotated_at, Credential.created_at),
             ).where(
                 Credential.org_id == org_id,
-                Credential.source_id.in_(api_ids),
+                Credential.source_id.in_(synced),
                 Credential.kind.in_((*CREDENTIAL_KINDS, WEBHOOK_SECRET_KIND)),
             )
         )
@@ -259,7 +263,7 @@ async def _summaries(
         t = totals.get(s.id)
         schedule, fresh = (
             source_schedules.view(s, policy, now)
-            if policy is not None and s.channel == "api"
+            if policy is not None and s.channel in SYNCED_CHANNELS
             else (None, None)
         )
         out.append(
@@ -276,6 +280,7 @@ async def _summaries(
                 last_success_at=t.last_success_at if t else None,
                 last_run=last.get(s.id),
                 api=api_view(s, held, signing, hook_base) if s.channel == "api" else None,
+                database=database_view(s, held) if s.channel == "database" else None,
                 schedule=schedule,
                 freshness=fresh,
             )
@@ -309,6 +314,28 @@ def api_view(
         files=[DrivePick.model_validate(p) for p in config.get("files") or []]
         if source.catalog_id in DRIVE_CONNECTORS
         else None,
+    )
+
+
+def choices_of(config: Mapping[str, Any] | None) -> list[TableChoiceOut]:
+    """The tables a database source's owner chose, in their order."""
+    return [
+        TableChoiceOut(
+            stream=str(t["stream"]), cursor=t.get("cursor"), key=[str(k) for k in t.get("key") or []]
+        )
+        for t in (config or {}).get("tables") or []
+    ]
+
+
+def database_view(source: Source, held: dict[uuid.UUID, datetime]) -> DatabaseSourceOut:
+    config = source.config or {}
+    return DatabaseSourceOut(
+        connector=source.catalog_id or "",
+        auth_type=str(config.get("auth_type") or ""),
+        settings=dict(config.get("settings") or {}),
+        tables=choices_of(config),
+        credential=source.id in held,
+        credential_updated_at=held.get(source.id),
     )
 
 
@@ -447,7 +474,7 @@ async def update_source(
             )[0]
     except IntegrityError as exc:
         raise name_taken(exc) from None
-    if out.channel == "api" and "status" in changes:  # paused or resumed: its schedule with it (ADR-0125)
+    if out.channel in SYNCED_CHANNELS and "status" in changes:  # its schedule with it (ADR-0125)
         await source_schedules.ask(state.workflows, (ctx.org_id, ctx.tenant_id))
     return out
 
