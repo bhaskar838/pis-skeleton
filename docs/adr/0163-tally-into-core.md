@@ -53,7 +53,7 @@ read alone, every customer of the business would stop being one.
 and not because a column is filled. The matcher makes each of the child's fields null for the other records, and the loader
 makes no child of a row without any.
 
-**Kept, and nobody asked.** Groups, units, stock groups, voucher types, cost centres and the allocations under a voucher come
+**Kept, and nobody asked.** Groups, units, stock groups, voucher types, cost centres (mapped since ADR-0165) and the allocations under a voucher come
 along with every read. They have no template, and Tally says what they are, so neither the model nor a person is asked: the
 mapping step answers `KEPT`, and they stay in Bronze. This holds only for rows with a key, that is, over the Bridge. A file
 somebody uploads is still shown to them.

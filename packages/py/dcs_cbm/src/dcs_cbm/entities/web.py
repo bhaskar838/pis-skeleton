@@ -1,4 +1,5 @@
-"""Web/Product domain (SPEC §6.3): site traffic by day, sessions and product events, where a source has them raw."""
+"""Web/Product domain (SPEC §6.3): site traffic and search performance by day, sessions and product events, where a
+source has them raw."""
 
 from __future__ import annotations
 
@@ -165,4 +166,64 @@ class ProductEvent(CoreEntity):
     value_minor: Annotated[
         int | None,
         m.money("The event's value, in minor units.", synonyms=("value", "event value", "revenue")),
+    ] = None
+
+
+@m.entity(
+    "search_performance_daily",
+    domain=Domain.WEB,
+    kind=EntityKind.FACT,
+    label="Daily search performance",
+    description=(
+        "How a website did in unpaid search on one day, by search query and page: clicks, impressions, "
+        "click-through rate, average position. A search engine leaves out rare queries, so the rows add up to less "
+        "than the site's total."
+    ),
+    synonyms=(
+        "search performance",
+        "search console",
+        "google search console",
+        "search queries",
+        "seo report",
+    ),
+)
+class SearchPerformanceDaily(CoreEntity):
+    date: Annotated[
+        dt.date | None, m.date("The day.", synonyms=("date", "day"), needed=True, required=True)
+    ] = None
+    query: Annotated[
+        str | None,
+        m.text(
+            "What people searched for.",
+            synonyms=("query", "search query", "queries", "top queries"),
+            needed=True,
+        ),
+    ] = None
+    page: Annotated[
+        str | None, m.text("The page shown.", synonyms=("page", "url", "pages", "top pages"), needed=True)
+    ] = None
+    country_code: Annotated[str | None, m.country("Searchers' country.", synonyms=("country",))] = None
+    device: Annotated[DEVICES | None, m.enum("Device type.", synonyms=("device",))] = None
+    clicks: Annotated[int | None, m.integer("Clicks to the site.", synonyms=("clicks",), needed=True)] = None
+    impressions: Annotated[
+        int | None,
+        m.integer("Times the page was shown.", synonyms=("impressions", "impr"), needed=True),
+    ] = None
+    ctr: Annotated[
+        dec.Decimal | None,
+        m.decimal(
+            "Clicks per impression, from 0 to 1.",
+            precision=9,
+            scale=6,
+            synonyms=("ctr", "click through rate", "clickthrough rate"),
+        ),
+    ] = None
+    position: Annotated[
+        dec.Decimal | None,
+        m.decimal(
+            "Average position in the results; 1 is the top.",
+            precision=12,
+            scale=6,
+            synonyms=("position", "average position", "avg position"),
+        ),
     ] = None

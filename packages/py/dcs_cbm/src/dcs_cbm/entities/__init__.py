@@ -1,4 +1,4 @@
-"""CBM v1 entities (SPEC §6.3): the eleven domains, one module each (ADR-0041, ADR-0057).
+"""CBM v1 entities (SPEC §6.3): the eleven domains, one module each (ADR-0041, ADR-0057, ADR-0165).
 
 Fields are append-only: add new fields at the end of a class, never rename or remove one, and never narrow an enum
 (SPEC §6.3 governance; ``dcs_cbm.codegen`` refuses a breaking change). New entities go at the end of ``ENTITIES``.
@@ -22,6 +22,7 @@ from dcs_cbm.entities.finance import (
     BankTransaction,
     Bill,
     BillLine,
+    CostCentre,
     CreditNote,
     Expense,
     Invoice,
@@ -77,7 +78,7 @@ from dcs_cbm.entities.sales import (
     Quote,
 )
 from dcs_cbm.entities.support import CsatResponse, Ticket, TicketEvent
-from dcs_cbm.entities.web import ProductEvent, WebSession, WebTrafficDaily
+from dcs_cbm.entities.web import ProductEvent, SearchPerformanceDaily, WebSession, WebTrafficDaily
 from dcs_cbm.model import Cbm, CoreEntity, build
 
 ENTITIES: tuple[type[CoreEntity], ...] = (
@@ -152,6 +153,8 @@ ENTITIES: tuple[type[CoreEntity], ...] = (
     CustomEntityDef,
     CustomEntityRow,
     Document,
+    SearchPerformanceDaily,
+    CostCentre,
 )
 
 CBM: Cbm = build(ENTITIES)
@@ -174,6 +177,7 @@ __all__ = [
     "Campaign",
     "Cart",
     "Conversation",
+    "CostCentre",
     "CreditNote",
     "CsatResponse",
     "CustomEntityDef",
@@ -219,6 +223,7 @@ __all__ = [
     "Refund",
     "Return",
     "Role",
+    "SearchPerformanceDaily",
     "Settlement",
     "Shipment",
     "StockLevelDaily",

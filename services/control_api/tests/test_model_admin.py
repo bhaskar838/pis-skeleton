@@ -42,7 +42,7 @@ async def test_staff_see_the_cbm_its_versions_and_the_templates(control: Any) ->
     assert body["revisions"][-1] == {"revision": HEAD_REVISION, "cbm_version": CBM_VERSION}
     assert body["revisions"][0] == {"revision": "0001", "cbm_version": "0.0"}
     entities = {e["name"]: e for e in body["entities"]}
-    assert len(entities) == 71 and entities["membership"]["domain"] == "operations"
+    assert len(entities) == 73 and entities["membership"]["domain"] == "operations"
     assert entities["identifier"]["sensitive"] == 1  # the one secret field: encrypted per field (ADR-0069)
     assert all(e["fields"] >= e["needed"] for e in entities.values())
     templates = {t["name"]: t for t in body["templates"]}

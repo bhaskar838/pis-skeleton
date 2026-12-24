@@ -1,5 +1,136 @@
 {
  "search_performance": {
-  "template": null
+  "dry_run": {
+   "assertions": [
+    {
+     "name": "values_parse",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "keys_unique",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "rows_load",
+     "passed": true,
+     "reasons": []
+    },
+    {
+     "name": "totals_reconcile",
+     "passed": true,
+     "reasons": []
+    }
+   ],
+   "entities": [
+    {
+     "entity": "search_performance_daily",
+     "fields": [
+      {
+       "field": "date",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "country_code",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "device",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "clicks",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "impressions",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "ctr",
+       "misfits": 0,
+       "present": 3
+      },
+      {
+       "field": "position",
+       "misfits": 0,
+       "present": 3
+      }
+     ],
+     "loaded": 3,
+     "reasons": {},
+     "rows": 3,
+     "totals": []
+    }
+   ],
+   "passed": true,
+   "sample_rows": 3
+  },
+  "fields": {
+   "clicks": "cast(col(\"clicks\"), int)",
+   "country_code": "col(\"countryCode\")",
+   "ctr": "cast(col(\"ctr\"), decimal)",
+   "date": "parse_date(col(\"date\"), \"%Y-%m-%d\")",
+   "device": "map_values(col(\"device\"), {\"desktop\": \"desktop\", \"mobile\": \"mobile\", \"tablet\": \"tablet\"}, \"other\")",
+   "impressions": "cast(col(\"impressions\"), int)",
+   "page": "trim(col(\"page\"))",
+   "position": "cast(col(\"position\"), decimal)",
+   "query": "trim(col(\"query\"))"
+  },
+  "notes": [
+   "matched template google_search_console_search_performance@1: Google Search Console: one row per day, query, page, country and device (aggregated top rows)"
+  ],
+  "problems": [],
+  "rows": [
+   {
+    "clicks": "42",
+    "country_code": "IN",
+    "ctr": "0.0320600000",
+    "date": "2026-03-06",
+    "device": "mobile",
+    "impressions": "1310",
+    "page": "https://kesari-naturals.example/products/saffron-face-oil",
+    "position": "4.2000000000",
+    "query": "saffron face oil",
+    "reasons": [],
+    "row": 1
+   },
+   {
+    "clicks": "19",
+    "country_code": "IN",
+    "ctr": "0.4318200000",
+    "date": "2026-03-06",
+    "device": "desktop",
+    "impressions": "44",
+    "page": "https://kesari-naturals.example/",
+    "position": "1.1000000000",
+    "query": "kesari naturals",
+    "reasons": [],
+    "row": 2
+   },
+   {
+    "clicks": "0",
+    "country_code": "AE",
+    "ctr": "0.0000000000",
+    "date": "2026-03-07",
+    "device": "mobile",
+    "impressions": "220",
+    "page": "https://kesari-naturals.example/products/ubtan-gift-box",
+    "position": "11.8000000000",
+    "query": "ubtan gift box",
+    "reasons": [],
+    "row": 3
+   }
+  ],
+  "source_pk": "trim(col(\"rowKey\"))",
+  "status": "AUTO_ACCEPTED",
+  "target": "search_performance_daily",
+  "template": "template:google_search_console_search_performance@1"
  }
 }

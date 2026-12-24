@@ -2,10 +2,10 @@
 // Do not edit: change the models and run `make codegen`.
 
 export const CBM_MODEL_VERSION = "1.0";
-export const CBM_SCHEMA_REVISION = "0008";
+export const CBM_SCHEMA_REVISION = "0018";
 
 export type CbmDomain = "party" | "sales" | "commerce" | "finance" | "marketing" | "web" | "support" | "people" | "operations" | "communication" | "generic";
-export type CbmEntityName = "party" | "person" | "identifier" | "address" | "location" | "membership" | "party_person_role" | "lead" | "pipeline" | "pipeline_stage" | "opportunity" | "opportunity_stage_history" | "activity" | "quote" | "product" | "product_variant" | "price_list" | "order" | "order_line" | "return" | "cart" | "subscription" | "subscription_event" | "ledger_account" | "invoice" | "invoice_line" | "credit_note" | "settlement" | "payment" | "refund" | "bill" | "bill_line" | "expense" | "journal_entry" | "journal_line" | "tax_line" | "bank_transaction" | "ad_account" | "campaign" | "ad_group" | "ad" | "ad_performance_daily" | "audience_segment" | "email_campaign" | "email_event" | "marketing_touch" | "web_traffic_daily" | "web_session" | "product_event" | "ticket" | "ticket_event" | "csat_response" | "department" | "role" | "employee" | "employment_event" | "attendance_daily" | "payroll_run" | "payroll_line" | "inventory_item" | "stock_level_daily" | "stock_movement" | "purchase_order" | "purchase_order_line" | "shipment" | "booking" | "conversation" | "message" | "custom_entity_def" | "custom_entity_row" | "document";
+export type CbmEntityName = "party" | "person" | "identifier" | "address" | "location" | "membership" | "party_person_role" | "lead" | "pipeline" | "pipeline_stage" | "opportunity" | "opportunity_stage_history" | "activity" | "quote" | "product" | "product_variant" | "price_list" | "order" | "order_line" | "return" | "cart" | "subscription" | "subscription_event" | "ledger_account" | "invoice" | "invoice_line" | "credit_note" | "settlement" | "payment" | "refund" | "bill" | "bill_line" | "expense" | "journal_entry" | "journal_line" | "tax_line" | "bank_transaction" | "ad_account" | "campaign" | "ad_group" | "ad" | "ad_performance_daily" | "audience_segment" | "email_campaign" | "email_event" | "marketing_touch" | "web_traffic_daily" | "web_session" | "product_event" | "ticket" | "ticket_event" | "csat_response" | "department" | "role" | "employee" | "employment_event" | "attendance_daily" | "payroll_run" | "payroll_line" | "inventory_item" | "stock_level_daily" | "stock_movement" | "purchase_order" | "purchase_order_line" | "shipment" | "booking" | "conversation" | "message" | "custom_entity_def" | "custom_entity_row" | "document" | "search_performance_daily" | "cost_centre";
 export type CbmFieldType = "text" | "enum" | "bool" | "integer" | "decimal" | "date" | "timestamp" | "country" | "currency" | "ref" | "money" | "secret";
 export type PiiClass = "none" | "pii" | "sensitive_pii";
 
@@ -3551,6 +3551,88 @@ export interface DocumentRow {
   is_deleted: boolean;
 }
 
+/** How a website did in unpaid search on one day, by search query and page: clicks, impressions, click-through rate, average position. A search engine leaves out rare queries, so the rows add up to less than the site's total. */
+export interface SearchPerformanceDailyRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The day. */
+  date: string | null;
+  /** What people searched for. */
+  query: string | null;
+  /** The page shown. */
+  page: string | null;
+  /** Searchers' country. */
+  country_code: string | null;
+  /** Device type. */
+  device: "desktop" | "mobile" | "tablet" | "other" | null;
+  /** Clicks to the site. */
+  clicks: number | null;
+  /** Times the page was shown. */
+  impressions: number | null;
+  /** Clicks per impression, from 0 to 1. */
+  ctr: string | null;
+  /** Average position in the results; 1 is the top. */
+  position: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
+/** What the books split income and costs by beside the ledgers: a branch, a project, a vehicle. An employee is never one here, though a payroll may keep people as cost centres. */
+export interface CostCentreRow {
+  /** DCS golden ID of the record. */
+  id: string;
+  /** The cost centre's code. */
+  code: string | null;
+  /** The cost centre's name. */
+  name: string | null;
+  /** The cost centre it sits under, by name. */
+  parent_name: string | null;
+  /** The cost centre it sits under, once linked. */
+  parent_cost_centre_id: string | null;
+  /** What it is one of: branches, projects ... (Tally's cost category). */
+  category: string | null;
+  /** Every source record merged into this row: [{source_id, stream, source_pk}]. */
+  source_refs: SourceRef[];
+  /** Source fields kept without a CBM field (no data is lost). */
+  attributes: Record<string, unknown>;
+  /** When the source created the record. */
+  src_created_at: string | null;
+  /** When the source last changed the record. */
+  src_updated_at: string | null;
+  /** Start of this version of the record. */
+  valid_from: string;
+  /** End of this version; empty while it is current. */
+  valid_to: string | null;
+  /** This is the current version. */
+  is_current: boolean;
+  /** When DCS loaded this version. */
+  ingested_at: string;
+  /** Tenant Pipeline Spec version that produced the row. */
+  tps_version: string;
+  /** Ingestion batch the row came from. */
+  batch_id: string;
+  /** Row-level data quality, 0 to 1. */
+  dq_score: string | null;
+  /** Deleted in the source. */
+  is_deleted: boolean;
+}
+
 export interface CbmRows {
   party: PartyRow;
   person: PersonRow;
@@ -3623,6 +3705,8 @@ export interface CbmRows {
   custom_entity_def: CustomEntityDefRow;
   custom_entity_row: CustomEntityRowRow;
   document: DocumentRow;
+  search_performance_daily: SearchPerformanceDailyRow;
+  cost_centre: CostCentreRow;
 }
 
 export interface CbmFieldInfo {
@@ -6506,6 +6590,68 @@ export const CBM_ENTITIES: Readonly<Record<CbmEntityName, CbmEntityInfo>> = {
       language: { type: "text", description: "Language (BCP 47 tag).", pii: "none", needed: false },
       pages: { type: "integer", description: "Pages.", pii: "none", needed: false },
       text: { type: "text", description: "The text read from it.", pii: "pii", needed: false },
+    },
+  },
+  search_performance_daily: {
+    label: "Daily search performance",
+    domain: "web",
+    kind: "fact",
+    description: "How a website did in unpaid search on one day, by search query and page: clicks, impressions, click-through rate, average position. A search engine leaves out rare queries, so the rows add up to less than the site's total.",
+    fields: {
+      date: { type: "date", description: "The day.", pii: "none", needed: true },
+      query: { type: "text", description: "What people searched for.", pii: "none", needed: true },
+      page: { type: "text", description: "The page shown.", pii: "none", needed: true },
+      country_code: { type: "country", description: "Searchers' country.", pii: "none", needed: false },
+      device: {
+        type: "enum",
+        description: "Device type.",
+        pii: "none",
+        needed: false,
+        values: ["desktop", "mobile", "tablet", "other"],
+      },
+      clicks: { type: "integer", description: "Clicks to the site.", pii: "none", needed: true },
+      impressions: { type: "integer", description: "Times the page was shown.", pii: "none", needed: true },
+      ctr: {
+        type: "decimal",
+        description: "Clicks per impression, from 0 to 1.",
+        pii: "none",
+        needed: false,
+      },
+      position: {
+        type: "decimal",
+        description: "Average position in the results; 1 is the top.",
+        pii: "none",
+        needed: false,
+      },
+    },
+  },
+  cost_centre: {
+    label: "Cost centre",
+    domain: "finance",
+    kind: "dimension",
+    description: "What the books split income and costs by beside the ledgers: a branch, a project, a vehicle. An employee is never one here, though a payroll may keep people as cost centres.",
+    fields: {
+      code: { type: "text", description: "The cost centre's code.", pii: "none", needed: false },
+      name: { type: "text", description: "The cost centre's name.", pii: "none", needed: true },
+      parent_name: {
+        type: "text",
+        description: "The cost centre it sits under, by name.",
+        pii: "none",
+        needed: false,
+      },
+      parent_cost_centre_id: {
+        type: "ref",
+        description: "The cost centre it sits under, once linked.",
+        pii: "none",
+        needed: false,
+        ref: "cost_centre",
+      },
+      category: {
+        type: "text",
+        description: "What it is one of: branches, projects ... (Tally's cost category).",
+        pii: "none",
+        needed: true,
+      },
     },
   },
 };

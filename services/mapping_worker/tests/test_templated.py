@@ -265,6 +265,27 @@ def test_a_stock_item_is_a_product_and_an_inventory_item(
     assert decision is not None and (decision.status, decision.problems) == ("AUTO_ACCEPTED", ())
 
 
+def test_a_cost_centre_and_nobody_on_the_payroll(
+    make: Any, entities: dict[str, EntityDef], india: Locale, ctx: dict[str, Any]
+) -> None:
+    centres = make(
+        text("@name"),
+        text("parent", distinct=4),
+        text("category", distinct=2),
+        text("forpayroll", distinct=2, samples=("No", "Yes")),
+        name="cost centres",
+        rows=30,
+    )
+    data = keyed(dataclasses.replace(centres, parser="tally"))
+    proposal = propose(data, entities, india)
+    assert proposal is not None and (proposal.target, proposal.children) == ("cost_centre", ())
+    centre = exprs(proposal, "cost_centre")
+    assert centre["name"] == 'trim(col("@name"))' and set(centre) == {"name", "parent_name", "category"}
+    decision = decide(proposal, data, **ctx)
+    assert decision is not None and (decision.status, decision.problems) == ("AUTO_ACCEPTED", ())
+    assert [f for f in decision.document["row_filters"] if "forpayroll" in f["exclude"]]
+
+
 def test_without_the_books_currency_the_amounts_are_left_out(
     make: Any, entities: dict[str, EntityDef]
 ) -> None:

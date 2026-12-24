@@ -21,11 +21,16 @@ party: a business customer or a vendor, with its address and GSTIN.
 
 **Stock items** become products, and the inventory items the business counts them as. **Godowns** become locations.
 
+**Cost centres** become cost centres, with the name of the one each sits under and their cost category. Tally's
+payroll keeps every employee as a cost centre too (``FORPAYROLL``), with their PAN and bank account, and employee
+groups the same way. The parser gives them tables of their own, and this template leaves out any it still meets
+(ADR-0165).
+
 A voucher's type (Sales, Receipt ...) stays its ``voucher_type``: whether sales vouchers should also become invoices
 and receipts payments is P2-Q9.
 
-A read of a company brings more than this: groups, units, voucher types, bill and cost centre allocations. ``kept``
-says which of its streams are kept in Bronze as they came, without asking the model or a person about them.
+A read of a company brings more than this: groups, units, employees, voucher types, bill and cost centre allocations.
+``kept`` says which of its streams are kept in Bronze as they came, without asking the model or a person about them.
 """
 
 from __future__ import annotations
@@ -281,7 +286,34 @@ GODOWNS = Template(
     key=("key", "guid", "name"),
 )
 
-TEMPLATES = (VOUCHERS, LEDGER_ENTRIES, LEDGERS, LEDGER_LIST, STOCK_ITEMS, GODOWNS)
+COST_CENTRES = Template(
+    name="tally_cost_centres",
+    version=1,
+    description="Tally masters: cost centres, employees left out",
+    target="cost_centre",
+    parser=PARSER,
+    stream="cost centres",
+    roles=(
+        Role("name", ("name",), required=True),
+        Role("key", ("key",)),
+        Role("guid", ("guid",)),
+        Role("parent", ("parent",)),
+        Role("category", ("category",)),
+        Role("payroll", ("forpayroll",)),
+        Role("employee_group", ("isemployeegroup",)),
+    ),
+    fields={
+        "cost_centre": {
+            "name": "name",
+            "parent_name": _said("parent"),
+            "category": _said("category"),
+        },
+    },
+    key=("key", "guid", "name"),
+    row_filters=(_yes("payroll"), _yes("employee_group")),
+)
+
+TEMPLATES = (VOUCHERS, LEDGER_ENTRIES, LEDGERS, LEDGER_LIST, STOCK_ITEMS, GODOWNS, COST_CENTRES)
 _MAPPED = frozenset(t.stream for t in TEMPLATES)
 
 

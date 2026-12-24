@@ -43,7 +43,8 @@ GA4: a `web_traffic_daily` row: source, medium, device (a smart TV other), sessi
 events as conversions, revenue in minor units of the property's currency. **Search Console has no template**: the
 CBM has no place for queries and positions, and putting clicks into sessions would be wrong. Its batches go to the
 rules and to a person (D-04), as any untemplated table does, until a CBM entity for search performance (a CBM
-change, its own ADR) exists; recorded in OPEN_QUESTIONS as P4-Q12.
+change, its own ADR) exists; recorded in OPEN_QUESTIONS as P4-Q12. *(Since P5-T7c it exists, and the template with it:
+ADR-0165.)*
 
 ### 5. What waits
 GA4 landing pages and countries (more dimensions, more rows), several reports a request (`batchRunReports`), and the

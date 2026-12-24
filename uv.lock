@@ -830,7 +830,7 @@ requires-dist = [
 
 [[package]]
 name = "dcs-connector-google-search-console"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "connectors/google_search_console" }
 dependencies = [
     { name = "dcs-connector-sdk" },

@@ -708,3 +708,45 @@ class BankTransaction(CoreEntity):
     balance_minor: Annotated[
         int | None, m.money("Balance after it, in minor units.", synonyms=("balance", "closing balance"))
     ] = None
+
+
+@m.entity(
+    "cost_centre",
+    domain=Domain.FINANCE,
+    kind=DIM,
+    label="Cost centre",
+    description=(
+        "What the books split income and costs by beside the ledgers: a branch, a project, a vehicle. "
+        "An employee is never one here, though a payroll may keep people as cost centres."
+    ),
+    synonyms=("cost centre", "cost centres", "cost center", "profit centre", "cost centre master"),
+)
+class CostCentre(CoreEntity):
+    code: Annotated[
+        str | None,
+        m.text("The cost centre's code.", synonyms=("cost centre code", "cost center code", "cc code")),
+    ] = None
+    name: Annotated[
+        str | None,
+        m.text(
+            "The cost centre's name.",
+            synonyms=("cost centre", "cost centre name", "cost center", "cost center name"),
+            needed=True,
+            required=True,
+        ),
+    ] = None
+    parent_name: Annotated[
+        str | None,
+        m.text("The cost centre it sits under, by name.", synonyms=("parent", "under", "parent cost centre")),
+    ] = None
+    parent_cost_centre_id: Annotated[
+        UUID | None, m.ref("cost_centre", "The cost centre it sits under, once linked.")
+    ] = None
+    category: Annotated[
+        str | None,
+        m.text(
+            "What it is one of: branches, projects ... (Tally's cost category).",
+            synonyms=("category", "cost category", "cost centre category"),
+            needed=True,
+        ),
+    ] = None

@@ -10,7 +10,7 @@ What the connector relies on, from Google's developer documentation (the synthet
   URL-prefix property ``https://www.example.com/`` or a domain property ``sc-domain:example.com``): web search, final
   data, by ``date``, ``query``, ``page``, ``country`` and ``device``, 25,000 rows a page, the next at ``startRow``
   while a page is full (``RowPages``). Rows come as positional ``keys``; the connector names them and writes the row's
-  identity (``rowKey``).
+  identity (``rowKey``) and the two-letter code of its country (``countryCode``; ``countries``, ADR-0165).
 * **Increments by day, with a lookback**: final data arrives two to three days late, so every read starts 3 days
   before the cursor (ADR-0138 §1); a first sync 16 months back, all Google keeps.
 * **Errors**: 401 a token Google refused, 403 a site the sign-in cannot read, 429 a quota. A check lists the sites.
@@ -28,6 +28,7 @@ from urllib.parse import quote
 import requests
 from dlt.sources.helpers.rest_client.paginators import BasePaginator
 
+from dcs_connector_google_search_console.countries import COUNTRIES
 from dcs_connector_sdk.rest import ConnectorError, RestConnector, RestStream
 from dcs_connector_sdk.types import ResolvedConfig
 
@@ -72,18 +73,20 @@ class RowPages(BasePaginator):
 
 
 def named_row(row: Mapping[str, Any]) -> Mapping[str, Any]:
-    """A row as DCS keeps it: its keys by name, its metrics (zero when left out), its identity (``rowKey``)."""
+    """A row as DCS keeps it: its keys by name, its metrics (zero when left out), its country's two-letter code (none
+    when Google does not know the country) and its identity (``rowKey``)."""
     keys = row.get("keys")
     if not isinstance(keys, list) or len(keys) != len(DIMENSIONS):
         raise ValueError("a row that is not the query asked for")
     named = {d: str(k) for d, k in zip(DIMENSIONS, keys, strict=True)}
     metrics = {m: row.get(m, 0) for m in METRICS}
-    return {**named, **metrics, "rowKey": "~".join(named[d] for d in DIMENSIONS)}
+    country = COUNTRIES.get(named["country"].lower())
+    return {**named, **metrics, "countryCode": country, "rowKey": "~".join(named[d] for d in DIMENSIONS)}
 
 
 class GoogleSearchConsole(RestConnector):
     id = "google_search_console"
-    version = "1.0.0"
+    version = "1.1.0"
     BASE_URL = "https://www.googleapis.com"
     START_SETTING = None
     CHECK = ("/webmasters/v3/sites", {})

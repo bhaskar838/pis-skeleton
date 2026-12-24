@@ -121,6 +121,8 @@ OBJECT_TABLES = {
     "godown": "godowns",
     "costcentre": "cost centres",
     "costcategory": "cost categories",
+    "employee": "employees",  # a cost centre of the payroll's (``kind_of``)
+    "employeegroup": "employee groups",
     "currency": "currencies",
     "vouchertype": "voucher types",
     "company": "companies",
@@ -321,6 +323,17 @@ def json_kind(obj: dict[str, Any]) -> str:
     return "object"
 
 
+def kind_of(kind: str, record: Record) -> str:
+    """What an object is a table of. Tally's payroll keeps every employee, with their PAN and bank account, and every
+    group of employees as a cost centre that says so: people are never rows of the business's cost centres (ADR-0165).
+    """
+    if kind == "costcentre":
+        for flag, people in (("isemployeegroup", "employeegroup"), ("forpayroll", "employee")):
+            if record.values.get(flag, "").strip().lower() in ("yes", "true"):
+                return people
+    return kind
+
+
 # ---------------------------------------------------------------------------------------------------- output
 class Emitter:
     """Writes objects and their list items to the sink: an object's row, then its items' rows, depth first. ``keys``
@@ -344,7 +357,8 @@ class Emitter:
             if key and self.keys.again(kind, key):
                 return
             extra = self.keys.columns(kind, key, record)
-        table = self.sink.table((kind,), OBJECT_TABLES.get(kind, kind), kind, None)
+        made = kind_of(kind, record)
+        table = self.sink.table((made,), OBJECT_TABLES.get(made, made), kind, None)
         self._emit(table, record, None, self.member, None, key, extra)
         self.emitted += 1
 

@@ -80,7 +80,8 @@ pytestmark = pytest.mark.integration
 
 EXPORTS = REPO / "fixtures" / "corpus" / "c_arjun_traders"
 MAIN, BRANCH = "Arjun Traders", "अर्जुन ट्रेडर्स (पुणे)"
-# What the corpus' masters leave out: groups (one of the business's own among them), a bank, goods and a godown.
+# What the corpus' masters leave out: groups (one of the business's own among them), a bank, goods, a godown, a cost
+# centre, and a driver, whom Tally's payroll keeps as a cost centre too.
 MASTERS = """
 <GROUP NAME="Current Assets" RESERVEDNAME="Current Assets"><PARENT>&#4; Primary</PARENT></GROUP>
 <GROUP NAME="Sundry Debtors" RESERVEDNAME="Sundry Debtors"><PARENT>Current Assets</PARENT></GROUP>
@@ -97,9 +98,15 @@ MASTERS = """
 <STOCKITEM NAME="Sugar M-30" RESERVEDNAME=""><GUID>i-sugar</GUID><PARENT>&#4; Primary</PARENT>
  <BASEUNITS>kg</BASEUNITS></STOCKITEM>
 <GODOWN NAME="Market Yard" RESERVEDNAME=""><GUID>g-yard</GUID><PARENT>&#4; Primary</PARENT></GODOWN>
+<COSTCENTRE NAME="Pune Branch" RESERVEDNAME=""><GUID>c-pune</GUID><PARENT>&#4; Primary</PARENT>
+ <CATEGORY>Branches</CATEGORY><FORPAYROLL>No</FORPAYROLL></COSTCENTRE>
+<COSTCENTRE NAME="Drivers" RESERVEDNAME=""><GUID>c-drivers</GUID><PARENT>&#4; Primary</PARENT>
+ <CATEGORY>Staff</CATEGORY><FORPAYROLL>Yes</FORPAYROLL><ISEMPLOYEEGROUP>Yes</ISEMPLOYEEGROUP></COSTCENTRE>
+<COSTCENTRE NAME="Ramesh Pawar" RESERVEDNAME=""><GUID>c-ramesh</GUID><PARENT>Drivers</PARENT>
+ <CATEGORY>Staff</CATEGORY><FORPAYROLL>Yes</FORPAYROLL><ISEMPLOYEEGROUP>No</ISEMPLOYEEGROUP></COSTCENTRE>
 """
-MAPPED = {"godowns", "ledgers", "stock_items", "vouchers", "vouchers-ledger_entries"}
-KEPT = {"groups", "stock_groups", "units"}
+MAPPED = {"cost_centres", "godowns", "ledgers", "stock_items", "vouchers", "vouchers-ledger_entries"}
+KEPT = {"employee_groups", "employees", "groups", "stock_groups", "units"}
 HELD = {
     "journal_entry": 91,  # April 2022 to March 2025 from the corpus, 30 vouchers a year, and last week's sale
     "journal_line": 182,
@@ -109,6 +116,7 @@ HELD = {
     "product": 2,
     "inventory_item": 2,
     "location": 1,
+    "cost_centre": 1,
 }
 
 
@@ -396,6 +404,11 @@ async def test_two_companies_of_one_business_reach_core(
                     core_id(tenant, "ledger_account", main, "ledgers", "l-hotel"),
                 )
                 assert tuple(hotel) == ("asset", False, 150050)  # by the group its own group is in
+                centre = await conn.fetchrow(
+                    "SELECT name, parent_name, category FROM core.cost_centre WHERE id = $1",
+                    core_id(tenant, "cost_centre", main, "cost_centres", "c-pune"),
+                )
+                assert tuple(centre) == ("Pune Branch", None, "Branches")  # and nobody on the payroll is one
                 assert await conn.fetchval("SELECT count(*) FROM raw_registry.review_item") == 0
 
             # somebody corrects last week's sale and makes one more, in one of the two companies

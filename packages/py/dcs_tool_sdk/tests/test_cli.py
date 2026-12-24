@@ -11,7 +11,10 @@ from typing import Any
 
 import pytest
 
+from dcs_contracts.tool_fixture import load_fixture
 from dcs_tool_sdk import cli, local
+
+CBM = load_fixture("empty")["cbm_version"]  # this release's
 
 TOOL = """
 import os
@@ -87,7 +90,7 @@ def dcs_tool(*argv: str) -> tuple[int, str]:
 
 def test_validate(tool: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write(tool, manifest("ok"))
-    assert dcs_tool("validate") == (0, "manifest.json: keeps to Tool Manifest v1, CBM 0.16 and ERI 1.0\n")
+    assert dcs_tool("validate") == (0, f"manifest.json: keeps to Tool Manifest v1, CBM {CBM} and ERI 1.0\n")
     broken = manifest("ok", reads=["engine_api_v1.no_such_view"])
     del broken["outputs"]
     path = write(tool, broken, "broken.json")
@@ -111,9 +114,7 @@ def test_run_keeps_the_run_and_says_what_happened(tool: Path) -> None:
     assert result["status"] == "ok" and result["tool_id"] == "acme.rows"
     request = json.loads((tool / "kept" / "in" / "request.json").read_text(encoding="utf-8"))
     assert request["tenant_id"] == "t_fixture000" and request["drp_snapshot_version"]
-    assert (
-        json.loads((tool / "kept" / "in" / "drp.json").read_text(encoding="utf-8"))["cbm_version"] == "0.16"
-    )
+    assert json.loads((tool / "kept" / "in" / "drp.json").read_text(encoding="utf-8"))["cbm_version"] == CBM
 
 
 def test_run_returns_the_tools_exit_code(tool: Path) -> None:

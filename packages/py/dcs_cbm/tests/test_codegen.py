@@ -72,16 +72,16 @@ def breaking(cbm: Cbm, lock: dict[str, Any]) -> list[str]:
 def test_the_committed_files_match_the_models() -> None:
     assert cg.run(CBM, ROOT, check=True) == ["CBM generated files are up to date"]
     lock = cg.read_lock()
-    assert lock is not None and lock["revision"] == "0008"
+    assert lock is not None and lock["revision"] == "0018"
     assert cg.lock_matches(lock, cg.desired_state(CBM, lock))
     assert plan(CBM, lock).empty
 
 
 def test_the_dictionary_follows_its_contract() -> None:
-    doc = cg.field_dictionary(CBM, "0008")
+    doc = cg.field_dictionary(CBM, "0018")
     assert dictionary_errors(doc) == []
-    assert doc["schema_revision"] == "0008" and doc["cbm_version"] == "1.0"
-    assert len(doc["entities"]) == 71 and {e["domain"] for e in doc["entities"]} == {d.value for d in Domain}
+    assert doc["schema_revision"] == "0018" and doc["cbm_version"] == "1.0"
+    assert len(doc["entities"]) == 73 and {e["domain"] for e in doc["entities"]} == {d.value for d in Domain}
     assert [f["name"] for f in doc["common_fields"]] == ["src_created_at", "src_updated_at", "is_deleted"]
     membership = next(e for e in doc["entities"] if e["name"] == "membership")
     fee = next(f for f in membership["fields"] if f["name"] == "fee_minor")
@@ -101,13 +101,16 @@ def test_the_dictionary_follows_its_contract() -> None:
 
 
 def test_the_typescript_types() -> None:
-    ts = cg.typescript(CBM, "0008")
-    assert 'export const CBM_SCHEMA_REVISION = "0008";' in ts
+    ts = cg.typescript(CBM, "0018")
+    assert 'export const CBM_SCHEMA_REVISION = "0018";' in ts
     assert (
         'export type CbmEntityName = "party" | "person" | "identifier" | "address" | "location" | "membership" |'
         in ts
     )
-    assert '| "custom_entity_def" | "custom_entity_row" | "document";' in ts
+    assert (
+        '| "custom_entity_def" | "custom_entity_row" | "document" | "search_performance_daily" | "cost_centre";'
+        in ts
+    )
     assert "export interface MembershipRow {" in ts
     assert "  fee_minor: number | null;" in ts
     assert "  source_refs: SourceRef[];" in ts

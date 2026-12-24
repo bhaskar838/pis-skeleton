@@ -1,6 +1,6 @@
 {
   "lock_version": 1,
-  "revision": "0008",
+  "revision": "0018",
   "quarantine": [
     {
       "name": "id",
@@ -10017,6 +10017,229 @@
         "party_id",
         "language",
         "pages"
+      ]
+    },
+    "search_performance_daily": {
+      "kind": "fact",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "date",
+          "type": "date"
+        },
+        {
+          "name": "query",
+          "type": "text"
+        },
+        {
+          "name": "page",
+          "type": "text"
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "check": "country_code ~ '^[A-Z]{2}$'"
+        },
+        {
+          "name": "device",
+          "type": "text",
+          "check": "device IN ('desktop', 'mobile', 'tablet', 'other')",
+          "values": [
+            "desktop",
+            "mobile",
+            "tablet",
+            "other"
+          ]
+        },
+        {
+          "name": "clicks",
+          "type": "bigint"
+        },
+        {
+          "name": "impressions",
+          "type": "bigint"
+        },
+        {
+          "name": "ctr",
+          "type": "numeric(9,6)"
+        },
+        {
+          "name": "position",
+          "type": "numeric(12,6)"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "date",
+        "query",
+        "page",
+        "country_code",
+        "device",
+        "clicks",
+        "impressions",
+        "ctr",
+        "position"
+      ]
+    },
+    "cost_centre": {
+      "kind": "dimension",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "parent_name",
+          "type": "text"
+        },
+        {
+          "name": "parent_cost_centre_id",
+          "type": "uuid"
+        },
+        {
+          "name": "category",
+          "type": "text"
+        },
+        {
+          "name": "source_refs",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'[]'::jsonb",
+          "check": "jsonb_typeof(source_refs) = 'array'"
+        },
+        {
+          "name": "attributes",
+          "type": "jsonb",
+          "not_null": true,
+          "default": "'{}'::jsonb",
+          "check": "jsonb_typeof(attributes) = 'object'"
+        },
+        {
+          "name": "src_created_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "src_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "valid_from",
+          "type": "timestamptz",
+          "not_null": true
+        },
+        {
+          "name": "valid_to",
+          "type": "timestamptz"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "not_null": true,
+          "default": "true"
+        },
+        {
+          "name": "ingested_at",
+          "type": "timestamptz",
+          "not_null": true,
+          "default": "now()"
+        },
+        {
+          "name": "tps_version",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "batch_id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "dq_score",
+          "type": "numeric(4,3)",
+          "check": "dq_score >= 0 AND dq_score <= 1"
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "not_null": true,
+          "default": "false"
+        }
+      ],
+      "view": [
+        "id",
+        "src_created_at",
+        "src_updated_at",
+        "dq_score",
+        "code",
+        "name",
+        "parent_name",
+        "parent_cost_centre_id",
+        "category"
       ]
     }
   }

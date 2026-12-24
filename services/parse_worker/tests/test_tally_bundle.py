@@ -205,6 +205,29 @@ def test_a_ledgers_group_is_the_nearest_of_tallys_own(tmp_path: Path) -> None:
     assert len(RESERVED_GROUPS) == 28
 
 
+def centre(name: str, more: str = "") -> str:
+    return f'<COSTCENTRE NAME="{name}" RESERVEDNAME=""><CATEGORY>Primary Cost Category</CATEGORY>{more}</COSTCENTRE>'
+
+
+def test_the_people_of_a_payroll_are_no_cost_centres(tmp_path: Path) -> None:
+    """ADR-0165: Tally keeps an employee as a cost centre, beside the branches and projects that are ones."""
+    masters = export(
+        centre("Pune Branch", "<FORPAYROLL>No</FORPAYROLL><ISEMPLOYEEGROUP>No</ISEMPLOYEEGROUP>"),
+        centre("Project X"),
+        centre("Drivers", "<FORPAYROLL>Yes</FORPAYROLL><ISEMPLOYEEGROUP>Yes</ISEMPLOYEEGROUP>"),
+        centre("Ramesh", "<FORPAYROLL> yes </FORPAYROLL><PANNUMBER>ABCPR1234K</PANNUMBER>"),
+    )
+    rows = tables(tmp_path, bundle({"masters-cost-centres.xml": masters}))
+    assert {name: [r["@name"] for r in found] for name, found in rows.items()} == {
+        "cost_centres": ["Pune Branch", "Project X"],
+        "employee_groups": ["Drivers"],
+        "employees": ["Ramesh"],
+    }
+    assert rows["employees"][0]["_key"] == "Ramesh" and "pannumber" not in rows["cost_centres"][0]
+    only_people = export(centre("Ramesh", "<FORPAYROLL>Yes</FORPAYROLL>"))
+    assert set(tables(tmp_path, bundle({"masters-cost-centres.xml": only_people}))) == {"employees"}
+
+
 def test_what_comes_twice_is_kept_once(tmp_path: Path) -> None:
     moved = export(
         voucher("g-1", "20240501", line("Cash", "-1")), ledger("Cash", "Cash-in-Hand", "<GUID>l-1</GUID>")

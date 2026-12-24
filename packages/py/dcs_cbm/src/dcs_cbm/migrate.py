@@ -28,6 +28,7 @@ SCHEMA_VERSIONS: dict[str, str] = {
     "0015": "0.14",  # results.tool_run_log: a run's log lines, per attempt (ADR-0102)
     "0016": "0.15",  # results.insight_pin: insights pinned for the organisation (ADR-0107)
     "0017": "0.16",  # mapping_spec.carried_from: a stream's later batches keep its mapping (ADR-0120)
+    "0018": "0.17",  # search_performance_daily and cost_centre (ADR-0165)
 }
 HEAD_REVISION = max(SCHEMA_VERSIONS)
 CBM_VERSION = SCHEMA_VERSIONS[HEAD_REVISION]

@@ -44,6 +44,7 @@ from dcs_cbm.templates import (
 )
 from dcs_cbm.templates.generic import CUSTOMER_LIST, INVOICE_REGISTER
 from dcs_cbm.templates.tally import (
+    COST_CENTRES,
     GODOWNS,
     LEDGER_ENTRIES,
     LEDGER_LIST,
@@ -221,12 +222,23 @@ def test_tally_stock_items_and_godowns() -> None:
     assert found(["@name", "_key"], parser="tally", stream="godowns")[0] == GODOWNS.id
 
 
+def test_tally_cost_centres_leave_the_payroll_out() -> None:
+    template, columns = found(
+        ["@name", "category", "parent", "forpayroll", "isemployeegroup", "_key"],
+        parser="tally",
+        stream="cost centres",
+    )
+    assert template == COST_CENTRES.id
+    assert (columns["payroll"], columns["employee_group"]) == ("forpayroll", "isemployeegroup")
+    assert [set(reads(f)) for f in COST_CENTRES.row_filters] == [{"payroll"}, {"employee_group"}]
+
+
 def test_what_a_read_of_a_company_only_brings_along_is_kept() -> None:
-    for stream in ("groups", "voucher types", "vouchers / ledger entries / bill allocations"):
+    for stream in ("groups", "employees", "voucher types", "vouchers / ledger entries / bill allocations"):
         assert kept("tally", stream, keyed=True), stream
         assert not kept("tally", stream, keyed=False)  # a file's: a person sent it, and is asked
         assert not kept("postgres", stream, keyed=True)
-    for template in (VOUCHERS, LEDGER_ENTRIES, LEDGERS, STOCK_ITEMS, GODOWNS):
+    for template in (VOUCHERS, LEDGER_ENTRIES, LEDGERS, STOCK_ITEMS, GODOWNS, COST_CENTRES):
         assert template.stream is not None and not kept("tally", template.stream, keyed=True)
     assert not kept("tally", "vouchers / ledger entries", keyed=True)
 

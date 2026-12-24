@@ -2,7 +2,7 @@
   "fixture_version": "1.0",
   "name": "empty",
   "description": "A tenant whose core has no rows: every engine_api_v1 view, empty, and the DRP that says so.",
-  "cbm_version": "0.16",
+  "cbm_version": "0.17",
   "views": {
     "activity": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["occurred_at", "timestamptz"], ["duration_minutes", "bigint"], ["direction", "text"], ["outcome", "text"], ["status", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["lead_id", "uuid"], ["opportunity_id", "uuid"], ["employee_id", "uuid"]],
     "ad": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_group_id", "uuid"], ["campaign_id", "uuid"], ["code", "text"], ["name", "text"], ["format", "text"], ["status", "text"], ["landing_url", "text"]],
@@ -19,6 +19,7 @@
     "campaign": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["ad_account_id", "uuid"], ["platform", "text"], ["code", "text"], ["name", "text"], ["objective", "text"], ["status", "text"], ["starts_on", "date"], ["ends_on", "date"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["budget_minor", "bigint"], ["budget_base_minor", "bigint"], ["utm_source", "text"], ["utm_medium", "text"]],
     "cart": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["person_id", "uuid"], ["party_id", "uuid"], ["status", "text"], ["abandoned_at", "timestamptz"], ["items", "bigint"], ["recovered_order_id", "uuid"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
     "conversation": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["channel", "text"], ["party_id", "uuid"], ["person_id", "uuid"], ["status", "text"], ["started_at", "timestamptz"], ["last_message_at", "timestamptz"], ["messages", "bigint"]],
+    "cost_centre": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["name", "text"], ["parent_name", "text"], ["parent_cost_centre_id", "uuid"], ["category", "text"]],
     "credit_note": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["party_id", "uuid"], ["invoice_id", "uuid"], ["issued_on", "date"], ["reason", "text"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["total_minor", "bigint"], ["total_base_minor", "bigint"]],
     "csat_response": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["kind", "text"], ["ticket_id", "uuid"], ["person_id", "uuid"], ["party_id", "uuid"], ["responded_at", "timestamptz"], ["score", "bigint"], ["scale_max", "bigint"]],
     "custom_entity_def": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["description", "text"]],
@@ -64,6 +65,7 @@
     "refund": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["payment_id", "uuid"], ["order_id", "uuid"], ["party_id", "uuid"], ["refunded_at", "timestamptz"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["amount_minor", "bigint"], ["amount_base_minor", "bigint"]],
     "return": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["number", "text"], ["order_id", "uuid"], ["order_line_id", "uuid"], ["party_id", "uuid"], ["requested_at", "timestamptz"], ["status", "text"], ["resolution", "text"], ["quantity", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["refund_minor", "bigint"], ["refund_base_minor", "bigint"]],
     "role": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["name", "text"], ["code", "text"], ["department_id", "uuid"], ["grade", "text"]],
+    "search_performance_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["date", "date"], ["query", "text"], ["page", "text"], ["country_code", "char(2)"], ["device", "text"], ["clicks", "bigint"], ["impressions", "bigint"], ["ctr", "numeric(9,6)"], ["position", "numeric(12,6)"]],
     "settlement": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["code", "text"], ["gateway", "text"], ["settled_on", "date"], ["bank_reference", "text"], ["status", "text"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["gross_minor", "bigint"], ["gross_base_minor", "bigint"], ["fee_minor", "bigint"], ["fee_base_minor", "bigint"], ["tax_minor", "bigint"], ["tax_base_minor", "bigint"], ["adjustments_minor", "bigint"], ["adjustments_base_minor", "bigint"], ["net_minor", "bigint"], ["net_base_minor", "bigint"]],
     "shipment": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["order_id", "uuid"], ["tracking_number", "text"], ["carrier", "text"], ["status", "text"], ["shipped_at", "timestamptz"], ["delivered_at", "timestamptz"], ["payment_mode", "text"], ["destination_city", "text"], ["destination_state", "text"], ["weight_grams", "numeric(12,3)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["shipping_cost_minor", "bigint"], ["shipping_cost_base_minor", "bigint"], ["cod_amount_minor", "bigint"], ["cod_amount_base_minor", "bigint"]],
     "stock_level_daily": [["id", "uuid"], ["src_created_at", "timestamptz"], ["src_updated_at", "timestamptz"], ["dq_score", "numeric(4,3)"], ["date", "date"], ["inventory_item_id", "uuid"], ["location_id", "uuid"], ["on_hand", "numeric(18,4)"], ["reserved", "numeric(18,4)"], ["currency", "char(3)"], ["fx_rate_to_base", "numeric(18,8)"], ["value_minor", "bigint"], ["value_base_minor", "bigint"]],
@@ -82,7 +84,7 @@
     "tenant_id": "t_fixture000",
     "generated_at": "2026-01-01T00:00:00Z",
     "tps_version": "0.0.0",
-    "cbm_version": "0.16",
+    "cbm_version": "0.17",
     "business_signals": {
       "revenue_model": [],
       "b2c_ratio": null,
@@ -134,6 +136,9 @@
         "present": false
       },
       "conversation": {
+        "present": false
+      },
+      "cost_centre": {
         "present": false
       },
       "credit_note": {
@@ -269,6 +274,9 @@
         "present": false
       },
       "role": {
+        "present": false
+      },
+      "search_performance_daily": {
         "present": false
       },
       "settlement": {

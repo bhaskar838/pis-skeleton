@@ -1,4 +1,4 @@
-"""A Search Console sync maps itself (P4-T7k, plan D9, ADR-0141): each stream of the connector's cassettes goes
+"""A Search Console sync maps itself (P5-T7c, plan D9, ADR-0165): each stream of the connector's cassettes goes
 the way an API batch goes (``golden.py``), and its template's spec is accepted without review and passes its dry
 run.
 
@@ -40,7 +40,6 @@ CONFIG = ResolvedConfig(
     auth_type="oauth2",
     credentials={"access_token": "cassette-access-token"},
 )
-UNTEMPLATED = {"search_performance"}  # the CBM has no place for search queries yet (ADR-0141 §4)
 
 
 @pytest.fixture(scope="module")
@@ -56,7 +55,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 
 def test_every_stream_with_a_template_is_accepted_without_review_and_loads(results: dict[str, Any]) -> None:
-    golden.accepted("google_search_console", results, STREAMS, UNTEMPLATED)
+    golden.accepted("google_search_console", results, STREAMS, set())
 
 
 def test_the_rows_core_would_hold_are_the_golden_ones(results: dict[str, Any]) -> None:

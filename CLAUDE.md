@@ -28,7 +28,8 @@ Commit format: conventional commits.
   `SCHEMA_VERSIONS` in `migrate.py`. `templates/`: mapping templates (ADR-0067), known exports as roles named by
   their headers and the fields they fill; a released template never changes (a new mapping is a new version), and
   `test_templates.py` checks each fits the CBM. `Template.when` (ADR-0163): a child a record makes by what it is; `kept`:
-  Tally's streams that stay in Bronze unasked (the mapping step answers `KEPT`)
+  Tally's streams that stay in Bronze unasked (the mapping step answers `KEPT`); Tally keeps its payroll's people as
+  cost centres, and `formats/tally.kind_of` gives them tables of their own (ADR-0165)
 - `packages/py/dcs_dsl` — Transform DSL (ADR-0043, ADR-0064): Lark grammar, type checker, compiler to DuckDB and Postgres
   SQL with `dsl_*` helpers (`install()`); every function needs cases in `examples.py`, which both engines run, and a
   place in `test_properties.py`'s generator. Patterns go through `regex.py`'s subset, which both engines read alike.
@@ -150,7 +151,7 @@ Commit format: conventional commits.
   `linkedin_ads` (ADR-0140): `vendor_approval`; `AnalyticsWindows` writes Rest.li's query into each address itself
   (structure unencoded, URNs encoded), 30 days a request. `google_analytics_4` and `google_search_console`
   (ADR-0141): aggregated reports, said so in their streams; GA4 reads its property's currency from the Admin API
-  (`HOSTS`); Search Console has no template until the CBM has a place for it (P4-Q12). `mailchimp` and `klaviyo`
+  (`HOSTS`); Search Console's connector adds each row's two-letter country (`countries`, ADR-0165). `mailchimp` and `klaviyo`
   (ADR-0142): Mailchimp's API key names its data centre (`base_for`); Klaviyo's JSON:API attributes are flattened
   beside each `id`. `freshdesk` and `zendesk` (ADR-0143): the helpdesk's address from a setting; Zendesk's
   incremental export by `ExportPages` (`start_time` first, then `cursor`). `google_drive`, `onedrive` and `dropbox`

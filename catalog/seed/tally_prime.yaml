@@ -22,7 +22,7 @@ channels:
     adapter: tally
   file:
     formats: [xlsx, xml, pdf]
-cbm_template: null
+cbm_template: tally
 verified_source: https://help.tallysolutions.com/xml-integration/
 verified_at: "2026-12-21"
 notes: "XML over HTTP to the running TallyPrime (port 9000 by default, its HTTP server enabled in settings): masters

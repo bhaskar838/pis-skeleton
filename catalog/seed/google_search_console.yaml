@@ -1,5 +1,5 @@
 # Google Search Console (analytics). Checked against the vendor's documentation on 2026-12-21 (P4-T1b).
-# DCS ships its connector (ADR-0141): search performance by day, query, page, country and device; no template yet.
+# DCS ships its connector (ADR-0141): search performance by day, query, page, country and device.
 id: google_search_console
 display_name: Google Search Console
 vendor_url: https://search.google.com/search-console
@@ -20,7 +20,7 @@ channels:
     webhooks: null
   file:
     formats: [csv, xlsx]
-cbm_template: null
+cbm_template: google_search_console
 verified_source: https://developers.google.com/webmaster-tools/v1/searchanalytics/query
 verified_at: "2026-12-21"
 notes: "Aggregated rows by query, page, country, device and date; the top rows, not every one; two to three days

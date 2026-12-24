@@ -1,7 +1,7 @@
 {
   "dictionary_version": "1.0",
   "cbm_version": "1.0",
-  "schema_revision": "0008",
+  "schema_revision": "0018",
   "common_fields": [
     {
       "name": "src_created_at",
@@ -12870,6 +12870,265 @@
           "required": false,
           "columns": [
             "text"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "search_performance_daily",
+      "label": "Daily search performance",
+      "domain": "web",
+      "kind": "fact",
+      "description": "How a website did in unpaid search on one day, by search query and page: clicks, impressions, click-through rate, average position. A search engine leaves out rare queries, so the rows add up to less than the site's total.",
+      "synonyms": [
+        "search performance",
+        "search console",
+        "google search console",
+        "search queries",
+        "seo report"
+      ],
+      "fields": [
+        {
+          "name": "date",
+          "type": "date",
+          "description": "The day.",
+          "synonyms": [
+            "date",
+            "day"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": true,
+          "columns": [
+            "date"
+          ]
+        },
+        {
+          "name": "query",
+          "type": "text",
+          "description": "What people searched for.",
+          "synonyms": [
+            "query",
+            "search query",
+            "queries",
+            "top queries"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": false,
+          "columns": [
+            "query"
+          ]
+        },
+        {
+          "name": "page",
+          "type": "text",
+          "description": "The page shown.",
+          "synonyms": [
+            "page",
+            "url",
+            "pages",
+            "top pages"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": false,
+          "columns": [
+            "page"
+          ]
+        },
+        {
+          "name": "country_code",
+          "type": "country",
+          "description": "Searchers' country.",
+          "synonyms": [
+            "country"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "semantic": "country",
+          "columns": [
+            "country_code"
+          ]
+        },
+        {
+          "name": "device",
+          "type": "enum",
+          "description": "Device type.",
+          "synonyms": [
+            "device"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "values": [
+            "desktop",
+            "mobile",
+            "tablet",
+            "other"
+          ],
+          "columns": [
+            "device"
+          ]
+        },
+        {
+          "name": "clicks",
+          "type": "integer",
+          "description": "Clicks to the site.",
+          "synonyms": [
+            "clicks"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": false,
+          "columns": [
+            "clicks"
+          ]
+        },
+        {
+          "name": "impressions",
+          "type": "integer",
+          "description": "Times the page was shown.",
+          "synonyms": [
+            "impressions",
+            "impr"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": false,
+          "columns": [
+            "impressions"
+          ]
+        },
+        {
+          "name": "ctr",
+          "type": "decimal",
+          "description": "Clicks per impression, from 0 to 1.",
+          "synonyms": [
+            "ctr",
+            "click through rate",
+            "clickthrough rate"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "precision": 9,
+          "scale": 6,
+          "columns": [
+            "ctr"
+          ]
+        },
+        {
+          "name": "position",
+          "type": "decimal",
+          "description": "Average position in the results; 1 is the top.",
+          "synonyms": [
+            "position",
+            "average position",
+            "avg position"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "precision": 12,
+          "scale": 6,
+          "columns": [
+            "position"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cost_centre",
+      "label": "Cost centre",
+      "domain": "finance",
+      "kind": "dimension",
+      "description": "What the books split income and costs by beside the ledgers: a branch, a project, a vehicle. An employee is never one here, though a payroll may keep people as cost centres.",
+      "synonyms": [
+        "cost centre",
+        "cost centres",
+        "cost center",
+        "profit centre",
+        "cost centre master"
+      ],
+      "fields": [
+        {
+          "name": "code",
+          "type": "text",
+          "description": "The cost centre's code.",
+          "synonyms": [
+            "cost centre code",
+            "cost center code",
+            "cc code"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "columns": [
+            "code"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "description": "The cost centre's name.",
+          "synonyms": [
+            "cost centre",
+            "cost centre name",
+            "cost center",
+            "cost center name"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": true,
+          "columns": [
+            "name"
+          ]
+        },
+        {
+          "name": "parent_name",
+          "type": "text",
+          "description": "The cost centre it sits under, by name.",
+          "synonyms": [
+            "parent",
+            "under",
+            "parent cost centre"
+          ],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "columns": [
+            "parent_name"
+          ]
+        },
+        {
+          "name": "parent_cost_centre_id",
+          "type": "ref",
+          "description": "The cost centre it sits under, once linked.",
+          "synonyms": [],
+          "pii": "none",
+          "needed": false,
+          "required": false,
+          "ref": "cost_centre",
+          "columns": [
+            "parent_cost_centre_id"
+          ]
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "description": "What it is one of: branches, projects ... (Tally's cost category).",
+          "synonyms": [
+            "category",
+            "cost category",
+            "cost centre category"
+          ],
+          "pii": "none",
+          "needed": true,
+          "required": false,
+          "columns": [
+            "category"
           ]
         }
       ]

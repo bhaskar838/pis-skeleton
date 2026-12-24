@@ -3,6 +3,7 @@ session."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 from dcs_connector_google_search_console import GoogleSearchConsole, RowPages, named_row, query_body
 from dcs_connector_google_search_console.connector import ROWS
+from dcs_connector_google_search_console.countries import COUNTRIES
 from dcs_connector_sdk import contract_test
 from dcs_connector_sdk.cassette import Cassette, load, scrub_errors
 from dcs_connector_sdk.oauth import load_providers
@@ -119,6 +121,23 @@ def test_a_row_that_is_not_the_query_asked_for_is_a_changed_api() -> None:
     with pytest.raises(ValueError, match="not the query"):
         named_row({"keys": ["2026-03-09"]})
     assert named_row(row())["rowKey"] == "2026-03-09~q0~https://kesari-naturals.example/~ind~MOBILE"
+
+
+def test_a_country_has_its_two_letter_code_beside_googles_own() -> None:
+    """ADR-0165: what the CBM holds; ISO 3166-1 has 249 countries, and Kosovo's code is not one of its own."""
+    assert len(COUNTRIES) == 250 and len(set(COUNTRIES.values())) == 250
+    assert all(re.fullmatch(r"[a-z]{3}=[A-Z]{2}", f"{three}={two}") for three, two in COUNTRIES.items())
+    assert [COUNTRIES[c] for c in ("ind", "are", "gbr", "deu", "che", "zaf")] == [
+        "IN",
+        "AE",
+        "GB",
+        "DE",
+        "CH",
+        "ZA",
+    ]
+    assert (named_row(row())["country"], named_row(row())["countryCode"]) == ("ind", "IN")
+    unknown = {**row(), "keys": ["2026-03-09", "q", "https://kesari-naturals.example/", "zzz", "MOBILE"]}
+    assert named_row(unknown)["countryCode"] is None
 
 
 # ------------------------------------------------------------------------------------------------- the check

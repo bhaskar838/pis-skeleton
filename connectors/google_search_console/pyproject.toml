@@ -1,6 +1,6 @@
 [project]
 name = "dcs-connector-google-search-console"
-version = "1.0.0"
+version = "1.1.0"
 description = "DCS connector for Google Search Console: a site's daily search performance, aggregated (P4-T7k)"
 requires-python = ">=3.12,<3.13"
 # A connector stands on the Connector SDK alone (import-linter, ADR-0116): no service code, keys or database.
