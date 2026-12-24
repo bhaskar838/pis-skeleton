@@ -1,5 +1,5 @@
-"""The Bridge's two programs as processes, for tests: the relay (Go) on a test Control DB, and the agent (Go) of a
-machine whose files are in a folder. Both are built once in a run."""
+"""The Bridge's programs as processes, for tests: the relay (Go) on a test Control DB, the agent (Go) of a machine
+whose files are in a folder, and a stand-in for TallyPrime (Go). Each is built once in a run."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ import shutil
 import socket
 import subprocess
 import time
-from collections.abc import Awaitable, Callable, Iterator
+import urllib.request
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -100,6 +101,23 @@ def relay(cluster: Any, s3: dict[str, str], folder: Path) -> Iterator[int]:
         yield port
 
 
+@contextmanager
+def tally(companies: Mapping[str, Path], folder: Path, *options: str) -> Iterator[int]:
+    """A TallyPrime with those companies open, by the folders of their exports (ADR-0162). Gives its port."""
+    port = free_port()
+    program = built("bridge_agent", "./cmd/tally-sim")
+    open_ones = [f"-company={name}={exports}" for name, exports in companies.items()]
+    with process([str(program), f"-listen=127.0.0.1:{port}", *open_ones, *options], folder / "tally.log"):
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            time.sleep(0.1)
+        else:
+            raise AssertionError((folder / "tally.log").read_text()[-3000:])
+        yield port
+
+
 class Machine:
     """A client's machine with the agent on it."""
 
@@ -109,6 +127,7 @@ class Machine:
         self.folder.mkdir()
         self.data.mkdir(mode=0o700)
         self.config = self.folder / "agent.json"
+        self.page = f"127.0.0.1:{free_port()}"
         self.config.write_text(
             json.dumps(
                 {
@@ -116,7 +135,7 @@ class Machine:
                     "ca_file": str(ca),
                     "data_dir": str(self.data),
                     "log_dir": str(self.logs),
-                    "page": f"127.0.0.1:{free_port()}",
+                    "page": self.page,
                 }
             )
         )
@@ -131,6 +150,16 @@ class Machine:
         # as in an office without a proxy, whatever this server's environment says
         env = {"HTTPS_PROXY": "", "https_proxy": "", "NO_PROXY": "*"}
         return process([str(program), "run", "--config", str(self.config)], self.folder / "output.log", env)
+
+    def allows(self, adapter: str, label: str, **values: str) -> None:
+        """Its owner lets DCS read something, on the agent's local page."""
+        asked = urllib.request.Request(
+            f"http://{self.page}/api/resources",
+            data=json.dumps({"adapter": adapter, "label": label, "values": values}).encode(),
+            headers={"Authorization": "Bearer " + (self.data / "page.key").read_text().strip()},
+        )
+        with urllib.request.urlopen(asked, timeout=10) as answer:  # noqa: S310
+            assert answer.status == 201
 
     def tells(self, *command: str) -> subprocess.CompletedProcess[str]:
         """What the machine's administrator reads after typing a command."""

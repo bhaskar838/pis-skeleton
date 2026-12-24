@@ -22,6 +22,7 @@ import (
 	"dcs-pis.app/bridge/agent/internal/policy"
 	"dcs-pis.app/bridge/agent/internal/settings"
 	"dcs-pis.app/bridge/agent/internal/spool"
+	"dcs-pis.app/bridge/agent/internal/tally"
 	"dcs-pis.app/bridge/agent/internal/throttle"
 	"dcs-pis.app/bridge/agent/internal/vault"
 	"dcs-pis.app/bridge/agent/internal/work"
@@ -41,8 +42,8 @@ const (
 	firstCap  = 20
 )
 
-// adapters are the kinds of software this agent reads. Tally's comes with P5-T5a.
-func adapters() []work.Adapter { return nil }
+// adapters are the kinds of software this agent reads.
+func adapters(log *slog.Logger) []work.Adapter { return []work.Adapter{tally.New(log)} }
 
 // run is the agent, until ctx ends. What it logs also goes to console.
 func run(ctx context.Context, path string, console io.Writer) (err error) {
@@ -93,7 +94,7 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	readers := adapters()
+	readers := adapters(log)
 	offers := func(id string) (settings.Resource, bool) { values, _ := owner.Now(); return values.Find(id) }
 	//nolint:contextcheck // its jobs end with Stop, after the connection has
 	engine, err := work.NewEngine(kept, readers, offers, rules.Gate, clock.Now, log)

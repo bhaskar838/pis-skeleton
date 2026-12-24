@@ -567,7 +567,12 @@ Commit format: conventional commits.
   `page` (the owner's page on 127.0.0.1, `web/`: plain files, text only, words for every state and problem, which a test
   checks; its key), `agent` (the loop, `session.go` one connection, `status.go` the problems the local page words). Tests run on `synctest`'s fake clock and against
   `relaytest`. A `_windows.go` file is linted with `GOOS=windows` (`scripts/go.sh` does) and tested by CI's
-  `agent-windows`. `tests/bridge/bridge_programs.py` builds and runs both programs for the integration tests
+  `agent-windows`. `tests/bridge/bridge_programs.py` builds and runs the programs for the integration tests.
+  `internal/tally` (ADR-0162): the companies open in Tally (TDL's Company collection), *List of Accounts* and *Day Book* per
+  month, passed on byte for byte and read on the way (`walk`): an answer about another company, other days or cut short is a
+  `trouble`, an empty export has no part; one question at a time per address, private addresses only. `internal/tallysim`
+  and `cmd/tally-sim` stand in for TallyPrime from a folder of exports per company (never installed; a changed file moves the
+  alteration numbers); a real TallyPrime is not checked yet (P5-Q3)
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through
