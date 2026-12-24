@@ -4,7 +4,8 @@ ADR-0154) and a paired machine's (P5-T8b, ADR-0164).
 **A source's schedule.** ``source.schedule`` holds what its owner chose:
 
 * null: the panel's default interval for its channel (SPEC §5.11: ``wheels.api_sync_minutes``, hourly;
-  ``wheels.db_sync_minutes``, every six hours; ``wheels.computer_sync_minutes``, once a day);
+  ``wheels.db_sync_minutes``, every six hours; ``wheels.computer_sync_minutes``, once a day; a folder on a paired
+  machine ``wheels.folder_sync_minutes``, hourly: a look costs it little, ADR-0168);
 * ``{"every_minutes": n}``: its own interval;
 * ``{"every_minutes": null}``: no scheduled syncs (a person still syncs it from S-08).
 
@@ -21,14 +22,16 @@ starts ``ScheduledSyncWorkflow`` on queue ``control``: ``sources.scheduled_sync`
 reading Tally slows the people who work in it, and an office computer left on overnight is read while nobody does. For
 one that was off, the run says how long the machine may still hold the job back for its office hours
 (``HOLD_MINUTES``: ``wheels.bridge_hold_hours``); after that it is read, gently, in the day. A source read more often
-than once a day holds nothing back. A summer time's hour is followed when the schedules are next synced.
+than once a day holds nothing back, and a firing that finds its machine off or paused makes no run: the next is soon.
+A summer time's hour is followed when the schedules are next synced.
 
 ``SourceSchedulesWorkflow`` makes Temporal match the sources, for one organisation or for all, so a change committed
 here reaches Temporal even when Temporal was briefly out of reach: whatever changes a schedule asks it after committing
 (``ask``), a change to the panel's intervals asks for everyone, and the control worker asks for everyone when it starts.
 
 **Freshness.** A scheduled source's SLO is its interval times the panel's ``wheels.freshness_factor`` (twice, by
-default): it is stale once its last sync that landed data (``source.last_sync_at``) is older than that. S-01 and S-08
+default): it is stale once its last sync that landed data (``source.last_sync_at``) is older than that. A source on a
+paired machine counts as read once a day at most, for an office computer is off at night. S-01 and S-08
 read ``view``, worked out when they ask. ``SourceFreshnessWorkflow``, every quarter of an hour, tells the members whose
 role holds ``sources:write`` once per episode (``source.stale``, ``source.stale_notified_at``) and clears the mark when
 a sync lands again; the organisation's channel carries ``source.status`` both times. A source never synced is
@@ -51,7 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
-from control_api.bridge import OFFLINE_MINUTES, unreadable
+from control_api.bridge import OFFLINE_MINUTES, away, machine, unreadable
 from control_api.consent import has_consent
 from control_api.models import ConnectorVersion, Credential, Membership, Org, Source, SyncRun
 from control_api.notifications import notify
@@ -83,6 +86,7 @@ from dcs_common.ids import workflow_id
 from dcs_contracts.workflows import (
     BRIDGE_CHANNEL,
     CONTROL_TASK_QUEUE,
+    FOLDER_ADAPTERS,
     HOLD_MINUTES,
     OAUTH_TOKEN_KIND,
     READ_CHANNELS,
@@ -103,6 +107,7 @@ log = logging.getLogger(__name__)
 DEFAULT_KEY: Final = "wheels.api_sync_minutes"
 DB_DEFAULT_KEY: Final = "wheels.db_sync_minutes"
 COMPUTER_DEFAULT_KEY: Final = "wheels.computer_sync_minutes"
+FOLDER_DEFAULT_KEY: Final = "wheels.folder_sync_minutes"
 NIGHT_START_KEY: Final = "wheels.bridge_night_start_hour"
 NIGHT_END_KEY: Final = "wheels.bridge_night_end_hour"
 HOLD_KEY: Final = "wheels.bridge_hold_hours"
@@ -112,7 +117,15 @@ CAP_KEY: Final = "wheels.max_concurrent_syncs"
 ORG_BUSY: Final = "org_busy"  # the organisation's syncs are at the panel's cap
 NO_TABLES: Final = "no_tables"  # a database source whose owner has chosen no table yet
 SETTINGS: Final = frozenset(  # a change asks every source's schedule again
-    {DEFAULT_KEY, DB_DEFAULT_KEY, COMPUTER_DEFAULT_KEY, MIN_KEY, NIGHT_START_KEY, NIGHT_END_KEY}
+    {
+        DEFAULT_KEY,
+        DB_DEFAULT_KEY,
+        COMPUTER_DEFAULT_KEY,
+        FOLDER_DEFAULT_KEY,
+        MIN_KEY,
+        NIGHT_START_KEY,
+        NIGHT_END_KEY,
+    }
 )
 DAY_MINUTES: Final = 24 * 60
 CHANGED_ACTION: Final = "source.schedule_changed"
@@ -159,10 +172,12 @@ class Policy:
     night: tuple[int, int] = (1, 5)  # hours of the organisation's day
     hold_hours: int = 4
     offline_minutes: int = 5
+    folder_minutes: int = 60
 
-    def default_for(self, channel: str) -> int:
+    def default_for(self, channel: str, adapter: str | None = None) -> int:
+        """``adapter``: what reads a paired machine's source there."""
         if channel == BRIDGE_CHANNEL:
-            return self.computer_minutes
+            return self.folder_minutes if adapter in FOLDER_ADAPTERS else self.computer_minutes
         return self.db_minutes if channel == "database" else self.default_minutes
 
 
@@ -177,7 +192,12 @@ async def policy_of(config: Any) -> Policy:
         (await config.get_int(NIGHT_START_KEY), await config.get_int(NIGHT_END_KEY)),
         await config.get_int(HOLD_KEY),
         await config.get_int(OFFLINE_MINUTES),
+        await config.get_int(FOLDER_DEFAULT_KEY),
     )
+
+
+def adapter_of(source: Source) -> str | None:
+    return (source.config or {}).get("adapter")
 
 
 # ---------------------------------------------------------------- what a source's schedule is
@@ -196,13 +216,16 @@ def stored(kind: Kind, every_minutes: int | None) -> dict[str, Any] | None:
     return {"every_minutes": every_minutes if kind == "custom" else None}
 
 
-def interval_of(choice: Mapping[str, Any] | None, policy: Policy, channel: str = "api") -> int | None:
+def interval_of(
+    choice: Mapping[str, Any] | None, policy: Policy, channel: str = "api", adapter: str | None = None
+) -> int | None:
     """The interval that runs, in minutes (None: no scheduled syncs): never below the panel's shortest."""
     kind = kind_of(choice)
     if kind == "off":
         return None
-    wanted = policy.default_for(channel) if kind == "default" else int((choice or {})["every_minutes"])
-    return max(wanted, policy.min_minutes)
+    if kind == "default":
+        return max(policy.default_for(channel, adapter), policy.min_minutes)
+    return max(int((choice or {})["every_minutes"]), policy.min_minutes)
 
 
 def _spread(source_id: str) -> int:
@@ -251,10 +274,11 @@ def plan(
     org_active: bool = True,
     zone: str = "UTC",
     now: datetime | None = None,
+    adapter: str | None = None,
 ) -> Plan:
     """``zone``: the organisation's time zone, for a source read at night; ``now`` says its offset from UTC."""
     kind = kind_of(choice)
-    every = interval_of(choice, policy, channel)
+    every = interval_of(choice, policy, channel, adapter)
     if channel not in SYNCED_CHANNELS or status == "deleted" or not org_active or every is None:
         return Plan(kind, None)
     offset = (
@@ -276,13 +300,19 @@ class Freshness:
 
 
 def freshness(
-    status: str, every_minutes: int | None, last_sync_at: datetime | None, factor: int, now: datetime
+    status: str,
+    every_minutes: int | None,
+    last_sync_at: datetime | None,
+    factor: int,
+    now: datetime,
+    channel: str = "api",
 ) -> Freshness:
     """Whether a source's data is as fresh as its schedule promises: stale once its last sync that landed data is
-    older than its interval times ``factor``."""
+    older than its interval times ``factor``. An office computer is off at night: what one holds is promised by the
+    day, however often DCS looks."""
     if every_minutes is None or status in ("paused", "deleted"):
         return Freshness("off")
-    slo = every_minutes * factor
+    slo = (max(every_minutes, DAY_MINUTES) if channel == BRIDGE_CHANNEL else every_minutes) * factor
     if last_sync_at is None:
         return Freshness("unknown", slo)
     due = last_sync_at + timedelta(minutes=slo)
@@ -291,13 +321,13 @@ def freshness(
 
 def view(source: Source, policy: Policy, now: datetime) -> tuple[SourceScheduleOut, SourceFreshnessOut]:
     """S-01's and S-08's schedule and freshness of a synced source."""
-    every = interval_of(source.schedule, policy, source.channel)
-    fresh = freshness(source.status, every, source.last_sync_at, policy.factor, now)
+    every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
+    fresh = freshness(source.status, every, source.last_sync_at, policy.factor, now, source.channel)
     return (
         SourceScheduleOut(
             kind=kind_of(source.schedule),
             every_minutes=every,
-            default_minutes=policy.default_for(source.channel),
+            default_minutes=policy.default_for(source.channel, adapter_of(source)),
             min_minutes=policy.min_minutes,
             paused=source.status == "paused",
         ),
@@ -366,15 +396,18 @@ async def plans_of(session: AsyncSession, org: Org, policy: Policy) -> list[tupl
     """Every synced source of ``org`` with what its schedule should be; deleted ones too, so their schedules go."""
     rows = (
         await session.execute(
-            select(Source.id, Source.channel, Source.status, Source.schedule)
+            select(Source.id, Source.channel, Source.status, Source.schedule, Source.config["adapter"].astext)
             .where(Source.org_id == org.id, Source.channel.in_(SYNCED_CHANNELS))
             .order_by(Source.id)
         )
     ).all()
     active, zone = org.status == "active", zone_of(org.business_profile)
     return [
-        (str(sid), plan(str(sid), channel, status, choice, policy, org_active=active, zone=zone))
-        for sid, channel, status, choice in rows
+        (
+            str(sid),
+            plan(str(sid), channel, status, choice, policy, org_active=active, zone=zone, adapter=adapter),
+        )
+        for sid, channel, status, choice, adapter in rows
     ]
 
 
@@ -468,6 +501,9 @@ class SourceScheduleActivities:
                 return ScheduledSync(reason="no_consent")
             over_bridge = source.channel == BRIDGE_CHANNEL
             why = await (unreadable(s, org_id, source.config) if over_bridge else self._unready(s, source))
+            stats = await self._held_back(source) if over_bridge and why is None else {}
+            if why is None and over_bridge and not stats[HOLD_MINUTES]:
+                why = await self._away(s, source)
             if why is not None:
                 return ScheduledSync(reason=why)
             busy = await s.scalar(
@@ -489,7 +525,7 @@ class SourceScheduleActivities:
                 source_id=source_id,
                 trigger=inp.trigger,
                 status="queued",
-                stats=await self._held_back(source) if over_bridge else {},
+                stats=stats,
                 workflow_id=sync_workflow_id(inp.tenant_id, inp.source_id),
             )
             s.add(run)
@@ -520,9 +556,19 @@ class SourceScheduleActivities:
     async def _held_back(self, source: Source) -> dict[str, int]:
         """How long the machine may hold the job back for its office hours: only a source read at night waits."""
         policy = await policy_of(self.config)
-        every = interval_of(source.schedule, policy, source.channel)
+        every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
         night = every is not None and at_night(source.channel, every)
         return {HOLD_MINUTES: policy.hold_hours * 60 if night else 0}
+
+    async def _away(self, s: AsyncSession, source: Source) -> str | None:
+        """Why the source's machine would not answer now. One read by day is not waited for: the next firing is soon,
+        and a computer that is off every evening would leave a run a night that failed."""
+        config = source.config or {}
+        agent, _ = await machine(
+            s, source.org_id, uuid.UUID(config["agent_id"]), uuid.UUID(config["resource_id"])
+        )
+        offline_after = timedelta(minutes=await self.config.get_int(OFFLINE_MINUTES))
+        return away(agent, offline_after, _now()) if agent is not None else None
 
     @activity.defn(name=END_SCHEDULED_SYNC_ACTIVITY)
     async def end_scheduled_sync(self, inp: EndScheduledSyncInput) -> bool:
@@ -583,8 +629,10 @@ class SourceScheduleActivities:
                 people: list[uuid.UUID] | None = None
                 for source in sources:
                     checked += 1
-                    every = interval_of(source.schedule, policy, source.channel)
-                    found = freshness(source.status, every, source.last_sync_at, policy.factor, now)
+                    every = interval_of(source.schedule, policy, source.channel, adapter_of(source))
+                    found = freshness(
+                        source.status, every, source.last_sync_at, policy.factor, now, source.channel
+                    )
                     if found.state == "stale" and source.stale_notified_at is None:
                         source.stale_notified_at = now
                         if people is None:

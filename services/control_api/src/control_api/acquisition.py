@@ -113,12 +113,18 @@ class Known:
             return self.connector is not None
         if channel == "DATABASE":
             return self.engine_shipped
-        return channel == "FILE" or (channel == "BRIDGE" and self.adapter in BRIDGE_ADAPTERS)
+        if (
+            channel == "BRIDGE"
+        ):  # without an adapter of its own: the folder its exports are kept in (ADR-0168)
+            return self.adapter is None or self.adapter in BRIDGE_ADAPTERS
+        return channel == "FILE"
 
 
 def available(entry: Known | None, channel: str, options: Iterable[str]) -> list[str]:
-    """The channels of a tool the owner can use now, best first: files when this deployment builds no other."""
-    now = [c for c in (channel, *options) if (entry.reads(c) if entry else c == "FILE")]
+    """The channels of a tool the owner can use now, best first: files when this deployment builds no other. Of a tool
+    the catalog does not know (or no longer offers): its files, by hand or from the folder they are kept in."""
+    known = ("FILE", "BRIDGE") if channel == "FILE" else ("FILE",)
+    now = [c for c in (channel, *options) if (entry.reads(c) if entry else c in known)]
     return now or ["FILE"]
 
 
@@ -147,8 +153,9 @@ def route(entry: Known | None, deployment: str | None) -> Route:
     it runs, which decides only for a tool the catalog does not know or one that runs either way (``hybrid``)."""
     where = entry.deployment if entry is not None and entry.deployment != "hybrid" else deployment
     if entry is None:
-        # Files now; the AI navigator later for a web app; DCS's people when nothing else works.
-        return _files(None, ("CONCIERGE",) if where in ON_PREMISES else ("BROWSER", "CONCIERGE"))
+        # Files now, or the folder they are kept in read by the Bridge; the AI navigator later for a web app; DCS's
+        # people when nothing else works.
+        return _files(None, ("BRIDGE", "CONCIERGE") if where in ON_PREMISES else ("BROWSER", "CONCIERGE"))
     if entry.connector is not None and entry.coverage in ("FULL", "PARTIAL"):
         complement = None
         if entry.coverage == "PARTIAL" and entry.gaps:
@@ -172,7 +179,7 @@ def route(entry: Known | None, deployment: str | None) -> Route:
         effort = "HIGH" if where in ON_PREMISES else "MED"
         return Route("DATABASE", effort, options=("FILE",), guide_id=entry.guide)
     if where in ON_PREMISES:
-        return _files(entry.guide, ("CONCIERGE",))
+        return _files(entry.guide, ("BRIDGE", "CONCIERGE"))
     if entry.recipe:
         return Route("BROWSER", "MED", recipe_id=entry.recipe, guide_id=entry.guide)
     return _files(entry.guide, ("BROWSER",))

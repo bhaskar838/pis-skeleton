@@ -46,6 +46,14 @@ type Field struct {
 	Title   string `json:"title"`
 	Default string `json:"default,omitempty"`
 	Secret  bool   `json:"secret,omitempty"`
+	// The answers to choose from, when there are only a few.
+	Choices []Choice `json:"choices,omitempty"`
+}
+
+// Choice is one of a field's answers.
+type Choice struct {
+	Value string `json:"value"`
+	Title string `json:"title"`
 }
 
 // Output takes what a job reads.

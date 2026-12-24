@@ -133,10 +133,20 @@ def test_a_sync_that_hands_files_over_counts_no_rows_of_its_own() -> None:
     synced = run("succeeded", stats)
     out = _run_out(synced, None)
     assert (out.rows, out.datasets) == (None, None)
-    detail = _detail(synced, None, Source(name="Acme", channel="bridge"))
+    detail = _detail(synced, None, Source(name="Acme", channel="bridge", config={"adapter": "tally"}))
     assert (detail.files, detail.size) == (1, 52_000)
+    assert detail.bridge is not None and detail.bridge.model_dump() == {
+        "adapter": "tally",
+        "seen_before": None,
+        "still_changing": None,
+        "too_large": None,
+    }
+    left = {"seen_before": 40, "still_changing": 1, "too_large": 0}
+    folder = Source(name="Exports", channel="bridge", config={"adapter": "files"})
+    said = _detail(run("succeeded", {**stats, "bridge": {"left": left}}), None, folder).bridge
+    assert said is not None and said.model_dump() == {"adapter": "files", **left}
     app = _detail(run("succeeded", {"records": 3}), None, Source(name="Shop", channel="api"))
-    assert (app.files, app.size, app.rows) == (None, None, 3)
+    assert (app.files, app.size, app.rows, app.bridge) == (None, None, 3, None)
 
 
 def test_source_patch() -> None:

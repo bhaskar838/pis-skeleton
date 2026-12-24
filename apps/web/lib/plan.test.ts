@@ -183,6 +183,22 @@ describe("O-03's plan (P4-T9b)", () => {
     expect(otherWays(item())).toEqual([]);
   });
 
+  it("calls DCS Bridge a folder on their computer where a tool goes by its exports", () => {
+    const till = item({
+      channel: "FILE",
+      offered: "FILE",
+      options: ["BRIDGE", "CONCIERGE"],
+      available: ["FILE", "BRIDGE"],
+    });
+    expect(otherWays(till)[0]).toEqual({
+      channel: "BRIDGE",
+      label: "A folder on your computer",
+      href: "/sources/bridge?plan=i1",
+    });
+    const books = item({ channel: "DATABASE", offered: "DATABASE", options: ["BRIDGE"], available: ["DATABASE", "BRIDGE"] });
+    expect(otherWays(books).map((w) => w.label)).toEqual(["DCS Bridge"]);
+  });
+
   it("says when a channel cannot be used yet and what is offered meanwhile", () => {
     expect(channelLine(item())).toBe("Connect the app");
     expect(channelLine(item({ channel: "BRIDGE", built: false, offered: "FILE" }))).toBe(

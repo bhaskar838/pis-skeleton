@@ -145,8 +145,10 @@ def test_parts_are_in_order_apart_and_no_larger_than_dcs_takes() -> None:
         checked([files[0], files[0]], 9999, 9999)
     with pytest.raises(BrokenAnswerError, match="share a piece"):
         checked(files[::-1], 9999, 9999)
+    again, _ = answered((1, b"a" * 3000), (1, b"a" * 3000))
     with pytest.raises(BrokenAnswerError, match="the same file"):
-        checked([files[0], BridgeFile(files[1].part, "0.xml")], 9999, 9999)
+        checked([BridgeFile(p, "0.xml") for p in again.parts], 9999, 9999)
+    checked([files[0], BridgeFile(files[1].part, "0.xml")], 9999, 9999)  # two of one name, from two folders
     whole = BridgeBundle("all.zip", "x/y", tuple(files))
     checked([whole], 6000, 3000)
     with pytest.raises(BrokenAnswerError, match="larger than DCS takes"):

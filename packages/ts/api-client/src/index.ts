@@ -84,6 +84,7 @@ export type SourceCheck = Schemas["SourceCheckOut"];
 export type SourceDiscover = Schemas["SourceDiscoverOut"];
 export type DiscoveredStream = Schemas["DiscoveredStreamOut"];
 export type SourceRunStream = Schemas["RunStreamOut"];
+export type SourceRunBridge = Schemas["RunBridgeOut"];
 /** An OAuth sign-in at the vendor, started (P4-T5b, ADR-0122). */
 export type OAuthStart = Schemas["OAuthStartOut"];
 

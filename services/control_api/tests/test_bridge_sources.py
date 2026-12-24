@@ -1,7 +1,7 @@
 """Tally companies as sources (P5-T8b, ADR-0164) on a real Control DB: asking a paired machine which companies are open
 in Tally, making one a source, reading it on another machine, syncing it by hand and by schedule, and who may do and
-see what. The machine is a stand-in: the job's row is written by the acquire worker's login and answered by the relay's.
-No log line or audit detail holds a company's name."""
+see what; and folders as sources (P5-T5d, ADR-0168). The machine is a stand-in: the job's row is written by the acquire
+worker's login and answered by the relay's. No log line or audit detail holds a company's name."""
 
 from __future__ import annotations
 
@@ -47,6 +47,14 @@ pytestmark = pytest.mark.integration
 
 TALLY = {"id": str(uuid.uuid4()), "adapter": "tally", "label": "Tally", "state": "ready", "engine": None}
 ERP = {"id": str(uuid.uuid4()), "adapter": "sql", "label": "Billing", "state": "ready", "engine": "mssql"}
+FOLDER = {
+    "id": str(uuid.uuid4()),
+    "adapter": "files",
+    "label": "Busy exports",
+    "state": "ready",
+    "engine": None,
+}
+REPORTS = {**FOLDER, "id": str(uuid.uuid4()), "adapter": "report_spool", "label": "Printed"}
 BOOKS = {"guid": "3f1a9c52-0000-4000-8000-0000000000a1", "name": "Meenakshi Silks 2024-26"}
 SHOP = {"guid": "3f1a9c52-0000-4000-8000-0000000000b2", "name": "Meenakshi Retail"}
 
@@ -59,7 +67,7 @@ async def org(control: Any) -> dict[str, Any]:
 
 @pytest.fixture
 async def agent(cluster: Any, org: dict[str, Any]) -> uuid.UUID:
-    return await seed_agent(cluster, org["id"], resources=[TALLY, ERP])
+    return await seed_agent(cluster, org["id"], resources=[TALLY, ERP, FOLDER, REPORTS])
 
 
 @pytest.fixture(autouse=True)
@@ -288,7 +296,13 @@ async def test_a_company_becomes_a_source(
         "resource_id": TALLY["id"],
         "company": BOOKS,
         "from_day": "2024-04-01",
-        "machine": {"hostname": "ACCOUNTS-PC", "online": True, "paused": False, "state": "ready"},
+        "machine": {
+            "hostname": "ACCOUNTS-PC",
+            "label": "Tally",
+            "online": True,
+            "paused": False,
+            "state": "ready",
+        },
     }
     assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 1440
     assert src["freshness"]["state"] == "unknown" and src["freshness"]["slo_minutes"] == 2880
@@ -328,8 +342,14 @@ async def test_what_is_refused(control: Any, org: dict[str, Any], agent: uuid.UU
     elsewhere = str(uuid.uuid4())
     for over, errors in (
         ({"agent_id": elsewhere}, ["/agent_id: not one of the paired computers"]),
-        ({"resource_id": elsewhere}, ["/resource_id: not a Tally that computer lets DCS read"]),
-        ({"resource_id": ERP["id"]}, ["/resource_id: not a Tally that computer lets DCS read"]),
+        ({"resource_id": elsewhere}, ["/resource_id: not something that computer lets DCS read"]),
+        ({"resource_id": ERP["id"]}, ["/resource_id: not something that computer lets DCS read"]),
+        ({"company": None}, ["/company: choose one of the companies open there"]),
+        ({"resource_id": FOLDER["id"]}, ["/company: only a Tally has one"]),
+        (
+            {"resource_id": FOLDER["id"], "company": None, "from_day": "2024-04-01"},
+            ["/from_day: only a Tally has one"],
+        ),
     ):
         r = await post(control, org, body(agent, **over))
         assert r.status_code == 422 and r.json()["errors"] == errors, r.text
@@ -371,6 +391,93 @@ async def test_a_company_is_read_once_however_often_it_is_asked_for(
     assert {r.status_code, r2.status_code} <= {201, 409} and 409 in (r.status_code, r2.status_code)
 
 
+# ------------------------------------------------------------------------------------------- a folder as a source
+async def folder(control: Any, org: dict[str, Any], agent: uuid.UUID, **over: Any) -> dict[str, Any]:
+    return await made(control, org, agent, company=None, **{"resource_id": FOLDER["id"], **over})
+
+
+async def test_a_folder_becomes_a_source(
+    control: Any, org: dict[str, Any], agent: uuid.UUID, acts: ss.SourceScheduleActivities
+) -> None:
+    src = await folder(control, org, agent, name="Busy")
+    assert src["bridge"] == {
+        "adapter": "files",
+        "agent_id": str(agent),
+        "resource_id": FOLDER["id"],
+        "company": None,
+        "from_day": None,
+        "machine": {
+            "hostname": "ACCOUNTS-PC",
+            "label": "Busy exports",
+            "online": True,
+            "paused": False,
+            "state": "ready",
+        },
+    }
+    assert src["schedule"]["every_minutes"] == src["schedule"]["default_minutes"] == 60  # looked at by day
+    # as acquire_worker.bridge reads it: which files, only the machine knows
+    assert await config_of(control, src["id"]) == {
+        "adapter": "files",
+        "agent_id": str(agent),
+        "resource_id": FOLDER["id"],
+        "settings": {},
+    }
+    async with control.state.db.platform_tx() as s:
+        kept = await s.scalar(select(Source.catalog_id).where(Source.id == uuid.UUID(src["id"])))
+    assert kept is None
+    assert (await audited(control, org))[-1] == (
+        "source.created",
+        {"channel": "bridge", "adapter": "files", "agent_id": str(agent)},
+    )
+    run, tally = ActivityEnvironment().run, await made(control, org, agent)
+    await run(acts.sync, SourceSchedulesInput(org["id"], org["tenant"]))
+    (machine,) = (await control.client.get("/v1/bridge/agents", headers=org["headers"])).json()
+    read_by = {r["id"]: r["source_id"] for r in machine["resources"]}
+    assert read_by.pop(FOLDER["id"]) == src["id"] and set(read_by.values()) == {
+        None
+    }  # a Tally's are its companies
+    every = {
+        k: acts._client().schedules[sync_schedule_id(org["tenant"], one["id"])].spec.intervals[0].every
+        for k, one in (("folder", src), ("tally", tally))
+    }
+    assert every == {"folder": timedelta(hours=1), "tally": timedelta(days=1)}
+    fired = await run(acts.scheduled_sync, ScheduledSyncInput(org["id"], org["tenant"], src["id"]))
+    (queued,) = await runs_of(control, src["id"])
+    assert str(queued.id) == fired.sync_run_id and queued.stats == {HOLD_MINUTES: 0}
+
+
+async def test_a_folder_is_read_once_and_may_be_another(
+    control: Any, cluster: Any, org: dict[str, Any], agent: uuid.UUID
+) -> None:
+    src = await folder(control, org, agent, name="Busy")
+    again = await post(control, org, body(agent, company=None, resource_id=FOLDER["id"], name="Twice"))
+    assert again.status_code == 409 and again.json()["type"].endswith("/folder-already-read")
+    assert again.json()["source_id"] == src["id"]
+    other = {**FOLDER, "id": str(uuid.uuid4()), "label": "New exports"}
+    new_pc = await seed_agent(cluster, org["id"], resources=[other], hostname="NEW-PC")
+    second = await folder(control, org, new_pc, name="New", resource_id=other["id"])
+
+    there = {"agent_id": str(new_pc), "resource_id": other["id"]}
+    r = await patch(control, org, src, {"bridge": there})
+    assert r.status_code == 409 and r.json()["source_id"] == second["id"], r.text
+    assert (await patch(control, org, second, {"bridge": there})).status_code == 200  # as it is
+    here = {"agent_id": str(agent), "resource_id": FOLDER["id"]}
+    for sent, errors in (
+        ({**here, "from_day": "2024-04-01"}, ["/bridge/from_day: only a Tally has one"]),
+        (
+            {**here, "resource_id": REPORTS["id"]},
+            ["/bridge/resource_id: not such a folder that computer lets DCS read"],
+        ),
+    ):
+        r = await patch(control, org, src, {"bridge": sent})
+        assert r.status_code == 422 and r.json()["errors"] == errors, r.text
+    async with control.state.db.platform_tx() as s:
+        await s.execute(update(Source).where(Source.id == uuid.UUID(second["id"])).values(status="deleted"))
+    r = await patch(control, org, src, {"bridge": there})
+    assert r.status_code == 200 and r.json()["bridge"]["machine"]["label"] == "New exports", r.text
+    assert (await config_of(control, src["id"]))["resource_id"] == other["id"]
+
+
 # ---------------------------------------------------------------------------------------------------- its changes
 async def patch(control: Any, org: dict[str, Any], src: dict[str, Any], sent: dict[str, Any]) -> Any:
     return await control.client.patch(f"/v1/sources/{src['id']}", json=sent, headers=org["headers"])
@@ -394,7 +501,13 @@ async def test_another_computer_reads_the_same_company(
         **where,
         "company": BOOKS,
         "from_day": None,
-        "machine": {"hostname": "NEW-PC", "online": True, "paused": False, "state": "unreachable"},
+        "machine": {
+            "hostname": "NEW-PC",
+            "label": "Tally",
+            "online": True,
+            "paused": False,
+            "state": "unreachable",
+        },
     }
     assert (await config_of(control, src["id"]))["settings"] == {"company": BOOKS, "year_starts": 4}
     assert (await audited(control, org))[-1] == ("source.updated", {"bridge": {"agent_id": str(new_pc)}})
@@ -536,8 +649,15 @@ async def test_a_firing_says_how_long_the_office_hours_may_hold_it(
     assert night.trigger == "schedule" and night.stats == {HOLD_MINUTES: 240}
     await end_runs(control, src["id"])
     await patch(control, org, src, {"schedule": {"kind": "custom", "every_minutes": 180}})
-    second = await run(acts.scheduled_sync, fire)
-    (often,) = [r for r in await runs_of(control, src["id"]) if str(r.id) == second.sync_run_id]
+    # by day nobody waits for a computer that is off or paused: no run fails for it, and the next firing is soon
+    assert await run(acts.scheduled_sync, fire) == ScheduledSync(reason="agent_offline")
+    for paused, answer in ((True, ScheduledSync(reason="agent_paused")), (False, None)):
+        there = await seed_agent(cluster, org["id"], resources=[TALLY], paused=paused)
+        where = {"agent_id": str(there), "resource_id": TALLY["id"]}
+        assert (await patch(control, org, src, {"bridge": where})).status_code == 200
+        fired = await run(acts.scheduled_sync, fire)
+        assert answer is None or fired == answer
+    (often,) = [r for r in await runs_of(control, src["id"]) if str(r.id) == fired.sync_run_id]
     assert often.stats == {HOLD_MINUTES: 0}
 
 

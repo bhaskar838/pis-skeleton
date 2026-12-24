@@ -568,14 +568,18 @@ class Value(_message.Message):
     def __init__(self, text: _Optional[str] = ..., whole: _Optional[int] = ..., truth: _Optional[bool] = ..., null: _Optional[bool] = ...) -> None: ...
 
 class CollectFiles(_message.Message):
-    __slots__ = ("max_files", "max_file_bytes", "resend")
+    __slots__ = ("max_files", "max_file_bytes", "resend", "last_kept_job_id", "max_bytes")
     MAX_FILES_FIELD_NUMBER: _ClassVar[int]
     MAX_FILE_BYTES_FIELD_NUMBER: _ClassVar[int]
     RESEND_FIELD_NUMBER: _ClassVar[int]
+    LAST_KEPT_JOB_ID_FIELD_NUMBER: _ClassVar[int]
+    MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
     max_files: int
     max_file_bytes: int
     resend: bool
-    def __init__(self, max_files: _Optional[int] = ..., max_file_bytes: _Optional[int] = ..., resend: _Optional[bool] = ...) -> None: ...
+    last_kept_job_id: str
+    max_bytes: int
+    def __init__(self, max_files: _Optional[int] = ..., max_file_bytes: _Optional[int] = ..., resend: _Optional[bool] = ..., last_kept_job_id: _Optional[str] = ..., max_bytes: _Optional[int] = ...) -> None: ...
 
 class JobAccepted(_message.Message):
     __slots__ = ("job_id", "attempt")

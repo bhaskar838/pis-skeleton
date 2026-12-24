@@ -40,7 +40,7 @@ import { DatabaseTables } from "@/components/sources/database-tables";
 import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
-import { adapterLabel, fromDayText, machineState, tallyPlaces } from "@/lib/bridge";
+import { adapterLabel, fromDayText, isFolder, machineState, placesOf } from "@/lib/bridge";
 import { authLabel, connectorLabel, needsSignIn, oauthAuth, providerLabel, signinNotice } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
@@ -216,7 +216,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
   const database = source.database ?? undefined;
   const api = source.api ?? database; // how it signs in: an app's or a database's
   const bridge = source.bridge ?? undefined;
-  const lastReason = last ? runReason(last.reason, source.channel) : undefined;
+  const lastReason = last ? runReason(last.reason, source.channel, bridge?.adapter) : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -334,15 +334,20 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
 
 /** What is read on which paired computer, and how that computer stands (P5-T8b, ADR-0164). */
 function OnComputer({ source, bridge, canWrite }: { source: Source; bridge: BridgeSource; canWrite: boolean }) {
-  const machine = machineState(bridge.machine);
+  const machine = machineState(bridge.machine, bridge.adapter);
+  const folder = isFolder(bridge.adapter);
   const readable = bridge.machine !== null && bridge.machine.state !== null; // still paired, and still allowed there
   return (
     <>
       <dl className="grid grid-cols-2 gap-4">
-        <Fact label={adapterLabel(bridge.adapter) === "Tally" ? "Tally company" : "Reads"}>
-          {bridge.company?.name ?? adapterLabel(bridge.adapter)}
-        </Fact>
-        <Fact label="Vouchers">{fromDayText(bridge.from_day)}</Fact>
+        {folder ? (
+          <Fact label={adapterLabel(bridge.adapter)}>{bridge.machine?.label ?? "None"}</Fact>
+        ) : (
+          <>
+            <Fact label="Tally company">{bridge.company?.name ?? "None"}</Fact>
+            <Fact label="Vouchers">{fromDayText(bridge.from_day)}</Fact>
+          </>
+        )}
         <Fact label="Computer">{bridge.machine?.hostname ?? "None"}</Fact>
         <Fact label="Now">
           <Badge tone={machine.tone}>{machine.label}</Badge>
@@ -443,7 +448,7 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
         <TBody>
           {runs.map((r) => {
             const st = runStatus(r);
-            const reason = runReason(r.reason, source.channel);
+            const reason = runReason(r.reason, source.channel, source.bridge?.adapter);
             return (
               <TR key={r.id}>
                 <TD title={formatDateTime(r.created_at)}>{relativeTime(r.created_at)}</TD>
@@ -555,9 +560,9 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
         </p>
         {source.bridge ? (
           <p className="text-sm text-muted-foreground">
-            A sync every day, or less often, runs at night, when nobody works in Tally. Leave the computer on and the
-            company open in Tally overnight. If that was not so, DCS waits, and reads it slowly during the next day, once
-            the computer is on and the company open.
+            {isFolder(source.bridge.adapter)
+              ? "While the computer is off, nothing is read and nothing is lost: DCS looks at the folder again once it is on. A sync every day, or less often, runs at night, so the computer has to be on then, or DCS waits for it."
+              : "A sync every day, or less often, runs at night, when nobody works in Tally. Leave the computer on and the company open in Tally overnight. If that was not so, DCS waits, and reads it slowly during the next day, once the computer is on and the company open."}
           </p>
         ) : null}
         <ScheduleSettings sourceId={source.id} schedule={source.schedule} canWrite={canWrite} save={updateSchedule} />
@@ -576,7 +581,7 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
   );
 }
 
-// A paired computer's source: where its company is read, and from which day (P5-T8b).
+// A paired computer's source: where its company is read, and from which day (P5-T8b), or which folder (P5-T5d).
 async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
   if (!source.bridge) return null;
   const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: orgId });
@@ -585,7 +590,7 @@ async function PlaceSettings({ source, orgId, canWrite }: { source: Source; orgI
     <BridgeSettings
       sourceId={source.id}
       bridge={source.bridge}
-      places={tallyPlaces(agents.data)}
+      places={placesOf(source.bridge.adapter, agents.data)}
       canWrite={canWrite}
       save={updateBridgeSettings}
     />

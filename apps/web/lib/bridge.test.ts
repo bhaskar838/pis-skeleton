@@ -11,13 +11,16 @@ import {
   companyBody,
   dayProblem,
   dayText,
+  FOLDER_REASONS,
+  folderBody,
   fromDayText,
+  isFolder,
   localDay,
   machineState,
   placeKey,
+  placesOf,
   resourceState,
   systemText,
-  tallyPlaces,
 } from "./bridge";
 
 function resource(extra: Partial<BridgeResource> = {}): BridgeResource {
@@ -45,6 +48,7 @@ function agent(extra: Partial<BridgeAgent> = {}): BridgeAgent {
 type Machine = NonNullable<BridgeSource["machine"]>;
 const machine = (extra: Partial<Machine> = {}): Machine => ({
   hostname: "ACCOUNTS-PC",
+  label: "Tally",
   online: true,
   paused: false,
   state: "ready",
@@ -68,6 +72,9 @@ describe("paired computers", () => {
     expect([adapterLabel("tally"), adapterLabel("files"), adapterLabel("newer")]).toEqual(["Tally", "Folder", "newer"]);
     expect(resourceState("unreachable")).toEqual({ label: "Does not answer", tone: "warning" });
     expect(resourceState("newer")).toEqual({ label: "newer", tone: "neutral" });
+    expect(resourceState("unreachable", "files").label).toBe("Cannot be reached");
+    expect(resourceState("ready", "files").label).toBe("Ready");
+    expect(["files", "report_spool", "tally", "sql", undefined].map(isFolder)).toEqual([true, true, false, false, false]);
   });
 
   it("writes a pairing code as it is read aloud", () => {
@@ -75,14 +82,16 @@ describe("paired computers", () => {
     expect(codeText("ABC")).toBe("ABC");
   });
 
-  it("offers every Tally of every computer as a place, and nothing else", () => {
-    const places = tallyPlaces([
+  it("offers every place of one kind on every computer, and nothing else", () => {
+    const agents = [
       agent({ resources: [resource(), resource({ id: "r2", adapter: "files", label: "Exports" })] }),
       agent({ id: "a2", hostname: "BRANCH", resources: [resource({ id: "r3", label: "Tally 2" })] }),
       agent({ id: "a3", resources: [] }),
-    ]);
+    ];
+    const places = placesOf("tally", agents);
     expect(places.map((p) => p.label)).toEqual(["Tally on ACCOUNTS-PC", "Tally 2 on BRANCH"]);
     expect(places.map(placeKey)).toEqual(["a1/r1", "a2/r3"]);
+    expect(placesOf("files", agents).map((p) => p.label)).toEqual(["Exports on ACCOUNTS-PC"]);
   });
 });
 
@@ -94,6 +103,13 @@ describe("a source's computer", () => {
     expect(machineState(machine({ paused: true }))).toMatchObject({ label: "Paused on the computer", help: expect.stringContaining("Resume") });
     expect(machineState(machine({ state: "unreachable" }))).toMatchObject({ label: "Tally does not answer", help: "Open Tally on the computer." });
     expect(machineState(machine({ state: "driver_missing" })).label).toBe("Needs a driver");
+    expect(machineState(machine({ state: null }), "files").help).toContain("this folder");
+    expect(machineState(machine({ state: "unreachable" }), "files")).toEqual({
+      label: "Cannot be reached",
+      tone: "warning",
+      help: FOLDER_REASONS.unreachable?.help,
+    });
+    expect(machineState(machine({ state: "unauthorized" }), "report_spool")).toMatchObject({ label: "May not be opened", tone: "danger" });
   });
 
   it("asks nothing of anybody when it can be read", () => {
@@ -150,6 +166,15 @@ describe("a company as a source", () => {
   });
 });
 
+describe("a folder as a source", () => {
+  it("has a name and a place, and nothing else of its own", () => {
+    const place = { agent_id: "a1", resource_id: "r3", label: "Exports on STORE" };
+    expect(folderBody(place, " Exports ")).toEqual({ body: { channel: "bridge", name: "Exports", agent_id: "a1", resource_id: "r3" } });
+    expect(folderBody(place, " ")).toEqual({ errors: { name: "Give the source a name." } });
+    expect(folderBody(place, "x".repeat(121))).toEqual({ errors: { name: "Use at most 120 characters." } });
+  });
+});
+
 describe("why a sync over the Bridge stopped", () => {
   it("has words for every reason a computer or DCS can give", () => {
     // the agent's (JobReason), the relay's and the acquire worker's, as `bridge_job.reason` and a run keep them. A
@@ -161,7 +186,16 @@ describe("why a sync over the Bridge stopped", () => {
       "agent_busy", "broken_answer", "stopped_on_computer", "run_ended", "connector_unknown", "source_paused", "source_deleted",
     ];
     for (const code of codes) expect(bridgeReason(code)?.title, code).not.toBe("Stopped");
-    expect(Object.keys(BRIDGE_REASONS).sort()).toEqual([...codes].sort());
+    expect([...new Set([...Object.keys(BRIDGE_REASONS), ...Object.keys(FOLDER_REASONS)])].sort()).toEqual([...codes].sort());
+  });
+
+  it("never speaks of Tally where a folder is read", () => {
+    const words = [...Object.keys(BRIDGE_REASONS), ...Object.keys(FOLDER_REASONS)]
+      .filter((code) => code !== "company_not_loaded") // only a Tally has one
+      .map((code) => JSON.stringify(bridgeReason(code, "files")));
+    for (const text of words) expect(text).not.toMatch(/Tally|first day/);
+    expect(bridgeReason("unreachable", "tally")?.title).toBe("Tally did not answer");
+    expect(bridgeReason("too_many_files")?.title).toBe("More files than one sync takes");
   });
 
   it("reads a file's reasons too, and never shows an empty one", () => {

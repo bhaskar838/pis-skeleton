@@ -330,6 +330,8 @@ class SyncSourceWorkflow:
                 retry_policy=WAIT_RETRY,
             )
             stats["bridge"] = {"job_id": job.job_id, "pieces": answer.pieces, "bytes": answer.received}
+            if answer.left is not None:  # a folder's files that were not sent (ADR-0168)
+                stats["bridge"]["left"] = answer.left
             if answer.outcome in ("failed", "cancelled"):
                 outcome: RunOutcome = "failed" if answer.outcome == "failed" else "cancelled"
                 return await self._finish(inp, outcome, answer.reason, stats)

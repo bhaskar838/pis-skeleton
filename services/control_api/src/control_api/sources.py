@@ -46,6 +46,7 @@ from control_api.schemas import (
     DatabaseSourceOut,
     DatabaseTlsOut,
     DrivePick,
+    RunBridgeOut,
     RunDetailOut,
     RunOut,
     RunStreamOut,
@@ -396,6 +397,7 @@ def bridge_view(
         offered = next((r for r in agent.resources if r["id"] == str(config["resource_id"])), None)
         machine = BridgeMachineOut(
             hostname=agent.hostname,
+            label=offered["label"] if offered is not None else None,
             online=is_online(agent, timedelta(minutes=policy.offline_minutes), now),
             paused=agent.paused,
             state=offered["state"] if offered is not None else None,
@@ -616,6 +618,17 @@ def _detail(run: SyncRun, upload: Upload | None, source: Source) -> RunDetailOut
         batch_id=register.get("batch_id") or stats.get("batch_id"),
         streams=_streams(stats),
         files=stats.get("files"),
+        bridge=_said(source, stats) if source.channel == BRIDGE_CHANNEL else None,
+    )
+
+
+def _said(source: Source, stats: Mapping[str, Any]) -> RunBridgeOut:
+    left = (stats.get("bridge") or {}).get("left") or {}
+    return RunBridgeOut(
+        adapter=str((source.config or {})["adapter"]),
+        seen_before=left.get("seen_before"),
+        still_changing=left.get("still_changing"),
+        too_large=left.get("too_large"),
     )
 
 

@@ -753,6 +753,10 @@ class CheckSourceResult:
 DISCOVER_SOURCE_WORKFLOW = "DiscoverSourceWorkflow"
 SOURCE_DISCOVERY_PURPOSE = "source_discovery"
 BRIDGE_CHANNEL = "bridge"  # a source read by the Bridge Agent on its owner's computer (P5-T3d, ADR-0160)
+FOLDER_ADAPTERS = (
+    "files",
+    "report_spool",
+)  # its adapters that read a folder, as the agent names them (ADR-0168)
 READ_CHANNELS = ("api", "database")  # the sources the acquire worker reads itself, with a credential it holds
 SYNCED_CHANNELS = (*READ_CHANNELS, BRIDGE_CHANNEL)  # every source with syncs and a schedule
 

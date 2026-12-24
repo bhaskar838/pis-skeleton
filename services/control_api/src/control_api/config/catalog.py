@@ -881,6 +881,31 @@ CATALOG: Final[tuple[SettingDef, ...]] = (
         used_from="P5",
     ),
     SettingDef(
+        "wheels.folder_sync_minutes",
+        "wheels",
+        "Folder check interval (minutes)",
+        "How often DCS asks a paired computer for the new and changed files of a folder, unless the source's owner "
+        "chose otherwise. Looking costs the computer little, so it is not left for the night. A day (1440), or "
+        "several, is.",
+        "int",
+        60,
+        min=15,
+        max=10080,
+        used_from="P5",
+    ),
+    SettingDef(
+        "wheels.folder_files_per_sync",
+        "wheels",
+        "Files of a folder in one sync",
+        "The most files one sync takes from a folder on a paired computer, the oldest first. The rest comes with the "
+        "next ones.",
+        "int",
+        500,
+        min=1,
+        max=500,
+        used_from="P5",
+    ),
+    SettingDef(
         "wheels.min_sync_minutes",
         "wheels",
         "Shortest sync interval (minutes)",

@@ -77,7 +77,7 @@ describe("PairedComputers (S-07)", () => {
       agents: [
         agent(),
         agent({ id: "a2", hostname: "BRANCH", online: false, resources: [] }),
-        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "files", label: "Exports", state: "ready", engine: null }] }),
+        agent({ id: "a3", hostname: "STORE", resources: [{ id: "r3", adapter: "sql", label: "Billing", state: "ready", engine: "mssql" }] }),
       ],
     });
     const office = screen.getByRole("group", { name: "ACCOUNTS-PC" });
@@ -148,6 +148,30 @@ describe("PairedComputers (S-07)", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("makes a folder a source, by the name its owner gave it", async () => {
+    const folder = { id: "r3", adapter: "files" as const, label: "Busy exports", state: "ready" as const, engine: null };
+    const props = computers({ agents: [agent({ resources: [folder] })] });
+    expect(screen.queryByText("DCS cannot read this kind of software yet.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read Busy exports" }));
+    const form = screen.getByRole("form", { name: "Read Busy exports" });
+    expect(within(form).queryByLabelText("Vouchers from (optional)")).toBeNull();
+    fireEvent.change(within(form).getByLabelText("Name in DCS"), { target: { value: " " } });
+    fireEvent.click(within(form).getByRole("button", { name: "Start reading" }));
+    expect((await within(form).findByRole("alert")).textContent).toBe("Give the source a name.");
+    fireEvent.change(within(form).getByLabelText("Name in DCS"), { target: { value: "Busy" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sources/s1/runs/r7"));
+    expect(props.connect).toHaveBeenCalledWith({ channel: "bridge", name: "Busy", agent_id: "a1", resource_id: "r3" });
+  });
+
+  it("links the folder that is read already, and offers a reader nothing", () => {
+    const folder = { id: "r3", adapter: "report_spool" as const, label: "Day end", state: "unreachable" as const, engine: null };
+    computers({ canWrite: false, agents: [agent({ resources: [{ ...folder, source_id: "s4" }, { ...folder, id: "r4", label: "Month end" }] })] });
+    expect(screen.getByRole("link", { name: "DCS reads it already" }).getAttribute("href")).toBe("/sources/s4");
+    expect(screen.getAllByText("Cannot be reached")).toHaveLength(2);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
   it("says why there are no companies to choose", async () => {
     computers({ companies: vi.fn().mockResolvedValue({ ok: true, answer: { companies: [], reason: "agent_offline", looking: false } }) });
     fireEvent.click(screen.getByRole("button", { name: "Show companies" }));
@@ -184,7 +208,7 @@ describe("a source on a paired computer (S-08)", () => {
     resource_id: "r1",
     company: { guid: "g1", name: "Acme Traders" },
     from_day: "2024-04-01",
-    machine: { hostname: "ACCOUNTS-PC", online: true, paused: false, state: "ready" },
+    machine: { hostname: "ACCOUNTS-PC", label: "Tally", online: true, paused: false, state: "ready" },
   };
   const places = [
     { agent_id: "a1", resource_id: "r1", label: "Tally on ACCOUNTS-PC" },
@@ -222,6 +246,17 @@ describe("a source on a paired computer (S-08)", () => {
     fireEvent.change(screen.getByLabelText("Computer"), { target: { value: "a2/r2" } });
     fireEvent.click(button);
     expect((await screen.findByRole("alert")).textContent).toBe("A sync is running.");
+  });
+
+  it("may read another folder, which has no first day", async () => {
+    const save = vi.fn().mockResolvedValue({ ok: true, source: SOURCE });
+    const folder = { ...bridge, adapter: "files", company: null, from_day: null };
+    render(<BridgeSettings sourceId="s1" bridge={folder} places={places} canWrite save={save} />);
+    expect(screen.queryByLabelText("Vouchers from")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "a2/r2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved. The next sync follows it.")).toBeTruthy();
+    expect(save).toHaveBeenCalledWith("s1", { agent_id: "a2", resource_id: "r2", from_day: null });
   });
 
   it("cannot be changed by a reader", () => {

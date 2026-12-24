@@ -2,6 +2,7 @@
 - Status: Accepted (P5-T9). Carries out P4-Q11 and the plan's D11. Changes ADR-0129 §1 (the rules on the premises, and
   what "built" means). Builds on ADR-0144 (S-02), ADR-0145 (O-03), ADR-0154 and ADR-0156 (database sources, S-04),
   ADR-0164 (S-07) and ADR-0108 (H-01)
+- Extended by ADR-0168: on the premises, a tool that goes by its exports has DCS Bridge as another way (a folder)
 - Date: 2026-12-24
 - Spec references: §5.2 (the Acquisition Router), §5.6, §5.9, §9 (O-03, S-02, H-01)
 

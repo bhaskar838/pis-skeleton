@@ -7,6 +7,7 @@ import {
   intervalText,
   isRunFinished,
   isSynced,
+  leftInFolder,
   LISTED_CHANNELS,
   logText,
   readsFile,
@@ -247,7 +248,7 @@ describe("database sources (P5-T8a)", () => {
 
 describe("paired computers (P5-T8b)", () => {
   const place = { adapter: "tally", agent_id: "a1", resource_id: "r1", company: { guid: "g", name: "Acme" }, from_day: null };
-  const machine = { hostname: "ACCOUNTS-PC", online: true, paused: false, state: "ready" as const };
+  const machine = { hostname: "ACCOUNTS-PC", label: "Tally", online: true, paused: false, state: "ready" as const };
   const sync = (extra: Partial<SourceRunDetail>) =>
     detail({
       channel: "bridge",
@@ -305,6 +306,17 @@ describe("paired computers (P5-T8b)", () => {
     const over = syncSteps(sync({ status: "failed", reason: "agent_offline" }));
     expect(over.map((s) => s.state)).toEqual(["done", "failed", "skipped", "skipped"]);
     expect(over[1]?.note).toBe("The computer is offline");
+  });
+
+  it("a folder's says what was left there", () => {
+    const said = { adapter: "files", seen_before: 41, still_changing: 1, too_large: 0 };
+    expect(leftInFolder(said)).toEqual(["41 files DCS had already", "1 file still being written: the next sync takes it"]);
+    expect(leftInFolder({ ...said, still_changing: 2, too_large: 1 })[1]).toBe("2 files still being written: the next sync takes them");
+    expect(leftInFolder({ adapter: "tally", seen_before: null, still_changing: null, too_large: null })).toEqual([]);
+    expect(leftInFolder(null)).toEqual([]);
+    expect(syncSteps(sync({ status: "running", bridge: said }))[1]?.note).toBe("It answers once it is on and connected");
+    const over = syncSteps(sync({ status: "failed", reason: "unreachable", bridge: said }));
+    expect(over[1]?.note).toBe("The folder cannot be reached");
   });
 
   it("finish well with nothing changed", () => {

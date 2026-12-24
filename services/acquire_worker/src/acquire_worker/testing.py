@@ -237,3 +237,23 @@ def answered(
     if altered:
         finished.tally_exported.alteration_ids.masters = altered
     return finished, pieces
+
+
+def collected(job_id: str, *files: tuple[str, bytes], **left: int) -> tuple[pb.JobFinished, Pieces]:
+    """A machine's answer to a job about a folder: its files, a piece each, and how many it left."""
+    finished = pb.JobFinished(job_id=job_id, attempt=1, outcome=pb.JOB_OUTCOME_SUCCEEDED)
+    pieces = Pieces()
+    for name, document in files:
+        finished.parts.append(
+            pb.Part(
+                first_chunk=len(pieces),
+                chunk_count=1,
+                size_bytes=len(document),
+                sha256=hashlib.sha256(document).digest(),
+                file=pb.FilePart(name=name),
+            )
+        )
+        pieces.append((document, "none"))
+    finished.chunk_count = len(pieces)
+    finished.files_collected.CopyFrom(pb.FilesCollected(sent=len(files), **left))
+    return finished, pieces

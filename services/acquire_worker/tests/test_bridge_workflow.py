@@ -203,6 +203,13 @@ async def test_an_unchanged_machine_brings_nothing_and_is_remembered(env: Workfl
     assert stubs.finished[0].stats["streams"]["tally"]["status"] == "empty"
 
 
+async def test_what_a_folder_kept_back_is_counted(env: WorkflowEnvironment) -> None:
+    left = {"seen_before": 12, "still_changing": 1, "too_large": 0}
+    stubs = Stubs(BridgeAnswer("succeeded", None, 1, 10, left))
+    await run_sync(env, stubs)
+    assert stubs.finished[0].stats["bridge"] == {"job_id": JOB, "pieces": 1, "bytes": 10, "left": left}
+
+
 @pytest.mark.parametrize(
     ("answer", "ends"),
     [

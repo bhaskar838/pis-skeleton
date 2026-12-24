@@ -1,6 +1,7 @@
 # ADR-0157: Bridge Protocol v1 and the Go workspace
 - Status: Accepted (P5-T3a). Builds on ADR-0010 (the Bridge Agent in Go, outbound-only mTLS) and
-  ADR-0152 (the database layer's read plans, whose terms the table jobs use)
+  ADR-0152 (the database layer's read plans, whose terms the table jobs use). ADR-0168 gives `CollectFiles` the last
+  job whose files DCS kept, and a limit on the bytes of one job
 - Date: 2026-12-24
 - Spec references: §5.9 (the Bridge Agent), §4.1 (Bridge Relay), §8.8 (Bridge Agent compromise), §17 (versioned
   contracts); Phase 5 plan D1, D5, D6, D7, D9, D10, P5-Q7

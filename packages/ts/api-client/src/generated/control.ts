@@ -2265,6 +2265,11 @@ export interface components {
         BridgeMachineOut: {
             /** Hostname */
             hostname: string;
+            /**
+             * Label
+             * @description What its owner calls what is read there; null: no longer allowed
+             */
+            label: string | null;
             /** Online */
             online: boolean;
             /** Paused */
@@ -2319,6 +2324,11 @@ export interface components {
              */
             label: string;
             /**
+             * Source Id
+             * @description A folder's: the source that reads it already. A Tally's companies are sources each
+             */
+            source_id?: string | null;
+            /**
              * State
              * @enum {string}
              */
@@ -2326,8 +2336,8 @@ export interface components {
         };
         /**
          * BridgeSettingsIn
-         * @description Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one
-         *     is another source.
+         * @description Where a source is read, and a company from which day: all of it, replaced. The company itself never changes:
+         *     another one is another source.
          */
         BridgeSettingsIn: {
             /**
@@ -2345,7 +2355,8 @@ export interface components {
         };
         /**
          * BridgeSourceIn
-         * @description A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there.
+         * @description A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a
+         *     folder its owner offers (P5-T5d, ADR-0168), by its resource alone.
          */
         BridgeSourceIn: {
             /**
@@ -2358,10 +2369,11 @@ export interface components {
              * @enum {string}
              */
             channel: "bridge";
-            company: components["schemas"]["TallyCompanyIn"];
+            /** @description A Tally's, and required for one */
+            company?: components["schemas"]["TallyCompanyIn"] | null;
             /**
              * From Day
-             * @description Vouchers from this day on; null: this financial year and the two before it
+             * @description A Tally's vouchers from this day on; null: this financial year and the two before it
              */
             from_day?: string | null;
             /** Name */
@@ -2374,13 +2386,13 @@ export interface components {
         };
         /**
          * BridgeSourceOut
-         * @description What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine
-         *     knows.
+         * @description What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which
+         *     only that machine knows.
          */
         BridgeSourceOut: {
             /**
              * Adapter
-             * @description tally
+             * @description tally, files (a folder) or report_spool (a folder of printed reports)
              */
             adapter: string;
             /**
@@ -2388,6 +2400,7 @@ export interface components {
              * Format: uuid
              */
             agent_id: string;
+            /** @description A Tally's */
             company: components["schemas"]["TallyCompanyRef"] | null;
             /**
              * From Day
@@ -4938,6 +4951,29 @@ export interface components {
             region_status: string;
         };
         /**
+         * RunBridgeOut
+         * @description What a paired machine said of its own work in a sync (ADR-0168): counts only. The machine names no file.
+         */
+        RunBridgeOut: {
+            /** Adapter */
+            adapter: string;
+            /**
+             * Seen Before
+             * @description A folder's files DCS had already; null: not a folder's sync
+             */
+            seen_before: number | null;
+            /**
+             * Still Changing
+             * @description Files something was still writing: the next sync takes them
+             */
+            still_changing: number | null;
+            /**
+             * Too Large
+             * @description Files larger than one file may be
+             */
+            too_large: number | null;
+        };
+        /**
          * RunDetailOut
          * @description S-09: what each step found. Counts and verdicts only: never the file's content.
          */
@@ -4959,6 +4995,8 @@ export interface components {
              * @description The datasets' batch in data-api (GET /v1/datasets?batch_id=)
              */
             batch_id: string | null;
+            /** @description A source's on a paired machine */
+            bridge?: components["schemas"]["RunBridgeOut"] | null;
             /** Channel */
             channel: string;
             /**

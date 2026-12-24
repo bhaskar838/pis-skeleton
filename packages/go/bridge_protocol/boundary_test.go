@@ -25,6 +25,7 @@ var fromDCS = map[string]string{
 	"TallyCompanyRef.name":           "a value in the export request, escaped; the company must be loaded",
 	"DateRange.first_day":            "a date by its pattern",
 	"DateRange.last_day":             "a date by its pattern",
+	"CollectFiles.last_kept_job_id":  "an ID, compared with those of the jobs the agent did",
 	"ReadTable.key":                  "a name looked up among the columns the agent found",
 	"ReadTable.cursor":               "a name looked up among the columns the agent found",
 	"TableRef.namespace":             "a name looked up among the tables the agent found",

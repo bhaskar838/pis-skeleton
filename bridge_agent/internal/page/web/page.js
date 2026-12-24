@@ -48,6 +48,19 @@ const RESOURCES = {
   RESOURCE_STATE_DRIVER_MISSING: "needs a driver that is not installed",
 };
 
+// What the same states mean for a folder.
+const FOLDERS = {
+  RESOURCE_STATE_UNREACHABLE: "cannot be found. Was it moved, or is the computer it is on switched off?",
+  RESOURCE_STATE_UNAUTHORIZED:
+    "cannot be opened. On Windows, give “NT SERVICE\\DCSBridge” the right to read it (the folder's Properties, Security); on Linux the user “dcs-bridge”. A shared folder may need a sign-in: remove it here and add it again with one.",
+};
+
+const isFolder = (adapter) => adapter === "ADAPTER_FILES" || adapter === "ADAPTER_REPORT_SPOOL";
+
+function standing(one) {
+  return (isFolder(one.adapter) && FOLDERS[one.state]) || RESOURCES[one.state] || "";
+}
+
 function words(error) {
   return ERRORS[error.word] || PROBLEMS[error.word] || "That did not work. The log below says why.";
 }
@@ -137,7 +150,7 @@ function show(now) {
 function resource(one) {
   const item = make("li");
   const about = make("div");
-  about.append(make("strong", one.label), make("br"), make("span", `${one.place}: ${RESOURCES[one.state] || ""}`, { class: "quiet" }));
+  about.append(make("strong", one.label), make("br"), make("span", `${one.place}: ${standing(one)}`, { class: "quiet" }));
   const remove = make("button", "Remove", { type: "button", class: "plain", "aria-label": `Remove ${one.label}` });
   remove.addEventListener("click", () => {
     if (confirm(`Stop DCS from reading “${one.label}”? What DCS has read stays in DCS.`)) {
@@ -161,7 +174,21 @@ function offer(one, number) {
   const label = field("label", "Name, as DCS will show it", "", "text");
   label.required = true;
   label.maxLength = 100;
-  const inputs = one.fields.map((f) => [f.name, field(`f-${f.name}`, f.title, f.default, f.secret ? "password" : "text")]);
+  const choice = (f) => {
+    const id = `offer-${number}-f-${f.name}`;
+    const select = make("select", "", { id, name: f.name });
+    for (const { value, title } of f.choices) {
+      const option = make("option", title, { value });
+      option.defaultSelected = value === f.default; // what a reset goes back to
+      select.append(option);
+    }
+    form.append(make("label", f.title, { for: id }), select);
+    return select;
+  };
+  const inputs = one.fields.map((f) => [
+    f.name,
+    f.choices ? choice(f) : field(`f-${f.name}`, f.title, f.default, f.secret ? "password" : "text"),
+  ]);
   const add = make("button", "Let DCS read it", { type: "submit" });
   form.append(add);
   form.addEventListener("submit", (event) => {

@@ -3071,14 +3071,19 @@ func (*Value_Truth) isValue_Kind() {}
 
 func (*Value_Null) isValue_Kind() {}
 
-// New and changed files of a watched folder or a report folder: each sent once its size and time hold still, and
-// skipped when the agent has sent the same bytes before.
+// New and changed files of a watched folder or a report folder, the oldest first: each sent once its size and time hold
+// still, and skipped when DCS has the same bytes from this folder.
 type CollectFiles struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	MaxFiles     uint32                 `protobuf:"varint,1,opt,name=max_files,json=maxFiles,proto3" json:"max_files,omitempty"`
 	MaxFileBytes uint64                 `protobuf:"varint,2,opt,name=max_file_bytes,json=maxFileBytes,proto3" json:"max_file_bytes,omitempty"`
 	// Send every file again, those sent before too.
-	Resend        bool `protobuf:"varint,3,opt,name=resend,proto3" json:"resend,omitempty"`
+	Resend bool `protobuf:"varint,3,opt,name=resend,proto3" json:"resend,omitempty"`
+	// The last job about this folder whose files DCS has kept; unset: none. What the agent has sent since in other jobs did
+	// not arrive, and is sent again.
+	LastKeptJobId string `protobuf:"bytes,4,opt,name=last_kept_job_id,json=lastKeptJobId,proto3" json:"last_kept_job_id,omitempty"`
+	// Of all the files together, as they are: the rest waits for the next job, which this one says (TOO_MANY_FILES).
+	MaxBytes      uint64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3132,6 +3137,20 @@ func (x *CollectFiles) GetResend() bool {
 		return x.Resend
 	}
 	return false
+}
+
+func (x *CollectFiles) GetLastKeptJobId() string {
+	if x != nil {
+		return x.LastKeptJobId
+	}
+	return ""
+}
+
+func (x *CollectFiles) GetMaxBytes() uint64 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
 }
 
 type JobAccepted struct {
@@ -4206,7 +4225,7 @@ func (x *TableRead) GetValuesTooLarge() uint64 {
 type FilesCollected struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Sent  uint32                 `protobuf:"varint,1,opt,name=sent,proto3" json:"sent,omitempty"`
-	// Not sent: the same bytes were sent before, the file was still being written, or it is above max_file_bytes.
+	// Not sent: DCS has the same bytes, the file was still being written, or it is above max_file_bytes.
 	SeenBefore    uint32 `protobuf:"varint,2,opt,name=seen_before,json=seenBefore,proto3" json:"seen_before,omitempty"`
 	StillChanging uint32 `protobuf:"varint,3,opt,name=still_changing,json=stillChanging,proto3" json:"still_changing,omitempty"`
 	TooLarge      uint32 `protobuf:"varint,4,opt,name=too_large,json=tooLarge,proto3" json:"too_large,omitempty"`
@@ -4974,12 +4993,14 @@ const file_bridge_v1_bridge_proto_rawDesc = "" +
 	"\x05whole\x18\x02 \x01(\x12H\x00R\x05whole\x12\x16\n" +
 	"\x05truth\x18\x03 \x01(\bH\x00R\x05truth\x12\x1d\n" +
 	"\x04null\x18\x04 \x01(\bB\a\xbaH\x04j\x02\b\x01H\x00R\x04nullB\r\n" +
-	"\x04kind\x12\x05\xbaH\x02\b\x01\"~\n" +
+	"\x04kind\x12\x05\xbaH\x02\b\x01\"\xda\x01\n" +
 	"\fCollectFiles\x12'\n" +
 	"\tmax_files\x18\x01 \x01(\rB\n" +
 	"\xbaH\a*\x05\x18\xe8\a(\x01R\bmaxFiles\x12-\n" +
 	"\x0emax_file_bytes\x18\x02 \x01(\x04B\a\xbaH\x042\x02(\x01R\fmaxFileBytes\x12\x16\n" +
-	"\x06resend\x18\x03 \x01(\bR\x06resend\"Q\n" +
+	"\x06resend\x18\x03 \x01(\bR\x06resend\x124\n" +
+	"\x10last_kept_job_id\x18\x04 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\rlastKeptJobId\x12$\n" +
+	"\tmax_bytes\x18\x05 \x01(\x04B\a\xbaH\x042\x02(\x01R\bmaxBytes\"Q\n" +
 	"\vJobAccepted\x12\x1f\n" +
 	"\x06job_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05jobId\x12!\n" +
 	"\aattempt\x18\x02 \x01(\rB\a\xbaH\x04*\x02(\x01R\aattempt\"O\n" +

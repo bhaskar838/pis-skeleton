@@ -541,8 +541,8 @@ message Value {
   }
 }
 
-// New and changed files of a watched folder or a report folder: each sent once its size and time hold still, and
-// skipped when the agent has sent the same bytes before.
+// New and changed files of a watched folder or a report folder, the oldest first: each sent once its size and time hold
+// still, and skipped when DCS has the same bytes from this folder.
 message CollectFiles {
   uint32 max_files = 1 [(buf.validate.field).uint32 = {
     gte: 1
@@ -551,6 +551,14 @@ message CollectFiles {
   uint64 max_file_bytes = 2 [(buf.validate.field).uint64.gte = 1];
   // Send every file again, those sent before too.
   bool resend = 3;
+  // The last job about this folder whose files DCS has kept; unset: none. What the agent has sent since in other jobs did
+  // not arrive, and is sent again.
+  string last_kept_job_id = 4 [(buf.validate.field) = {
+    ignore: IGNORE_IF_ZERO_VALUE
+    string: {uuid: true}
+  }];
+  // Of all the files together, as they are: the rest waits for the next job, which this one says (TOO_MANY_FILES).
+  uint64 max_bytes = 5 [(buf.validate.field).uint64.gte = 1];
 }
 
 message JobAccepted {
@@ -752,7 +760,7 @@ message TableRead {
 
 message FilesCollected {
   uint32 sent = 1;
-  // Not sent: the same bytes were sent before, the file was still being written, or it is above max_file_bytes.
+  // Not sent: DCS has the same bytes, the file was still being written, or it is above max_file_bytes.
   uint32 seen_before = 2;
   uint32 still_changing = 3;
   uint32 too_large = 4;

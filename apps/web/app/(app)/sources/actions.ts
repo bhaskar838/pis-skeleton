@@ -370,14 +370,14 @@ const booksDay = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day, or leave it empty.")
   .nullable();
-const companySchema = z
+const onComputerSchema = z
   .object({
     channel: z.literal("bridge"),
     name: z.string().trim().min(1, "Give the source a name.").max(120, "Use at most 120 characters."),
     agent_id: id,
     resource_id: id,
-    company: z.object({ guid: z.string().min(1).max(100), name: z.string().min(1).max(200) }).strict(),
-    from_day: booksDay,
+    company: z.object({ guid: z.string().min(1).max(100), name: z.string().min(1).max(200) }).strict().optional(), // a Tally's
+    from_day: booksDay.optional(),
   })
   .strict();
 const bridgeSettingsSchema = z.object({ agent_id: id, resource_id: id, from_day: booksDay }).strict();
@@ -417,11 +417,11 @@ export async function listCompanies(agentId: string, resourceId: string): Promis
   return { ok: true, answer: result.data };
 }
 
-/** One Tally company made a source, and its first sync asked for. The company is connected whether or not the sync
- * could start: the source's page offers it again, and says why. */
-export async function connectCompany(body: BridgeSourceIn): Promise<ConnectedResult> {
+/** A Tally company or a folder made a source, and its first sync asked for. It is connected whether or not the sync could
+ * start: the source's page offers it again, and says why. */
+export async function connectOnComputer(body: BridgeSourceIn): Promise<ConnectedResult> {
   const { membership } = await requireContext();
-  const parsed = companySchema.safeParse(body);
+  const parsed = onComputerSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
   const result = await call<Source>("/v1/sources", { method: "POST", org: membership.org_id, body: parsed.data });
   if (!result.ok) {
@@ -434,14 +434,14 @@ export async function connectCompany(body: BridgeSourceIn): Promise<ConnectedRes
   return { ok: true, source: result.data, runId: synced.ok ? synced.runId : undefined };
 }
 
-/** S-07 opened from O-03 (ADR-0167): one company made a source, then the plan item ticked with it. */
-export async function connectPlannedCompany(planItemId: string, body: BridgeSourceIn): Promise<ConnectedResult> {
-  const connected = await connectCompany(body);
+/** S-07 opened from O-03 (ADR-0167): the same, then the plan item ticked with it. */
+export async function connectPlannedOnComputer(planItemId: string, body: BridgeSourceIn): Promise<ConnectedResult> {
+  const connected = await connectOnComputer(body);
   if (connected.ok) await tick(planItemId, connected.source.id);
   return connected;
 }
 
-/** Where a company is read, and from which day: all of it, replaced. The company itself never changes. */
+/** Where a source is read, and a company from which day: all of it, replaced. The company itself never changes. */
 export async function updateBridgeSettings(sourceId: string, settings: BridgeSettingsIn): Promise<SourceResult> {
   const { membership } = await requireContext();
   const sid = id.safeParse(sourceId);

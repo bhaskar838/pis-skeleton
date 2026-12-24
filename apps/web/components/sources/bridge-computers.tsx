@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * S-07 (P5-T8b, ADR-0164): the computers paired with DCS, the Tally companies open on one, and a code to pair another.
+ * S-07 (P5-T8b, ADR-0164): the computers paired with DCS, the Tally companies open on one and the folders its owner
+ * offers (P5-T5d, ADR-0168), and a code to pair another.
  * DCS is told a name and a state for what a computer's owner allows, never an address or a password. A pairing code is
  * shown once and kept in memory until the person is done with it. Companies are asked for when somebody asks: Tally
  * names only the ones open at that moment.
@@ -34,6 +35,8 @@ import {
   companyBody,
   dayText,
   FIRST_DAY,
+  folderBody,
+  isFolder,
   localDay,
   resourceState,
   systemText,
@@ -52,7 +55,10 @@ const STEPS = [
   },
   { title: "Make a pairing code here, and type it there", text: "DCS Bridge has a page of its own on that computer, which asks for the code." },
   { title: "On that page, allow what DCS may read", text: "DCS reads only what you allow there. Addresses and passwords never leave the computer." },
-  { title: "Open your companies in Tally, then choose them on this page", text: "Tally lets DCS read only the companies that are open." },
+  {
+    title: "Choose on this page what DCS reads",
+    text: "A folder at any time, a Tally company while it is open: Tally names only the companies that are open.",
+  },
 ];
 
 export function PairComputer({ create }: { create: () => Promise<PairingResult> }) {
@@ -243,8 +249,9 @@ function Resource({
   const [answer, setAnswer] = useState<TallyCompanies>();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
-  const state = resourceState(resource.state);
+  const state = resourceState(resource.state, resource.adapter);
   const tally = resource.adapter === "tally";
+  const folder = isFolder(resource.adapter);
   const message = answer ? companiesMessage(answer) : undefined;
 
   function ask() {
@@ -270,7 +277,8 @@ function Resource({
           </Button>
         ) : null}
       </div>
-      {tally ? null : <p className="text-muted-foreground">DCS cannot read this kind of software yet.</p>}
+      {folder ? <Folder place={{ agent_id: agent.id, resource_id: resource.id }} folder={resource} canWrite={canWrite} connect={connect} /> : null}
+      {tally || folder ? null : <p className="text-muted-foreground">DCS cannot read this kind of software yet.</p>}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {message ? (
         <Notice tone={message.tone}>
@@ -292,6 +300,112 @@ function Resource({
   );
 }
 
+/** Makes a source of what was chosen, and goes to its first sync. */
+function useConnect(connect: Connect) {
+  const router = useRouter();
+  const [failed, setFailed] = useState<{ error: string; sourceId?: string }>();
+  const [pending, startTransition] = useTransition();
+
+  function start(body: BridgeSourceIn) {
+    startTransition(async () => {
+      const result = await connect(body);
+      if (!result.ok) setFailed(result);
+      else router.push(`/sources/${result.source.id}${result.runId ? `/runs/${result.runId}` : ""}`);
+    });
+  }
+  return { failed, pending, start, clear: () => setFailed(undefined) };
+}
+
+function Problem({ text }: { text?: string }) {
+  return text ? (
+    <p role="alert" className="text-xs text-destructive">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** The end of a form that makes a source: why it was refused, with the source that has it already, and its buttons. */
+function StartReading({ failed, pending, cancel }: { failed?: { error: string; sourceId?: string }; pending: boolean; cancel: () => void }) {
+  return (
+    <>
+      {failed ? (
+        <Notice tone="danger">
+          {failed.error}{" "}
+          {failed.sourceId ? (
+            <Link href={`/sources/${failed.sourceId}`} className="underline underline-offset-4">
+              Open that source
+            </Link>
+          ) : null}
+        </Notice>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Starting…" : "Start reading"}
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={cancel}>
+          Cancel
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** A folder made a source. Its place on the computer is not known here: only what its owner calls it. */
+function Folder({
+  place,
+  folder,
+  canWrite,
+  connect,
+}: {
+  place: { agent_id: string; resource_id: string };
+  folder: BridgeResource;
+  canWrite: boolean;
+  connect: Connect;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(folder.label);
+  const [error, setError] = useState<string>();
+  const { failed, pending, start, clear } = useConnect(connect);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    clear();
+    const made = folderBody(place, name);
+    setError("errors" in made ? made.errors.name : undefined);
+    if ("body" in made) start(made.body);
+  }
+
+  if (folder.source_id) {
+    return (
+      <Link href={`/sources/${folder.source_id}`} className="w-fit text-primary hover:underline">
+        DCS reads it already
+      </Link>
+    );
+  }
+  if (!canWrite) return null;
+  if (!open) {
+    return (
+      <Button size="sm" className="w-fit" aria-label={`Read ${folder.label}`} onClick={() => setOpen(true)}>
+        Read this folder
+      </Button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3" aria-label={`Read ${folder.label}`} noValidate>
+      <Field label="Name in DCS" htmlFor={id}>
+        <Input id={id} value={name} maxLength={SOURCE_NAME_MAX} aria-invalid={Boolean(error)} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Problem text={error} />
+      <p className="text-xs text-muted-foreground">
+        DCS reads the files that are there now, and after that each new or changed one, on the source&apos;s own schedule.
+        It changes and deletes nothing in the folder. Which files count is set on the DCS Bridge page on that computer.
+      </p>
+      <StartReading failed={failed} pending={pending} cancel={() => setOpen(false)} />
+    </form>
+  );
+}
+
 function Company({
   place,
   company,
@@ -301,26 +415,19 @@ function Company({
   company: TallyCompany;
   connect: Connect;
 }) {
-  const router = useRouter();
   const fields = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(company.name);
   const [fromDay, setFromDay] = useState("");
   const [errors, setErrors] = useState<{ name?: string; from_day?: string }>({});
-  const [failed, setFailed] = useState<{ error: string; sourceId?: string }>();
-  const [pending, startTransition] = useTransition();
+  const { failed, pending, start, clear } = useConnect(connect);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    setFailed(undefined);
+    clear();
     const made = companyBody({ place, company, name, fromDay, today: localDay() });
-    if ("errors" in made) return setErrors(made.errors);
-    setErrors({});
-    startTransition(async () => {
-      const result = await connect(made.body);
-      if (!result.ok) setFailed(result);
-      else router.push(`/sources/${result.source.id}${result.runId ? `/runs/${result.runId}` : ""}`);
-    });
+    setErrors("errors" in made ? made.errors : {});
+    if ("body" in made) start(made.body);
   }
 
   return (
@@ -351,11 +458,7 @@ function Company({
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
-          {errors.name ? (
-            <p role="alert" className="text-xs text-destructive">
-              {errors.name}
-            </p>
-          ) : null}
+          <Problem text={errors.name} />
           <Field
             label="Vouchers from (optional)"
             htmlFor={`${fields}-from`}
@@ -372,33 +475,12 @@ function Company({
               onChange={(e) => setFromDay(e.target.value)}
             />
           </Field>
-          {errors.from_day ? (
-            <p role="alert" className="text-xs text-destructive">
-              {errors.from_day}
-            </p>
-          ) : null}
+          <Problem text={errors.from_day} />
           <p className="text-xs text-muted-foreground">
             DCS reads its ledgers, items and vouchers, and changes nothing in Tally. Keep the company open: the first read
             starts now and takes the longest. After that DCS reads what changed, on the source&apos;s own schedule.
           </p>
-          {failed ? (
-            <Notice tone="danger">
-              {failed.error}{" "}
-              {failed.sourceId ? (
-                <Link href={`/sources/${failed.sourceId}`} className="underline underline-offset-4">
-                  Open that source
-                </Link>
-              ) : null}
-            </Notice>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={pending}>
-              {pending ? "Starting…" : "Start reading"}
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </div>
+          <StartReading failed={failed} pending={pending} cancel={() => setOpen(false)} />
         </form>
       ) : null}
     </li>

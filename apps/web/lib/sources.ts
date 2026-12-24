@@ -7,7 +7,7 @@
  */
 import type { Source, SourceRun, SourceRunDetail, SourceRunStream, SourceSchedule } from "@dcs/api-client";
 
-import { adapterLabel, bridgeReason } from "./bridge";
+import { adapterLabel, bridgeReason, isFolder } from "./bridge";
 import { checkReason, connectorLabel } from "./connectors";
 import { databaseReason } from "./databases";
 import { formatBytes, parserLabel, REASONS, type ReasonText, reasonText, type Tone } from "./ingest";
@@ -249,8 +249,8 @@ export function runSteps(d: SourceRunDetail): RunStep[] {
 
 /** Why a run stopped, in words: a synced source's reasons are the connector's codes, a file's (in capitals) the
  * parser's. A synced source has both when its syncs hand files over. */
-export function runReason(code: string | null | undefined, channel: string): ReasonText | undefined {
-  if (channel === "bridge") return bridgeReason(code);
+export function runReason(code: string | null | undefined, channel: string, adapter?: string | null): ReasonText | undefined {
+  if (channel === "bridge") return bridgeReason(code, adapter);
   if (!isSynced(channel) || (code && Object.prototype.hasOwnProperty.call(REASONS, code))) return reasonText(code);
   return channel === "database" ? databaseReason(code) : checkReason(code);
 }
@@ -321,6 +321,16 @@ export function partWords(channel: string): { one: string; many: string } {
   return channel === "database" ? { one: "table", many: "tables" } : { one: "stream", many: "streams" };
 }
 
+/** What a folder's sync left where it is, and why, in the order people ask (S-09, ADR-0168). Only what is so. */
+export function leftInFolder(said: SourceRunDetail["bridge"]): string[] {
+  const { seen_before: known, still_changing: open, too_large: large } = said ?? {};
+  return [
+    known ? `${plural(known, "file", "files")} DCS had already` : "",
+    open ? `${plural(open, "file", "files")} still being written: the next sync takes ${open === 1 ? "it" : "them"}` : "",
+    large ? `${plural(large, "file", "files")} larger than DCS takes` : "",
+  ].filter(Boolean);
+}
+
 /** What a sync read, for its step: a computer's answer in bytes, a drive's files, an app's or a database's records. */
 function readNote(d: SourceRunDetail, totals: SyncTotals): string | undefined {
   if (d.channel === "bridge") return d.size ? `${formatBytes(d.size)} received` : undefined;
@@ -342,6 +352,7 @@ export function syncSteps(d: SourceRunDetail): SyncStep[] {
   const finished = isRunFinished(d.status);
   const database = d.channel === "database";
   const bridge = d.channel === "bridge";
+  const adapter = d.bridge?.adapter;
   const files = d.files ?? 0;
   const done: Record<SyncStep["key"], boolean> = {
     queued: true,
@@ -352,12 +363,14 @@ export function syncSteps(d: SourceRunDetail): SyncStep[] {
     handed_over: files > 0,
   };
   const notes: Partial<Record<SyncStep["key"], string>> = {
-    signed_in: done.signed_in ? undefined : runReason(d.reason, d.channel)?.title,
+    signed_in: done.signed_in ? undefined : runReason(d.reason, d.channel, adapter)?.title,
     answered: done.answered
       ? undefined
       : finished
-        ? runReason(d.reason, d.channel)?.title
-        : "A scheduled sync waits for a computer that is off, or for Tally to be opened, until the next night",
+        ? runReason(d.reason, d.channel, adapter)?.title
+        : isFolder(adapter)
+          ? "It answers once it is on and connected"
+          : "A scheduled sync waits for a computer that is off, or for Tally to be opened, until the next night",
     handed_over: files > 0 ? `${plural(files, "file", "files")}, each read in a run of its own` : undefined,
     read: readNote(d, totals),
     recorded: d.batch_id

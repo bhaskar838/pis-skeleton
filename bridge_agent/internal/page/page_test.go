@@ -63,6 +63,7 @@ func (ledger) Kind() bridgev1.Adapter { return bridgev1.Adapter_ADAPTER_TALLY }
 func (ledger) Form() work.Form {
 	return work.Form{Title: "A ledger", Help: "Any ledger.", Fields: []work.Field{
 		{Name: "address", Title: "Address", Default: "localhost:9000"}, {Name: "password", Title: "Password", Secret: true},
+		{Name: "years", Title: "Years", Default: "one", Choices: []work.Choice{{Value: "one", Title: "This one"}, {Value: "all", Title: "All"}}},
 	}}
 }
 
@@ -248,8 +249,11 @@ func TestWhatTheOwnerDecides(t *testing.T) {
 		t.Errorf("%+v", now.Proxy)
 	}
 
-	if len(now.Offers) != 1 || now.Offers[0].Adapter != "ADAPTER_TALLY" || now.Offers[0].Title != "A ledger" || len(now.Offers[0].Fields) != 2 {
+	if len(now.Offers) != 1 || now.Offers[0].Adapter != "ADAPTER_TALLY" || now.Offers[0].Title != "A ledger" || len(now.Offers[0].Fields) != 3 {
 		t.Errorf("%+v", now.Offers)
+	}
+	if years := now.Offers[0].Fields[2]; len(years.Choices) != 2 || years.Choices[1].Value != "all" || years.Choices[1].Title != "All" {
+		t.Errorf("%+v", years)
 	}
 	now = m.ask("POST", "/api/resources",
 		`{"adapter": "ADAPTER_TALLY", "label": " Head office ", "values": {"address": "10.0.0.5:9000", "password": "hunter2"}}`, 201)

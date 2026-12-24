@@ -68,6 +68,10 @@ def test_an_agent_is_online_while_it_is_heard() -> None:
     heard = BridgeAgent(status="active", last_seen_at=now - timedelta(minutes=2))
     silent = BridgeAgent(status="active", last_seen_at=now - timedelta(minutes=4))
     revoked = BridgeAgent(status="revoked", last_seen_at=now)
+    after = timedelta(minutes=3)
+    assert [bridge.away(a, after, now) for a in (heard, silent)] == [None, "agent_offline"]
+    held = BridgeAgent(status="active", last_seen_at=now, paused=True)
+    assert bridge.away(held, after, now) == "agent_paused"
     assert [bridge.is_online(a, after, now) for a in (heard, silent, revoked)] == [True, False, False]
 
 

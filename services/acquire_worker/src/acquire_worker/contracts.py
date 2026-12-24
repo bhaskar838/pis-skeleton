@@ -139,12 +139,14 @@ class BridgeJobInput:
 class BridgeAnswer:
     """How a job ended: the machine's outcome with its ``JobReason`` (or ``stopped_on_computer``), or ``failed`` with
     DCS's own (``agent_offline``, ``agent_paused``, ``agent_busy``, ``agent_revoked``, ``timed_out``) when it gave
-    up. ``pieces`` and ``received`` bytes came."""
+    up. ``pieces`` and ``received`` bytes came. ``left``: a folder's files that were not sent, counted by why
+    (``seen_before``, ``still_changing``, ``too_large``)."""
 
     outcome: Literal["succeeded", "partial", "failed", "cancelled", "unchanged"]
     reason: str | None = None
     pieces: int = 0
     received: int = 0
+    left: dict[str, int] | None = None
 
 
 @dataclass(frozen=True)

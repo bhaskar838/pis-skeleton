@@ -27,11 +27,13 @@ import { ApiState } from "@/components/api-state";
 import { LiveRefresh } from "@/components/shell/live";
 import { RetryButton } from "@/components/sources/retry-button";
 import { call } from "@/lib/api";
+import { isFolder } from "@/lib/bridge";
 import { requireContext } from "@/lib/context";
 import { formatBytes, reasonText } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import {
   isRunFinished,
+  leftInFolder,
   logText,
   partWords,
   readsFile,
@@ -101,7 +103,9 @@ export default async function RunPage({ params }: Props) {
   const database = d.channel === "database";
   const part = partWords(d.channel);
   const Parts = database ? "Tables" : "Streams";
-  const reason = runReason(d.reason, d.channel);
+  const reason = runReason(d.reason, d.channel, d.bridge?.adapter);
+  const folder = isFolder(d.bridge?.adapter);
+  const left = leftInFolder(d.bridge);
   const steps: (RunStep | SyncStep)[] = api ? syncSteps(d) : runSteps(d);
   const streams = d.streams ?? [];
   const totals = syncTotals(streams);
@@ -145,7 +149,12 @@ export default async function RunPage({ params }: Props) {
       {api && d.status === "partial" ? (
         <div className="mb-6">
           <Notice tone="warning">
-            {d.files !== null ? (
+            {folder && reason ? (
+              <>
+                <p className="font-medium">{reason.title}</p>
+                <p className="mt-1">{reason.help} DCS kept what it did read.</p>
+              </>
+            ) : d.files !== null ? (
               <>
                 Part of it could not be read{reason ? `: ${reason.title.charAt(0).toLowerCase()}${reason.title.slice(1)}` : ""}. The
                 rest was kept, and the next sync asks for what is missing.
@@ -212,6 +221,14 @@ export default async function RunPage({ params }: Props) {
                     <dt className="text-xs text-muted-foreground">Files handed over</dt>
                     <dd className="tabular-nums">{d.files !== null ? formatNumber(d.files) : "—"}</dd>
                   </div>
+                  {left.length > 0 ? (
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Left in the folder</dt>
+                      {left.map((line) => (
+                        <dd key={line}>{line}</dd>
+                      ))}
+                    </div>
+                  ) : null}
                 </dl>
               ) : (
               <dl className="flex flex-col gap-3 text-sm">

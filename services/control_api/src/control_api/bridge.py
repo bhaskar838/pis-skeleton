@@ -8,7 +8,7 @@ paired, and revoking one.
 * ``GET /v1/bridge/agents`` (``sources:read``): the agents not revoked, each online while the relay has heard it within
   ``wheels.bridge_offline_minutes``, and what its owner lets DCS read on that machine.
 * ``POST /v1/bridge/agents/{id}/companies`` (``sources:write``): the companies open in Tally there now
-  (``control_api.bridge_sources``, which makes them sources; ADR-0164).
+  (``control_api.bridge_sources``, which makes them and folders sources; ADR-0164, ADR-0168).
 * ``DELETE /v1/bridge/agents/{id}`` (``sources:write``): the agent is revoked, for good. Postgres tells every relay
   replica in the same moment (migration 0028's trigger); the one holding its stream closes it, and its certificate
   opens nothing from then on. A machine is used again by pairing it again.
@@ -49,6 +49,7 @@ from control_api.models import (
     BridgePairingTry,
     Membership,
     Org,
+    Source,
 )
 from control_api.notifications import notify
 from control_api.realtime import Publisher, org_channel
@@ -60,6 +61,7 @@ from dcs_authz import Policy, default_policy
 from dcs_common import context
 from dcs_common.ids import uuid7
 from dcs_common.problem import ProblemError, not_found
+from dcs_contracts.workflows import BRIDGE_CHANNEL, FOLDER_ADAPTERS
 
 log = logging.getLogger(__name__)
 
@@ -168,8 +170,13 @@ def is_online(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> bo
 
 
 def agent_out(
-    agent: BridgeAgent, offline_after: timedelta, overdue_after: timedelta, now: datetime
+    agent: BridgeAgent,
+    offline_after: timedelta,
+    overdue_after: timedelta,
+    now: datetime,
+    held: Mapping[str, uuid.UUID] | None = None,
 ) -> BridgeAgentOut:
+    """``held``: what the organisation's sources read already (``read_already``)."""
     return BridgeAgentOut(
         id=agent.id,
         hostname=agent.hostname,
@@ -182,8 +189,18 @@ def agent_out(
         paused=agent.paused,
         last_seen_at=agent.last_seen_at,
         paired_at=agent.paired_at,
-        resources=[BridgeResourceOut.model_validate(r) for r in agent.resources],
+        resources=[
+            BridgeResourceOut.model_validate({**r, "source_id": (held or {}).get(str(r["id"]))})
+            for r in agent.resources
+        ],
     )
+
+
+def away(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> str | None:
+    """Why the machine would not answer now, as a run's reason; None: it would."""
+    if not is_online(agent, offline_after, now):
+        return "agent_offline"
+    return "agent_paused" if agent.paused else None
 
 
 async def machine(
@@ -198,6 +215,24 @@ async def machine(
     )
     offered = agent.resources if agent is not None else []
     return agent, next((r for r in offered if r["id"] == str(resource_id)), None)
+
+
+def subject_of(config: Mapping[str, Any]) -> str | None:
+    """What one source alone reads: a company, by its GUID, whatever machine it is on, or a folder of one machine."""
+    if config.get("adapter") in FOLDER_ADAPTERS:
+        return str(config["resource_id"])
+    guid = ((config.get("settings") or {}).get("company") or {}).get("guid")
+    return guid if isinstance(guid, str) else None
+
+
+async def read_already(session: AsyncSession, ctx: OrgContext) -> dict[str, uuid.UUID]:
+    """What this organisation's sources read on its machines (``subject_of``), and the source of each."""
+    rows = await session.execute(
+        select(Source.id, Source.config).where(
+            Source.org_id == ctx.org_id, Source.channel == BRIDGE_CHANNEL, Source.status != "deleted"
+        )
+    )
+    return {what: source_id for source_id, config in rows.tuples() if (what := subject_of(config or {}))}
 
 
 async def unreadable(session: AsyncSession, org_id: uuid.UUID, config: Mapping[str, Any]) -> str | None:
@@ -222,8 +257,9 @@ async def list_agents(state: AppState, ctx: OrgContext) -> list[BridgeAgentOut]:
                 .order_by(BridgeAgent.paired_at, BridgeAgent.id)
             )
         ).all()
+        held = await read_already(session, ctx)
         now = _now()
-        return [agent_out(a, offline_after, overdue_after, now) for a in agents]
+        return [agent_out(a, offline_after, overdue_after, now, held) for a in agents]
 
 
 async def revoke_agent(state: AppState, ctx: OrgContext, agent_id: uuid.UUID) -> None:

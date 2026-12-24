@@ -512,11 +512,13 @@
         "deadline": "2026-12-25T07:30:00Z",
         "collectFiles": {
           "maxFiles": 500,
-          "maxFileBytes": "5368709120"
+          "maxFileBytes": "5368709120",
+          "lastKeptJobId": "0197d1c2-0000-7000-8000-000000000005",
+          "maxBytes": "10737418240"
         }
       }
     },
-    "wire": "GmEKJDAxOTdkMWMyLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwNhADGiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGIwMDMiBgj4trjZBnIJCPQDEICAgIAU"
+    "wire": "Go0BCiQwMTk3ZDFjMi0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMDAwMDYQAxokMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDBiMDAzIgYI+La42QZyNQj0AxCAgICAFCIkMDE5N2QxYzItMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDA1KICAgIAo"
   },
   {
     "name": "files collected",
@@ -663,6 +665,28 @@
     ]
   },
   {
+    "name": "files asked for by a path, after a job by a name, of any size",
+    "message": "ConnectResponse",
+    "json": {
+      "job": {
+        "jobId": "0197d1c2-0000-7000-8000-000000000001",
+        "attempt": 1,
+        "resourceId": "0197d1c2-0000-7000-8000-00000000b003",
+        "deadline": "2026-12-25T07:30:00Z",
+        "collectFiles": {
+          "maxFiles": 1001,
+          "maxFileBytes": "1",
+          "lastKeptJobId": "..\\Windows\\win.ini"
+        }
+      }
+    },
+    "breaks": [
+      "job.collect_files.max_files: uint32.gte_lte",
+      "job.collect_files.last_kept_job_id: string.uuid",
+      "job.collect_files.max_bytes: uint64.gte"
+    ]
+  },
+  {
     "name": "a job for a path",
     "message": "ConnectResponse",
     "json": {
@@ -673,7 +697,8 @@
         "deadline": "2026-12-25T07:30:00Z",
         "collectFiles": {
           "maxFiles": 1,
-          "maxFileBytes": "1"
+          "maxFileBytes": "1",
+          "maxBytes": "1"
         }
       }
     },

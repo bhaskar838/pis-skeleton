@@ -653,6 +653,18 @@
             "title": "Hostname",
             "type": "string"
           },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its owner calls what is read there; null: no longer allowed",
+            "title": "Label"
+          },
           "online": {
             "title": "Online",
             "type": "boolean"
@@ -683,6 +695,7 @@
         },
         "required": [
           "hostname",
+          "label",
           "online",
           "paused",
           "state"
@@ -759,6 +772,19 @@
             "title": "Label",
             "type": "string"
           },
+          "source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A folder's: the source that reads it already. A Tally's companies are sources each",
+            "title": "Source Id"
+          },
           "state": {
             "enum": [
               "unknown",
@@ -782,7 +808,7 @@
       },
       "BridgeSettingsIn": {
         "additionalProperties": false,
-        "description": "Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one\nis another source.",
+        "description": "Where a source is read, and a company from which day: all of it, replaced. The company itself never changes:\nanother one is another source.",
         "properties": {
           "agent_id": {
             "format": "uuid",
@@ -816,7 +842,7 @@
       },
       "BridgeSourceIn": {
         "additionalProperties": false,
-        "description": "A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there.",
+        "description": "A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a\nfolder its owner offers (P5-T5d, ADR-0168), by its resource alone.",
         "properties": {
           "agent_id": {
             "format": "uuid",
@@ -829,7 +855,15 @@
             "type": "string"
           },
           "company": {
-            "$ref": "#/components/schemas/TallyCompanyIn"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TallyCompanyIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Tally's, and required for one"
           },
           "from_day": {
             "anyOf": [
@@ -841,7 +875,7 @@
                 "type": "null"
               }
             ],
-            "description": "Vouchers from this day on; null: this financial year and the two before it",
+            "description": "A Tally's vouchers from this day on; null: this financial year and the two before it",
             "title": "From Day"
           },
           "name": {
@@ -860,17 +894,16 @@
           "channel",
           "name",
           "agent_id",
-          "resource_id",
-          "company"
+          "resource_id"
         ],
         "title": "BridgeSourceIn",
         "type": "object"
       },
       "BridgeSourceOut": {
-        "description": "What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine\nknows.",
+        "description": "What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which\nonly that machine knows.",
         "properties": {
           "adapter": {
-            "description": "tally",
+            "description": "tally, files (a folder) or report_spool (a folder of printed reports)",
             "title": "Adapter",
             "type": "string"
           },
@@ -887,7 +920,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "A Tally's"
           },
           "from_day": {
             "anyOf": [
@@ -7273,6 +7307,59 @@
         "title": "RouteOut",
         "type": "object"
       },
+      "RunBridgeOut": {
+        "description": "What a paired machine said of its own work in a sync (ADR-0168): counts only. The machine names no file.",
+        "properties": {
+          "adapter": {
+            "title": "Adapter",
+            "type": "string"
+          },
+          "seen_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A folder's files DCS had already; null: not a folder's sync",
+            "title": "Seen Before"
+          },
+          "still_changing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Files something was still writing: the next sync takes them",
+            "title": "Still Changing"
+          },
+          "too_large": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Files larger than one file may be",
+            "title": "Too Large"
+          }
+        },
+        "required": [
+          "adapter",
+          "seen_before",
+          "still_changing",
+          "too_large"
+        ],
+        "title": "RunBridgeOut",
+        "type": "object"
+      },
       "RunDetailOut": {
         "description": "S-09: what each step found. Counts and verdicts only: never the file's content.",
         "properties": {
@@ -7306,6 +7393,17 @@
             ],
             "description": "The datasets' batch in data-api (GET /v1/datasets?batch_id=)",
             "title": "Batch Id"
+          },
+          "bridge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBridgeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A source's on a paired machine"
           },
           "channel": {
             "title": "Channel",

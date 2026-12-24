@@ -169,10 +169,10 @@ async def test_a_mixed_list_is_planned_by_the_rules(
     ]
     assert short == [
         (pay.id, "picked", "API", "API", [], "MED"),
-        (ledger.id, "name", "FILE", "FILE", ["CONCIERGE"], "MED"),
+        (ledger.id, "name", "FILE", "FILE", ["BRIDGE", "CONCIERGE"], "MED"),
         (None, "none", "FILE", "FILE", ["BROWSER", "CONCIERGE"], "HIGH"),
         (None, "none", "FILE", "FILE", ["BROWSER", "CONCIERGE"], "HIGH"),
-        (None, "none", "FILE", "FILE", ["CONCIERGE"], "HIGH"),
+        (None, "none", "FILE", "FILE", ["BRIDGE", "CONCIERGE"], "HIGH"),
     ]
     api = items[0]
     assert api["coverage"] == "PARTIAL" and api["missing"] == ["payouts"] and api["complement"] == "FILE"

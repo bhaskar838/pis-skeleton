@@ -720,6 +720,10 @@ class BridgeResourceOut(BaseModel):
     label: str = Field(description="What its owner called it on the machine")
     state: Literal["unknown", "ready", "unreachable", "unauthorized", "driver_missing"]
     engine: Literal["postgres", "mysql", "mariadb", "mssql", "oracle"] | None = None
+    source_id: uuid.UUID | None = Field(
+        default=None,
+        description="A folder's: the source that reads it already. A Tally's companies are sources each",
+    )
 
 
 class BridgeAgentOut(BaseModel):
@@ -922,6 +926,17 @@ class RunStreamOut(BaseModel):
     logs: dict[str, int] = Field(description="The connector's log codes and how often each came")
 
 
+class RunBridgeOut(BaseModel):
+    """What a paired machine said of its own work in a sync (ADR-0168): counts only. The machine names no file."""
+
+    adapter: str
+    seen_before: int | None = Field(description="A folder's files DCS had already; null: not a folder's sync")
+    still_changing: int | None = Field(
+        description="Files something was still writing: the next sync takes them"
+    )
+    too_large: int | None = Field(description="Files larger than one file may be")
+
+
 class RunDetailOut(RunOut):
     """S-09: what each step found. Counts and verdicts only: never the file's content."""
 
@@ -950,6 +965,7 @@ class RunDetailOut(RunOut):
     files: int | None = Field(
         description="A drive's or a paired machine's sync: how many files it handed over, each read in a run of its own"
     )
+    bridge: RunBridgeOut | None = Field(default=None, description="A source's on a paired machine")
 
 
 class ApiWebhookOut(BaseModel):
@@ -1096,6 +1112,7 @@ class BridgeMachineOut(BaseModel):
     """The paired machine a source is read on, as DCS last heard of it."""
 
     hostname: str
+    label: str | None = Field(description="What its owner calls what is read there; null: no longer allowed")
     online: bool
     paused: bool
     state: Literal["unknown", "ready", "unreachable", "unauthorized", "driver_missing"] | None = Field(
@@ -1104,13 +1121,13 @@ class BridgeMachineOut(BaseModel):
 
 
 class BridgeSourceOut(BaseModel):
-    """What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address or a password, which only that machine
-    knows."""
+    """What DCS reads on a paired machine (P5-T8b, ADR-0164): never an address, a folder's place or a password, which
+    only that machine knows."""
 
-    adapter: str = Field(description="tally")
+    adapter: str = Field(description="tally, files (a folder) or report_spool (a folder of printed reports)")
     agent_id: uuid.UUID
     resource_id: uuid.UUID
-    company: TallyCompanyRef | None
+    company: TallyCompanyRef | None = Field(description="A Tally's")
     from_day: date | None = Field(
         description="Vouchers from this day on; null: this financial year and the two before it"
     )
@@ -1299,15 +1316,17 @@ class TallyCompanyIn(Strict):
 
 
 class BridgeSourceIn(Strict):
-    """A new source on a paired machine (P5-T8b, ADR-0164): one Tally company, chosen among those open there."""
+    """A new source on a paired machine: one Tally company, chosen among those open there (P5-T8b, ADR-0164), or a
+    folder its owner offers (P5-T5d, ADR-0168), by its resource alone."""
 
     channel: Literal["bridge"]
     name: str = Field(min_length=1, max_length=120)
     agent_id: uuid.UUID
     resource_id: uuid.UUID
-    company: TallyCompanyIn
+    company: TallyCompanyIn | None = Field(default=None, description="A Tally's, and required for one")
     from_day: BooksDay = Field(
-        default=None, description="Vouchers from this day on; null: this financial year and the two before it"
+        default=None,
+        description="A Tally's vouchers from this day on; null: this financial year and the two before it",
     )
 
     @field_validator("name")
@@ -1317,8 +1336,8 @@ class BridgeSourceIn(Strict):
 
 
 class BridgeSettingsIn(Strict):
-    """Where a company is read, and from which day: all of it, replaced. The company itself never changes: another one
-    is another source."""
+    """Where a source is read, and a company from which day: all of it, replaced. The company itself never changes:
+    another one is another source."""
 
     agent_id: uuid.UUID
     resource_id: uuid.UUID

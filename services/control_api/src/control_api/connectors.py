@@ -298,7 +298,8 @@ def _wrong_channel(spec: ConnectorSpec, channel: str) -> list[str]:
 
 async def create(state: AppState, ctx: OrgContext, body: NewSource) -> SourceOut:
     """An API source reads the streams chosen (none: the connector's default ones); a database source reads nothing
-    until its owner has let DCS look into it and chosen its tables; a Tally company is its machine's to read."""
+    until its owner has let DCS look into it and chosen its tables; a Tally company or a folder is its machine's to
+    read."""
     if isinstance(body, BridgeSourceIn):
         return await bridge_sources.create(state, ctx, body)
     _active(ctx)
@@ -445,7 +446,7 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
     credential (and perhaps its name and status). A host that changes needs the credential typed again. Settings of a
     database that change may name another database: what DCS found in it is forgotten, and the next sync reads every
     table whole (``databases.SETTINGS_AT``). So they do not change under a sync; nor does the machine that reads a
-    Tally company."""
+    source, or the folder."""
     if body.credentials is not None:
         _active(ctx)
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
@@ -456,8 +457,10 @@ async def configure(state: AppState, ctx: OrgContext, source_id: uuid.UUID, body
         if source.status not in EDITABLE and not (source.status in MENDABLE and body.credentials is not None):
             raise _not_editable()
         hosts: str | None = None  # those a credential typed now is for
+        problems: list[str] = []
         if source.channel == BRIDGE_CHANNEL:
-            problems = await bridge_sources.change_problems(session, ctx, body.bridge)
+            if body.bridge is not None:
+                await bridge_sources.check_change(session, ctx, source, body.bridge)
         else:
             problems, hosts = await _connector_problems(session, source, body)
         policy = await source_schedules.policy_of(state.config)

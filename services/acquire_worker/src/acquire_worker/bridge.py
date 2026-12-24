@@ -110,12 +110,14 @@ OFFLINE_MINUTES: Final = "wheels.bridge_offline_minutes"
 @dataclass(frozen=True)
 class Asking:
     """What a reader plans a job from: the source's settings, what it remembered last time (``None``: nothing, or read
-    everything again), the moment, and the operator's values it reads (``BridgeReader.panel``)."""
+    everything again), the moment, the operator's values it reads (``BridgeReader.panel``), and which of the machine's
+    resources is read."""
 
     settings: Mapping[str, Any]
     state: Mapping[str, Any] | None
     now: datetime
     panel: Mapping[str, int] = field(default_factory=dict)
+    resource_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -131,19 +133,22 @@ class BridgeFile:
 @dataclass(frozen=True)
 class BridgeBundle:
     """Several parts as one file: a ZIP that begins with its media type, as an OpenDocument file does, so the parser
-    knows it by its first bytes. ``members`` are named as the parser expects them."""
+    knows it by its first bytes; without one, a plain ZIP. ``members`` are named as the parser expects them."""
 
     name: str
-    media_type: str
+    media_type: str | None
     members: tuple[BridgeFile, ...]
 
 
 class BridgeReader(Protocol):
     """One adapter's way of asking (Tally, a folder ...). Pure: no I/O."""
 
-    adapter: str  # as the machine names it: tally, files ...
-    version: str
-    panel: tuple[str, ...]  # the panel's whole numbers it plans by
+    @property
+    def adapter(self) -> str: ...  # as the machine names it: tally, files ...
+    @property
+    def version(self) -> str: ...
+    @property
+    def panel(self) -> tuple[str, ...]: ...  # the panel's whole numbers it plans by
 
     def job(self, asking: Asking) -> pb.Job:
         """The job's ``spec``; the rest of the message is the row's. ``ValueError``: the settings do not say what to
@@ -271,7 +276,8 @@ def bundled(
         return info
 
     with zipfile.ZipFile(out, "w") as made:
-        made.writestr(entry("mimetype", zipfile.ZIP_STORED), bundle.media_type)
+        if bundle.media_type is not None:
+            made.writestr(entry("mimetype", zipfile.ZIP_STORED), bundle.media_type)
         for member in bundle.members:
             with made.open(entry(member.name, zipfile.ZIP_DEFLATED), "w", force_zip64=True) as into:
                 join(member.part, pieces, fetch, into, stop)
@@ -282,7 +288,8 @@ def parts_of(files: Iterable[BridgeFile | BridgeBundle]) -> list[BridgeFile]:
 
 
 def checked(files: Sequence[BridgeFile | BridgeBundle], most: int, most_each: int) -> None:
-    """The parts in order and apart, each and together no larger than DCS takes: so a piece is unpacked once."""
+    """The parts in order and apart, each and together no larger than DCS takes: so a piece is unpacked once. Two files
+    may have one name (a folder's files, from folders inside it), not one name and the same bytes."""
     end = total = 0
     for file in parts_of(files):
         if file.part.first_chunk < end:
@@ -291,8 +298,10 @@ def checked(files: Sequence[BridgeFile | BridgeBundle], most: int, most_each: in
         total += file.part.size_bytes
         if file.part.size_bytes > most_each or total > most:
             raise BrokenAnswerError("the answer is larger than DCS takes")
-    together = [files, *(f.members for f in files if isinstance(f, BridgeBundle))]
-    if any(len({f.name for f in some}) != len(some) for some in together):
+    bundles = [f.members for f in files if isinstance(f, BridgeBundle)]
+    if len({(f.name, version_of(f)) for f in files}) != len(files) or any(
+        len({m.name for m in members}) != len(members) for members in bundles
+    ):
         raise BrokenAnswerError("two parts are the same file")
 
 
@@ -580,7 +589,13 @@ class BridgeActivities:
         return (
             config,
             reader,
-            Asking(config.settings, state if isinstance(state, Mapping) else None, now, panel),
+            Asking(
+                config.settings,
+                state if isinstance(state, Mapping) else None,
+                now,
+                panel,
+                str(config.resource_id),
+            ),
         )
 
 
@@ -607,7 +622,23 @@ def _answer(job: Any) -> BridgeAnswer:
     if job.status == "cancelled":  # DCS gave it up, in an earlier attempt of this activity
         return BridgeAnswer("failed", job.reason)
     reason = "stopped_on_computer" if job.outcome == "cancelled" else job.reason
-    return BridgeAnswer(job.outcome, reason, int(job.next_index), int(job.received))
+    return BridgeAnswer(job.outcome, reason, int(job.next_index), int(job.received), _left(job))
+
+
+def _left(job: Any) -> dict[str, int] | None:
+    """How many of a folder's files were not sent, by why: a machine's other answers count nothing."""
+    try:
+        finished = _finished(job)
+    except BrokenAnswerError:
+        return None
+    if not finished.HasField("files_collected"):
+        return None
+    said = finished.files_collected
+    return {
+        "seen_before": said.seen_before,
+        "still_changing": said.still_changing,
+        "too_large": said.too_large,
+    }
 
 
 async def _job(s: Any, inp: BridgeJobInput) -> BridgeJob:

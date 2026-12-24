@@ -15,6 +15,7 @@ import (
 
 	"dcs-pis.app/bridge/agent/internal/agent"
 	"dcs-pis.app/bridge/agent/internal/config"
+	"dcs-pis.app/bridge/agent/internal/folder"
 	"dcs-pis.app/bridge/agent/internal/link"
 	"dcs-pis.app/bridge/agent/internal/logfile"
 	"dcs-pis.app/bridge/agent/internal/machine"
@@ -42,8 +43,10 @@ const (
 	firstCap  = 20
 )
 
-// adapters are the kinds of software this agent reads.
-func adapters(log *slog.Logger) []work.Adapter { return []work.Adapter{tally.New(log)} }
+// adapters are the kinds of software this agent reads. own are its folders.
+func adapters(files *vault.Vault, own []string, log *slog.Logger) []work.Adapter {
+	return []work.Adapter{tally.New(log), folder.Files(files, own, log), folder.Reports(files, own, log)}
+}
 
 // run is the agent, until ctx ends. What it logs also goes to console.
 func run(ctx context.Context, path string, console io.Writer) (err error) {
@@ -94,7 +97,7 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	readers := adapters(log)
+	readers := adapters(files, []string{given.DataDir, given.LogDir}, log)
 	offers := func(id string) (settings.Resource, bool) { values, _ := owner.Now(); return values.Find(id) }
 	//nolint:contextcheck // its jobs end with Stop, after the connection has
 	engine, err := work.NewEngine(kept, readers, offers, rules.Gate, clock.Now, log)
@@ -129,6 +132,7 @@ func run(ctx context.Context, path string, console io.Writer) (err error) {
 	defer cancel()
 	beside.Go(func() { shareTheMachine(ctx, rules, log) })
 	beside.Go(func() { local.Serve(ctx) })
+	beside.Go(func() { folder.Forget(ctx, files, owner, log) })
 	beside.Go(func() { pairOnce(ctx, it, filepath.Join(given.DataDir, codeFile), log) })
 	it.Run(ctx)
 	log.InfoContext(context.WithoutCancel(ctx), "stopped")

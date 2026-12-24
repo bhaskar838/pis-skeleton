@@ -11,14 +11,14 @@ import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
 import { planItem } from "@/lib/plan";
 
-import { connectCompany, connectPlannedCompany, createPairingCode, listCompanies, revokeAgent } from "../actions";
+import { connectOnComputer, connectPlannedOnComputer, createPairingCode, listCompanies, revokeAgent } from "../actions";
 
 export const metadata: Metadata = { title: "DCS Bridge" };
 
-// S-07 (P5-T8b, ADR-0164): the computers paired with DCS, pairing another, and the Tally companies open on one made
-// sources. It says first who needs it: a business whose apps all run in a browser never does. The installers come with
-// P5-T6; until then the page says how to get one. Opened from O-03 (`?plan=<item>`, ADR-0167), the company connected
-// also ticks that plan item.
+// S-07 (P5-T8b, ADR-0164): the computers paired with DCS, pairing another, and the Tally companies open on one and its
+// folders (P5-T5d, ADR-0168) made sources. It says first who needs it: a business whose apps all run in a browser never
+// does. The installers come with P5-T6; until then the page says how to get one. Opened from O-03 (`?plan=<item>`,
+// ADR-0167), what is connected also ticks that plan item.
 export default async function BridgePage({
   searchParams,
 }: {
@@ -39,7 +39,7 @@ export default async function BridgePage({
       </nav>
       <PageHeader
         title="DCS Bridge"
-        description="For software that keeps its data on a computer in your office, such as Tally."
+        description="For data that lives on a computer in your office: Tally, or a folder your software saves reports in."
       />
       <LiveRefresh orgId={membership.org_id} events={["bridge.agent", "source.status"]} realtimeUrl={process.env.NEXT_PUBLIC_REALTIME_URL} />
       <div className="flex max-w-3xl flex-col gap-6">
@@ -59,7 +59,7 @@ export default async function BridgePage({
           agents={agents.data}
           canWrite={canWrite}
           companies={listCompanies}
-          connect={plan ? connectPlannedCompany.bind(null, plan) : connectCompany}
+          connect={plan ? connectPlannedOnComputer.bind(null, plan) : connectOnComputer}
           revoke={revokeAgent}
         />
         {canWrite ? <PairComputer create={createPairingCode} /> : null}

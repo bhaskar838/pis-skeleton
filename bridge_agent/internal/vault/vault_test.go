@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 )
@@ -67,6 +68,25 @@ func TestASealedFileIsItsNamesAndWhole(t *testing.T) {
 		if _, err := v.Read(name); !errors.Is(err, errDamaged) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestSealedFilesAreFoundByName(t *testing.T) {
+	dir := t.TempDir()
+	v := open(t, dir)
+	for _, name := range []string{"folder-a", "folder-b", "settings"} {
+		if err := v.Write(name, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "folder-c.tmp"), nil, 0o600); err != nil { // half written
+		t.Fatal(err)
+	}
+	if names, err := v.Names("folder-"); err != nil || !slices.Equal(names, []string{"folder-a", "folder-b"}) {
+		t.Errorf("%v, %v", names, err)
+	}
+	if names, err := v.Names("spool-"); err != nil || len(names) != 0 {
+		t.Errorf("%v, %v", names, err)
 	}
 }
 

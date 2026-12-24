@@ -149,13 +149,16 @@ export function actionFor(item: AcquisitionPlanItem): Action | null {
   return channelAction(item, item.offered);
 }
 
+/** What DCS Bridge does for a tool that goes by its exports: it reads the folder they are saved in (ADR-0168). */
+const FOLDER_WAY = "A folder on your computer";
+
 /** The item's other channels, each with where it leads while the tool waits; no address for one DCS cannot use yet. */
 export function otherWays(item: AcquisitionPlanItem): { channel: Channel; label: string; href: string | null }[] {
   return item.options
     .filter((o) => o !== item.offered)
     .map((o) => ({
       channel: o,
-      label: CHANNELS[o],
+      label: o === "BRIDGE" && item.channel === "FILE" ? FOLDER_WAY : CHANNELS[o],
       href: item.status === "planned" ? (channelAction(item, o)?.href ?? null) : null,
     }));
 }

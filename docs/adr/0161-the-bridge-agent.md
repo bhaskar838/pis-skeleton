@@ -1,6 +1,7 @@
 # ADR-0161: The Bridge Agent
 - Status: Accepted (P5-T4a: the core; P5-T4b: the spool on disk, §6 and §7).
-  Builds on ADR-0010 (Go, outbound-only mTLS), ADR-0157 (Bridge Protocol v1), ADR-0159 (the relay) and ADR-0160 (jobs)
+  Builds on ADR-0010 (Go, outbound-only mTLS), ADR-0157 (Bridge Protocol v1), ADR-0159 (the relay) and ADR-0160 (jobs).
+  What it reads: Tally (ADR-0162), a folder (ADR-0168)
 - Date: 2026-12-24
 - Spec references: §5.9 (the Bridge Agent), §8.8 (Bridge Agent compromise), §16 R5; Phase 5 plan D6
 

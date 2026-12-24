@@ -32,6 +32,7 @@ from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, loa
 from acquire_worker.contracts import BRIDGE_TASK_QUEUE, SYNC_TASK_QUEUE
 from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.discovery import DiscoveryActivities
+from acquire_worker.folders import FOLDER_READERS
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
 from acquire_worker.tally import TallyReader
 from acquire_worker.tokens import TokenActivities
@@ -55,7 +56,8 @@ SYNCS_AT_ONCE = 4
 SHORT_AT_ONCE = 20
 WAITS_AT_ONCE = 500  # runs waiting for a paired machine: each sleeps, and looks at one row every 15 seconds
 
-READERS: dict[str, BridgeReader] = {TallyReader.adapter: TallyReader()}  # by adapter
+_READERS: tuple[BridgeReader, ...] = (TallyReader(), *FOLDER_READERS)
+READERS: dict[str, BridgeReader] = {reader.adapter: reader for reader in _READERS}
 
 
 async def record_versions(

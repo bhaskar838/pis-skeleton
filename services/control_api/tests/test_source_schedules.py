@@ -120,9 +120,19 @@ def test_only_whole_days_are_read_at_night() -> None:
 
 def test_a_paired_computers_default_is_the_panels() -> None:
     policy = ss.Policy(computer_minutes=2880)
-    assert ss.interval_of(None, policy, "bridge") == 2880
+    assert ss.interval_of(None, policy, "bridge") == ss.interval_of(None, policy, "bridge", "tally") == 2880
     assert ss.interval_of(None, policy, "database") == 360
     assert ss.interval_of(None, policy) == 60
+
+
+@pytest.mark.parametrize("adapter", ["files", "report_spool"])
+def test_a_folder_is_looked_at_by_day_unless_its_owner_says_daily(adapter: str) -> None:
+    policy = ss.Policy(folder_minutes=90)
+    assert ss.interval_of(None, policy, "bridge", adapter) == 90
+    hourly = ss.plan(SOURCE, "bridge", "active", None, policy, adapter=adapter)
+    assert (hourly.every_minutes, hourly.offset_seconds) == (90, ss.offset_of(SOURCE, 90))
+    daily = ss.plan(SOURCE, "bridge", "active", {"every_minutes": 1440}, policy, adapter=adapter)
+    assert 3600 <= daily.offset_seconds < 5 * 3600
 
 
 def test_what_temporal_holds_for_a_source() -> None:
@@ -153,6 +163,13 @@ def test_freshness_follows_the_last_sync_that_landed_data() -> None:
     assert ss.freshness("active", None, three_hours, 2, NOW) == ss.Freshness("off")
     # exactly at the SLO is still fresh
     assert ss.freshness("active", 60, NOW - timedelta(hours=2), 2, NOW).state == "fresh"
+
+
+def test_a_computer_that_is_off_for_the_night_makes_nothing_stale() -> None:
+    evening = NOW - timedelta(hours=14)
+    assert ss.freshness("active", 60, evening, 2, NOW, "bridge") == ss.Freshness("fresh", 2 * 1440)
+    assert ss.freshness("active", 4320, evening, 2, NOW, "bridge").slo_minutes == 2 * 4320
+    assert ss.freshness("active", 60, NOW - timedelta(days=3), 2, NOW, "bridge").state == "stale"
 
 
 def test_s01_and_s08_read_the_schedule_and_freshness() -> None:
@@ -272,17 +289,19 @@ async def test_the_panels_values_are_read_from_the_registry() -> None:
                 ss.FACTOR_KEY: 3,
                 ss.DB_DEFAULT_KEY: 720,
                 ss.COMPUTER_DEFAULT_KEY: 2880,
+                ss.FOLDER_DEFAULT_KEY: 120,
                 ss.NIGHT_START_KEY: 22,
                 ss.NIGHT_END_KEY: 6,
                 ss.HOLD_KEY: 2,
                 ss.OFFLINE_MINUTES: 7,
             }[key]
 
-    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720, 2880, (22, 6), 2, 7)
+    assert await ss.policy_of(Config()) == ss.Policy(90, 30, 3, 720, 2880, (22, 6), 2, 7, 120)
     assert {  # neither the factor nor how long a job is held back changes a schedule
         ss.DEFAULT_KEY,
         ss.DB_DEFAULT_KEY,
         ss.COMPUTER_DEFAULT_KEY,
+        ss.FOLDER_DEFAULT_KEY,
         ss.MIN_KEY,
         ss.NIGHT_START_KEY,
         ss.NIGHT_END_KEY,

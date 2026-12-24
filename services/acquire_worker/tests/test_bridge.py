@@ -441,8 +441,8 @@ async def test_an_answer_that_is_not_what_it_says_makes_no_files(rig: Rig) -> No
     finished, pieces = answered((pb.TALLY_MASTER_LEDGERS, LEDGERS))
     finished.parts[0].sha256 = b"x" * 32
     assert await collected(finished, pieces) == broken
-    twice = answered((pb.TALLY_MASTER_LEDGERS, b"<A/>"), (pb.TALLY_MASTER_LEDGERS, b"<B/>"))
-    assert await collected(*twice) == broken  # the same report twice
+    twice = answered((pb.TALLY_MASTER_LEDGERS, b"<A/>"), (pb.TALLY_MASTER_LEDGERS, b"<A/>"))
+    assert await collected(*twice) == broken  # one file twice; two reports of a kind the bundle refuses
     job = await rig.asked(await rig.run())
     other = BridgeJobInput(replace(job.sync, sync_run_id=str(uuid.uuid4())), job.job_id)
     with pytest.raises(ApplicationError, match="not this run's"):

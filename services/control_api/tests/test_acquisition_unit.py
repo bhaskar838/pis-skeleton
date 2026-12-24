@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from control_api.acquisition import Known, Route, available, lines, route
-from control_api.bridge_sources import CATALOG_ID
+from control_api.bridge_sources import ADAPTERS, CATALOG_ID
 from control_api.catalog import ADAPTER_OF, BRIDGE_ADAPTERS, adapter_of, catalog_dir, read
 from control_api.schemas import AcquisitionPlanIn
 from dcs_common.problem import ProblemError
@@ -113,7 +113,7 @@ def known(**changes: Any) -> Known:
         (
             known(deployment="desktop", coverage="NONE", guide="guides/b.md"),
             None,
-            Route("FILE", "MED", options=("CONCIERGE",), guide_id="guides/b.md"),
+            Route("FILE", "MED", options=("BRIDGE", "CONCIERGE"), guide_id="guides/b.md"),
         ),
         # a hybrid entry runs where the owner says; a cloud one ignores the owner's word
         (
@@ -137,8 +137,8 @@ def known(**changes: Any) -> Known:
         # not in the catalog: files, the navigator for a web app, DCS's people
         (None, None, Route("FILE", "HIGH", options=("BROWSER", "CONCIERGE"))),
         (None, "cloud", Route("FILE", "HIGH", options=("BROWSER", "CONCIERGE"))),
-        (None, "desktop", Route("FILE", "HIGH", options=("CONCIERGE",))),
-        (None, "self_hosted", Route("FILE", "HIGH", options=("CONCIERGE",))),
+        (None, "desktop", Route("FILE", "HIGH", options=("BRIDGE", "CONCIERGE"))),
+        (None, "self_hosted", Route("FILE", "HIGH", options=("BRIDGE", "CONCIERGE"))),
     ],
 )
 def test_the_routers_rules(entry: Known | None, deployment: str | None, expected: Route) -> None:
@@ -162,6 +162,10 @@ MYSQL = known(engine="mysql", adapter="sql")  # its connector is not in this rel
         (known(), "FILE", ("BROWSER",), ["FILE"]),
         (known(recipe="portal"), "BROWSER", (), ["FILE"]),
         (None, "FILE", ("BROWSER", "CONCIERGE"), ["FILE"]),
+        # software that only exports files: by hand, or from the folder they are kept in (ADR-0168)
+        (known(), "FILE", ("BRIDGE", "CONCIERGE"), ["FILE", "BRIDGE"]),
+        (None, "FILE", ("BRIDGE", "CONCIERGE"), ["FILE", "BRIDGE"]),
+        (known(adapter="files", engine="sqlite"), "BRIDGE", ("FILE",), ["BRIDGE", "FILE"]),
         (None, "BRIDGE", ("FILE",), ["FILE"]),  # the operator took the entry off the catalog
     ],
 )
@@ -172,7 +176,7 @@ def test_what_this_deployment_can_use_for_a_tool_now(
 
 
 def test_the_bridge_is_offered_for_the_adapters_s07_makes_sources_of() -> None:
-    assert set(CATALOG_ID) == BRIDGE_ADAPTERS
+    assert set(CATALOG_ID) <= BRIDGE_ADAPTERS <= set(ADAPTERS)
 
 
 def test_the_releases_seeds_reach_the_bridge_by_their_own_adapter_or_their_engines() -> None:

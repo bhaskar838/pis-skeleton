@@ -345,10 +345,12 @@ Commit format: conventional commits.
     Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one) and jobs with
     `testing.seed_bridge_job` (the acquire worker's)
   - `bridge_sources.py` (ADR-0164): a Tally company as a source (channel `bridge`, one per company and organisation, by
-    Tally's GUID). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through `WorkflowStarter.join`); the
+    Tally's GUID), or a folder on a machine (`FOLDER_ADAPTERS`, ADR-0168: no settings, one source each, hourly by
+    `wheels.folder_sync_minutes`; a firing that finds its machine away makes no run). `companies` asks the machine now (`ListTallyCompaniesWorkflow` through `WorkflowStarter.join`); the
     names stay in `bridge_job.result`, never in a workflow's answer, a log or the audit. `bridge.machine` finds a resource,
     `bridge.unreadable` says why a source cannot be read. `source_schedules`: an interval of whole days on a machine fires
-    at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`.
+    at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`;
+    a source on a machine is stale by the day, never sooner.
     `SYNCED_CHANNELS` are what S-08 syncs, `READ_CHANNELS` what DCS reads itself (a credential, the cap on syncs). A run
     whose `stats` has `files` handed files over: it counts no rows
   - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, ADR-0167, migration 0024):
@@ -465,7 +467,9 @@ Commit format: conventional commits.
   `worker.READERS`; tests use `testing.Books` and `testing.answered`. `tally.py` (ADR-0163): `TallyReader` says which days
   are asked for (`wheels.tally_*`) and makes an answer one ZIP, a `BridgeBundle` (`tally-bundle`), which the parse worker's
   `formats/tally.read_bundle` reads as one export: every row has a `_key` that is the same in every read, a ledger the
-  `_group` of Tally's own it sits under
+  `_group` of Tally's own it sits under. `folders.py` (ADR-0168): `FolderReader`, for `files` and `report_spool`: a job
+  names the last one whose files DCS kept (`kept_job`), each file is an upload under its own name (a FoxPro table with its
+  memo file one ZIP), and `BridgeAnswer.left` says what the machine left and why
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);
@@ -567,8 +571,9 @@ Commit format: conventional commits.
   `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API,
   a database or a paired computer; a database's runs and tabs say tables and datasets, not streams. S-07 `sources/bridge`
   (P5-T8b, ADR-0164): `lib/bridge.ts` words a computer's state (`machineState`), its reasons (`bridgeReason`: a new reason
-  of the agent, the relay or the worker needs words, a test checks) and a company's form; `components/sources/`
-  `bridge-computers.tsx` pairs, lists, asks for the companies and removes, `bridge-settings.tsx` is S-08's. A synced source
+  of the agent, the relay or the worker needs words, a test checks) and a company's form, a folder in words of its own
+  (`isFolder`, `FOLDER_REASONS`, ADR-0168); `components/sources/`
+  `bridge-computers.tsx` pairs, lists, asks for the companies, reads a folder and removes, `bridge-settings.tsx` is S-08's. A synced source
   whose syncs hand files over (a drive, a computer) has two kinds of runs: `readsFile` tells them apart on S-08 and S-09
 - `contracts/bridge/v1/bridge.proto` (ADR-0157) — Bridge Protocol v1 between the Bridge Agent (Go, on a client's machine),
   the relay (Go) and the acquire worker: rules beside the fields (protovalidate), no field for SQL, a command, a path or
@@ -607,7 +612,11 @@ Commit format: conventional commits.
   `trouble`, an empty export has no part; one question at a time per address, private addresses only. `internal/tallysim`
   and `cmd/tally-sim` stand in for TallyPrime from a folder of exports per company (never installed; a changed file moves the
   alteration numbers); a real TallyPrime is not checked yet (P5-Q3).
-  `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core
+  `internal/folder` (ADR-0168): a folder's new and changed files, for both kinds of folder: each once it holds still, the
+  oldest first; `ledger.go` remembers what was sent and by which job, and counts only a job DCS says it kept; no file name in
+  a log; `share_windows.go` signs in to a share.
+  `tests/bridge/test_tally_core.py` takes two companies from the simulator through agent, relay and every worker to core,
+  `test_folder_core.py` a folder; `bridge_business.py` is every worker's work, for both
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

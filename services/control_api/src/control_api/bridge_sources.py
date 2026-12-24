@@ -1,17 +1,21 @@
-"""Sources on a paired machine (P5-T8b, ADR-0164): a company in Tally on its owner's computer, chosen on S-07.
+"""Sources on a paired machine: a company in Tally on its owner's computer (P5-T8b, ADR-0164), or a folder there
+(P5-T5d, ADR-0168), chosen on S-07.
 
 - ``companies`` asks a machine which companies are open in its Tally (``ListTallyCompaniesWorkflow``). One question runs
   at a time per Tally: a second request waits for the same answer. A company's name stays in the job's row, which is
   read here for the person who asked; Temporal and this module's log lines hold counts and reasons.
 - ``create`` makes a company a source: once per organisation, whatever machine reads it, for two sources of one company
-  would put its books in core twice. It has no credential and no address: those are the machine's.
+  would put its books in core twice. It has no credential and no address: those are the machine's. A folder is a source
+  as its owner offers it there: which one, and which kinds of file, only that machine knows. Once each, too.
 - ``moved`` is what may change of it: the machine that reads it (a new computer, paired again) and the first day of its
-  vouchers. The company never does.
+  vouchers. The company never does. A folder's source may be read from another folder, whose files are then all asked
+  for: those DCS has, it knows by their bytes.
 
 ``source.config``, as the acquire worker's ``bridge`` module reads it::
 
     {"adapter": "tally", "agent_id": "...", "resource_id": "...",
      "settings": {"company": {"guid": "...", "name": "..."}, "from_day": "2024-04-01", "year_starts": 4}}
+    {"adapter": "files", "agent_id": "...", "resource_id": "...", "settings": {}}
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from control_api import audit, source_schedules
-from control_api.bridge import OFFLINE_MINUTES, is_online, machine, org_active
+from control_api.bridge import OFFLINE_MINUTES, away, machine, org_active, read_already, subject_of
 from control_api.consent import require_consent
 from control_api.deps import OrgContext
 from control_api.models import BridgeJob, Org, Source
@@ -47,6 +51,7 @@ from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 from dcs_contracts.workflows import (
     ACQUIRE_TASK_QUEUE,
     BRIDGE_CHANNEL,
+    FOLDER_ADAPTERS,
     LIST_COMPANIES_WORKFLOW,
     ListCompaniesInput,
     ListCompaniesResult,
@@ -55,42 +60,36 @@ from dcs_contracts.workflows import (
 log = logging.getLogger(__name__)
 
 TALLY: Final = "tally"
-CATALOG_ID: Final = {TALLY: "tally_prime"}  # the catalog entry a source of each adapter is of
+CATALOG_ID: Final = {
+    TALLY: "tally_prime"
+}  # the catalog entry a source of the adapter is of; a folder's is of none
+ADAPTERS: Final = (TALLY, *FOLDER_ADAPTERS)  # what a source can be made of
 COMPANIES_WAIT: Final = timedelta(seconds=45)
 COMPANIES_LIMIT: Final = timedelta(minutes=7)
 YEAR_STARTS: Final = 4  # April, unless the business says otherwise
 UNREADABLE: Final = {  # ``bridge.unreadable``'s reasons for the person who asks for a sync
     "agent_revoked": "The computer that read this source is no longer paired. Choose another one first.",
-    "resource_not_offered": "The computer's owner no longer lets DCS read this Tally. Allow it in DCS Bridge there.",
+    "resource_not_offered": "The computer's owner no longer lets DCS read this. Allow it in DCS Bridge there.",
 }
 
 
 # ------------------------------------------------------------------------------------------- what may be chosen
-async def place_problems(
-    session: AsyncSession, ctx: OrgContext, agent_id: uuid.UUID, resource_id: uuid.UUID, under: str = ""
-) -> list[str]:
-    """What is wrong with where a company is to be read, as pointers into the body."""
+async def place(
+    session: AsyncSession,
+    ctx: OrgContext,
+    agent_id: uuid.UUID,
+    resource_id: uuid.UUID,
+    adapters: tuple[str, ...],
+    under: str = "",
+) -> str:
+    """The adapter of what is to be read there; a 422 with pointers into the body where it is none of ``adapters``."""
     agent, resource = await machine(session, ctx.org_id, agent_id, resource_id)
     if agent is None:
-        return [f"{under}/agent_id: not one of the paired computers"]
-    if resource is None or resource["adapter"] != TALLY:
-        return [f"{under}/resource_id: not a Tally that computer lets DCS read"]
-    return []
-
-
-def company_of(config: Mapping[str, Any] | None) -> dict[str, str] | None:
-    found = ((config or {}).get("settings") or {}).get("company")
-    return found if isinstance(found, dict) else None
-
-
-async def read_already(session: AsyncSession, ctx: OrgContext) -> dict[str, uuid.UUID]:
-    """The companies this organisation's sources read, by GUID."""
-    rows = await session.execute(
-        select(Source.id, Source.config).where(
-            Source.org_id == ctx.org_id, Source.channel == BRIDGE_CHANNEL, Source.status != "deleted"
-        )
-    )
-    return {c["guid"]: source_id for source_id, config in rows.tuples() if (c := company_of(config))}
+        raise invalid([f"{under}/agent_id: not one of the paired computers"])
+    if resource is None or resource["adapter"] not in adapters:
+        wanted = "a Tally" if adapters == (TALLY,) else "such a folder" if len(adapters) == 1 else "something"
+        raise invalid([f"{under}/resource_id: not {wanted} that computer lets DCS read"])
+    return str(resource["adapter"])
 
 
 async def companies(
@@ -104,8 +103,7 @@ async def companies(
         agent, resource = await machine(session, ctx.org_id, agent_id, resource_id)
         if agent is None or resource is None or resource["adapter"] != TALLY:
             raise not_found()
-        away = not is_online(agent, offline_after, datetime.now(UTC))
-        reason = "agent_offline" if away else "agent_paused" if agent.paused else None
+        reason = away(agent, offline_after, datetime.now(UTC))
     result: ListCompaniesResult | None = ListCompaniesResult(None, reason)
     if reason is None:
         result = await _asked(state, ctx, agent_id, resource_id)
@@ -184,43 +182,60 @@ def year_starts(profile: Mapping[str, Any] | None) -> int:
     return int(said[:2]) if isinstance(said, str) else YEAR_STARTS
 
 
+def _wanted(adapter: str, body: BridgeSourceIn, org: Org | None) -> dict[str, Any]:
+    """The source's settings: a company's, and none of a folder, whose owner sets it on the machine."""
+    if adapter != TALLY:
+        given = [
+            f"/{f}: only a Tally has one" for f in ("company", "from_day") if getattr(body, f) is not None
+        ]
+        if given:
+            raise invalid(given)
+        return {}
+    if body.company is None:
+        raise invalid(["/company: choose one of the companies open there"])
+    return {
+        "company": body.company.model_dump(),
+        **_first(body.from_day),
+        "year_starts": year_starts(org.business_profile if org is not None else None),
+    }
+
+
+def _taken(adapter: str, source_id: uuid.UUID) -> ProblemError:
+    if adapter == TALLY:
+        slug = "company-already-read"
+        detail = "DCS reads this company already. Change that source to read it on another computer."
+    else:
+        slug, detail = "folder-already-read", "DCS reads this folder already."
+    return ProblemError(409, slug=slug, detail=detail, source_id=str(source_id))
+
+
 async def create(state: AppState, ctx: OrgContext, body: BridgeSourceIn) -> SourceOut:
-    """The company as a source. Its first sync is the page's to ask for, as a person's."""
+    """The company or the folder as a source. Its first sync is the page's to ask for, as a person's."""
     org_active(ctx)
     policy = await source_schedules.policy_of(state.config)
     try:
         async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
             await require_consent(session, ctx.org_id)
-            # one organisation's companies are looked up and added one request at a time
+            # what one organisation's sources read is looked up and added one request at a time
             await session.execute(
                 select(func.pg_advisory_xact_lock(func.hashtextextended(f"bridge-sources:{ctx.org_id}", 0)))
             )
-            if problems := await place_problems(session, ctx, body.agent_id, body.resource_id):
-                raise invalid(problems)
-            already = (await read_already(session, ctx)).get(body.company.guid)
+            adapter = await place(session, ctx, body.agent_id, body.resource_id, ADAPTERS)
+            config = {
+                "adapter": adapter,
+                "agent_id": str(body.agent_id),
+                "resource_id": str(body.resource_id),
+                "settings": _wanted(adapter, body, await session.get(Org, ctx.org_id)),
+            }
+            already = (await read_already(session, ctx)).get(subject_of(config) or "")
             if already is not None:
-                raise ProblemError(
-                    409,
-                    slug="company-already-read",
-                    detail="DCS reads this company already. Change that source to read it on another computer.",
-                    source_id=str(already),
-                )
-            org = await session.get(Org, ctx.org_id)
+                raise _taken(adapter, already)
             source = Source(
                 org_id=ctx.org_id,
-                catalog_id=CATALOG_ID[TALLY],
+                catalog_id=CATALOG_ID.get(adapter),
                 channel=BRIDGE_CHANNEL,
                 name=body.name,
-                config={
-                    "adapter": TALLY,
-                    "agent_id": str(body.agent_id),
-                    "resource_id": str(body.resource_id),
-                    "settings": {
-                        "company": body.company.model_dump(),
-                        **_first(body.from_day),
-                        "year_starts": year_starts(org.business_profile if org is not None else None),
-                    },
-                },
+                config=config,
                 status="active",
                 created_by=ctx.user.id,
             )
@@ -233,7 +248,7 @@ async def create(state: AppState, ctx: OrgContext, body: BridgeSourceIn) -> Sour
                 org_id=ctx.org_id,
                 target_type="source",
                 target_id=str(source.id),
-                details={"channel": BRIDGE_CHANNEL, "adapter": TALLY, "agent_id": str(body.agent_id)},
+                details={"channel": BRIDGE_CHANNEL, "adapter": adapter, "agent_id": str(body.agent_id)},
             )
             out = (await _summaries(session, ctx.org_id, [source], policy))[0]
     except IntegrityError as exc:
@@ -256,16 +271,24 @@ def invalid(problems: list[str]) -> ProblemError:
 
 
 # ------------------------------------------------------------------------------------------------- its changes
-async def change_problems(
-    session: AsyncSession, ctx: OrgContext, wanted: BridgeSettingsIn | None
-) -> list[str]:
-    if wanted is None:
-        return []
-    return await place_problems(session, ctx, wanted.agent_id, wanted.resource_id, "/bridge")
+async def check_change(
+    session: AsyncSession, ctx: OrgContext, source: Source, wanted: BridgeSettingsIn
+) -> None:
+    """A 422 where the machine offers no such thing there, a 409 where another source reads that folder."""
+    adapter = str(source.config["adapter"])
+    await place(session, ctx, wanted.agent_id, wanted.resource_id, (adapter,), "/bridge")
+    if adapter == TALLY:
+        return
+    if wanted.from_day is not None:
+        raise invalid(["/bridge/from_day: only a Tally has one"])
+    already = (await read_already(session, ctx)).get(str(wanted.resource_id), source.id)
+    if already != source.id:
+        raise _taken(adapter, already)
 
 
 def moved(config: Mapping[str, Any], wanted: BridgeSettingsIn) -> dict[str, Any]:
-    """``source.config`` as the owner wants it: another machine, another first day, the same company."""
+    """``source.config`` as the owner wants it: another machine, another first day, the same company; or another
+    folder."""
     settings = {k: v for k, v in (config.get("settings") or {}).items() if k != "from_day"}
     return {
         **config,

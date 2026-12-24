@@ -152,6 +152,21 @@ func (v *Vault) Read(name string) ([]byte, error) {
 	return data, nil
 }
 
+// Names are the sealed files whose names begin with prefix.
+func (v *Vault) Names(prefix string) ([]string, error) {
+	files, err := os.ReadDir(v.dir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, file := range files {
+		if name, sealed := strings.CutSuffix(file.Name(), extension); sealed && strings.HasPrefix(name, prefix) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 // Remove deletes name, if it is there.
 func (v *Vault) Remove(name string) error {
 	if err := os.Remove(v.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
