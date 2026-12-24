@@ -9,6 +9,14 @@
                                     → finish(succeeded | partial) → profile (queue registry)
                                     → map (queue mapping, not waited for)
 
+A paired machine's source (channel ``bridge``, ADR-0160 §7) has no vendor to extract from; it is asked::
+
+    begin → ask (one bridge_job) → wait (queue acquire-bridge: until the machine answers, or DCS gives up)
+      ─┬─ failed, given up, stopped there ─→ finish(failed | cancelled, reason)
+       └─ answered → collect (its pieces into files) → hand over (uploads, each then ingested as a file)
+          → commit (what the next job is planned from) → finish(succeeded | partial)
+    and always, last → drop (the job ended if it still runs, its pieces deleted)
+
 An OAuth source's check refused (401) asks the source's ``TokenWorkflow`` for a fresh token once and, given one,
 extracts again; ``TokenWorkflow`` (P4-T5c, ADR-0123) is described with its class.
 
@@ -33,6 +41,12 @@ from temporalio.exceptions import ActivityError, ApplicationError, WorkflowAlrea
 with workflow.unsafe.imports_passed_through():
     from acquire_worker.contracts import (
         BEGIN_ACTIVITY,
+        BRIDGE_ASK_ACTIVITY,
+        BRIDGE_COLLECT_ACTIVITY,
+        BRIDGE_COMMIT_ACTIVITY,
+        BRIDGE_DROP_ACTIVITY,
+        BRIDGE_TASK_QUEUE,
+        BRIDGE_WAIT_ACTIVITY,
         BROWSE_DRIVE_ACTIVITY,
         CHECK_SOURCE_ACTIVITY,
         COMMIT_ACTIVITY,
@@ -49,6 +63,10 @@ with workflow.unsafe.imports_passed_through():
         SYNC_REFUSED,
         SYNC_TASK_QUEUE,
         BeginResult,
+        BridgeAnswer,
+        BridgeAsked,
+        BridgeCollected,
+        BridgeJobInput,
         CommitFilesInput,
         CommitInput,
         CommitResult,
@@ -59,11 +77,13 @@ with workflow.unsafe.imports_passed_through():
         RefreshTokenInput,
         RefreshTokenResult,
         RunOutcome,
+        StreamOutcome,
         SyncOutcome,
         outcome_stats,
     )
     from dcs_common.ids import workflow_id
     from dcs_contracts.workflows import (
+        BRIDGE_CHANNEL,
         BROWSE_DRIVE_WORKFLOW,
         CHECK_SOURCE_WORKFLOW,
         CONTROL_TASK_QUEUE,
@@ -90,6 +110,7 @@ with workflow.unsafe.imports_passed_through():
         CheckSourceResult,
         DiscoverSourceInput,
         DiscoverSourceResult,
+        DriveFile,
         DriveFilesInput,
         DriveFilesResult,
         ExchangeCodeInput,
@@ -125,6 +146,14 @@ EXTRACT_RETRY = RetryPolicy(
 )
 
 
+# Waiting goes on through every restart of the worker: each is an attempt, and the job's own deadline ends it.
+WAIT_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    maximum_interval=timedelta(minutes=1),
+    non_retryable_error_types=[SYNC_REFUSED],
+)
+
+
 def _opts(minutes: int) -> dict[str, Any]:
     return {"start_to_close_timeout": timedelta(minutes=minutes), "retry_policy": RETRY}
 
@@ -134,6 +163,7 @@ def token_workflow_id(tenant_id: str, source_id: str) -> str:
     return workflow_id("token", tenant_id, source_id)
 
 
+WAIT_SPARE = timedelta(minutes=30)  # past the job's deadline, for the waiting activity to say so itself
 TOKEN_ANSWER_WAIT = timedelta(minutes=2)  # a sync waits this long for its source's TokenWorkflow
 
 
@@ -180,6 +210,8 @@ class SyncSourceWorkflow:
                 if begun.outcome is None:  # the run had ended: nothing to write
                     return SyncOutcome("skipped", begun.reason)
                 return await self._finish(inp, begun.outcome, begun.reason, {})
+            if begun.bridge:
+                return await self._over_the_bridge(inp, begun)
 
             extracted = await self._extract(inp)
             if extracted.check == "unauthorized" and begun.oauth and await self._fresh_token(inp):
@@ -231,10 +263,27 @@ class SyncSourceWorkflow:
     ) -> SyncOutcome:
         """A drive's fetched files made uploads by the control worker (each then ingested as a file), and only then
         their versions kept, so a file is fetched again until it has been handed over."""
+        await self._ingest(
+            DriveFilesInput(inp.org_id, inp.tenant_id, inp.source_id, inp.sync_run_id, extracted.files)
+        )
+        self.step = "commit"
+        await workflow.execute_activity(
+            COMMIT_FILES_ACTIVITY,
+            CommitFilesInput(inp, extracted.batch_id, extracted.files),
+            result_type=CommitResult,
+            **_opts(5),
+        )
+        stats["files"] = len(extracted.files)
+        skipped = sorted({code for o in extracted.streams for code in o.logs})
+        return await self._finish(
+            inp, "partial" if skipped else "succeeded", skipped[0] if skipped else None, stats
+        )
+
+    async def _ingest(self, files: DriveFilesInput) -> None:
         self.step = "hand_over"
         handed: DriveFilesResult = await workflow.execute_activity(
             DRIVE_FILES_ACTIVITY,
-            DriveFilesInput(inp.org_id, inp.tenant_id, inp.source_id, inp.sync_run_id, extracted.files),
+            files,
             task_queue=CONTROL_TASK_QUEUE,
             result_type=DriveFilesResult,
             **_opts(5),
@@ -250,18 +299,75 @@ class SyncSourceWorkflow:
                 )
             except WorkflowAlreadyStartedError:
                 continue  # an earlier attempt started it
-        self.step = "commit"
-        await workflow.execute_activity(
-            COMMIT_FILES_ACTIVITY,
-            CommitFilesInput(inp, extracted.batch_id, extracted.files),
-            result_type=CommitResult,
-            **_opts(5),
+
+    async def _over_the_bridge(self, inp: SyncSourceInput, begun: BeginResult) -> SyncOutcome:
+        """A paired machine asked for the source's data (ADR-0160 §7)."""
+        stats: dict[str, Any] = {"connector": f"{begun.connector}/{begun.version}"}
+        self.step = "ask"
+        asked: BridgeAsked = await workflow.execute_activity(
+            BRIDGE_ASK_ACTIVITY, inp, result_type=BridgeAsked, **_opts(2)
         )
-        stats["files"] = len(extracted.files)
-        skipped = sorted({code for o in extracted.streams for code in o.logs})
-        return await self._finish(
-            inp, "partial" if skipped else "succeeded", skipped[0] if skipped else None, stats
-        )
+        if asked.job_id is None:
+            return await self._finish(inp, "failed", asked.reason, stats)
+        job = BridgeJobInput(inp, asked.job_id)
+        try:
+            self.step = "wait"
+            answer: BridgeAnswer = await workflow.execute_activity(
+                BRIDGE_WAIT_ACTIVITY,
+                job,
+                task_queue=BRIDGE_TASK_QUEUE,
+                result_type=BridgeAnswer,
+                schedule_to_close_timeout=timedelta(minutes=asked.minutes) + WAIT_SPARE,
+                heartbeat_timeout=timedelta(minutes=1),
+                retry_policy=WAIT_RETRY,
+            )
+            stats["bridge"] = {"job_id": job.job_id, "pieces": answer.pieces, "bytes": answer.received}
+            if answer.outcome in ("failed", "cancelled"):
+                outcome: RunOutcome = "failed" if answer.outcome == "failed" else "cancelled"
+                return await self._finish(inp, outcome, answer.reason, stats)
+
+            files: list[DriveFile] = []
+            if answer.outcome != "unchanged":
+                self.step = "collect"
+                collected: BridgeCollected = await workflow.execute_activity(
+                    BRIDGE_COLLECT_ACTIVITY,
+                    job,
+                    task_queue=SYNC_TASK_QUEUE,
+                    result_type=BridgeCollected,
+                    start_to_close_timeout=timedelta(hours=6),
+                    heartbeat_timeout=timedelta(minutes=2),
+                    retry_policy=EXTRACT_RETRY,
+                )
+                if collected.reason is not None:
+                    return await self._finish(inp, "failed", collected.reason, stats)
+                files = collected.files
+            if files:
+                await self._ingest(
+                    DriveFilesInput(
+                        inp.org_id, inp.tenant_id, inp.source_id, inp.sync_run_id, files, BRIDGE_CHANNEL
+                    )
+                )
+            self.step = "commit"
+            await workflow.execute_activity(BRIDGE_COMMIT_ACTIVITY, job, result_type=CommitResult, **_opts(5))
+            stream = StreamOutcome(
+                begun.connector or "", "read" if files else "empty", answer.pieces, len(files)
+            )
+            stats.update(outcome_stats([stream]))
+            stats["files"] = len(files)
+            partial = answer.outcome == "partial"
+            return await self._finish(
+                inp, "partial" if partial else "succeeded", answer.reason if partial else None, stats
+            )
+        finally:
+            await self._drop(job)
+
+    async def _drop(self, job: BridgeJobInput) -> None:
+        try:
+            await workflow.execute_activity(BRIDGE_DROP_ACTIVITY, job, result_type=int, **_opts(10))
+        except ActivityError as exc:  # the staging prefix's lifecycle rule removes what is left
+            workflow.logger.warning(
+                "a job's pieces were not dropped", extra={"cause": type(exc.cause).__name__}
+            )
 
     async def _extract(self, inp: SyncSourceInput) -> ExtractResult:
         self.step = "extract"

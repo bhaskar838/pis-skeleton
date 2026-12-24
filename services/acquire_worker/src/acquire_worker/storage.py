@@ -128,6 +128,22 @@ def delete_versions(s3: S3Client, bucket: str, keys: list[str]) -> int:
     return len(gone)
 
 
+def delete_prefix(s3: S3Client, bucket: str, prefix: str) -> int:
+    """Every version and delete marker under ``prefix``, a staging folder of one job (never locked). How many."""
+    if not prefix.endswith("/") or prefix.count("/") < 3:  # <staging>/<what>/<whose>/: never a whole zone
+        raise ValueError("not one job's staging folder")
+    count = 0
+    for page in s3.get_paginator("list_object_versions").paginate(Bucket=bucket, Prefix=prefix):
+        gone = [
+            {"Key": v["Key"], "VersionId": v["VersionId"]}
+            for v in [*page.get("Versions", []), *page.get("DeleteMarkers", [])]
+        ]
+        if gone:  # a page holds at most 1000, which is what one request may delete
+            s3.delete_objects(Bucket=bucket, Delete={"Objects": gone, "Quiet": True})  # type: ignore[typeddict-item]
+            count += len(gone)
+    return count
+
+
 def get_bytes(s3: S3Client, bucket: str, key: str) -> bytes:
     body = s3.get_object(Bucket=bucket, Key=key)["Body"]
     try:

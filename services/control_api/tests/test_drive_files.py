@@ -4,6 +4,7 @@ picked, by count in the audit; ``sources.drive_files`` makes each fetched file a
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import re
 import uuid
@@ -46,7 +47,9 @@ async def org(control: Any) -> dict[str, Any]:
     return {"token": token, "id": o["id"], "tenant": o["tenant_id"], "headers": control.auth(token, o["id"])}
 
 
-async def a_source(control: Any, org: dict[str, Any], catalog: str = "google_drive") -> str:
+async def a_source(
+    control: Any, org: dict[str, Any], catalog: str = "google_drive", channel: str = "api"
+) -> str:
     source_id = uuid.uuid4()
     async with control.state.db.platform_tx() as s:
         await s.execute(
@@ -54,7 +57,7 @@ async def a_source(control: Any, org: dict[str, Any], catalog: str = "google_dri
                 id=source_id,
                 org_id=uuid.UUID(org["id"]),
                 catalog_id=catalog,
-                channel="api",
+                channel=channel,
                 name=f"{catalog} {source_id.hex[:6]}",
                 config={"auth_type": "oauth2", "settings": {}, "streams": []},
                 status="active",
@@ -181,6 +184,37 @@ async def test_each_fetched_file_becomes_an_upload_with_a_queued_run_once(
     assert {r.workflow_id for r in runs} == {f"wf:ingest:{org['tenant']}:{f.upload_id}" for f in files}
     assert {i.sync_run_id for i in first.ingests} == {str(r.id) for r in runs}
     assert len(received) == 2 and all(d["channel"] == "drive" and "name" not in d for d in received)
+
+
+async def test_a_paired_machines_files_become_uploads_of_their_own_channel(
+    control: Any, org: dict[str, Any]
+) -> None:
+    """P5-T3d2 (ADR-0160 §7): the same hand-over, for a source of channel ``bridge`` and its own staging folder."""
+    source, run = await a_source(control, org, catalog="tally_prime", channel="bridge"), str(uuid.uuid4())
+    drive = fetched(control, org, run, "ledgers.xml", "ab" * 32)
+    file = dataclasses.replace(drive, staging_key=drive.staging_key.replace("/drive/", "/bridge/"))
+    acts = DriveFileActivities(control.settings, control.state.db)
+    good = DriveFilesInput(org["id"], org["tenant"], source, run, [file], "bridge")
+    assert len((await ActivityEnvironment().run(acts.drive_files, good)).ingests) == 1
+    async with control.state.db.platform_tx() as s:
+        upload = await s.get(Upload, uuid.UUID(file.upload_id))
+        ran = (await s.scalars(select(SyncRun).where(SyncRun.source_id == uuid.UUID(source)))).one()
+    assert (upload.channel, upload.status, ran.trigger, ran.status) == (
+        "bridge",
+        "uploaded",
+        "bridge",
+        "queued",
+    )
+    a_drives = await a_source(control, org)
+    for wrong in (
+        dataclasses.replace(good, channel="drive", files=[drive]),  # a machine's source is no drive
+        dataclasses.replace(good, source_id=a_drives),  # nor the other way round
+        dataclasses.replace(good, files=[drive]),  # the drives' folder
+        dataclasses.replace(good, channel="upload"),
+    ):
+        with pytest.raises(ApplicationError) as err:
+            await ActivityEnvironment().run(acts.drive_files, wrong)
+        assert err.value.type == "DriveFilesRefused"
 
 
 async def test_a_hand_over_that_is_not_the_sources_own_is_refused(control: Any, org: dict[str, Any]) -> None:

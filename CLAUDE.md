@@ -431,7 +431,13 @@ Commit format: conventional commits.
   panel's limits (`wheels.db_*`); `discovery.py`'s `acquire.discover_source` keeps what a database holds sealed in
   `source_discovery` (migration 0027; a table's name never crosses Temporal); an extract reads the source's chosen
   `tables`, and keeps a table's changed state itself when it landed nothing. Extracts run on queue `acquire-syncs`
-  (`contracts.SYNC_TASK_QUEUE`, the same process), so short work never waits for them: a test's worker serves both
+  (`contracts.SYNC_TASK_QUEUE`, the same process), so short work never waits for them: a test's worker serves both.
+  Paired machines (`bridge.py`, ADR-0160 §7, channel `bridge`, `config` `{adapter, agent_id, resource_id, settings}`):
+  a branch of `SyncSourceWorkflow`: `acquire.bridge_ask` writes the run's one `bridge_job`, `bridge_wait` (queue
+  `acquire-bridge`) until it is answered or given up (`given_up`'s reasons), `bridge_collect` joins its pieces into files
+  (`BrokenAnswerError` for anything that is not what it says), `sources.drive_files` with channel `bridge` makes them
+  uploads, `bridge_commit` keeps the reader's state, `bridge_drop` always runs. An adapter is a `BridgeReader` in
+  `worker.READERS`; tests use `testing.Books` and `testing.answered`
 - `services/transform_worker` — queue `transform`: runs `dcs_transform` for an accepted spec (ADR-0047), one load
   at a time, and `ReplayWorkflow`, which rebuilds core from Bronze with a TPS version in one transaction (ADR-0068;
   a refusal sends `core.replay_refused`, ADR-0074);

@@ -23,10 +23,17 @@ BROWSE_DRIVE_ACTIVITY = "acquire.browse_drive"  # DCS's picker lists a drive's f
 EXCHANGE_CODE_ACTIVITY = "acquire.exchange_code"
 REFRESH_TOKEN_ACTIVITY = "acquire.refresh_token"  # noqa: S105 - names, not secrets
 PROBE_TOKEN_ACTIVITY = "acquire.probe_token"  # noqa: S105
+BRIDGE_ASK_ACTIVITY = "acquire.bridge_ask"  # a sync over the Bridge (ADR-0160 §7)
+BRIDGE_WAIT_ACTIVITY = "acquire.bridge_wait"
+BRIDGE_COLLECT_ACTIVITY = "acquire.bridge_collect"
+BRIDGE_COMMIT_ACTIVITY = "acquire.bridge_commit"
+BRIDGE_DROP_ACTIVITY = "acquire.bridge_drop"
 
 # Extracts have a task queue of their own, so syncs that run for hours never hold up a person waiting for a check, a
 # list of tables or a sign-in (ADR-0154). The same process serves both.
 SYNC_TASK_QUEUE = "acquire-syncs"
+# Waiting for a paired machine's answer has one too: hundreds of runs may wait for computers to be switched on.
+BRIDGE_TASK_QUEUE = "acquire-bridge"
 
 SYNC_REFUSED = "SyncRefused"  # error type: this sync cannot happen as asked; retrying cannot help
 INTERNAL_ERROR = "INTERNAL_ERROR"
@@ -51,6 +58,7 @@ class BeginResult:
     oauth: bool = (
         False  # the source signs in with OAuth: its TokenWorkflow refreshes a refused token (ADR-0123)
     )
+    bridge: bool = False  # the source is a paired machine's: asked over the Bridge (ADR-0160 §7)
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,43 @@ class CommitFilesInput:
 @dataclass(frozen=True)
 class CommitResult:
     streams: int  # cursors moved on
+
+
+# --- a sync over the Bridge (P5-T3d2, ADR-0160 §7)
+@dataclass(frozen=True)
+class BridgeAsked:
+    """``job_id``: the run's job, given up ``minutes`` from now at the latest; ``None``: not asked, ``reason`` says why
+    (``agent_revoked``, ``resource_not_offered``)."""
+
+    job_id: str | None
+    reason: str | None = None
+    minutes: int = 0
+
+
+@dataclass(frozen=True)
+class BridgeJobInput:
+    sync: SyncSourceInput
+    job_id: str
+
+
+@dataclass(frozen=True)
+class BridgeAnswer:
+    """How a job ended: the machine's outcome with its ``JobReason`` (or ``stopped_on_computer``), or ``failed`` with
+    DCS's own (``agent_offline``, ``agent_paused``, ``agent_busy``, ``agent_revoked``, ``timed_out``) when it gave
+    up. ``pieces`` and ``received`` bytes came."""
+
+    outcome: Literal["succeeded", "partial", "failed", "cancelled", "unchanged"]
+    reason: str | None = None
+    pieces: int = 0
+    received: int = 0
+
+
+@dataclass(frozen=True)
+class BridgeCollected:
+    """The answer's files in staging, or why there are none (``broken_answer``)."""
+
+    files: list[DriveFile]
+    reason: str | None = None
 
 
 @dataclass(frozen=True)

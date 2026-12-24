@@ -26,9 +26,10 @@ from temporalio.contrib.opentelemetry import TracingInterceptor
 from temporalio.worker import Worker
 
 from acquire_worker.activities import SyncActivities
+from acquire_worker.bridge import BridgeActivities, BridgeReader
 from acquire_worker.buckets import RedisBuckets
 from acquire_worker.connectors import ConnectorLoadError, ConnectorRegistry, load_connectors
-from acquire_worker.contracts import SYNC_TASK_QUEUE
+from acquire_worker.contracts import BRIDGE_TASK_QUEUE, SYNC_TASK_QUEUE
 from acquire_worker.credentials import CredentialActivities, transit_key
 from acquire_worker.discovery import DiscoveryActivities
 from acquire_worker.oauth import OAUTH_SECRETS, OAuthActivities
@@ -51,6 +52,9 @@ log = logging.getLogger(__name__)
 
 SYNCS_AT_ONCE = 4
 SHORT_AT_ONCE = 20
+WAITS_AT_ONCE = 500  # runs waiting for a paired machine: each sleeps, and looks at one row every 15 seconds
+
+READERS: dict[str, BridgeReader] = {}  # by adapter; Tally's comes with P5-T7b
 
 
 async def record_versions(
@@ -108,6 +112,7 @@ def build_activities(settings: ControlSettings, connectors: ConnectorRegistry) -
         connectors,
         publisher=RedisPublisher(settings.redis_url),
         workdir=Path(workdir) if workdir else None,
+        bridge={adapter: reader.version for adapter, reader in READERS.items()},
         buckets=RedisBuckets.from_url(settings.redis_url),  # every worker spends one quota alike (ADR-0126)
     )
 
@@ -144,12 +149,20 @@ async def main() -> None:
     # Each blocking read, check or upload holds a thread (``asyncio.to_thread``) for as long as it runs.
     threads = ThreadPoolExecutor(2 * SYNCS_AT_ONCE + SHORT_AT_ONCE, "acquire")
     asyncio.get_running_loop().set_default_executor(threads)
+    bridge = BridgeActivities(acts, READERS)
     syncs = Worker(
         client,
         task_queue=SYNC_TASK_QUEUE,
-        activities=[acts.extract],
+        activities=[acts.extract, bridge.collect],
         interceptors=[TracingInterceptor()],
         max_concurrent_activities=SYNCS_AT_ONCE,
+    )
+    waits = Worker(
+        client,
+        task_queue=BRIDGE_TASK_QUEUE,
+        activities=[bridge.wait],
+        interceptors=[TracingInterceptor()],
+        max_concurrent_activities=WAITS_AT_ONCE,
     )
     worker = Worker(
         client,
@@ -157,6 +170,7 @@ async def main() -> None:
         workflows=WORKFLOWS,
         activities=[
             *acts.all(),
+            *bridge.all(),
             *DiscoveryActivities(acts).all(),
             *credentials.all(),
             *oauth.all(),
@@ -169,7 +183,7 @@ async def main() -> None:
         "acquire-worker started",
         extra={"task_queue": ACQUIRE_TASK_QUEUE, "connectors": len(connectors), "versions_added": added},
     )
-    await asyncio.gather(worker.run(), syncs.run())
+    await asyncio.gather(worker.run(), syncs.run(), waits.run())
 
 
 def run() -> None:

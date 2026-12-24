@@ -1,11 +1,12 @@
-"""A drive's fetched files become uploads (P4-T8a, ADR-0147), on the control worker, which may write them.
+"""A drive's fetched files become uploads (P4-T8a, ADR-0147), on the control worker, which may write them; so do the
+files a paired machine sent (P5-T3d2, ADR-0160 §7).
 
-The acquire worker has put each changed file in the staging prefix (``<staging>drive/<tenant>/<upload>``) and holds no
-right to the upload tables. ``sources.drive_files`` makes each an ``upload`` row (channel ``drive``, ``uploaded``,
-named as the vendor names it) with a queued ``sync_run`` (trigger ``drive``) and audits ``file.received``, as SFTP's
-``received`` does; it answers the ingests, which the sync workflow starts. A row is keyed by its upload ID (a UUIDv5 of
-the run, the file and its version), so a retry makes nothing twice. The source must be the organisation's drive
-source and every key the tenant's own staging key for that upload.
+The acquire worker has put each file in the staging prefix (``<staging><channel>/<tenant>/<upload>``, channel ``drive``
+or ``bridge``) and holds no right to the upload tables. ``sources.drive_files`` makes each an ``upload`` row (that
+channel, ``uploaded``, named as the vendor names it) with a queued ``sync_run`` (the channel its trigger) and audits
+``file.received``, as SFTP's ``received`` does; it answers the ingests, which the sync workflow starts. A row is
+keyed by its upload ID (a UUIDv5 of the run, the file and its version), so a retry makes nothing twice. The source must
+be the organisation's, and of that channel, and every key the tenant's own staging key for that upload.
 """
 
 from __future__ import annotations
@@ -28,21 +29,29 @@ from dcs_common import context
 from dcs_common.ids import workflow_id
 from dcs_connector_sdk.drive import DRIVE_CONNECTORS
 from dcs_contracts.workflows import (
+    BRIDGE_CHANNEL,
     DRIVE_FILES_ACTIVITY,
+    HANDED_OVER,
     DriveFile,
     DriveFilesInput,
     DriveFilesResult,
     IngestFileInput,
     drive_upload_id,
+    handed_over_key,
 )
 
 REFUSED = "DriveFilesRefused"
-ACTOR = audit.Actor.system("drive")
-FALLBACK_NAME = "drive-file"
+FALLBACK_NAME = "file"
 
 
 def _refused(message: str) -> ApplicationError:
     return ApplicationError(message, type=REFUSED, non_retryable=True)
+
+
+def _of_channel(source: Source, channel: str) -> bool:
+    if channel == BRIDGE_CHANNEL:
+        return source.channel == BRIDGE_CHANNEL
+    return source.channel == "api" and source.catalog_id in DRIVE_CONNECTORS
 
 
 def _name(raw: str) -> str:
@@ -61,8 +70,8 @@ class DriveFileActivities:
         return [self.drive_files]
 
     def _check(self, inp: DriveFilesInput, file: DriveFile) -> None:
-        expected = f"{self.settings.s3_staging_prefix}drive/{inp.tenant_id}/{file.upload_id}"
-        if file.staging_key != expected:
+        staging = self.settings.s3_staging_prefix
+        if file.staging_key != handed_over_key(staging, inp.channel, inp.tenant_id, file.upload_id):
             raise _refused("a file's staging key is not its own")
         if file.upload_id != drive_upload_id(inp.sync_run_id, file.key, file.version):
             raise _refused("a file's upload ID is not its version's")
@@ -73,6 +82,8 @@ class DriveFileActivities:
     async def drive_files(self, inp: DriveFilesInput) -> DriveFilesResult:
         context.tenant_id_var.set(inp.tenant_id)
         org_id, source_id = uuid.UUID(inp.org_id), uuid.UUID(inp.source_id)
+        if inp.channel not in HANDED_OVER:
+            raise _refused("files are not handed over on this channel")
         for file in inp.files:
             self._check(inp, file)
         ingests: list[IngestFileInput] = []
@@ -83,8 +94,8 @@ class DriveFileActivities:
             source = (
                 await s.execute(select(Source).where(Source.id == source_id, Source.org_id == org_id))
             ).scalar_one_or_none()
-            if source is None or source.channel != "api" or source.catalog_id not in DRIVE_CONNECTORS:
-                raise _refused("the source is not the organisation's drive source")
+            if source is None or not _of_channel(source, inp.channel):
+                raise _refused(f"the source is not the organisation's {inp.channel} source")
             now = datetime.now(UTC)
             for file in inp.files:
                 upload_id = uuid.UUID(file.upload_id)
@@ -94,7 +105,7 @@ class DriveFileActivities:
                         id=upload_id,
                         org_id=org_id,
                         source_id=source_id,
-                        channel="drive",
+                        channel=inp.channel,
                         filename=_name(file.name),
                         content_type=file.media_type,
                         declared_size=file.size,
@@ -109,7 +120,7 @@ class DriveFileActivities:
                         org_id=org_id,
                         source_id=source_id,
                         upload_id=upload_id,
-                        trigger="drive",
+                        trigger=inp.channel,
                         status="queued",
                     )
                     s.add(run)
@@ -118,7 +129,7 @@ class DriveFileActivities:
                     upload.sync_run_id = run.id
                     await audit.emit(
                         s,
-                        actor=ACTOR,
+                        actor=audit.Actor.system(inp.channel),
                         action="file.received",
                         org_id=org_id,
                         target_type="upload",
@@ -127,7 +138,7 @@ class DriveFileActivities:
                             "size": file.size,
                             "source_id": str(source_id),
                             "sync_run_id": str(run.id),
-                            "channel": "drive",
+                            "channel": inp.channel,
                         },
                     )
                 elif upload.source_id != source_id or upload.org_id != org_id:

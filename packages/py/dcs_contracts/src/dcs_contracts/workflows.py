@@ -939,7 +939,12 @@ class NeedsReauthInput:
 # ``upload`` row (channel ``drive``) with a queued ``sync_run``, as SFTP's ``received`` does, and answers the ingests to
 # start; the sync workflow starts each ``IngestFileWorkflow`` as a child (``ingest:<tenant>:<upload>``, abandoned).
 # ``upload_id`` is a UUIDv5 of the sync run, the file and its version, so a retried hand-over makes nothing twice.
+# The files a paired machine sent (ADR-0160 §7) are handed over the same way, as channel ``bridge``: ``key`` their name,
+# ``version`` their SHA-256.
 DRIVE_FILES_ACTIVITY = "sources.drive_files"  # on queue control
+DRIVE_CHANNEL = "drive"
+BRIDGE_CHANNEL = "bridge"  # also the channel of a source read over the Bridge
+HANDED_OVER = (DRIVE_CHANNEL, BRIDGE_CHANNEL)
 DRIVE_UPLOAD_NAMESPACE = uuid.UUID("2b8f6f1e-5c2a-4e57-9d43-8a1f0c7e9b21")
 
 
@@ -963,6 +968,7 @@ class DriveFilesInput:
     source_id: str
     sync_run_id: str
     files: list[DriveFile]
+    channel: str = DRIVE_CHANNEL
 
 
 @dataclass(frozen=True)
@@ -972,6 +978,11 @@ class DriveFilesResult:
 
 def drive_upload_id(sync_run_id: str, key: str, version: str) -> str:
     return str(uuid.uuid5(DRIVE_UPLOAD_NAMESPACE, f"{sync_run_id}\n{key}\n{version}"))
+
+
+def handed_over_key(staging_prefix: str, channel: str, tenant_id: str, upload_id: str) -> str:
+    """Where a file waits to become an upload."""
+    return f"{staging_prefix}{channel}/{tenant_id}/{upload_id}"
 
 
 # The Bridge (P5-T3d, ADR-0160): the relay puts each piece of a job's output in the tenant's Bridge staging, and the

@@ -5,24 +5,30 @@ whole (``customers``) and one nobody chooses by default (``refunds``); ``me``, `
 the synthetic interactions a test replays. Its webhooks (ADR-0127) bring orders and refunds, signed in
 ``X-Shop-Signature``; ``shop_hook`` signs an event as the shop would. ``Replaying`` stands in for the egress guard's
 session factory: each sync gets the SDK's retrying session answering from the same cassettes, and the policies the
-worker asked for are kept for the test to read.
+worker asked for are kept for the test to read. ``Books`` reads a paired machine's accounts (ADR-0160 §7) and
+``answered`` builds the machine's answer to it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, ClassVar
 
+import pyarrow as pa
 import requests
 
+from acquire_worker.bridge import Asking, BridgeFile
 from acquire_worker.egress import EgressPolicy
 from dcs_connector_sdk.cassette import Cassette, ReplayAdapter
 from dcs_connector_sdk.rest import RestConnector, RestStream, default_session
 from dcs_connector_sdk.testing import cassette, interaction
 from dcs_connector_sdk.types import ResolvedConfig
 from dcs_connector_sdk.webhooks import sign
+from dcs_contracts.bridge.v1 import bridge_pb2 as pb
 
 SHOP_KEY = "cassette-key"
 AUTH = {"Authorization": f"Bearer {SHOP_KEY}"}
@@ -175,3 +181,58 @@ class Replaying:
         session.mount("https://", self.replay)
         session.mount("http://", self.replay)
         return session
+
+
+@dataclass(frozen=True)
+class Books:
+    """A reader of one company's masters, by its alteration IDs."""
+
+    adapter: str = "tally"
+    version: str = "0.1.0"
+
+    def job(self, asking: Asking) -> pb.Job:
+        company = pb.TallyCompanyRef(guid="guid-1", name=str(asking.settings["company"]))
+        export = pb.ExportTally(company=company, masters=[pb.TALLY_MASTER_LEDGERS], months_per_export=1)
+        if asking.state is not None:
+            export.unless_unchanged.masters = asking.state["masters"]
+        return pb.Job(export_tally=export)
+
+    def files(self, finished: pb.JobFinished) -> list[BridgeFile]:
+        names = {pb.TALLY_MASTER_LEDGERS: "ledgers.xml", pb.TALLY_MASTER_GROUPS: "groups.xml"}
+        return [BridgeFile(p, names[p.tally_export.masters], "application/xml") for p in finished.parts]
+
+    def remember(self, asking: Asking, finished: pb.JobFinished) -> Mapping[str, Any] | None:
+        if not finished.tally_exported.HasField("alteration_ids"):
+            return None
+        return {"masters": finished.tally_exported.alteration_ids.masters, "at": asking.now.isoformat()}
+
+
+Pieces = list[tuple[bytes, str]]  # each as sent, and its compression
+
+
+def answered(
+    *documents: tuple[int, bytes],
+    piece: int = 1000,
+    outcome: int = pb.JOB_OUTCOME_SUCCEEDED,
+    altered: int = 0,
+) -> tuple[pb.JobFinished, Pieces]:
+    """A machine's answer of ``(master, document)`` parts, cut into pieces of ``piece`` bytes, compressed by turns."""
+    finished, pieces = pb.JobFinished(outcome=outcome), Pieces()  # type: ignore[arg-type]
+    for master, document in documents:
+        cuts = [document[at : at + piece] for at in range(0, len(document), piece)] or [b""]
+        finished.parts.append(
+            pb.Part(
+                first_chunk=len(pieces),
+                chunk_count=len(cuts),
+                size_bytes=len(document),
+                sha256=hashlib.sha256(document).digest(),
+                tally_export=pb.TallyExportPart(masters=master),  # type: ignore[arg-type]
+            )
+        )
+        for cut in cuts:
+            packed = len(pieces) % 2 == 0
+            pieces.append((pa.compress(cut, "zstd", asbytes=True), "zstd") if packed else (cut, "none"))
+    finished.chunk_count = len(pieces)
+    if altered:
+        finished.tally_exported.alteration_ids.masters = altered
+    return finished, pieces

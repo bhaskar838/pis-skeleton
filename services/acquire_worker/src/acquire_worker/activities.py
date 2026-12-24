@@ -1,7 +1,8 @@
 """The acquire worker's activities (P4-T4b, ADR-0117).
 
 * ``acquire.begin``    the run is ours: the source is an active API or database source of a connector this image ships
-  (a database's with tables chosen), its run ``queued`` (or already ours), and it becomes ``running``.
+  (a database's with tables chosen), or a paired machine's (``bridge``, ADR-0160), its run ``queued`` (or already
+  ours), and it becomes ``running``.
 * ``acquire.extract``  opens the source's credential, checks the source, reads each chosen stream from its cursor
   into landing and Bronze (``sync``), stores and checkpoints each as it finishes, then writes the batch's Ingestion
   Manifest (``storage``). Its batch ID is derived from the run and the attempt, so a retried attempt writes under a
@@ -124,6 +125,7 @@ from dcs_connector_sdk.webhooks import parse_event, verify
 from dcs_contracts.connector_spec import Signature
 from dcs_contracts.manifest import ManifestError, manifest_bytes, validate_manifest
 from dcs_contracts.workflows import (
+    BRIDGE_CHANNEL,
     DRIVE_LISTING_PURPOSE,
     DROP_INBOX_ACTIVITY,
     SYNCED_CHANNELS,
@@ -199,6 +201,7 @@ class SyncActivities:
     )
     heartbeat_s: float = HEARTBEAT_S
     buckets: BucketStore = field(default_factory=MemoryBuckets)  # the worker's are Redis's (``buckets``)
+    bridge: Mapping[str, str] = field(default_factory=dict)  # the Bridge's adapters: their versions
 
     def all(self) -> list[Any]:
         return [
@@ -301,13 +304,14 @@ class SyncActivities:
             if not resumed and run.status != "queued":
                 return BeginResult(False, None, f"run_{run.status}")
             source = await self._source(s, inp)
-            shipped = self.connectors.of(source.channel, source.catalog_id)
-            if source.channel not in SYNCED_CHANNELS:
+            bridge = source.channel == BRIDGE_CHANNEL
+            if not bridge and source.channel not in SYNCED_CHANNELS:
                 return BeginResult(False, "failed", "not_an_api_source")
             if source.status != "active":  # paused or deleted since it was asked for: nothing went wrong
                 gone = source.status in ("paused", "deleted")
                 return BeginResult(False, "cancelled" if gone else "failed", f"source_{source.status}")
-            if shipped is None:
+            begun = self._begun(source, bridge)
+            if begun is None:
                 return BeginResult(False, "failed", "connector_unknown")
             if source.channel == "database" and not (source.config or {}).get("tables"):
                 return BeginResult(False, "failed", "no_tables")
@@ -319,7 +323,19 @@ class SyncActivities:
                 )
         if not resumed:
             await self._publish(inp, "running")
-        oauth = (source.config or {}).get("auth_type") == "oauth2"
+        return begun
+
+    def _begun(self, source: Any, bridge: bool) -> BeginResult | None:
+        """What reads the source: a shipped connector, or a Bridge adapter's reader; ``None``: this image has none."""
+        config = source.config or {}
+        if bridge:
+            adapter = str(config.get("adapter"))
+            version = self.bridge.get(adapter)
+            return BeginResult(True, connector=adapter, version=version, bridge=True) if version else None
+        shipped = self.connectors.of(source.channel, source.catalog_id)
+        if shipped is None:
+            return None
+        oauth = config.get("auth_type") == "oauth2"
         return BeginResult(True, connector=shipped.id, version=shipped.version, oauth=oauth)
 
     # ------------------------------------------------------------------------------------------------- check

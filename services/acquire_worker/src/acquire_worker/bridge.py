@@ -1,0 +1,502 @@
+"""A sync over the Bridge (P5-T3d2, ADR-0160 §7): DCS asks a paired machine for data and makes files of its answer.
+
+A source of channel ``bridge`` has no credential and no address: those are the machine's (``docs/adr/0157``). Its
+``config`` holds what the owner chose among what the machine offers::
+
+    {"adapter": "tally", "agent_id": "...", "resource_id": "...", "settings": {...}}
+
+A ``BridgeReader`` per adapter says what to ask for, what the parts of an answer are and what to remember; everything
+between is here:
+
+* ``acquire.bridge_ask``      one ``bridge_job`` per run, its ID made from the run's (a retry asks nothing twice). It is
+  sent by ``send_by`` and done by ``deadline``, both from the panel; one a person asked for does not wait for the
+  machine's quiet hours.
+* ``acquire.bridge_wait``     looks at the job until the machine has answered or DCS gives it up, on a queue of its own:
+  a run may wait for half a day for a computer to be switched on, and holds nothing but a sleep meanwhile.
+* ``acquire.bridge_collect``  each part's pieces from staging, checked against their hashes, unpacked no further than
+  the part says and joined into one file in staging. The control worker makes it an upload (``sources.drive_files``)
+  and the file pipeline takes it from there, as it takes a drive's.
+* ``acquire.bridge_commit``   what the reader remembers, once the files have been handed over.
+* ``acquire.bridge_drop``     the job ended if it still runs, its pieces deleted: whatever happened before.
+
+What a machine sends is never trusted: an answer that is not what it says it is ends the run as ``broken_answer``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+import tempfile
+import threading
+import uuid
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Final, Protocol
+
+import pyarrow as pa
+from botocore.exceptions import ClientError
+from google.protobuf.message import DecodeError
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert
+from temporalio import activity
+
+from acquire_worker.activities import (
+    MAX_UPLOAD_MB,
+    MB,
+    MISSING,
+    SyncActivities,
+    check_org,
+    refused,
+    source_row,
+)
+from acquire_worker.contracts import (
+    BRIDGE_ASK_ACTIVITY,
+    BRIDGE_COLLECT_ACTIVITY,
+    BRIDGE_COMMIT_ACTIVITY,
+    BRIDGE_DROP_ACTIVITY,
+    BRIDGE_WAIT_ACTIVITY,
+    BridgeAnswer,
+    BridgeAsked,
+    BridgeCollected,
+    BridgeJobInput,
+    CommitResult,
+)
+from acquire_worker.storage import delete_prefix, get_bytes, put_file
+from control_api.models import BridgeAgent, BridgeChunk, BridgeJob, SyncRun
+from dcs_common import context
+from dcs_contracts.bridge.v1 import bridge_pb2 as pb
+from dcs_contracts.workflows import (
+    BRIDGE_CHANNEL,
+    DriveFile,
+    SyncSourceInput,
+    bridge_chunk_key,
+    bridge_job_prefix,
+    drive_upload_id,
+    handed_over_key,
+)
+
+log = logging.getLogger(__name__)
+
+JOB_NAMESPACE: Final = uuid.UUID("7c1f4c0e-3b0a-4f0b-9d0f-2f5b8f6a1c44")  # job IDs: uuid5(run)
+GIB: Final = 1 << 30
+READ: Final = 1 << 20
+OPEN: Final = ("waiting", "sent")
+FIRST_LOOK_S: Final = 2.0
+LOOK_EVERY_S: Final = 15.0
+
+WAIT_HOURS: Final = "wheels.bridge_job_wait_hours"
+RUN_HOURS: Final = "wheels.bridge_job_run_hours"
+MAX_GIB: Final = "wheels.bridge_job_max_gib"
+OFFLINE_MINUTES: Final = "wheels.bridge_offline_minutes"
+
+
+# --------------------------------------------------------------------------------------------- what a reader says
+@dataclass(frozen=True)
+class Asking:
+    """What a reader plans a job from: the source's settings, what it remembered last time (``None``: nothing, or read
+    everything again) and the moment."""
+
+    settings: Mapping[str, Any]
+    state: Mapping[str, Any] | None
+    now: datetime
+
+
+@dataclass(frozen=True)
+class BridgeFile:
+    """One part of an answer as the file pipeline gets it. ``name`` is the file's, which its datasets are named after:
+    the same every sync."""
+
+    part: pb.Part
+    name: str
+    media_type: str | None = None
+
+
+class BridgeReader(Protocol):
+    """One adapter's way of asking (Tally, a folder ...). Pure: no I/O."""
+
+    adapter: str  # as the machine names it: tally, files ...
+    version: str
+
+    def job(self, asking: Asking) -> pb.Job:
+        """The job's ``spec``; the rest of the message is the row's."""
+        ...
+
+    def files(self, finished: pb.JobFinished) -> Sequence[BridgeFile]:
+        """The parts to keep, in the answer's order. ``ValueError``: not an answer to such a job."""
+        ...
+
+    def remember(self, asking: Asking, finished: pb.JobFinished) -> Mapping[str, Any] | None:
+        """What the next job is planned from; ``None``: what was remembered stays."""
+        ...
+
+
+@dataclass(frozen=True)
+class BridgeConfig:
+    adapter: str
+    agent_id: uuid.UUID
+    resource_id: uuid.UUID
+    settings: Mapping[str, Any]
+
+
+def bridge_config(config: Mapping[str, Any]) -> BridgeConfig:
+    adapter, settings = config.get("adapter"), config.get("settings", {})
+    try:
+        agent, resource = uuid.UUID(config.get("agent_id")), uuid.UUID(config.get("resource_id"))
+    except (TypeError, ValueError, AttributeError):
+        raise refused("the source names no machine and resource") from None
+    if not isinstance(adapter, str) or not adapter or not isinstance(settings, Mapping):
+        raise refused("the source names no adapter, or its settings are not an object")
+    return BridgeConfig(adapter, agent, resource, settings)
+
+
+def bridge_job_id(sync_run_id: str) -> uuid.UUID:
+    return uuid.uuid5(JOB_NAMESPACE, sync_run_id)
+
+
+def offers(resources: Iterable[Mapping[str, Any]], config: BridgeConfig) -> bool:
+    """Whether the machine's owner lets DCS read this resource, through this adapter."""
+    return any(
+        r.get("id") == str(config.resource_id) and r.get("adapter") == config.adapter for r in resources
+    )
+
+
+def given_up(job: Any, agent: Any, now: datetime, offline_after: timedelta) -> str | None:
+    """Why DCS stops waiting for the job, or ``None``. A job a machine has begun may finish past ``send_by``."""
+    if agent.status != "active":
+        return "agent_revoked"
+    unsent = job.attempt == 0 and now > job.send_by
+    if not unsent and now <= job.deadline:
+        return None
+    if agent.paused:
+        return "agent_paused"
+    if agent.last_seen_at <= now - offline_after:
+        return "agent_offline"
+    return "agent_busy" if job.attempt == 0 else "timed_out"
+
+
+# -------------------------------------------------------------------------------------------- pieces into a file
+class BrokenAnswerError(Exception):
+    """The answer is not what it says it is. The text names what is wrong, never a value."""
+
+
+@dataclass(frozen=True)
+class Piece:
+    size: int
+    sha256: bytes
+    compression: str
+
+
+Fetch = Callable[[int], bytes]  # a piece's bytes by its number
+
+
+def unpacked(data: bytes, compression: str, most: int) -> Iterable[bytes]:
+    """A piece's document bytes, at most ``most``: one that unpacks into more is broken, however small it came."""
+    if compression == "none":
+        if len(data) > most:
+            raise BrokenAnswerError("a part is larger than it says")
+        yield data
+        return
+    left = most
+    try:
+        with pa.input_stream(pa.BufferReader(data), compression="zstd") as stream:
+            while block := stream.read(min(READ, left + 1)):
+                left -= len(block)
+                if left < 0:
+                    raise BrokenAnswerError("a part is larger than it says")
+                yield block
+    except (pa.ArrowException, OSError):
+        raise BrokenAnswerError("a piece cannot be unpacked") from None
+
+
+def join(part: pb.Part, pieces: Mapping[int, Piece], fetch: Fetch, into: Path, stop: threading.Event) -> None:
+    """The part's document written to ``into``, every piece and the whole checked."""
+    whole, left = hashlib.sha256(), int(part.size_bytes)
+    with into.open("wb") as out:
+        for index in range(part.first_chunk, part.first_chunk + part.chunk_count):
+            if stop.is_set():
+                raise InterruptedError
+            piece = pieces.get(index)
+            if piece is None:
+                raise BrokenAnswerError("a part names a piece that was never stored")
+            data = fetch(index)
+            if len(data) != piece.size or hashlib.sha256(data).digest() != piece.sha256:
+                raise BrokenAnswerError("a piece is not the one that was stored")
+            for block in unpacked(data, piece.compression, left):
+                left -= len(block)
+                whole.update(block)
+                out.write(block)
+    if left or whole.digest() != part.sha256:
+        raise BrokenAnswerError("a part is not what it says")
+
+
+def checked(files: Sequence[BridgeFile], most: int, most_each: int) -> None:
+    """The parts in order and apart, each and together no larger than DCS takes: so a piece is unpacked once."""
+    end = total = 0
+    for file in files:
+        if file.part.first_chunk < end:
+            raise BrokenAnswerError("two parts share a piece")
+        end = file.part.first_chunk + file.part.chunk_count
+        total += file.part.size_bytes
+        if file.part.size_bytes > most_each or total > most:
+            raise BrokenAnswerError("the answer is larger than DCS takes")
+    if len({f.name for f in files}) != len(files):
+        raise BrokenAnswerError("two parts are the same file")
+
+
+# ------------------------------------------------------------------------------------------------- the activities
+@dataclass
+class BridgeActivities:
+    sync: SyncActivities  # its login, object store, panel values and cursors
+    readers: Mapping[str, BridgeReader] = field(default_factory=dict)
+    first_look_s: float = FIRST_LOOK_S
+    look_every_s: float = LOOK_EVERY_S
+
+    def all(self) -> list[Any]:
+        """Those of queue ``acquire``; ``wait`` and ``collect`` have queues of their own."""
+        return [self.ask, self.commit, self.drop]
+
+    @activity.defn(name=BRIDGE_ASK_ACTIVITY)
+    async def ask(self, inp: SyncSourceInput) -> BridgeAsked:
+        context.tenant_id_var.set(inp.tenant_id)
+        org_id, run_id, now = uuid.UUID(inp.org_id), uuid.UUID(inp.sync_run_id), _now()
+        settings = self.sync.config
+        send_by = now + timedelta(hours=await settings.get_int(WAIT_HOURS))
+        deadline = send_by + timedelta(hours=await settings.get_int(RUN_HOURS))
+        max_bytes = await settings.get_int(MAX_GIB) * GIB
+        async with self.sync.db.org_tx(org_id, None) as s:
+            config, reader, asking = await self._asking(s, inp, now, again=bool(inp.full_refresh))
+            agent = await _agent(s, config.agent_id)
+            if agent is None or agent.status != "active":
+                return BridgeAsked(None, "agent_revoked")
+            if not offers(agent.resources, config):
+                return BridgeAsked(None, "resource_not_offered")
+            trigger = await s.scalar(select(SyncRun.trigger).where(SyncRun.id == run_id))
+            job = reader.job(asking)
+            kind = job.WhichOneof("spec")
+            if kind is None:
+                raise refused("the reader asks for nothing")
+            job.run_now = trigger == "manual"
+            job_id = bridge_job_id(inp.sync_run_id)
+            await s.execute(
+                insert(BridgeJob)
+                .values(
+                    id=job_id,
+                    org_id=org_id,
+                    agent_id=config.agent_id,
+                    source_id=uuid.UUID(inp.source_id),
+                    sync_run_id=run_id,
+                    resource_id=config.resource_id,
+                    kind=kind,
+                    spec=job.SerializeToString(),
+                    max_bytes=max_bytes,
+                    created_at=now,
+                    send_by=send_by,
+                    deadline=deadline,
+                )
+                .on_conflict_do_nothing(index_elements=[BridgeJob.id])
+            )
+        return BridgeAsked(str(job_id), None, int((deadline - now) / timedelta(minutes=1)))
+
+    @activity.defn(name=BRIDGE_WAIT_ACTIVITY)
+    async def wait(self, inp: BridgeJobInput) -> BridgeAnswer:
+        context.tenant_id_var.set(inp.sync.tenant_id)
+        offline_after = timedelta(minutes=await self.sync.config.get_int(OFFLINE_MINUTES))
+        pause = self.first_look_s
+        while True:
+            activity.heartbeat()
+            answer = await self._look(inp, offline_after)
+            if answer is not None:
+                return answer
+            await asyncio.sleep(pause)
+            pause = min(pause * 1.5, self.look_every_s)
+
+    async def _look(self, inp: BridgeJobInput, offline_after: timedelta) -> BridgeAnswer | None:
+        """The machine's answer, or DCS's own when it gives the job up. The relay may finish a job in the same moment:
+        whichever wrote the row first stands."""
+        async with self.sync.db.org_tx(uuid.UUID(inp.sync.org_id), None) as s:
+            job = await _job(s, inp)
+            if job.status not in OPEN:
+                return _answer(job)
+            agent = await _agent(s, job.agent_id)
+            why = "agent_revoked" if agent is None else given_up(job, agent, _now(), offline_after)
+            if why is None or not await _cancel(s, job.id, why):
+                return None
+        log.info("a bridge job was given up", extra={"job_id": inp.job_id, "reason": why})
+        return BridgeAnswer("failed", why)
+
+    @activity.defn(name=BRIDGE_COLLECT_ACTIVITY)
+    async def collect(self, inp: BridgeJobInput) -> BridgeCollected:
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        most = await self.sync.config.get_int(MAX_GIB) * GIB
+        most_each = await self.sync.config.get_int(MAX_UPLOAD_MB) * MB
+        async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
+            _, reader, _ = await self._asking(s, sync, _now())
+            job = await _job(s, inp)
+            rows = await s.execute(
+                select(
+                    BridgeChunk.index.label("number"),
+                    BridgeChunk.size,
+                    BridgeChunk.sha256,
+                    BridgeChunk.compression,
+                ).where(BridgeChunk.job_id == job.id, BridgeChunk.attempt == job.attempt)
+            )
+            pieces = {r.number: Piece(r.size, bytes(r.sha256), r.compression) for r in rows}
+        try:
+            files = list(reader.files(_finished(job)))
+            checked(files, most, most_each)
+            kept = await self._beating(lambda stop: self._join_all(inp, job.attempt, files, pieces, stop))
+        except (BrokenAnswerError, ValueError) as exc:
+            log.error(
+                "a machine's answer is broken",
+                extra={"job_id": inp.job_id, "agent_id": str(job.agent_id), "what": str(exc)},
+            )
+            return BridgeCollected([], "broken_answer")
+        return BridgeCollected(kept)
+
+    def _join_all(
+        self,
+        inp: BridgeJobInput,
+        attempt: int,
+        files: list[BridgeFile],
+        pieces: Mapping[int, Piece],
+        stop: threading.Event,
+    ) -> list[DriveFile]:
+        """In a thread: one file at a time on this disk, then in staging under its upload's ID."""
+        s3, settings, sync = self.sync.s3, self.sync.settings, inp.sync
+        bucket, staging = settings.s3_bucket, settings.s3_staging_prefix
+
+        def fetch(index: int) -> bytes:
+            try:
+                return get_bytes(
+                    s3, bucket, bridge_chunk_key(staging, sync.tenant_id, inp.job_id, attempt, index)
+                )
+            except ClientError as exc:
+                if exc.response.get("Error", {}).get("Code") in MISSING:
+                    raise BrokenAnswerError("a piece is gone from staging") from None
+                raise
+
+        kept: list[DriveFile] = []
+        with tempfile.TemporaryDirectory(prefix="bridge-", dir=self.sync.workdir) as tmp:
+            for file in files:
+                local = Path(tmp) / "part"
+                join(file.part, pieces, fetch, local, stop)
+                sha = file.part.sha256.hex()
+                upload = drive_upload_id(sync.sync_run_id, file.name, sha)
+                key = handed_over_key(staging, BRIDGE_CHANNEL, sync.tenant_id, upload)
+                put_file(s3, bucket, key, local, sha, {})
+                size = int(file.part.size_bytes)
+                kept.append(DriveFile(upload, file.name, file.name, sha, size, key, file.media_type))
+        return kept
+
+    async def _beating[T](self, run: Callable[[threading.Event], T]) -> T:
+        """``run`` in a thread, heartbeats meanwhile; told to stop when the activity is cancelled."""
+        stop = threading.Event()
+        activity.heartbeat()
+        task = asyncio.ensure_future(asyncio.to_thread(run, stop))
+        try:
+            while not (await asyncio.wait({task}, timeout=self.sync.heartbeat_s))[0]:
+                activity.heartbeat()
+            return task.result()
+        except asyncio.CancelledError:
+            stop.set()
+            with contextlib.suppress(Exception):
+                await task
+            raise
+
+    @activity.defn(name=BRIDGE_COMMIT_ACTIVITY)
+    async def commit(self, inp: BridgeJobInput) -> CommitResult:
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
+            job = await _job(s, inp)
+            # as the job was planned: what a machine answers is about what it was asked
+            _, reader, asking = await self._asking(s, sync, job.created_at, again=bool(sync.full_refresh))
+        state = reader.remember(asking, _finished(job))
+        if state is None:
+            return CommitResult(0)
+        version = f"{reader.adapter}/{reader.version}"
+        await self.sync._keep_states(sync, {reader.adapter: dict(state)}, version, inp.job_id)
+        return CommitResult(1)
+
+    @activity.defn(name=BRIDGE_DROP_ACTIVITY)
+    async def drop(self, inp: BridgeJobInput) -> int:
+        """The job ended, if it still runs (its run failed, or was cancelled): the relay tells the machine. Then every
+        piece of every attempt deleted, and the number of objects answered."""
+        sync = inp.sync
+        context.tenant_id_var.set(sync.tenant_id)
+        job_id = uuid.UUID(inp.job_id)
+        async with self.sync.db.org_tx(uuid.UUID(sync.org_id), None) as s:
+            await _cancel(s, job_id, "run_ended")
+            await s.execute(delete(BridgeChunk).where(BridgeChunk.job_id == job_id))
+        settings = self.sync.settings
+        prefix = bridge_job_prefix(settings.s3_staging_prefix, sync.tenant_id, inp.job_id)
+        return await asyncio.to_thread(delete_prefix, self.sync.s3, settings.s3_bucket, prefix)
+
+    async def _asking(
+        self, s: Any, inp: SyncSourceInput, now: datetime, *, again: bool = False
+    ) -> tuple[BridgeConfig, BridgeReader, Asking]:
+        await check_org(s, inp.org_id, inp.tenant_id)
+        source = await source_row(s, inp.source_id)
+        if source.channel != BRIDGE_CHANNEL:
+            raise refused("the source is not read over the Bridge")
+        config = bridge_config(source.config)
+        reader = self.readers.get(config.adapter)
+        if reader is None:
+            raise refused("no reader for the source's adapter")
+        state = None if again else await self.sync._cursor(s, uuid.UUID(inp.source_id), reader.adapter)
+        return config, reader, Asking(config.settings, state if isinstance(state, Mapping) else None, now)
+
+
+def _finished(job: Any) -> pb.JobFinished:
+    try:
+        return pb.JobFinished.FromString(bytes(job.result or b""))
+    except DecodeError:
+        raise BrokenAnswerError("the job's end cannot be read") from None
+
+
+def _answer(job: Any) -> BridgeAnswer:
+    if job.status == "cancelled":  # DCS gave it up, in an earlier attempt of this activity
+        return BridgeAnswer("failed", job.reason)
+    reason = "stopped_on_computer" if job.outcome == "cancelled" else job.reason
+    return BridgeAnswer(job.outcome, reason, int(job.next_index), int(job.received))
+
+
+async def _job(s: Any, inp: BridgeJobInput) -> BridgeJob:
+    job: BridgeJob | None = await s.scalar(
+        select(BridgeJob).where(
+            BridgeJob.id == uuid.UUID(inp.job_id), BridgeJob.sync_run_id == uuid.UUID(inp.sync.sync_run_id)
+        )
+    )
+    if job is None:
+        raise refused("the job is not this run's")
+    return job
+
+
+async def _agent(s: Any, agent_id: uuid.UUID) -> Any:
+    """Column by column: this login may read no other (Control migration 0029)."""
+    return (
+        await s.execute(
+            select(
+                BridgeAgent.status, BridgeAgent.paused, BridgeAgent.last_seen_at, BridgeAgent.resources
+            ).where(BridgeAgent.id == agent_id)
+        )
+    ).one_or_none()
+
+
+async def _cancel(s: Any, job_id: uuid.UUID, reason: str) -> bool:
+    ended = await s.execute(
+        update(BridgeJob)
+        .where(BridgeJob.id == job_id, BridgeJob.status.in_(OPEN))
+        .values(status="cancelled", finished_at=_now(), reason=reason)
+        .execution_options(synchronize_session=False)
+    )
+    return bool(ended.rowcount)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)

@@ -1,5 +1,5 @@
 # ADR-0160: Jobs over the Bridge
-- Status: Accepted (P5-T3d1: the relay's half). Builds on ADR-0157 (Bridge Protocol v1), ADR-0158 (the Bridge in the
+- Status: Accepted (P5-T3d1: the relay's half; P5-T3d2: the acquire worker's, §7). Builds on ADR-0157 (Bridge Protocol v1), ADR-0158 (the Bridge in the
   control plane) and ADR-0159 (the relay)
 - Date: 2026-12-24
 - Spec references: §4.1 (Bridge Relay), §5.9 (store and forward, outbound only), §8.8; Phase 5 plan D5
@@ -67,7 +67,34 @@ opens TLS itself cannot carry the client's certificate, so an agent behind one c
 ### 6. Old jobs
 The control worker's sweep deletes a job after `wheels.bridge_job_days` (30), once its deadline has passed.
 
+### 7. The acquire worker's half
+A source of channel `bridge` holds an adapter, a machine and one of its resources, and the adapter's settings; no address
+and no credential, which stay on the machine. Its sync is the one `SyncSourceWorkflow` (one at a time, same runs, same
+history), with a branch of its own: ask, wait, collect, hand over, remember, drop.
+- **One job per run,** its ID made from the run's, so a retried step asks nothing twice. A run someone started is
+  `run_now`: it does not wait for the machine's quiet hours. A revoked machine, or a resource its owner no longer offers,
+  ends the run at once.
+- **Waiting costs a sleep.** It has a task queue of its own (`acquire-bridge`, 500 at once in a process) and goes on
+  through restarts of the worker. DCS gives up when the machine has not begun after `wheels.bridge_job_wait_hours` (12),
+  or not finished `wheels.bridge_job_run_hours` (24) after that, and says what it sees: `agent_offline`, `agent_paused`,
+  `agent_busy`, `agent_revoked` or `timed_out`. Whichever writes the row first, the relay or the worker, stands.
+- **Files, then the file pipeline.** Each part of an answer is one document: its pieces are checked against their hashes,
+  unpacked no further than the part says, joined and checked again, then put in staging and made an upload by the control
+  worker, as a drive's file is (ADR-0147, channel `bridge`). So Tally's exports are parsed, kept in landing, mapped and
+  loaded exactly as when an owner uploads them. A part that is not what it says fails the run (`broken_answer`).
+- **Remembered last.** What the next job is planned from (Tally's alteration IDs) goes into `sync_state` once the files
+  have been handed over: a run that dies before asks for the same again.
+- **Dropped always.** The last step ends the job if it still runs, and deletes its pieces, whatever happened before.
+- **A reader per adapter** (`BridgeReader`: what to ask, what the parts are, what to remember) is the only part an adapter
+  adds. Tally's comes with P5-T7b.
+
+The most one read may bring (`wheels.bridge_job_max_gib`, 20) holds for what the relay stores and for what it unpacks to.
+
 ## Alternatives considered
+- **A workflow of its own for machines:** two ways to sync one kind of thing: S-08, schedules, the "one at a time" rule and
+  the run's history would each need both.
+- **Waiting in the workflow, with timers and short looks:** a day of waiting is thousands of events in its history.
+- **Tables' rows into Bronze here too:** they come with the `sql` adapter (Milestone C), through the connector SDK's writers.
 - **Jobs over Redis or a queue:** another store to keep in step with the runs; Postgres already tells the replicas, and the
   row is what people look at when a sync fails.
 - **The relay writes landing itself:** it would need the tenants' keys and the parsers' rules on the one server that faces
@@ -84,6 +111,9 @@ The control worker's sweep deletes a job after `wheels.bridge_job_days` (30), on
 - `tests/bridge` (integration): a job written with the worker's login, sent over two connections, its pieces in a real
   object store under the keys `contracts/examples/bridge/staging.json` fixes for Go and Python.
 - `tests/isolation`: neither login can do the other's part, or see another organisation's jobs and pieces.
+- `services/acquire_worker`: the whole path on a real Control DB and object store with the relay's part played by its own
+  login; pieces that are missing, changed, too large or no zstd at all, a small one that unpacks to 64 MB; the workflow
+  through twelve restarts of its wait, and its pieces dropped after each kind of failure.
 
 ## Consequences
 - The relay needs an S3 role that may only put objects under the staging prefix.

@@ -603,6 +603,7 @@ message JobFinished {
   // Why it failed, or what a partial one lacks.
   JobReason reason = 4 [(buf.validate.field).enum.defined_only = true];
   uint64 chunk_count = 5;
+  // In the order of their chunks; two parts never share one.
   repeated Part parts = 6 [(buf.validate.field).repeated.max_items = 2000];
   // What a job's answer is besides its parts.
   oneof result {

@@ -21,7 +21,7 @@ from acquire_worker.contracts import StreamOutcome
 from dcs_connector_sdk.drive import STREAM, DriveConnector, Pick
 from dcs_connector_sdk.rest import ConnectorError
 from dcs_connector_sdk.types import ResolvedConfig
-from dcs_contracts.workflows import DriveFile, drive_upload_id
+from dcs_contracts.workflows import DRIVE_CHANNEL, DriveFile, drive_upload_id, handed_over_key
 
 VERSIONS = "versions"  # the key under which ``sync_state``'s ``files`` cursor keeps each pick's version
 
@@ -42,7 +42,7 @@ def versions_of(cursor: Any) -> dict[str, str]:
 
 
 def staging_key(prefix: str, tenant_id: str, upload_id: str) -> str:
-    return f"{prefix}drive/{tenant_id}/{upload_id}"
+    return handed_over_key(prefix, DRIVE_CHANNEL, tenant_id, upload_id)
 
 
 @dataclass

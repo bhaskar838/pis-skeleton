@@ -3384,7 +3384,8 @@ type JobFinished struct {
 	// Why it failed, or what a partial one lacks.
 	Reason     JobReason `protobuf:"varint,4,opt,name=reason,proto3,enum=bridge.v1.JobReason" json:"reason,omitempty"`
 	ChunkCount uint64    `protobuf:"varint,5,opt,name=chunk_count,json=chunkCount,proto3" json:"chunk_count,omitempty"`
-	Parts      []*Part   `protobuf:"bytes,6,rep,name=parts,proto3" json:"parts,omitempty"`
+	// In the order of their chunks; two parts never share one.
+	Parts []*Part `protobuf:"bytes,6,rep,name=parts,proto3" json:"parts,omitempty"`
 	// What a job's answer is besides its parts.
 	//
 	// Types that are valid to be assigned to Result:
