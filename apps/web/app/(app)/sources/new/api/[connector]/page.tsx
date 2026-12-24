@@ -10,13 +10,13 @@ import { call } from "@/lib/api";
 import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
+import { planItem } from "@/lib/plan";
 
 import { checkSource, connectApiSource, connectPlannedSource, startSignIn, syncSource, updateConnection } from "../../../actions";
 
 export const metadata: Metadata = { title: "Connect an app" };
 
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
-const PLAN_ITEM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // S-03 (P4-T9a, ADR-0118): the form drawn from the connector's spec, the sign-in test, the streams to read, and a sync
 // now; an OAuth connector signs in at its provider's page instead (P4-T5b2, ADR-0122). The schedule arrives with P4-T6a.
@@ -36,8 +36,8 @@ export default async function ConnectPage({
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/new/api/${id}`} />;
   const connector = result.data;
   if (connector.database) redirect(`/sources/new/database/${id}`); // a database has its own page (S-04)
-  const plan = (await searchParams).plan;
-  const connect = typeof plan === "string" && PLAN_ITEM.test(plan) ? connectPlannedSource.bind(null, plan) : connectApiSource;
+  const plan = planItem(await searchParams);
+  const connect = plan ? connectPlannedSource.bind(null, plan) : connectApiSource;
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 flex gap-2 text-sm text-muted-foreground">

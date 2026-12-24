@@ -21,6 +21,7 @@ function agent(extra: Partial<BridgeAgent> = {}): BridgeAgent {
     architecture: "amd64",
     version: "0.1.0",
     online: true,
+    overdue: false,
     paused: false,
     last_seen_at: "2026-12-24T09:00:00Z",
     paired_at: "2026-12-20T09:00:00Z",

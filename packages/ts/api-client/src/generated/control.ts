@@ -2236,6 +2236,11 @@ export interface components {
              */
             os_version: string;
             /**
+             * Overdue
+             * @description Not heard for the panel's wheels.bridge_offline_notify_hours, longer than an office's night
+             */
+            overdue: boolean;
+            /**
              * Paired At
              * Format: date-time
              */
@@ -2754,6 +2759,11 @@ export interface components {
             /** Aliases */
             aliases: string[];
             api: components["schemas"]["CatalogApiOut"];
+            /**
+             * Bridge
+             * @description The DCS Bridge adapter that reads it on its owner's computer, once S-07 offers it
+             */
+            bridge: string | null;
             /** Bridge Adapter */
             bridge_adapter: string | null;
             /** Browser Recipe */
@@ -2778,6 +2788,11 @@ export interface components {
              * @enum {string}
              */
             coverage: "FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE";
+            /**
+             * Database
+             * @description The connector of the database it keeps its data in, once this deployment ships it (S-04)
+             */
+            database: string | null;
             /** Database Engine */
             database_engine: string | null;
             /**
@@ -2829,6 +2844,11 @@ export interface components {
          * @description A system the catalog knows (SPEC §5.3, ADR-0128), as a list shows it.
          */
         CatalogEntrySummaryOut: {
+            /**
+             * Bridge
+             * @description The DCS Bridge adapter that reads it on its owner's computer, once S-07 offers it
+             */
+            bridge: string | null;
             /** Categories */
             categories: string[];
             /**
@@ -2842,6 +2862,11 @@ export interface components {
              * @enum {string}
              */
             coverage: "FULL" | "PARTIAL" | "EVENTS_ONLY" | "EXPORT_ONLY" | "NONE";
+            /**
+             * Database
+             * @description The connector of the database it keeps its data in, once this deployment ships it (S-04)
+             */
+            database: string | null;
             /**
              * Deployment
              * @enum {string}
@@ -4425,8 +4450,13 @@ export interface components {
          */
         PlanItemOut: {
             /**
+             * Available
+             * @description The channel and the options the owner can use now, best first; files when there is no other
+             */
+            available: ("API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE")[];
+            /**
              * Built
-             * @description Whether this release builds that channel; if not, files are offered meanwhile
+             * @description Whether this deployment can bring this tool's data by that channel now; if not, the next best is offered meanwhile
              */
             built: boolean;
             /**
@@ -4445,7 +4475,10 @@ export interface components {
              * @description For the objects the API misses (PARTIAL coverage)
              */
             complement: ("API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE") | null;
-            /** Connector Id */
+            /**
+             * Connector Id
+             * @description The connector that reads it: its app's, or its database's when DATABASE is available
+             */
             connector_id: string | null;
             /**
              * Coverage
@@ -4481,7 +4514,7 @@ export interface components {
             missing: string[];
             /**
              * Offered
-             * @description What the owner can do now: the channel, or FILE
+             * @description What the owner can do now: the first of `available`
              * @enum {string}
              */
             offered: "API" | "DATABASE" | "FILE" | "BROWSER" | "BRIDGE" | "CONCIERGE";

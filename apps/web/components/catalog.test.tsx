@@ -13,6 +13,8 @@ function entry(extra: Partial<CatalogEntrySummary> = {}): CatalogEntrySummary {
     deployment: "cloud",
     coverage: "FULL",
     connector: "zoho_books",
+    database: null,
+    bridge: null,
     verified: true,
     ...extra,
   };
@@ -33,11 +35,26 @@ describe("S-02, the connector catalog (P4-T9c)", () => {
             connector: null,
             verified: false,
           }),
+          entry({
+            id: "postgres",
+            display_name: "PostgreSQL",
+            categories: ["database"],
+            deployment: "hybrid",
+            coverage: "NONE",
+            connector: null,
+            database: "postgres",
+          }),
         ]}
         request={vi.fn()}
       />,
     );
-    expect(screen.getByText("2 systems.")).toBeInTheDocument();
+    expect(screen.getByText("3 systems.")).toBeInTheDocument();
+    const postgres = screen.getByRole("article", { name: "PostgreSQL" });
+    expect(postgres).toHaveTextContent("DCS connector");
+    expect(within(postgres).getByRole("link", { name: "Connect the database" })).toHaveAttribute(
+      "href",
+      "/sources/new/database/postgres",
+    );
     const zoho = screen.getByRole("article", { name: "Zoho Books" });
     expect(zoho).toHaveTextContent("Accounting");
     expect(zoho).toHaveTextContent("Full API");
@@ -49,6 +66,7 @@ describe("S-02, the connector catalog (P4-T9c)", () => {
     const tally = screen.getByRole("article", { name: "Tally Prime" });
     expect(tally).toHaveTextContent("Exports only");
     expect(tally).toHaveTextContent("Not yet verified");
+    expect(tally).not.toHaveTextContent("DCS Bridge");
     expect(within(tally).getByRole("link", { name: "Upload its exports" })).toHaveAttribute(
       "href",
       "/sources/upload",

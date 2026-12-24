@@ -179,6 +179,7 @@ async def test_agents_are_listed_as_the_relay_left_them(
         True,
         False,
     )
+    assert (one["overdue"], two["overdue"]) == (False, False)  # ten minutes is not a day
     assert one["resources"] == [TALLY, ERP]
     assert (two["id"], two["os"], two["online"], two["paused"]) == (str(second), "linux", False, True)
     assert not any("fingerprint" in k or "connection" in k for k in one)

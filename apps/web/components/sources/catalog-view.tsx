@@ -127,13 +127,15 @@ function EntryCard({ entry }: { entry: CatalogEntrySummary }) {
           <CardContent className="mt-auto flex flex-col gap-3">
             <div className="flex flex-wrap gap-2">
               <Badge tone={coverage.tone}>{coverage.label}</Badge>
-              {entry.connector ? <Badge tone="primary">DCS connector</Badge> : null}
+              {offer.kind === "files" ? null : (
+                <Badge tone="primary">{offer.kind === "bridge" ? "DCS Bridge" : "DCS connector"}</Badge>
+              )}
               {entry.verified ? null : <Badge>Not yet verified</Badge>}
             </div>
             <Link
               href={offer.href}
               className={buttonVariants({
-                variant: offer.kind === "connect" ? "default" : "outline",
+                variant: offer.kind === "files" ? "outline" : "default",
                 size: "sm",
               })}
             >

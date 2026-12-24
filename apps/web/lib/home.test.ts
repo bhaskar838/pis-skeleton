@@ -1,4 +1,5 @@
 import type {
+  BridgeAgent,
   DrpSnapshot,
   ProposalItem,
   Recommendation,
@@ -79,6 +80,29 @@ describe("H-01's pipeline health strip (P3-T9d)", () => {
     expect(sourcesTile([...sources, source({ status: "needs_reauth" })]).detail).toBe("2 need a new sign-in");
     expect(signInDue(source({ status: "needs_reauth" }))).toBe(true);
     expect(signInDue(source({ status: "error" }))).toBe(false);
+  });
+
+  it("says when a computer DCS reads has been away for longer than a night (P5-T9)", () => {
+    const computer = (changes: Partial<BridgeAgent> = {}) =>
+      ({ hostname: "ACCOUNTS-PC", online: false, overdue: true, last_seen_at: "2026-12-13T12:00:00Z", ...changes }) as BridgeAgent;
+    const asleep = computer({ overdue: false });
+    expect(sourcesTile([source()], [asleep])).toMatchObject({ detail: "All received well", tone: "success" });
+    expect(sourcesTile([source({ status: "paused" })], [computer(), asleep])).toMatchObject({
+      value: "1 source",
+      detail: "1 computer offline",
+      tone: "warning",
+      href: "/sources/bridge",
+    });
+    expect(sourcesTile([source({ status: "error" })], [computer()]).detail).toBe("1 needs attention"); // what failed first
+    const nobody = { basic: false, elevated: false };
+    expect(
+      attentionTasks({ reviews: null, sources: null, computers: [asleep, computer()], now: NOW, proposals: null, deciding: nobody }),
+    ).toEqual([
+      {
+        text: "ACCOUNTS-PC: DCS last heard from this computer 3 days ago. Check that it is on and online",
+        href: "/sources/bridge",
+      },
+    ]);
   });
 
   it("dates the newest data from the profile, else from the files received", () => {

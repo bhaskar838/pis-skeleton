@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -68,3 +69,28 @@ def test_an_agent_is_online_while_it_is_heard() -> None:
     silent = BridgeAgent(status="active", last_seen_at=now - timedelta(minutes=4))
     revoked = BridgeAgent(status="revoked", last_seen_at=now)
     assert [bridge.is_online(a, after, now) for a in (heard, silent, revoked)] == [True, False, False]
+
+
+def test_an_agent_is_overdue_once_people_would_be_told() -> None:
+    now = datetime.now(UTC)
+
+    def out(gone: timedelta) -> tuple[bool, bool]:
+        agent = BridgeAgent(
+            id=uuid.uuid4(),
+            hostname="ACCOUNTS-PC",
+            os="windows",
+            os_version="",
+            architecture="amd64",
+            version="1.0.0",
+            status="active",
+            paused=False,
+            last_seen_at=now - gone,
+            paired_at=now - timedelta(days=9),
+            resources=[],
+        )
+        found = bridge.agent_out(agent, timedelta(minutes=3), timedelta(hours=24), now)
+        return found.online, found.overdue
+
+    assert out(timedelta(minutes=1)) == (True, False)
+    assert out(timedelta(hours=14)) == (False, False)  # an office's night
+    assert out(timedelta(hours=24)) == (False, True)

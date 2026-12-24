@@ -1,4 +1,5 @@
 import type {
+  BridgeAgent,
   Consent,
   DrpSnapshot,
   InsightFeed,
@@ -51,9 +52,10 @@ export default async function HomePage() {
   const active = status === "active";
   const when = (permission: string) => active && can(membership, permission);
   const deciding = { basic: can(membership, BASIC), elevated: can(membership, ELEVATED) };
-  const [setup, sources, drp, reviews, activations, recommendation, insights, proposals] = await Promise.all([
+  const [setup, sources, computers, drp, reviews, activations, recommendation, insights, proposals] = await Promise.all([
     setupTasks(membership),
     when("sources:read") ? call<Source[]>("/v1/sources", { org }) : null,
+    when("sources:read") ? call<BridgeAgent[]>("/v1/bridge/agents", { org }) : null,
     when("studio:read") ? call<DrpSnapshot>("/v1/drp", { org, service: "data" }) : null,
     when("studio:read") ? call<ReviewList>(`/v1/reviews?status=open&limit=${REVIEWS}`, { org, service: "data" }) : null,
     when("tools:read") ? call<ToolActivationList>("/v1/toolkit/activations", { org }) : null,
@@ -67,7 +69,7 @@ export default async function HomePage() {
   const snapshot = ok(drp);
   const sourceList = ok(sources);
   const tiles: Tile[] = [];
-  if (sources) tiles.push(sourceList ? sourcesTile(sourceList) : unavailable("Sources", "/sources"));
+  if (sources) tiles.push(sourceList ? sourcesTile(sourceList, ok(computers)) : unavailable("Sources", "/sources"));
   if (sources || drp) tiles.push(freshnessTile(snapshot, sourceList, now));
   if (drp) tiles.push(readinessTile(snapshot), qualityTile(snapshot));
 
@@ -75,7 +77,14 @@ export default async function HomePage() {
   if (membership.mfa_required && !me.session_mfa) attention.push({ text: "Confirm two-factor authentication", href: "/auth/mfa" });
   attention.push(...setup);
   attention.push(
-    ...attentionTasks({ reviews: ok(reviews), sources: sourceList, proposals: ok(proposals)?.items ?? null, deciding }),
+    ...attentionTasks({
+      reviews: ok(reviews),
+      sources: sourceList,
+      computers: ok(computers),
+      now,
+      proposals: ok(proposals)?.items ?? null,
+      deciding,
+    }),
   );
   const toolkit = toolkitSummary(ok(activations), ok(recommendation));
 

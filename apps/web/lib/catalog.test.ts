@@ -26,18 +26,34 @@ describe("S-02's catalog (P4-T9c)", () => {
   });
 
   it("offers the connector when DCS ships one with API coverage, else the system's exports", () => {
-    expect(offerFor({ connector: "zoho_books", coverage: "FULL" })).toEqual({
+    const none = { database: null, bridge: null };
+    expect(offerFor({ connector: "zoho_books", coverage: "FULL", ...none })).toEqual({
       kind: "connect",
       href: "/sources/new/api/zoho_books",
       label: "Connect",
     });
-    expect(offerFor({ connector: "paypal", coverage: "PARTIAL" }).kind).toBe("connect");
-    expect(offerFor({ connector: null, coverage: "FULL" })).toEqual({
+    expect(offerFor({ connector: "paypal", coverage: "PARTIAL", ...none }).kind).toBe("connect");
+    expect(offerFor({ connector: null, coverage: "FULL", ...none })).toEqual({
       kind: "files",
       href: "/sources/upload",
       label: "Upload its exports",
     });
-    expect(offerFor({ connector: "x", coverage: "EXPORT_ONLY" }).kind).toBe("files");
+    expect(offerFor({ connector: "x", coverage: "EXPORT_ONLY", ...none }).kind).toBe("files");
+  });
+
+  it("offers a system's database, then DCS Bridge, where this deployment has them (P5-T9)", () => {
+    const system = { connector: null, coverage: "NONE", database: "postgres", bridge: "sql" } as const;
+    expect(offerFor(system)).toEqual({
+      kind: "database",
+      href: "/sources/new/database/postgres",
+      label: "Connect the database",
+    });
+    expect(offerFor({ ...system, database: null, bridge: "tally" })).toEqual({
+      kind: "bridge",
+      href: "/sources/bridge",
+      label: "Read it with DCS Bridge",
+    });
+    expect(offerFor({ ...system, connector: "ga4", coverage: "FULL" }).kind).toBe("connect"); // the app's own API first
   });
 
   it("names every category and coverage in words", () => {

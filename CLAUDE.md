@@ -351,9 +351,12 @@ Commit format: conventional commits.
     at night in the organisation's time zone (`at_night`), its job held out of office hours for `wheels.bridge_hold_hours`.
     `SYNCED_CHANNELS` are what S-08 syncs, `READ_CHANNELS` what DCS reads itself (a credential, the cap on syncs). A run
     whose `stats` has `files` handed files over: it counts no rows
-  - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, migration 0024): `route`
-    is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage, then Bridge/database on the
-    premises, a browser recipe, files); channels not built yet (`BUILT`) offer files meanwhile. `POST
+  - `acquisition.py` + `routers/acquisition.py` — the Acquisition Router (§5.2, ADR-0129, ADR-0167, migration 0024):
+    `route` is the rules, pure (API for a shipped connector with FULL/PARTIAL coverage; on the premises the Bridge where
+    an adapter reads it, `catalog.adapter_of`; its database wherever it runs; a browser recipe; files). What this
+    deployment can use for a tool is `Known.reads`, asked on every read (`available`, `offered`, `built`): the engine's
+    connector shipped (`catalog.SHIPS`), or an adapter in `catalog.BRIDGE_ADAPTERS` (add it once S-07 makes sources of it);
+    files always. `POST
     /v1/acquisition-plan` replaces the org's plan by the owner's list, keyed per tool (a connected item stays); a
     typed name is that entry only when exact, else the closest by trigram at `wheels.catalog_match_percent` is a
     suggestion the owner confirms, and the name a `catalog_candidate`. Below the score (P4-T3b), every such name
@@ -549,12 +552,14 @@ Commit format: conventional commits.
   control-api and returns 303 to the source with `signin`/`reason`, which `signinNotice` turns into fixed words (only
   a table's own keys); S-08's `SignInControl`. A source waiting for a new sign-in (ADR-0123) leads H-01's Sources
   tile and attention tasks (`signInDue`); S-01 and S-08 refresh on `source.status`. S-02 `sources/catalog` (ADR-0144):
-  `lib/catalog.ts` reads the search from the address and says what each system offers (`offerFor`: Connect or its
-  exports); `requestConnector` sends a name the catalog lacks to `POST /v1/catalog/requests`; T-01's and T-03's
+  `lib/catalog.ts` reads the search from the address and says what each system offers (`offerFor`: Connect, its
+  database, DCS Bridge or its exports, by what this deployment has, ADR-0167); `requestConnector` sends a name the catalog lacks to `POST /v1/catalog/requests`; T-01's and T-03's
   unlock links (`UNLOCK_HREF`) lead to it. O-02 `onboarding/tools` and O-03 `onboarding/plan` (ADR-0145): `lib/plan.ts`
   keeps O-02's list (`ToolDraft`; `ask` where the owner's deployment decides) and words O-03's items (`actionFor`,
-  `channelLine`); a suggestion is taken only by the owner (`takeSuggestion`); the checklist is `PATCH
-  /v1/acquisition-plan/{item_id}`, which S-03 calls when opened with `?plan=` (`connectPlannedSource`). O-05
+  `channelLine`, `otherWays`: links where the API says `available`); a suggestion is taken only by the owner
+  (`takeSuggestion`); the checklist is `PATCH /v1/acquisition-plan/{item_id}`, which S-03, S-04 and S-07 call when opened
+  with `?plan=` (`planItem`, `connectPlanned*`). H-01 names a paired computer once it is `overdue`, never one merely off
+  for the night. O-05
   `onboarding/status` (ADR-0146): `lib/onboarding.ts`'s `stages` from the APIs H-01 reads, `hidden` where the person
   may not read one; `LiveRefresh` on the events that move a stage. S-04 `sources/new/database/[connector]` (ADR-0156):
   `lib/databases.ts` fills the spec's snippet in the browser (each engine's quoting in `SNIPPETS`; the password never

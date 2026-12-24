@@ -128,19 +128,24 @@ export async function connectApiSource(body: ApiSourceIn): Promise<SourceResult>
   return { ok: true, source: result.data };
 }
 
-/** S-03 opened from O-03 (ADR-0145): connect, then tick the plan item with the new source. The tick is best effort:
- * the source is connected either way, and the owner can tick the item on O-03. */
-export async function connectPlannedSource(planItemId: string, body: ApiSourceIn): Promise<SourceResult> {
-  const connected = await connectApiSource(body);
+/** The plan item a connect page was opened for (O-03, ADR-0145), done with the new source. Best effort: the source is
+ * connected either way, and the owner can tick the item on O-03. */
+async function tick(planItemId: string, sourceId: string): Promise<void> {
   const pid = id.safeParse(planItemId);
-  if (!connected.ok || !pid.success) return connected;
+  if (!pid.success) return;
   const { membership } = await requireContext();
   const ticked = await call<unknown>(`/v1/acquisition-plan/${pid.data}`, {
     method: "PATCH",
     org: membership.org_id,
-    body: { status: "connected", source_id: connected.source.id },
+    body: { status: "connected", source_id: sourceId },
   });
   if (ticked.ok) revalidatePath("/onboarding/plan");
+}
+
+/** S-03 opened from O-03: connect the app, then tick its plan item. */
+export async function connectPlannedSource(planItemId: string, body: ApiSourceIn): Promise<SourceResult> {
+  const connected = await connectApiSource(body);
+  if (connected.ok) await tick(planItemId, connected.source.id);
   return connected;
 }
 
@@ -315,6 +320,13 @@ export async function connectDatabase(body: DatabaseSourceIn): Promise<SourceRes
   return { ok: true, source: result.data };
 }
 
+/** S-04 opened from O-03 (ADR-0167): connect the database, then tick its plan item. */
+export async function connectPlannedDatabase(planItemId: string, body: DatabaseSourceIn): Promise<SourceResult> {
+  const connected = await connectDatabase(body);
+  if (connected.ok) await tick(planItemId, connected.source.id);
+  return connected;
+}
+
 /** Look into the database now. A large one takes longer than a request may: `looking`, and `foundTables` says when. */
 export async function lookIntoDatabase(sourceId: string): Promise<LookResult> {
   const { membership } = await requireContext();
@@ -420,6 +432,13 @@ export async function connectCompany(body: BridgeSourceIn): Promise<ConnectedRes
   revalidatePath("/sources/bridge");
   const synced = await syncSource(result.data.id);
   return { ok: true, source: result.data, runId: synced.ok ? synced.runId : undefined };
+}
+
+/** S-07 opened from O-03 (ADR-0167): one company made a source, then the plan item ticked with it. */
+export async function connectPlannedCompany(planItemId: string, body: BridgeSourceIn): Promise<ConnectedResult> {
+  const connected = await connectCompany(body);
+  if (connected.ok) await tick(planItemId, connected.source.id);
+  return connected;
 }
 
 /** Where a company is read, and from which day: all of it, replaced. The company itself never changes. */

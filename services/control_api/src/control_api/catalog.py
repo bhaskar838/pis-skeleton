@@ -235,10 +235,46 @@ async def load(conn: Any, entries: Sequence[Entry], *, retire_absent: bool) -> L
 
 # ----------------------------------------------------------------------------------------------------- the API
 
+# What this deployment ships for an entry ``c``: the connector of its API, and that of the engine it keeps its data in,
+# which has the engine's ID (ADR-0154).
+SHIPS: Final = (
+    "EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.connector_id "
+    "AND v.status = 'active') AS shipped, "
+    "EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.spec #>> '{channels,database,engine}' "
+    "AND v.status = 'active' AND (v.spec -> 'database') IS NOT NULL) AS database_shipped"
+)
+# The Bridge's adapters S-07 makes sources of (ADR-0164); the agent's others are named by the seeds, and wait.
+BRIDGE_ADAPTERS: Final = frozenset({"tally"})
+# How the Bridge reads an engine on its own machine (Phase 5 plan D10): `sql` speaks to these itself, `odbc` goes
+# through the driver installed there, and a database that is one file is a file. An engine not here has no adapter.
+ADAPTER_OF: Final[Mapping[str, str]] = {
+    "mssql": "sql",
+    "mysql": "sql",
+    "mariadb": "sql",
+    "postgres": "sql",
+    "oracle": "sql",
+    "db2_ibm_i": "odbc",
+    "firebird": "odbc",
+    "informix": "odbc",
+    "sybase_ase": "odbc",
+    "sqlite": "files",
+}
+
+
+def engine_of(spec: Mapping[str, Any]) -> str | None:
+    engine: str | None = (spec["channels"].get("database") or {}).get("engine")
+    return engine
+
+
+def adapter_of(spec: Mapping[str, Any]) -> str | None:
+    """The Bridge adapter that reads the system where it runs: its own, else its engine's."""
+    adapter: str | None = (spec["channels"].get("bridge") or {}).get("adapter")
+    return adapter or ADAPTER_OF.get(engine_of(spec) or "")
+
+
 _FIELDS: Final = (
     "c.id, c.display_name, c.categories, c.deployment, c.coverage, c.connector_id, c.spec, c.verified_source, "
-    "c.verified_at, EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.connector_id "
-    "AND v.status = 'active') AS shipped"
+    f"c.verified_at, {SHIPS}"
 )
 _OFFERED: Final = (
     "c.in_release AND c.enabled AND (CAST(:category AS text) IS NULL OR :category = ANY(c.categories))"
@@ -279,6 +315,8 @@ def summary(row: Any) -> CatalogEntrySummaryOut:
         deployment=row.deployment,
         coverage=row.coverage,
         connector=row.connector_id if row.shipped else None,
+        database=engine_of(row.spec) if row.database_shipped else None,
+        bridge=adapter if (adapter := adapter_of(row.spec)) in BRIDGE_ADAPTERS else None,
         verified=row.verified_source is not None,
     )
 
@@ -308,7 +346,7 @@ def detail(row: Any) -> CatalogEntryOut:
         else CatalogFileOut(export_guide=file.get("export_guide"), formats=list(file.get("formats", []))),
         browser_recipe=(channels.get("browser") or {}).get("recipe"),
         bridge_adapter=(channels.get("bridge") or {}).get("adapter"),
-        database_engine=(channels.get("database") or {}).get("engine"),
+        database_engine=engine_of(spec),
         cbm_template=spec.get("cbm_template"),
         verified_source=row.verified_source,
         verified_at=row.verified_at,

@@ -1,7 +1,7 @@
 /**
  * S-02's connector catalog (P4-T9c, ADR-0144): the search and category as the page's address holds them, the API query
- * they make, the words for each category and coverage, and what each system offers (connect its API, or upload its
- * exports). The API checks every filter again and decides what is listed.
+ * they make, the words for each category and coverage, and what each system offers (connect its API, read its database,
+ * read it through DCS Bridge, or upload its exports). The API checks every filter again and decides what is listed.
  */
 import type { CatalogEntrySummary } from "@dcs/api-client";
 
@@ -83,14 +83,22 @@ export function catalogQuery(filter: CatalogFilter): string {
   return `/v1/catalog?${out.toString()}`;
 }
 
-export type Offer =
-  { kind: "connect"; href: string; label: string } | { kind: "files"; href: string; label: string };
+export interface Offer {
+  kind: "connect" | "database" | "bridge" | "files";
+  href: string;
+  label: string;
+}
 
-/** What a person can do with a system: connect DCS's connector for it, or upload its exports. */
-export function offerFor(entry: Pick<CatalogEntrySummary, "connector" | "coverage">): Offer {
+/** What a person can do with a system: connect DCS's connector for it, read the database it keeps its data in, read it
+ * on its own computer, or upload its exports. The best this deployment has comes first (SPEC §5.2's order). */
+export function offerFor(entry: Pick<CatalogEntrySummary, "connector" | "coverage" | "database" | "bridge">): Offer {
   if (entry.connector && (entry.coverage === "FULL" || entry.coverage === "PARTIAL")) {
     return { kind: "connect", href: `/sources/new/api/${entry.connector}`, label: "Connect" };
   }
+  if (entry.database) {
+    return { kind: "database", href: `/sources/new/database/${entry.database}`, label: "Connect the database" };
+  }
+  if (entry.bridge) return { kind: "bridge", href: "/sources/bridge", label: "Read it with DCS Bridge" };
   return { kind: "files", href: "/sources/upload", label: "Upload its exports" };
 }
 

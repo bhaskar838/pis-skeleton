@@ -162,7 +162,7 @@ func TestAPieceThatIsLostHasTheJobDoneAgain(t *testing.T) {
 		m.clerk.do = writes(1)
 		l, _ := m.welcomed()
 		l.give(companies(books))
-		l.but() // accepted
+		l.hungUp() // whether or not its "accepted" went first
 		if _, hello := m.welcomed(); len(hello.GetHeldJobs()) != 0 {
 			t.Errorf("%v", hello) // DCS sends what is not named here again
 		}

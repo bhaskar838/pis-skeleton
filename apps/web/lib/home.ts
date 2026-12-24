@@ -5,6 +5,7 @@
  * nothing is decided here, and a figure the API does not give is said to be missing, never guessed.
  */
 import type {
+  BridgeAgent,
   DrpSnapshot,
   ProposalItem,
   Recommendation,
@@ -49,7 +50,12 @@ export function signInDue(source: Pick<Source, "status">): boolean {
   return source.status === "needs_reauth";
 }
 
-export function sourcesTile(sources: Source[]): Tile {
+/** Paired computers DCS has not heard from for longer than an office's night (ADR-0167): what they read is old. */
+function away(computers: BridgeAgent[] | null): BridgeAgent[] {
+  return (computers ?? []).filter((c) => c.overdue);
+}
+
+export function sourcesTile(sources: Source[], computers: BridgeAgent[] | null = null): Tile {
   const href = "/sources";
   if (sources.length === 0) {
     return { title: "Sources", value: "None yet", detail: "Send a file to start", tone: "neutral", href: "/sources/upload" };
@@ -60,6 +66,9 @@ export function sourcesTile(sources: Source[]): Tile {
   const value = plural(sources.length, "source");
   if (signIn > 0) return { title: "Sources", value, detail: `${signIn} need${signIn === 1 ? "s" : ""} a new sign-in`, tone: "danger", href };
   if (broken > 0) return { title: "Sources", value, detail: `${broken} need${broken === 1 ? "s" : ""} attention`, tone: "danger", href };
+  const offline = away(computers).length;
+  if (offline > 0)
+    return { title: "Sources", value, detail: `${plural(offline, "computer")} offline`, tone: "warning", href: "/sources/bridge" };
   if (paused > 0) return { title: "Sources", value, detail: `${paused} paused`, tone: "warning", href };
   return { title: "Sources", value, detail: "All received well", tone: "success", href };
 }
@@ -149,10 +158,13 @@ export function qualityTile(snapshot: DrpSnapshot | null): Tile {
   };
 }
 
-/** Mapping reviews waiting, sources to sign in to again, sources whose last file failed, proposals this person may decide. */
+/** Mapping reviews waiting, sources to sign in to again, sources whose last file failed, computers offline, proposals
+ * this person may decide. */
 export function attentionTasks(parts: {
   reviews: ReviewList | null;
   sources: Source[] | null;
+  computers?: BridgeAgent[] | null;
+  now?: Date;
   proposals: ProposalItem[] | null;
   deciding: { basic: boolean; elevated: boolean };
 }): Task[] {
@@ -171,6 +183,12 @@ export function attentionTasks(parts: {
   }
   for (const s of (parts.sources ?? []).filter((s) => failing(s) && !signInDue(s)).slice(0, 3)) {
     tasks.push({ text: `${s.name}: its last ${isSynced(s.channel) ? "sync" : "file"} needs attention`, href: `/sources/${s.id}` });
+  }
+  for (const c of away(parts.computers ?? null).slice(0, 3)) {
+    tasks.push({
+      text: `${c.hostname}: DCS last heard from this computer ${relativeTime(c.last_seen_at, parts.now)}. Check that it is on and online`,
+      href: "/sources/bridge",
+    });
   }
   const mine = (parts.proposals ?? []).filter((p) => mayDecide(p.governance_level, parts.deciding)).length;
   if (mine > 0) {

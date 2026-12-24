@@ -109,7 +109,7 @@ each milestone end. Tasks may split while building, never merge silently.
 | P5-T6b | CI's Windows job: install, service running, pair with a relay started in the job, the Tally simulator, a job, uninstall wiping keys; no listening port but 127.0.0.1 | `.github/workflows/ci.yml` | |
 | P5-T8c | S-04 for every engine: TLS options, SSH tunnel, snippets, the warehouses' sign-ins, egress addresses | `apps/web/app/(app)/sources/new/database/` | |
 | P5-T8d | M-06: agents by tenant, version, online state, releases and rollout, revoke | `apps/admin/app/(console)/bridge/` | |
-| P5-T9 | Router and onboarding (D11): DATABASE and BRIDGE built, P4-Q11's rule; O-03's Connect for them; S-02's offers; H-01's tile for agents offline | `control_api/acquisition.py`, `apps/web/lib/plan.ts` | |
+| P5-T9 | Router and onboarding (D11): DATABASE and BRIDGE built, P4-Q11's rule; O-03's Connect for them; S-02's offers; H-01's tile for agents offline | `control_api/acquisition.py`, `apps/web/lib/plan.ts` | Built is asked per tool, from the connectors and adapters this release has, whenever the plan is read (ADR-0167) |
 | P5-T7c | CBM minor version: `search_performance_daily` and `cost_centre` with their migration; Search Console's template; Tally's cost centres, and its payroll's people kept apart from them (ADR-0165) | `dcs_cbm/entities/`, `dcs_cbm/templates/` | |
 | **D — contract suites, security, performance, gate** |||||
 | P5-T10 | The database contract suite over every engine; the Go conformance of read plans; a nightly live job for the warehouses whose accounts exist | `dcs_connector_sdk/contract_test.py`, `.github/workflows/` | |

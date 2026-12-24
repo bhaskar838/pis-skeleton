@@ -2,8 +2,8 @@
 
 /**
  * O-03 the Acquisition Plan (P4-T9b, ADR-0145): per tool, the channel the API chose and what is offered now, the API's
- * coverage and what it misses, the effort, "Did you mean ...?" for the owner to confirm, and the checklist (connect,
- * upload and mark done, skip, put back). Every decision is the API's; this draws it.
+ * coverage and what it misses, the effort, "Did you mean ...?" for the owner to confirm, the tool's other ways, and the
+ * checklist (connect, upload and mark done, skip, put back). Every decision is the API's; this draws it.
  */
 import type { AcquisitionPlanItem } from "@dcs/api-client";
 import {
@@ -19,11 +19,11 @@ import {
   Notice,
 } from "@dcs/ui";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 
 import type { PlanResult } from "@/app/(app)/onboarding/actions";
 import { COVERAGE } from "@/lib/catalog";
-import { actionFor, CHANNELS, channelLine, EFFORT, monogram, progress } from "@/lib/plan";
+import { actionFor, CHANNELS, channelLine, EFFORT, monogram, otherWays, progress } from "@/lib/plan";
 
 export interface PlanViewProps {
   items: AcquisitionPlanItem[];
@@ -98,7 +98,7 @@ interface CardProps extends Omit<PlanViewProps, "items"> {
 function PlanItemCard({ item, canEdit, pending, act, take, mark }: CardProps) {
   const name = item.display_name ?? item.tool_label;
   const action = actionFor(item);
-  const others = item.options.filter((o) => o !== item.offered);
+  const others = otherWays(item);
   return (
     <article aria-label={name}>
       <Card className={item.status === "skipped" ? "opacity-70" : undefined}>
@@ -154,7 +154,20 @@ function PlanItemCard({ item, canEdit, pending, act, take, mark }: CardProps) {
             {others.length > 0 ? (
               <>
                 <dt className="text-muted-foreground">Other ways</dt>
-                <dd>{others.map((o) => CHANNELS[o]).join(", ")}</dd>
+                <dd>
+                  {others.map((o, i) => (
+                    <Fragment key={o.channel}>
+                      {i > 0 ? ", " : null}
+                      {canEdit && o.href ? (
+                        <Link href={o.href} className="text-primary underline-offset-4 hover:underline">
+                          {o.label}
+                        </Link>
+                      ) : (
+                        o.label
+                      )}
+                    </Fragment>
+                  ))}
+                </dd>
               </>
             ) : null}
           </dl>
@@ -165,7 +178,7 @@ function PlanItemCard({ item, canEdit, pending, act, take, mark }: CardProps) {
                   {action.label}
                 </Link>
               ) : null}
-              {item.status === "planned" && item.offered === "FILE" ? (
+              {item.status === "planned" && item.available.includes("FILE") ? (
                 <Button
                   size="sm"
                   variant="outline"

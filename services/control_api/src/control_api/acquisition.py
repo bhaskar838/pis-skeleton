@@ -1,11 +1,15 @@
-"""The Acquisition Router (SPEC §5.2, P4-T3a, ADR-0129): for each tool an organisation uses, how DCS gets its data.
+"""The Acquisition Router (SPEC §5.2, P4-T3a, ADR-0129, ADR-0167): for each tool an organisation uses, how DCS gets its
+data.
 
 ``route`` is §5.2's rules, pure: a connector DCS ships with FULL or PARTIAL coverage is the API (and, for the objects
-a PARTIAL API misses, files or a browser recipe beside it); a desktop or self-hosted system goes through the Bridge or
-the database when the catalog names an adapter or an engine, else files; a published browser recipe is the browser;
-anything else is files, with the AI navigator as the option. A tool the catalog does not know gets files, the
-navigator (for a web app) and DCS's people. Channels this release does not build yet (the database and Bridge in P5,
-the browser in P6) are named, and files offered meanwhile (``offered``).
+a PARTIAL API misses, files or a browser recipe beside it); on the premises, what a Bridge adapter reads goes through
+the Bridge, with its database as the other option; what keeps its data in an engine is read from its database, wherever
+it runs (P4-Q11); a published browser recipe is the browser; anything else is files, with the AI navigator as the
+option. A tool the catalog does not know gets files, the navigator (for a web app) and DCS's people.
+
+The rules name the best channel for the tool; ``available`` says which of its channels this deployment can use for it
+now, from the connectors it ships and the adapters S-07 offers, when the plan is read: a plan made before a connector
+shipped offers it the day it does. Files are always there.
 
 ``plan`` (``POST /v1/acquisition-plan``) reads the owner's list. A tool picked in O-02's search, or a name typed
 exactly as a catalog name, is that entry. Any other name is compared with the catalog's names by trigram: the closest
@@ -33,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from control_api import audit
-from control_api.catalog import normalise
+from control_api.catalog import BRIDGE_ADAPTERS, SHIPS, adapter_of, engine_of, normalise
 from control_api.deps import OrgContext
 from control_api.llm import LlmLedger
 from control_api.models import AcquisitionPlanItem, CatalogCandidate, CatalogEntry, Source
@@ -55,8 +59,6 @@ from dcs_contracts.workflows import (
     NormaliseResult,
 )
 
-# The channels this release builds; the database and Bridge come in P5, the browser (recipes, navigator) in P6.
-BUILT: Final = frozenset({"API", "FILE"})
 ON_PREMISES: Final = frozenset({"desktop", "self_hosted"})
 MATCH_SCORE: Final = "wheels.catalog_match_percent"
 NEAREST: Final = 20  # the entries a typed name is compared with, and the model shown
@@ -70,7 +72,8 @@ MODEL_WAIT: Final = timedelta(seconds=3)  # of §5.2's five for the whole plan (
 
 @dataclass(frozen=True)
 class Known:
-    """A catalog entry as the router reads it. ``connector`` only when this deployment ships it."""
+    """A catalog entry as the router reads it. ``connector`` only when this deployment ships it; ``adapter`` its own
+    or its engine's."""
 
     id: str
     display_name: str
@@ -82,6 +85,7 @@ class Known:
     recipe: str | None = None
     adapter: str | None = None
     engine: str | None = None
+    engine_shipped: bool = False
     guide: str | None = None
 
     @classmethod
@@ -97,10 +101,25 @@ class Known:
             auth=tuple(api.get("auth", [])),
             gaps=tuple(api.get("gaps", [])),
             recipe=(channels.get("browser") or {}).get("recipe"),
-            adapter=(channels.get("bridge") or {}).get("adapter"),
-            engine=(channels.get("database") or {}).get("engine"),
+            adapter=adapter_of(row.spec),
+            engine=engine_of(row.spec),
+            engine_shipped=row.database_shipped,
             guide=(channels.get("file") or {}).get("export_guide"),
         )
+
+    def reads(self, channel: str) -> bool:
+        """Whether this deployment can bring the system's data by ``channel`` now."""
+        if channel == "API":
+            return self.connector is not None
+        if channel == "DATABASE":
+            return self.engine_shipped
+        return channel == "FILE" or (channel == "BRIDGE" and self.adapter in BRIDGE_ADAPTERS)
+
+
+def available(entry: Known | None, channel: str, options: Iterable[str]) -> list[str]:
+    """The channels of a tool the owner can use now, best first: files when this deployment builds no other."""
+    now = [c for c in (channel, *options) if (entry.reads(c) if entry else c == "FILE")]
+    return now or ["FILE"]
 
 
 @dataclass(frozen=True)
@@ -116,15 +135,6 @@ class Route:
     connector_id: str | None = None
     recipe_id: str | None = None
     guide_id: str | None = None
-
-    @property
-    def built(self) -> bool:
-        return self.channel in BUILT
-
-    @property
-    def offered(self) -> str:
-        """What the owner can do now: the channel, or files until it is built."""
-        return self.channel if self.built else "FILE"
 
 
 def _files(guide: str | None, options: tuple[str, ...]) -> Route:
@@ -153,11 +163,15 @@ def route(entry: Known | None, deployment: str | None) -> Route:
             recipe_id=entry.recipe if complement == "BROWSER" else None,
             guide_id=entry.guide if complement == "FILE" else None,
         )
+    if where in ON_PREMISES and entry.adapter:
+        # A database that is one file is not one to sign in to.
+        by_network = ("DATABASE",) if entry.engine and entry.adapter != "files" else ()
+        return Route("BRIDGE", "HIGH", options=(*by_network, "FILE"), guide_id=entry.guide)
+    if entry.engine:
+        # A read-only user to make; on the premises, an address to open to DCS as well.
+        effort = "HIGH" if where in ON_PREMISES else "MED"
+        return Route("DATABASE", effort, options=("FILE",), guide_id=entry.guide)
     if where in ON_PREMISES:
-        if entry.adapter:
-            return Route("BRIDGE", "HIGH", guide_id=entry.guide)
-        if where == "self_hosted" and entry.engine:
-            return Route("DATABASE", "HIGH", guide_id=entry.guide)
         return _files(entry.guide, ("CONCIERGE",))
     if entry.recipe:
         return Route("BROWSER", "MED", recipe_id=entry.recipe, guide_id=entry.guide)
@@ -216,13 +230,9 @@ def once(found: Iterable[Line]) -> list[Line]:
     return out
 
 
-_ENTRY: Final = (
-    "c.id, c.display_name, c.deployment, c.coverage, c.connector_id, c.spec, "
-    "EXISTS (SELECT 1 FROM connector_version v WHERE v.connector_id = c.connector_id "
-    "AND v.status = 'active') AS shipped"
-)
 ENTRIES: Final = text(
-    f"SELECT {_ENTRY} FROM connector_catalog c WHERE c.id = ANY(:ids) AND c.in_release AND c.enabled"
+    f"SELECT c.id, c.display_name, c.deployment, c.coverage, c.connector_id, c.spec, {SHIPS} "
+    "FROM connector_catalog c WHERE c.id = ANY(:ids) AND c.in_release AND c.enabled"
 )
 CLOSEST: Final = text(
     """
@@ -478,11 +488,16 @@ async def read(state: AppState, ctx: OrgContext) -> AcquisitionPlanOut:
     )
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as s:
         rows = (await s.execute(stmt)).all()
-    return AcquisitionPlanOut(items=[view(item, name, hint) for item, name, hint in rows])
+        known = await entries(s, (item.catalog_id for item, _, _ in rows if item.catalog_id))
+    return AcquisitionPlanOut(
+        items=[view(item, known.get(item.catalog_id or ""), name, hint) for item, name, hint in rows]
+    )
 
 
-def view(item: AcquisitionPlanItem, display_name: str | None, suggested_name: str | None) -> PlanItemOut:
-    decided = Route(item.channel, item.effort)
+def view(
+    item: AcquisitionPlanItem, entry: Known | None, display_name: str | None, suggested_name: str | None
+) -> PlanItemOut:
+    now = available(entry, item.channel, item.options)
     return PlanItemOut.model_validate(
         {
             "id": item.id,
@@ -497,14 +512,15 @@ def view(item: AcquisitionPlanItem, display_name: str | None, suggested_name: st
             ),
             "deployment": item.deployment,
             "channel": item.channel,
-            "built": decided.built,
-            "offered": decided.offered,
+            "built": item.channel in now,
+            "offered": now[0],
+            "available": now,
             "complement": item.complement,
             "options": list(item.options),
             "coverage": item.coverage,
             "missing": list(item.missing),
             "effort": item.effort,
-            "connector_id": item.connector_id,
+            "connector_id": item.connector_id or (entry.engine if entry and "DATABASE" in now else None),
             "recipe_id": item.recipe_id,
             "guide_id": item.guide_id,
             "status": item.status,

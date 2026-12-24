@@ -730,6 +730,9 @@ class BridgeAgentOut(BaseModel):
     architecture: Literal["amd64", "arm64"]
     version: str = Field(description="The agent's own version")
     online: bool = Field(description="Heard within the panel's wheels.bridge_offline_minutes")
+    overdue: bool = Field(
+        description="Not heard for the panel's wheels.bridge_offline_notify_hours, longer than an office's night"
+    )
     paused: bool = Field(
         description="Its owner paused it on the machine: it takes no work until resumed there"
     )
@@ -1472,6 +1475,12 @@ class CatalogEntrySummaryOut(BaseModel):
     connector: str | None = Field(
         description="The DCS connector that reads it, once this deployment ships it"
     )
+    database: str | None = Field(
+        description="The connector of the database it keeps its data in, once this deployment ships it (S-04)"
+    )
+    bridge: str | None = Field(
+        description="The DCS Bridge adapter that reads it on its owner's computer, once S-07 offers it"
+    )
     verified: bool = Field(description="False: a hypothesis, not yet checked against the vendor's docs")
 
 
@@ -1674,15 +1683,21 @@ class PlanItemOut(BaseModel):
     deployment: Deployment | None
     channel: Channel = Field(description="The channel the rules pick (§5.2)")
     built: bool = Field(
-        description="Whether this release builds that channel; if not, files are offered meanwhile"
+        description="Whether this deployment can bring this tool's data by that channel now; if not, the next best "
+        "is offered meanwhile"
     )
-    offered: Channel = Field(description="What the owner can do now: the channel, or FILE")
+    offered: Channel = Field(description="What the owner can do now: the first of `available`")
+    available: list[Channel] = Field(
+        description="The channel and the options the owner can use now, best first; files when there is no other"
+    )
     complement: Channel | None = Field(description="For the objects the API misses (PARTIAL coverage)")
     options: list[Channel] = Field(description="Other channels the owner may choose instead")
     coverage: Coverage | None = Field(description="The API's coverage, for an API item")
     missing: list[str] = Field(description="Objects the API does not reach")
     effort: Literal["LOW", "MED", "HIGH"]
-    connector_id: str | None
+    connector_id: str | None = Field(
+        description="The connector that reads it: its app's, or its database's when DATABASE is available"
+    )
     recipe_id: str | None
     guide_id: str | None
     status: Literal["planned", "connected", "skipped"]

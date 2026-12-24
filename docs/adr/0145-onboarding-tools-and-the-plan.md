@@ -30,7 +30,8 @@ offered meanwhile), the API's coverage, the objects it misses and the complement
 the other channels. "Did you mean ...?" is answered only by the owner's "Yes, it is", which sends the plan again
 with that entry picked (D12: a suggestion is never taken by DCS). The action is the API's `offered` channel:
 **Connect** opens S-03 for the connector with `?plan=<item>`, **Upload exports** the upload centre; done, the item
-links to its source.
+links to its source. Since P5-T9 (ADR-0167) a database opens S-04 and DCS Bridge S-07 the same way, the other channels
+are links where they can be used, and a channel that cannot be used is "not available yet".
 
 ### 3. The checklist: `PATCH /v1/acquisition-plan/{item_id}`
 `sources:write`, `{status: planned | connected | skipped, source_id?}`: a tool skipped, put back, or done. A source

@@ -6,11 +6,14 @@ import {
   actionFor,
   addPicked,
   addTyped,
+  type Channel,
   CHIPS,
   channelLine,
   draftsFromPlan,
   monogram,
   nameKey,
+  otherWays,
+  planItem,
   progress,
   toPlanTools,
   withSuggestion,
@@ -28,6 +31,7 @@ function item(extra: Partial<AcquisitionPlanItem> = {}): AcquisitionPlanItem {
     channel: "API",
     built: true,
     offered: "API",
+    available: [extra.offered ?? "API"],
     complement: null,
     options: [],
     coverage: "FULL",
@@ -150,11 +154,51 @@ describe("O-03's plan (P4-T9b)", () => {
     expect(actionFor(item({ status: "skipped" }))).toBeNull();
   });
 
-  it("says when a channel comes later and what is offered meanwhile", () => {
+  it("leads to a database's page and to DCS Bridge with the plan item (P5-T9)", () => {
+    const warehouse = { channel: "DATABASE", offered: "DATABASE", options: ["FILE"] as Channel[] } as const;
+    expect(actionFor(item({ ...warehouse, connector_id: "postgres" }))).toEqual({
+      label: "Connect the database",
+      href: "/sources/new/database/postgres?plan=i1",
+    });
+    expect(actionFor(item({ channel: "BRIDGE", offered: "BRIDGE", connector_id: null }))).toEqual({
+      label: "Set up DCS Bridge",
+      href: "/sources/bridge?plan=i1",
+    });
+  });
+
+  it("links the tool's other ways this deployment can use, while the tool waits", () => {
+    const server = item({
+      channel: "BRIDGE",
+      built: false,
+      offered: "DATABASE",
+      available: ["DATABASE", "FILE"],
+      options: ["DATABASE", "FILE", "CONCIERGE"],
+      connector_id: "postgres",
+    });
+    expect(otherWays(server)).toEqual([
+      { channel: "FILE", label: "Upload exports", href: "/sources/upload" },
+      { channel: "CONCIERGE", label: "The DCS team helps", href: null },
+    ]);
+    expect(otherWays({ ...server, status: "connected" }).map((w) => w.href)).toEqual([null, null]);
+    expect(otherWays(item())).toEqual([]);
+  });
+
+  it("says when a channel cannot be used yet and what is offered meanwhile", () => {
     expect(channelLine(item())).toBe("Connect the app");
     expect(channelLine(item({ channel: "BRIDGE", built: false, offered: "FILE" }))).toBe(
-      "DCS Bridge: coming later; upload exports meanwhile",
+      "DCS Bridge: not available yet; upload exports meanwhile",
     );
+    expect(channelLine(item({ channel: "BRIDGE", built: false, offered: "DATABASE" }))).toBe(
+      "DCS Bridge: not available yet; read its database meanwhile",
+    );
+  });
+
+  it("reads the plan item a connect page was opened for, and nothing else", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(planItem({ plan: id })).toBe(id);
+    expect(planItem({ plan: [id, id] })).toBeNull();
+    expect(planItem({ plan: "../v1/orgs" })).toBeNull();
+    expect(planItem({})).toBeNull();
   });
 
   it("counts what is done of what is not skipped", () => {

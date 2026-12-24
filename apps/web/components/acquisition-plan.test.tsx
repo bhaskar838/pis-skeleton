@@ -17,6 +17,8 @@ function entry(extra: Partial<CatalogEntrySummary> = {}): CatalogEntrySummary {
     deployment: "cloud",
     coverage: "FULL",
     connector: "zoho_books",
+    database: null,
+    bridge: null,
     verified: true,
     ...extra,
   };
@@ -34,6 +36,7 @@ function item(extra: Partial<AcquisitionPlanItem> = {}): AcquisitionPlanItem {
     channel: "API",
     built: true,
     offered: "API",
+    available: [extra.offered ?? "API"],
     complement: null,
     options: [],
     coverage: "FULL",
@@ -196,9 +199,41 @@ describe("O-03, the plan (P4-T9b)", () => {
     );
     expect(within(bks).getByRole("button", { name: "Mark done" })).toBeInTheDocument();
     const t = screen.getByRole("article", { name: "Tally Prime" });
-    expect(t).toHaveTextContent("DCS Bridge: coming later; upload exports meanwhile");
+    expect(t).toHaveTextContent("DCS Bridge: not available yet; upload exports meanwhile");
     expect(t).toHaveTextContent("Skipped");
     expect(within(t).getByRole("button", { name: "Put back" })).toBeInTheDocument();
+  });
+
+  it("sends Tally's owner to DCS Bridge, or to uploads done by hand (P5-T9)", () => {
+    const ready = {
+      ...tally,
+      status: "planned",
+      built: true,
+      offered: "BRIDGE",
+      available: ["BRIDGE", "FILE"],
+      options: ["FILE"],
+    } as const;
+    const { unmount } = render(
+      <PlanView items={[{ ...ready, available: [...ready.available], options: [...ready.options] }]} canEdit take={vi.fn()} mark={vi.fn()} />,
+    );
+    const t = screen.getByRole("article", { name: "Tally Prime" });
+    expect(within(t).getByRole("link", { name: "Set up DCS Bridge" })).toHaveAttribute(
+      "href",
+      `/sources/bridge?plan=${tally.id}`,
+    );
+    expect(within(t).getByRole("link", { name: "Upload exports" })).toHaveAttribute("href", "/sources/upload");
+    expect(within(t).getByRole("button", { name: "Mark done" })).toBeInTheDocument();
+    unmount();
+    render(
+      <PlanView
+        items={[{ ...ready, available: [...ready.available], options: [...ready.options] }]}
+        canEdit={false}
+        take={vi.fn()}
+        mark={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Upload exports")).toBeInTheDocument(); // said, and no link to follow
+    expect(screen.queryByRole("link", { name: "Upload exports" })).toBeNull();
   });
 
   it("takes a suggestion and ticks the checklist through the API, drawing its answer", async () => {

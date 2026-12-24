@@ -1,6 +1,7 @@
 # ADR-0129: The Acquisition Router
 - Status: Accepted (P4-T3a: the rules and the plan; P4-T3b: the model's suggestion, §5). Implements SPEC §5.2 and
   plan D12. Builds on ADR-0128 (the catalog) and ADR-0048 (the Model Gateway)
+- Changed by ADR-0167 (P5-T9): databases and the Bridge, asked per tool; §1's rule 2 and `built` are as that ADR says
 - Date: 2026-12-20
 - Spec references: §5.1 (channels, P11's order), §5.2, §11.1 (`acquisition_plan_item`, `catalog_candidate`);
   Phase 4 plan D12 and P4-T3
@@ -83,7 +84,7 @@ spaces folded, else `none` (`normalise.dev_answer`).
 
 ## Consequences
 - O-02 and O-03 (P4-T9b) draw from these two routes; S-02's "Request a connector" can reuse the candidates.
-- A new channel (P5, P6) changes `BUILT` and nothing else: the rules already name it.
+- A new channel (P6) changes `Known.reads` and nothing else: the rules already name it (ADR-0167; first a list, `BUILT`).
 - The catalog's research (P4-T1) improves the plan without code: gaps, guides, recipes, adapters and engines are
   read from the seeds.
 

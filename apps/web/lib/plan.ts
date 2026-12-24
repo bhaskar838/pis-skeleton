@@ -1,7 +1,8 @@
 /**
  * O-02 and O-03 (P4-T9b, ADR-0145): the tools an organisation lists, and the Acquisition Plan the API makes of them.
- * The API decides every channel, coverage and effort (SPEC §5.2); this file only words them, keeps O-02's list and says
- * what each item offers. A suggestion is never taken without the owner (D12).
+ * The API decides every channel, coverage and effort (SPEC §5.2) and which of a tool's channels this deployment can use
+ * now (ADR-0167); this file only words them, keeps O-02's list and says where each leads: S-03, S-04, S-07 or an
+ * upload. A suggestion is never taken without the owner (D12).
  */
 import type { AcquisitionPlanItem, CatalogEntrySummary, PlanTool } from "@dcs/api-client";
 
@@ -119,23 +120,50 @@ export function withSuggestion(items: AcquisitionPlanItem[], itemId: string): Pl
 
 export type Action = { label: string; href: string };
 
-/** What an item offers now: its source once connected, else the channel this release builds (`offered`). */
+const PLAN_ITEM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The plan item a connect page was opened for (`?plan=`), or null for anything that is not one. */
+export function planItem(params: Record<string, string | string[] | undefined>): string | null {
+  const plan = params.plan;
+  return typeof plan === "string" && PLAN_ITEM.test(plan) ? plan : null;
+}
+
+/** Where a channel of the item leads, or null when this deployment cannot use it for this tool now. */
+export function channelAction(item: AcquisitionPlanItem, channel: Channel): Action | null {
+  if (!item.available.includes(channel)) return null;
+  const plan = new URLSearchParams({ plan: item.id }).toString();
+  if (channel === "API" && item.connector_id)
+    return { label: "Connect", href: `/sources/new/api/${item.connector_id}?${plan}` };
+  if (channel === "DATABASE" && item.connector_id)
+    return { label: "Connect the database", href: `/sources/new/database/${item.connector_id}?${plan}` };
+  if (channel === "BRIDGE") return { label: "Set up DCS Bridge", href: `/sources/bridge?${plan}` };
+  if (channel === "FILE") return { label: "Upload exports", href: "/sources/upload" };
+  return null;
+}
+
+/** What an item offers now: its source once connected, else the best channel this deployment can use (`offered`). */
 export function actionFor(item: AcquisitionPlanItem): Action | null {
   if (item.status === "skipped") return null;
   if (item.status === "connected")
     return item.source_id ? { label: "Open the source", href: `/sources/${item.source_id}` } : null;
-  if (item.offered === "API" && item.connector_id) {
-    const plan = new URLSearchParams({ plan: item.id });
-    return { label: "Connect", href: `/sources/new/api/${item.connector_id}?${plan.toString()}` };
-  }
-  if (item.offered === "FILE") return { label: "Upload exports", href: "/sources/upload" };
-  return null;
+  return channelAction(item, item.offered);
 }
 
-/** "Bridge: coming; upload exports meanwhile" for a channel this release does not build. */
+/** The item's other channels, each with where it leads while the tool waits; no address for one DCS cannot use yet. */
+export function otherWays(item: AcquisitionPlanItem): { channel: Channel; label: string; href: string | null }[] {
+  return item.options
+    .filter((o) => o !== item.offered)
+    .map((o) => ({
+      channel: o,
+      label: CHANNELS[o],
+      href: item.status === "planned" ? (channelAction(item, o)?.href ?? null) : null,
+    }));
+}
+
+/** The channel, and what to do meanwhile when this deployment cannot use it for this tool yet. */
 export function channelLine(item: AcquisitionPlanItem): string {
   if (item.built) return CHANNELS[item.channel];
-  return `${CHANNELS[item.channel]}: coming later; ${CHANNELS[item.offered].toLowerCase()} meanwhile`;
+  return `${CHANNELS[item.channel]}: not available yet; ${CHANNELS[item.offered].toLowerCase()} meanwhile`;
 }
 
 /** O-03's progress: tools done of those not skipped. */

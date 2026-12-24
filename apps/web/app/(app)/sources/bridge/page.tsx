@@ -9,20 +9,27 @@ import { PairComputer, PairedComputers } from "@/components/sources/bridge-compu
 import { call } from "@/lib/api";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
+import { planItem } from "@/lib/plan";
 
-import { connectCompany, createPairingCode, listCompanies, revokeAgent } from "../actions";
+import { connectCompany, connectPlannedCompany, createPairingCode, listCompanies, revokeAgent } from "../actions";
 
 export const metadata: Metadata = { title: "DCS Bridge" };
 
 // S-07 (P5-T8b, ADR-0164): the computers paired with DCS, pairing another, and the Tally companies open on one made
 // sources. It says first who needs it: a business whose apps all run in a browser never does. The installers come with
-// P5-T6; until then the page says how to get one.
-export default async function BridgePage() {
+// P5-T6; until then the page says how to get one. Opened from O-03 (`?plan=<item>`, ADR-0167), the company connected
+// also ticks that plan item.
+export default async function BridgePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
   const agents = await call<BridgeAgent[]>("/v1/bridge/agents", { org: membership.org_id });
   if (!agents.ok) return <ApiState result={agents} returnTo="/sources/bridge" />;
   const canWrite = can(membership, "sources:write");
+  const plan = planItem(await searchParams);
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 text-sm">
@@ -52,7 +59,7 @@ export default async function BridgePage() {
           agents={agents.data}
           canWrite={canWrite}
           companies={listCompanies}
-          connect={connectCompany}
+          connect={plan ? connectPlannedCompany.bind(null, plan) : connectCompany}
           revoke={revokeAgent}
         />
         {canWrite ? <PairComputer create={createPairingCode} /> : null}

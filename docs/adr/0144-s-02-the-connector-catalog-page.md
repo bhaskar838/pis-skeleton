@@ -19,8 +19,8 @@ most 100 characters) and one category from the catalog's own list (`catalog/sche
 `lib/catalog.ts`); a category the address names that the list lacks is dropped, never guessed at. The API answers at
 most 100 entries and the page says when it was cut. Each system shows its categories, its coverage in words (§5.3's
 five values) and whether the entry is verified; what it offers is `offerFor`: **Connect** (S-03) when an active
-connector version ships it and its coverage is `FULL` or `PARTIAL`, else **Upload its exports**. Bridge, database and
-browser channels are not offered until they are built (ADR-0129's `BUILT`).
+connector version ships it and its coverage is `FULL` or `PARTIAL`, else **Upload its exports**. Since P5-T9 also its
+database and DCS Bridge, where this deployment has them (ADR-0167); the browser is not offered until it is built.
 
 S-01 and the connector chooser link to it; T-01's and T-03's unlock links (`UNLOCK_HREF`) now go to it, worded
 "Bring this data to unlock it".

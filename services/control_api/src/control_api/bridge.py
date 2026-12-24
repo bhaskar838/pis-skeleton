@@ -167,7 +167,9 @@ def is_online(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> bo
     return agent.status == "active" and agent.last_seen_at > now - offline_after
 
 
-def agent_out(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> BridgeAgentOut:
+def agent_out(
+    agent: BridgeAgent, offline_after: timedelta, overdue_after: timedelta, now: datetime
+) -> BridgeAgentOut:
     return BridgeAgentOut(
         id=agent.id,
         hostname=agent.hostname,
@@ -176,6 +178,7 @@ def agent_out(agent: BridgeAgent, offline_after: timedelta, now: datetime) -> Br
         architecture=agent.architecture,
         version=agent.version,
         online=is_online(agent, offline_after, now),
+        overdue=agent.last_seen_at <= now - overdue_after,
         paused=agent.paused,
         last_seen_at=agent.last_seen_at,
         paired_at=agent.paired_at,
@@ -210,6 +213,7 @@ async def unreadable(session: AsyncSession, org_id: uuid.UUID, config: Mapping[s
 
 async def list_agents(state: AppState, ctx: OrgContext) -> list[BridgeAgentOut]:
     offline_after = timedelta(minutes=await state.config.get_int(OFFLINE_MINUTES))
+    overdue_after = timedelta(hours=await state.config.get_int(NOTIFY_HOURS))
     async with state.db.org_tx(ctx.org_id, ctx.user.id) as session:
         agents = (
             await session.scalars(
@@ -219,7 +223,7 @@ async def list_agents(state: AppState, ctx: OrgContext) -> list[BridgeAgentOut]:
             )
         ).all()
         now = _now()
-        return [agent_out(a, offline_after, now) for a in agents]
+        return [agent_out(a, offline_after, overdue_after, now) for a in agents]
 
 
 async def revoke_agent(state: AppState, ctx: OrgContext, agent_id: uuid.UUID) -> None:

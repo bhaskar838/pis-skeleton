@@ -3,12 +3,15 @@ the Control DB, a typed name taken only when it is exact and otherwise suggested
 plan replaced by a new list without losing what was connected, and only for members who work with sources. A name
 nothing matches closely is shown to the model on the mapping worker (P4-T3b), whose pick among the entries shown is a
 suggestion too, never waited for past three seconds and never asked for an organisation whose LLM processing is
-off."""
+off. A tool's database and DCS Bridge are offered where this deployment has the engine's connector or the adapter, and
+from the day it has them (P5-T9, ADR-0167)."""
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import importlib.resources
+import json
 import re
 import time
 import uuid
@@ -24,7 +27,7 @@ from sqlalchemy import select, update
 from control_api.audit import Actor
 from control_api.bootstrap import CONTROL_DB
 from control_api.catalog import Entry, canonical, load
-from control_api.models import AcquisitionPlanItem, AuditEvent, CatalogCandidate, Source
+from control_api.models import AcquisitionPlanItem, AuditEvent, CatalogCandidate, CatalogEntry, Source
 from control_api.testing import seed_connector
 from dcs_contracts.workflows import NORMALISE_TOOL_WORKFLOW, NormaliseInput, NormaliseResult
 
@@ -202,6 +205,81 @@ async def test_a_mixed_list_is_planned_by_the_rules(
             )
         ).all()
     assert details == [{"tools": 5, "known": 2, "suggested": 1, "api": 1}]  # counts, never names
+
+
+def database_spec(connector: str) -> dict[str, Any]:
+    """Postgres's own spec, as another connector's: a catalog entry finds it by its engine's name."""
+    text_ = importlib.resources.files("dcs_connector_postgres").joinpath("spec.json").read_text("utf-8")
+    spec: dict[str, Any] = json.loads(text_)
+    return spec | {"connector": connector}
+
+
+async def test_databases_and_the_bridge_are_offered_where_this_deployment_has_them(
+    cluster: Any, control: Any, org: dict[str, Any], tag: str
+) -> None:
+    await seed_connector(cluster, database_spec("postgres"))
+    later = f"numbatdb_{tag}"
+    seeds = [
+        entry(f"nw_{tag}", "Numbat Warehouse", api={}, channels={"database": {"engine": "postgres"}}),
+        entry(
+            f"ns_{tag}",
+            "Numbat Server",
+            api={},
+            deployment="self_hosted",
+            channels={"database": {"engine": "postgres"}},
+        ),
+        entry(
+            f"no_{tag}",
+            "Numbat Old Server",
+            api={},
+            deployment="self_hosted",
+            channels={"database": {"engine": "informix"}},
+        ),
+        entry(
+            f"nt_{tag}",
+            "Numbat Books",
+            api={},
+            deployment="desktop",
+            channels={"bridge": {"adapter": "tally"}},
+        ),
+        entry(f"nl_{tag}", "Numbat Later", api={}, channels={"database": {"engine": later}}),
+    ]
+    async with owner(cluster) as conn:
+        await load(conn, seeds, retire_absent=False)
+    items = await planned(control, org, [{"name": e.doc["display_name"], "catalog_id": e.id} for e in seeds])
+    short = [
+        (i["channel"], i["built"], i["offered"], i["available"], i["options"], i["connector_id"], i["effort"])
+        for i in items
+    ]
+    assert short == [
+        ("DATABASE", True, "DATABASE", ["DATABASE", "FILE"], ["FILE"], "postgres", "MED"),
+        ("BRIDGE", False, "DATABASE", ["DATABASE", "FILE"], ["DATABASE", "FILE"], "postgres", "HIGH"),
+        ("BRIDGE", False, "FILE", ["FILE"], ["DATABASE", "FILE"], None, "HIGH"),
+        ("BRIDGE", True, "BRIDGE", ["BRIDGE", "FILE"], ["FILE"], None, "HIGH"),
+        ("DATABASE", False, "FILE", ["FILE"], ["FILE"], None, "MED"),
+    ]
+
+    # S-02 says the same of each system: what this deployment can read it with.
+    async def catalogued(id_: str) -> tuple[str | None, str | None, str | None]:
+        found = (await control.client.get(f"/v1/catalog/{id_}", headers=org["headers"])).json()
+        return found["connector"], found["database"], found["bridge"]
+
+    assert [await catalogued(e.id) for e in seeds] == [
+        (None, "postgres", None),
+        (None, "postgres", None),
+        (None, None, None),
+        (None, None, "tally"),
+        (None, None, None),
+    ]
+
+    # A connector that ships after the plan was made is offered by the same plan, and an entry taken away is not.
+    await seed_connector(cluster, database_spec(later))
+    async with control.state.db.platform_tx() as s:  # M-04's switch
+        await s.execute(update(CatalogEntry).where(CatalogEntry.id == f"nt_{tag}").values(enabled=False))
+    after = (await control.client.get("/v1/acquisition-plan", headers=org["headers"])).json()["items"]
+    assert (after[4]["built"], after[4]["offered"], after[4]["connector_id"]) == (True, "DATABASE", later)
+    assert (after[3]["built"], after[3]["offered"]) == (False, "FILE")
+    assert [i["id"] for i in after] == [i["id"] for i in items]
 
 
 async def test_the_panels_score_decides_what_is_close_enough(

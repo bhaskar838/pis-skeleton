@@ -601,6 +601,11 @@
             "title": "Os Version",
             "type": "string"
           },
+          "overdue": {
+            "description": "Not heard for the panel's wheels.bridge_offline_notify_hours, longer than an office's night",
+            "title": "Overdue",
+            "type": "boolean"
+          },
           "paired_at": {
             "format": "date-time",
             "title": "Paired At",
@@ -632,6 +637,7 @@
           "architecture",
           "version",
           "online",
+          "overdue",
           "paused",
           "last_seen_at",
           "paired_at",
@@ -1915,6 +1921,18 @@
           "api": {
             "$ref": "#/components/schemas/CatalogApiOut"
           },
+          "bridge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DCS Bridge adapter that reads it on its owner's computer, once S-07 offers it",
+            "title": "Bridge"
+          },
           "bridge_adapter": {
             "anyOf": [
               {
@@ -1993,6 +2011,18 @@
             ],
             "title": "Coverage",
             "type": "string"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connector of the database it keeps its data in, once this deployment ships it (S-04)",
+            "title": "Database"
           },
           "database_engine": {
             "anyOf": [
@@ -2085,6 +2115,8 @@
           "deployment",
           "coverage",
           "connector",
+          "database",
+          "bridge",
           "verified",
           "vendor_url",
           "aliases",
@@ -2167,6 +2199,18 @@
       "CatalogEntrySummaryOut": {
         "description": "A system the catalog knows (SPEC \u00a75.3, ADR-0128), as a list shows it.",
         "properties": {
+          "bridge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The DCS Bridge adapter that reads it on its owner's computer, once S-07 offers it",
+            "title": "Bridge"
+          },
           "categories": {
             "items": {
               "type": "string"
@@ -2197,6 +2241,18 @@
             ],
             "title": "Coverage",
             "type": "string"
+          },
+          "database": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The connector of the database it keeps its data in, once this deployment ships it (S-04)",
+            "title": "Database"
           },
           "deployment": {
             "enum": [
@@ -2229,6 +2285,8 @@
           "deployment",
           "coverage",
           "connector",
+          "database",
+          "bridge",
           "verified"
         ],
         "title": "CatalogEntrySummaryOut",
@@ -5927,8 +5985,24 @@
       "PlanItemOut": {
         "description": "What the Acquisition Router decided for one tool (SPEC \u00a75.2, ADR-0129).",
         "properties": {
+          "available": {
+            "description": "The channel and the options the owner can use now, best first; files when there is no other",
+            "items": {
+              "enum": [
+                "API",
+                "DATABASE",
+                "FILE",
+                "BROWSER",
+                "BRIDGE",
+                "CONCIERGE"
+              ],
+              "type": "string"
+            },
+            "title": "Available",
+            "type": "array"
+          },
           "built": {
-            "description": "Whether this release builds that channel; if not, files are offered meanwhile",
+            "description": "Whether this deployment can bring this tool's data by that channel now; if not, the next best is offered meanwhile",
             "title": "Built",
             "type": "boolean"
           },
@@ -5986,6 +6060,7 @@
                 "type": "null"
               }
             ],
+            "description": "The connector that reads it: its app's, or its database's when DATABASE is available",
             "title": "Connector Id"
           },
           "coverage": {
@@ -6078,7 +6153,7 @@
             "type": "array"
           },
           "offered": {
-            "description": "What the owner can do now: the channel, or FILE",
+            "description": "What the owner can do now: the first of `available`",
             "enum": [
               "API",
               "DATABASE",
@@ -6165,6 +6240,7 @@
           "channel",
           "built",
           "offered",
+          "available",
           "complement",
           "options",
           "coverage",

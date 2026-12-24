@@ -1,4 +1,5 @@
-"""The Acquisition Router's rules (SPEC §5.2, ADR-0129), the owner's list as the plan reads it, and its limits."""
+"""The Acquisition Router's rules (SPEC §5.2, ADR-0129, ADR-0167), what this deployment can use of them for a tool, the
+owner's list as the plan reads it, and its limits."""
 
 from __future__ import annotations
 
@@ -8,7 +9,9 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from control_api.acquisition import Known, Route, lines, route
+from control_api.acquisition import Known, Route, available, lines, route
+from control_api.bridge_sources import CATALOG_ID
+from control_api.catalog import ADAPTER_OF, BRIDGE_ADAPTERS, adapter_of, catalog_dir, read
 from control_api.schemas import AcquisitionPlanIn
 from dcs_common.problem import ProblemError
 
@@ -64,21 +67,48 @@ def known(**changes: Any) -> Known:
         # no connector shipped, or an API that reaches too little: not the API
         (known(coverage="FULL"), None, Route("FILE", "HIGH", options=("BROWSER",))),
         (known(connector="ev", coverage="EVENTS_ONLY"), None, Route("FILE", "HIGH", options=("BROWSER",))),
-        # 3. on the premises: the Bridge with an adapter, the database for a self-hosted engine, else files
+        # 3. on the premises: the Bridge first, a database there reached by its address as the other option
         (
             known(deployment="desktop", coverage="NONE", adapter="tally", guide="guides/t.md"),
             None,
-            Route("BRIDGE", "HIGH", guide_id="guides/t.md"),
+            Route("BRIDGE", "HIGH", options=("FILE",), guide_id="guides/t.md"),
         ),
         (
-            known(deployment="self_hosted", coverage="NONE", engine="postgres"),
+            known(deployment="self_hosted", coverage="NONE", engine="postgres", adapter="sql"),
             None,
-            Route("DATABASE", "HIGH"),
+            Route("BRIDGE", "HIGH", options=("DATABASE", "FILE")),
+        ),
+        (  # a database that is one file has no address
+            known(deployment="desktop", coverage="NONE", engine="sqlite", adapter="files"),
+            None,
+            Route("BRIDGE", "HIGH", options=("FILE",)),
+        ),
+        (  # an engine the Bridge has no adapter for
+            known(deployment="self_hosted", coverage="NONE", engine="mongodb"),
+            None,
+            Route("DATABASE", "HIGH", options=("FILE",)),
+        ),
+        # an engine is read from its database wherever it runs (P4-Q11); only the owner's word moves a hybrid one
+        (
+            known(coverage="NONE", engine="snowflake", guide="guides/s.md"),
+            None,
+            Route("DATABASE", "MED", options=("FILE",), guide_id="guides/s.md"),
         ),
         (
-            known(deployment="desktop", coverage="NONE", engine="mssql"),
+            known(deployment="hybrid", coverage="NONE", engine="postgres", adapter="sql"),
             None,
-            Route("FILE", "HIGH", options=("CONCIERGE",)),
+            Route("DATABASE", "MED", options=("FILE",)),
+        ),
+        (
+            known(deployment="hybrid", coverage="NONE", engine="postgres", adapter="sql"),
+            "desktop",
+            Route("BRIDGE", "HIGH", options=("DATABASE", "FILE")),
+        ),
+        # an app with a connector is read by it, wherever else its data is kept
+        (
+            known(connector="ga4", auth=("oauth2",), engine="bigquery", engine_shipped=True),
+            None,
+            Route("API", "LOW", coverage="FULL", connector_id="ga4"),
         ),
         (
             known(deployment="desktop", coverage="NONE", guide="guides/b.md"),
@@ -89,7 +119,7 @@ def known(**changes: Any) -> Known:
         (
             known(deployment="hybrid", coverage="NONE", adapter="busy"),
             "desktop",
-            Route("BRIDGE", "HIGH"),
+            Route("BRIDGE", "HIGH", options=("FILE",)),
         ),
         (
             known(deployment="hybrid", coverage="NONE", adapter="busy"),
@@ -115,20 +145,45 @@ def test_the_routers_rules(entry: Known | None, deployment: str | None, expected
     assert route(entry, deployment) == expected
 
 
+POSTGRES = known(engine="postgres", adapter="sql", engine_shipped=True)
+MYSQL = known(engine="mysql", adapter="sql")  # its connector is not in this release
+
+
 @pytest.mark.parametrize(
-    ("channel", "built", "offered"),
+    ("entry", "channel", "options", "now"),
     [
-        ("API", True, "API"),
-        ("FILE", True, "FILE"),
-        ("BRIDGE", False, "FILE"),
-        ("DATABASE", False, "FILE"),
-        ("BROWSER", False, "FILE"),
-        ("CONCIERGE", False, "FILE"),
+        (CRM, "API", (), ["API"]),
+        (known(), "API", (), ["FILE"]),  # its connector was taken away
+        (POSTGRES, "DATABASE", ("FILE",), ["DATABASE", "FILE"]),
+        (MYSQL, "DATABASE", ("FILE",), ["FILE"]),
+        (POSTGRES, "BRIDGE", ("DATABASE", "FILE"), ["DATABASE", "FILE"]),
+        (known(adapter="tally"), "BRIDGE", ("FILE",), ["BRIDGE", "FILE"]),
+        (known(adapter="quickbooks_desktop"), "BRIDGE", ("FILE",), ["FILE"]),
+        (known(), "FILE", ("BROWSER",), ["FILE"]),
+        (known(recipe="portal"), "BROWSER", (), ["FILE"]),
+        (None, "FILE", ("BROWSER", "CONCIERGE"), ["FILE"]),
+        (None, "BRIDGE", ("FILE",), ["FILE"]),  # the operator took the entry off the catalog
     ],
 )
-def test_a_channel_not_built_yet_offers_files_meanwhile(channel: str, built: bool, offered: str) -> None:
-    decided = Route(channel, "HIGH")
-    assert (decided.built, decided.offered) == (built, offered)
+def test_what_this_deployment_can_use_for_a_tool_now(
+    entry: Known | None, channel: str, options: tuple[str, ...], now: list[str]
+) -> None:
+    assert available(entry, channel, options) == now
+
+
+def test_the_bridge_is_offered_for_the_adapters_s07_makes_sources_of() -> None:
+    assert set(CATALOG_ID) == BRIDGE_ADAPTERS
+
+
+def test_the_releases_seeds_reach_the_bridge_by_their_own_adapter_or_their_engines() -> None:
+    found = {e.id: adapter_of(e.doc) for e in read(catalog_dir())}
+    assert found["tally_prime"] == "tally" and found["quickbooks_desktop"] == "quickbooks_desktop"
+    assert found["postgres"] == "sql" and found["matomo"] == "sql"  # Matomo keeps its data in MySQL
+    assert found["sqlite"] == "files" and found["firebird"] == "odbc"
+    assert found["mongodb"] is None and found["razorpay"] is None
+    assert set(ADAPTER_OF) <= {
+        (e.doc["channels"].get("database") or {}).get("engine") for e in read(catalog_dir())
+    }
 
 
 def test_an_entry_is_read_from_its_seed_and_named_connector_only_when_shipped() -> None:
@@ -137,11 +192,18 @@ def test_an_entry_is_read_from_its_seed_and_named_connector_only_when_shipped() 
             "api": {"coverage": "PARTIAL", "auth": ["oauth2"], "gaps": ["quotes"]},
             "browser": {"recipe": "crm_portal"},
             "bridge": {"adapter": None},
+            "database": {"engine": "mysql"},
             "file": {"export_guide": "guides/crm.md"},
         }
     }
     row = SimpleNamespace(
-        id="crm", display_name="CRM", deployment="cloud", coverage="PARTIAL", connector_id="crm", spec=spec
+        id="crm",
+        display_name="CRM",
+        deployment="cloud",
+        coverage="PARTIAL",
+        connector_id="crm",
+        spec=spec,
+        database_shipped=False,
     )
     shipped = Known.of(SimpleNamespace(**vars(row), shipped=True))
     assert shipped == Known(
@@ -153,9 +215,13 @@ def test_an_entry_is_read_from_its_seed_and_named_connector_only_when_shipped() 
         auth=("oauth2",),
         gaps=("quotes",),
         recipe="crm_portal",
+        adapter="sql",
+        engine="mysql",
         guide="guides/crm.md",
     )
     assert Known.of(SimpleNamespace(**vars(row), shipped=False)).connector is None
+    row.database_shipped = True
+    assert Known.of(SimpleNamespace(**vars(row), shipped=False)).engine_shipped
 
 
 def test_the_list_is_read_once_per_tool_in_the_owners_order() -> None:

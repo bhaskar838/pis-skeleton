@@ -10,10 +10,12 @@ import { call } from "@/lib/api";
 import { connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
 import { can } from "@/lib/org";
+import { planItem } from "@/lib/plan";
 
 import {
   checkSource,
   connectDatabase,
+  connectPlannedDatabase,
   foundTables,
   lookIntoDatabase,
   syncSource,
@@ -26,8 +28,14 @@ export const metadata: Metadata = { title: "Connect a database" };
 const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
 
 // S-04 (P5-T8a, ADR-0156): where the database is, the snippet that makes DCS's read-only user, the sign-in test, the
-// tables to read and a first sync.
-export default async function ConnectDatabasePage({ params }: { params: Promise<{ connector: string }> }) {
+// tables to read and a first sync. Opened from O-03 (`?plan=<item>`, ADR-0167), connecting also ticks that plan item.
+export default async function ConnectDatabasePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ connector: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:write")) return <ForbiddenState />;
   const { connector: id } = await params;
@@ -36,6 +44,7 @@ export default async function ConnectDatabasePage({ params }: { params: Promise<
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/new/database/${id}`} />;
   const connector = result.data;
   if (!connector.database) redirect(`/sources/new/api/${id}`); // an app's connector has its own page (S-03)
+  const plan = planItem(await searchParams);
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 flex gap-2 text-sm text-muted-foreground">
@@ -53,7 +62,7 @@ export default async function ConnectDatabasePage({ params }: { params: Promise<
       />
       <ConnectDatabase
         connector={connector}
-        connect={connectDatabase}
+        connect={plan ? connectPlannedDatabase.bind(null, plan) : connectDatabase}
         check={checkSource}
         save={updateConnection}
         look={lookIntoDatabase}
