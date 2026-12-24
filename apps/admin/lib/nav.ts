@@ -59,7 +59,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { href: "/wheels", label: "Acquisition", permission: "platform:config:read" },
       { href: "/connectors", label: "Connectors", permission: "platform:connectors:read" },
-      { href: "/bridge", label: "Bridge agents", permission: "platform:tenants:read", soon: "P5" },
+      { href: "/bridge", label: "Bridge agents", permission: "platform:bridge:read" },
       { href: "/recipes", label: "Browser recipes", permission: "platform:tenants:read", soon: "P6" },
     ],
   },

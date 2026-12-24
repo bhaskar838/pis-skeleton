@@ -49,8 +49,8 @@ permissions:
   platform:tools:write: Import tool versions by image digest, publish, test again and retire them (M-09)
   platform:connectors:read: View the connector registry, its evidence, versions, health and candidates (M-04)
   platform:connectors:write: Enable or disable catalog entries, set aliases, notes and rate overrides, triage candidates (M-04)
-  platform:bridge:read: View the Bridge Agent's releases and their rollout (M-06)
-  platform:bridge:write: Take signed releases of the Bridge Agent and change their rollout (M-06)
+  platform:bridge:read: View paired computers and the Bridge Agent's releases (M-06)
+  platform:bridge:write: Roll out signed releases of the Bridge Agent and revoke a paired computer (M-06)
   platform:flags:read: View feature flags and system settings
   platform:flags:write: Change feature flags and system settings
   platform:config:read: View control-panel settings, regions and countries

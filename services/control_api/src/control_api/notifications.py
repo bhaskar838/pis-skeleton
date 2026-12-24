@@ -28,6 +28,8 @@ EVENT_TYPES: dict[str, str] = {
     "source.stale": "A data source has not synced for longer than its schedule allows",
     # a paired machine not heard for a day (P5-T3b, ADR-0158), once per episode
     "bridge.offline": "A computer with the DCS Bridge has been offline for a day",
+    # DCS staff ended a machine's pairing (P5-T8d, ADR-0170)
+    "bridge.revoked": "DCS ended a computer's pairing",
 }
 
 

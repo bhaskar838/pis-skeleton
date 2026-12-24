@@ -345,6 +345,10 @@ Commit format: conventional commits.
     minute, queue `control`) writes them into the audit chain and tells people about an agent offline for a day.
     Tests seed agents with `testing.seed_agent` (the relay's login: control-api may not insert one) and jobs with
     `testing.seed_bridge_job` (the acquire worker's)
+  - `bridge_fleet.py` + `routers/bridge_fleet.py` (ADR-0170): every organisation's paired computers for staff (M-06;
+    `/v1/admin/bridge/agents`): one state each, worked out in SQL as `bridge.is_online` does, counts of what they read,
+    never a computer's name or a label; a staff revoke takes a reason from a fixed list, is audited in the tenant's
+    chain and tells its source managers (`bridge.revoked`)
   - `bridge_releases.py` + `routers/bridge_releases.py` (ADR-0169, migration 0030): the agent's releases for staff
     (`/v1/admin/bridge/releases`, `platform:bridge:read|write`): taken only when signed with a key of `bridge_update_keys`
     (`release_keys.py`), a version once; `rollout_percent` (0 at first), `paused`, `withdrawn` for good, audited; counts
@@ -531,7 +535,8 @@ Commit format: conventional commits.
   grouped by car part (Dashboard, Cabin, Chassis, Body, Electricals, Trims & options, Wheels, Fuel lines, Engine bay,
   Switchgear, Locks & keys). New phase pages go under their part in `apps/admin/lib/nav.ts`. M-09 `/tools` (Engine
   bay, ADR-0112) keeps which actions a version offers in `lib/tools.ts` and writes through `app/actions.ts`. M-04
-  `/connectors` (Wheels, ADR-0132) keeps its filters, health tones and the rate's check in `lib/registry.ts`. The web app's Mapping
+  `/connectors` (Wheels, ADR-0132) keeps its filters, health tones and the rate's check in `lib/registry.ts`. M-06
+  `/bridge` (Wheels, ADR-0170): the fleet, its filters in the address, and the agent's releases (`lib/bridge.ts`). The web app's Mapping
   Workbench (D-03, `studio/mapping`) keeps its spec logic in `lib/mapping.ts`, writes through the server actions in
   `actions.ts` and draws with `components/mapping/` (React Flow, CodeMirror: client components, tested with stand-ins).
   D-04 `studio/reviews` ranks review items in `lib/reviews.ts` and decides versions in bulk through the one-version

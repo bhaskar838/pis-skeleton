@@ -90,6 +90,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/bridge/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paired computers across organisations (M-06) */
+        get: operations["list_fleet_v1_admin_bridge_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/bridge/agents/{agent_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a computer's pairing: it is disconnected at once (M-06) */
+        post: operations["revoke_agent_v1_admin_bridge_agents__agent_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/bridge/releases": {
         parameters: {
             query?: never;
@@ -3848,6 +3882,119 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** FleetAgent */
+        FleetAgent: {
+            /**
+             * Adapters
+             * @description What its owner lets DCS read there: how many of each kind
+             */
+            adapters: {
+                [key: string]: number;
+            };
+            /**
+             * Architecture
+             * @enum {string}
+             */
+            architecture: "amd64" | "arm64";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Org Name */
+            org_name: string;
+            /**
+             * Os
+             * @enum {string}
+             */
+            os: "windows" | "linux";
+            /**
+             * Os Version
+             * @description As the system names itself; may be empty
+             */
+            os_version: string;
+            /**
+             * Paired At
+             * Format: date-time
+             */
+            paired_at: string;
+            /** Running Jobs */
+            running_jobs: number;
+            /**
+             * Spool Bytes
+             * @description Read there and not yet with DCS
+             */
+            spool_bytes: number;
+            /**
+             * State
+             * @description online; paused by its owner; offline: not heard for wheels.bridge_offline_minutes; overdue: not heard for wheels.bridge_offline_notify_hours
+             * @enum {string}
+             */
+            state: "online" | "paused" | "offline" | "overdue";
+            /** Tenant Id */
+            tenant_id: string;
+            /** @description How it stood with the last release it was offered */
+            update: components["schemas"]["FleetUpdate"] | null;
+            /**
+             * Version
+             * @description The agent's own version
+             */
+            version: string;
+        };
+        /** FleetOut */
+        FleetOut: {
+            /** Items */
+            items: components["schemas"]["FleetAgent"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /**
+             * States
+             * @description Every paired computer, by state, whatever the filters
+             */
+            states: {
+                [key: string]: number;
+            };
+            /**
+             * Versions
+             * @description Every paired computer, by its agent's version
+             */
+            versions: components["schemas"]["FleetVersion"][];
+        };
+        /** FleetUpdate */
+        FleetUpdate: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "waiting" | "installed" | "rolled_back" | "refused_signature" | "refused_hash" | "refused_downgrade" | "download_failed";
+            /**
+             * Version
+             * @description The release it was last offered
+             */
+            version: string;
+        };
+        /** FleetVersion */
+        FleetVersion: {
+            /** Agents */
+            agents: number;
+            /** Version */
+            version: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -5119,6 +5266,15 @@ export interface components {
              * @description What it asks of the data, in words from the manifest alone.
              */
             text: string;
+        };
+        /** RevokeIn */
+        RevokeIn: {
+            /**
+             * Reason
+             * @description requested: the organisation asked; lost: the computer was lost or stolen; unsafe: its certificate or the computer may be in other hands; faulty: its agent misbehaves
+             * @enum {string}
+             */
+            reason: "requested" | "lost" | "unsafe" | "faulty";
         };
         /** RouteOut */
         RouteOut: {
@@ -7159,6 +7315,183 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkflowStarted"];
                 };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    list_fleet_v1_admin_bridge_agents_get: {
+        parameters: {
+            query?: {
+                /** @description In the organisation's name, slug or ID */
+                q?: string | null;
+                org_id?: string | null;
+                state?: ("online" | "paused" | "offline" | "overdue") | null;
+                /** @description The agent's own version */
+                version?: string | null;
+                /** @description The release it was last offered */
+                offered?: string | null;
+                /** @description How it stood with that release */
+                phase?: ("waiting" | "installed" | "rolled_back" | "refused_signature" | "refused_hash" | "refused_downgrade" | "download_failed") | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetOut"];
+                };
+            };
+            /** @description Bad request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    revoke_agent_v1_admin_bridge_agents__agent_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad request */
             400: {

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { call, getAccessToken } from "@/lib/api";
 import { DIGEST, REPOSITORY, TOOL_ID, toolHref, VERSION, versionHref } from "@/lib/tools";
+import { filterFrom, FLEET, fleetHref, MAX_RELEASE_FILE, percentFrom, REASONS, RELEASE_VERSION, releaseFrom, ROLLOUT } from "@/lib/bridge";
 import { aliasesFrom, CATALOG_ID, entryHref, MAX_ALIASES, rateProblem } from "@/lib/registry";
 
 export interface ActionState {
@@ -218,4 +219,60 @@ export async function triageCandidate(_: ActionState | null, form: FormData): Pr
   revalidatePath("/connectors/candidates");
   const n = result.data.rows;
   return { ok: true, message: `Done for ${n} ${n === 1 ? "organisation" : "organisations"}.` };
+}
+
+// --- M-06, the Bridge fleet (ADR-0169, ADR-0170): releases and their rollout, and ending a pairing --------------
+/** Take `release.json` as it is: the API alone judges its signature. */
+export async function importRelease(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose the release.json file." };
+  if (file.size > MAX_RELEASE_FILE) return { error: "That file is too large to be a release.json." };
+  const body = releaseFrom(await file.text());
+  if (!body) return { error: "That is not a release.json: it needs a manifest, its signature and the key's ID." };
+  const result = await call<Schemas["ReleaseImported"]>("/v1/admin/bridge/releases", { method: "POST", body });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(FLEET);
+  const { version, created } = result.data;
+  return { ok: true, message: created ? `Taken: ${version}. It is offered to no one yet.` : `${version} is here already.` };
+}
+
+const rolloutSchema = z.object({
+  version: z.string().regex(RELEASE_VERSION),
+  action: z.enum(["percent", "pause", "resume", "withdraw"]),
+  percent: z.string().max(10).default(""),
+  confirm: z.string().optional(),
+});
+
+/** How far a release is rolled out; the API audits each change, and the relay follows it within a minute. */
+export async function changeRollout(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = rolloutSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Invalid request." };
+  const { version, action, confirm } = parsed.data;
+  if (action === "withdraw" && confirm !== "yes") return { error: "Tick the box to confirm: withdrawing is for good." };
+  const percent = percentFrom(parsed.data.percent);
+  if (action === "percent" && percent === null) return { error: "Give a whole number from 0 to 100." };
+  const body = action === "percent" ? { rollout_percent: percent } : { status: ROLLOUT[action].status };
+  const result = await call<Schemas["ReleaseOut"]>(`/v1/admin/bridge/releases/${version}`, { method: "PATCH", body });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(FLEET);
+  return { ok: true, message: "Saved. Computers follow it within a minute or two." };
+}
+
+const revokeSchema = z.object({
+  agent_id: z.string().uuid(),
+  reason: z.string().refine((r) => Object.hasOwn(REASONS, r)),
+  back: z.string().max(600).default(""),
+});
+
+/** End a computer's pairing, then the same list without it. */
+export async function revokeComputer(_: ActionState | null, form: FormData): Promise<ActionState> {
+  const parsed = revokeSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Choose a reason." };
+  const { agent_id, reason, back } = parsed.data;
+  const result = await call(`/v1/admin/bridge/agents/${agent_id}/revoke`, { method: "POST", body: { reason } });
+  if (!result.ok) return { error: problemMessage(result.problem) };
+  revalidatePath(FLEET);
+  // read again rather than followed: an address from a form may only ever be this page's own
+  const list = fleetHref(filterFrom(Object.fromEntries(new URLSearchParams(back))));
+  redirect(`${list}${list.includes("?") ? "&" : "?"}done=revoked`);
 }

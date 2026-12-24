@@ -98,6 +98,9 @@ CONTROL_ROUTES: dict[str, str] = {
     "GET /v1/admin/bridge/releases": "staff",
     "POST /v1/admin/bridge/releases": "staff",
     "PATCH /v1/admin/bridge/releases/{version}": "staff",
+    # and every organisation's paired computers (ADR-0170)
+    "GET /v1/admin/bridge/agents": "staff",
+    "POST /v1/admin/bridge/agents/{agent_id}/revoke": "staff",
     "GET /v1/public/brand": "public",
     "GET /v1/public/countries": "public",
     # received files (Phase 1)

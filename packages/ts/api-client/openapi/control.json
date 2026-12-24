@@ -4401,6 +4401,227 @@
         "title": "FlagsOut",
         "type": "object"
       },
+      "FleetAgent": {
+        "properties": {
+          "adapters": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "What its owner lets DCS read there: how many of each kind",
+            "title": "Adapters",
+            "type": "object"
+          },
+          "architecture": {
+            "enum": [
+              "amd64",
+              "arm64"
+            ],
+            "title": "Architecture",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "org_id": {
+            "format": "uuid",
+            "title": "Org Id",
+            "type": "string"
+          },
+          "org_name": {
+            "title": "Org Name",
+            "type": "string"
+          },
+          "os": {
+            "enum": [
+              "windows",
+              "linux"
+            ],
+            "title": "Os",
+            "type": "string"
+          },
+          "os_version": {
+            "description": "As the system names itself; may be empty",
+            "title": "Os Version",
+            "type": "string"
+          },
+          "paired_at": {
+            "format": "date-time",
+            "title": "Paired At",
+            "type": "string"
+          },
+          "running_jobs": {
+            "title": "Running Jobs",
+            "type": "integer"
+          },
+          "spool_bytes": {
+            "description": "Read there and not yet with DCS",
+            "title": "Spool Bytes",
+            "type": "integer"
+          },
+          "state": {
+            "description": "online; paused by its owner; offline: not heard for wheels.bridge_offline_minutes; overdue: not heard for wheels.bridge_offline_notify_hours",
+            "enum": [
+              "online",
+              "paused",
+              "offline",
+              "overdue"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tenant_id": {
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "update": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FleetUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it stood with the last release it was offered"
+          },
+          "version": {
+            "description": "The agent's own version",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "org_id",
+          "tenant_id",
+          "org_name",
+          "os",
+          "os_version",
+          "architecture",
+          "version",
+          "state",
+          "last_seen_at",
+          "paired_at",
+          "adapters",
+          "running_jobs",
+          "spool_bytes",
+          "update"
+        ],
+        "title": "FleetAgent",
+        "type": "object"
+      },
+      "FleetOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FleetAgent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Every paired computer, by state, whatever the filters",
+            "propertyNames": {
+              "enum": [
+                "online",
+                "paused",
+                "offline",
+                "overdue"
+              ]
+            },
+            "title": "States",
+            "type": "object"
+          },
+          "versions": {
+            "description": "Every paired computer, by its agent's version",
+            "items": {
+              "$ref": "#/components/schemas/FleetVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "states",
+          "versions"
+        ],
+        "title": "FleetOut",
+        "type": "object"
+      },
+      "FleetUpdate": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "waiting",
+              "installed",
+              "rolled_back",
+              "refused_signature",
+              "refused_hash",
+              "refused_downgrade",
+              "download_failed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "version": {
+            "description": "The release it was last offered",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "phase",
+          "at"
+        ],
+        "title": "FleetUpdate",
+        "type": "object"
+      },
+      "FleetVersion": {
+        "properties": {
+          "agents": {
+            "title": "Agents",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "agents"
+        ],
+        "title": "FleetVersion",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -7529,6 +7750,27 @@
           "text"
         ],
         "title": "RequirementText",
+        "type": "object"
+      },
+      "RevokeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "description": "requested: the organisation asked; lost: the computer was lost or stolen; unsafe: its certificate or the computer may be in other hands; faulty: its agent misbehaves",
+            "enum": [
+              "requested",
+              "lost",
+              "unsafe",
+              "faulty"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RevokeIn",
         "type": "object"
       },
       "RouteOut": {
@@ -12270,6 +12512,349 @@
         "summary": "Run chain verification now",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/v1/admin/bridge/agents": {
+      "get": {
+        "operationId": "list_fleet_v1_admin_bridge_agents_get",
+        "parameters": [
+          {
+            "description": "In the organisation's name, slug or ID",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "In the organisation's name, slug or ID",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "org_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "online",
+                    "paused",
+                    "offline",
+                    "overdue"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "description": "The agent's own version",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The agent's own version",
+              "title": "Version"
+            }
+          },
+          {
+            "description": "The release it was last offered",
+            "in": "query",
+            "name": "offered",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The release it was last offered",
+              "title": "Offered"
+            }
+          },
+          {
+            "description": "How it stood with that release",
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "waiting",
+                    "installed",
+                    "rolled_back",
+                    "refused_signature",
+                    "refused_hash",
+                    "refused_downgrade",
+                    "download_failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How it stood with that release",
+              "title": "Phase"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Paired computers across organisations (M-06)",
+        "tags": [
+          "admin: bridge"
+        ]
+      }
+    },
+    "/v1/admin/bridge/agents/{agent_id}/revoke": {
+      "post": {
+        "operationId": "revoke_agent_v1_admin_bridge_agents__agent_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Bad request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "End a computer's pairing: it is disconnected at once (M-06)",
+        "tags": [
+          "admin: bridge"
         ]
       }
     },

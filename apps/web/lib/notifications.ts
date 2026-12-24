@@ -12,6 +12,7 @@ export const TITLES: Record<string, string> = {
   "source.needs_reauth": "A data source needs a new sign-in",
   "source.stale": "A data source has not synced on schedule",
   "bridge.offline": "A computer with the DCS Bridge is offline",
+  "bridge.revoked": "DCS ended a computer's pairing",
 };
 
 export function notificationTitle(type: string): string {

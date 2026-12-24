@@ -292,6 +292,20 @@ async def revoke_agent(state: AppState, ctx: OrgContext, agent_id: uuid.UUID) ->
     await publish(state.publisher, ctx.tenant_id, agent_id)
 
 
+async def source_managers(session: AsyncSession, org_id: uuid.UUID, policy: Policy) -> list[uuid.UUID]:
+    """The organisation's people who hear about its computers: the active members who manage sources."""
+    people = await session.scalars(
+        select(Membership.user_id)
+        .where(
+            Membership.org_id == org_id,
+            Membership.role.in_(managers(policy)),
+            Membership.status == "active",
+        )
+        .order_by(Membership.user_id)
+    )
+    return list(people)
+
+
 async def publish(publisher: Publisher, tenant_id: str, agent_id: uuid.UUID) -> None:
     try:
         await publisher.publish(org_channel(tenant_id), {"type": AGENT_EVENT, "agent_id": str(agent_id)})
@@ -396,24 +410,13 @@ class BridgeActivities:
         return told
 
     async def _tell(self, s: AsyncSession, agent: BridgeAgent, hours: int) -> None:
-        people = (
-            await s.scalars(
-                select(Membership.user_id)
-                .where(
-                    Membership.org_id == agent.org_id,
-                    Membership.role.in_(managers(self.policy)),
-                    Membership.status == "active",
-                )
-                .order_by(Membership.user_id)
-            )
-        ).all()
         span = f"{hours} hours" if hours != 1 else "an hour"
         await notify(
             s,
             self.publisher,
             self.mailer,
             org_id=agent.org_id,
-            user_ids=list(people),
+            user_ids=await source_managers(s, agent.org_id, self.policy),
             event_type=OFFLINE_NOTIFICATION,
             payload={
                 "message": f"The DCS Bridge on {agent.hostname} has not connected for more than {span}, so what it "

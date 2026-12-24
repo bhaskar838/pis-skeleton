@@ -13,6 +13,7 @@ const SENT = [
   "source.needs_reauth",
   "source.stale",
   "bridge.offline",
+  "bridge.revoked",
 ];
 
 describe("notificationTitle", () => {

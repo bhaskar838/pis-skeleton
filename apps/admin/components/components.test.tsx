@@ -13,7 +13,7 @@ describe("AdminSidebar", () => {
     render(<AdminSidebar groups={visibleAdminNav(["platform:dashboard:read", "platform:tenants:read"])} />);
     expect(screen.getByRole("link", { name: "Tenants" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Instrument cluster" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByText("Bridge agents").closest("[aria-disabled]")).toBeInTheDocument();
+    expect(screen.getByText("Browser recipes").closest("[aria-disabled]")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Cabin" })).toBeInTheDocument();
     expect(screen.queryByText("Feature flags")).not.toBeInTheDocument();
   });
