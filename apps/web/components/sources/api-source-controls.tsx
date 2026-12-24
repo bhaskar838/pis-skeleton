@@ -6,6 +6,7 @@
  * once, cleared from the form, and never shown again. An OAuth source (P4-T5b2, ADR-0122) signs in again at its
  * provider's page instead (`SignInControl`). Its schedule (P4-T6a, ADR-0125): the default, its own interval, or off.
  * Its webhooks (P4-T6c, ADR-0127): the address its app sends them to and a signing secret, shown once.
+ * A database source (P5-T8a, ADR-0156) uses the same controls, but for its tables (`database-tables.tsx`).
  */
 import type {
   ApiWebhook,
@@ -22,8 +23,8 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import type { CheckResult, SignInResult, SourceResult, SyncResult, WebhookSecretResult } from "@/app/(app)/sources/actions";
-import { checkReason, credentialErrors, credentialValues, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
-import { intervalChoices, intervalText, listText, scheduleText } from "@/lib/sources";
+import { credentialErrors, credentialValues, oauthAuth, providerLabel, readSettings, settingsForm } from "@/lib/connectors";
+import { intervalChoices, intervalText, listText, runReason, scheduleText } from "@/lib/sources";
 import type { Values } from "@/lib/mytools";
 
 import { CredentialFields, SettingsFields, StreamPicker } from "./connection-fields";
@@ -73,12 +74,14 @@ export function SignInControl({
 
 export function SyncControls({
   sourceId,
+  channel = "api",
   ready,
   sync,
   check,
 }: {
   sourceId: string;
-  /** Active, with a credential: anything else and the API refuses a sync. */
+  channel?: string;
+  /** Active, with a credential (and a database's tables): anything else and the API refuses a sync. */
   ready: boolean;
   sync: (sourceId: string) => Promise<SyncResult>;
   check: (sourceId: string) => Promise<CheckResult>;
@@ -103,7 +106,7 @@ export function SyncControls({
       if (!result.ok) setMessage({ tone: "danger", title: result.error });
       else if (result.check.ok) setMessage({ tone: "success", title: "Signed in: DCS can read your data." });
       else {
-        const reason = checkReason(result.check.reason);
+        const reason = runReason(result.check.reason, channel);
         setMessage({ tone: "danger", title: reason?.title ?? "Sign-in refused", help: reason?.help });
       }
     });
@@ -196,7 +199,7 @@ export function ConnectionSettings({
   save: (sourceId: string, patch: Patch) => Promise<SourceResult>;
   startSignIn?: (sourceId: string, provider: string) => Promise<SignInResult>;
 }) {
-  const api = source.api;
+  const api = source.api ?? source.database;
   const oauth = api?.auth_type === "oauth2" ? oauthAuth(connector) : undefined;
   const [form] = useState(() => settingsForm(connector.config_schema, api?.settings ?? {}));
   const [values, setValues] = useState<Values>(form.values);
@@ -225,7 +228,12 @@ export function ConnectionSettings({
     e.preventDefault();
     const read = readSettings(form, values, json);
     setSettingErrors("errors" in read ? read.errors : {});
-    if ("settings" in read) run({ settings: read.settings }, "Settings saved. The next sync uses them.");
+    if ("settings" in read) {
+      const done = source.database
+        ? "Settings saved. They may name another database: let DCS find its tables again on the Tables tab. The next sync reads each chosen table whole."
+        : "Settings saved. The next sync uses them.";
+      run({ settings: read.settings }, done);
+    }
   }
 
   function saveCredential(e: FormEvent) {
@@ -318,7 +326,7 @@ export function ConnectionSettings({
 
 type ScheduleKind = SourceScheduleIn["kind"];
 
-/** How often an API source syncs (P4-T6a, ADR-0125): the panel's default, an interval of its own, or off. */
+/** How often an API or database source syncs (P4-T6a, ADR-0125): the panel's default, an interval of its own, or off. */
 export function ScheduleSettings({
   sourceId,
   schedule,

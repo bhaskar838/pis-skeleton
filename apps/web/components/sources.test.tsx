@@ -40,7 +40,8 @@ describe("pauseEffect", () => {
     expect(pauseEffect("sftp")).toMatch(/new files are refused/);
     expect(pauseEffect("upload")).toMatch(/upload files/);
     expect(pauseEffect("api")).toMatch(/stops syncing/);
-    expect(pauseEffect("database")).toMatch(/No new data/);
+    expect(pauseEffect("database")).toMatch(/stops syncing/);
+    expect(pauseEffect("browser")).toMatch(/No new data/);
   });
 });
 

@@ -126,6 +126,15 @@ describe("H-01's attention and toolkit (P3-T9d)", () => {
       { text: "Shop: its last file needs attention", href: "/sources/src_9" },
       { text: "1 action proposal waits for your decision", href: "/insights" },
     ]);
+    // A database's sign-in is its user's password, and what fails there is a sync.
+    const synced = [
+      source({ id: "src_8", name: "Shop DB", channel: "database", status: "needs_reauth" }),
+      source({ id: "src_6", name: "Till DB", channel: "database", last_run: run("failed") }),
+    ];
+    expect(attentionTasks({ reviews: null, sources: synced, proposals: null, deciding: { basic: false, elevated: false } }).map((t) => t.text)).toEqual([
+      "Shop DB: save its user's new password to keep it syncing",
+      "Till DB: its last sync needs attention",
+    ]);
     // A source to sign in to again comes before failing ones, and is not listed twice when its sync failed too.
     const signIn = source({ id: "src_7", name: "CRM", status: "needs_reauth", last_run: run("failed") });
     expect(attentionTasks({ reviews: null, sources: [signIn, source({ id: "src_9", name: "Shop", last_run: run("failed") })], proposals: null, deciding: { basic: false, elevated: false } })).toEqual([

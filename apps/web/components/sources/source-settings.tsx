@@ -9,6 +9,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Fiel
 import { useState, useTransition } from "react";
 
 import type { SourceResult } from "@/app/(app)/sources/actions";
+import { isSynced } from "@/lib/sources";
 
 export interface SourceSettingsProps {
   source: Source;
@@ -21,7 +22,7 @@ export function pauseEffect(channel: string): string {
   if (channel === "email") return "Messages sent to the e-mail-in address are refused and bounced to the sender.";
   if (channel === "sftp") return "SFTP clients can still log in, but new files are refused.";
   if (channel === "upload") return "Nobody can upload files in the upload centre.";
-  if (channel === "api") return "DCS stops syncing it, and nobody can sync it now.";
+  if (isSynced(channel)) return "DCS stops syncing it, and nobody can sync it now.";
   return "No new data is taken from this source.";
 }
 
@@ -89,10 +90,10 @@ export function SourceSettings({ source, canWrite, update }: SourceSettingsProps
           <CardTitle>{paused ? "Paused" : "Pause this source"}</CardTitle>
           <CardDescription>
             {paused
-              ? current.channel === "api"
+              ? isSynced(current.channel)
                 ? "This source is not synced. Resume it to sync again."
                 : "This source takes no new files. Resume it to accept files again."
-              : `${pauseEffect(current.channel)} ${current.channel === "api" ? "A sync already under way finishes." : "Files already received are still processed."}`}
+              : `${pauseEffect(current.channel)} ${isSynced(current.channel) ? "A sync already under way finishes." : "Files already received are still processed."}`}
           </CardDescription>
         </CardHeader>
         {canWrite ? (

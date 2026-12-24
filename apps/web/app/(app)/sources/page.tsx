@@ -54,7 +54,7 @@ function Chip({ href, active, children }: { href: string; active: boolean; child
   );
 }
 
-/** A source's freshness (P4-T6a, ADR-0125): an app's as a badge, a file source's in words. */
+/** A source's freshness (P4-T6a, ADR-0125): an app's or a database's as a badge, a file source's in words. */
 function Freshness({ view }: { view: FreshnessView }) {
   if (view.tone === "neutral") return <span className="text-muted-foreground">{view.label}</span>;
   return (
@@ -92,12 +92,15 @@ export default async function SourcesPage({
         description="Where your data comes from, and how each source is doing."
         actions={
           can(membership, "sources:write") ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button asChild size="sm" variant="ghost">
                 <Link href="/sources/catalog">Find your system</Link>
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href="/sources/new/api">Connect an app</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/sources/new/database">Connect a database</Link>
               </Button>
               <Button asChild size="sm">
                 <Link href="/sources/upload">Add files</Link>
@@ -140,7 +143,7 @@ export default async function SourcesPage({
           description={
             filtered
               ? "Try another channel or status."
-              : "A source appears when your first file arrives (upload one, send it by e-mail or drop it on the SFTP server) or when you connect an app."
+              : "A source appears when your first file arrives (upload one, send it by e-mail or drop it on the SFTP server) or when you connect an app or a database."
           }
           action={
             !filtered && can(membership, "sources:write") ? (

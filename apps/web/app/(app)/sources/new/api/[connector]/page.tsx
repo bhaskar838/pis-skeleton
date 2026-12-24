@@ -2,7 +2,7 @@ import type { Connector } from "@dcs/api-client";
 import { ForbiddenState, PageHeader } from "@dcs/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ApiState } from "@/components/api-state";
 import { ConnectApiSource } from "@/components/sources/connect-api-source";
@@ -35,6 +35,7 @@ export default async function ConnectPage({
   const result = await call<Connector>(`/v1/connectors/${id}`, { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo={`/sources/new/api/${id}`} />;
   const connector = result.data;
+  if (connector.database) redirect(`/sources/new/database/${id}`); // a database has its own page (S-04)
   const plan = (await searchParams).plan;
   const connect = typeof plan === "string" && PLAN_ITEM.test(plan) ? connectPlannedSource.bind(null, plan) : connectApiSource;
   return (

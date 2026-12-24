@@ -1,4 +1,4 @@
-import type { Connector, DatasetList, Source, SourceDiscover, SourceRunPage } from "@dcs/api-client";
+import type { Connector, DatasetList, Source, SourceDiscover, SourceRunPage, SourceTables } from "@dcs/api-client";
 import {
   Badge,
   Button,
@@ -35,6 +35,7 @@ import {
   StreamSettings,
   SyncControls,
 } from "@/components/sources/api-source-controls";
+import { DatabaseTables } from "@/components/sources/database-tables";
 import { DriveFiles } from "@/components/sources/drive-files";
 import { SourceSettings } from "@/components/sources/source-settings";
 import { call } from "@/lib/api";
@@ -43,16 +44,19 @@ import { requireContext } from "@/lib/context";
 import { DRIVE_CONNECTORS, driveLabel, picksOf } from "@/lib/drives";
 import { parserLabel } from "@/lib/ingest";
 import { can } from "@/lib/org";
-import { freshnessView, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
+import { freshnessView, isSynced, runReason, runStatus, scheduleText, sourceChannel, sourceStatus, triggerLabel } from "@/lib/sources";
 
 import {
   browseDrive,
   checkSource,
   createWebhookSecret,
   drivePicker,
+  foundTables,
+  lookIntoDatabase,
   saveDriveFiles,
   startSignIn,
   syncSource,
+  tableColumns,
   updateConnection,
   updateSchedule,
   updateSource,
@@ -72,11 +76,15 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 /** A file source has no streams and no schedule: its tables are what each file gave, when it arrived. A drive source's
- * one stream is the files picked, so its Streams tab is called Files (ADR-0148). */
+ * one stream is the files picked, so its Streams tab is called Files (ADR-0148). A database's streams are its tables,
+ * so that tab is called Tables, and what they became in DCS, Datasets (ADR-0156). */
 function tabsFor(channel: string, drive: boolean) {
-  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || channel === "api").map((t) =>
-    t.id === "streams" && drive ? { ...t, label: "Files" } : t,
-  );
+  const renamed: Record<string, string> =
+    channel === "database" ? { streams: "Tables", tables: "Datasets" } : drive ? { streams: "Files" } : {};
+  return TABS.filter((t) => (t.id !== "streams" && t.id !== "schedule") || isSynced(channel)).map((t) => ({
+    ...t,
+    label: renamed[t.id] ?? t.label,
+  }));
 }
 
 interface Props {
@@ -88,7 +96,8 @@ interface Props {
 // file source has no schedule tab; schema drift arrives with Phase 7. An API source (P4-T9a, ADR-0118) adds its
 // connector, sign-in and sync now to the overview, a Streams tab, and its settings and credential; a Schedule tab and
 // its freshness (P4-T6a, ADR-0125). An OAuth source (P4-T5b2, ADR-0122) signs in at its provider's page; `/oauth/callback` returns
-// here with `signin` (and `reason`), which only ever pick fixed words.
+// here with `signin` (and `reason`), which only ever pick fixed words. A database source (P5-T8a, ADR-0156) is the same
+// with tables for streams.
 export default async function SourcePage({ params, searchParams }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -141,6 +150,16 @@ export default async function SourcePage({ params, searchParams }: Props) {
           </Link>
         ))}
       </nav>
+      {tab !== "streams" && source.database && source.database.tables.length === 0 && canWrite ? (
+        <div className="mb-4">
+          <Notice tone="warning">
+            DCS reads only the tables you choose from this database, and none are chosen yet.{" "}
+            <Link href={`${base}?tab=streams`} className="underline underline-offset-4">
+              Choose tables
+            </Link>
+          </Notice>
+        </div>
+      ) : null}
       {tab !== "streams" && source.api?.files && source.api.files.length === 0 && canWrite ? (
         <div className="mb-4">
           <Notice tone="warning">
@@ -158,7 +177,7 @@ export default async function SourcePage({ params, searchParams }: Props) {
       {tab === "history" ? <History source={source} orgId={membership.org_id} cursor={sp.cursor} /> : null}
       {tab === "settings" ? (
         <div className="flex flex-col gap-4">
-          {source.channel === "api" ? <ApiSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
+          {isSynced(source.channel) ? <SyncedSettings source={source} orgId={membership.org_id} canWrite={canWrite} /> : null}
           <SourceSettings source={source} canWrite={canWrite} update={updateSource} />
         </div>
       ) : null}
@@ -186,7 +205,9 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
   const provider = await providerOf(source, orgId);
   const last = source.last_run;
   const lastStatus = last ? runStatus(last) : undefined;
-  const api = source.channel === "api" ? source.api : undefined;
+  const synced = isSynced(source.channel);
+  const database = source.database ?? undefined;
+  const api = source.api ?? database; // how it signs in: an app's or a database's
   const lastReason = last ? runReason(last.reason, source.channel) : undefined;
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -196,17 +217,17 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-4 text-sm">
-            {source.channel === "api" ? (
-              <Fact label="Records read">{formatNumber(source.rows)}</Fact>
+            {synced ? (
+              <Fact label={database ? "Rows read" : "Records read"}>{formatNumber(source.rows)}</Fact>
             ) : (
               <>
                 <Fact label="Files received">{formatNumber(source.files)}</Fact>
                 <Fact label="Rows read">{formatNumber(source.rows)}</Fact>
               </>
             )}
-            <Fact label={source.channel === "api" ? "Syncs" : "Runs"}>{formatNumber(source.runs)}</Fact>
+            <Fact label={synced ? "Syncs" : "Runs"}>{formatNumber(source.runs)}</Fact>
             <Fact label="Problems in the last 7 days">{formatNumber(source.problems)}</Fact>
-            <Fact label={source.channel === "api" ? "Last successful sync" : "Last successful run"}>
+            <Fact label={synced ? "Last successful sync" : "Last successful run"}>
               {source.last_success_at ? relativeTime(source.last_success_at) : "Never"}
             </Fact>
             <Fact label="Freshness">
@@ -225,7 +246,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
           {api ? (
             <>
               <dl className="grid grid-cols-2 gap-4">
-                <Fact label="App">{connectorLabel(api.connector)}</Fact>
+                <Fact label={database ? "Database" : "App"}>{connectorLabel(api.connector)}</Fact>
                 <Fact label="Signed in with">{provider ? `${providerLabel(provider)} sign-in` : authLabel(api.auth_type)}</Fact>
                 <Fact label="Credential">
                   {api.credential
@@ -234,13 +255,17 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
                       ? "None: sign in to the app"
                       : "None: save one in Settings"}
                 </Fact>
-                <Fact label="Streams read">{formatNumber(api.streams.length)}</Fact>
+                {database ? (
+                  <Fact label="Tables read">{formatNumber(database.tables.length)}</Fact>
+                ) : (
+                  <Fact label="Streams read">{formatNumber(source.api?.streams.length ?? 0)}</Fact>
+                )}
               </dl>
               {source.status === "needs_reauth" && api.credential ? (
                 <Notice tone="danger">
                   {api.auth_type === "oauth2"
                     ? "The app stopped accepting DCS's sign-in. Sign in again."
-                    : "The app stopped accepting the credential. Save a new one in Settings."}
+                    : `The ${database ? "database" : "app"} stopped accepting the credential. Save a new one in Settings.`}
                 </Notice>
               ) : null}
               {canWrite && provider && needsSignIn(source) ? (
@@ -249,7 +274,8 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
               {canWrite ? (
                 <SyncControls
                   sourceId={source.id}
-                  ready={source.status === "active" && api.credential}
+                  channel={source.channel}
+                  ready={source.status === "active" && api.credential && database?.tables.length !== 0}
                   sync={syncSource}
                   check={checkSource}
                 />
@@ -258,7 +284,7 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
           ) : null}
           {source.status === "paused" ? (
             <Notice tone="warning">
-              {source.channel === "api" ? "This source is paused: it is not synced." : "This source is paused: it takes no new files."}
+              {synced ? "This source is paused: it is not synced." : "This source is paused: it takes no new files."}
             </Notice>
           ) : null}
           {["upload", "email", "sftp"].includes(source.channel) ? (
@@ -276,10 +302,12 @@ async function Overview({ source, orgId, canWrite }: { source: Source; orgId: st
           {last && lastStatus ? (
             <div className="flex flex-wrap items-center gap-3">
               <Badge tone={lastStatus.tone}>{lastStatus.label}</Badge>
-              <span>{source.channel === "api" ? triggerLabel(last, source.channel) : (last.filename ?? "—")}</span>
+              <span>{synced ? triggerLabel(last, source.channel) : (last.filename ?? "—")}</span>
               <span className="text-muted-foreground">{relativeTime(last.created_at)}</span>
-              {source.channel === "api" && last.rows !== null ? (
-                <span className="text-muted-foreground">{formatNumber(last.rows)} records</span>
+              {synced && last.rows !== null ? (
+                <span className="text-muted-foreground">
+                  {formatNumber(last.rows)} {database ? "rows" : "records"}
+                </span>
               ) : null}
               {lastReason ? <span className="text-muted-foreground">{lastReason.title}</span> : null}
               <Link href={`/sources/${source.id}/runs/${last.id}`} className="ml-auto text-primary hover:underline">
@@ -302,7 +330,11 @@ async function Tables({ source, orgId, canView }: { source: Source; orgId: strin
   if (!page.ok) return <ApiState result={page} returnTo={`/sources/${source.id}?tab=tables`} />;
   const items = page.data.items;
   if (items.length === 0) {
-    return <EmptyState title="No tables yet" description="Tables appear here once a file from this source has been read." />;
+    return source.database ? (
+      <EmptyState title="No datasets yet" description="Each table DCS reads becomes a dataset once a sync has brought it in." />
+    ) : (
+      <EmptyState title="No tables yet" description="Tables appear here once a file from this source has been read." />
+    );
   }
   return (
     <>
@@ -350,7 +382,8 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
   const page = await call<SourceRunPage>(`/v1/sources/${source.id}/runs?${qs}`, { org: orgId });
   if (!page.ok) return <ApiState result={page} returnTo={`/sources/${source.id}?tab=history`} />;
   const runs = page.data.items;
-  const api = source.channel === "api";
+  const api = isSynced(source.channel);
+  const database = source.channel === "database";
   if (runs.length === 0) {
     return <EmptyState title="No runs yet" description={api ? "Each sync is one run." : "Each file this source receives is one run."} />;
   }
@@ -364,7 +397,7 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
             <TH>How</TH>
             <TH>Status</TH>
             <TH className="text-right">Tables</TH>
-            <TH className="text-right">{api ? "Records" : "Rows"}</TH>
+            <TH className="text-right">{api && !database ? "Records" : "Rows"}</TH>
             <TH>
               <span className="sr-only">Details</span>
             </TH>
@@ -407,7 +440,30 @@ async function History({ source, orgId, cursor }: { source: Source; orgId: strin
 }
 
 // The streams the source's connector offers, and which it reads (P4-T9a): `discover` reads the spec, never the app.
+// A database's are its tables, as DCS last found them (P5-T8a): the page asks nothing of the database itself.
 async function Streams({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  if (source.database) {
+    const held = await call<SourceTables>(`/v1/sources/${source.id}/tables`, { org: orgId });
+    if (!held.ok) return <ApiState result={held} returnTo={`/sources/${source.id}?tab=streams`} />;
+    return (
+      <div className="flex max-w-3xl flex-col gap-3">
+        <p className="text-sm text-muted-foreground">
+          The tables and views DCS&apos;s user may read, and those DCS reads. Each becomes a dataset. DCS knows them by name and
+          type only: it reads the rows of the ones you choose.
+        </p>
+        <DatabaseTables
+          sourceId={source.id}
+          initial={held.data}
+          chosen={source.database.tables}
+          canWrite={canWrite}
+          look={lookIntoDatabase}
+          found={foundTables}
+          columns={tableColumns}
+          save={updateConnection}
+        />
+      </div>
+    );
+  }
   if (source.api && DRIVE_CONNECTORS.has(source.api.connector)) {
     return (
       <DriveFiles
@@ -446,10 +502,10 @@ function FreshnessFact({ source }: { source: Source }) {
   );
 }
 
-// How often an API source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may. Below it, its webhooks
+// How often an API or database source syncs (P4-T6a, ADR-0125): the API says what runs, the form what may. Below it, its webhooks
 // when its connector takes them (P4-T6c, ADR-0127).
 async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
-  if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections sync on a schedule." />;
+  if (!source.schedule) return <EmptyState title="No schedule" description="Only app connections and databases sync on a schedule." />;
   const api = source.api;
   const connector = api && /^[a-z][a-z0-9_]{1,47}$/.test(api.connector) ? await call<Connector>(`/v1/connectors/${api.connector}`, { org: orgId }) : undefined;
   const hooks = connector?.ok ? connector.data.webhooks : undefined;
@@ -476,10 +532,11 @@ async function Schedule({ source, orgId, canWrite }: { source: Source; orgId: st
   );
 }
 
-// An API source's settings and credential (P4-T9a): the form is drawn from its connector's spec.
-async function ApiSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
-  if (!source.api || !/^[a-z][a-z0-9_]{1,47}$/.test(source.api.connector)) return null;
-  const connector = await call<Connector>(`/v1/connectors/${source.api.connector}`, { org: orgId });
+// A synced source's settings and credential (P4-T9a): the form is drawn from its connector's spec.
+async function SyncedSettings({ source, orgId, canWrite }: { source: Source; orgId: string; canWrite: boolean }) {
+  const id = (source.api ?? source.database)?.connector;
+  if (!id || !/^[a-z][a-z0-9_]{1,47}$/.test(id)) return null;
+  const connector = await call<Connector>(`/v1/connectors/${id}`, { org: orgId });
   if (!connector.ok) return <ApiState result={connector} returnTo={`/sources/${source.id}?tab=settings`} />;
   return (
     <ConnectionSettings

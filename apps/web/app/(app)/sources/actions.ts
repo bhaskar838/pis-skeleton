@@ -10,18 +10,24 @@
  * `createWebhookSecret` (P4-T6c, ADR-0127) is the one action that returns a secret: the signing secret DCS just made,
  * for the person who asked to paste into their app's webhook settings, once. It is never kept by the web app.
  * A drive source (P4-T8b, ADR-0148): how its files are picked, a folder listed by DCS, and the picks saved; no
- * token passes through these.
+ * token passes through these. A database source (P5-T8a, ADR-0156): connect one, look into it, one table's columns, and
+ * the tables it reads (through `updateConnection`).
  */
 import type {
   ApiSourceIn,
+  DatabaseSourceIn,
   DriveListing,
   DrivePicker,
   OAuthStart,
   Source,
   SourceCheck,
+  SourceDiscover,
   SourceRun,
   SourceRunDetail,
   SourceScheduleIn,
+  SourceTableDetail,
+  SourceTables,
+  TableChoice,
   WebhookSecret,
 } from "@dcs/api-client";
 import { revalidatePath } from "next/cache";
@@ -30,6 +36,7 @@ import { z } from "zod";
 import { call } from "@/lib/api";
 import { PROVIDER_ID } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
+import { TABLES_MAX } from "@/lib/databases";
 import { problemMessage } from "@/lib/problem";
 
 export type SourceResult = { ok: true; source: Source } | { ok: false; error: string };
@@ -90,13 +97,21 @@ const connectSchema = z.object({
   settings: settingsSchema.default({}),
   streams: streamsSchema.min(1, "Choose at least one kind of data to read."),
 });
+const databaseSchema = connectSchema
+  .omit({ streams: true, channel: true, credentials: true })
+  .extend({ channel: z.literal("database"), credentials: credentialsSchema });
+const columnName = z.string().min(1).max(300);
+const tablesSchema = z
+  .array(z.object({ stream: z.string().min(1).max(64), cursor: columnName.nullable(), key: z.array(columnName).max(32) }).strict())
+  .max(TABLES_MAX, `One source reads at most ${TABLES_MAX} tables.`);
 const connectionSchema = z
   .object({
     streams: streamsSchema.min(1, "Choose at least one kind of data to read.").optional(),
+    tables: tablesSchema.optional(),
     settings: settingsSchema.optional(),
     credentials: credentialsSchema.optional(),
   })
-  .refine((p) => p.streams !== undefined || p.settings !== undefined || p.credentials !== undefined, "Nothing to change.");
+  .refine((p) => Object.values(p).some((v) => v !== undefined), "Nothing to change.");
 
 export async function connectApiSource(body: ApiSourceIn): Promise<SourceResult> {
   const { membership } = await requireContext();
@@ -126,7 +141,7 @@ export async function connectPlannedSource(planItemId: string, body: ApiSourceIn
 
 export async function updateConnection(
   sourceId: string,
-  patch: { streams?: string[]; settings?: Record<string, unknown>; credentials?: Record<string, string> },
+  patch: { streams?: string[]; tables?: TableChoice[]; settings?: Record<string, unknown>; credentials?: Record<string, string> },
 ): Promise<SourceResult> {
   const { membership } = await requireContext();
   const sid = id.safeParse(sourceId);
@@ -277,4 +292,51 @@ export async function saveDriveFiles(sourceId: string, picks: unknown): Promise<
   if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
   revalidatePath(`/sources/${sid.data}`);
   return { ok: true, source: result.data };
+}
+
+// ---------------------------------------------------------------- database sources (S-04, S-08; P5-T8a, ADR-0156)
+
+export type LookResult = { ok: true; tables: SourceTables; looking: boolean } | { ok: false; error: string };
+export type TableResult = { ok: true; table: SourceTableDetail } | { ok: false; error: string };
+
+/** Connect a database as the read-only user the snippet made. Its password goes to control-api and nowhere else. */
+export async function connectDatabase(body: DatabaseSourceIn): Promise<SourceResult> {
+  const { membership } = await requireContext();
+  const parsed = databaseSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((i) => i.message).join("; ") };
+  const result = await call<Source>("/v1/sources", { method: "POST", org: membership.org_id, body: parsed.data });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  revalidatePath("/sources");
+  return { ok: true, source: result.data };
+}
+
+/** Look into the database now. A large one takes longer than a request may: `looking`, and `foundTables` says when. */
+export async function lookIntoDatabase(sourceId: string): Promise<LookResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<SourceDiscover>(`/v1/sources/${sid.data}/discover`, { method: "POST", org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  if (!result.data.tables) return { ok: false, error: "Only a database source has tables." };
+  return { ok: true, tables: result.data.tables, looking: result.data.looking };
+}
+
+/** What DCS found when it last looked; nothing is asked of the database. */
+export async function foundTables(sourceId: string): Promise<LookResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success) return { ok: false, error: "Invalid request." };
+  const result = await call<SourceTables>(`/v1/sources/${sid.data}/tables`, { org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, tables: result.data, looking: false };
+}
+
+/** One table's columns, as DCS last found them. */
+export async function tableColumns(sourceId: string, stream: string): Promise<TableResult> {
+  const { membership } = await requireContext();
+  const sid = id.safeParse(sourceId);
+  if (!sid.success || !/^[a-z0-9_]{1,64}$/.test(stream)) return { ok: false, error: "Invalid request." };
+  const result = await call<SourceTableDetail>(`/v1/sources/${sid.data}/tables/${stream}`, { org: membership.org_id });
+  if (!result.ok) return { ok: false, error: problemMessage(result.problem) };
+  return { ok: true, table: result.data };
 }

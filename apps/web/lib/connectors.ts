@@ -52,8 +52,12 @@ export function authLabel(type: string): string {
   );
 }
 
-/** A connector's name in words: its ID with a capital (the spec has no title). */
+const NAMES: Record<string, string> = { postgres: "PostgreSQL" };
+
+/** A connector's name in words: its ID with a capital (the spec has no title), or the name its ID cannot give. */
 export function connectorLabel(id: string): string {
+  const named = own(NAMES, id) ? NAMES[id] : undefined;
+  if (named) return named;
   const w = id.replaceAll("_", " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 }

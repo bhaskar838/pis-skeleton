@@ -1,0 +1,63 @@
+import type { Connector } from "@dcs/api-client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, EmptyState, ForbiddenState, PageHeader } from "@dcs/ui";
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { ApiState } from "@/components/api-state";
+import { call } from "@/lib/api";
+import { connectorLabel } from "@/lib/connectors";
+import { requireContext } from "@/lib/context";
+import { databaseConnectors } from "@/lib/databases";
+import { can } from "@/lib/org";
+
+export const metadata: Metadata = { title: "Connect a database" };
+
+// S-04's engine picker (P5-T8a, ADR-0156): the engines this release ships a connector for, and no others.
+export default async function DatabasesPage() {
+  const { membership } = await requireContext();
+  if (!can(membership, "sources:write")) return <ForbiddenState />;
+  const result = await call<Connector[]>("/v1/connectors", { org: membership.org_id });
+  if (!result.ok) return <ApiState result={result} returnTo="/sources/new/database" />;
+  const engines = databaseConnectors(result.data);
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-2 text-sm">
+        <Link href="/sources" className="text-muted-foreground hover:underline">
+          Data sources
+        </Link>
+      </nav>
+      <PageHeader
+        title="Connect a database"
+        description="DCS reads the tables you choose, as a user that can only read, and brings in what changed."
+      />
+      {engines.length === 0 ? (
+        <EmptyState title="No databases to connect yet" description="This release ships no database connector. Upload exports of its tables instead." />
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Databases">
+          {engines.map((c) => (
+            <li key={c.connector}>
+              <Link href={`/sources/new/database/${c.connector}`} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-primary">
+                <Card className="h-full transition-colors hover:bg-muted">
+                  <CardHeader>
+                    <CardTitle>{connectorLabel(c.connector)}</CardTitle>
+                    <CardDescription>Over TLS, with a read-only user</CardDescription>
+                  </CardHeader>
+                  <CardContent className="text-sm text-muted-foreground">
+                    Its tables and views, read whole at first and then only what changed.
+                  </CardContent>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-6 text-sm text-muted-foreground">
+        Another database? More engines are coming. Until then,{" "}
+        <Link href="/sources/upload" className="text-primary underline-offset-4 hover:underline">
+          upload exports of its tables
+        </Link>
+        .
+      </p>
+    </>
+  );
+}

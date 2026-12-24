@@ -42,6 +42,14 @@ export type SourcePatch = Schemas["SourcePatch"];
 /** API sources (S-03, S-08, S-09; P4-T5a, P4-T9a). */
 export type ApiSourceIn = Schemas["ApiSourceIn"];
 export type ApiSource = Schemas["ApiSourceOut"];
+/** Database sources (S-04, S-08; P5-T2a, P5-T8a, ADR-0154). */
+export type DatabaseSourceIn = Schemas["DatabaseSourceIn"];
+export type DatabaseSource = Schemas["DatabaseSourceOut"];
+export type SourceTables = Schemas["SourceTablesOut"];
+export type SourceTable = Schemas["SourceTableOut"];
+export type SourceTableDetail = Schemas["SourceTableDetailOut"];
+export type SourceColumn = Schemas["SourceColumnOut"];
+export type TableChoice = Schemas["TableChoiceOut"];
 /** An API source's schedule and freshness (S-01, S-08; P4-T6a, ADR-0125). */
 export type SourceSchedule = Schemas["SourceScheduleOut"];
 export type SourceScheduleIn = Schemas["SourceScheduleIn"];

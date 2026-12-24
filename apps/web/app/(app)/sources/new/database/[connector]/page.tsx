@@ -1,0 +1,66 @@
+import type { Connector } from "@dcs/api-client";
+import { ForbiddenState, PageHeader } from "@dcs/ui";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+
+import { ApiState } from "@/components/api-state";
+import { ConnectDatabase } from "@/components/sources/connect-database";
+import { call } from "@/lib/api";
+import { connectorLabel } from "@/lib/connectors";
+import { requireContext } from "@/lib/context";
+import { can } from "@/lib/org";
+
+import {
+  checkSource,
+  connectDatabase,
+  foundTables,
+  lookIntoDatabase,
+  syncSource,
+  tableColumns,
+  updateConnection,
+} from "../../../actions";
+
+export const metadata: Metadata = { title: "Connect a database" };
+
+const CONNECTOR = /^[a-z][a-z0-9_]{1,47}$/;
+
+// S-04 (P5-T8a, ADR-0156): where the database is, the snippet that makes DCS's read-only user, the sign-in test, the
+// tables to read and a first sync.
+export default async function ConnectDatabasePage({ params }: { params: Promise<{ connector: string }> }) {
+  const { membership } = await requireContext();
+  if (!can(membership, "sources:write")) return <ForbiddenState />;
+  const { connector: id } = await params;
+  if (!CONNECTOR.test(id)) notFound();
+  const result = await call<Connector>(`/v1/connectors/${id}`, { org: membership.org_id });
+  if (!result.ok) return <ApiState result={result} returnTo={`/sources/new/database/${id}`} />;
+  const connector = result.data;
+  if (!connector.database) redirect(`/sources/new/api/${id}`); // an app's connector has its own page (S-03)
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-2 flex gap-2 text-sm text-muted-foreground">
+        <Link href="/sources" className="hover:underline">
+          Data sources
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href="/sources/new/database" className="hover:underline">
+          Connect a database
+        </Link>
+      </nav>
+      <PageHeader
+        title={`Connect ${connectorLabel(connector.connector)}`}
+        description={`Make a user that can only read, let DCS sign in, and choose the tables. Connector version ${connector.version}.`}
+      />
+      <ConnectDatabase
+        connector={connector}
+        connect={connectDatabase}
+        check={checkSource}
+        save={updateConnection}
+        look={lookIntoDatabase}
+        found={foundTables}
+        columns={tableColumns}
+        sync={syncSource}
+      />
+    </>
+  );
+}

@@ -17,6 +17,7 @@ import { relativeTime } from "@dcs/ui";
 import type { Tone } from "./ingest";
 import { mayDecide } from "./proposals";
 import type { Drp, PresentEntity } from "./readiness";
+import { isSynced } from "./sources";
 
 export interface Tile {
   title: string;
@@ -43,7 +44,7 @@ export function failing(source: Pick<Source, "status" | "last_run">): boolean {
   return source.status === "error" || (source.last_run !== null && FAILED_RUNS.has(source.last_run.status));
 }
 
-/** An API source waiting for its owner to sign in to its app again (ADR-0123): nothing syncs until they do. */
+/** An API or database source waiting for a new sign-in (ADR-0123): nothing syncs until its owner gives one. */
 export function signInDue(source: Pick<Source, "status">): boolean {
   return source.status === "needs_reauth";
 }
@@ -165,10 +166,11 @@ export function attentionTasks(parts: {
     });
   }
   for (const s of (parts.sources ?? []).filter(signInDue).slice(0, 3)) {
-    tasks.push({ text: `${s.name}: sign in to its app again to keep it syncing`, href: `/sources/${s.id}` });
+    const what = s.channel === "database" ? "save its user's new password" : "sign in to its app again";
+    tasks.push({ text: `${s.name}: ${what} to keep it syncing`, href: `/sources/${s.id}` });
   }
   for (const s of (parts.sources ?? []).filter((s) => failing(s) && !signInDue(s)).slice(0, 3)) {
-    tasks.push({ text: `${s.name}: its last file needs attention`, href: `/sources/${s.id}` });
+    tasks.push({ text: `${s.name}: its last ${isSynced(s.channel) ? "sync" : "file"} needs attention`, href: `/sources/${s.id}` });
   }
   const mine = (parts.proposals ?? []).filter((p) => mayDecide(p.governance_level, parts.deciding)).length;
   if (mine > 0) {

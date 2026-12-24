@@ -517,7 +517,11 @@ Commit format: conventional commits.
   `channelLine`); a suggestion is taken only by the owner (`takeSuggestion`); the checklist is `PATCH
   /v1/acquisition-plan/{item_id}`, which S-03 calls when opened with `?plan=` (`connectPlannedSource`). O-05
   `onboarding/status` (ADR-0146): `lib/onboarding.ts`'s `stages` from the APIs H-01 reads, `hidden` where the person
-  may not read one; `LiveRefresh` on the events that move a stage
+  may not read one; `LiveRefresh` on the events that move a stage. S-04 `sources/new/database/[connector]` (ADR-0156):
+  `lib/databases.ts` fills the spec's snippet in the browser (each engine's quoting in `SNIPPETS`; the password never
+  travels for it), words a database's reasons (`databaseReason`) and keeps the tables chosen (`Picks`);
+  `components/sources/database-tables.tsx` is the chooser on S-04 and S-08's Tables tab. `isSynced(channel)` is an API
+  or a database; a database's runs and tabs say tables and datasets, not streams
 - `packages/ts/{ui,api-client,cbm,config}` — design system, generated API client, generated CBM types, shared config
 - `tests/e2e` — Playwright: a journey per phase (`specs/phaseN.spec.ts`, CI's `e2e-smoke`) and demos (`demo/`, by
   hand). The `staff` setup project does the staff's first login, once per stack; specs work as staff through

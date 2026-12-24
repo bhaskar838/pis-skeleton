@@ -7,6 +7,7 @@ import { ApiState } from "@/components/api-state";
 import { call } from "@/lib/api";
 import { authLabel, connectorLabel } from "@/lib/connectors";
 import { requireContext } from "@/lib/context";
+import { appConnectors } from "@/lib/databases";
 import { can } from "@/lib/org";
 
 export const metadata: Metadata = { title: "Connect an app" };
@@ -17,7 +18,7 @@ export default async function ConnectorsPage() {
   if (!can(membership, "sources:write")) return <ForbiddenState />;
   const result = await call<Connector[]>("/v1/connectors", { org: membership.org_id });
   if (!result.ok) return <ApiState result={result} returnTo="/sources/new/api" />;
-  const connectors = result.data;
+  const connectors = appConnectors(result.data); // databases have their own page (S-04)
   return (
     <>
       <nav aria-label="Breadcrumb" className="mb-2 text-sm">

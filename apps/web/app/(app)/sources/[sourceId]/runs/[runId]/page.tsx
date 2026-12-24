@@ -32,7 +32,9 @@ import { formatBytes, reasonText } from "@/lib/ingest";
 import { can } from "@/lib/org";
 import {
   isRunFinished,
+  isSynced,
   logText,
+  partWords,
   runReason,
   type RunStep,
   runStatus,
@@ -73,7 +75,8 @@ interface Props {
 
 // S-09: what happened to one received file, step by step, the tables it gave, and "run again" after a passing
 // failure (ADR-0039). Counts and verdicts only: never the file's content. An API sync (P4-T9a) has its own steps and
-// a line per stream: its pages, records and tables, why it failed, and how many warnings and errors it logged.
+// a line per stream: its pages, records and tables, why it failed, and how many warnings and errors it logged. A
+// database's sync (P5-T8a) is the same, a line per table.
 export default async function RunPage({ params }: Props) {
   const { membership } = await requireContext();
   if (!can(membership, "sources:read")) return <ForbiddenState />;
@@ -92,7 +95,10 @@ export default async function RunPage({ params }: Props) {
         })
       : undefined;
   const st = runStatus(d);
-  const api = d.channel === "api";
+  const api = isSynced(d.channel);
+  const database = d.channel === "database";
+  const part = partWords(d.channel);
+  const Parts = database ? "Tables" : "Streams";
   const reason = runReason(d.reason, d.channel);
   const steps: (RunStep | SyncStep)[] = api ? syncSteps(d) : runSteps(d);
   const streams = d.streams ?? [];
@@ -137,7 +143,7 @@ export default async function RunPage({ params }: Props) {
       {api && d.status === "partial" ? (
         <div className="mb-6">
           <Notice tone="warning">
-            {totals.failed === 1 ? "One stream" : `${totals.failed} streams`} failed: the rest were read and recorded. The
+            {totals.failed === 1 ? `One ${part.one}` : `${totals.failed} ${part.many}`} failed: the rest were read and recorded. The
             next sync tries the failed ones again from where they stopped.
           </Notice>
         </div>
@@ -187,15 +193,15 @@ export default async function RunPage({ params }: Props) {
             <CardContent>
               <dl className="flex flex-col gap-3 text-sm">
                 <div>
-                  <dt className="text-xs text-muted-foreground">Streams read</dt>
+                  <dt className="text-xs text-muted-foreground">{Parts} read</dt>
                   <dd className="tabular-nums">{streams.length ? `${formatNumber(totals.read)} of ${formatNumber(totals.streams)}` : "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Records</dt>
+                  <dt className="text-xs text-muted-foreground">{database ? "Rows" : "Records"}</dt>
                   <dd className="tabular-nums">{streams.length ? formatNumber(totals.records) : "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Tables</dt>
+                  <dt className="text-xs text-muted-foreground">{database ? "Datasets" : "Tables"}</dt>
                   <dd className="tabular-nums">{d.datasets !== null ? formatNumber(d.datasets) : "—"}</dd>
                 </div>
               </dl>
@@ -243,23 +249,23 @@ export default async function RunPage({ params }: Props) {
       {api && streams.length > 0 ? (
         <section className="mt-6" aria-labelledby="streams-heading">
           <h2 id="streams-heading" className="mb-3 text-lg font-semibold">
-            Streams
+            {database ? "Tables read" : "Streams"}
           </h2>
-          <Table aria-label="Streams in this sync">
+          <Table aria-label={`${Parts} in this sync`}>
             <THead>
               <TR>
-                <TH>Stream</TH>
+                <TH>{database ? "Table" : "Stream"}</TH>
                 <TH>Status</TH>
                 <TH className="text-right">Pages</TH>
-                <TH className="text-right">Records</TH>
-                <TH className="text-right">Tables</TH>
+                <TH className="text-right">{database ? "Rows" : "Records"}</TH>
+                <TH className="text-right">{database ? "Datasets" : "Tables"}</TH>
                 <TH>Notes</TH>
               </TR>
             </THead>
             <TBody>
               {streams.map((s) => {
                 const sst = streamStatus(s.status);
-                const notes = [runReason(s.reason, "api")?.title, logText(s.logs)].filter(Boolean).join(" · ");
+                const notes = [runReason(s.reason, d.channel)?.title, logText(s.logs)].filter(Boolean).join(" · ");
                 return (
                   <TR key={s.name} data-stream={s.name}>
                     <TD className="font-medium">{s.name}</TD>
@@ -318,7 +324,7 @@ export default async function RunPage({ params }: Props) {
 
       <section className="mt-6" aria-labelledby="tables-heading">
         <h2 id="tables-heading" className="mb-3 text-lg font-semibold">
-          Tables from this run
+          {database ? "Datasets from this run" : "Tables from this run"}
         </h2>
         {!d.batch_id ? (
           <p className="text-sm text-muted-foreground">{finished ? "This run gave no tables." : "Tables appear when the run finishes."}</p>

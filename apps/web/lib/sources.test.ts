@@ -6,6 +6,8 @@ import {
   intervalChoices,
   intervalText,
   isRunFinished,
+  isSynced,
+  LISTED_CHANNELS,
   logText,
   runReason,
   runStatus,
@@ -212,6 +214,32 @@ describe("API sources", () => {
     expect(syncStates(queued)).toEqual(["done", "current", "pending", "pending"]);
     const failedEverywhere = sync({ status: "failed", batch_id: null, streams: [stream("orders", { status: "failed", records: 0 })] });
     expect(syncStates(failedEverywhere)).toEqual(["done", "done", "failed", "skipped"]);
+  });
+});
+
+describe("database sources (P5-T8a)", () => {
+  const database = { connector: "postgres", auth_type: "basic", settings: {}, tables: [], credential: true, credential_updated_at: null };
+
+  it("are synced like an app's, and named by their engine", () => {
+    expect([isSynced("database"), isSynced("api"), isSynced("upload")]).toEqual([true, true, false]);
+    expect(LISTED_CHANNELS).toContain("database");
+    expect(sourceSummary({ channel: "database", files: 0, database })).toBe("Database · PostgreSQL");
+    expect(freshnessView({ channel: "database" })).toEqual({ label: "When synced", tone: "neutral" });
+    expect(triggerLabel({ trigger: "manual", retry_of: null }, "database")).toBe("Synced now");
+  });
+
+  it("say why they stopped in a database's words", () => {
+    expect(runReason("unauthorized", "database")?.title).toBe("The database refused the sign-in");
+    expect(runReason("key_not_unique", "database")?.help).toMatch(/Tables tab/);
+  });
+
+  it("walk a sync's steps by table and row", () => {
+    const done = syncSteps(sync({ channel: "database", datasets: 1 }));
+    expect(done.map((s) => s.label)).toEqual(["Sync asked for", "Signed in to the database", "Data read and stored", "Datasets recorded"]);
+    expect(done[2]?.note).toBe("2 tables of 2 · 300 rows");
+    expect(done[3]?.note).toBe("1 dataset · ready in Data Studio");
+    const refused = sync({ channel: "database", status: "failed", reason: "tls_failed", batch_id: null, datasets: null, streams: [] });
+    expect(syncSteps(refused)[1]).toMatchObject({ state: "failed", note: "The connection could not be secured" });
   });
 });
 

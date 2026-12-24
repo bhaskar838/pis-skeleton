@@ -1,11 +1,13 @@
 /**
  * Sources (S-01, S-08, S-09; ADR-0039): what each channel is, the states of a source and of a run, and the steps a
  * received file went through, read from the run's counts and verdicts (never the file's content). An API source's
- * sync (P4-T9a) has its own steps and a line per stream, read from the run's counts and reason codes.
+ * sync (P4-T9a) has its own steps and a line per stream, read from the run's counts and reason codes; a database's
+ * (P5-T8a) is the same, with tables for streams.
  */
 import type { Source, SourceRun, SourceRunDetail, SourceRunStream, SourceSchedule } from "@dcs/api-client";
 
 import { checkReason, connectorLabel } from "./connectors";
+import { databaseReason } from "./databases";
 import { formatBytes, parserLabel, type ReasonText, reasonText, type Tone } from "./ingest";
 
 export const CHANNELS: Record<string, { label: string; how: string }> = {
@@ -19,14 +21,20 @@ export const CHANNELS: Record<string, { label: string; how: string }> = {
   browser: { label: "Assisted browser", how: "Reports downloaded in an assisted browser session." },
 };
 
-/** Channels a source can be listed by in S-01: the file channels (Phase 1) and app connections (P4-T9a). */
+/** Channels a source can be listed by in S-01: the file channels (Phase 1), app connections (P4-T9a), databases (P5-T8a). */
 export const FILE_CHANNELS = ["upload", "email", "sftp"] as const;
-export const LISTED_CHANNELS = [...FILE_CHANNELS, "api"] as const;
+export const LISTED_CHANNELS = [...FILE_CHANNELS, "api", "database"] as const;
+
+/** Whether DCS reads this channel itself, on a schedule or when asked: an app's API or a database. Files are sent to it. */
+export function isSynced(channel: string): boolean {
+  return channel === "api" || channel === "database";
+}
 
 /** A source's line under its name in S-01: its channel, then its files or its connector. */
-export function sourceSummary(source: Pick<Source, "channel" | "files" | "api">): string {
+export function sourceSummary(source: Pick<Source, "channel" | "files" | "api" | "database">): string {
   const channel = sourceChannel(source.channel).label;
-  if (source.channel === "api") return source.api ? `${channel} · ${connectorLabel(source.api.connector)}` : channel;
+  const connector = (source.api ?? source.database)?.connector;
+  if (isSynced(source.channel)) return connector ? `${channel} · ${connectorLabel(connector)}` : channel;
   return `${channel} · ${source.files.toLocaleString("en-IN")} ${source.files === 1 ? "file" : "files"}`;
 }
 
@@ -52,7 +60,6 @@ export function intervalChoices(minMinutes: number, current?: number | null): nu
   return offered.sort((a, b) => a - b);
 }
 
-/** A source's schedule in words: how often it syncs, and whether that is the default or its own. */
 /** The streams a connector's webhooks bring, in a sentence: "payments, refunds and orders". */
 export function listText(names: string[]): string {
   const words = names.map((n) => n.replaceAll("_", " "));
@@ -60,6 +67,7 @@ export function listText(names: string[]): string {
   return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+/** A source's schedule in words: how often it syncs, and whether that is the default or its own. */
 export function scheduleText(schedule: Pick<SourceSchedule, "kind" | "every_minutes" | "paused">): string {
   if (schedule.kind === "off" || !schedule.every_minutes) return "Only when someone syncs it";
   const every = `Every ${intervalText(schedule.every_minutes)}`;
@@ -71,10 +79,10 @@ export type FreshnessView = { label: string; tone: Tone; detail?: string };
 
 /**
  * Whether a source's data is as fresh as its schedule promises (P4-T6a, ADR-0125): files are new when they arrive; an
- * app's is stale once its last sync that landed data is older than the SLO the API says.
+ * app's or a database's is stale once its last sync that landed data is older than the SLO the API says.
  */
 export function freshnessView(source: Pick<Source, "channel" | "freshness" | "schedule">): FreshnessView {
-  if (source.channel !== "api") return { label: "When files arrive", tone: "neutral" };
+  if (!isSynced(source.channel)) return { label: "When files arrive", tone: "neutral" };
   const f = source.freshness;
   if (!f) return { label: "When synced", tone: "neutral" };
   const slo = f.slo_minutes ? `Stale after ${spanText(f.slo_minutes)} without a sync` : undefined;
@@ -124,10 +132,10 @@ export function isRunFinished(status: string): boolean {
   return status !== "queued" && status !== "running";
 }
 
-/** How the run started. A file's manual run is a retry, or a duplicate processed anyway; an API source's, a sync now;
+/** How the run started. A file's manual run is a retry, or a duplicate processed anyway; an API or database source's, a sync now;
  * a webhook's, the records its app said changed (ADR-0127). */
 export function triggerLabel(run: Pick<SourceRun, "trigger" | "retry_of">, channel?: string): string {
-  if (run.trigger === "manual" && channel === "api") return "Synced now";
+  if (run.trigger === "manual" && channel && isSynced(channel)) return "Synced now";
   if (run.trigger === "manual") return run.retry_of ? "Run again" : "Processed anyway";
   return (
     { upload: "Uploaded", email: "Sent by e-mail", sftp: "Sent by SFTP", concierge: "Added by DCS", schedule: "Scheduled", webhook: "Webhook" }[
@@ -213,10 +221,11 @@ export function runSteps(d: SourceRunDetail): RunStep[] {
   });
 }
 
-// ---------------------------------------------------------------- API sources (P4-T9a)
+// ---------------------------------------------------------------- API sources (P4-T9a) and databases (P5-T8a)
 
-/** Why a run stopped, in words: an API source's reasons are the connector's codes, a file's are the parser's. */
+/** Why a run stopped, in words: a synced source's reasons are the connector's codes, a file's are the parser's. */
 export function runReason(code: string | null | undefined, channel: string): ReasonText | undefined {
+  if (channel === "database") return databaseReason(code);
   return channel === "api" ? checkReason(code) : reasonText(code);
 }
 
@@ -272,14 +281,21 @@ const SYNC_LABELS: Record<SyncStep["key"], string> = {
   recorded: "Datasets recorded",
 };
 
+/** What a sync reads one by one: an app's streams, a database's tables. */
+export function partWords(channel: string): { one: string; many: string } {
+  return channel === "database" ? { one: "table", many: "tables" } : { one: "stream", many: "streams" };
+}
+
 /**
- * S-09's timeline for an API sync. A sync that got no stream read stopped at signing in (the check failed, or it never
+ * S-09's timeline for an API's or a database's sync. A sync that got no stream read stopped at signing in (the check failed, or it never
  * began); one with streams read and no batch stopped before recording. A partial sync recorded what it read.
  */
 export function syncSteps(d: SourceRunDetail): SyncStep[] {
   const streams = d.streams ?? [];
   const totals = syncTotals(streams);
   const finished = isRunFinished(d.status);
+  const part = partWords(d.channel);
+  const database = d.channel === "database";
   const done: Record<SyncStep["key"], boolean> = {
     queued: true,
     signed_in: streams.length > 0 || Boolean(d.batch_id),
@@ -287,16 +303,19 @@ export function syncSteps(d: SourceRunDetail): SyncStep[] {
     recorded: Boolean(d.batch_id),
   };
   const notes: Partial<Record<SyncStep["key"], string>> = {
-    signed_in: done.signed_in ? undefined : (checkReason(d.reason)?.title ?? undefined),
+    signed_in: done.signed_in ? undefined : runReason(d.reason, d.channel)?.title,
     read: streams.length
-      ? `${plural(totals.read, "stream", "streams")} of ${totals.streams} · ${plural(totals.records, "record", "records")}`
+      ? `${plural(totals.read, part.one, part.many)} of ${totals.streams} · ${database ? plural(totals.records, "row", "rows") : plural(totals.records, "record", "records")}`
       : undefined,
-    recorded: d.batch_id ? `${plural(d.datasets ?? 0, "table", "tables")} · ready in Data Studio` : undefined,
+    recorded: d.batch_id
+      ? `${database ? plural(d.datasets ?? 0, "dataset", "datasets") : plural(d.datasets ?? 0, "table", "tables")} · ready in Data Studio`
+      : undefined,
   };
   const keys = Object.keys(SYNC_LABELS) as SyncStep["key"][];
   let reached = false;
   return keys.map((key) => {
-    const step: SyncStep = { key, label: SYNC_LABELS[key], state: "done", note: notes[key] };
+    const label = database && key === "signed_in" ? "Signed in to the database" : SYNC_LABELS[key];
+    const step: SyncStep = { key, label, state: "done", note: notes[key] };
     if (done[key] && !reached) return step;
     if (reached) {
       step.state = finished ? "skipped" : "pending";

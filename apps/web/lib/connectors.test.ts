@@ -60,6 +60,8 @@ describe("the connector's form", () => {
       "custom thing",
     ]);
     expect(connectorLabel("google_sheets")).toBe("Google sheets");
+    expect(connectorLabel("postgres")).toBe("PostgreSQL");
+    expect(connectorLabel("constructor")).toBe("Constructor"); // a name the prototype brings is no connector's
   });
 
   it("checks credentials as the API does, never echoing a value", () => {
